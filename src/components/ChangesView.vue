@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type { FileStatus } from "../api";
+import type { FileStatus, SplitInfo } from "../api";
 import { api, errorText } from "../api";
 import DiffView from "./DiffView.vue";
 
-const props = defineProps<{ repo: string; files: FileStatus[]; branch: string | null; version: number }>();
+const props = defineProps<{
+  repo: string;
+  files: FileStatus[];
+  branch: string | null;
+  version: number;
+  splitting: SplitInfo | null;
+}>();
 const emit = defineEmits<{ changed: []; committed: [hash: string]; error: [message: string]; open: [path: string] }>();
 
 const selectedPath = ref<string | null>(null);
@@ -46,6 +52,19 @@ watch([summary, description], () => {
     localStorage.removeItem(draftKey.value);
   }
 });
+
+// While splitting, start each part from the original message.
+watch(
+  () => [props.splitting?.hash, props.files.length],
+  () => {
+    const s = props.splitting;
+    if (!s || summary.value || description.value || !props.files.length) return;
+    const [first, ...rest] = s.message.split("\n");
+    summary.value = first;
+    description.value = rest.join("\n").trim();
+  },
+  { immediate: true },
+);
 
 const STATUS: Record<string, string> = {
   M: "Modified",
@@ -148,7 +167,9 @@ async function commit() {
         <input v-model="summary" class="summary" placeholder="Summary (required)" :disabled="busy" />
         <textarea v-model="description" placeholder="Description" rows="4" :disabled="busy" />
         <button class="primary" type="submit" :disabled="!canCommit">
-          Commit {{ stagedCount }} {{ stagedCount === 1 ? "file" : "files" }}{{ branch ? ` to ${branch}` : "" }}
+          {{ splitting ? "Commit part with" : "Commit" }} {{ stagedCount }} {{ stagedCount === 1 ? "file" : "files" }}{{
+            branch ? ` to ${branch}` : ""
+          }}
         </button>
       </form>
     </div>

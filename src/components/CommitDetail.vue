@@ -3,8 +3,8 @@ import { computed } from "vue";
 import type { CommitDetail } from "../api";
 import { formatDate } from "../api";
 
-const props = defineProps<{ detail: CommitDetail | null; loading: boolean }>();
-const emit = defineEmits<{ open: [file: string]; select: [hash: string] }>();
+const props = defineProps<{ detail: CommitDetail | null; loading: boolean; canReshape: boolean }>();
+const emit = defineEmits<{ open: [file: string]; select: [hash: string]; reshape: [hash: string] }>();
 
 const subject = computed(() => props.detail?.message.split("\n")[0] ?? "");
 const body = computed(() => props.detail?.message.split("\n").slice(1).join("\n").trim() ?? "");
@@ -59,6 +59,15 @@ function copy(text: string) {
             </button>
           </dd>
         </dl>
+        <div class="actions">
+          <button
+            :disabled="!canReshape || detail.parents.length === 0"
+            title="Reorder, reword, squash, split or drop this commit and the ones after it on the current branch"
+            @click="emit('reshape', detail.hash)"
+          >
+            Reshape from here...
+          </button>
+        </div>
       </header>
       <div class="files-head muted">
         {{ detail.files.length }} {{ detail.files.length === 1 ? "file" : "files" }}
@@ -130,6 +139,10 @@ dd {
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.actions {
+  margin-top: 10px;
 }
 
 .parent + .parent {

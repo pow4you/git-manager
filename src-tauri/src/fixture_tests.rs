@@ -59,8 +59,26 @@ fn fixture() -> Fixture {
     std::fs::create_dir_all(&root).unwrap();
     let origin = root.join("origin.git");
     let work = root.join("work");
-    sh(&root, &["init", "-q", "--bare", "-b", "main", origin.to_str().unwrap()]);
-    sh(&root, &["clone", "-q", origin.to_str().unwrap(), work.to_str().unwrap()]);
+    sh(
+        &root,
+        &[
+            "init",
+            "-q",
+            "--bare",
+            "-b",
+            "main",
+            origin.to_str().unwrap(),
+        ],
+    );
+    sh(
+        &root,
+        &[
+            "clone",
+            "-q",
+            origin.to_str().unwrap(),
+            work.to_str().unwrap(),
+        ],
+    );
     sh(&work, &["checkout", "-q", "-b", "main"]);
     commit(&work, "a.txt", "initial");
     sh(&work, &["push", "-q", "-u", "origin", "main"]);
@@ -71,7 +89,17 @@ fn fixture() -> Fixture {
         commit(&work, &format!("{}.txt", name.replace('/', "-")), name);
         sh(&work, &["push", "-q", "origin", name]);
         sh(&work, &["checkout", "-q", "main"]);
-        sh(&work, &["merge", "-q", "--no-ff", "-m", &format!("Merge {name}"), name]);
+        sh(
+            &work,
+            &[
+                "merge",
+                "-q",
+                "--no-ff",
+                "-m",
+                &format!("Merge {name}"),
+                name,
+            ],
+        );
     }
     sh(&work, &["push", "-q", "origin", "main"]);
 
@@ -81,7 +109,10 @@ fn fixture() -> Fixture {
     sh(&work, &["checkout", "-q", "-b", "snyk-upgrade-1", "main~1"]);
     std::fs::write(work.join("dep.txt"), "old").unwrap();
     sh(&work, &["add", "dep.txt"]);
-    let old = [("GIT_COMMITTER_DATE", "2024-01-01T00:00:00"), ("GIT_AUTHOR_DATE", "2024-01-01T00:00:00")];
+    let old = [
+        ("GIT_COMMITTER_DATE", "2024-01-01T00:00:00"),
+        ("GIT_AUTHOR_DATE", "2024-01-01T00:00:00"),
+    ];
     sh_env(&work, &["commit", "-q", "-m", "upgrade dep"], &old);
     sh(&work, &["push", "-q", "origin", "snyk-upgrade-1"]);
     sh(&work, &["checkout", "-q", "main"]);
@@ -109,9 +140,16 @@ fn branches_report_merged_and_default() {
     assert!(get("origin/feature/footer").merged);
     assert!(!get("wip").merged);
     assert!(!get("origin/snyk-upgrade-1").merged);
-    assert_eq!(get("origin/snyk-upgrade-1").remote.as_deref(), Some("origin"));
+    assert_eq!(
+        get("origin/snyk-upgrade-1").remote.as_deref(),
+        Some("origin")
+    );
     assert_eq!(get("origin/snyk-upgrade-1").branch, "snyk-upgrade-1");
-    assert!(info.branches.iter().all(|b| b.name != "origin/HEAD" && b.name != "origin"));
+    assert!(
+        info.branches
+            .iter()
+            .all(|b| b.name != "origin/HEAD" && b.name != "origin")
+    );
 }
 
 #[test]
@@ -195,9 +233,18 @@ fn graph_lays_out_fixture_history() {
     assert!(g.max_cols >= 2);
     let merges = g.rows.iter().filter(|r| r.parents.len() == 2).count();
     assert_eq!(merges, 2);
-    let main_row = g.rows.iter().find(|r| r.refs.iter().any(|l| l.name == "main")).unwrap();
+    let main_row = g
+        .rows
+        .iter()
+        .find(|r| r.refs.iter().any(|l| l.name == "main"))
+        .unwrap();
     assert!(main_row.refs.iter().any(|l| l.kind == "head"));
-    assert!(main_row.refs.iter().any(|l| l.name == "origin/main" && l.kind == "remote"));
+    assert!(
+        main_row
+            .refs
+            .iter()
+            .any(|l| l.name == "origin/main" && l.kind == "remote")
+    );
     let last = g.rows.last().unwrap();
     assert_eq!(last.subject, "initial");
     assert!(last.bottom.is_empty());
@@ -231,7 +278,12 @@ fn dump_ui_fixture() {
     let status = crate::changes::status(&repo).unwrap();
     let diffs: std::collections::HashMap<String, crate::changes::FileDiff> = status
         .iter()
-        .map(|f| (f.path.clone(), crate::changes::file_diff(&repo, &f.path, f.untracked).unwrap()))
+        .map(|f| {
+            (
+                f.path.clone(),
+                crate::changes::file_diff(&repo, &f.path, f.untracked).unwrap(),
+            )
+        })
         .collect();
     let json = serde_json::json!({
         "status": status,
@@ -257,7 +309,11 @@ fn plain_repo() -> Fixture {
     std::fs::create_dir_all(&work).unwrap();
     sh(&work, &["init", "-q", "-b", "main"]);
     sh(&work, &["config", "core.autocrlf", "false"]);
-    std::fs::write(work.join("f.txt"), "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n").unwrap();
+    std::fs::write(
+        work.join("f.txt"),
+        "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n",
+    )
+    .unwrap();
     std::fs::write(work.join("gone.txt"), "x\ny\nz\n").unwrap();
     sh(&work, &["add", "."]);
     sh(&work, &["commit", "-q", "-m", "base"]);
@@ -268,7 +324,11 @@ fn cached(f: &Fixture, path: &str) -> String {
     sh(&f.work, &["show", &format!(":{path}")])
 }
 
-fn select_changes(hunk: &changes::Hunk, idx: usize, pred: impl Fn(&changes::DiffLine) -> bool) -> changes::Selection {
+fn select_changes(
+    hunk: &changes::Hunk,
+    idx: usize,
+    pred: impl Fn(&changes::DiffLine) -> bool,
+) -> changes::Selection {
     changes::Selection {
         hunk: idx,
         id: hunk.id.clone(),
@@ -285,9 +345,17 @@ fn select_changes(hunk: &changes::Hunk, idx: usize, pred: impl Fn(&changes::Diff
 #[test]
 fn status_reports_partial_untracked_and_deleted() {
     let f = plain_repo();
-    std::fs::write(f.work.join("f.txt"), "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n").unwrap();
+    std::fs::write(
+        f.work.join("f.txt"),
+        "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n",
+    )
+    .unwrap();
     sh(&f.work, &["add", "f.txt"]);
-    std::fs::write(f.work.join("f.txt"), "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\nFIFTEEN\n").unwrap();
+    std::fs::write(
+        f.work.join("f.txt"),
+        "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\nFIFTEEN\n",
+    )
+    .unwrap();
     std::fs::write(f.work.join("new file.txt"), "hello\n").unwrap();
     std::fs::remove_file(f.work.join("gone.txt")).unwrap();
     let st = changes::status(&f.work).unwrap();
@@ -302,7 +370,11 @@ fn status_reports_partial_untracked_and_deleted() {
 fn stage_and_unstage_single_lines_across_hunks() {
     let f = plain_repo();
     // Two hunks: line 2 and line 14 changed.
-    std::fs::write(f.work.join("f.txt"), "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\nFOURTEEN\n15\n").unwrap();
+    std::fs::write(
+        f.work.join("f.txt"),
+        "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\nFOURTEEN\n15\n",
+    )
+    .unwrap();
     let d = changes::file_diff(&f.work, "f.txt", false).unwrap();
     assert_eq!(d.unstaged.hunks.len(), 2);
     assert!(d.line_staging);
@@ -314,9 +386,20 @@ fn stage_and_unstage_single_lines_across_hunks() {
 
     // Stage all of hunk 1 and the rest of hunk 2 in one call.
     let d = changes::file_diff(&f.work, "f.txt", false).unwrap();
-    let sels: Vec<_> = d.unstaged.hunks.iter().enumerate().map(|(i, h)| select_changes(h, i, |_| true)).collect();
+    let sels: Vec<_> = d
+        .unstaged
+        .hunks
+        .iter()
+        .enumerate()
+        .map(|(i, h)| select_changes(h, i, |_| true))
+        .collect();
     changes::apply_lines(&f.work, "f.txt", false, "unstaged", &sels).unwrap();
-    assert_eq!(cached(&f, "f.txt"), std::fs::read_to_string(f.work.join("f.txt")).unwrap().trim_end());
+    assert_eq!(
+        cached(&f, "f.txt"),
+        std::fs::read_to_string(f.work.join("f.txt"))
+            .unwrap()
+            .trim_end()
+    );
 
     // Unstage only the "-2" removal: the index keeps line 2 next to TWO.
     let d = changes::file_diff(&f.work, "f.txt", false).unwrap();
@@ -337,7 +420,10 @@ fn partially_stage_untracked_file() {
     changes::apply_lines(&f.work, "new.ts", true, "unstaged", &[sel]).unwrap();
     assert_eq!(cached(&f, "new.ts"), "a\nc");
     let st = changes::status(&f.work).unwrap();
-    assert_eq!(st.iter().find(|s| s.path == "new.ts").unwrap().staged, "partial");
+    assert_eq!(
+        st.iter().find(|s| s.path == "new.ts").unwrap().staged,
+        "partial"
+    );
 
     // Unstaging everything again leaves an empty new file in the index, not an error.
     let d = changes::file_diff(&f.work, "new.ts", false).unwrap();
@@ -372,13 +458,24 @@ fn line_staging_with_crlf_files() {
 #[test]
 fn stale_selection_is_refused() {
     let f = plain_repo();
-    std::fs::write(f.work.join("f.txt"), "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n").unwrap();
+    std::fs::write(
+        f.work.join("f.txt"),
+        "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n",
+    )
+    .unwrap();
     let d = changes::file_diff(&f.work, "f.txt", false).unwrap();
     let sel = select_changes(&d.unstaged.hunks[0], 0, |_| true);
-    std::fs::write(f.work.join("f.txt"), "ONE\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n").unwrap();
+    std::fs::write(
+        f.work.join("f.txt"),
+        "ONE\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n",
+    )
+    .unwrap();
     let err = changes::apply_lines(&f.work, "f.txt", false, "unstaged", &[sel]).unwrap_err();
     assert!(err.contains("changed since"), "{err}");
-    assert_eq!(cached(&f, "f.txt"), "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15");
+    assert_eq!(
+        cached(&f, "f.txt"),
+        "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15"
+    );
 }
 
 #[test]
@@ -390,9 +487,257 @@ fn stage_files_and_commit() {
     let st = changes::status(&f.work).unwrap();
     assert!(st.iter().all(|s| s.staged == "all"), "{st:?}");
     changes::unstage_files(&f.work, &["a.txt".into()]).unwrap();
-    assert!(changes::status(&f.work).unwrap().iter().any(|s| s.path == "a.txt" && s.untracked));
+    assert!(
+        changes::status(&f.work)
+            .unwrap()
+            .iter()
+            .any(|s| s.path == "a.txt" && s.untracked)
+    );
     assert!(changes::commit(&f.work, "  ").is_err());
     let hash = changes::commit(&f.work, "Remove gone.txt\n\nNo longer needed.").unwrap();
     assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), hash);
-    assert_eq!(sh(&f.work, &["log", "-1", "--format=%s%n%b"]), "Remove gone.txt\nNo longer needed.");
+    assert_eq!(
+        sh(&f.work, &["log", "-1", "--format=%s%n%b"]),
+        "Remove gone.txt\nNo longer needed."
+    );
+}
+
+// ---- M3: reshape, split, undo ----
+
+use crate::reshape::{self, Step};
+
+/// main: base. mixed: c1 search (uses helper), c2 helper + footer fix, c3 underline.
+fn mixed_repo() -> (Fixture, [String; 3]) {
+    let f = plain_repo();
+    std::fs::write(f.work.join("footer.txt"), "footer\n").unwrap();
+    std::fs::write(f.work.join("underline.txt"), "underline\n").unwrap();
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "more base"]);
+    sh(&f.work, &["checkout", "-q", "-b", "mixed"]);
+    std::fs::write(f.work.join("search.ts"), "import { h } from './helper';\n").unwrap();
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "Search box using helper"]);
+    std::fs::write(f.work.join("helper.ts"), "export const h = 1;\n").unwrap();
+    std::fs::write(f.work.join("footer.txt"), "footer fixed\n").unwrap();
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "Helper plus footer fix"]);
+    std::fs::write(f.work.join("underline.txt"), "underline tweaked\n").unwrap();
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "Underline tweak"]);
+    let h = |r: &str| sh(&f.work, &["rev-parse", r]);
+    let hashes = [h("HEAD~2"), h("HEAD~1"), h("HEAD")];
+    (f, hashes)
+}
+
+fn subjects(f: &Fixture) -> Vec<String> {
+    sh(&f.work, &["log", "--reverse", "--format=%s", "main..HEAD"])
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+fn st(hash: &str, action: &str, message: Option<&str>) -> Step {
+    Step {
+        hash: hash.into(),
+        action: action.into(),
+        message: message.map(str::to_string),
+    }
+}
+
+#[test]
+fn reshape_reorders_rewords_drops_and_undoes() {
+    let (f, [c1, c2, c3]) = mixed_repo();
+    let tip = sh(&f.work, &["rev-parse", "HEAD"]);
+    let plan = reshape::load_plan(&f.work, None).unwrap();
+    assert_eq!(plan.branch, "mixed");
+    assert_eq!(
+        plan.commits
+            .iter()
+            .map(|c| c.hash.clone())
+            .collect::<Vec<_>>(),
+        vec![c1.clone(), c2.clone(), c3.clone()]
+    );
+
+    let steps = [
+        st(&c2, "reword", Some("Add helper and fix footer")),
+        st(&c1, "pick", None),
+        st(&c3, "drop", None),
+    ];
+    let s = reshape::apply(&f.work, "mixed", &plan.base, &steps, "Reshape mixed").unwrap();
+    assert_eq!(s.kind, "none");
+    assert_eq!(
+        subjects(&f),
+        vec!["Add helper and fix footer", "Search box using helper"]
+    );
+    assert_eq!(
+        std::fs::read_to_string(f.work.join("underline.txt")).unwrap(),
+        "underline\n"
+    );
+    assert_eq!(s.undo.as_deref(), Some("Reshape mixed"));
+
+    reshape::undo_last(&f.work).unwrap();
+    assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), tip);
+    assert!(reshape::state(&f.work).unwrap().undo.is_none());
+}
+
+#[test]
+fn reshape_squashes_with_combined_message() {
+    let (f, [c1, c2, c3]) = mixed_repo();
+    let plan = reshape::load_plan(&f.work, None).unwrap();
+    let steps = [
+        st(&c1, "pick", Some("Search with helper\n\nCombined.")),
+        st(&c2, "squash", None),
+        st(&c3, "pick", None),
+    ];
+    reshape::apply(&f.work, "mixed", &plan.base, &steps, "Squash").unwrap();
+    assert_eq!(subjects(&f), vec!["Search with helper", "Underline tweak"]);
+    assert_eq!(
+        sh(&f.work, &["log", "-1", "--format=%b", "HEAD~1"]),
+        "Combined."
+    );
+    let files = sh(&f.work, &["show", "--name-only", "--format=", "HEAD~1"]);
+    assert!(
+        files.contains("helper.ts") && files.contains("search.ts") && files.contains("footer.txt")
+    );
+}
+
+#[test]
+fn reshape_splits_a_commit_in_parts() {
+    let (f, [c1, c2, c3]) = mixed_repo();
+    let tip = sh(&f.work, &["rev-parse", "HEAD"]);
+    let plan = reshape::load_plan(&f.work, None).unwrap();
+    let steps = [
+        st(&c1, "pick", None),
+        st(&c2, "split", None),
+        st(&c3, "pick", None),
+    ];
+    let s = reshape::apply(&f.work, "mixed", &plan.base, &steps, "Split").unwrap();
+    assert_eq!(s.kind, "rebase");
+    assert_eq!(s.branch.as_deref(), Some("mixed"));
+    let split = s.split.expect("split stop");
+    assert_eq!(split.subject, "Helper plus footer fix");
+    assert_eq!((s.tracked_changes, s.untracked), (1, 1));
+
+    // Continuing with changes left is refused.
+    assert!(reshape::continue_op(&f.work).is_err());
+
+    changes::stage_files(&f.work, &["helper.ts".into()]).unwrap();
+    changes::commit(&f.work, "Add helper").unwrap();
+    changes::stage_files(&f.work, &["footer.txt".into()]).unwrap();
+    changes::commit(&f.work, "Fix footer").unwrap();
+    let s = reshape::continue_op(&f.work).unwrap();
+    assert_eq!(s.kind, "none");
+    assert_eq!(
+        subjects(&f),
+        vec![
+            "Search box using helper",
+            "Add helper",
+            "Fix footer",
+            "Underline tweak"
+        ]
+    );
+    assert_eq!(sh(&f.work, &["diff", &tip, "HEAD"]), "");
+    assert_eq!(s.undo.as_deref(), Some("Split"));
+}
+
+#[test]
+fn conflicting_reorder_can_be_aborted() {
+    let f = plain_repo();
+    sh(&f.work, &["checkout", "-q", "-b", "topic"]);
+    std::fs::write(f.work.join("f.txt"), "one\n").unwrap();
+    sh(&f.work, &["commit", "-q", "-am", "first edit"]);
+    std::fs::write(f.work.join("f.txt"), "two\n").unwrap();
+    sh(&f.work, &["commit", "-q", "-am", "second edit"]);
+    let tip = sh(&f.work, &["rev-parse", "HEAD"]);
+    let plan = reshape::load_plan(&f.work, None).unwrap();
+    let [a, b] = [&plan.commits[0].hash, &plan.commits[1].hash];
+    let s = reshape::apply(
+        &f.work,
+        "topic",
+        &plan.base,
+        &[st(b, "pick", None), st(a, "pick", None)],
+        "Swap",
+    )
+    .unwrap();
+    assert_eq!(s.kind, "rebase");
+    assert_eq!(s.conflicted, vec!["f.txt"]);
+    assert!(s.split.is_none());
+    assert!(reshape::continue_op(&f.work).is_err());
+    let s = reshape::abort_op(&f.work).unwrap();
+    assert_eq!(s.kind, "none");
+    assert!(s.undo.is_none());
+    assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), tip);
+}
+
+#[test]
+fn reshape_refuses_unsafe_situations() {
+    let (f, [c1, c2, c3]) = mixed_repo();
+    // On main without a base.
+    sh(&f.work, &["checkout", "-q", "main"]);
+    sh(
+        &f.work,
+        &["remote", "add", "origin", "https://example.invalid/x.git"],
+    );
+    assert!(
+        reshape::load_plan(&f.work, None)
+            .unwrap_err()
+            .contains("You are on main")
+    );
+    sh(&f.work, &["checkout", "-q", "mixed"]);
+    // Dirty work tree.
+    let plan = reshape::load_plan(&f.work, None).unwrap();
+    std::fs::write(f.work.join("footer.txt"), "dirty\n").unwrap();
+    let steps = [
+        st(&c2, "pick", None),
+        st(&c1, "pick", None),
+        st(&c3, "pick", None),
+    ];
+    assert!(
+        reshape::apply(&f.work, "mixed", &plan.base, &steps, "x")
+            .unwrap_err()
+            .contains("uncommitted")
+    );
+    sh(&f.work, &["checkout", "--", "footer.txt"]);
+    // Steps that don't match the branch.
+    assert!(
+        reshape::apply(&f.work, "mixed", &plan.base, &steps[..2], "x")
+            .unwrap_err()
+            .contains("changed")
+    );
+    // Reshape from here: base is the parent of the selected commit.
+    let from_c2 = reshape::load_plan(&f.work, Some(&format!("{c2}^"))).unwrap();
+    assert_eq!(from_c2.commits.len(), 2);
+    // Merges in range.
+    sh(&f.work, &["checkout", "-q", "-b", "side", "main"]);
+    commit(&f.work, "side.txt", "side");
+    sh(&f.work, &["checkout", "-q", "mixed"]);
+    sh(
+        &f.work,
+        &["merge", "-q", "--no-ff", "-m", "merge side", "side"],
+    );
+    assert!(
+        reshape::load_plan(&f.work, None)
+            .unwrap_err()
+            .contains("merge commits")
+    );
+}
+
+#[test]
+fn abort_during_split_restores_the_branch() {
+    let (f, [c1, c2, c3]) = mixed_repo();
+    let tip = sh(&f.work, &["rev-parse", "HEAD"]);
+    let plan = reshape::load_plan(&f.work, None).unwrap();
+    let steps = [
+        st(&c1, "pick", None),
+        st(&c2, "split", None),
+        st(&c3, "pick", None),
+    ];
+    reshape::apply(&f.work, "mixed", &plan.base, &steps, "Split").unwrap();
+    changes::stage_files(&f.work, &["helper.ts".into()]).unwrap();
+    changes::commit(&f.work, "Add helper").unwrap();
+    let s = reshape::abort_op(&f.work).unwrap();
+    assert_eq!(s.kind, "none");
+    assert!(s.undo.is_none());
+    assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), tip);
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
 }

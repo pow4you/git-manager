@@ -4,6 +4,7 @@ mod cleanup;
 mod git;
 mod graph;
 mod repos;
+mod reshape;
 mod webstorm;
 
 #[cfg(test)]
@@ -89,7 +90,11 @@ async fn working_status(repo: String) -> Result<Vec<changes::FileStatus>, String
 }
 
 #[tauri::command]
-async fn file_diff(repo: String, path: String, untracked: bool) -> Result<changes::FileDiff, String> {
+async fn file_diff(
+    repo: String,
+    path: String,
+    untracked: bool,
+) -> Result<changes::FileDiff, String> {
     blocking(move || changes::file_diff(&PathBuf::from(repo), &path, untracked)).await
 }
 
@@ -102,7 +107,13 @@ async fn apply_lines(
     selections: Vec<changes::Selection>,
 ) -> Result<(), String> {
     blocking(move || {
-        changes::apply_lines(&PathBuf::from(repo), &path, untracked, &section, &selections)
+        changes::apply_lines(
+            &PathBuf::from(repo),
+            &path,
+            untracked,
+            &section,
+            &selections,
+        )
     })
     .await
 }
@@ -120,6 +131,42 @@ async fn unstage_files(repo: String, paths: Vec<String>) -> Result<(), String> {
 #[tauri::command]
 async fn commit(repo: String, message: String) -> Result<String, String> {
     blocking(move || changes::commit(&PathBuf::from(repo), &message)).await
+}
+
+#[tauri::command]
+async fn reshape_load(repo: String, base: Option<String>) -> Result<reshape::Plan, String> {
+    blocking(move || reshape::load_plan(&PathBuf::from(repo), base.as_deref())).await
+}
+
+#[tauri::command]
+async fn reshape_apply(
+    repo: String,
+    branch: String,
+    base: String,
+    steps: Vec<reshape::Step>,
+    label: String,
+) -> Result<reshape::OperationState, String> {
+    blocking(move || reshape::apply(&PathBuf::from(repo), &branch, &base, &steps, &label)).await
+}
+
+#[tauri::command]
+async fn operation_state(repo: String) -> Result<reshape::OperationState, String> {
+    blocking(move || reshape::state(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn operation_continue(repo: String) -> Result<reshape::OperationState, String> {
+    blocking(move || reshape::continue_op(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn operation_abort(repo: String) -> Result<reshape::OperationState, String> {
+    blocking(move || reshape::abort_op(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn undo_last(repo: String) -> Result<String, String> {
+    blocking(move || reshape::undo_last(&PathBuf::from(repo))).await
 }
 
 #[tauri::command]
@@ -149,6 +196,12 @@ pub fn run() {
             stage_files,
             unstage_files,
             commit,
+            reshape_load,
+            reshape_apply,
+            operation_state,
+            operation_continue,
+            operation_abort,
+            undo_last,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

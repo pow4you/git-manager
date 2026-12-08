@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import type { Branch, BranchInfo, CommitDetail as Detail, FileStatus, Graph, RepoEntry } from "./api";
+import type { Branch, BranchInfo, CommitDetail as Detail, FileStatus, Graph, OperationState, RepoEntry } from "./api";
 import { api, errorText } from "./api";
 import RepoSwitcher from "./components/RepoSwitcher.vue";
 import BranchSidebar from "./components/BranchSidebar.vue";
@@ -9,6 +9,7 @@ import GraphView from "./components/GraphView.vue";
 import CommitDetail from "./components/CommitDetail.vue";
 import CleanupDialog from "./components/CleanupDialog.vue";
 import ChangesView from "./components/ChangesView.vue";
+import ReshapeDialog from "./components/ReshapeDialog.vue";
 
 const repos = ref<RepoEntry[]>([]);
 const current = ref<RepoEntry | null>(null);
@@ -27,6 +28,10 @@ const files = ref<FileStatus[]>([]);
 const view = ref<"changes" | "history">(localStorage.getItem("view") === "changes" ? "changes" : "history");
 // Bumped on every refresh so the open diff reloads too.
 const version = ref(0);
+const op = ref<OperationState | null>(null);
+const opBusy = ref(false);
+// `undefined` = closed; `null` = branch since it left the default branch; a revision = from there.
+const reshapeBase = ref<string | null | undefined>(undefined);
 
 watch(staleDays, (d) => localStorage.setItem("staleDays", String(d)));
 watch(view, (v) => localStorage.setItem("view", v));
@@ -34,6 +39,7 @@ watch(view, (v) => localStorage.setItem("view", v));
 const headLabel = computed(() => {
   const info = branchInfo.value;
   if (!info) return "";
+  if (op.value?.kind === "rebase" && op.value.branch) return `${op.value.branch} (rebasing)`;
   return info.head ?? (info.headHash ? `detached at ${info.headHash.slice(0, 8)}` : "no commits");
 });
 
@@ -45,12 +51,14 @@ async function refresh(opts: { resetView?: boolean } = {}) {
   const token = ++loadToken;
   loading.value = true;
   try {
-    const [info, g, st] = await Promise.all([
+    const [info, g, st, state] = await Promise.all([
       api.listBranches(repo.path),
       api.loadGraph(repo.path),
       api.workingStatus(repo.path),
+      api.operationState(repo.path),
     ]);
     if (token !== loadToken) return;
+    op.value = state;
     branchInfo.value = info;
     graph.value = g;
     files.value = st;
@@ -106,6 +114,7 @@ async function switchRepo(repo: RepoEntry | null) {
   branchInfo.value = null;
   graph.value = null;
   files.value = [];
+  op.value = null;
   selected.value = null;
   detail.value = null;
   error.value = null;
@@ -164,9 +173,54 @@ async function openInWebStorm(file?: string) {
   }
 }
 
+async function onReshaped(state: OperationState) {
+  reshapeBase.value = undefined;
+  op.value = state;
+  // A split stops the rebase so the commit can be redone in parts in Changes.
+  if (state.split || state.conflicted.length) view.value = "changes";
+  await refresh();
+}
+
+async function runOp(action: (repo: string) => Promise<unknown>) {
+  if (!current.value) return;
+  opBusy.value = true;
+  try {
+    await action(current.value.path);
+    error.value = null;
+  } catch (e) {
+    error.value = errorText(e);
+  } finally {
+    opBusy.value = false;
+    await refresh();
+    if (op.value?.split || op.value?.conflicted.length) view.value = "changes";
+  }
+}
+
+const opMessage = computed(() => {
+  const s = op.value;
+  if (!s || s.kind === "none") return "";
+  const step = s.total ? ` (step ${s.done} of ${s.total})` : "";
+  const name = s.kind === "cherry-pick" ? "Cherry-pick" : s.kind[0].toUpperCase() + s.kind.slice(1);
+  if (s.conflicted.length) {
+    const n = s.conflicted.length;
+    return `${name} paused${step}: ${n} ${n === 1 ? "file has" : "files have"} conflicts. Resolve them in WebStorm, tick them in Changes, then Continue.`;
+  }
+  if (s.split) {
+    const left = s.trackedChanges + s.untracked;
+    return `Splitting "${s.split.subject}"${step}. Stage part of the changes and commit; repeat until nothing is left${left ? ` (${left} ${left === 1 ? "file" : "files"} left)` : ""}, then Continue.`;
+  }
+  return `${name} in progress${step}.`;
+});
+
+const canContinue = computed(() => {
+  const s = op.value;
+  if (!s || s.kind === "none" || s.conflicted.length) return false;
+  return !s.split || s.trackedChanges === 0;
+});
+
 // Pick up changes made in WebStorm or the terminal when the window regains focus.
 function onFocus() {
-  if (!showCleanup.value && !loading.value) void refresh();
+  if (!showCleanup.value && reshapeBase.value === undefined && !loading.value) void refresh();
 }
 
 onMounted(async () => {
@@ -195,6 +249,21 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
         <button :disabled="fetching" title="git fetch --all --prune" @click="fetchAll">
           {{ fetching ? "Fetching..." : "Fetch" }}
         </button>
+        <button
+          v-if="op?.undo"
+          :disabled="opBusy"
+          :title="`Put ${op.branch} back to where it was before: ${op.undo}`"
+          @click="runOp(api.undoLast)"
+        >
+          Undo
+        </button>
+        <button
+          :disabled="!branchInfo?.head || op?.kind !== 'none'"
+          title="Reorder, reword, squash, split or drop the commits of the current branch"
+          @click="reshapeBase = null"
+        >
+          Reshape...
+        </button>
         <button :disabled="loading" title="Reload branches and history" @click="refresh()">Refresh</button>
         <button title="Open this repository in WebStorm" @click="openInWebStorm()">Open in WebStorm</button>
       </template>
@@ -203,6 +272,23 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
     <div v-if="error" class="error-bar">
       <span>{{ error }}</span>
       <button class="link" @click="error = null">Dismiss</button>
+    </div>
+
+    <div v-if="opMessage" class="op-bar" :class="{ conflict: op?.conflicted.length }">
+      <span>{{ opMessage }}</span>
+      <span class="op-actions">
+        <button
+          class="primary"
+          :disabled="opBusy || !canContinue"
+          :title="canContinue ? 'Continue the operation' : 'Not ready yet; see the message'"
+          @click="runOp(api.operationContinue)"
+        >
+          Continue
+        </button>
+        <button :disabled="opBusy" title="Stop and put the branch back as it was" @click="runOp(api.operationAbort)">
+          Abort
+        </button>
+      </span>
     </div>
 
     <main v-if="current" class="panes">
@@ -220,7 +306,8 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
         class="span-2"
         :repo="current.path"
         :files="files"
-        :branch="branchInfo?.head ?? null"
+        :branch="branchInfo?.head ?? op?.branch ?? null"
+        :splitting="op?.split ?? null"
         :version="version"
         @changed="refresh()"
         @committed="onCommitted"
@@ -238,7 +325,13 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
       />
       <CommitDetail
         v-if="view === 'history'"
-        :detail="detail" :loading="detailLoading" @open="openInWebStorm" @select="selectAndReveal" />
+        :detail="detail"
+        :loading="detailLoading"
+        :can-reshape="!!branchInfo?.head && op?.kind === 'none'"
+        @open="openInWebStorm"
+        @select="selectAndReveal"
+        @reshape="reshapeBase = `${$event}^`"
+      />
     </main>
 
     <main v-else class="welcome">
@@ -246,6 +339,14 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
       <p class="muted">Add a folder that contains a git repository to get started.</p>
       <button class="primary" @click="addRepo">Add repository...</button>
     </main>
+
+    <ReshapeDialog
+      v-if="reshapeBase !== undefined && current"
+      :repo="current.path"
+      :base="reshapeBase"
+      @applied="onReshaped"
+      @close="reshapeBase = undefined"
+    />
 
     <CleanupDialog
       v-if="showCleanup && current"
@@ -298,6 +399,28 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
   border-bottom: 1px solid var(--border);
   white-space: pre-wrap;
   user-select: text;
+}
+
+.op-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--badge-local);
+  color: var(--badge-local-text);
+  border-bottom: 1px solid var(--border);
+}
+
+.op-bar.conflict {
+  background: var(--diff-del);
+  color: var(--text);
+}
+
+.op-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
 }
 
 .panes {

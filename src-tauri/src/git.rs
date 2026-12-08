@@ -58,6 +58,24 @@ pub fn run(repo: &Path, args: &[&str]) -> Result<String, String> {
     run_raw(repo, args).map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
+/// Run git with extra environment variables (editors for `git rebase -i`). Rebase reports
+/// conflicts on stdout, so the error carries stdout and stderr together.
+pub fn run_env(repo: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<String, String> {
+    let out = command(repo, args)
+        .envs(env.iter().copied())
+        .output()
+        .map_err(|e| format!("{SPAWN_ERROR}: {e}"))?;
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    if out.status.success() {
+        Ok(stdout)
+    } else {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        Err(format!("{}\n{}", stdout.trim(), stderr.trim())
+            .trim()
+            .to_string())
+    }
+}
+
 /// Run git with `input` on stdin (patches for `git apply`, messages for `git commit -F -`).
 pub fn run_with_input(repo: &Path, args: &[&str], input: &[u8]) -> Result<String, String> {
     let mut child = command(repo, args)

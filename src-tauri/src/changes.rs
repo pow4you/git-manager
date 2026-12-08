@@ -220,11 +220,23 @@ pub fn parse_diff(out: &str) -> Section {
                         }
                     }
                     '+' => {
-                        h.lines.push(DiffLine { kind, text, old_no: None, new_no: Some(new_no), no_newline: false });
+                        h.lines.push(DiffLine {
+                            kind,
+                            text,
+                            old_no: None,
+                            new_no: Some(new_no),
+                            no_newline: false,
+                        });
                         new_no += 1;
                     }
                     '-' => {
-                        h.lines.push(DiffLine { kind, text, old_no: Some(old_no), new_no: None, no_newline: false });
+                        h.lines.push(DiffLine {
+                            kind,
+                            text,
+                            old_no: Some(old_no),
+                            new_no: None,
+                            no_newline: false,
+                        });
                         old_no += 1;
                     }
                     _ => {
@@ -382,7 +394,12 @@ pub struct Selection {
 /// `reverse` is for unstaging: the patch is then applied with `git apply -R`.
 /// Forward: unselected `-` lines become context, unselected `+` lines are dropped.
 /// Reverse: unselected `+` lines become context, unselected `-` lines are dropped.
-pub fn build_patch(section: &Section, picks: &[(&Hunk, HashSet<usize>)], reverse: bool, path: &str) -> String {
+pub fn build_patch(
+    section: &Section,
+    picks: &[(&Hunk, HashSet<usize>)],
+    reverse: bool,
+    path: &str,
+) -> String {
     let total_changes: usize = section
         .hunks
         .iter()
@@ -391,7 +408,11 @@ pub fn build_patch(section: &Section, picks: &[(&Hunk, HashSet<usize>)], reverse
         .count();
     let picked_changes: usize = picks
         .iter()
-        .map(|(h, set)| set.iter().filter(|&&i| h.lines.get(i).is_some_and(|l| l.kind != ' ')).count())
+        .map(|(h, set)| {
+            set.iter()
+                .filter(|&&i| h.lines.get(i).is_some_and(|l| l.kind != ' '))
+                .count()
+        })
         .sum();
     let partial = picked_changes < total_changes;
 
@@ -454,15 +475,25 @@ pub fn build_patch(section: &Section, picks: &[(&Hunk, HashSet<usize>)], reverse
         // The side that has to match the index keeps its original start line.
         let (old_start, new_start) = if reverse {
             let ns = hunk.new_start as i64;
-            let os = if old_count == 0 { ns - delta - 1 } else { ns - delta };
+            let os = if old_count == 0 {
+                ns - delta - 1
+            } else {
+                ns - delta
+            };
             (os.max(0), ns)
         } else {
             let os = hunk.old_start as i64;
-            let ns = if new_count == 0 { os + delta - 1 } else { os + delta };
+            let ns = if new_count == 0 {
+                os + delta - 1
+            } else {
+                os + delta
+            };
             (os, ns.max(0))
         };
         delta += new_count as i64 - old_count as i64;
-        out.push_str(&format!("@@ -{old_start},{old_count} +{new_start},{new_count} @@\n"));
+        out.push_str(&format!(
+            "@@ -{old_start},{old_count} +{new_start},{new_count} @@\n"
+        ));
         out.push_str(&body);
     }
     out
@@ -542,7 +573,11 @@ pub fn commit(repo: &Path, message: &str) -> Result<String, String> {
     if message.trim().is_empty() {
         return Err("Write a commit message first".into());
     }
-    git::run_with_input(repo, &["commit", "--cleanup=strip", "-F", "-"], message.as_bytes())?;
+    git::run_with_input(
+        repo,
+        &["commit", "--cleanup=strip", "-F", "-"],
+        message.as_bytes(),
+    )?;
     git::run(repo, &["rev-parse", "HEAD"]).map(|h| h.trim().to_string())
 }
 
@@ -558,7 +593,10 @@ mod tests {
         assert_eq!(s.header.len(), 4);
         assert_eq!(s.hunks.len(), 1);
         let h = &s.hunks[0];
-        assert_eq!((h.old_start, h.old_count, h.new_start, h.new_count), (1, 4, 1, 4));
+        assert_eq!(
+            (h.old_start, h.old_count, h.new_start, h.new_count),
+            (1, 4, 1, 4)
+        );
         let kinds: String = h.lines.iter().map(|l| l.kind).collect();
         assert_eq!(kinds, " -+ -+");
         assert_eq!(h.lines[2].new_no, Some(2));
@@ -567,7 +605,8 @@ mod tests {
 
     #[test]
     fn single_line_ranges_and_no_newline_marker() {
-        let s = parse_diff("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n\\ No newline at end of file\n+new\n");
+        let s =
+            parse_diff("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n\\ No newline at end of file\n+new\n");
         let h = &s.hunks[0];
         assert_eq!((h.old_count, h.new_count), (1, 1));
         assert!(h.lines[0].no_newline);

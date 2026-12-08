@@ -61,7 +61,14 @@ fn parse_track(track: &str) -> (u32, u32, bool) {
 fn merged_into(repo: &Path, target: &str) -> HashSet<String> {
     git::try_run(
         repo,
-        &["for-each-ref", "--merged", target, "--format=%(refname)", "refs/heads", "refs/remotes"],
+        &[
+            "for-each-ref",
+            "--merged",
+            target,
+            "--format=%(refname)",
+            "refs/heads",
+            "refs/remotes",
+        ],
     )
     .map(|out| out.lines().map(str::to_string).collect())
     .unwrap_or_default()
@@ -125,7 +132,12 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
 
     let default_remote_branch = git::try_run(
         repo,
-        &["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
+        &[
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "refs/remotes/origin/HEAD",
+        ],
     )
     .map(|s| s.trim().to_string())
     .filter(|s| !s.is_empty())
@@ -142,7 +154,11 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
         .or_else(|| {
             ["main", "master"]
                 .iter()
-                .find(|n| branches.iter().any(|b| b.kind == "local" && b.branch == **n))
+                .find(|n| {
+                    branches
+                        .iter()
+                        .any(|b| b.kind == "local" && b.branch == **n)
+                })
                 .map(|s| s.to_string())
         });
 
@@ -157,7 +173,10 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
         b.merged = merged.contains(&b.full_ref);
     }
 
-    let head = branches.iter().find(|b| b.is_head).map(|b| b.branch.clone());
+    let head = branches
+        .iter()
+        .find(|b| b.is_head)
+        .map(|b| b.branch.clone());
     let head_hash = git::try_run(repo, &["rev-parse", "--verify", "--quiet", "HEAD"])
         .map(|s| s.trim().to_string());
 

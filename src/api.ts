@@ -146,6 +146,47 @@ export interface Selection {
   lines: number[];
 }
 
+export interface PlanCommit {
+  hash: string;
+  subject: string;
+  message: string;
+  author: string;
+  time: number;
+}
+
+export interface Plan {
+  branch: string;
+  base: string;
+  baseSubject: string;
+  commits: PlanCommit[];
+}
+
+export type StepAction = "pick" | "reword" | "squash" | "split" | "drop";
+
+export interface Step {
+  hash: string;
+  action: StepAction;
+  message: string | null;
+}
+
+export interface SplitInfo {
+  hash: string;
+  subject: string;
+  message: string;
+}
+
+export interface OperationState {
+  kind: "none" | "rebase" | "merge" | "cherry-pick" | "revert";
+  branch: string | null;
+  conflicted: string[];
+  split: SplitInfo | null;
+  done: number;
+  total: number;
+  trackedChanges: number;
+  untracked: number;
+  undo: string | null;
+}
+
 export const api = {
   listRepos: () => invoke<RepoEntry[]>("list_repos"),
   addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
@@ -169,6 +210,13 @@ export const api = {
   stageFiles: (repo: string, paths: string[]) => invoke<void>("stage_files", { repo, paths }),
   unstageFiles: (repo: string, paths: string[]) => invoke<void>("unstage_files", { repo, paths }),
   commit: (repo: string, message: string) => invoke<string>("commit", { repo, message }),
+  reshapeLoad: (repo: string, base: string | null) => invoke<Plan>("reshape_load", { repo, base }),
+  reshapeApply: (repo: string, branch: string, base: string, steps: Step[], label: string) =>
+    invoke<OperationState>("reshape_apply", { repo, branch, base, steps, label }),
+  operationState: (repo: string) => invoke<OperationState>("operation_state", { repo }),
+  operationContinue: (repo: string) => invoke<OperationState>("operation_continue", { repo }),
+  operationAbort: (repo: string) => invoke<OperationState>("operation_abort", { repo }),
+  undoLast: (repo: string) => invoke<string>("undo_last", { repo }),
   openInWebStorm: (repo: string, file?: string) =>
     invoke<void>("open_in_webstorm", { repo, file: file ?? null }),
 };

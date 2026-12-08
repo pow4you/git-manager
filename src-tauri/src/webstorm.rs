@@ -12,7 +12,10 @@ fn on_path(names: &[&str]) -> Option<PathBuf> {
 }
 
 fn find() -> Option<PathBuf> {
-    if let Some(p) = env::var_os("WEBSTORM_PATH").map(PathBuf::from).filter(|p| p.is_file()) {
+    if let Some(p) = env::var_os("WEBSTORM_PATH")
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+    {
         return Some(p);
     }
     if cfg!(windows) {
@@ -48,6 +51,7 @@ pub fn open(repo: &str, file: Option<&str>) -> Result<(), String> {
     if let Some(f) = file {
         cmd.arg(Path::new(repo).join(f));
     }
-    cmd.spawn().map_err(|e| format!("Could not start WebStorm: {e}"))?;
+    cmd.spawn()
+        .map_err(|e| format!("Could not start WebStorm: {e}"))?;
     Ok(())
 }

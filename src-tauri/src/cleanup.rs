@@ -83,8 +83,16 @@ pub fn candidates(repo: &Path, stale_days: i64, now: i64) -> Result<Candidates, 
         });
     }
     out.sort_by(|a, b| {
-        (a.target.kind != "local", a.target.remote.clone(), a.name.to_lowercase())
-            .cmp(&(b.target.kind != "local", b.target.remote.clone(), b.name.to_lowercase()))
+        (
+            a.target.kind != "local",
+            a.target.remote.clone(),
+            a.name.to_lowercase(),
+        )
+            .cmp(&(
+                b.target.kind != "local",
+                b.target.remote.clone(),
+                b.name.to_lowercase(),
+            ))
     });
     Ok(Candidates {
         candidates: out,
@@ -99,7 +107,9 @@ fn delete_one(repo: &Path, t: &Target) -> Result<String, String> {
             let tip = git::run(repo, &["rev-parse", "--verify", "--quiet", &full])
                 .map_err(|_| "Branch no longer exists".to_string())?;
             if tip.trim() != t.hash {
-                return Err("Branch has new commits since the list was loaded; refresh first".into());
+                return Err(
+                    "Branch has new commits since the list was loaded; refresh first".into(),
+                );
             }
             // `git branch -d` only checks against HEAD or the upstream, so check the default
             // branch ourselves and then delete with -D.
@@ -108,7 +118,11 @@ fn delete_one(repo: &Path, t: &Target) -> Result<String, String> {
                 .default_branch
                 .iter()
                 .map(|b| format!("refs/heads/{b}"))
-                .chain(info.default_remote_branch.iter().map(|b| format!("refs/remotes/{b}")))
+                .chain(
+                    info.default_remote_branch
+                        .iter()
+                        .map(|b| format!("refs/remotes/{b}")),
+                )
                 .collect();
             let merged = bases.iter().any(|base| {
                 git::run(repo, &["merge-base", "--is-ancestor", &t.hash, base]).is_ok()
@@ -117,7 +131,11 @@ fn delete_one(repo: &Path, t: &Target) -> Result<String, String> {
                 return Err("Not merged into the default branch; not deleting".into());
             }
             git::run(repo, &["branch", "-D", &t.branch])?;
-            Ok(format!("Deleted {} (was {})", t.branch, &t.hash[..t.hash.len().min(8)]))
+            Ok(format!(
+                "Deleted {} (was {})",
+                t.branch,
+                &t.hash[..t.hash.len().min(8)]
+            ))
         }
         ("remote", Some(remote)) => {
             // The lease makes the push fail if someone moved the branch in the meantime.
@@ -133,8 +151,16 @@ pub fn delete(repo: &Path, targets: &[Target]) -> Vec<Outcome> {
     targets
         .iter()
         .map(|t| match delete_one(repo, t) {
-            Ok(message) => Outcome { target: t.clone(), ok: true, message },
-            Err(message) => Outcome { target: t.clone(), ok: false, message },
+            Ok(message) => Outcome {
+                target: t.clone(),
+                ok: true,
+                message,
+            },
+            Err(message) => Outcome {
+                target: t.clone(),
+                ok: false,
+                message,
+            },
         })
         .collect()
 }
@@ -151,7 +177,11 @@ pub fn restore(repo: &Path, t: &Target) -> Result<String, String> {
             // Recreate the remote-tracking ref so the graph shows it again without a fetch.
             git::run(
                 repo,
-                &["update-ref", &format!("refs/remotes/{remote}/{}", t.branch), &t.hash],
+                &[
+                    "update-ref",
+                    &format!("refs/remotes/{remote}/{}", t.branch),
+                    &t.hash,
+                ],
             )?;
             Ok(format!("Restored {remote}/{}", t.branch))
         }

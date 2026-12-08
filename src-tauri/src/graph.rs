@@ -192,8 +192,11 @@ fn ref_labels(repo: &Path) -> HashMap<String, Vec<RefLabel>> {
 
 pub fn load(repo: &Path, limit: usize) -> Result<Graph, String> {
     let has_commits = git::try_run(repo, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_some()
-        || git::try_run(repo, &["for-each-ref", "--count=1", "refs/heads", "refs/remotes"])
-            .is_some_and(|s| !s.trim().is_empty());
+        || git::try_run(
+            repo,
+            &["for-each-ref", "--count=1", "refs/heads", "refs/remotes"],
+        )
+        .is_some_and(|s| !s.trim().is_empty());
     if !has_commits {
         return Ok(Graph {
             rows: Vec::new(),
@@ -328,7 +331,16 @@ pub fn detail(repo: &Path, hash: &str) -> Result<CommitDetail, String> {
     let files_out = match parents.first() {
         None => git::run(
             repo,
-            &["diff-tree", "--root", "-r", "-M", "--name-status", "--no-commit-id", "-z", hash],
+            &[
+                "diff-tree",
+                "--root",
+                "-r",
+                "-M",
+                "--name-status",
+                "--no-commit-id",
+                "-z",
+                hash,
+            ],
         )?,
         Some(p) => git::run(repo, &["diff", "-M", "--name-status", "-z", p, hash])?,
     };

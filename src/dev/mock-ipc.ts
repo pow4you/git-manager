@@ -1,13 +1,44 @@
 // Dev only: lets the UI run in a plain browser (`pnpm dev`, no Tauri) using backend output
 // recorded from a real repository. Regenerate fixture.json with the `dump_ui_fixture` test in
-// src-tauri/src/fixture_tests.rs. Deletions and restores only pretend to succeed.
+// src-tauri/src/fixture_tests.rs. Writes only pretend to succeed; reshape keeps a little state
+// so the operation bar and undo button can be seen.
 import { mockIPC } from "@tauri-apps/api/mocks";
 import fixture from "./fixture.json";
 
 type Args = Record<string, unknown>;
+type Row = (typeof fixture.graph.rows)[number];
+
+const idle = {
+  kind: "none",
+  branch: "main",
+  conflicted: [] as string[],
+  split: null as null | { hash: string; subject: string; message: string },
+  done: 0,
+  total: 0,
+  trackedChanges: 0,
+  untracked: 0,
+  undo: null as string | null,
+};
+
+/** The three commits of the demo's "mixed" branch, oldest first. */
+function mixedCommits(): Row[] {
+  const byHash = new Map(fixture.graph.rows.map((r) => [r.hash, r]));
+  let row = fixture.graph.rows.find((r) => r.refs.some((l) => l.name === "mixed"));
+  const out: Row[] = [];
+  while (row && out.length < 3) {
+    out.unshift(row);
+    row = byHash.get(row.parents[0]);
+  }
+  return out;
+}
+
+function byParent(row: Row): Row {
+  return fixture.graph.rows.find((r) => r.hash === row.parents[0]) ?? row;
+}
 
 export function installMockIpc() {
   const repo = { path: fixture.repo, name: "demo (mock)" };
+  let op = { ...idle };
   mockIPC((cmd: string, args?: unknown) => {
     const a = (args ?? {}) as Args;
     switch (cmd) {
@@ -44,6 +75,35 @@ export function installMockIpc() {
         return null;
       case "commit":
         return fixture.graph.rows[0].hash;
+      case "reshape_load": {
+        const commits = mixedCommits();
+        const base = byParent(commits[0]);
+        return {
+          branch: "mixed",
+          base: base.hash,
+          baseSubject: base.subject,
+          commits: commits.map((c) => ({ hash: c.hash, subject: c.subject, message: c.subject, author: c.author, time: c.time })),
+        };
+      }
+      case "reshape_apply": {
+        console.info(cmd, a);
+        const steps = a.steps as { hash: string; action: string }[];
+        const split = steps.find((s) => s.action === "split");
+        const row = split && fixture.graph.rows.find((r) => r.hash === split.hash);
+        op = row
+          ? { ...idle, kind: "rebase", branch: "mixed", split: { hash: row.hash, subject: row.subject, message: row.subject }, done: 2, total: 3, trackedChanges: 2 }
+          : { ...idle, undo: a.label as string };
+        return op;
+      }
+      case "operation_state":
+        return op;
+      case "operation_continue":
+      case "operation_abort":
+        op = { ...idle, undo: cmd === "operation_continue" ? "Reshape mixed" : null };
+        return op;
+      case "undo_last":
+        op = { ...idle };
+        return "Undid (mock)";
       case "open_in_webstorm":
         console.info("open_in_webstorm", a);
         return null;
