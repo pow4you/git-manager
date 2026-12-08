@@ -78,7 +78,18 @@ pub fn run_env(repo: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<Strin
 
 /// Run git with `input` on stdin (patches for `git apply`, messages for `git commit -F -`).
 pub fn run_with_input(repo: &Path, args: &[&str], input: &[u8]) -> Result<String, String> {
+    run_with_input_env(repo, args, input, &[])
+}
+
+/// `run_with_input` with extra environment variables (author identity for `git commit-tree`).
+pub fn run_with_input_env(
+    repo: &Path,
+    args: &[&str],
+    input: &[u8],
+    env: &[(&str, &str)],
+) -> Result<String, String> {
     let mut child = command(repo, args)
+        .envs(env.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -92,6 +103,19 @@ pub fn run_with_input(repo: &Path, args: &[&str], input: &[u8]) -> Result<String
         .map_err(|e| e.to_string())?;
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     finish(args, out).map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+
+/// Run git and return `(exit code, stdout)` without treating a non-zero exit as an error.
+/// For commands whose exit code carries meaning, like `git merge-tree` (1 = conflicts).
+pub fn run_status(repo: &Path, args: &[&str]) -> Result<(i32, String), String> {
+    let out = command(repo, args)
+        .output()
+        .map_err(|e| format!("{SPAWN_ERROR}: {e}"))?;
+    let code = out.status.code().unwrap_or(-1);
+    if code > 1 {
+        return finish(args, out).map(|_| (code, String::new()));
+    }
+    Ok((code, String::from_utf8_lossy(&out.stdout).into_owned()))
 }
 
 /// Like `run`, but a failing command yields `None` instead of an error.

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use crate::{branches, cleanup, graph};
+use crate::{branches, cleanup, graph, merge, resplit, undo};
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -575,7 +575,7 @@ fn reshape_reorders_rewords_drops_and_undoes() {
     );
     assert_eq!(s.undo.as_deref(), Some("Reshape mixed"));
 
-    reshape::undo_last(&f.work).unwrap();
+    crate::undo::undo_last(&f.work).unwrap();
     assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), tip);
     assert!(reshape::state(&f.work).unwrap().undo.is_none());
 }
@@ -740,4 +740,286 @@ fn abort_during_split_restores_the_branch() {
     assert!(s.undo.is_none());
     assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), tip);
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+}
+
+// ---- M4: resplit, merge, undo across refs ----
+
+fn rev_of(f: &Fixture, r: &str) -> String {
+    sh(&f.work, &["rev-parse", r])
+}
+
+fn group(name: &str, commits: &[&String]) -> resplit::Group {
+    resplit::Group {
+        name: name.into(),
+        commits: commits.iter().map(|c| c.to_string()).collect(),
+    }
+}
+
+#[test]
+fn resplit_moves_commits_onto_new_branches_and_undoes() {
+    let (f, [c1, c2, c3]) = mixed_repo();
+    let mixed_tip = rev_of(&f, "mixed");
+    sh(&f.work, &["checkout", "-q", "main"]);
+    let main_tip = rev_of(&f, "main");
+    let source = resplit::load(&f.work, "mixed", Some("main")).unwrap();
+    assert_eq!(source.base, main_tip);
+    assert_eq!(source.commits.len(), 3);
+    assert!(!source.checked_out);
+
+    // Commits given out of order are applied in the source order.
+    let groups = [
+        group("search", &[&c1]),
+        group("footer", &[&c2]),
+        group("underline", &[&c3]),
+        group("empty", &[]),
+    ];
+    let preview = resplit::preview(&f.work, "mixed", "main", &groups).unwrap();
+    assert_eq!(preview.len(), 3);
+    assert!(
+        preview
+            .iter()
+            .all(|p| p.problem.is_none() && p.conflict.is_none())
+    );
+
+    let msg = resplit::create(&f.work, "mixed", "main", &main_tip, &groups, true).unwrap();
+    assert_eq!(msg, "Created search, footer, underline and deleted mixed.");
+    // The first commit already sits on main and is reused as it is.
+    assert_eq!(rev_of(&f, "search"), c1);
+    assert_eq!(rev_of(&f, "footer^"), main_tip);
+    assert_eq!(rev_of(&f, "underline^"), main_tip);
+    assert_eq!(
+        sh(&f.work, &["log", "-1", "--format=%an|%s", "footer"]),
+        "Test|Helper plus footer fix"
+    );
+    assert_eq!(sh(&f.work, &["show", "footer:footer.txt"]), "footer fixed");
+    assert_eq!(sh(&f.work, &["show", "underline:footer.txt"]), "footer");
+    assert!(reshape::rev(&f.work, "refs/heads/mixed").is_none());
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+    assert_eq!(rev_of(&f, "HEAD"), main_tip);
+
+    assert_eq!(
+        undo::last_label(&f.work).as_deref(),
+        Some("Resplit mixed into search, footer, underline")
+    );
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(rev_of(&f, "mixed"), mixed_tip);
+    for b in ["search", "footer", "underline"] {
+        assert!(reshape::rev(&f.work, &format!("refs/heads/{b}")).is_none());
+    }
+    assert!(undo::last_label(&f.work).is_none());
+}
+
+#[test]
+fn resplit_keeps_dependent_commits_in_order_on_one_branch() {
+    let (f, [c1, c2, c3]) = mixed_repo();
+    let main_tip = rev_of(&f, "main");
+    let groups = [group("search", &[&c2, &c1]), group("underline", &[&c3])];
+    resplit::create(&f.work, "mixed", "main", &main_tip, &groups, false).unwrap();
+    assert_eq!(
+        sh(
+            &f.work,
+            &["log", "--reverse", "--format=%s", "main..search"]
+        ),
+        "Search box using helper\nHelper plus footer fix"
+    );
+    // The source branch stays, and the work tree is untouched.
+    assert_eq!(rev_of(&f, "HEAD"), c3);
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn resplit_reports_conflicts_and_bad_names() {
+    let f = plain_repo();
+    let main_tip = rev_of(&f, "main");
+    sh(&f.work, &["checkout", "-q", "-b", "topic"]);
+    std::fs::write(f.work.join("f.txt"), "1\na\n3\n").unwrap();
+    sh(&f.work, &["commit", "-q", "-am", "first edit"]);
+    std::fs::write(f.work.join("f.txt"), "1\nb\n3\n").unwrap();
+    sh(&f.work, &["commit", "-q", "-am", "second edit"]);
+    let a = rev_of(&f, "HEAD~1");
+    let b = rev_of(&f, "HEAD");
+
+    let groups = [group("second", &[&b]), group("main", &[&a])];
+    let p = resplit::preview(&f.work, "topic", "main", &groups).unwrap();
+    let conflict = p[0].conflict.as_ref().unwrap();
+    assert_eq!(conflict.hash, b);
+    assert_eq!(conflict.files, vec!["f.txt"]);
+    assert!(p[1].problem.as_ref().unwrap().contains("already exists"));
+    let err = resplit::create(&f.work, "topic", "main", &main_tip, &groups, false).unwrap_err();
+    assert!(
+        err.contains("conflicts") && err.contains("already exists"),
+        "{err}"
+    );
+
+    let p = resplit::preview(
+        &f.work,
+        "topic",
+        "main",
+        &[
+            group("bad..name", &[&a]),
+            group("dup", &[]),
+            group("x", &[&b]),
+        ],
+    )
+    .unwrap();
+    assert!(p[0].problem.as_ref().unwrap().contains("not a valid"));
+    // Commits used twice, deleting a checked-out source, leaving commits behind.
+    assert!(
+        resplit::preview(
+            &f.work,
+            "topic",
+            "main",
+            &[group("x", &[&a]), group("y", &[&a])]
+        )
+        .unwrap_err()
+        .contains("twice")
+    );
+    let both = [group("both", &[&a, &b])];
+    assert!(
+        resplit::create(&f.work, "topic", "main", &main_tip, &both, true)
+            .unwrap_err()
+            .contains("checked out")
+    );
+    sh(&f.work, &["checkout", "-q", "main"]);
+    assert!(
+        resplit::create(
+            &f.work,
+            "topic",
+            "main",
+            &main_tip,
+            &[group("one", &[&a])],
+            true
+        )
+        .unwrap_err()
+        .contains("would drop them")
+    );
+    assert!(
+        resplit::create(&f.work, "topic", "main", "0000", &both, false)
+            .unwrap_err()
+            .contains("moved")
+    );
+    assert!(reshape::rev(&f.work, "refs/heads/both").is_none());
+}
+
+#[test]
+fn merge_into_a_branch_that_is_not_checked_out() {
+    let (f, [_, _, c3]) = mixed_repo();
+    let main_tip = rev_of(&f, "main");
+    let p = merge::preview(&f.work, "mixed", "main").unwrap();
+    assert_eq!(p.commits, 3);
+    assert!(p.conflicts.is_empty() && !p.target_checked_out && !p.already_merged);
+    assert_eq!(p.message, "Merge branch 'mixed'");
+
+    let s = merge::merge(&f.work, "mixed", "main", "").unwrap();
+    assert_eq!(s.kind, "none");
+    assert_eq!(
+        sh(&f.work, &["log", "-1", "--format=%P|%s", "main"]),
+        format!("{main_tip} {c3}|Merge branch 'mixed'")
+    );
+    assert_eq!(rev_of(&f, "main^{tree}"), rev_of(&f, "mixed^{tree}"));
+    assert_eq!(rev_of(&f, "HEAD"), c3);
+    assert!(
+        merge::preview(&f.work, "mixed", "main")
+            .unwrap()
+            .already_merged
+    );
+    assert!(
+        merge::merge(&f.work, "mixed", "main", "")
+            .unwrap_err()
+            .contains("already")
+    );
+
+    assert_eq!(s.undo.as_deref(), Some("Merge mixed into main"));
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(rev_of(&f, "main"), main_tip);
+}
+
+#[test]
+fn merge_into_the_checked_out_branch_with_a_message() {
+    let (f, [_, _, c3]) = mixed_repo();
+    merge::switch(&f.work, "main").unwrap();
+    let main_tip = rev_of(&f, "main");
+    let p = merge::preview(&f.work, "mixed", "main").unwrap();
+    assert!(p.target_checked_out);
+    let s = merge::merge(&f.work, "mixed", "main", "Merge the mixed work").unwrap();
+    assert_eq!(s.kind, "none");
+    assert_eq!(s.undo.as_deref(), Some("Merge mixed into main"));
+    assert_eq!(
+        sh(&f.work, &["log", "-1", "--format=%P|%s", "HEAD"]),
+        format!("{main_tip} {c3}|Merge the mixed work")
+    );
+    assert!(f.work.join("helper.ts").exists());
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(rev_of(&f, "HEAD"), main_tip);
+    assert!(!f.work.join("helper.ts").exists());
+}
+
+#[test]
+fn conflicting_merge_stops_and_continues_after_resolving() {
+    let f = plain_repo();
+    sh(&f.work, &["checkout", "-q", "-b", "topic"]);
+    std::fs::write(f.work.join("f.txt"), "topic\n").unwrap();
+    sh(&f.work, &["commit", "-q", "-am", "topic edit"]);
+    sh(&f.work, &["checkout", "-q", "main"]);
+    std::fs::write(f.work.join("f.txt"), "main\n").unwrap();
+    sh(&f.work, &["commit", "-q", "-am", "main edit"]);
+    let main_tip = rev_of(&f, "main");
+    sh(&f.work, &["checkout", "-q", "topic"]);
+
+    let p = merge::preview(&f.work, "topic", "main").unwrap();
+    assert_eq!(p.conflicts, vec!["f.txt"]);
+    let err = merge::merge(&f.work, "topic", "main", "").unwrap_err();
+    assert!(err.contains("Switch to main"), "{err}");
+    assert_eq!(rev_of(&f, "main"), main_tip);
+
+    merge::switch(&f.work, "main").unwrap();
+    let s = merge::merge(&f.work, "topic", "main", "").unwrap();
+    assert_eq!(s.kind, "merge");
+    assert_eq!(s.conflicted, vec!["f.txt"]);
+    assert!(reshape::continue_op(&f.work).is_err());
+    std::fs::write(f.work.join("f.txt"), "both\n").unwrap();
+    changes::stage_files(&f.work, &["f.txt".into()]).unwrap();
+    let s = reshape::continue_op(&f.work).unwrap();
+    assert_eq!(s.kind, "none");
+    assert_eq!(s.undo.as_deref(), Some("Merge topic into main"));
+    assert_eq!(
+        sh(&f.work, &["log", "-1", "--format=%s", "HEAD"]),
+        "Merge branch 'topic'"
+    );
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(rev_of(&f, "HEAD"), main_tip);
+}
+
+#[test]
+fn undo_refuses_after_later_work_and_reads_old_entries() {
+    let (f, [c1, _, _]) = mixed_repo();
+    let main_tip = rev_of(&f, "main");
+    resplit::create(
+        &f.work,
+        "mixed",
+        "main",
+        &main_tip,
+        &[group("search", &[&c1])],
+        false,
+    )
+    .unwrap();
+    merge::switch(&f.work, "search").unwrap();
+    commit(&f.work, "later.txt", "later work");
+    assert!(undo::last_label(&f.work).is_none());
+    assert!(
+        undo::undo_last(&f.work)
+            .unwrap_err()
+            .contains("search has changed")
+    );
+
+    // An undo.json written by M3 (single-branch entries) still works.
+    let dir = reshape::state_dir(&f.work).unwrap();
+    let head = rev_of(&f, "HEAD");
+    let legacy = format!(
+        r#"[{{"label":"Reshape search","branch":"search","before":"{c1}","after":"{head}","time":1,"backupRef":"refs/git-manager/undo/legacy"}}]"#
+    );
+    std::fs::write(dir.join("undo.json"), legacy).unwrap();
+    assert_eq!(undo::last_label(&f.work).as_deref(), Some("Reshape search"));
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(rev_of(&f, "HEAD"), c1);
 }

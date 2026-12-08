@@ -4,7 +4,7 @@ A small desktop app for branch and history work, with diffs and conflicts handed
 
 Stack: Tauri 2, Vue 3 + TypeScript, Rust backend that calls the git CLI.
 
-## Status: M3
+## Status: M4
 
 - Repo switcher (list stored in the app config dir, e.g. `%APPDATA%\dev.lea.gitmanager\repos.json`)
 - Branch sidebar: local and remote branches, ahead/behind, merged and stale badges
@@ -12,11 +12,15 @@ Stack: Tauri 2, Vue 3 + TypeScript, Rust backend that calls the git CLI.
 - Commit detail with file list and "Open in WebStorm"
 - Clean up dialog: delete merged local branches and merged or stale remote branches, with a preview of the commands and per-branch Restore
 - Changes view: file list with staging checkboxes, syntax-highlighted hunks (Shiki), stage or unstage single lines by clicking or dragging over the gutter, hunk checkboxes, commit box with drafts kept per repo
-
 - Reshape: reorder (drag or arrows), reword, squash into previous with a combined message, split, or drop the commits of the current branch, either since it left the default branch ("Reshape...") or from a chosen commit ("Reshape from here...")
 - Split: the rebase stops at the commit, its changes come back as uncommitted changes, and the Changes view commits them in parts starting from the original message; then Continue
 - Operation bar for a rebase, merge or cherry-pick in progress: conflicts go to WebStorm, then Continue or Abort
-- Undo for reshapes: the branch tip before each finished operation is kept (also as a ref under `refs/git-manager/undo/`) and Undo puts the branch back with `git reset --keep`
+- Branch menu (right-click or "..." on a branch): Switch to, Check out as local branch, Merge into main or the current branch, Resplit
+- Resplit board: the commits of a branch since it left the base become cards in columns, one column per new branch (one per commit to start); drag cards or use "Move to"; every change is checked and a commit that does not apply without an earlier one is flagged with its files; optionally delete the source branch afterwards
+- Merge with a merge commit (`--no-ff`): shows how many commits come in and which files would conflict; editable message
+- Undo for reshape, resplit and merge: every ref the operation changed goes back, as long as nothing was committed on top since
+
+Resplit never touches the work tree: each commit is cherry-picked in memory with `git merge-tree --write-tree` and `git commit-tree` (original author, date and message), a commit already sitting on the new tip is reused, and the branches are created in one `git update-ref --stdin` transaction. Merging into a branch that is not checked out works the same way; on conflicts it asks to switch to that branch, where `git merge --no-ff` stops for WebStorm and the operation bar. This needs git 2.40 or newer.
 
 Reshape runs `git rebase -i` with a todo written by the app (via `GIT_SEQUENCE_EDITOR`); messages are applied with `exec git commit --amend -F`, so git never opens an editor. State for in-progress operations and the undo log lives in `.git/git-manager/`.
 
@@ -24,7 +28,7 @@ Staging works on the real index, so it matches what WebStorm and `git status` sh
 
 ## Requirements
 
-- git on PATH
+- git 2.40+ on PATH
 - Rust (stable, via rustup) and, on Windows, the MSVC build tools and WebView2
 - Node 20+ and pnpm 8
 

@@ -1,0 +1,204 @@
+//! Undo log for operations that move or delete refs: reshape, resplit and merge.
+//!
+//! Every finished operation records the refs it changed with their value before and after.
+//! Undo puts them back, but only while every ref is still where the operation left it, so
+//! work done afterwards is never thrown away. The commits a ref pointed to before are kept
+//! alive by a backup ref under `refs/git-manager/undo/` (a deleted branch loses its reflog).
+//!
+//! The log is `<git dir>/git-manager/undo.json`, newest last, at most `MAX_ENTRIES` long.
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::git;
+use crate::reshape::{current_branch, ensure_idle, now, read_json, rev, state_dir, write_json};
+
+const MAX_ENTRIES: usize = 20;
+
+/// One ref changed by an operation. `None` means the ref did not exist (before) or was
+/// deleted (after).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RefChange {
+    pub name: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
+impl RefChange {
+    pub fn branch(name: &str, before: Option<String>, after: Option<String>) -> Self {
+        RefChange {
+            name: format!("refs/heads/{name}"),
+            before,
+            after,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+struct Entry {
+    label: String,
+    time: i64,
+    refs: Vec<RefChange>,
+    backup_refs: Vec<String>,
+}
+
+/// Entries written by M3, which only knew single-branch changes.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LegacyEntry {
+    label: String,
+    branch: String,
+    before: String,
+    after: String,
+    time: i64,
+    backup_ref: String,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum AnyEntry {
+    Current(Entry),
+    Legacy(LegacyEntry),
+}
+
+fn load(repo: &Path) -> Vec<Entry> {
+    let Some(raw) = state_dir(repo)
+        .ok()
+        .and_then(|d| read_json::<Vec<AnyEntry>>(&d.join("undo.json")))
+    else {
+        return Vec::new();
+    };
+    raw.into_iter()
+        .map(|e| match e {
+            AnyEntry::Current(e) => e,
+            AnyEntry::Legacy(l) => Entry {
+                label: l.label,
+                time: l.time,
+                refs: vec![RefChange::branch(&l.branch, Some(l.before), Some(l.after))],
+                backup_refs: vec![l.backup_ref],
+            },
+        })
+        .collect()
+}
+
+fn save(repo: &Path, entries: &[Entry]) -> Result<(), String> {
+    write_json(&state_dir(repo)?.join("undo.json"), &entries)
+}
+
+fn drop_backups(repo: &Path, entry: &Entry) {
+    for r in &entry.backup_refs {
+        let _ = git::run(repo, &["update-ref", "-d", r]);
+    }
+}
+
+/// Record a finished operation. Refs that did not actually change are left out; nothing is
+/// recorded if none changed.
+pub fn record(repo: &Path, label: &str, changes: Vec<RefChange>) -> Result<(), String> {
+    let refs: Vec<RefChange> = changes
+        .into_iter()
+        .filter(|c| c.before != c.after)
+        .collect();
+    if refs.is_empty() {
+        return Ok(());
+    }
+    let time = now();
+    let mut backup_refs = Vec::new();
+    for (i, c) in refs.iter().enumerate() {
+        if let Some(before) = &c.before {
+            let name = format!(
+                "refs/git-manager/undo/{time}-{i}-{}",
+                &before[..before.len().min(12)]
+            );
+            git::run(repo, &["update-ref", &name, before])?;
+            backup_refs.push(name);
+        }
+    }
+    let mut log = load(repo);
+    log.push(Entry {
+        label: label.to_string(),
+        time,
+        refs,
+        backup_refs,
+    });
+    while log.len() > MAX_ENTRIES {
+        let old = log.remove(0);
+        drop_backups(repo, &old);
+    }
+    save(repo, &log)
+}
+
+fn short(name: &str) -> &str {
+    name.strip_prefix("refs/heads/").unwrap_or(name)
+}
+
+/// Why the newest entry cannot be undone right now, if it cannot.
+fn blocker(repo: &Path, entry: &Entry) -> Option<String> {
+    let head = current_branch(repo).ok().map(|b| format!("refs/heads/{b}"));
+    for c in &entry.refs {
+        if rev(repo, &c.name) != c.after {
+            return Some(format!(
+                "{} has changed since \"{}\"; undoing now would lose that work.",
+                short(&c.name),
+                entry.label
+            ));
+        }
+        if c.before.is_none() && head.as_deref() == Some(c.name.as_str()) {
+            return Some(format!(
+                "Undo would delete {}, which is checked out. Switch to another branch first.",
+                short(&c.name)
+            ));
+        }
+    }
+    None
+}
+
+/// Label of the operation Undo would revert, while it can still be undone.
+pub fn last_label(repo: &Path) -> Option<String> {
+    let log = load(repo);
+    let entry = log.last()?;
+    blocker(repo, entry).is_none().then(|| entry.label.clone())
+}
+
+/// Put every ref of the newest operation back where it was.
+pub fn undo_last(repo: &Path) -> Result<String, String> {
+    ensure_idle(repo)?;
+    let mut log = load(repo);
+    let entry = log.last().cloned().ok_or("Nothing to undo.")?;
+    if let Some(why) = blocker(repo, &entry) {
+        return Err(why);
+    }
+    let head = current_branch(repo).ok().map(|b| format!("refs/heads/{b}"));
+    // The checked-out branch goes through `reset --keep`, which refuses rather than overwrite
+    // uncommitted changes; do it first so a refusal leaves everything untouched.
+    if let Some(c) = entry
+        .refs
+        .iter()
+        .find(|c| head.as_deref() == Some(c.name.as_str()))
+        && let Some(before) = &c.before
+    {
+        git::run(repo, &["reset", "--keep", before])?;
+    }
+    let mut script = String::new();
+    for c in entry
+        .refs
+        .iter()
+        .filter(|c| head.as_deref() != Some(c.name.as_str()))
+    {
+        match (&c.before, &c.after) {
+            (Some(b), Some(a)) => script.push_str(&format!("update {} {b} {a}\n", c.name)),
+            (Some(b), None) => script.push_str(&format!("create {} {b}\n", c.name)),
+            (None, Some(a)) => script.push_str(&format!("delete {} {a}\n", c.name)),
+            (None, None) => {}
+        }
+    }
+    if !script.is_empty() {
+        git::run_with_input(repo, &["update-ref", "--stdin"], script.as_bytes())?;
+    }
+    log.pop();
+    drop_backups(repo, &entry);
+    save(repo, &log)?;
+    Ok(format!("Undid \"{}\"", entry.label))
+}

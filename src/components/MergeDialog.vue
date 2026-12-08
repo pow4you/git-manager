@@ -1,0 +1,251 @@
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import type { MergePreview, OperationState } from "../api";
+import { api, errorText } from "../api";
+
+const props = defineProps<{ repo: string; source: string; target: string; targets: string[] }>();
+const emit = defineEmits<{ close: []; merged: [state: OperationState] }>();
+
+const target = ref(props.target);
+const preview = ref<MergePreview | null>(null);
+const message = ref("");
+const touched = ref(false);
+const loading = ref(false);
+const busy = ref(false);
+const error = ref<string | null>(null);
+
+let token = 0;
+watch(
+  target,
+  async (t) => {
+    const mine = ++token;
+    loading.value = true;
+    error.value = null;
+    try {
+      const p = await api.mergePreview(props.repo, props.source, t);
+      if (mine !== token) return;
+      preview.value = p;
+      if (!touched.value) message.value = p.message;
+    } catch (e) {
+      if (mine === token) {
+        preview.value = null;
+        error.value = errorText(e);
+      }
+    } finally {
+      if (mine === token) loading.value = false;
+    }
+  },
+  { immediate: true },
+);
+
+const command = computed(() => {
+  const msg = message.value.split("\n")[0].replace(/"/g, '\\"');
+  return preview.value?.targetCheckedOut
+    ? `git merge --no-ff -m "${msg}" ${props.source}`
+    : `git merge-tree ${target.value} ${props.source}, git commit-tree, git update-ref refs/heads/${target.value}`;
+});
+
+// Conflicts on a branch that is not checked out can only be resolved after switching to it.
+const needsSwitch = computed(() => !!preview.value && preview.value.conflicts.length > 0 && !preview.value.targetCheckedOut);
+
+async function merge(switchFirst = false) {
+  busy.value = true;
+  error.value = null;
+  try {
+    if (switchFirst) await api.switchBranch(props.repo, target.value);
+    const state = await api.mergeBranch(props.repo, props.source, target.value, message.value);
+    emit("merged", state);
+  } catch (e) {
+    error.value = errorText(e);
+    if (switchFirst) emit("merged", await api.operationState(props.repo));
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="backdrop" @mousedown.self="!busy && emit('close')">
+    <div class="dialog" role="dialog" aria-label="Merge branch">
+      <header>
+        <h2>Merge {{ source }}</h2>
+        <label class="target">
+          into
+          <select v-model="target" :disabled="busy">
+            <option v-for="t in targets" :key="t" :value="t">{{ t }}</option>
+          </select>
+          with a merge commit
+        </label>
+      </header>
+
+      <div class="body">
+        <p v-if="loading" class="muted">Checking...</p>
+        <template v-else-if="preview">
+          <p v-if="preview.alreadyMerged">{{ target }} already contains everything on {{ source }}.</p>
+          <p v-else>
+            Brings {{ preview.commits }} {{ preview.commits === 1 ? "commit" : "commits" }} from {{ source }} into
+            {{ target }}.
+            <span v-if="!preview.targetCheckedOut" class="muted">
+              {{ target }} is not checked out; the merge is made without touching your files.
+            </span>
+          </p>
+          <div v-if="preview.conflicts.length" class="conflicts">
+            <p v-if="preview.targetCheckedOut">
+              Conflicts expected in {{ preview.conflicts.length }}
+              {{ preview.conflicts.length === 1 ? "file" : "files" }}. The merge will stop so you can resolve them in
+              WebStorm, then Continue.
+            </p>
+            <p v-else>
+              Conflicts in {{ preview.conflicts.length }} {{ preview.conflicts.length === 1 ? "file" : "files" }}. To
+              resolve them, switch to {{ target }} and merge there.
+            </p>
+            <ul>
+              <li v-for="f in preview.conflicts" :key="f" class="mono">{{ f }}</li>
+            </ul>
+          </div>
+          <label v-if="!preview.alreadyMerged" class="message">
+            <span class="muted">Merge commit message</span>
+            <textarea v-model="message" rows="3" :disabled="busy" @input="touched = true" />
+          </label>
+          <p v-if="!preview.alreadyMerged" class="command mono muted" :title="command">{{ command }}</p>
+        </template>
+      </div>
+
+      <p v-if="error" class="error">{{ error }}</p>
+
+      <footer>
+        <span class="spacer muted small">Undo is available afterwards.</span>
+        <button :disabled="busy" @click="emit('close')">Cancel</button>
+        <button
+          v-if="needsSwitch"
+          class="primary"
+          :disabled="busy || loading"
+          :title="`git switch ${target}, then git merge --no-ff ${source}`"
+          @click="merge(true)"
+        >
+          Switch to {{ target }} and merge
+        </button>
+        <button
+          v-else
+          class="primary"
+          :disabled="busy || loading || !preview || preview.alreadyMerged || !message.trim()"
+          @click="merge()"
+        >
+          {{ busy ? "Merging..." : `Merge into ${target}` }}
+        </button>
+      </footer>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.3);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 94vw);
+  max-height: 88vh;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.25);
+}
+
+header {
+  padding: 16px 20px 4px;
+}
+
+h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.target select {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 2px 4px;
+  margin: 0 4px;
+}
+
+.body {
+  overflow: auto;
+  padding: 4px 20px 12px;
+}
+
+.conflicts {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--diff-del);
+}
+
+.conflicts p {
+  margin: 0 0 4px;
+}
+
+.conflicts ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.message textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 5px 8px;
+  resize: vertical;
+  user-select: text;
+}
+
+.command {
+  margin: 8px 0 0;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.error {
+  color: var(--danger);
+  margin: 0;
+  padding: 0 20px 8px;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.small {
+  font-size: 12px;
+}
+</style>

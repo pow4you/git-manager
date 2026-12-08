@@ -10,6 +10,8 @@ import CommitDetail from "./components/CommitDetail.vue";
 import CleanupDialog from "./components/CleanupDialog.vue";
 import ChangesView from "./components/ChangesView.vue";
 import ReshapeDialog from "./components/ReshapeDialog.vue";
+import ResplitDialog from "./components/ResplitDialog.vue";
+import MergeDialog from "./components/MergeDialog.vue";
 
 const repos = ref<RepoEntry[]>([]);
 const current = ref<RepoEntry | null>(null);
@@ -32,6 +34,15 @@ const op = ref<OperationState | null>(null);
 const opBusy = ref(false);
 // `undefined` = closed; `null` = branch since it left the default branch; a revision = from there.
 const reshapeBase = ref<string | null | undefined>(undefined);
+const resplitBranch = ref<string | null>(null);
+const mergeRequest = ref<{ source: string; target: string } | null>(null);
+const notice = ref<string | null>(null);
+const dialogOpen = computed(
+  () => showCleanup.value || reshapeBase.value !== undefined || !!resplitBranch.value || !!mergeRequest.value,
+);
+const localBranches = computed(
+  () => branchInfo.value?.branches.filter((b) => b.kind === "local").map((b) => b.branch) ?? [],
+);
 
 watch(staleDays, (d) => localStorage.setItem("staleDays", String(d)));
 watch(view, (v) => localStorage.setItem("view", v));
@@ -115,6 +126,7 @@ async function switchRepo(repo: RepoEntry | null) {
   graph.value = null;
   files.value = [];
   op.value = null;
+  notice.value = null;
   selected.value = null;
   detail.value = null;
   error.value = null;
@@ -184,9 +196,11 @@ async function onReshaped(state: OperationState) {
 async function runOp(action: (repo: string) => Promise<unknown>) {
   if (!current.value) return;
   opBusy.value = true;
+  notice.value = null;
   try {
-    await action(current.value.path);
+    const result = await action(current.value.path);
     error.value = null;
+    if (typeof result === "string" && result) notice.value = result;
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -218,9 +232,31 @@ const canContinue = computed(() => {
   return !s.split || s.trackedChanges === 0;
 });
 
+function switchTo(branch: string) {
+  void runOp(async (repo) => {
+    await api.switchBranch(repo, branch);
+    return `Switched to ${branch}.`;
+  });
+}
+
+async function onMerged(state: OperationState) {
+  const req = mergeRequest.value;
+  mergeRequest.value = null;
+  op.value = state;
+  if (state.conflicted.length) view.value = "changes";
+  else if (req && state.kind === "none") notice.value = `Merged ${req.source} into ${req.target}.`;
+  await refresh();
+}
+
+async function onResplit(message: string) {
+  resplitBranch.value = null;
+  notice.value = message;
+  await refresh();
+}
+
 // Pick up changes made in WebStorm or the terminal when the window regains focus.
 function onFocus() {
-  if (!showCleanup.value && reshapeBase.value === undefined && !loading.value) void refresh();
+  if (!dialogOpen.value && !loading.value) void refresh();
 }
 
 onMounted(async () => {
@@ -252,7 +288,7 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
         <button
           v-if="op?.undo"
           :disabled="opBusy"
-          :title="`Put ${op.branch} back to where it was before: ${op.undo}`"
+          :title="`Undo ${op.undo}: put the branches it changed back where they were`"
           @click="runOp(api.undoLast)"
         >
           Undo
@@ -272,6 +308,11 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
     <div v-if="error" class="error-bar">
       <span>{{ error }}</span>
       <button class="link" @click="error = null">Dismiss</button>
+    </div>
+
+    <div v-if="notice && !error" class="notice-bar">
+      <span>{{ notice }}</span>
+      <button class="link" @click="notice = null">Dismiss</button>
     </div>
 
     <div v-if="opMessage" class="op-bar" :class="{ conflict: op?.conflicted.length }">
@@ -300,6 +341,9 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
         @select="onBranch"
         @cleanup="showCleanup = true"
         @view="view = $event"
+        @switch-to="switchTo"
+        @merge="(source, target) => (mergeRequest = { source, target })"
+        @resplit="resplitBranch = $event"
       />
       <ChangesView
         v-if="view === 'changes'"
@@ -346,6 +390,25 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
       :base="reshapeBase"
       @applied="onReshaped"
       @close="reshapeBase = undefined"
+    />
+
+    <ResplitDialog
+      v-if="resplitBranch && current && branchInfo"
+      :repo="current.path"
+      :branch="resplitBranch"
+      :info="branchInfo"
+      @created="onResplit"
+      @close="resplitBranch = null"
+    />
+
+    <MergeDialog
+      v-if="mergeRequest && current"
+      :repo="current.path"
+      :source="mergeRequest.source"
+      :target="mergeRequest.target"
+      :targets="localBranches.filter((b) => b !== mergeRequest!.source)"
+      @merged="onMerged"
+      @close="mergeRequest = null"
     />
 
     <CleanupDialog
@@ -398,6 +461,16 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
   color: var(--danger);
   border-bottom: 1px solid var(--border);
   white-space: pre-wrap;
+  user-select: text;
+}
+
+.notice-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--diff-add);
   user-select: text;
 }
 

@@ -187,6 +187,36 @@ export interface OperationState {
   undo: string | null;
 }
 
+export interface ResplitSource {
+  branch: string;
+  baseRef: string;
+  base: string;
+  baseSubject: string;
+  commits: PlanCommit[];
+  checkedOut: boolean;
+}
+
+export interface ResplitGroup {
+  name: string;
+  commits: string[];
+}
+
+export interface GroupPreview {
+  name: string;
+  problem: string | null;
+  conflict: { hash: string; subject: string; files: string[] } | null;
+}
+
+export interface MergePreview {
+  source: string;
+  target: string;
+  commits: number;
+  alreadyMerged: boolean;
+  conflicts: string[];
+  targetCheckedOut: boolean;
+  message: string;
+}
+
 export const api = {
   listRepos: () => invoke<RepoEntry[]>("list_repos"),
   addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
@@ -217,6 +247,23 @@ export const api = {
   operationContinue: (repo: string) => invoke<OperationState>("operation_continue", { repo }),
   operationAbort: (repo: string) => invoke<OperationState>("operation_abort", { repo }),
   undoLast: (repo: string) => invoke<string>("undo_last", { repo }),
+  resplitLoad: (repo: string, branch: string, base: string | null) =>
+    invoke<ResplitSource>("resplit_load", { repo, branch, base }),
+  resplitPreview: (repo: string, branch: string, baseRef: string, groups: ResplitGroup[]) =>
+    invoke<GroupPreview[]>("resplit_preview", { repo, branch, baseRef, groups }),
+  resplitCreate: (
+    repo: string,
+    branch: string,
+    baseRef: string,
+    base: string,
+    groups: ResplitGroup[],
+    deleteSource: boolean,
+  ) => invoke<string>("resplit_create", { repo, branch, baseRef, base, groups, deleteSource }),
+  mergePreview: (repo: string, source: string, target: string) =>
+    invoke<MergePreview>("merge_preview", { repo, source, target }),
+  mergeBranch: (repo: string, source: string, target: string, message: string) =>
+    invoke<OperationState>("merge_branch", { repo, source, target, message }),
+  switchBranch: (repo: string, branch: string) => invoke<null>("switch_branch", { repo, branch }),
   openInWebStorm: (repo: string, file?: string) =>
     invoke<void>("open_in_webstorm", { repo, file: file ?? null }),
 };

@@ -1,0 +1,433 @@
+//! Resplit: copy the commits of one branch onto several new branches cut from a base, without
+//! touching the work tree.
+//!
+//! Each commit is cherry-picked in memory: `git merge-tree --write-tree` computes the tree
+//! (or reports the conflicting files) and `git commit-tree` writes a commit with the original
+//! author, date and message. A commit whose parent already is the new branch tip is reused as
+//! it is. Only when every branch applies cleanly are the refs created, in one `update-ref`
+//! transaction, and the operation recorded for Undo.
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::reshape::{PlanCommit, current_branch, ensure_idle, rev};
+use crate::undo::{self, RefChange};
+use crate::{branches, git};
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Source {
+    pub branch: String,
+    /// Ref the new branches are cut from, as given or chosen (e.g. `origin/main`).
+    pub base_ref: String,
+    /// Its current commit; `create` refuses if the base moved in the meantime.
+    pub base: String,
+    pub base_subject: String,
+    /// Commits of `branch` that are not on the base, oldest first.
+    pub commits: Vec<PlanCommit>,
+    pub checked_out: bool,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Group {
+    pub name: String,
+    /// Commits for this branch; they are applied in the source branch's order.
+    pub commits: Vec<String>,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Conflict {
+    pub hash: String,
+    pub subject: String,
+    pub files: Vec<String>,
+}
+
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupPreview {
+    pub name: String,
+    /// Something wrong with the branch name.
+    pub problem: Option<String>,
+    /// First commit that does not apply on top of the previous ones.
+    pub conflict: Option<Conflict>,
+    /// Tip the new branch would get.
+    #[serde(skip)]
+    pub tip: Option<String>,
+}
+
+/// Author identity and message of a commit, read from the raw object.
+struct CommitData {
+    name: String,
+    email: String,
+    date: String,
+    message: String,
+    parents: Vec<String>,
+}
+
+fn read_commit(repo: &Path, hash: &str) -> Result<CommitData, String> {
+    let raw = git::run(repo, &["cat-file", "commit", hash])?;
+    let (head, message) = raw.split_once("\n\n").unwrap_or((raw.as_str(), ""));
+    let mut data = CommitData {
+        name: String::new(),
+        email: String::new(),
+        date: String::new(),
+        message: message.to_string(),
+        parents: Vec::new(),
+    };
+    for line in head.lines() {
+        if let Some(p) = line.strip_prefix("parent ") {
+            data.parents.push(p.trim().to_string());
+        } else if let Some(a) = line.strip_prefix("author ") {
+            // "Name <email> 1700000000 +0100"
+            if let (Some(lt), Some(gt)) = (a.find('<'), a.rfind('>')) {
+                data.name = a[..lt].trim().to_string();
+                data.email = a[lt + 1..gt].to_string();
+                data.date = a[gt + 1..].trim().to_string();
+            }
+        }
+    }
+    Ok(data)
+}
+
+/// Write a commit object. `author` keeps the original identity and date when copying.
+pub(crate) fn commit_tree(
+    repo: &Path,
+    tree: &str,
+    parents: &[&str],
+    message: &str,
+    author: Option<(&str, &str, &str)>,
+) -> Result<String, String> {
+    let mut args = vec!["commit-tree", tree];
+    for p in parents {
+        args.push("-p");
+        args.push(p);
+    }
+    args.extend(["-F", "-"]);
+    let env: Vec<(&str, &str)> = match author {
+        Some((name, email, date)) => vec![
+            ("GIT_AUTHOR_NAME", name),
+            ("GIT_AUTHOR_EMAIL", email),
+            ("GIT_AUTHOR_DATE", date),
+        ],
+        None => Vec::new(),
+    };
+    Ok(
+        git::run_with_input_env(repo, &args, message.as_bytes(), &env)?
+            .trim()
+            .to_string(),
+    )
+}
+
+/// Merge `theirs` into `ours` in memory (with `base` as merge base if given). Returns the
+/// resulting tree, or the conflicting files.
+pub(crate) fn merge_trees(
+    repo: &Path,
+    ours: &str,
+    theirs: &str,
+    base: Option<&str>,
+) -> Result<Result<String, Vec<String>>, String> {
+    let base_arg = base.map(|b| format!("--merge-base={b}"));
+    let mut args = vec!["merge-tree", "--write-tree", "--name-only", "--no-messages"];
+    if let Some(b) = &base_arg {
+        args.push(b);
+    }
+    args.extend([ours, theirs]);
+    let (code, out) = git::run_status(repo, &args)?;
+    let mut lines = out.lines();
+    let tree = lines.next().unwrap_or_default().trim().to_string();
+    if code == 0 {
+        return Ok(Ok(tree));
+    }
+    let mut files: Vec<String> = Vec::new();
+    for l in lines {
+        if l.is_empty() {
+            break;
+        }
+        if !files.iter().any(|f| f == l) {
+            files.push(l.to_string());
+        }
+    }
+    Ok(Err(files))
+}
+
+/// Copy `hash` onto `onto`. Returns the new commit, or the conflicting files.
+fn pick(repo: &Path, hash: &str, onto: &str) -> Result<Result<String, Vec<String>>, String> {
+    let c = read_commit(repo, hash)?;
+    let parent = c
+        .parents
+        .first()
+        .ok_or("Root commits cannot be moved to another branch.")?;
+    if parent == onto {
+        return Ok(Ok(hash.to_string()));
+    }
+    let tree = match merge_trees(repo, onto, hash, Some(parent))? {
+        Ok(t) => t,
+        Err(files) => return Ok(Err(files)),
+    };
+    let new = commit_tree(
+        repo,
+        &tree,
+        &[onto],
+        &c.message,
+        Some((&c.name, &c.email, &c.date)),
+    )?;
+    Ok(Ok(new))
+}
+
+fn resolve_base(repo: &Path, base: Option<&str>) -> Result<String, String> {
+    if let Some(b) = base {
+        return Ok(b.to_string());
+    }
+    let info = branches::list(repo)?;
+    info.default_remote_branch
+        .or(info.default_branch)
+        .ok_or_else(|| "Could not tell the default branch; choose a base.".to_string())
+}
+
+pub fn load(repo: &Path, branch: &str, base: Option<&str>) -> Result<Source, String> {
+    let base_ref = resolve_base(repo, base)?;
+    let base_hash =
+        rev(repo, &format!("{base_ref}^{{commit}}")).ok_or(format!("{base_ref} not found."))?;
+    let tip = rev(repo, &format!("refs/heads/{branch}"))
+        .ok_or(format!("{branch} is not a local branch."))?;
+    let fork = git::run(repo, &["merge-base", &base_hash, &tip])
+        .map_err(|_| format!("{branch} and {base_ref} have no common history."))?
+        .trim()
+        .to_string();
+    let out = git::run(
+        repo,
+        &[
+            "log",
+            "--reverse",
+            "--format=%H%x1f%P%x1f%an%x1f%at%x1f%B%x1e",
+            &format!("{fork}..{tip}"),
+        ],
+    )?;
+    let mut commits = Vec::new();
+    for rec in git::records(&out, '\x1e') {
+        let f: Vec<&str> = rec.splitn(5, '\x1f').collect();
+        if f.len() < 5 {
+            continue;
+        }
+        if f[1].split_whitespace().count() > 1 {
+            return Err(format!(
+                "{branch} contains merge commits since it left {base_ref}; resplit only works on a straight line of commits."
+            ));
+        }
+        let message = f[4].trim_end().to_string();
+        commits.push(PlanCommit {
+            hash: f[0].to_string(),
+            subject: message.lines().next().unwrap_or("").to_string(),
+            message,
+            author: f[2].to_string(),
+            time: f[3].parse().unwrap_or(0),
+        });
+    }
+    if commits.is_empty() {
+        return Err(format!(
+            "{branch} has no commits that are not on {base_ref}."
+        ));
+    }
+    let base_subject = git::run(repo, &["log", "-1", "--format=%s", &base_hash])?
+        .trim()
+        .to_string();
+    Ok(Source {
+        branch: branch.to_string(),
+        base_ref,
+        base: base_hash,
+        base_subject,
+        commits,
+        checked_out: current_branch(repo).ok().as_deref() == Some(branch),
+    })
+}
+
+fn name_problem(repo: &Path, name: &str, seen: &HashSet<String>) -> Option<String> {
+    if name.trim().is_empty() {
+        return Some("Give the branch a name.".into());
+    }
+    if git::run(repo, &["check-ref-format", "--branch", name]).is_err() || name.starts_with('-') {
+        return Some(format!("\"{name}\" is not a valid branch name."));
+    }
+    if rev(repo, &format!("refs/heads/{name}")).is_some() {
+        return Some(format!("A branch named {name} already exists."));
+    }
+    if seen.contains(name) {
+        return Some(format!("{name} is used twice."));
+    }
+    None
+}
+
+/// Order each group's commits like the source branch and check that every commit belongs to
+/// the source and is used at most once. Groups without commits are left out.
+fn normalize(source: &Source, groups: &[Group]) -> Result<Vec<Group>, String> {
+    let order: HashMap<&str, usize> = source
+        .commits
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (c.hash.as_str(), i))
+        .collect();
+    let mut used = HashSet::new();
+    let mut out = Vec::new();
+    for g in groups {
+        let mut commits = g.commits.clone();
+        for c in &commits {
+            if !order.contains_key(c.as_str()) {
+                return Err(format!(
+                    "Commit {} is not on {} any more. Reload the board.",
+                    &c[..c.len().min(8)],
+                    source.branch
+                ));
+            }
+            if !used.insert(c.clone()) {
+                return Err(format!(
+                    "Commit {} is assigned twice.",
+                    &c[..c.len().min(8)]
+                ));
+            }
+        }
+        if commits.is_empty() {
+            continue;
+        }
+        commits.sort_by_key(|c| order[c.as_str()]);
+        out.push(Group {
+            name: g.name.trim().to_string(),
+            commits,
+        });
+    }
+    Ok(out)
+}
+
+fn run_preview(
+    repo: &Path,
+    source: &Source,
+    groups: &[Group],
+) -> Result<Vec<GroupPreview>, String> {
+    let subjects: HashMap<&str, &str> = source
+        .commits
+        .iter()
+        .map(|c| (c.hash.as_str(), c.subject.as_str()))
+        .collect();
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for g in groups {
+        let problem = name_problem(repo, &g.name, &seen);
+        seen.insert(g.name.clone());
+        let mut tip = source.base.clone();
+        let mut conflict = None;
+        for c in &g.commits {
+            match pick(repo, c, &tip)? {
+                Ok(new) => tip = new,
+                Err(files) => {
+                    conflict = Some(Conflict {
+                        hash: c.clone(),
+                        subject: subjects.get(c.as_str()).unwrap_or(&"").to_string(),
+                        files,
+                    });
+                    break;
+                }
+            }
+        }
+        out.push(GroupPreview {
+            name: g.name.clone(),
+            problem,
+            tip: conflict.is_none().then_some(tip),
+            conflict,
+        });
+    }
+    Ok(out)
+}
+
+/// Check every proposed branch: name problems and the first commit that does not apply.
+/// Writes commit objects but no refs.
+pub fn preview(
+    repo: &Path,
+    branch: &str,
+    base_ref: &str,
+    groups: &[Group],
+) -> Result<Vec<GroupPreview>, String> {
+    let source = load(repo, branch, Some(base_ref))?;
+    let groups = normalize(&source, groups)?;
+    run_preview(repo, &source, &groups)
+}
+
+pub fn create(
+    repo: &Path,
+    branch: &str,
+    base_ref: &str,
+    base: &str,
+    groups: &[Group],
+    delete_source: bool,
+) -> Result<String, String> {
+    ensure_idle(repo)?;
+    let source = load(repo, branch, Some(base_ref))?;
+    if source.base != base {
+        return Err(format!(
+            "{base_ref} moved since the board was loaded. Reload it."
+        ));
+    }
+    let groups = normalize(&source, groups)?;
+    if groups.is_empty() {
+        return Err("Put at least one commit on a new branch.".into());
+    }
+    let assigned: usize = groups.iter().map(|g| g.commits.len()).sum();
+    if delete_source {
+        if source.checked_out {
+            return Err(format!(
+                "{branch} is checked out, so it cannot be deleted. Switch to another branch or keep it."
+            ));
+        }
+        if assigned < source.commits.len() {
+            return Err(format!(
+                "Some commits of {branch} are not on a new branch; deleting {branch} would drop them."
+            ));
+        }
+    }
+    let previews = run_preview(repo, &source, &groups)?;
+    let mut problems = Vec::new();
+    for p in &previews {
+        if let Some(x) = &p.problem {
+            problems.push(x.clone());
+        }
+        if let Some(c) = &p.conflict {
+            problems.push(format!(
+                "On {}, \"{}\" conflicts with the commits before it ({}).",
+                p.name,
+                c.subject,
+                c.files.join(", ")
+            ));
+        }
+    }
+    if !problems.is_empty() {
+        return Err(problems.join("\n"));
+    }
+    let source_tip = rev(repo, &format!("refs/heads/{branch}")).unwrap_or_default();
+    let mut script = String::new();
+    let mut changes = Vec::new();
+    for p in &previews {
+        let tip = p.tip.clone().unwrap_or_default();
+        script.push_str(&format!("create refs/heads/{} {tip}\n", p.name));
+        changes.push(RefChange::branch(&p.name, None, Some(tip)));
+    }
+    if delete_source {
+        script.push_str(&format!("delete refs/heads/{branch} {source_tip}\n"));
+        changes.push(RefChange::branch(branch, Some(source_tip), None));
+    }
+    let names: Vec<&str> = previews.iter().map(|p| p.name.as_str()).collect();
+    let label = format!("Resplit {branch} into {}", names.join(", "));
+    let reflog = format!("git-manager: {label}");
+    git::run_with_input(
+        repo,
+        &["update-ref", "-m", &reflog, "--stdin"],
+        script.as_bytes(),
+    )?;
+    undo::record(repo, &label, changes)?;
+    Ok(if delete_source {
+        format!("Created {} and deleted {branch}.", names.join(", "))
+    } else {
+        format!("Created {}.", names.join(", "))
+    })
+}

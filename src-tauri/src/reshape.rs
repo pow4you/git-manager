@@ -6,9 +6,9 @@
 //! git never opens an editor. Splitting uses `edit`: when the rebase stops there the commit is
 //! reset (mixed) and the user commits its changes in parts from the Changes view.
 //!
-//! State lives in `<git dir>/git-manager/`: `pending.json` while an operation runs, and
-//! `undo.json` with the branch tip before each finished operation. Each undo entry also keeps
-//! a ref under `refs/git-manager/undo/` so the old commits are not garbage-collected.
+//! State lives in `<git dir>/git-manager/`: `pending.json` while an operation runs (a reshape,
+//! or a merge started from the app). When it finishes, the branch change goes to the undo log
+//! (see `undo.rs`).
 
 use std::collections::HashSet;
 use std::fs;
@@ -16,9 +16,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::undo::{self, RefChange};
 use crate::{branches, git};
-
-const MAX_UNDO: usize = 20;
 
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -70,17 +69,6 @@ struct Pending {
     split: Option<SplitInfo>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
-#[serde(rename_all = "camelCase")]
-struct UndoEntry {
-    label: String,
-    branch: String,
-    before: String,
-    after: String,
-    time: i64,
-    backup_ref: String,
-}
-
 #[derive(Serialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct OperationState {
@@ -99,29 +87,29 @@ pub struct OperationState {
     pub undo: Option<String>,
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
 }
 
-fn git_path(repo: &Path, name: &str) -> Result<PathBuf, String> {
+pub(crate) fn git_path(repo: &Path, name: &str) -> Result<PathBuf, String> {
     let p = PathBuf::from(git::run(repo, &["rev-parse", "--git-path", name])?.trim());
     Ok(if p.is_absolute() { p } else { repo.join(p) })
 }
 
-fn state_dir(repo: &Path) -> Result<PathBuf, String> {
+pub(crate) fn state_dir(repo: &Path) -> Result<PathBuf, String> {
     let dir = git_path(repo, "git-manager")?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
 }
 
-fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
+pub(crate) fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
 }
 
-fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
+pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     fs::write(path, text).map_err(|e| e.to_string())
 }
@@ -140,18 +128,21 @@ fn clear_pending(repo: &Path) {
     }
 }
 
-fn load_undo(repo: &Path) -> Vec<UndoEntry> {
-    state_dir(repo)
-        .ok()
-        .and_then(|d| read_json(&d.join("undo.json")))
-        .unwrap_or_default()
+/// Track an operation on `branch` that git runs in the work tree (it may stop for conflicts);
+/// once it finishes, the branch change is recorded for Undo.
+pub(crate) fn track(repo: &Path, label: &str, branch: &str, before: &str) -> Result<(), String> {
+    save_pending(
+        repo,
+        &Pending {
+            label: label.to_string(),
+            branch: branch.to_string(),
+            before: before.to_string(),
+            ..Default::default()
+        },
+    )
 }
 
-fn save_undo(repo: &Path, entries: &[UndoEntry]) -> Result<(), String> {
-    write_json(&state_dir(repo)?.join("undo.json"), &entries)
-}
-
-fn rev(repo: &Path, what: &str) -> Option<String> {
+pub(crate) fn rev(repo: &Path, what: &str) -> Option<String> {
     git::try_run(repo, &["rev-parse", "--verify", "--quiet", what]).map(|s| s.trim().to_string())
 }
 
@@ -161,7 +152,7 @@ pub fn current_branch(repo: &Path) -> Result<String, String> {
         .ok_or_else(|| "HEAD is detached. Check out a branch first.".to_string())
 }
 
-fn kind_in_progress(repo: &Path) -> Result<&'static str, String> {
+pub(crate) fn kind_in_progress(repo: &Path) -> Result<&'static str, String> {
     let exists = |name: &str| git_path(repo, name).map(|p| p.exists());
     Ok(if exists("rebase-merge")? || exists("rebase-apply")? {
         "rebase"
@@ -176,14 +167,14 @@ fn kind_in_progress(repo: &Path) -> Result<&'static str, String> {
     })
 }
 
-fn ensure_idle(repo: &Path) -> Result<(), String> {
+pub(crate) fn ensure_idle(repo: &Path) -> Result<(), String> {
     match kind_in_progress(repo)? {
         "none" => Ok(()),
         k => Err(format!("A {k} is in progress. Continue or abort it first.")),
     }
 }
 
-fn ensure_clean(repo: &Path) -> Result<(), String> {
+pub(crate) fn ensure_clean(repo: &Path) -> Result<(), String> {
     let out = git::run(repo, &["status", "--porcelain", "--untracked-files=no"])?;
     if out.trim().is_empty() {
         Ok(())
@@ -409,7 +400,10 @@ pub fn apply(
 }
 
 /// After git returns from a rebase step: handle a split stop, or report the failure.
-fn finish_step(repo: &Path, result: Result<String, String>) -> Result<OperationState, String> {
+pub(crate) fn finish_step(
+    repo: &Path,
+    result: Result<String, String>,
+) -> Result<OperationState, String> {
     let in_progress = kind_in_progress(repo)? != "none";
     if let Err(e) = &result
         && !in_progress
@@ -478,29 +472,11 @@ fn finalize_pending(repo: &Path) -> Result<(), String> {
     };
     let tip = rev(repo, &format!("refs/heads/{}", p.branch));
     clear_pending(repo);
-    let Some(after) = tip.filter(|t| t != &p.before) else {
-        return Ok(());
-    };
-    let time = now();
-    let backup_ref = format!(
-        "refs/git-manager/undo/{time}-{}",
-        &p.before[..p.before.len().min(12)]
-    );
-    git::run(repo, &["update-ref", &backup_ref, &p.before])?;
-    let mut log = load_undo(repo);
-    log.push(UndoEntry {
-        label: p.label,
-        branch: p.branch,
-        before: p.before,
-        after,
-        time,
-        backup_ref,
-    });
-    while log.len() > MAX_UNDO {
-        let old = log.remove(0);
-        let _ = git::run(repo, &["update-ref", "-d", &old.backup_ref]);
-    }
-    save_undo(repo, &log)
+    undo::record(
+        repo,
+        &p.label,
+        vec![RefChange::branch(&p.branch, Some(p.before), tip)],
+    )
 }
 
 pub fn state(repo: &Path) -> Result<OperationState, String> {
@@ -534,16 +510,8 @@ pub fn state(repo: &Path) -> Result<OperationState, String> {
     } else {
         s.branch = current_branch(repo).ok();
     }
-    if kind == "none"
-        && let Some(branch) = &s.branch
-    {
-        let tip = rev(repo, "HEAD");
-        s.undo = load_undo(repo)
-            .into_iter()
-            .rev()
-            .find(|e| &e.branch == branch)
-            .filter(|e| Some(&e.after) == tip.as_ref())
-            .map(|e| e.label);
+    if kind == "none" {
+        s.undo = undo::last_label(repo);
     }
     Ok(s)
 }
@@ -589,30 +557,6 @@ pub fn abort_op(repo: &Path) -> Result<OperationState, String> {
     };
     git::run(repo, args)?;
     state(repo)
-}
-
-/// Put the current branch back where it was before the last finished operation.
-pub fn undo_last(repo: &Path) -> Result<String, String> {
-    ensure_idle(repo)?;
-    let branch = current_branch(repo)?;
-    let mut log = load_undo(repo);
-    let idx = log
-        .iter()
-        .rposition(|e| e.branch == branch)
-        .ok_or("Nothing to undo on this branch.")?;
-    let entry = log[idx].clone();
-    if rev(repo, "HEAD").as_deref() != Some(entry.after.as_str()) {
-        return Err(format!(
-            "{branch} has changed since \"{}\"; undoing now would lose those changes.",
-            entry.label
-        ));
-    }
-    // --keep refuses instead of overwriting uncommitted changes.
-    git::run(repo, &["reset", "--keep", &entry.before])?;
-    log.remove(idx);
-    let _ = git::run(repo, &["update-ref", "-d", &entry.backup_ref]);
-    save_undo(repo, &log)?;
-    Ok(format!("Undid \"{}\"", entry.label))
 }
 
 #[cfg(test)]

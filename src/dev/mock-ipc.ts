@@ -104,6 +104,57 @@ export function installMockIpc() {
       case "undo_last":
         op = { ...idle };
         return "Undid (mock)";
+      case "resplit_load": {
+        const commits = mixedCommits();
+        const base = byParent(commits[0]);
+        return {
+          branch: a.branch,
+          baseRef: (a.base as string | null) ?? "origin/main",
+          base: base.hash,
+          baseSubject: base.subject,
+          commits: commits.map((c) => ({ hash: c.hash, subject: c.subject, message: c.subject, author: c.author, time: c.time })),
+          checkedOut: false,
+        };
+      }
+      case "resplit_preview": {
+        // Pretend the second commit needs the first one: it conflicts unless both share a branch.
+        const [c1, c2] = mixedCommits().map((c) => c.hash);
+        const local = new Set(fixture.branches.branches.filter((b) => b.kind === "local").map((b) => b.branch));
+        const seen = new Set<string>();
+        return (a.groups as { name: string; commits: string[] }[]).map((g) => {
+          let problem: string | null = null;
+          if (!g.name.trim()) problem = "Give the branch a name.";
+          else if (local.has(g.name)) problem = `A branch named ${g.name} already exists.`;
+          else if (seen.has(g.name)) problem = `${g.name} is used twice.`;
+          seen.add(g.name);
+          const conflict =
+            g.commits.includes(c2) && !g.commits.includes(c1)
+              ? { hash: c2, subject: "Helper plus footer fix", files: ["src/search.ts"] }
+              : null;
+          return { name: g.name, problem, conflict };
+        });
+      }
+      case "resplit_create":
+        console.info(cmd, a);
+        op = { ...idle, undo: `Resplit ${a.branch as string} (mock)` };
+        return `Created ${(a.groups as { name: string }[]).map((g) => g.name).join(", ")} (mock).`;
+      case "merge_preview":
+        return {
+          source: a.source,
+          target: a.target,
+          commits: a.source === "mixed" ? 3 : 0,
+          alreadyMerged: a.source !== "mixed",
+          conflicts: a.target === "main" ? [] : ["src/search.ts"],
+          targetCheckedOut: a.target === "main",
+          message: `Merge branch '${a.source as string}'${a.target === "main" ? "" : ` into ${a.target as string}`}`,
+        };
+      case "merge_branch":
+        console.info(cmd, a);
+        op = { ...idle, undo: `Merge ${a.source as string} into ${a.target as string}` };
+        return op;
+      case "switch_branch":
+        console.info(cmd, a);
+        return null;
       case "open_in_webstorm":
         console.info("open_in_webstorm", a);
         return null;

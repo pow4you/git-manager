@@ -1,0 +1,507 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from "vue";
+import type { BranchInfo, GroupPreview, PlanCommit, ResplitSource } from "../api";
+import { api, errorText } from "../api";
+
+const props = defineProps<{ repo: string; branch: string; info: BranchInfo }>();
+const emit = defineEmits<{ close: []; created: [message: string] }>();
+
+interface Column {
+  id: number;
+  name: string;
+  commits: string[];
+}
+
+const source = ref<ResplitSource | null>(null);
+const baseRef = ref<string | null>(null);
+const columns = ref<Column[]>([]);
+const previews = ref<Map<number, GroupPreview>>(new Map());
+const checking = ref(false);
+const loading = ref(true);
+const busy = ref(false);
+const error = ref<string | null>(null);
+const deleteSource = ref(false);
+const dragging = ref<string | null>(null);
+const dropTarget = ref<number | "out" | null>(null);
+let nextId = 1;
+
+const baseOptions = computed(() => {
+  const list = [props.info.defaultRemoteBranch, props.info.defaultBranch].filter((b): b is string => !!b);
+  if (source.value && !list.includes(source.value.baseRef)) list.unshift(source.value.baseRef);
+  return [...new Set(list)];
+});
+
+const existing = computed(() => new Set(props.info.branches.filter((b) => b.kind === "local").map((b) => b.branch)));
+
+function slug(subject: string): string {
+  return (
+    subject
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .split("-")
+      .slice(0, 4)
+      .join("-") || "branch"
+  );
+}
+
+function uniqueName(wanted: string, taken: Set<string>): string {
+  let name = wanted;
+  for (let i = 2; existing.value.has(name) || taken.has(name); i++) name = `${wanted}-${i}`;
+  taken.add(name);
+  return name;
+}
+
+async function load(base: string | null) {
+  loading.value = true;
+  error.value = null;
+  try {
+    const s = await api.resplitLoad(props.repo, props.branch, base);
+    source.value = s;
+    baseRef.value = s.baseRef;
+    // Start with one branch per commit; drag commits together to combine them.
+    const taken = new Set<string>();
+    columns.value = s.commits.map((c) => ({ id: nextId++, name: uniqueName(slug(c.subject), taken), commits: [c.hash] }));
+  } catch (e) {
+    error.value = errorText(e);
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(() => load(null));
+
+const byHash = computed(() => new Map((source.value?.commits ?? []).map((c, i) => [c.hash, { ...c, index: i }])));
+
+function commitsOf(col: Column): (PlanCommit & { index: number })[] {
+  return col.commits
+    .map((h) => byHash.value.get(h))
+    .filter((c): c is PlanCommit & { index: number } => !!c)
+    .sort((a, b) => a.index - b.index);
+}
+
+const unassigned = computed(() => {
+  const used = new Set(columns.value.flatMap((c) => c.commits));
+  return (source.value?.commits ?? []).filter((c) => !used.has(c.hash));
+});
+
+function moveTo(hash: string, target: number | "out" | "new") {
+  for (const col of columns.value) col.commits = col.commits.filter((h) => h !== hash);
+  if (target === "out") return;
+  if (target === "new") {
+    const c = byHash.value.get(hash);
+    const taken = new Set(columns.value.map((x) => x.name));
+    columns.value.push({ id: nextId++, name: uniqueName(slug(c?.subject ?? "branch"), taken), commits: [hash] });
+    return;
+  }
+  columns.value.find((c) => c.id === target)?.commits.push(hash);
+}
+
+function onMove(hash: string, e: Event) {
+  const v = (e.target as HTMLSelectElement).value;
+  moveTo(hash, v === "out" || v === "new" ? v : Number(v));
+}
+
+function addColumn() {
+  const taken = new Set(columns.value.map((x) => x.name));
+  columns.value.push({ id: nextId++, name: uniqueName("new-branch", taken), commits: [] });
+}
+
+function removeColumn(id: number) {
+  columns.value = columns.value.filter((c) => c.id !== id);
+}
+
+function onDrop(target: number | "out") {
+  if (dragging.value) moveTo(dragging.value, target);
+  dragging.value = null;
+  dropTarget.value = null;
+}
+
+const filled = computed(() => columns.value.filter((c) => c.commits.length > 0));
+
+// Re-check the board shortly after every change.
+let timer: ReturnType<typeof setTimeout> | undefined;
+let token = 0;
+watch(
+  () => [baseRef.value, JSON.stringify(columns.value.map((c) => [c.name, c.commits]))],
+  () => {
+    clearTimeout(timer);
+    if (!source.value || !baseRef.value) return;
+    checking.value = true;
+    timer = setTimeout(async () => {
+      const mine = ++token;
+      const cols = filled.value;
+      try {
+        const res = await api.resplitPreview(
+          props.repo,
+          props.branch,
+          baseRef.value!,
+          cols.map((c) => ({ name: c.name, commits: c.commits })),
+        );
+        if (mine !== token) return;
+        previews.value = new Map(cols.map((c, i) => [c.id, res[i]]));
+        error.value = null;
+      } catch (e) {
+        if (mine === token) error.value = errorText(e);
+      } finally {
+        if (mine === token) checking.value = false;
+      }
+    }, 250);
+  },
+);
+
+const problems = computed(() => filled.value.some((c) => previews.value.get(c.id)?.problem || previews.value.get(c.id)?.conflict));
+
+const canDelete = computed(() => !!source.value && !source.value.checkedOut && unassigned.value.length === 0);
+watch(canDelete, (ok) => {
+  if (!ok) deleteSource.value = false;
+});
+
+const deleteTitle = computed(() => {
+  if (source.value?.checkedOut) return `${props.branch} is checked out; switch to another branch to delete it.`;
+  if (unassigned.value.length) return "Some commits are left out; deleting the branch would drop them.";
+  return `Delete ${props.branch} once the new branches exist (git update-ref -d). Undo brings it back.`;
+});
+
+function changeBase(e: Event) {
+  void load((e.target as HTMLSelectElement).value);
+}
+
+async function create() {
+  if (!source.value || !baseRef.value) return;
+  busy.value = true;
+  error.value = null;
+  try {
+    const msg = await api.resplitCreate(
+      props.repo,
+      props.branch,
+      baseRef.value,
+      source.value.base,
+      filled.value.map((c) => ({ name: c.name.trim(), commits: c.commits })),
+      deleteSource.value,
+    );
+    emit("created", msg);
+  } catch (e) {
+    error.value = errorText(e);
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="backdrop" @mousedown.self="!busy && emit('close')">
+    <div class="dialog" role="dialog" aria-label="Resplit branch">
+      <header>
+        <h2>Resplit {{ branch }} into new branches</h2>
+        <p class="muted">
+          New branches start from
+          <select :value="baseRef ?? ''" :disabled="busy || loading" @change="changeBase">
+            <option v-for="b in baseOptions" :key="b" :value="b">{{ b }}</option>
+          </select>
+          <template v-if="source">
+            (<span class="mono">{{ source.base.slice(0, 8) }}</span> {{ source.baseSubject }}). Drag commits between
+            columns; each column becomes a branch. Your files are not touched.
+          </template>
+        </p>
+      </header>
+
+      <div v-if="loading" class="body muted">Loading commits...</div>
+      <div v-else-if="source" class="board">
+        <section
+          class="column out"
+          :class="{ over: dropTarget === 'out' }"
+          @dragover.prevent="dropTarget = 'out'"
+          @dragleave="dropTarget = null"
+          @drop.prevent="onDrop('out')"
+        >
+          <h3>Left out</h3>
+          <p v-if="!unassigned.length" class="muted hint">Drop commits here to leave them off every new branch.</p>
+          <article
+            v-for="c in unassigned"
+            :key="c.hash"
+            class="card"
+            draggable="true"
+            @dragstart="dragging = c.hash"
+            @dragend="dragging = null"
+          >
+            <div class="card-line">
+              <span class="mono muted">{{ c.hash.slice(0, 7) }}</span>
+              <span class="subject" :title="c.message">{{ c.subject }}</span>
+            </div>
+            <select class="move" :value="''" @change="onMove(c.hash, $event)">
+              <option value="" disabled>Move to...</option>
+              <option v-for="col in columns" :key="col.id" :value="col.id">{{ col.name || "(unnamed)" }}</option>
+              <option value="new">New branch</option>
+            </select>
+          </article>
+        </section>
+
+        <section
+          v-for="col in columns"
+          :key="col.id"
+          class="column"
+          :class="{
+            over: dropTarget === col.id,
+            bad: previews.get(col.id)?.problem || previews.get(col.id)?.conflict,
+          }"
+          @dragover.prevent="dropTarget = col.id"
+          @dragleave="dropTarget = null"
+          @drop.prevent="onDrop(col.id)"
+        >
+          <div class="col-head">
+            <input v-model="col.name" class="name mono" spellcheck="false" :disabled="busy" aria-label="Branch name" />
+            <button v-if="!col.commits.length" class="mini" title="Remove this column" @click="removeColumn(col.id)">
+              Remove
+            </button>
+          </div>
+          <p v-if="!col.commits.length" class="muted hint">Empty; it is skipped.</p>
+          <article
+            v-for="c in commitsOf(col)"
+            :key="c.hash"
+            class="card"
+            :class="{ conflict: previews.get(col.id)?.conflict?.hash === c.hash }"
+            draggable="true"
+            @dragstart="dragging = c.hash"
+            @dragend="dragging = null"
+          >
+            <div class="card-line">
+              <span class="mono muted">{{ c.hash.slice(0, 7) }}</span>
+              <span class="subject" :title="c.message">{{ c.subject }}</span>
+            </div>
+            <select class="move" :value="''" @change="onMove(c.hash, $event)">
+              <option value="" disabled>Move to...</option>
+              <option v-for="other in columns.filter((x) => x.id !== col.id)" :key="other.id" :value="other.id">
+                {{ other.name || "(unnamed)" }}
+              </option>
+              <option value="new">New branch</option>
+              <option value="out">Leave out</option>
+            </select>
+          </article>
+          <p v-if="previews.get(col.id)?.problem" class="status bad-text">{{ previews.get(col.id)?.problem }}</p>
+          <p v-else-if="previews.get(col.id)?.conflict" class="status bad-text">
+            "{{ previews.get(col.id)?.conflict?.subject }}" does not apply without the commits it builds on
+            ({{ previews.get(col.id)?.conflict?.files.join(", ") }}). Put it on the same branch as those, after them.
+          </p>
+          <p v-else-if="col.commits.length && previews.get(col.id) && !checking" class="status muted">Applies cleanly.</p>
+        </section>
+
+        <button class="add" :disabled="busy" @click="addColumn">Add branch</button>
+      </div>
+
+      <p v-if="error" class="error">{{ error }}</p>
+
+      <footer>
+        <label class="delete" :title="deleteTitle">
+          <input v-model="deleteSource" type="checkbox" :disabled="!canDelete || busy" />
+          Delete {{ branch }} afterwards
+        </label>
+        <span class="spacer muted small">{{ checking ? "Checking..." : "Undo is available afterwards." }}</span>
+        <button :disabled="busy" @click="emit('close')">Cancel</button>
+        <button
+          class="primary"
+          :disabled="busy || loading || checking || !filled.length || problems"
+          :title="`git update-ref: create ${filled.map((c) => c.name).join(', ')}`"
+          @click="create"
+        >
+          {{ busy ? "Creating..." : `Create ${filled.length} ${filled.length === 1 ? "branch" : "branches"}` }}
+        </button>
+      </footer>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.3);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, 96vw);
+  height: min(640px, 90vh);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.25);
+}
+
+header {
+  padding: 16px 20px 8px;
+}
+
+h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+header p {
+  margin: 0;
+}
+
+select {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1px 4px;
+}
+
+.body {
+  padding: 12px 20px;
+}
+
+.board {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+  overflow-x: auto;
+  padding: 8px 20px 12px;
+}
+
+.column {
+  flex: 0 0 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-subtle);
+}
+
+.column.out {
+  border-style: dashed;
+}
+
+.column.over {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.column.bad {
+  border-color: var(--danger);
+}
+
+h3 {
+  margin: 2px 2px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.col-head {
+  display: flex;
+  gap: 4px;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 3px 6px;
+  user-select: text;
+}
+
+.mini {
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.hint {
+  margin: 2px;
+  font-size: 12px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: grab;
+}
+
+.card.conflict {
+  border-color: var(--danger);
+  background: var(--diff-del);
+}
+
+.card-line {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.subject {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.move {
+  align-self: flex-start;
+  font-size: 11px;
+}
+
+.status {
+  margin: 2px;
+  font-size: 12px;
+}
+
+.bad-text {
+  color: var(--danger);
+}
+
+.add {
+  flex: 0 0 auto;
+  align-self: flex-start;
+}
+
+.error {
+  color: var(--danger);
+  margin: 0;
+  padding: 0 20px 8px;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+}
+
+.delete {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.small {
+  font-size: 12px;
+}
+</style>

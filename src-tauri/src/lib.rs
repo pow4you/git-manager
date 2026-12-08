@@ -3,8 +3,11 @@ mod changes;
 mod cleanup;
 mod git;
 mod graph;
+mod merge;
 mod repos;
 mod reshape;
+mod resplit;
+mod undo;
 mod webstorm;
 
 #[cfg(test)]
@@ -166,7 +169,72 @@ async fn operation_abort(repo: String) -> Result<reshape::OperationState, String
 
 #[tauri::command]
 async fn undo_last(repo: String) -> Result<String, String> {
-    blocking(move || reshape::undo_last(&PathBuf::from(repo))).await
+    blocking(move || undo::undo_last(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn resplit_load(
+    repo: String,
+    branch: String,
+    base: Option<String>,
+) -> Result<resplit::Source, String> {
+    blocking(move || resplit::load(&PathBuf::from(repo), &branch, base.as_deref())).await
+}
+
+#[tauri::command]
+async fn resplit_preview(
+    repo: String,
+    branch: String,
+    base_ref: String,
+    groups: Vec<resplit::Group>,
+) -> Result<Vec<resplit::GroupPreview>, String> {
+    blocking(move || resplit::preview(&PathBuf::from(repo), &branch, &base_ref, &groups)).await
+}
+
+#[tauri::command]
+async fn resplit_create(
+    repo: String,
+    branch: String,
+    base_ref: String,
+    base: String,
+    groups: Vec<resplit::Group>,
+    delete_source: bool,
+) -> Result<String, String> {
+    blocking(move || {
+        resplit::create(
+            &PathBuf::from(repo),
+            &branch,
+            &base_ref,
+            &base,
+            &groups,
+            delete_source,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+async fn merge_preview(
+    repo: String,
+    source: String,
+    target: String,
+) -> Result<merge::MergePreview, String> {
+    blocking(move || merge::preview(&PathBuf::from(repo), &source, &target)).await
+}
+
+#[tauri::command]
+async fn merge_branch(
+    repo: String,
+    source: String,
+    target: String,
+    message: String,
+) -> Result<reshape::OperationState, String> {
+    blocking(move || merge::merge(&PathBuf::from(repo), &source, &target, &message)).await
+}
+
+#[tauri::command]
+async fn switch_branch(repo: String, branch: String) -> Result<(), String> {
+    blocking(move || merge::switch(&PathBuf::from(repo), &branch)).await
 }
 
 #[tauri::command]
@@ -202,6 +270,12 @@ pub fn run() {
             operation_continue,
             operation_abort,
             undo_last,
+            resplit_load,
+            resplit_preview,
+            resplit_create,
+            merge_preview,
+            merge_branch,
+            switch_branch,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
