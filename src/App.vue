@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import type { Branch, BranchInfo, CommitDetail as Detail, Graph, RepoEntry } from "./api";
+import type { Branch, BranchInfo, CommitDetail as Detail, FileStatus, Graph, RepoEntry } from "./api";
 import { api, errorText } from "./api";
 import RepoSwitcher from "./components/RepoSwitcher.vue";
 import BranchSidebar from "./components/BranchSidebar.vue";
 import GraphView from "./components/GraphView.vue";
 import CommitDetail from "./components/CommitDetail.vue";
 import CleanupDialog from "./components/CleanupDialog.vue";
+import ChangesView from "./components/ChangesView.vue";
 
 const repos = ref<RepoEntry[]>([]);
 const current = ref<RepoEntry | null>(null);
@@ -22,8 +23,13 @@ const error = ref<string | null>(null);
 const showCleanup = ref(false);
 const staleDays = ref(Number(localStorage.getItem("staleDays")) || 90);
 const graphView = ref<InstanceType<typeof GraphView> | null>(null);
+const files = ref<FileStatus[]>([]);
+const view = ref<"changes" | "history">(localStorage.getItem("view") === "changes" ? "changes" : "history");
+// Bumped on every refresh so the open diff reloads too.
+const version = ref(0);
 
 watch(staleDays, (d) => localStorage.setItem("staleDays", String(d)));
+watch(view, (v) => localStorage.setItem("view", v));
 
 const headLabel = computed(() => {
   const info = branchInfo.value;
@@ -39,10 +45,16 @@ async function refresh(opts: { resetView?: boolean } = {}) {
   const token = ++loadToken;
   loading.value = true;
   try {
-    const [info, g] = await Promise.all([api.listBranches(repo.path), api.loadGraph(repo.path)]);
+    const [info, g, st] = await Promise.all([
+      api.listBranches(repo.path),
+      api.loadGraph(repo.path),
+      api.workingStatus(repo.path),
+    ]);
     if (token !== loadToken) return;
     branchInfo.value = info;
     graph.value = g;
+    files.value = st;
+    version.value++;
     error.value = null;
     if (opts.resetView) graphView.value?.scrollToTop();
     const keep = selected.value && g.rows.some((r) => r.hash === selected.value);
@@ -84,6 +96,7 @@ function selectAndReveal(hash: string) {
 }
 
 function onBranch(b: Branch) {
+  view.value = "history";
   if (graph.value?.rows.some((r) => r.hash === b.hash)) selectAndReveal(b.hash);
   else error.value = `${b.name} points to a commit older than the loaded history.`;
 }
@@ -92,6 +105,7 @@ async function switchRepo(repo: RepoEntry | null) {
   current.value = repo;
   branchInfo.value = null;
   graph.value = null;
+  files.value = [];
   selected.value = null;
   detail.value = null;
   error.value = null;
@@ -132,6 +146,13 @@ async function fetchAll() {
   } finally {
     fetching.value = false;
   }
+}
+
+async function onCommitted(hash: string) {
+  await refresh();
+  selected.value = null;
+  detail.value = null;
+  void select(hash);
 }
 
 async function openInWebStorm(file?: string) {
@@ -185,8 +206,29 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
     </div>
 
     <main v-if="current" class="panes">
-      <BranchSidebar :info="branchInfo" :stale-days="staleDays" @select="onBranch" @cleanup="showCleanup = true" />
+      <BranchSidebar
+        :info="branchInfo"
+        :stale-days="staleDays"
+        :view="view"
+        :change-count="files.length"
+        @select="onBranch"
+        @cleanup="showCleanup = true"
+        @view="view = $event"
+      />
+      <ChangesView
+        v-if="view === 'changes'"
+        class="span-2"
+        :repo="current.path"
+        :files="files"
+        :branch="branchInfo?.head ?? null"
+        :version="version"
+        @changed="refresh()"
+        @committed="onCommitted"
+        @error="error = $event"
+        @open="openInWebStorm"
+      />
       <GraphView
+        v-if="view === 'history'"
         ref="graphView"
         :rows="graph?.rows ?? []"
         :max-cols="graph?.maxCols ?? 1"
@@ -194,7 +236,9 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
         :selected="selected"
         @select="select"
       />
-      <CommitDetail :detail="detail" :loading="detailLoading" @open="openInWebStorm" @select="selectAndReveal" />
+      <CommitDetail
+        v-if="view === 'history'"
+        :detail="detail" :loading="detailLoading" @open="openInWebStorm" @select="selectAndReveal" />
     </main>
 
     <main v-else class="welcome">
@@ -261,6 +305,10 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
   min-height: 0;
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr) minmax(260px, 28%);
+}
+
+.span-2 {
+  grid-column: span 2;
 }
 
 .welcome {

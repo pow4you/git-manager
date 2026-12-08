@@ -1,6 +1,6 @@
 # Git manager: plan
 
-Status: approved 2026-12-08 (scope and stack as below). M1 implemented 2026-12-08; next step is M2.
+Status: approved 2026-12-08 (scope and stack as below). M1 and M2 implemented 2026-12-08; next step is M3.
 
 ## Problem
 

@@ -4,13 +4,16 @@ A small desktop app for branch and history work, with diffs and conflicts handed
 
 Stack: Tauri 2, Vue 3 + TypeScript, Rust backend that calls the git CLI.
 
-## Status: M1
+## Status: M2
 
 - Repo switcher (list stored in the app config dir, e.g. `%APPDATA%\dev.lea.gitmanager\repos.json`)
 - Branch sidebar: local and remote branches, ahead/behind, merged and stale badges
 - Read-only branch graph (lane layout in `src-tauri/src/graph.rs`, virtualized list in the UI)
 - Commit detail with file list and "Open in WebStorm"
 - Clean up dialog: delete merged local branches and merged or stale remote branches, with a preview of the commands and per-branch Restore
+- Changes view: file list with staging checkboxes, syntax-highlighted hunks (Shiki), stage or unstage single lines by clicking or dragging over the gutter, hunk checkboxes, commit box with drafts kept per repo
+
+Staging works on the real index, so it matches what WebStorm and `git status` show. Line staging builds a patch from the displayed diff and applies it with `git apply --cached`; a selection made on an outdated diff is refused.
 
 ## Requirements
 
@@ -33,6 +36,10 @@ cd src-tauri; cargo test
 ```
 
 The fixture tests create throwaway repositories in the temp dir with a local bare repository as the remote, so nothing is pushed anywhere.
+
+## UI without Tauri
+
+`npx -y pnpm@8.15.9 dev` alone serves the UI at http://localhost:1420. Outside Tauri it uses `src/dev/mock-ipc.ts`, which replays backend output recorded in `src/dev/fixture.json` (regenerate with the ignored `dump_ui_fixture` test). Staging and deleting only pretend to succeed there.
 
 ## Open in WebStorm
 

@@ -1,4 +1,5 @@
 mod branches;
+mod changes;
 mod cleanup;
 mod git;
 mod graph;
@@ -83,6 +84,45 @@ async fn fetch_all(repo: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn working_status(repo: String) -> Result<Vec<changes::FileStatus>, String> {
+    blocking(move || changes::status(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn file_diff(repo: String, path: String, untracked: bool) -> Result<changes::FileDiff, String> {
+    blocking(move || changes::file_diff(&PathBuf::from(repo), &path, untracked)).await
+}
+
+#[tauri::command]
+async fn apply_lines(
+    repo: String,
+    path: String,
+    untracked: bool,
+    section: String,
+    selections: Vec<changes::Selection>,
+) -> Result<(), String> {
+    blocking(move || {
+        changes::apply_lines(&PathBuf::from(repo), &path, untracked, &section, &selections)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn stage_files(repo: String, paths: Vec<String>) -> Result<(), String> {
+    blocking(move || changes::stage_files(&PathBuf::from(repo), &paths)).await
+}
+
+#[tauri::command]
+async fn unstage_files(repo: String, paths: Vec<String>) -> Result<(), String> {
+    blocking(move || changes::unstage_files(&PathBuf::from(repo), &paths)).await
+}
+
+#[tauri::command]
+async fn commit(repo: String, message: String) -> Result<String, String> {
+    blocking(move || changes::commit(&PathBuf::from(repo), &message)).await
+}
+
+#[tauri::command]
 fn open_in_webstorm(repo: String, file: Option<String>) -> Result<(), String> {
     webstorm::open(&repo, file.as_deref())
 }
@@ -103,6 +143,12 @@ pub fn run() {
             restore_branch,
             fetch_all,
             open_in_webstorm,
+            working_status,
+            file_diff,
+            apply_lines,
+            stage_files,
+            unstage_files,
+            commit,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

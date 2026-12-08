@@ -1,14 +1,23 @@
-//! Thin wrapper around the git CLI. Every repository operation goes through `run`.
+//! Thin wrapper around the git CLI. Every repository operation goes through here.
 
+use std::io::Write;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
-/// Run `git -C <repo> <args>` and return stdout, or stderr as the error.
-pub fn run(repo: &Path, args: &[&str]) -> Result<String, String> {
+fn command(repo: &Path, args: &[&str]) -> Command {
     let mut cmd = Command::new("git");
     cmd.arg("-C")
         .arg(repo)
-        .args(["-c", "core.quotepath=false", "-c", "color.ui=never"])
+        .args([
+            "-c",
+            "core.quotepath=false",
+            "-c",
+            "color.ui=never",
+            "-c",
+            "diff.noprefix=false",
+            "-c",
+            "diff.mnemonicPrefix=false",
+        ])
         .args(args)
         // Never block on a terminal prompt; credential helpers with a GUI still work.
         .env("GIT_TERMINAL_PROMPT", "0");
@@ -18,11 +27,12 @@ pub fn run(repo: &Path, args: &[&str]) -> Result<String, String> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    let out = cmd
-        .output()
-        .map_err(|e| format!("Could not run git (is it installed and on PATH?): {e}"))?;
+    cmd
+}
+
+fn finish(args: &[&str], out: std::process::Output) -> Result<Vec<u8>, String> {
     if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        Ok(out.stdout)
     } else {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
         Err(if err.is_empty() {
@@ -31,6 +41,39 @@ pub fn run(repo: &Path, args: &[&str]) -> Result<String, String> {
             err
         })
     }
+}
+
+const SPAWN_ERROR: &str = "Could not run git (is it installed and on PATH?)";
+
+/// Run `git -C <repo> <args>` and return raw stdout, or stderr as the error.
+pub fn run_raw(repo: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    let out = command(repo, args)
+        .output()
+        .map_err(|e| format!("{SPAWN_ERROR}: {e}"))?;
+    finish(args, out)
+}
+
+/// Run `git -C <repo> <args>` and return stdout as text, or stderr as the error.
+pub fn run(repo: &Path, args: &[&str]) -> Result<String, String> {
+    run_raw(repo, args).map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+
+/// Run git with `input` on stdin (patches for `git apply`, messages for `git commit -F -`).
+pub fn run_with_input(repo: &Path, args: &[&str], input: &[u8]) -> Result<String, String> {
+    let mut child = command(repo, args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("{SPAWN_ERROR}: {e}"))?;
+    child
+        .stdin
+        .take()
+        .ok_or("no stdin")?
+        .write_all(input)
+        .map_err(|e| e.to_string())?;
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    finish(args, out).map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
 /// Like `run`, but a failing command yields `None` instead of an error.

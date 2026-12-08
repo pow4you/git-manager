@@ -98,6 +98,54 @@ export interface Outcome {
   message: string;
 }
 
+export interface FileStatus {
+  path: string;
+  oldPath: string | null;
+  index: string;
+  worktree: string;
+  untracked: boolean;
+  conflicted: boolean;
+  staged: "none" | "partial" | "all";
+}
+
+export interface DiffLine {
+  kind: " " | "+" | "-";
+  text: string;
+  oldNo: number | null;
+  newNo: number | null;
+  noNewline: boolean;
+}
+
+export interface Hunk {
+  id: string;
+  header: string;
+  oldStart: number;
+  oldCount: number;
+  newStart: number;
+  newCount: number;
+  lines: DiffLine[];
+}
+
+export interface Section {
+  hunks: Hunk[];
+  binary: boolean;
+}
+
+export interface FileDiff {
+  path: string;
+  staged: Section;
+  unstaged: Section;
+  untracked: boolean;
+  tooLarge: boolean;
+  lineStaging: boolean;
+}
+
+export interface Selection {
+  hunk: number;
+  id: string;
+  lines: number[];
+}
+
 export const api = {
   listRepos: () => invoke<RepoEntry[]>("list_repos"),
   addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
@@ -113,6 +161,14 @@ export const api = {
   restoreBranch: (repo: string, target: Target) =>
     invoke<string>("restore_branch", { repo, target }),
   fetchAll: (repo: string) => invoke<string>("fetch_all", { repo }),
+  workingStatus: (repo: string) => invoke<FileStatus[]>("working_status", { repo }),
+  fileDiff: (repo: string, path: string, untracked: boolean) =>
+    invoke<FileDiff>("file_diff", { repo, path, untracked }),
+  applyLines: (repo: string, path: string, untracked: boolean, section: "staged" | "unstaged", selections: Selection[]) =>
+    invoke<void>("apply_lines", { repo, path, untracked, section, selections }),
+  stageFiles: (repo: string, paths: string[]) => invoke<void>("stage_files", { repo, paths }),
+  unstageFiles: (repo: string, paths: string[]) => invoke<void>("unstage_files", { repo, paths }),
+  commit: (repo: string, message: string) => invoke<string>("commit", { repo, message }),
   openInWebStorm: (repo: string, file?: string) =>
     invoke<void>("open_in_webstorm", { repo, file: file ?? null }),
 };

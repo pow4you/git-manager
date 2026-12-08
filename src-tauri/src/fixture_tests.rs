@@ -228,7 +228,14 @@ fn dump_ui_fixture() {
         .map(|r| (r.hash.clone(), graph::detail(&repo, &r.hash).unwrap()))
         .collect();
     let candidates = cleanup::candidates(&repo, 90, now()).unwrap();
+    let status = crate::changes::status(&repo).unwrap();
+    let diffs: std::collections::HashMap<String, crate::changes::FileDiff> = status
+        .iter()
+        .map(|f| (f.path.clone(), crate::changes::file_diff(&repo, &f.path, f.untracked).unwrap()))
+        .collect();
     let json = serde_json::json!({
+        "status": status,
+        "diffs": diffs,
         "repo": repo.to_string_lossy().replace('\\', "/"),
         "branches": info,
         "graph": g,
@@ -236,4 +243,156 @@ fn dump_ui_fixture() {
         "candidates": candidates,
     });
     std::fs::write(out, serde_json::to_string_pretty(&json).unwrap()).unwrap();
+}
+
+// ---- M2: status, line staging, commit ----
+
+use crate::changes;
+
+fn plain_repo() -> Fixture {
+    let n = COUNTER.fetch_add(1, Ordering::SeqCst);
+    let root = std::env::temp_dir().join(format!("git-manager-test-{}-{n}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let work = root.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    sh(&work, &["init", "-q", "-b", "main"]);
+    sh(&work, &["config", "core.autocrlf", "false"]);
+    std::fs::write(work.join("f.txt"), "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n").unwrap();
+    std::fs::write(work.join("gone.txt"), "x\ny\nz\n").unwrap();
+    sh(&work, &["add", "."]);
+    sh(&work, &["commit", "-q", "-m", "base"]);
+    Fixture { root, work }
+}
+
+fn cached(f: &Fixture, path: &str) -> String {
+    sh(&f.work, &["show", &format!(":{path}")])
+}
+
+fn select_changes(hunk: &changes::Hunk, idx: usize, pred: impl Fn(&changes::DiffLine) -> bool) -> changes::Selection {
+    changes::Selection {
+        hunk: idx,
+        id: hunk.id.clone(),
+        lines: hunk
+            .lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.kind != ' ' && pred(l))
+            .map(|(i, _)| i)
+            .collect(),
+    }
+}
+
+#[test]
+fn status_reports_partial_untracked_and_deleted() {
+    let f = plain_repo();
+    std::fs::write(f.work.join("f.txt"), "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n").unwrap();
+    sh(&f.work, &["add", "f.txt"]);
+    std::fs::write(f.work.join("f.txt"), "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\nFIFTEEN\n").unwrap();
+    std::fs::write(f.work.join("new file.txt"), "hello\n").unwrap();
+    std::fs::remove_file(f.work.join("gone.txt")).unwrap();
+    let st = changes::status(&f.work).unwrap();
+    let get = |p: &str| st.iter().find(|s| s.path == p).unwrap();
+    assert_eq!(get("f.txt").staged, "partial");
+    assert!(get("new file.txt").untracked);
+    assert_eq!(get("gone.txt").worktree, "D");
+    assert_eq!(get("gone.txt").staged, "none");
+}
+
+#[test]
+fn stage_and_unstage_single_lines_across_hunks() {
+    let f = plain_repo();
+    // Two hunks: line 2 and line 14 changed.
+    std::fs::write(f.work.join("f.txt"), "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\nFOURTEEN\n15\n").unwrap();
+    let d = changes::file_diff(&f.work, "f.txt", false).unwrap();
+    assert_eq!(d.unstaged.hunks.len(), 2);
+    assert!(d.line_staging);
+
+    // Stage only the "+FOURTEEN" line of hunk 2 (keep "-14" unstaged): index gets both 14 and FOURTEEN.
+    let sel = select_changes(&d.unstaged.hunks[1], 1, |l| l.text == "FOURTEEN");
+    changes::apply_lines(&f.work, "f.txt", false, "unstaged", &[sel]).unwrap();
+    assert!(cached(&f, "f.txt").contains("13\n14\nFOURTEEN\n15"));
+
+    // Stage all of hunk 1 and the rest of hunk 2 in one call.
+    let d = changes::file_diff(&f.work, "f.txt", false).unwrap();
+    let sels: Vec<_> = d.unstaged.hunks.iter().enumerate().map(|(i, h)| select_changes(h, i, |_| true)).collect();
+    changes::apply_lines(&f.work, "f.txt", false, "unstaged", &sels).unwrap();
+    assert_eq!(cached(&f, "f.txt"), std::fs::read_to_string(f.work.join("f.txt")).unwrap().trim_end());
+
+    // Unstage only the "-2" removal: the index keeps line 2 next to TWO.
+    let d = changes::file_diff(&f.work, "f.txt", false).unwrap();
+    assert!(d.unstaged.hunks.is_empty());
+    let sel = select_changes(&d.staged.hunks[0], 0, |l| l.kind == '-');
+    changes::apply_lines(&f.work, "f.txt", false, "staged", &[sel]).unwrap();
+    assert!(cached(&f, "f.txt").starts_with("1\n2\nTWO\n3"));
+}
+
+#[test]
+fn partially_stage_untracked_file() {
+    let f = plain_repo();
+    std::fs::write(f.work.join("new.ts"), "a\nb\nc\n").unwrap();
+    let d = changes::file_diff(&f.work, "new.ts", true).unwrap();
+    let h = &d.unstaged.hunks[0];
+    assert_eq!(h.header, "@@ -0,0 +1,3 @@");
+    let sel = select_changes(h, 0, |l| l.text != "b");
+    changes::apply_lines(&f.work, "new.ts", true, "unstaged", &[sel]).unwrap();
+    assert_eq!(cached(&f, "new.ts"), "a\nc");
+    let st = changes::status(&f.work).unwrap();
+    assert_eq!(st.iter().find(|s| s.path == "new.ts").unwrap().staged, "partial");
+
+    // Unstaging everything again leaves an empty new file in the index, not an error.
+    let d = changes::file_diff(&f.work, "new.ts", false).unwrap();
+    let sel = select_changes(&d.staged.hunks[0], 0, |_| true);
+    changes::apply_lines(&f.work, "new.ts", false, "staged", &[sel]).unwrap();
+}
+
+#[test]
+fn partially_stage_a_deletion() {
+    let f = plain_repo();
+    std::fs::remove_file(f.work.join("gone.txt")).unwrap();
+    let d = changes::file_diff(&f.work, "gone.txt", false).unwrap();
+    let sel = select_changes(&d.unstaged.hunks[0], 0, |l| l.text == "y");
+    changes::apply_lines(&f.work, "gone.txt", false, "unstaged", &[sel]).unwrap();
+    assert_eq!(cached(&f, "gone.txt"), "x\nz");
+}
+
+#[test]
+fn line_staging_with_crlf_files() {
+    let f = plain_repo();
+    std::fs::write(f.work.join("w.txt"), "a\r\nb\r\nc\r\n").unwrap();
+    sh(&f.work, &["add", "w.txt"]);
+    sh(&f.work, &["commit", "-q", "-m", "crlf"]);
+    std::fs::write(f.work.join("w.txt"), "a\r\nB\r\nc\r\nd\r\n").unwrap();
+    let d = changes::file_diff(&f.work, "w.txt", false).unwrap();
+    let sel = select_changes(&d.unstaged.hunks[0], 0, |l| l.text == "d\r");
+    changes::apply_lines(&f.work, "w.txt", false, "unstaged", &[sel]).unwrap();
+    // `sh` trims the CRLF after the last line.
+    assert_eq!(cached(&f, "w.txt"), "a\r\nb\r\nc\r\nd");
+}
+
+#[test]
+fn stale_selection_is_refused() {
+    let f = plain_repo();
+    std::fs::write(f.work.join("f.txt"), "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n").unwrap();
+    let d = changes::file_diff(&f.work, "f.txt", false).unwrap();
+    let sel = select_changes(&d.unstaged.hunks[0], 0, |_| true);
+    std::fs::write(f.work.join("f.txt"), "ONE\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n").unwrap();
+    let err = changes::apply_lines(&f.work, "f.txt", false, "unstaged", &[sel]).unwrap_err();
+    assert!(err.contains("changed since"), "{err}");
+    assert_eq!(cached(&f, "f.txt"), "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15");
+}
+
+#[test]
+fn stage_files_and_commit() {
+    let f = plain_repo();
+    std::fs::write(f.work.join("a.txt"), "a\n").unwrap();
+    std::fs::remove_file(f.work.join("gone.txt")).unwrap();
+    changes::stage_files(&f.work, &["a.txt".into(), "gone.txt".into()]).unwrap();
+    let st = changes::status(&f.work).unwrap();
+    assert!(st.iter().all(|s| s.staged == "all"), "{st:?}");
+    changes::unstage_files(&f.work, &["a.txt".into()]).unwrap();
+    assert!(changes::status(&f.work).unwrap().iter().any(|s| s.path == "a.txt" && s.untracked));
+    assert!(changes::commit(&f.work, "  ").is_err());
+    let hash = changes::commit(&f.work, "Remove gone.txt\n\nNo longer needed.").unwrap();
+    assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), hash);
+    assert_eq!(sh(&f.work, &["log", "-1", "--format=%s%n%b"]), "Remove gone.txt\nNo longer needed.");
 }

@@ -3,8 +3,13 @@ import { computed } from "vue";
 import type { Branch, BranchInfo } from "../api";
 import { relativeTime } from "../api";
 
-const props = defineProps<{ info: BranchInfo | null; staleDays: number }>();
-const emit = defineEmits<{ select: [branch: Branch]; cleanup: [] }>();
+const props = defineProps<{
+  info: BranchInfo | null;
+  staleDays: number;
+  view: "changes" | "history";
+  changeCount: number;
+}>();
+const emit = defineEmits<{ select: [branch: Branch]; cleanup: []; view: [view: "changes" | "history"] }>();
 
 const local = computed(() => props.info?.branches.filter((b) => b.kind === "local") ?? []);
 const remotes = computed(() => {
@@ -24,6 +29,12 @@ const isStale = (b: Branch) => !b.merged && Date.now() / 1000 - b.lastCommit > p
 
 <template>
   <aside class="sidebar">
+    <nav class="views">
+      <button :class="{ active: view === 'changes' }" @click="emit('view', 'changes')">
+        Changes <span v-if="changeCount" class="count-pill">{{ changeCount }}</span>
+      </button>
+      <button :class="{ active: view === 'history' }" @click="emit('view', 'history')">History</button>
+    </nav>
     <div class="scroll">
       <h3>Local</h3>
       <div
@@ -70,6 +81,37 @@ const isStale = (b: Branch) => !b.merged && Date.now() / 1000 - b.lastCommit > p
   min-height: 0;
   border-right: 1px solid var(--border);
   background: var(--bg-subtle);
+}
+
+.views {
+  display: flex;
+  gap: 4px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.views button {
+  flex: 1;
+  border-color: transparent;
+  background: transparent;
+}
+
+.views button.active {
+  background: var(--bg);
+  border-color: var(--border);
+  font-weight: 600;
+}
+
+.count-pill {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  margin-left: 4px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 16px;
+  background: var(--accent);
+  color: #fff;
 }
 
 .scroll {

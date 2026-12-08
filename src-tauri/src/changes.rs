@@ -1,0 +1,598 @@
+//! Working tree status, per-file diffs split into staged and unstaged hunks, and staging of
+//! whole files, hunks or single lines.
+//!
+//! Line staging builds a patch from the same diff the UI showed and feeds it to
+//! `git apply --cached`. Staging works on the unstaged diff (index -> work tree), unstaging
+//! applies the staged diff (HEAD -> index) in reverse. In both cases the side of the patch that
+//! must match the index is left untouched, so the original hunk positions stay valid.
+
+use std::collections::HashSet;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::git;
+
+/// Above this many diff lines the UI shows a notice instead of the hunks.
+const MAX_LINES: usize = 5000;
+
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct FileStatus {
+    pub path: String,
+    pub old_path: Option<String>,
+    /// Index status letter from `git status`, `.` when unchanged.
+    pub index: String,
+    /// Work tree status letter, `.` when unchanged.
+    pub worktree: String,
+    pub untracked: bool,
+    pub conflicted: bool,
+    /// `none`, `partial` or `all`: how much of the file's change is staged.
+    pub staged: String,
+}
+
+pub fn status(repo: &Path) -> Result<Vec<FileStatus>, String> {
+    let out = git::run(
+        repo,
+        &["status", "--porcelain=v2", "-z", "--untracked-files=all"],
+    )?;
+    let mut records = out.split('\0').filter(|r| !r.is_empty());
+    let mut files = Vec::new();
+    while let Some(rec) = records.next() {
+        let (kind, rest) = rec.split_at(1);
+        let rest = rest.trim_start();
+        let entry = match kind {
+            "1" => {
+                let f: Vec<&str> = rest.splitn(8, ' ').collect();
+                (f.len() == 8).then(|| (f[0], f[7].to_string(), None, false))
+            }
+            "2" => {
+                let f: Vec<&str> = rest.splitn(9, ' ').collect();
+                let old = records.next().map(str::to_string);
+                (f.len() == 9).then(|| (f[0], f[8].to_string(), old, false))
+            }
+            "u" => {
+                let f: Vec<&str> = rest.splitn(10, ' ').collect();
+                (f.len() == 10).then(|| (f[0], f[9].to_string(), None, true))
+            }
+            "?" => {
+                files.push(FileStatus {
+                    path: rest.to_string(),
+                    old_path: None,
+                    index: ".".into(),
+                    worktree: "?".into(),
+                    untracked: true,
+                    conflicted: false,
+                    staged: "none".into(),
+                });
+                None
+            }
+            _ => None,
+        };
+        let Some((xy, path, old_path, conflicted)) = entry else {
+            continue;
+        };
+        let mut xy = xy.chars();
+        let index = xy.next().unwrap_or('.');
+        let worktree = xy.next().unwrap_or('.');
+        let staged = match (index != '.', worktree != '.') {
+            _ if conflicted => "none",
+            (true, false) => "all",
+            (true, true) => "partial",
+            _ => "none",
+        };
+        files.push(FileStatus {
+            path,
+            old_path,
+            index: index.to_string(),
+            worktree: worktree.to_string(),
+            untracked: false,
+            conflicted,
+            staged: staged.into(),
+        });
+    }
+    files.sort_by_key(|f| f.path.to_lowercase());
+    Ok(files)
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffLine {
+    /// ` ` context, `+` added, `-` removed.
+    pub kind: char,
+    pub text: String,
+    pub old_no: Option<u32>,
+    pub new_no: Option<u32>,
+    /// Followed by "\ No newline at end of file".
+    pub no_newline: bool,
+}
+
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Hunk {
+    /// Fingerprint of the header and lines; selections must name it, so a selection made on
+    /// an older version of the diff is refused instead of staging the wrong lines.
+    pub id: String,
+    pub header: String,
+    pub old_start: u32,
+    pub old_count: u32,
+    pub new_start: u32,
+    pub new_count: u32,
+    pub lines: Vec<DiffLine>,
+}
+
+#[derive(Serialize, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Section {
+    /// The `diff --git` header block, reused when building patches.
+    #[serde(skip)]
+    pub header: Vec<String>,
+    pub hunks: Vec<Hunk>,
+    pub binary: bool,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FileDiff {
+    pub path: String,
+    pub staged: Section,
+    pub unstaged: Section,
+    pub untracked: bool,
+    /// Hunks were left out because the diff is too large to show.
+    pub too_large: bool,
+    /// False for binary or non-UTF-8 content: only whole-file staging is offered.
+    pub line_staging: bool,
+}
+
+fn fingerprint(h: &Hunk) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (h.old_start, h.old_count, h.new_start, h.new_count).hash(&mut hasher);
+    for l in &h.lines {
+        // Ignore CR so an untracked CRLF file matches git's view of it after `git add -N`.
+        (l.kind, l.text.trim_end_matches('\r'), l.no_newline).hash(&mut hasher);
+    }
+    format!("{:016x}", hasher.finish())
+}
+
+fn finish_hunk(mut h: Hunk) -> Hunk {
+    h.id = fingerprint(&h);
+    h
+}
+
+fn parse_range(s: &str) -> (u32, u32) {
+    match s.split_once(',') {
+        Some((a, b)) => (a.parse().unwrap_or(0), b.parse().unwrap_or(0)),
+        None => (s.parse().unwrap_or(0), 1),
+    }
+}
+
+fn parse_hunk_header(line: &str) -> Option<(u32, u32, u32, u32)> {
+    let inner = line.strip_prefix("@@ ")?;
+    let end = inner.find(" @@")?;
+    let mut parts = inner[..end].split(' ');
+    let (os, oc) = parse_range(parts.next()?.strip_prefix('-')?);
+    let (ns, nc) = parse_range(parts.next()?.strip_prefix('+')?);
+    Some((os, oc, ns, nc))
+}
+
+/// Parse the output of `git diff` for a single file.
+pub fn parse_diff(out: &str) -> Section {
+    let mut section = Section::default();
+    let mut current: Option<Hunk> = None;
+    let (mut old_no, mut new_no) = (0u32, 0u32);
+    let mut lines: Vec<&str> = out.split('\n').collect();
+    if lines.last() == Some(&"") {
+        lines.pop();
+    }
+    for line in lines {
+        if let Some((os, oc, ns, nc)) = parse_hunk_header(line) {
+            if let Some(h) = current.take() {
+                section.hunks.push(finish_hunk(h));
+            }
+            old_no = os;
+            new_no = ns;
+            current = Some(Hunk {
+                id: String::new(),
+                header: line.to_string(),
+                old_start: os,
+                old_count: oc,
+                new_start: ns,
+                new_count: nc,
+                lines: Vec::new(),
+            });
+            continue;
+        }
+        match current.as_mut() {
+            None => {
+                if line.starts_with("Binary files ") || line == "GIT binary patch" {
+                    section.binary = true;
+                }
+                section.header.push(line.to_string());
+            }
+            Some(h) => {
+                let kind = line.chars().next().unwrap_or(' ');
+                let text = line.get(1..).unwrap_or("").to_string();
+                match kind {
+                    '\\' => {
+                        if let Some(last) = h.lines.last_mut() {
+                            last.no_newline = true;
+                        }
+                    }
+                    '+' => {
+                        h.lines.push(DiffLine { kind, text, old_no: None, new_no: Some(new_no), no_newline: false });
+                        new_no += 1;
+                    }
+                    '-' => {
+                        h.lines.push(DiffLine { kind, text, old_no: Some(old_no), new_no: None, no_newline: false });
+                        old_no += 1;
+                    }
+                    _ => {
+                        h.lines.push(DiffLine {
+                            kind: ' ',
+                            text,
+                            old_no: Some(old_no),
+                            new_no: Some(new_no),
+                            no_newline: false,
+                        });
+                        old_no += 1;
+                        new_no += 1;
+                    }
+                }
+            }
+        }
+    }
+    if let Some(h) = current {
+        section.hunks.push(finish_hunk(h));
+    }
+    section
+}
+
+fn diff_args(cached: bool, path: &str) -> Vec<&str> {
+    let mut args = vec!["diff", "--no-ext-diff", "--no-color", "-U3"];
+    if cached {
+        args.push("--cached");
+    }
+    args.extend(["--", path]);
+    args
+}
+
+/// Diff text for one side; `None` when the output is not valid UTF-8.
+fn diff_text(repo: &Path, cached: bool, path: &str) -> Result<Option<String>, String> {
+    let raw = git::run_raw(repo, &diff_args(cached, path))?;
+    Ok(String::from_utf8(raw).ok())
+}
+
+fn count_header(start: u32, count: u32) -> String {
+    if count == 1 {
+        format!("{start}")
+    } else {
+        format!("{start},{count}")
+    }
+}
+
+/// An untracked file shown as one all-added hunk, laid out the way `git diff` would show it
+/// after `git add -N`, so selections made on it map onto git's hunk.
+fn untracked_section(repo: &Path, path: &str) -> Result<(Section, bool), String> {
+    let bytes = std::fs::read(repo.join(path)).map_err(|e| format!("Cannot read {path}: {e}"))?;
+    let mut section = Section::default();
+    if bytes.iter().take(8000).any(|&b| b == 0) {
+        section.binary = true;
+        return Ok((section, false));
+    }
+    let Ok(text) = String::from_utf8(bytes) else {
+        return Ok((section, false));
+    };
+    if text.is_empty() {
+        return Ok((section, true));
+    }
+    let no_newline = !text.ends_with('\n');
+    let mut lines: Vec<DiffLine> = text
+        .strip_suffix('\n')
+        .unwrap_or(&text)
+        .split('\n')
+        .enumerate()
+        .map(|(i, l)| DiffLine {
+            kind: '+',
+            text: l.to_string(),
+            old_no: None,
+            new_no: Some(i as u32 + 1),
+            no_newline: false,
+        })
+        .collect();
+    if let Some(last) = lines.last_mut() {
+        last.no_newline = no_newline;
+    }
+    let n = lines.len() as u32;
+    section.hunks.push(finish_hunk(Hunk {
+        id: String::new(),
+        header: format!("@@ -0,0 +{} @@", count_header(1, n)),
+        old_start: 0,
+        old_count: 0,
+        new_start: 1,
+        new_count: n,
+        lines,
+    }));
+    Ok((section, true))
+}
+
+pub fn file_diff(repo: &Path, path: &str, untracked: bool) -> Result<FileDiff, String> {
+    let mut line_staging = true;
+    let staged = if untracked {
+        Section::default()
+    } else {
+        match diff_text(repo, true, path)? {
+            Some(t) => parse_diff(&t),
+            None => {
+                line_staging = false;
+                Section::default()
+            }
+        }
+    };
+    let unstaged = if untracked {
+        let (s, ok) = untracked_section(repo, path)?;
+        line_staging &= ok;
+        s
+    } else {
+        match diff_text(repo, false, path)? {
+            Some(t) => parse_diff(&t),
+            None => {
+                line_staging = false;
+                Section::default()
+            }
+        }
+    };
+    let mut diff = FileDiff {
+        path: path.to_string(),
+        line_staging: line_staging && !staged.binary && !unstaged.binary,
+        staged,
+        unstaged,
+        untracked,
+        too_large: false,
+    };
+    let total: usize = diff
+        .staged
+        .hunks
+        .iter()
+        .chain(diff.unstaged.hunks.iter())
+        .map(|h| h.lines.len())
+        .sum();
+    if total > MAX_LINES {
+        diff.too_large = true;
+        diff.line_staging = false;
+        diff.staged.hunks.clear();
+        diff.unstaged.hunks.clear();
+    }
+    Ok(diff)
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Selection {
+    /// Index of the hunk in the section as the UI received it.
+    pub hunk: usize,
+    /// The hunk `id` the UI saw; the request is refused if the diff changed since.
+    pub id: String,
+    /// Indices into the hunk's `lines`; context lines are ignored.
+    pub lines: Vec<usize>,
+}
+
+/// Build a patch that applies only the selected lines.
+///
+/// `reverse` is for unstaging: the patch is then applied with `git apply -R`.
+/// Forward: unselected `-` lines become context, unselected `+` lines are dropped.
+/// Reverse: unselected `+` lines become context, unselected `-` lines are dropped.
+pub fn build_patch(section: &Section, picks: &[(&Hunk, HashSet<usize>)], reverse: bool, path: &str) -> String {
+    let total_changes: usize = section
+        .hunks
+        .iter()
+        .flat_map(|h| h.lines.iter())
+        .filter(|l| l.kind != ' ')
+        .count();
+    let picked_changes: usize = picks
+        .iter()
+        .map(|(h, set)| set.iter().filter(|&&i| h.lines.get(i).is_some_and(|l| l.kind != ' ')).count())
+        .sum();
+    let partial = picked_changes < total_changes;
+
+    let mut out = String::new();
+    for line in &section.header {
+        // A partial change can't create or delete the file; turn it into a modification.
+        if partial && !reverse && line.starts_with("deleted file mode") {
+            continue;
+        }
+        if partial && reverse && line.starts_with("new file mode") {
+            continue;
+        }
+        if partial && !reverse && line == "+++ /dev/null" {
+            out.push_str(&format!("+++ b/{path}\n"));
+            continue;
+        }
+        if partial && reverse && line == "--- /dev/null" {
+            out.push_str(&format!("--- a/{path}\n"));
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+
+    let mut delta: i64 = 0;
+    for (hunk, set) in picks {
+        let mut body = String::new();
+        let (mut old_count, mut new_count) = (0u32, 0u32);
+        let mut changes = 0;
+        for (i, l) in hunk.lines.iter().enumerate() {
+            let selected = set.contains(&i);
+            let emit = match (l.kind, selected, reverse) {
+                (' ', _, _) => Some(' '),
+                ('+', true, _) => Some('+'),
+                ('-', true, _) => Some('-'),
+                ('+', false, true) => Some(' '),
+                ('-', false, false) => Some(' '),
+                _ => None,
+            };
+            let Some(k) = emit else { continue };
+            if k != ' ' {
+                changes += 1;
+            }
+            if k != '+' {
+                old_count += 1;
+            }
+            if k != '-' {
+                new_count += 1;
+            }
+            body.push(k);
+            body.push_str(&l.text);
+            body.push('\n');
+            if l.no_newline {
+                body.push_str("\\ No newline at end of file\n");
+            }
+        }
+        if changes == 0 {
+            continue;
+        }
+        // The side that has to match the index keeps its original start line.
+        let (old_start, new_start) = if reverse {
+            let ns = hunk.new_start as i64;
+            let os = if old_count == 0 { ns - delta - 1 } else { ns - delta };
+            (os.max(0), ns)
+        } else {
+            let os = hunk.old_start as i64;
+            let ns = if new_count == 0 { os + delta - 1 } else { os + delta };
+            (os, ns.max(0))
+        };
+        delta += new_count as i64 - old_count as i64;
+        out.push_str(&format!("@@ -{old_start},{old_count} +{new_start},{new_count} @@\n"));
+        out.push_str(&body);
+    }
+    out
+}
+
+/// Stage (`section == "unstaged"`) or unstage (`section == "staged"`) the selected lines.
+pub fn apply_lines(
+    repo: &Path,
+    path: &str,
+    untracked: bool,
+    section: &str,
+    selections: &[Selection],
+) -> Result<(), String> {
+    let reverse = match section {
+        "unstaged" => false,
+        "staged" => true,
+        _ => return Err(format!("Unknown section {section}")),
+    };
+    // New files need an index entry before parts of them can be staged.
+    let intent_to_add = untracked && !reverse;
+    if intent_to_add {
+        git::run(repo, &["add", "-N", "--", path])?;
+    }
+    let result = (|| {
+        let text = diff_text(repo, reverse, path)?
+            .ok_or("This file is not UTF-8 text; stage it as a whole")?;
+        let parsed = parse_diff(&text);
+        if parsed.binary {
+            return Err("Binary files can only be staged as a whole".to_string());
+        }
+        let mut picks = Vec::new();
+        for s in selections {
+            let hunk = parsed
+                .hunks
+                .get(s.hunk)
+                .filter(|h| h.id == s.id)
+                .ok_or("The file changed since it was shown. Refresh and try again.")?;
+            picks.push((hunk, s.lines.iter().copied().collect::<HashSet<_>>()));
+        }
+        let patch = build_patch(&parsed, &picks, reverse, path);
+        if !patch.contains("\n@@ ") {
+            return Ok(());
+        }
+        let mut args = vec!["apply", "--cached", "--whitespace=nowarn"];
+        if reverse {
+            args.push("-R");
+        }
+        args.push("-");
+        git::run_with_input(repo, &args, patch.as_bytes()).map(|_| ())
+    })();
+    if result.is_err() && intent_to_add {
+        let _ = git::run(repo, &["reset", "-q", "--", path]);
+    }
+    result
+}
+
+pub fn stage_files(repo: &Path, paths: &[String]) -> Result<(), String> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let mut args = vec!["add", "-A", "--"];
+    args.extend(paths.iter().map(String::as_str));
+    git::run(repo, &args).map(|_| ())
+}
+
+pub fn unstage_files(repo: &Path, paths: &[String]) -> Result<(), String> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let mut args = vec!["reset", "-q", "--"];
+    args.extend(paths.iter().map(String::as_str));
+    git::run(repo, &args).map(|_| ())
+}
+
+/// Commit the index. Returns the new commit's hash.
+pub fn commit(repo: &Path, message: &str) -> Result<String, String> {
+    if message.trim().is_empty() {
+        return Err("Write a commit message first".into());
+    }
+    git::run_with_input(repo, &["commit", "--cleanup=strip", "-F", "-"], message.as_bytes())?;
+    git::run(repo, &["rev-parse", "HEAD"]).map(|h| h.trim().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DIFF: &str = "diff --git a/f.txt b/f.txt\nindex 1111111..2222222 100644\n--- a/f.txt\n+++ b/f.txt\n@@ -1,4 +1,4 @@\n a\n-b\n+B\n c\n-d\n+D\n";
+
+    #[test]
+    fn parses_hunks_and_line_numbers() {
+        let s = parse_diff(DIFF);
+        assert_eq!(s.header.len(), 4);
+        assert_eq!(s.hunks.len(), 1);
+        let h = &s.hunks[0];
+        assert_eq!((h.old_start, h.old_count, h.new_start, h.new_count), (1, 4, 1, 4));
+        let kinds: String = h.lines.iter().map(|l| l.kind).collect();
+        assert_eq!(kinds, " -+ -+");
+        assert_eq!(h.lines[2].new_no, Some(2));
+        assert_eq!(h.lines[4].old_no, Some(4));
+    }
+
+    #[test]
+    fn single_line_ranges_and_no_newline_marker() {
+        let s = parse_diff("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n\\ No newline at end of file\n+new\n");
+        let h = &s.hunks[0];
+        assert_eq!((h.old_count, h.new_count), (1, 1));
+        assert!(h.lines[0].no_newline);
+        assert!(!h.lines[1].no_newline);
+    }
+
+    #[test]
+    fn forward_patch_keeps_only_selected_lines() {
+        let s = parse_diff(DIFF);
+        let picks = vec![(&s.hunks[0], HashSet::from([1, 2]))];
+        let p = build_patch(&s, &picks, false, "f.txt");
+        assert!(p.ends_with("@@ -1,4 +1,4 @@\n a\n-b\n+B\n c\n d\n"), "{p}");
+    }
+
+    #[test]
+    fn reverse_patch_turns_unselected_additions_into_context() {
+        let s = parse_diff(DIFF);
+        let picks = vec![(&s.hunks[0], HashSet::from([5]))];
+        let p = build_patch(&s, &picks, true, "f.txt");
+        assert!(p.ends_with("@@ -1,3 +1,4 @@\n a\n B\n c\n+D\n"), "{p}");
+    }
+
+    #[test]
+    fn untracked_header_matches_git() {
+        assert_eq!(count_header(1, 1), "1");
+        assert_eq!(count_header(1, 3), "1,3");
+    }
+}

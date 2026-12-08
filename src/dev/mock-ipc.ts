@@ -33,6 +33,17 @@ export function installMockIpc() {
         return `Restored (mock)`;
       case "fetch_all":
         return "";
+      case "working_status":
+        return fixture.status;
+      case "file_diff":
+        return (fixture.diffs as Record<string, unknown>)[a.path as string];
+      case "apply_lines":
+      case "stage_files":
+      case "unstage_files":
+        console.info(cmd, a);
+        return null;
+      case "commit":
+        return fixture.graph.rows[0].hash;
       case "open_in_webstorm":
         console.info("open_in_webstorm", a);
         return null;

@@ -2,14 +2,14 @@
   "branches": {
     "branches": [
       {
-        "ahead": 0,
+        "ahead": 1,
         "behind": 0,
         "branch": "main",
         "fullRef": "refs/heads/main",
-        "hash": "b5f8f02c608c58ce4c352607a141cce29bfa213c",
+        "hash": "444b330b6b741baf2cbf79099514c0feda4a7a77",
         "isHead": true,
         "kind": "local",
-        "lastCommit": 1796767530,
+        "lastCommit": 1796769767,
         "merged": true,
         "name": "main",
         "remote": null,
@@ -200,7 +200,7 @@
     "defaultBranch": "main",
     "defaultRemoteBranch": "origin/main",
     "head": "main",
-    "headHash": "b5f8f02c608c58ce4c352607a141cce29bfa213c"
+    "headHash": "444b330b6b741baf2cbf79099514c0feda4a7a77"
   },
   "candidates": {
     "candidates": [
@@ -463,6 +463,25 @@
       ],
       "time": 1743494400
     },
+    "444b330b6b741baf2cbf79099514c0feda4a7a77": {
+      "author": "Demo",
+      "commitTime": 1796769767,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "src/search.ts",
+          "status": "A"
+        }
+      ],
+      "hash": "444b330b6b741baf2cbf79099514c0feda4a7a77",
+      "message": "Add project search",
+      "parents": [
+        "b5f8f02c608c58ce4c352607a141cce29bfa213c"
+      ],
+      "time": 1796769767
+    },
     "55fc8639d5be62ed597cd3b7d3a888207520a12a": {
       "author": "Demo",
       "commitTime": 1796767533,
@@ -691,6 +710,296 @@
       "time": 1796767530
     }
   },
+  "diffs": {
+    "readme.md": {
+      "lineStaging": true,
+      "path": "readme.md",
+      "staged": {
+        "binary": false,
+        "hunks": [
+          {
+            "header": "@@ -1 +0,0 @@",
+            "id": "8627034b1a35652e",
+            "lines": [
+              {
+                "kind": "-",
+                "newNo": null,
+                "noNewline": false,
+                "oldNo": 1,
+                "text": "Initial commit"
+              }
+            ],
+            "newCount": 0,
+            "newStart": 0,
+            "oldCount": 1,
+            "oldStart": 1
+          }
+        ]
+      },
+      "tooLarge": false,
+      "unstaged": {
+        "binary": false,
+        "hunks": []
+      },
+      "untracked": false
+    },
+    "src/helper.ts": {
+      "lineStaging": true,
+      "path": "src/helper.ts",
+      "staged": {
+        "binary": false,
+        "hunks": []
+      },
+      "tooLarge": false,
+      "unstaged": {
+        "binary": false,
+        "hunks": [
+          {
+            "header": "@@ -0,0 +1,3 @@",
+            "id": "76f75e45a3975412",
+            "lines": [
+              {
+                "kind": "+",
+                "newNo": 1,
+                "noNewline": false,
+                "oldNo": null,
+                "text": "export function normalize(text: string): string {"
+              },
+              {
+                "kind": "+",
+                "newNo": 2,
+                "noNewline": false,
+                "oldNo": null,
+                "text": "  return text.trim().toLowerCase();"
+              },
+              {
+                "kind": "+",
+                "newNo": 3,
+                "noNewline": false,
+                "oldNo": null,
+                "text": "}"
+              }
+            ],
+            "newCount": 3,
+            "newStart": 1,
+            "oldCount": 0,
+            "oldStart": 0
+          }
+        ]
+      },
+      "untracked": true
+    },
+    "src/search.ts": {
+      "lineStaging": true,
+      "path": "src/search.ts",
+      "staged": {
+        "binary": false,
+        "hunks": []
+      },
+      "tooLarge": false,
+      "unstaged": {
+        "binary": false,
+        "hunks": [
+          {
+            "header": "@@ -1,4 +1,5 @@",
+            "id": "0948864b3c75a1dd",
+            "lines": [
+              {
+                "kind": " ",
+                "newNo": 1,
+                "noNewline": false,
+                "oldNo": 1,
+                "text": "import { ref, computed } from \"vue\";"
+              },
+              {
+                "kind": "+",
+                "newNo": 2,
+                "noNewline": false,
+                "oldNo": null,
+                "text": "import { normalize } from \"./helper\";"
+              },
+              {
+                "kind": " ",
+                "newNo": 3,
+                "noNewline": false,
+                "oldNo": 2,
+                "text": ""
+              },
+              {
+                "kind": " ",
+                "newNo": 4,
+                "noNewline": false,
+                "oldNo": 3,
+                "text": "export interface Project {"
+              },
+              {
+                "kind": " ",
+                "newNo": 5,
+                "noNewline": false,
+                "oldNo": 4,
+                "text": "  title: string;"
+              }
+            ],
+            "newCount": 5,
+            "newStart": 1,
+            "oldCount": 4,
+            "oldStart": 1
+          },
+          {
+            "header": "@@ -10,14 +11,17 @@ export function useSearch(projects: Project[]) {",
+            "id": "118b6564dc474723",
+            "lines": [
+              {
+                "kind": " ",
+                "newNo": 11,
+                "noNewline": false,
+                "oldNo": 10,
+                "text": "  const query = ref(\"\");"
+              },
+              {
+                "kind": " ",
+                "newNo": 12,
+                "noNewline": false,
+                "oldNo": 11,
+                "text": ""
+              },
+              {
+                "kind": " ",
+                "newNo": 13,
+                "noNewline": false,
+                "oldNo": 12,
+                "text": "  const results = computed(() => {"
+              },
+              {
+                "kind": "-",
+                "newNo": null,
+                "noNewline": false,
+                "oldNo": 13,
+                "text": "    const q = query.value.trim().toLowerCase();"
+              },
+              {
+                "kind": "+",
+                "newNo": 14,
+                "noNewline": false,
+                "oldNo": null,
+                "text": "    const q = normalize(query.value);"
+              },
+              {
+                "kind": " ",
+                "newNo": 15,
+                "noNewline": false,
+                "oldNo": 14,
+                "text": "    if (!q) return projects;"
+              },
+              {
+                "kind": "-",
+                "newNo": null,
+                "noNewline": false,
+                "oldNo": 15,
+                "text": "    return projects.filter((p) => p.title.toLowerCase().includes(q));"
+              },
+              {
+                "kind": "+",
+                "newNo": 16,
+                "noNewline": false,
+                "oldNo": null,
+                "text": "    return projects.filter((p) => normalize(p.title).includes(q) || p.tags.some((t) => normalize(t) === q));"
+              },
+              {
+                "kind": " ",
+                "newNo": 17,
+                "noNewline": false,
+                "oldNo": 16,
+                "text": "  });"
+              },
+              {
+                "kind": " ",
+                "newNo": 18,
+                "noNewline": false,
+                "oldNo": 17,
+                "text": ""
+              },
+              {
+                "kind": " ",
+                "newNo": 19,
+                "noNewline": false,
+                "oldNo": 18,
+                "text": "  function clear() {"
+              },
+              {
+                "kind": " ",
+                "newNo": 20,
+                "noNewline": false,
+                "oldNo": 19,
+                "text": "    query.value = \"\";"
+              },
+              {
+                "kind": " ",
+                "newNo": 21,
+                "noNewline": false,
+                "oldNo": 20,
+                "text": "  }"
+              },
+              {
+                "kind": " ",
+                "newNo": 22,
+                "noNewline": false,
+                "oldNo": 21,
+                "text": ""
+              },
+              {
+                "kind": "-",
+                "newNo": null,
+                "noNewline": false,
+                "oldNo": 22,
+                "text": "  return { query, results, clear };"
+              },
+              {
+                "kind": "+",
+                "newNo": 23,
+                "noNewline": false,
+                "oldNo": null,
+                "text": "  // Footer fix: keep the result count visible when the list is empty."
+              },
+              {
+                "kind": "+",
+                "newNo": 24,
+                "noNewline": false,
+                "oldNo": null,
+                "text": "  const count = computed(() => results.value.length);"
+              },
+              {
+                "kind": "+",
+                "newNo": 25,
+                "noNewline": false,
+                "oldNo": null,
+                "text": ""
+              },
+              {
+                "kind": "+",
+                "newNo": 26,
+                "noNewline": false,
+                "oldNo": null,
+                "text": "  return { query, results, count, clear };"
+              },
+              {
+                "kind": " ",
+                "newNo": 27,
+                "noNewline": false,
+                "oldNo": 23,
+                "text": "}"
+              }
+            ],
+            "newCount": 17,
+            "newStart": 11,
+            "oldCount": 14,
+            "oldStart": 10
+          }
+        ]
+      },
+      "untracked": false
+    }
+  },
   "graph": {
     "maxCols": 5,
     "rows": [
@@ -703,6 +1012,33 @@
           ]
         ],
         "col": 0,
+        "hash": "444b330b6b741baf2cbf79099514c0feda4a7a77",
+        "parents": [
+          "b5f8f02c608c58ce4c352607a141cce29bfa213c"
+        ],
+        "refs": [
+          {
+            "kind": "head",
+            "name": "main"
+          }
+        ],
+        "subject": "Add project search",
+        "time": 1796769767,
+        "top": []
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ]
+        ],
+        "col": 1,
         "hash": "7dd923d16d53ee2f941396da28ab710a550865df",
         "parents": [
           "671a02978da57cb2704decb9762e17c1d807ea00"
@@ -714,24 +1050,6 @@
           }
         ],
         "subject": "Underline tweak",
-        "time": 1796767533,
-        "top": []
-      },
-      {
-        "author": "Demo",
-        "bottom": [
-          [
-            0,
-            0
-          ]
-        ],
-        "col": 0,
-        "hash": "671a02978da57cb2704decb9762e17c1d807ea00",
-        "parents": [
-          "55fc8639d5be62ed597cd3b7d3a888207520a12a"
-        ],
-        "refs": [],
-        "subject": "Helper plus footer fix",
         "time": 1796767533,
         "top": [
           [
@@ -746,9 +1064,44 @@
           [
             0,
             0
+          ],
+          [
+            1,
+            1
           ]
         ],
-        "col": 0,
+        "col": 1,
+        "hash": "671a02978da57cb2704decb9762e17c1d807ea00",
+        "parents": [
+          "55fc8639d5be62ed597cd3b7d3a888207520a12a"
+        ],
+        "refs": [],
+        "subject": "Helper plus footer fix",
+        "time": 1796767533,
+        "top": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ]
+        ],
+        "col": 1,
         "hash": "55fc8639d5be62ed597cd3b7d3a888207520a12a",
         "parents": [
           "b5f8f02c608c58ce4c352607a141cce29bfa213c"
@@ -760,6 +1113,10 @@
           [
             0,
             0
+          ],
+          [
+            1,
+            1
           ]
         ]
       },
@@ -778,10 +1135,6 @@
         ],
         "refs": [
           {
-            "kind": "head",
-            "name": "main"
-          },
-          {
             "kind": "remote",
             "name": "origin/main"
           }
@@ -791,6 +1144,10 @@
         "top": [
           [
             0,
+            0
+          ],
+          [
+            1,
             0
           ]
         ]
@@ -1482,5 +1839,34 @@
     ],
     "truncated": false
   },
-  "repo": "C:/demo/work"
+  "repo": "C:/demo/work",
+  "status": [
+    {
+      "conflicted": false,
+      "index": "D",
+      "oldPath": null,
+      "path": "readme.md",
+      "staged": "all",
+      "untracked": false,
+      "worktree": "."
+    },
+    {
+      "conflicted": false,
+      "index": ".",
+      "oldPath": null,
+      "path": "src/helper.ts",
+      "staged": "none",
+      "untracked": true,
+      "worktree": "?"
+    },
+    {
+      "conflicted": false,
+      "index": ".",
+      "oldPath": null,
+      "path": "src/search.ts",
+      "staged": "none",
+      "untracked": false,
+      "worktree": "M"
+    }
+  ]
 }
