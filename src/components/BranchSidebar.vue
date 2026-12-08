@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import type { Branch, BranchInfo } from "../api";
+import type { Branch, BranchInfo, Checks, GithubStatus, PullRequest } from "../api";
 import { relativeTime } from "../api";
 
 const props = defineProps<{
@@ -8,6 +8,7 @@ const props = defineProps<{
   staleDays: number;
   view: "changes" | "history";
   changeCount: number;
+  github: GithubStatus | null;
 }>();
 const emit = defineEmits<{
   select: [branch: Branch];
@@ -16,6 +17,9 @@ const emit = defineEmits<{
   switchTo: [branch: string];
   merge: [source: string, target: string];
   resplit: [branch: string];
+  push: [branch: string];
+  createPr: [branch: string];
+  openUrl: [url: string];
 }>();
 
 const local = computed(() => props.info?.branches.filter((b) => b.kind === "local") ?? []);
@@ -32,6 +36,33 @@ const remotes = computed(() => {
 const isDefault = (b: Branch) =>
   b.kind === "local" ? b.branch === props.info?.defaultBranch : b.name === props.info?.defaultRemoteBranch;
 const isStale = (b: Branch) => !b.merged && Date.now() / 1000 - b.lastCommit > props.staleDays * 86400;
+
+// PRs and checks are keyed by the branch name on the GitHub remote.
+const ghRemote = computed(() => props.github?.repo?.remote ?? null);
+function remoteName(b: Branch): string | null {
+  if (b.kind === "remote") return b.remote === ghRemote.value ? b.branch : null;
+  if (!ghRemote.value) return null;
+  if (b.upstream) return b.upstream.startsWith(`${ghRemote.value}/`) ? b.upstream.slice(ghRemote.value.length + 1) : null;
+  // No upstream set: a remote branch with the same name is taken to be its counterpart.
+  const same = `${ghRemote.value}/${b.branch}`;
+  return props.info?.branches.some((x) => x.kind === "remote" && x.name === same) ? b.branch : null;
+}
+function prOf(b: Branch): PullRequest | undefined {
+  const name = remoteName(b);
+  return name ? props.github?.prs.find((p) => p.head === name) : undefined;
+}
+function checksOf(b: Branch): Checks | undefined {
+  const name = remoteName(b);
+  const c = name ? props.github?.checks.find((x) => x.branch === name)?.checks : undefined;
+  return c && c.state !== "none" ? c : undefined;
+}
+function checksTitle(c: Checks): string {
+  const parts = [];
+  if (c.failed) parts.push(`${c.failed} failed`);
+  if (c.pending) parts.push(`${c.pending} running`);
+  if (c.passed) parts.push(`${c.passed} passed`);
+  return `Checks: ${parts.join(", ")}${c.url ? ". Click to open." : ""}`;
+}
 
 interface MenuItem {
   label: string;
@@ -62,6 +93,21 @@ function itemsFor(b: Branch): MenuItem[] {
       items.push({ label: `Switch to ${b.branch}`, command: `git switch ${b.branch}`, run: () => emit("switchTo", b.branch) });
     mergeInto(b.branch, def);
     mergeInto(b.branch, head);
+    if (props.github?.repo && (!b.upstream || b.ahead > 0))
+      items.push({
+        label: `Push to ${props.github.repo.remote}`,
+        command: `git push --set-upstream ${props.github.repo.remote} ${b.branch}`,
+        run: () => emit("push", b.branch),
+      });
+    const pr = prOf(b);
+    if (pr)
+      items.push({ label: `Open pull request #${pr.number}`, command: pr.url, run: () => emit("openUrl", pr.url) });
+    else if (props.github?.repo && b.branch !== def)
+      items.push({
+        label: "Create pull request...",
+        command: `POST /repos/${props.github.repo.owner}/${props.github.repo.name}/pulls`,
+        run: () => emit("createPr", b.branch),
+      });
     if (b.branch !== def)
       items.push({
         label: "Resplit into new branches...",
@@ -77,6 +123,9 @@ function itemsFor(b: Branch): MenuItem[] {
       });
     mergeInto(b.name, head);
     mergeInto(b.name, def);
+    const pr = prOf(b);
+    if (pr)
+      items.push({ label: `Open pull request #${pr.number}`, command: pr.url, run: () => emit("openUrl", pr.url) });
   }
   return items;
 }
@@ -131,6 +180,21 @@ onBeforeUnmount(() => {
       >
         <span class="name">{{ b.branch }}</span>
         <button class="more" title="Branch actions" @click.stop="openMenu(b, $event)">...</button>
+        <a
+          v-if="prOf(b)"
+          class="pr"
+          :class="{ draft: prOf(b)!.draft }"
+          :title="`#${prOf(b)!.number} ${prOf(b)!.title}${prOf(b)!.draft ? ' (draft)' : ''}`"
+          @click.stop="emit('openUrl', prOf(b)!.url)"
+          >#{{ prOf(b)!.number }}</a
+        >
+        <span
+          v-if="checksOf(b)"
+          class="ci"
+          :class="checksOf(b)!.state"
+          :title="checksTitle(checksOf(b)!)"
+          @click.stop="checksOf(b)!.url && emit('openUrl', checksOf(b)!.url!)"
+        />
         <span v-if="b.ahead" class="count" title="Commits not yet pushed">&uarr;{{ b.ahead }}</span>
         <span v-if="b.behind" class="count" title="Commits not yet pulled">&darr;{{ b.behind }}</span>
         <span v-if="b.upstreamGone" class="badge stale" title="Its upstream branch was deleted">gone</span>
@@ -150,12 +214,28 @@ onBeforeUnmount(() => {
         >
           <span class="name">{{ b.branch }}</span>
           <button class="more" title="Branch actions" @click.stop="openMenu(b, $event)">...</button>
+          <a
+          v-if="prOf(b)"
+          class="pr"
+          :class="{ draft: prOf(b)!.draft }"
+          :title="`#${prOf(b)!.number} ${prOf(b)!.title}${prOf(b)!.draft ? ' (draft)' : ''}`"
+          @click.stop="emit('openUrl', prOf(b)!.url)"
+          >#{{ prOf(b)!.number }}</a
+        >
+        <span
+          v-if="checksOf(b)"
+          class="ci"
+          :class="checksOf(b)!.state"
+          :title="checksTitle(checksOf(b)!)"
+          @click.stop="checksOf(b)!.url && emit('openUrl', checksOf(b)!.url!)"
+        />
           <span v-if="b.merged && !isDefault(b)" class="badge merged">merged</span>
           <span v-else-if="isStale(b)" class="badge stale">stale</span>
         </div>
       </template>
     </div>
     <div class="actions">
+      <p v-if="github?.error" class="gh-error" :title="github.error">{{ github.error }}</p>
       <button :disabled="!info" @click="emit('cleanup')">Clean up branches...</button>
     </div>
     <ul
@@ -309,6 +389,41 @@ h3 {
   padding: 4px 8px;
 }
 
+.pr {
+  font-size: 11px;
+  color: var(--accent);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.pr.draft {
+  color: var(--text-muted);
+}
+
+.pr:hover {
+  text-decoration: underline;
+}
+
+.ci {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.ci.success {
+  background: #1a7f37;
+}
+
+.ci.failure {
+  background: #cf222e;
+}
+
+.ci.pending {
+  background: #bf8700;
+}
+
 .count {
   font-size: 11px;
   color: var(--text-muted);
@@ -322,6 +437,16 @@ h3 {
 .actions {
   padding: 10px 14px;
   border-top: 1px solid var(--border);
+}
+
+.gh-error {
+  margin: 0 0 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .actions button {

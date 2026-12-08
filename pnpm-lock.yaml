@@ -11,6 +11,9 @@ dependencies:
   '@tauri-apps/plugin-dialog':
     specifier: ^2
     version: 2.9.0
+  '@tauri-apps/plugin-opener':
+    specifier: ^2
+    version: 2.7.3
   shiki:
     specifier: ^4.6.1
     version: 4.6.1
@@ -401,6 +404,12 @@ packages:
 
   /@tauri-apps/plugin-dialog@2.9.0:
     resolution: {integrity: sha512-2IMHbcnBGurmEEe88uPd3/okUZdL9RgAkQem7N1lNWDnegsnQufHyeu79sIm+A20GeN34jZlxj5KEckAQIWk6w==}
+    dependencies:
+      '@tauri-apps/api': 2.13.0
+    dev: false
+
+  /@tauri-apps/plugin-opener@2.7.3:
+    resolution: {integrity: sha512-Nm+v7vLBCDzYZxrmCJhpMgtPsPsKt5myMs7SMU/aBjPOmAFI1RrHfhMz7t5KlxjMOzRcelyNq1/j0pmC9SmBVA==}
     dependencies:
       '@tauri-apps/api': 2.13.0
     dev: false

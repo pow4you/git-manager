@@ -1,6 +1,6 @@
 # Git manager: plan
 
-Status: approved 2026-12-08 (scope and stack as below). M1 and M2 implemented 2026-12-08, M3 and M4 on 2026-12-09; next step is M5.
+Status: approved 2026-12-08 (scope and stack as below). M1 and M2 implemented 2026-12-08, M3 to M5 on 2026-12-09. Auth decided: HTTPS through Git Credential Manager, tokens read with `git credential fill` (no keychain storage, no OAuth app).
 
 ## Problem
 
@@ -122,5 +122,5 @@ Later milestones, in order: M2 Changes view with hunk/line staging; M3 Reshape a
 
 ## Open questions
 
-- HTTPS through Git Credential Manager, SSH with host aliases, or both for the several GitHub accounts?
+- ~~HTTPS through Git Credential Manager, SSH with host aliases, or both for the several GitHub accounts?~~ HTTPS through GCM (2026-12-09).
 - App name.

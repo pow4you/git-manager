@@ -1,0 +1,224 @@
+<script setup lang="ts">
+import { ref, watch } from "vue";
+import type { PrDraft, PullRequest } from "../api";
+import { api, errorText } from "../api";
+
+const props = defineProps<{ repo: string; branch: string; base: string; bases: string[]; repoUrl: string }>();
+const emit = defineEmits<{ close: []; created: [pr: PullRequest]; pushed: [] }>();
+
+const base = ref(props.base);
+const draft = ref<PrDraft | null>(null);
+const title = ref("");
+const body = ref("");
+const asDraft = ref(false);
+const touched = ref(false);
+const loading = ref(false);
+const busy = ref(false);
+const step = ref("");
+const error = ref<string | null>(null);
+
+let token = 0;
+watch(
+  base,
+  async (b) => {
+    const mine = ++token;
+    loading.value = true;
+    error.value = null;
+    try {
+      const d = await api.prDraft(props.repo, props.branch, b);
+      if (mine !== token) return;
+      draft.value = d;
+      if (!touched.value) {
+        title.value = d.title;
+        body.value = d.body;
+      }
+    } catch (e) {
+      if (mine === token) error.value = errorText(e);
+    } finally {
+      if (mine === token) loading.value = false;
+    }
+  },
+  { immediate: true },
+);
+
+async function create() {
+  if (!draft.value) return;
+  busy.value = true;
+  error.value = null;
+  try {
+    if (draft.value.unpushed > 0 || !draft.value.onRemote) {
+      step.value = `Pushing ${props.branch}...`;
+      await api.pushBranch(props.repo, props.branch);
+      emit("pushed");
+    }
+    step.value = "Opening the pull request...";
+    const pr = await api.createPr(props.repo, props.branch, base.value, title.value, body.value, asDraft.value);
+    emit("created", pr);
+  } catch (e) {
+    error.value = errorText(e);
+  } finally {
+    busy.value = false;
+    step.value = "";
+  }
+}
+</script>
+
+<template>
+  <div class="backdrop" @mousedown.self="!busy && emit('close')">
+    <div class="dialog" role="dialog" aria-label="Create pull request">
+      <header>
+        <h2>Pull request for {{ branch }}</h2>
+        <label class="base">
+          into
+          <select v-model="base" :disabled="busy">
+            <option v-for="b in bases" :key="b" :value="b">{{ b }}</option>
+          </select>
+          on <span class="mono">{{ repoUrl.replace("https://github.com/", "") }}</span>
+        </label>
+      </header>
+
+      <div class="body">
+        <p v-if="loading" class="muted">Checking...</p>
+        <template v-else-if="draft">
+          <p v-if="draft.commits === 0" class="warn">{{ base }} already has every commit of {{ branch }}.</p>
+          <p v-else class="muted">
+            {{ draft.commits }} {{ draft.commits === 1 ? "commit" : "commits" }}.
+            <template v-if="!draft.onRemote">
+              {{ branch }} is not on {{ draft.remote }} yet; it is pushed first
+              (<span class="mono">git push --set-upstream {{ draft.remote }} {{ branch }}</span>).
+            </template>
+            <template v-else-if="draft.unpushed">
+              {{ draft.unpushed }} {{ draft.unpushed === 1 ? "commit is" : "commits are" }} not on {{ draft.remote }} yet;
+              they are pushed first.
+            </template>
+          </p>
+          <label class="field">
+            <span class="muted">Title</span>
+            <input v-model="title" :disabled="busy" @input="touched = true" />
+          </label>
+          <label class="field">
+            <span class="muted">Description</span>
+            <textarea v-model="body" rows="6" :disabled="busy" @input="touched = true" />
+          </label>
+          <label class="check">
+            <input v-model="asDraft" type="checkbox" :disabled="busy" />
+            Open as draft
+          </label>
+        </template>
+      </div>
+
+      <p v-if="error" class="error">{{ error }}</p>
+
+      <footer>
+        <span class="spacer muted small">{{ step }}</span>
+        <button :disabled="busy" @click="emit('close')">Cancel</button>
+        <button
+          class="primary"
+          :disabled="busy || loading || !draft || draft.commits === 0 || !title.trim()"
+          @click="create"
+        >
+          {{ draft && (draft.unpushed || !draft.onRemote) ? "Push and create pull request" : "Create pull request" }}
+        </button>
+      </footer>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.3);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(600px, 94vw);
+  max-height: 88vh;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.25);
+}
+
+header {
+  padding: 16px 20px 4px;
+}
+
+h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+select,
+input:not([type="checkbox"]),
+textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 8px;
+  user-select: text;
+}
+
+.base select {
+  margin: 0 4px;
+  padding: 2px 4px;
+}
+
+.body {
+  overflow: auto;
+  padding: 4px 20px 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+textarea {
+  resize: vertical;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.warn {
+  color: var(--danger);
+}
+
+.error {
+  color: var(--danger);
+  margin: 0;
+  padding: 0 20px 8px;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.small {
+  font-size: 12px;
+}
+</style>

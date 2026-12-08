@@ -217,6 +217,75 @@ export interface MergePreview {
   message: string;
 }
 
+export interface Profile {
+  id: string;
+  label: string;
+  name: string;
+  email: string;
+  login: string;
+}
+
+export interface Setting {
+  value: string | null;
+  scope: string | null;
+}
+
+export interface Identity {
+  name: Setting;
+  email: Setting;
+  login: Setting;
+  profile: string | null;
+}
+
+export interface GithubRepo {
+  owner: string;
+  name: string;
+  remote: string;
+  webUrl: string;
+}
+
+export interface PullRequest {
+  number: number;
+  title: string;
+  url: string;
+  head: string;
+  headSha: string;
+  base: string;
+  draft: boolean;
+  author: string;
+}
+
+export interface Checks {
+  state: "success" | "failure" | "pending" | "none";
+  passed: number;
+  failed: number;
+  pending: number;
+  url: string | null;
+}
+
+export interface BranchChecks {
+  branch: string;
+  sha: string;
+  checks: Checks;
+}
+
+export interface GithubStatus {
+  repo: GithubRepo | null;
+  login: string | null;
+  prs: PullRequest[];
+  checks: BranchChecks[];
+  error: string | null;
+}
+
+export interface PrDraft {
+  title: string;
+  body: string;
+  commits: number;
+  unpushed: number;
+  onRemote: boolean;
+  remote: string;
+}
+
 export const api = {
   listRepos: () => invoke<RepoEntry[]>("list_repos"),
   addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
@@ -264,6 +333,17 @@ export const api = {
   mergeBranch: (repo: string, source: string, target: string, message: string) =>
     invoke<OperationState>("merge_branch", { repo, source, target, message }),
   switchBranch: (repo: string, branch: string) => invoke<null>("switch_branch", { repo, branch }),
+  listProfiles: () => invoke<Profile[]>("list_profiles"),
+  saveProfile: (profile: Profile) => invoke<Profile[]>("save_profile", { profile }),
+  deleteProfile: (id: string) => invoke<Profile[]>("delete_profile", { id }),
+  repoIdentity: (repo: string) => invoke<Identity>("repo_identity", { repo }),
+  useProfile: (repo: string, id: string) => invoke<Identity>("use_profile", { repo, id }),
+  githubStatus: (repo: string) => invoke<GithubStatus>("github_status", { repo }),
+  githubSignIn: (repo: string) => invoke<null>("github_sign_in", { repo }),
+  pushBranch: (repo: string, branch: string) => invoke<string>("push_branch", { repo, branch }),
+  prDraft: (repo: string, head: string, base: string) => invoke<PrDraft>("pr_draft", { repo, head, base }),
+  createPr: (repo: string, head: string, base: string, title: string, body: string, draft: boolean) =>
+    invoke<PullRequest>("create_pr", { repo, head, base, title, body, draft }),
   openInWebStorm: (repo: string, file?: string) =>
     invoke<void>("open_in_webstorm", { repo, file: file ?? null }),
 };

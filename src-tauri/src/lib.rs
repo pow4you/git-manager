@@ -2,8 +2,10 @@ mod branches;
 mod changes;
 mod cleanup;
 mod git;
+mod github;
 mod graph;
 mod merge;
+mod profiles;
 mod repos;
 mod reshape;
 mod resplit;
@@ -16,7 +18,7 @@ mod fixture_tests;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 /// Run blocking git work off the main thread.
 async fn blocking<T: Send + 'static>(
@@ -237,6 +239,87 @@ async fn switch_branch(repo: String, branch: String) -> Result<(), String> {
     blocking(move || merge::switch(&PathBuf::from(repo), &branch)).await
 }
 
+fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_config_dir().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_profiles(app: AppHandle) -> Result<Vec<profiles::Profile>, String> {
+    profiles::load(&config_dir(&app)?)
+}
+
+#[tauri::command]
+fn save_profile(
+    app: AppHandle,
+    profile: profiles::Profile,
+) -> Result<Vec<profiles::Profile>, String> {
+    profiles::upsert(&config_dir(&app)?, profile)
+}
+
+#[tauri::command]
+fn delete_profile(app: AppHandle, id: String) -> Result<Vec<profiles::Profile>, String> {
+    profiles::delete(&config_dir(&app)?, &id)
+}
+
+#[tauri::command]
+async fn repo_identity(app: AppHandle, repo: String) -> Result<profiles::Identity, String> {
+    let list = profiles::load(&config_dir(&app)?)?;
+    blocking(move || Ok(profiles::identity(&PathBuf::from(repo), &list))).await
+}
+
+#[tauri::command]
+async fn use_profile(
+    app: AppHandle,
+    repo: String,
+    id: String,
+) -> Result<profiles::Identity, String> {
+    let list = profiles::load(&config_dir(&app)?)?;
+    let profile = list
+        .iter()
+        .find(|p| p.id == id)
+        .cloned()
+        .ok_or("That profile no longer exists.")?;
+    blocking(move || {
+        let repo = PathBuf::from(repo);
+        profiles::apply(&repo, &profile)?;
+        Ok(profiles::identity(&repo, &list))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn github_status(repo: String) -> Result<github::GithubStatus, String> {
+    blocking(move || Ok(github::status(&PathBuf::from(repo)))).await
+}
+
+#[tauri::command]
+async fn github_sign_in(repo: String) -> Result<(), String> {
+    blocking(move || github::sign_in_again(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn push_branch(repo: String, branch: String) -> Result<String, String> {
+    blocking(move || github::push(&PathBuf::from(repo), &branch)).await
+}
+
+#[tauri::command]
+async fn pr_draft(repo: String, head: String, base: String) -> Result<github::PrDraft, String> {
+    blocking(move || github::pr_draft(&PathBuf::from(repo), &head, &base)).await
+}
+
+#[tauri::command]
+async fn create_pr(
+    repo: String,
+    head: String,
+    base: String,
+    title: String,
+    body: String,
+    draft: bool,
+) -> Result<github::PullRequest, String> {
+    blocking(move || github::create_pr(&PathBuf::from(repo), &head, &base, &title, &body, draft))
+        .await
+}
+
 #[tauri::command]
 fn open_in_webstorm(repo: String, file: Option<String>) -> Result<(), String> {
     webstorm::open(&repo, file.as_deref())
@@ -246,6 +329,7 @@ fn open_in_webstorm(repo: String, file: Option<String>) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             list_repos,
             add_repo,
@@ -276,6 +360,16 @@ pub fn run() {
             merge_preview,
             merge_branch,
             switch_branch,
+            list_profiles,
+            save_profile,
+            delete_profile,
+            repo_identity,
+            use_profile,
+            github_status,
+            github_sign_in,
+            push_branch,
+            pr_draft,
+            create_pr,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,7 +1,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import type { Branch, BranchInfo, CommitDetail as Detail, FileStatus, Graph, OperationState, RepoEntry } from "./api";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import type {
+  Branch,
+  BranchInfo,
+  CommitDetail as Detail,
+  FileStatus,
+  GithubStatus,
+  Graph,
+  Identity,
+  OperationState,
+  PullRequest,
+  RepoEntry,
+} from "./api";
 import { api, errorText } from "./api";
 import RepoSwitcher from "./components/RepoSwitcher.vue";
 import BranchSidebar from "./components/BranchSidebar.vue";
@@ -12,6 +24,8 @@ import ChangesView from "./components/ChangesView.vue";
 import ReshapeDialog from "./components/ReshapeDialog.vue";
 import ResplitDialog from "./components/ResplitDialog.vue";
 import MergeDialog from "./components/MergeDialog.vue";
+import ProfilesDialog from "./components/ProfilesDialog.vue";
+import CreatePrDialog from "./components/CreatePrDialog.vue";
 
 const repos = ref<RepoEntry[]>([]);
 const current = ref<RepoEntry | null>(null);
@@ -37,8 +51,21 @@ const reshapeBase = ref<string | null | undefined>(undefined);
 const resplitBranch = ref<string | null>(null);
 const mergeRequest = ref<{ source: string; target: string } | null>(null);
 const notice = ref<string | null>(null);
+const noticeUrl = ref<string | null>(null);
+const identity = ref<Identity | null>(null);
+const github = ref<GithubStatus | null>(null);
+const githubLoading = ref(false);
+const showProfiles = ref(false);
+const prBranch = ref<string | null>(null);
+let githubLoadedAt = 0;
 const dialogOpen = computed(
-  () => showCleanup.value || reshapeBase.value !== undefined || !!resplitBranch.value || !!mergeRequest.value,
+  () =>
+    showCleanup.value ||
+    showProfiles.value ||
+    reshapeBase.value !== undefined ||
+    !!resplitBranch.value ||
+    !!mergeRequest.value ||
+    !!prBranch.value,
 );
 const localBranches = computed(
   () => branchInfo.value?.branches.filter((b) => b.kind === "local").map((b) => b.branch) ?? [],
@@ -85,6 +112,65 @@ async function refresh(opts: { resetView?: boolean } = {}) {
   }
 }
 
+let githubToken = 0;
+/** PRs and checks; separate from `refresh` because it talks to GitHub. */
+async function loadGithub() {
+  const repo = current.value;
+  if (!repo) return;
+  const mine = ++githubToken;
+  githubLoading.value = true;
+  try {
+    const [id, gh] = await Promise.all([api.repoIdentity(repo.path), api.githubStatus(repo.path)]);
+    if (mine !== githubToken) return;
+    identity.value = id;
+    github.value = gh;
+    githubLoadedAt = Date.now();
+  } catch (e) {
+    if (mine === githubToken) error.value = errorText(e);
+  } finally {
+    if (mine === githubToken) githubLoading.value = false;
+  }
+}
+
+const accountLabel = computed(() => {
+  const id = identity.value;
+  if (!id) return "";
+  return id.name.value ?? "No name set";
+});
+
+const accountTitle = computed(() => {
+  const id = identity.value;
+  if (!id) return "";
+  const who = `${id.name.value ?? "?"} <${id.email.value ?? "?"}>`;
+  return `Commits as ${who}. GitHub account: ${id.login.value ?? "none"}. Click to manage profiles.`;
+});
+
+const prBases = computed(() => {
+  const list = localBranches.value.filter((b) => b !== prBranch.value);
+  const def = branchInfo.value?.defaultBranch;
+  return def ? [def, ...list.filter((b) => b !== def)] : list;
+});
+
+function openLink(url: string) {
+  openUrl(url).catch((e) => (error.value = errorText(e)));
+}
+
+function pushBranch(branch: string) {
+  void runOp(async (repo) => {
+    const msg = await api.pushBranch(repo, branch);
+    void loadGithub();
+    return msg;
+  });
+}
+
+async function onPrCreated(pr: PullRequest) {
+  prBranch.value = null;
+  notice.value = `Opened pull request #${pr.number}: ${pr.title}`;
+  noticeUrl.value = pr.url;
+  await refresh();
+  await loadGithub();
+}
+
 let detailToken = 0;
 async function select(hash: string | null) {
   selected.value = hash;
@@ -127,12 +213,15 @@ async function switchRepo(repo: RepoEntry | null) {
   files.value = [];
   op.value = null;
   notice.value = null;
+  identity.value = null;
+  github.value = null;
   selected.value = null;
   detail.value = null;
   error.value = null;
   if (repo) localStorage.setItem("currentRepo", repo.path);
   else localStorage.removeItem("currentRepo");
   await refresh({ resetView: true });
+  void loadGithub();
 }
 
 async function addRepo() {
@@ -162,6 +251,7 @@ async function fetchAll() {
   try {
     await api.fetchAll(current.value.path);
     await refresh();
+    void loadGithub();
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -197,6 +287,7 @@ async function runOp(action: (repo: string) => Promise<unknown>) {
   if (!current.value) return;
   opBusy.value = true;
   notice.value = null;
+  noticeUrl.value = null;
   try {
     const result = await action(current.value.path);
     error.value = null;
@@ -256,7 +347,10 @@ async function onResplit(message: string) {
 
 // Pick up changes made in WebStorm or the terminal when the window regains focus.
 function onFocus() {
-  if (!dialogOpen.value && !loading.value) void refresh();
+  if (dialogOpen.value || loading.value) return;
+  void refresh();
+  // GitHub is asked at most every two minutes on focus; Fetch and Refresh ask right away.
+  if (Date.now() - githubLoadedAt > 120_000) void loadGithub();
 }
 
 onMounted(async () => {
@@ -280,6 +374,11 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
         <span class="muted">Current branch</span>
         <strong>{{ headLabel }}</strong>
       </div>
+      <button v-if="current && identity" class="account" :title="accountTitle" @click="showProfiles = true">
+        <span class="muted">Account</span>
+        <strong>{{ accountLabel }}</strong>
+        <span v-if="identity.login.value" class="muted">@{{ identity.login.value }}</span>
+      </button>
       <div class="spacer" />
       <template v-if="current">
         <button :disabled="fetching" title="git fetch --all --prune" @click="fetchAll">
@@ -300,7 +399,13 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
         >
           Reshape...
         </button>
-        <button :disabled="loading" title="Reload branches and history" @click="refresh()">Refresh</button>
+        <button
+          :disabled="loading"
+          title="Reload branches and history, and pull requests and checks from GitHub"
+          @click="refresh(); loadGithub()"
+        >
+          Refresh
+        </button>
         <button title="Open this repository in WebStorm" @click="openInWebStorm()">Open in WebStorm</button>
       </template>
     </header>
@@ -311,7 +416,10 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
     </div>
 
     <div v-if="notice && !error" class="notice-bar">
-      <span>{{ notice }}</span>
+      <span>
+        {{ notice }}
+        <button v-if="noticeUrl" class="link" @click="openLink(noticeUrl)">Open on GitHub</button>
+      </span>
       <button class="link" @click="notice = null">Dismiss</button>
     </div>
 
@@ -338,12 +446,16 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
         :stale-days="staleDays"
         :view="view"
         :change-count="files.length"
+        :github="github"
         @select="onBranch"
         @cleanup="showCleanup = true"
         @view="view = $event"
         @switch-to="switchTo"
         @merge="(source, target) => (mergeRequest = { source, target })"
         @resplit="resplitBranch = $event"
+        @push="pushBranch"
+        @create-pr="prBranch = $event"
+        @open-url="openLink"
       />
       <ChangesView
         v-if="view === 'changes'"
@@ -411,6 +523,27 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
       @close="mergeRequest = null"
     />
 
+    <ProfilesDialog
+      v-if="showProfiles && current"
+      :repo="current.path"
+      :repo-name="current.name"
+      :identity="identity"
+      @changed="(id) => { identity = id; void loadGithub(); }"
+      @close="showProfiles = false"
+    />
+
+    <CreatePrDialog
+      v-if="prBranch && current && github?.repo"
+      :repo="current.path"
+      :branch="prBranch"
+      :base="prBases[0] ?? 'main'"
+      :bases="prBases"
+      :repo-url="github.repo.webUrl"
+      @pushed="refresh()"
+      @created="onPrCreated"
+      @close="prBranch = null"
+    />
+
     <CleanupDialog
       v-if="showCleanup && current"
       v-model:stale-days="staleDays"
@@ -446,6 +579,19 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
 }
 
 .head-branch .muted {
+  font-size: 11px;
+}
+
+.account {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-left: 4px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.account .muted {
   font-size: 11px;
 }
 

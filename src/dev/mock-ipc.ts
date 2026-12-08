@@ -39,6 +39,23 @@ function byParent(row: Row): Row {
 export function installMockIpc() {
   const repo = { path: fixture.repo, name: "demo (mock)" };
   let op = { ...idle };
+  let profiles = [
+    { id: "p1", label: "Personal", name: "Demo User", email: "demo@example.invalid", login: "demo-user" },
+    { id: "p2", label: "Work", name: "Demo User", email: "demo@work.example.invalid", login: "demo-work" },
+  ];
+  let inUse = "p1";
+  const identity = () => {
+    const p = profiles.find((x) => x.id === inUse);
+    const set = (value: string | undefined) => ({ value: value ?? null, scope: value ? "local" : null });
+    return { name: set(p?.name), email: set(p?.email), login: set(p?.login || undefined), profile: p?.id ?? null };
+  };
+  const checks = (state: string, passed: number, failed: number, pending: number) => ({
+    state,
+    passed,
+    failed,
+    pending,
+    url: "https://github.com/demo-user/demo/actions",
+  });
   mockIPC((cmd: string, args?: unknown) => {
     const a = (args ?? {}) as Args;
     switch (cmd) {
@@ -153,6 +170,74 @@ export function installMockIpc() {
         op = { ...idle, undo: `Merge ${a.source as string} into ${a.target as string}` };
         return op;
       case "switch_branch":
+        console.info(cmd, a);
+        return null;
+      case "list_profiles":
+        return profiles;
+      case "save_profile": {
+        const p = a.profile as (typeof profiles)[number];
+        if (p.id) profiles = profiles.map((x) => (x.id === p.id ? p : x));
+        else profiles = [...profiles, { ...p, id: `p${profiles.length + 1}` }];
+        return profiles;
+      }
+      case "delete_profile":
+        profiles = profiles.filter((p) => p.id !== a.id);
+        return profiles;
+      case "repo_identity":
+        return identity();
+      case "use_profile":
+        inUse = a.id as string;
+        return identity();
+      case "github_status":
+        return {
+          repo: { owner: "demo-user", name: "demo", remote: "origin", webUrl: "https://github.com/demo-user/demo" },
+          login: identity().login.value,
+          prs: [
+            {
+              number: 12,
+              title: "Sliding underline",
+              url: "https://github.com/demo-user/demo/pull/12",
+              head: "sliding-underline",
+              headSha: "79d1fbcd",
+              base: "main",
+              draft: false,
+              author: "demo-user",
+            },
+          ],
+          checks: [
+            { branch: "main", sha: "b5f8f02c", checks: checks("success", 3, 0, 0) },
+            { branch: "sliding-underline", sha: "79d1fbcd", checks: checks("pending", 2, 0, 1) },
+            { branch: "snyk-upgrade-1", sha: "38eaa05b", checks: checks("failure", 1, 2, 0) },
+          ],
+          error: null,
+        };
+      case "github_sign_in":
+        return null;
+      case "push_branch":
+        console.info(cmd, a);
+        return `Pushed ${a.branch as string} to origin (mock).`;
+      case "pr_draft":
+        return {
+          title: a.head === "mixed" ? "Mixed" : (a.head as string),
+          body: a.head === "mixed" ? mixedCommits().map((c) => `- ${c.subject}`).join("\n") : "",
+          commits: 3,
+          unpushed: 3,
+          onRemote: false,
+          remote: "origin",
+        };
+      case "create_pr":
+        console.info(cmd, a);
+        return {
+          number: 13,
+          title: a.title,
+          url: "https://github.com/demo-user/demo/pull/13",
+          head: a.head,
+          headSha: "",
+          base: a.base,
+          draft: a.draft,
+          author: "demo-user",
+        };
+      case "plugin:opener|open_url":
         console.info(cmd, a);
         return null;
       case "open_in_webstorm":

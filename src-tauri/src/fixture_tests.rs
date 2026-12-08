@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use crate::{branches, cleanup, graph, merge, resplit, undo};
+use crate::{branches, cleanup, github, graph, merge, profiles, resplit, undo};
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -1022,4 +1022,254 @@ fn undo_refuses_after_later_work_and_reads_old_entries() {
     assert_eq!(undo::last_label(&f.work).as_deref(), Some("Reshape search"));
     undo::undo_last(&f.work).unwrap();
     assert_eq!(rev_of(&f, "HEAD"), c1);
+}
+
+// ---- M5: profiles, push, GitHub ----
+
+fn profile(label: &str, login: &str) -> profiles::Profile {
+    profiles::Profile {
+        id: String::new(),
+        label: label.into(),
+        name: format!("{label} Name"),
+        email: format!("{}@example.invalid", label.to_lowercase()),
+        login: login.into(),
+    }
+}
+
+#[test]
+fn profiles_are_stored_and_applied_per_repo() {
+    let f = plain_repo();
+    let dir = f.root.join("config");
+    let list = profiles::upsert(&dir, profile("Work", "work-login")).unwrap();
+    let list2 = profiles::upsert(&dir, profile("Personal", "")).unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(
+        list2.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+        ["p1", "p2"]
+    );
+    assert!(profiles::upsert(&dir, profile("Bad", "not a login")).is_err());
+    let mut bad = profile("Bad", "");
+    bad.email = "nope".into();
+    assert!(profiles::upsert(&dir, bad).unwrap_err().contains("email"));
+
+    let work = list2[0].clone();
+    profiles::apply(&f.work, &work).unwrap();
+    let id = profiles::identity(&f.work, &list2);
+    assert_eq!(id.profile.as_deref(), Some("p1"));
+    assert_eq!(id.email.value.as_deref(), Some("work@example.invalid"));
+    assert_eq!(id.email.scope.as_deref(), Some("local"));
+    assert_eq!(id.login.value.as_deref(), Some("work-login"));
+
+    // Switching to a profile without a login removes the pinned GitHub account.
+    profiles::apply(&f.work, &list2[1]).unwrap();
+    let id = profiles::identity(&f.work, &list2);
+    assert_eq!(id.profile.as_deref(), Some("p2"));
+    assert!(id.login.value.is_none());
+
+    let mut renamed = work.clone();
+    renamed.label = "Job".into();
+    let list3 = profiles::upsert(&dir, renamed).unwrap();
+    assert_eq!(list3[0].label, "Job");
+    let list4 = profiles::delete(&dir, "p1").unwrap();
+    assert_eq!(list4.len(), 1);
+    assert_eq!(profiles::load(&dir).unwrap(), list4);
+}
+
+#[test]
+fn push_sets_upstream_and_never_forces() {
+    let f = fixture();
+    sh(&f.work, &["checkout", "-q", "-b", "fresh"]);
+    commit(&f.work, "fresh.txt", "fresh work");
+    let msg = github::push(&f.work, "fresh").unwrap();
+    assert_eq!(msg, "Pushed fresh to origin.");
+    assert_eq!(rev_of(&f, "origin/fresh"), rev_of(&f, "fresh"));
+    assert_eq!(sh(&f.work, &["config", "branch.fresh.remote"]), "origin");
+
+    // A rewritten branch is refused instead of overwriting the remote.
+    sh(&f.work, &["commit", "-q", "--amend", "-m", "rewritten"]);
+    assert!(github::push(&f.work, "fresh").is_err());
+    assert_ne!(rev_of(&f, "origin/fresh"), rev_of(&f, "fresh"));
+}
+
+/// A tiny HTTP server that plays the GitHub API. Returns its base URL and the requests seen.
+fn github_stub(sha: String) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = seen.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut first = String::new();
+            reader.read_line(&mut first).unwrap();
+            let (mut len, mut auth) = (0usize, String::new());
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                let line = line.trim_end();
+                if line.is_empty() {
+                    break;
+                }
+                let lower = line.to_lowercase();
+                if let Some(v) = lower.strip_prefix("content-length:") {
+                    len = v.trim().parse().unwrap();
+                }
+                if lower.starts_with("authorization:") {
+                    auth = line["authorization:".len()..].trim().to_string();
+                }
+            }
+            let mut body = vec![0; len];
+            reader.read_exact(&mut body).unwrap();
+            let body = String::from_utf8_lossy(&body).to_string();
+            let mut parts = first.split_whitespace();
+            let (method, path) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+            log.lock()
+                .unwrap()
+                .push(format!("{method} {path} {auth} {body}"));
+            let pr = |n: u64, title: &str| {
+                serde_json::json!({
+                    "number": n, "title": title, "draft": false,
+                    "html_url": format!("https://github.com/lea/demo/pull/{n}"),
+                    "user": { "login": "test-login" },
+                    "head": { "ref": "search", "sha": sha, "repo": { "full_name": "lea/demo" } },
+                    "base": { "ref": "main" }
+                })
+            };
+            let (status, json) = if auth != "Bearer tok123" {
+                (
+                    "401 Unauthorized",
+                    serde_json::json!({ "message": "Bad credentials" }),
+                )
+            } else if method == "POST" && path == "/repos/lea/demo/pulls" {
+                let req: serde_json::Value = serde_json::from_str(&body).unwrap();
+                ("201 Created", pr(8, req["title"].as_str().unwrap()))
+            } else if path.starts_with("/repos/lea/demo/pulls") {
+                ("200 OK", serde_json::json!([pr(7, "Search box")]))
+            } else if path.ends_with("/check-runs?per_page=100") {
+                let failing = path.contains(&sha);
+                (
+                    "200 OK",
+                    serde_json::json!({ "check_runs": [{
+                        "status": "completed",
+                        "conclusion": if failing { "failure" } else { "success" },
+                        "html_url": "https://github.com/lea/demo/actions/runs/1"
+                    }]}),
+                )
+            } else if path.ends_with("/status") {
+                ("200 OK", serde_json::json!({ "statuses": [] }))
+            } else {
+                (
+                    "404 Not Found",
+                    serde_json::json!({ "message": "Not Found" }),
+                )
+            };
+            let text = json.to_string();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
+                text.len()
+            );
+        }
+    });
+    (base, seen)
+}
+
+#[test]
+fn github_status_and_create_pr_use_the_pinned_account() {
+    let (f, [c1, _, c3]) = mixed_repo();
+    let main_tip = rev_of(&f, "main");
+    // Pretend origin is on GitHub and already has main and search.
+    sh(
+        &f.work,
+        &["remote", "add", "origin", "https://github.com/lea/demo.git"],
+    );
+    sh(
+        &f.work,
+        &["update-ref", "refs/remotes/origin/main", &main_tip],
+    );
+    sh(
+        &f.work,
+        &[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ],
+    );
+    sh(&f.work, &["branch", "search", &c1]);
+    sh(&f.work, &["update-ref", "refs/remotes/origin/search", &c1]);
+    // Credentials come from a test helper instead of the machine's credential manager.
+    sh(&f.work, &["config", "credential.helper", ""]);
+    sh(
+        &f.work,
+        &[
+            "config",
+            "--add",
+            "credential.helper",
+            "!f() { echo username=test-login; echo password=tok123; }; f",
+        ],
+    );
+
+    // Without a GitHub login the rest of the app works; PRs are just not loaded.
+    let st = github::status(&f.work);
+    assert_eq!(
+        st.repo.as_ref().map(|r| r.web_url.as_str()),
+        Some("https://github.com/lea/demo")
+    );
+    assert!(st.error.as_deref().unwrap().contains("Choose a profile"));
+
+    let (base, seen) = github_stub(c1.clone());
+    // SAFETY: only this test reads or writes this variable.
+    unsafe { std::env::set_var("GIT_MANAGER_GITHUB_API", &base) };
+    profiles::apply(&f.work, &profile("Work", "test-login")).unwrap();
+    let st = github::status(&f.work);
+    assert!(st.error.is_none(), "{:?}", st.error);
+    assert_eq!(st.login.as_deref(), Some("test-login"));
+    assert_eq!(st.prs.len(), 1);
+    assert_eq!((st.prs[0].number, st.prs[0].head.as_str()), (7, "search"));
+    let by_branch: std::collections::HashMap<_, _> = st
+        .checks
+        .iter()
+        .map(|c| (c.branch.as_str(), c.checks.state.as_str()))
+        .collect();
+    assert_eq!(by_branch.get("main"), Some(&"success"));
+    assert_eq!(by_branch.get("search"), Some(&"failure"));
+    assert!(
+        !by_branch.contains_key("mixed"),
+        "mixed is not on the remote"
+    );
+
+    let d = github::pr_draft(&f.work, "mixed", "main").unwrap();
+    assert_eq!((d.commits, d.unpushed, d.on_remote), (3, 3, false));
+    assert_eq!(d.title, "Mixed");
+    assert!(
+        d.body
+            .starts_with("- Search box using helper\n- Helper plus footer fix")
+    );
+    let d = github::pr_draft(&f.work, "search", "main").unwrap();
+    assert_eq!((d.commits, d.unpushed, d.on_remote), (1, 0, true));
+    assert_eq!(
+        (d.title.as_str(), d.body.as_str()),
+        ("Search box using helper", "")
+    );
+
+    // A branch that is not pushed is refused before anything is sent.
+    let err = github::create_pr(&f.work, "mixed", "main", "Mixed", "", false).unwrap_err();
+    assert!(err.contains("Push mixed first"), "{err}");
+    let pr = github::create_pr(&f.work, "search", "main", "Search box", "Adds it", true).unwrap();
+    assert_eq!(pr.number, 8);
+    assert_eq!(pr.title, "Search box");
+    let posted = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|r| r.starts_with("POST"))
+        .cloned()
+        .unwrap();
+    assert!(
+        posted.contains("\"head\":\"search\"") && posted.contains("\"draft\":true"),
+        "{posted}"
+    );
+    assert_eq!(rev_of(&f, "HEAD"), c3);
 }
