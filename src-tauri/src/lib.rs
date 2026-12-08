@@ -1,0 +1,109 @@
+mod branches;
+mod cleanup;
+mod git;
+mod graph;
+mod repos;
+mod webstorm;
+
+#[cfg(test)]
+mod fixture_tests;
+
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use tauri::AppHandle;
+
+/// Run blocking git work off the main thread.
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn list_repos(app: AppHandle) -> Result<Vec<repos::RepoEntry>, String> {
+    repos::load(&app)
+}
+
+#[tauri::command]
+async fn add_repo(app: AppHandle, path: String) -> Result<Vec<repos::RepoEntry>, String> {
+    blocking(move || repos::add(&app, &path)).await
+}
+
+#[tauri::command]
+fn remove_repo(app: AppHandle, path: String) -> Result<Vec<repos::RepoEntry>, String> {
+    repos::remove(&app, &path)
+}
+
+#[tauri::command]
+async fn list_branches(repo: String) -> Result<branches::BranchInfo, String> {
+    blocking(move || branches::list(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn load_graph(repo: String, limit: Option<usize>) -> Result<graph::Graph, String> {
+    blocking(move || graph::load(&PathBuf::from(repo), limit.unwrap_or(5000))).await
+}
+
+#[tauri::command]
+async fn commit_detail(repo: String, hash: String) -> Result<graph::CommitDetail, String> {
+    blocking(move || graph::detail(&PathBuf::from(repo), &hash)).await
+}
+
+#[tauri::command]
+async fn cleanup_candidates(
+    repo: String,
+    stale_days: Option<i64>,
+) -> Result<cleanup::Candidates, String> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    blocking(move || cleanup::candidates(&PathBuf::from(repo), stale_days.unwrap_or(90), now)).await
+}
+
+#[tauri::command]
+async fn delete_branches(
+    repo: String,
+    targets: Vec<cleanup::Target>,
+) -> Result<Vec<cleanup::Outcome>, String> {
+    blocking(move || Ok(cleanup::delete(&PathBuf::from(repo), &targets))).await
+}
+
+#[tauri::command]
+async fn restore_branch(repo: String, target: cleanup::Target) -> Result<String, String> {
+    blocking(move || cleanup::restore(&PathBuf::from(repo), &target)).await
+}
+
+#[tauri::command]
+async fn fetch_all(repo: String) -> Result<String, String> {
+    blocking(move || cleanup::fetch(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+fn open_in_webstorm(repo: String, file: Option<String>) -> Result<(), String> {
+    webstorm::open(&repo, file.as_deref())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            list_repos,
+            add_repo,
+            remove_repo,
+            list_branches,
+            load_graph,
+            commit_detail,
+            cleanup_candidates,
+            delete_branches,
+            restore_branch,
+            fetch_all,
+            open_in_webstorm,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

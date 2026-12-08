@@ -1,0 +1,234 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import type { Row, Segment } from "../api";
+import { relativeTime } from "../api";
+
+const props = defineProps<{
+  rows: Row[];
+  maxCols: number;
+  truncated: boolean;
+  selected: string | null;
+}>();
+const emit = defineEmits<{ select: [hash: string] }>();
+
+const ROW = 26;
+const LANE = 14;
+const PAD = 8;
+const LANE_COLORS = 8;
+const OVERSCAN = 10;
+
+const scroller = ref<HTMLElement | null>(null);
+const scrollTop = ref(0);
+const viewHeight = ref(600);
+
+// Very wide graphs are cut off rather than squeezing the subject column.
+const graphWidth = computed(() => Math.min(Math.max(props.maxCols, 1), 16) * LANE + PAD);
+
+const range = computed(() => {
+  const start = Math.max(0, Math.floor(scrollTop.value / ROW) - OVERSCAN);
+  const end = Math.min(props.rows.length, Math.ceil((scrollTop.value + viewHeight.value) / ROW) + OVERSCAN);
+  return { start, end };
+});
+const visible = computed(() =>
+  props.rows.slice(range.value.start, range.value.end).map((row, i) => ({ row, index: range.value.start + i })),
+);
+
+const x = (col: number) => PAD / 2 + col * LANE + LANE / 2;
+const color = (col: number) => `var(--lane-${col % LANE_COLORS})`;
+
+function segmentPath([a, b]: Segment, y0: number, y1: number): string {
+  if (a === b) return `M${x(a)} ${y0}V${y1}`;
+  const mid = (y0 + y1) / 2;
+  return `M${x(a)} ${y0}C${x(a)} ${mid} ${x(b)} ${mid} ${x(b)} ${y1}`;
+}
+
+function onScroll() {
+  if (scroller.value) scrollTop.value = scroller.value.scrollTop;
+}
+
+let observer: ResizeObserver | null = null;
+onMounted(() => {
+  if (!scroller.value) return;
+  observer = new ResizeObserver(() => {
+    viewHeight.value = scroller.value?.clientHeight ?? 600;
+  });
+  observer.observe(scroller.value);
+});
+onBeforeUnmount(() => observer?.disconnect());
+
+function scrollToIndex(index: number) {
+  const el = scroller.value;
+  if (!el || index < 0) return;
+  const top = index * ROW;
+  if (top < el.scrollTop) el.scrollTop = top;
+  else if (top + ROW > el.scrollTop + el.clientHeight) el.scrollTop = top - el.clientHeight + ROW * 3;
+}
+
+function scrollToHash(hash: string) {
+  scrollToIndex(props.rows.findIndex((r) => r.hash === hash));
+}
+
+function onKey(e: KeyboardEvent) {
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  e.preventDefault();
+  const current = props.rows.findIndex((r) => r.hash === props.selected);
+  const next = Math.min(props.rows.length - 1, Math.max(0, current + (e.key === "ArrowDown" ? 1 : -1)));
+  const row = props.rows[next];
+  if (row) {
+    emit("select", row.hash);
+    scrollToIndex(next);
+  }
+}
+
+function scrollToTop() {
+  if (scroller.value) scroller.value.scrollTop = 0;
+  scrollTop.value = 0;
+}
+
+defineExpose({ scrollToHash, scrollToTop });
+</script>
+
+<template>
+  <div ref="scroller" class="graph" tabindex="0" @scroll="onScroll" @keydown="onKey">
+    <div v-if="rows.length === 0" class="empty muted">No commits yet.</div>
+    <div class="spacer" :style="{ height: rows.length * ROW + (truncated ? ROW : 0) + 'px' }">
+      <div
+        v-for="{ row, index } in visible"
+        :key="row.hash"
+        class="row"
+        :class="{ selected: row.hash === selected }"
+        :style="{ transform: `translateY(${index * ROW}px)` }"
+        @click="emit('select', row.hash)"
+      >
+        <svg class="lanes" :width="graphWidth" :height="ROW">
+          <path
+            v-for="(s, i) in row.top"
+            :key="'t' + i"
+            :d="segmentPath(s, 0, ROW / 2)"
+            :stroke="color(s[0])"
+          />
+          <path
+            v-for="(s, i) in row.bottom"
+            :key="'b' + i"
+            :d="segmentPath(s, ROW / 2, ROW)"
+            :stroke="color(s[1])"
+          />
+          <circle
+            :cx="x(row.col)"
+            :cy="ROW / 2"
+            :r="row.parents.length > 1 ? 3 : 4"
+            :fill="row.parents.length > 1 ? 'var(--bg)' : color(row.col)"
+            :stroke="color(row.col)"
+            stroke-width="2"
+          />
+        </svg>
+        <div class="subject">
+          <span v-for="r in row.refs" :key="r.kind + r.name" class="badge" :class="r.kind" :title="r.name">{{
+            r.name
+          }}</span>
+          <span class="text">{{ row.subject }}</span>
+        </div>
+        <div class="author muted">{{ row.author }}</div>
+        <div class="date muted">{{ relativeTime(row.time) }}</div>
+      </div>
+      <div
+        v-if="truncated"
+        class="row more muted"
+        :style="{ transform: `translateY(${rows.length * ROW}px)` }"
+      >
+        Older history not shown ({{ rows.length }} most recent commits).
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.graph {
+  position: relative;
+  overflow: auto;
+  height: 100%;
+  outline: none;
+}
+
+.spacer {
+  position: relative;
+}
+
+.row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--row-height);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 12px;
+  cursor: default;
+}
+
+.row:hover {
+  background: var(--bg-hover);
+}
+
+.row.selected {
+  background: var(--bg-selected);
+}
+
+.row.more {
+  padding-left: 16px;
+  font-style: italic;
+}
+
+.lanes {
+  flex: none;
+}
+
+.lanes path {
+  fill: none;
+  stroke-width: 2;
+}
+
+.subject {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+}
+
+/* Ref badges give way to the subject when space is short. */
+.subject .badge {
+  flex: 0 1 auto;
+  min-width: 24px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.subject .text {
+  flex: 1 0 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.author {
+  flex: none;
+  width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.date {
+  flex: none;
+  width: 100px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.empty {
+  padding: 24px;
+}
+</style>

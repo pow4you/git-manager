@@ -1,0 +1,182 @@
+:root {
+  --bg: #ffffff;
+  --bg-subtle: #f6f8fa;
+  --bg-hover: #eef1f4;
+  --bg-selected: #dbe9fb;
+  --border: #d8dee4;
+  --text: #1f2328;
+  --text-muted: #656d76;
+  --accent: #0969da;
+  --danger: #cf222e;
+  --ok: #1a7f37;
+  --badge-local: #ddf4ff;
+  --badge-local-text: #0550ae;
+  --badge-remote: #eaeef2;
+  --badge-remote-text: #424a53;
+  --badge-head: #0969da;
+  --badge-head-text: #ffffff;
+  --badge-tag: #fff8c5;
+  --badge-tag-text: #7d4e00;
+  --lane-0: #0969da;
+  --lane-1: #8250df;
+  --lane-2: #1a7f37;
+  --lane-3: #bf3989;
+  --lane-4: #bc4c00;
+  --lane-5: #0598bc;
+  --lane-6: #9a6700;
+  --lane-7: #cf222e;
+  --row-height: 26px;
+  --radius: 6px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117;
+    --bg-subtle: #161b22;
+    --bg-hover: #1f2630;
+    --bg-selected: #1c3557;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-muted: #8d96a0;
+    --accent: #4493f8;
+    --danger: #f85149;
+    --ok: #3fb950;
+    --badge-local: #12304f;
+    --badge-local-text: #79c0ff;
+    --badge-remote: #262c36;
+    --badge-remote-text: #b1bac4;
+    --badge-head: #1f6feb;
+    --badge-head-text: #ffffff;
+    --badge-tag: #3a2e05;
+    --badge-tag-text: #e3b341;
+    --lane-0: #4493f8;
+    --lane-1: #a371f7;
+    --lane-2: #3fb950;
+    --lane-3: #db61a2;
+    --lane-4: #f0883e;
+    --lane-5: #39c5cf;
+    --lane-6: #d29922;
+    --lane-7: #f85149;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font: 13px/1.4 var(--font);
+  color: var(--text);
+  background: var(--bg);
+  overflow: hidden;
+  user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+button.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+button.primary:hover:not(:disabled),
+button.danger:hover:not(:disabled) {
+  filter: brightness(1.08);
+  background-color: inherit;
+}
+
+button.link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+}
+
+input[type="number"] {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 2px 6px;
+  width: 64px;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.badge {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 6px;
+  border-radius: 8px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.badge.local {
+  background: var(--badge-local);
+  color: var(--badge-local-text);
+}
+
+.badge.remote {
+  background: var(--badge-remote);
+  color: var(--badge-remote-text);
+}
+
+.badge.head {
+  background: var(--badge-head);
+  color: var(--badge-head-text);
+}
+
+.badge.tag {
+  background: var(--badge-tag);
+  color: var(--badge-tag-text);
+}
+
+.badge.merged,
+.badge.stale {
+  background: var(--bg-hover);
+  color: var(--text-muted);
+}

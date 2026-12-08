@@ -1,0 +1,39 @@
+# Git Manager
+
+A small desktop app for branch and history work, with diffs and conflicts handed to WebStorm. Scope, screens and milestones are in [PLAN.md](PLAN.md).
+
+Stack: Tauri 2, Vue 3 + TypeScript, Rust backend that calls the git CLI.
+
+## Status: M1
+
+- Repo switcher (list stored in the app config dir, e.g. `%APPDATA%\dev.lea.gitmanager\repos.json`)
+- Branch sidebar: local and remote branches, ahead/behind, merged and stale badges
+- Read-only branch graph (lane layout in `src-tauri/src/graph.rs`, virtualized list in the UI)
+- Commit detail with file list and "Open in WebStorm"
+- Clean up dialog: delete merged local branches and merged or stale remote branches, with a preview of the commands and per-branch Restore
+
+## Requirements
+
+- git on PATH
+- Rust (stable, via rustup) and, on Windows, the MSVC build tools and WebView2
+- Node 20+ and pnpm 8
+
+On this machine Node comes from WebStorm and pnpm through npx:
+
+```powershell
+$env:Path = "$env:APPDATA\JetBrains\WebStorm2026.2\node\versions\24.22.1;$env:USERPROFILE\.cargo\bin;$env:Path"
+npx -y pnpm@8.15.9 install
+npx -y pnpm@8.15.9 tauri dev
+```
+
+## Tests
+
+```powershell
+cd src-tauri; cargo test
+```
+
+The fixture tests create throwaway repositories in the temp dir with a local bare repository as the remote, so nothing is pushed anywhere.
+
+## Open in WebStorm
+
+The launcher is looked up in this order: `WEBSTORM_PATH`, `webstorm64.exe`/`webstorm` on PATH, the default JetBrains install folder (Windows) or `/Applications/WebStorm.app` (macOS).

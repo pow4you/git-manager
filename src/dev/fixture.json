@@ -1,0 +1,1486 @@
+{
+  "branches": {
+    "branches": [
+      {
+        "ahead": 0,
+        "behind": 0,
+        "branch": "main",
+        "fullRef": "refs/heads/main",
+        "hash": "b5f8f02c608c58ce4c352607a141cce29bfa213c",
+        "isHead": true,
+        "kind": "local",
+        "lastCommit": 1796767530,
+        "merged": true,
+        "name": "main",
+        "remote": null,
+        "upstream": "origin/main",
+        "upstreamGone": false
+      },
+      {
+        "ahead": 0,
+        "behind": 0,
+        "branch": "mixed",
+        "fullRef": "refs/heads/mixed",
+        "hash": "7dd923d16d53ee2f941396da28ab710a550865df",
+        "isHead": false,
+        "kind": "local",
+        "lastCommit": 1796767533,
+        "merged": false,
+        "name": "mixed",
+        "remote": null,
+        "upstream": null,
+        "upstreamGone": false
+      },
+      {
+        "ahead": 0,
+        "behind": 0,
+        "branch": "prideflag-copy",
+        "fullRef": "refs/heads/prideflag-copy",
+        "hash": "1f94f12c513da7497261fe43343958f6b61c79c0",
+        "isHead": false,
+        "kind": "local",
+        "lastCommit": 1796767530,
+        "merged": true,
+        "name": "prideflag-copy",
+        "remote": null,
+        "upstream": null,
+        "upstreamGone": false
+      },
+      {
+        "ahead": 0,
+        "behind": 0,
+        "branch": "projects-search",
+        "fullRef": "refs/heads/projects-search",
+        "hash": "dd3ab025ecbada4786469bb18fefc8cd9d6473d1",
+        "isHead": false,
+        "kind": "local",
+        "lastCommit": 1796767529,
+        "merged": true,
+        "name": "projects-search",
+        "remote": null,
+        "upstream": null,
+        "upstreamGone": false
+      },
+      {
+        "ahead": 0,
+        "behind": 0,
+        "branch": "sliding-underline",
+        "fullRef": "refs/heads/sliding-underline",
+        "hash": "79d1fbcd41db675543b99292bb8a56094aeb52af",
+        "isHead": false,
+        "kind": "local",
+        "lastCommit": 1796767529,
+        "merged": true,
+        "name": "sliding-underline",
+        "remote": null,
+        "upstream": null,
+        "upstreamGone": false
+      },
+      {
+        "ahead": 0,
+        "behind": 0,
+        "branch": "main",
+        "fullRef": "refs/remotes/origin/main",
+        "hash": "b5f8f02c608c58ce4c352607a141cce29bfa213c",
+        "isHead": false,
+        "kind": "remote",
+        "lastCommit": 1796767530,
+        "merged": true,
+        "name": "origin/main",
+        "remote": "origin",
+        "upstream": null,
+        "upstreamGone": false
+      },
+      {
+        "ahead": 0,
+        "behind": 0,
+        "branch": "prideflag-copy",
+        "fullRef": "refs/remotes/origin/prideflag-copy",
+        "hash": "1f94f12c513da7497261fe43343958f6b61c79c0",
+        "isHead": false,
+        "kind": "remote",
+        "lastCommit": 1796767530,
+        "merged": true,
+        "name": "origin/prideflag-copy",
+        "remote": "origin",
+        "upstream": null,
+        "upstreamGone": false
+      },
+      {
+        "ahead": 0,
+        "behind": 0,
+        "branch": "projects-search",
+        "fullRef": "refs/remotes/origin/projects-search",
+        "hash": "dd3ab025ecbada4786469bb18fefc8cd9d6473d1",
+        "isHead": false,
+        "kind": "remote",
+        "lastCommit": 1796767529,
+        "merged": true,
+        "name": "origin/projects-search",
+        "remote": "origin",
+        "upstream": null,
+        "upstreamGone": false
+      },
+      {
+        "ahead": 0,
+        "behind": 0,
+        "branch": "sliding-underline",
+        "fullRef": "refs/remotes/origin/sliding-underline",
+        "hash": "79d1fbcd41db675543b99292bb8a56094aeb52af",
+        "isHead": false,
+        "kind": "remote",
+        "lastCommit": 1796767529,
+        "merged": true,
+        "name": "origin/sliding-underline",
+        "remote": "origin",
+        "upstream": null,
+        "upstreamGone": false
+      },
+      {
+        "ahead": 0,
+        "behind": 0,
+        "branch": "snyk-upgrade-1",
+        "fullRef": "refs/remotes/origin/snyk-upgrade-1",
+        "hash": "38eaa05bfb78b44cb04f9d74135dfd9135969376",
+        "isHead": false,
+        "kind": "remote",
+        "lastCommit": 1735722000,
+        "merged": false,
+        "name": "origin/snyk-upgrade-1",
+        "remote": "origin",
+        "upstream": null,
+        "upstreamGone": false
+      },
+      {
+        "ahead": 0,
+        "behind": 0,
+        "branch": "snyk-upgrade-2",
+        "fullRef": "refs/remotes/origin/snyk-upgrade-2",
+        "hash": "77230ec0828d95951400f1a9981ee9d04eaa1268",
+        "isHead": false,
+        "kind": "remote",
+        "lastCommit": 1738400400,
+        "merged": false,
+        "name": "origin/snyk-upgrade-2",
+        "remote": "origin",
+        "upstream": null,
+        "upstreamGone": false
+      },
+      {
+        "ahead": 0,
+        "behind": 0,
+        "branch": "snyk-upgrade-3",
+        "fullRef": "refs/remotes/origin/snyk-upgrade-3",
+        "hash": "1fac2c239f4b46a33669a60f0da31feb8d78be32",
+        "isHead": false,
+        "kind": "remote",
+        "lastCommit": 1740819600,
+        "merged": false,
+        "name": "origin/snyk-upgrade-3",
+        "remote": "origin",
+        "upstream": null,
+        "upstreamGone": false
+      },
+      {
+        "ahead": 0,
+        "behind": 0,
+        "branch": "snyk-upgrade-4",
+        "fullRef": "refs/remotes/origin/snyk-upgrade-4",
+        "hash": "3bd287f84343a69c4b896860148591046d0fab7a",
+        "isHead": false,
+        "kind": "remote",
+        "lastCommit": 1743494400,
+        "merged": false,
+        "name": "origin/snyk-upgrade-4",
+        "remote": "origin",
+        "upstream": null,
+        "upstreamGone": false
+      }
+    ],
+    "defaultBranch": "main",
+    "defaultRemoteBranch": "origin/main",
+    "head": "main",
+    "headHash": "b5f8f02c608c58ce4c352607a141cce29bfa213c"
+  },
+  "candidates": {
+    "candidates": [
+      {
+        "lastCommit": 1796767530,
+        "name": "prideflag-copy",
+        "preselect": true,
+        "reason": "merged",
+        "target": {
+          "branch": "prideflag-copy",
+          "hash": "1f94f12c513da7497261fe43343958f6b61c79c0",
+          "kind": "local",
+          "remote": null
+        }
+      },
+      {
+        "lastCommit": 1796767529,
+        "name": "projects-search",
+        "preselect": true,
+        "reason": "merged",
+        "target": {
+          "branch": "projects-search",
+          "hash": "dd3ab025ecbada4786469bb18fefc8cd9d6473d1",
+          "kind": "local",
+          "remote": null
+        }
+      },
+      {
+        "lastCommit": 1796767529,
+        "name": "sliding-underline",
+        "preselect": true,
+        "reason": "merged",
+        "target": {
+          "branch": "sliding-underline",
+          "hash": "79d1fbcd41db675543b99292bb8a56094aeb52af",
+          "kind": "local",
+          "remote": null
+        }
+      },
+      {
+        "lastCommit": 1796767530,
+        "name": "origin/prideflag-copy",
+        "preselect": true,
+        "reason": "merged",
+        "target": {
+          "branch": "prideflag-copy",
+          "hash": "1f94f12c513da7497261fe43343958f6b61c79c0",
+          "kind": "remote",
+          "remote": "origin"
+        }
+      },
+      {
+        "lastCommit": 1796767529,
+        "name": "origin/projects-search",
+        "preselect": true,
+        "reason": "merged",
+        "target": {
+          "branch": "projects-search",
+          "hash": "dd3ab025ecbada4786469bb18fefc8cd9d6473d1",
+          "kind": "remote",
+          "remote": "origin"
+        }
+      },
+      {
+        "lastCommit": 1796767529,
+        "name": "origin/sliding-underline",
+        "preselect": true,
+        "reason": "merged",
+        "target": {
+          "branch": "sliding-underline",
+          "hash": "79d1fbcd41db675543b99292bb8a56094aeb52af",
+          "kind": "remote",
+          "remote": "origin"
+        }
+      },
+      {
+        "lastCommit": 1735722000,
+        "name": "origin/snyk-upgrade-1",
+        "preselect": false,
+        "reason": "stale",
+        "target": {
+          "branch": "snyk-upgrade-1",
+          "hash": "38eaa05bfb78b44cb04f9d74135dfd9135969376",
+          "kind": "remote",
+          "remote": "origin"
+        }
+      },
+      {
+        "lastCommit": 1738400400,
+        "name": "origin/snyk-upgrade-2",
+        "preselect": false,
+        "reason": "stale",
+        "target": {
+          "branch": "snyk-upgrade-2",
+          "hash": "77230ec0828d95951400f1a9981ee9d04eaa1268",
+          "kind": "remote",
+          "remote": "origin"
+        }
+      },
+      {
+        "lastCommit": 1740819600,
+        "name": "origin/snyk-upgrade-3",
+        "preselect": false,
+        "reason": "stale",
+        "target": {
+          "branch": "snyk-upgrade-3",
+          "hash": "1fac2c239f4b46a33669a60f0da31feb8d78be32",
+          "kind": "remote",
+          "remote": "origin"
+        }
+      },
+      {
+        "lastCommit": 1743494400,
+        "name": "origin/snyk-upgrade-4",
+        "preselect": false,
+        "reason": "stale",
+        "target": {
+          "branch": "snyk-upgrade-4",
+          "hash": "3bd287f84343a69c4b896860148591046d0fab7a",
+          "kind": "remote",
+          "remote": "origin"
+        }
+      }
+    ],
+    "mergedInto": "origin/main"
+  },
+  "details": {
+    "146fb7866831e539efece003bd277a7f2b1d9427": {
+      "author": "Demo",
+      "commitTime": 1796767529,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "projects-search.ts",
+          "status": "A"
+        }
+      ],
+      "hash": "146fb7866831e539efece003bd277a7f2b1d9427",
+      "message": "Merge branch 'projects-search'",
+      "parents": [
+        "6e9bb53a4d7867122c07a58fba0ea73a47dd3970",
+        "dd3ab025ecbada4786469bb18fefc8cd9d6473d1"
+      ],
+      "time": 1796767529
+    },
+    "1c86c95c166a2fb2edace72e54b3d13e06306704": {
+      "author": "Demo",
+      "commitTime": 1796767530,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "sliding-underline.ts",
+          "status": "A"
+        }
+      ],
+      "hash": "1c86c95c166a2fb2edace72e54b3d13e06306704",
+      "message": "Merge branch 'sliding-underline'",
+      "parents": [
+        "146fb7866831e539efece003bd277a7f2b1d9427",
+        "79d1fbcd41db675543b99292bb8a56094aeb52af"
+      ],
+      "time": 1796767530
+    },
+    "1f94f12c513da7497261fe43343958f6b61c79c0": {
+      "author": "Demo",
+      "commitTime": 1796767530,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "prideflag-copy.ts",
+          "status": "M"
+        }
+      ],
+      "hash": "1f94f12c513da7497261fe43343958f6b61c79c0",
+      "message": "Finish prideflag-copy",
+      "parents": [
+        "f40ce1ad5557b203820097208e9665d883fd0d58"
+      ],
+      "time": 1796767530
+    },
+    "1fac2c239f4b46a33669a60f0da31feb8d78be32": {
+      "author": "Demo",
+      "commitTime": 1740819600,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "dep3.txt",
+          "status": "A"
+        }
+      ],
+      "hash": "1fac2c239f4b46a33669a60f0da31feb8d78be32",
+      "message": "fix: upgrade dependency 3",
+      "parents": [
+        "146fb7866831e539efece003bd277a7f2b1d9427"
+      ],
+      "time": 1740819600
+    },
+    "24af1a373ce253c74c1c6a3d6f0c249dc460cbcf": {
+      "author": "Demo",
+      "commitTime": 1796767528,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "projects-search.ts",
+          "status": "A"
+        }
+      ],
+      "hash": "24af1a373ce253c74c1c6a3d6f0c249dc460cbcf",
+      "message": "Start projects-search",
+      "parents": [
+        "6e9bb53a4d7867122c07a58fba0ea73a47dd3970"
+      ],
+      "time": 1796767528
+    },
+    "38eaa05bfb78b44cb04f9d74135dfd9135969376": {
+      "author": "Demo",
+      "commitTime": 1735722000,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "dep1.txt",
+          "status": "A"
+        }
+      ],
+      "hash": "38eaa05bfb78b44cb04f9d74135dfd9135969376",
+      "message": "fix: upgrade dependency 1",
+      "parents": [
+        "6e4622eb4ffcf6bd48f3e31b3fe939a6f4027f33"
+      ],
+      "time": 1735722000
+    },
+    "3bd287f84343a69c4b896860148591046d0fab7a": {
+      "author": "Demo",
+      "commitTime": 1743494400,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "dep4.txt",
+          "status": "A"
+        }
+      ],
+      "hash": "3bd287f84343a69c4b896860148591046d0fab7a",
+      "message": "fix: upgrade dependency 4",
+      "parents": [
+        "6e9bb53a4d7867122c07a58fba0ea73a47dd3970"
+      ],
+      "time": 1743494400
+    },
+    "55fc8639d5be62ed597cd3b7d3a888207520a12a": {
+      "author": "Demo",
+      "commitTime": 1796767533,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "a.ts",
+          "status": "A"
+        }
+      ],
+      "hash": "55fc8639d5be62ed597cd3b7d3a888207520a12a",
+      "message": "Search box using helper",
+      "parents": [
+        "b5f8f02c608c58ce4c352607a141cce29bfa213c"
+      ],
+      "time": 1796767533
+    },
+    "671a02978da57cb2704decb9762e17c1d807ea00": {
+      "author": "Demo",
+      "commitTime": 1796767533,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "b.ts",
+          "status": "A"
+        }
+      ],
+      "hash": "671a02978da57cb2704decb9762e17c1d807ea00",
+      "message": "Helper plus footer fix",
+      "parents": [
+        "55fc8639d5be62ed597cd3b7d3a888207520a12a"
+      ],
+      "time": 1796767533
+    },
+    "6e4622eb4ffcf6bd48f3e31b3fe939a6f4027f33": {
+      "author": "Demo",
+      "commitTime": 1796767530,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "prideflag-copy.ts",
+          "status": "A"
+        }
+      ],
+      "hash": "6e4622eb4ffcf6bd48f3e31b3fe939a6f4027f33",
+      "message": "Merge branch 'prideflag-copy'",
+      "parents": [
+        "1c86c95c166a2fb2edace72e54b3d13e06306704",
+        "1f94f12c513da7497261fe43343958f6b61c79c0"
+      ],
+      "time": 1796767530
+    },
+    "6e9bb53a4d7867122c07a58fba0ea73a47dd3970": {
+      "author": "Demo",
+      "commitTime": 1796767528,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "app.ts",
+          "status": "A"
+        }
+      ],
+      "hash": "6e9bb53a4d7867122c07a58fba0ea73a47dd3970",
+      "message": "Add app shell",
+      "parents": [
+        "dfb7d734bb5e861f6a2d8d76b7dce57cc755f979"
+      ],
+      "time": 1796767528
+    },
+    "77230ec0828d95951400f1a9981ee9d04eaa1268": {
+      "author": "Demo",
+      "commitTime": 1738400400,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "dep2.txt",
+          "status": "A"
+        }
+      ],
+      "hash": "77230ec0828d95951400f1a9981ee9d04eaa1268",
+      "message": "fix: upgrade dependency 2",
+      "parents": [
+        "1c86c95c166a2fb2edace72e54b3d13e06306704"
+      ],
+      "time": 1738400400
+    },
+    "79d1fbcd41db675543b99292bb8a56094aeb52af": {
+      "author": "Demo",
+      "commitTime": 1796767529,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "sliding-underline.ts",
+          "status": "M"
+        }
+      ],
+      "hash": "79d1fbcd41db675543b99292bb8a56094aeb52af",
+      "message": "Finish sliding-underline",
+      "parents": [
+        "91d9023f82462b5bf751978118118f91954dd602"
+      ],
+      "time": 1796767529
+    },
+    "7dd923d16d53ee2f941396da28ab710a550865df": {
+      "author": "Demo",
+      "commitTime": 1796767533,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "c.ts",
+          "status": "A"
+        }
+      ],
+      "hash": "7dd923d16d53ee2f941396da28ab710a550865df",
+      "message": "Underline tweak",
+      "parents": [
+        "671a02978da57cb2704decb9762e17c1d807ea00"
+      ],
+      "time": 1796767533
+    },
+    "91d9023f82462b5bf751978118118f91954dd602": {
+      "author": "Demo",
+      "commitTime": 1796767529,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "sliding-underline.ts",
+          "status": "A"
+        }
+      ],
+      "hash": "91d9023f82462b5bf751978118118f91954dd602",
+      "message": "Start sliding-underline",
+      "parents": [
+        "146fb7866831e539efece003bd277a7f2b1d9427"
+      ],
+      "time": 1796767529
+    },
+    "b5f8f02c608c58ce4c352607a141cce29bfa213c": {
+      "author": "Demo",
+      "commitTime": 1796767530,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "app.ts",
+          "status": "M"
+        }
+      ],
+      "hash": "b5f8f02c608c58ce4c352607a141cce29bfa213c",
+      "message": "Tidy app shell",
+      "parents": [
+        "6e4622eb4ffcf6bd48f3e31b3fe939a6f4027f33"
+      ],
+      "time": 1796767530
+    },
+    "dd3ab025ecbada4786469bb18fefc8cd9d6473d1": {
+      "author": "Demo",
+      "commitTime": 1796767529,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "projects-search.ts",
+          "status": "M"
+        }
+      ],
+      "hash": "dd3ab025ecbada4786469bb18fefc8cd9d6473d1",
+      "message": "Finish projects-search",
+      "parents": [
+        "24af1a373ce253c74c1c6a3d6f0c249dc460cbcf"
+      ],
+      "time": 1796767529
+    },
+    "dfb7d734bb5e861f6a2d8d76b7dce57cc755f979": {
+      "author": "Demo",
+      "commitTime": 1796767528,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "readme.md",
+          "status": "A"
+        }
+      ],
+      "hash": "dfb7d734bb5e861f6a2d8d76b7dce57cc755f979",
+      "message": "Initial commit",
+      "parents": [],
+      "time": 1796767528
+    },
+    "f40ce1ad5557b203820097208e9665d883fd0d58": {
+      "author": "Demo",
+      "commitTime": 1796767530,
+      "committer": "Demo",
+      "email": "demo@example.invalid",
+      "files": [
+        {
+          "oldPath": null,
+          "path": "prideflag-copy.ts",
+          "status": "A"
+        }
+      ],
+      "hash": "f40ce1ad5557b203820097208e9665d883fd0d58",
+      "message": "Start prideflag-copy",
+      "parents": [
+        "1c86c95c166a2fb2edace72e54b3d13e06306704"
+      ],
+      "time": 1796767530
+    }
+  },
+  "graph": {
+    "maxCols": 5,
+    "rows": [
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ]
+        ],
+        "col": 0,
+        "hash": "7dd923d16d53ee2f941396da28ab710a550865df",
+        "parents": [
+          "671a02978da57cb2704decb9762e17c1d807ea00"
+        ],
+        "refs": [
+          {
+            "kind": "local",
+            "name": "mixed"
+          }
+        ],
+        "subject": "Underline tweak",
+        "time": 1796767533,
+        "top": []
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ]
+        ],
+        "col": 0,
+        "hash": "671a02978da57cb2704decb9762e17c1d807ea00",
+        "parents": [
+          "55fc8639d5be62ed597cd3b7d3a888207520a12a"
+        ],
+        "refs": [],
+        "subject": "Helper plus footer fix",
+        "time": 1796767533,
+        "top": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ]
+        ],
+        "col": 0,
+        "hash": "55fc8639d5be62ed597cd3b7d3a888207520a12a",
+        "parents": [
+          "b5f8f02c608c58ce4c352607a141cce29bfa213c"
+        ],
+        "refs": [],
+        "subject": "Search box using helper",
+        "time": 1796767533,
+        "top": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ]
+        ],
+        "col": 0,
+        "hash": "b5f8f02c608c58ce4c352607a141cce29bfa213c",
+        "parents": [
+          "6e4622eb4ffcf6bd48f3e31b3fe939a6f4027f33"
+        ],
+        "refs": [
+          {
+            "kind": "head",
+            "name": "main"
+          },
+          {
+            "kind": "remote",
+            "name": "origin/main"
+          }
+        ],
+        "subject": "Tidy app shell",
+        "time": 1796767530,
+        "top": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ]
+        ],
+        "col": 1,
+        "hash": "3bd287f84343a69c4b896860148591046d0fab7a",
+        "parents": [
+          "6e9bb53a4d7867122c07a58fba0ea73a47dd3970"
+        ],
+        "refs": [
+          {
+            "kind": "remote",
+            "name": "origin/snyk-upgrade-4"
+          }
+        ],
+        "subject": "fix: upgrade dependency 4",
+        "time": 1743494400,
+        "top": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ]
+        ],
+        "col": 2,
+        "hash": "1fac2c239f4b46a33669a60f0da31feb8d78be32",
+        "parents": [
+          "146fb7866831e539efece003bd277a7f2b1d9427"
+        ],
+        "refs": [
+          {
+            "kind": "remote",
+            "name": "origin/snyk-upgrade-3"
+          }
+        ],
+        "subject": "fix: upgrade dependency 3",
+        "time": 1740819600,
+        "top": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ]
+        ],
+        "col": 3,
+        "hash": "77230ec0828d95951400f1a9981ee9d04eaa1268",
+        "parents": [
+          "1c86c95c166a2fb2edace72e54b3d13e06306704"
+        ],
+        "refs": [
+          {
+            "kind": "remote",
+            "name": "origin/snyk-upgrade-2"
+          }
+        ],
+        "subject": "fix: upgrade dependency 2",
+        "time": 1738400400,
+        "top": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ],
+          [
+            4,
+            4
+          ]
+        ],
+        "col": 4,
+        "hash": "38eaa05bfb78b44cb04f9d74135dfd9135969376",
+        "parents": [
+          "6e4622eb4ffcf6bd48f3e31b3fe939a6f4027f33"
+        ],
+        "refs": [
+          {
+            "kind": "remote",
+            "name": "origin/snyk-upgrade-1"
+          }
+        ],
+        "subject": "fix: upgrade dependency 1",
+        "time": 1735722000,
+        "top": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            4
+          ]
+        ],
+        "col": 0,
+        "hash": "6e4622eb4ffcf6bd48f3e31b3fe939a6f4027f33",
+        "parents": [
+          "1c86c95c166a2fb2edace72e54b3d13e06306704",
+          "1f94f12c513da7497261fe43343958f6b61c79c0"
+        ],
+        "refs": [],
+        "subject": "Merge branch 'prideflag-copy'",
+        "time": 1796767530,
+        "top": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ],
+          [
+            4,
+            0
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ],
+          [
+            4,
+            4
+          ]
+        ],
+        "col": 4,
+        "hash": "1f94f12c513da7497261fe43343958f6b61c79c0",
+        "parents": [
+          "f40ce1ad5557b203820097208e9665d883fd0d58"
+        ],
+        "refs": [
+          {
+            "kind": "local",
+            "name": "prideflag-copy"
+          },
+          {
+            "kind": "remote",
+            "name": "origin/prideflag-copy"
+          }
+        ],
+        "subject": "Finish prideflag-copy",
+        "time": 1796767530,
+        "top": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ],
+          [
+            4,
+            4
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ],
+          [
+            4,
+            4
+          ]
+        ],
+        "col": 4,
+        "hash": "f40ce1ad5557b203820097208e9665d883fd0d58",
+        "parents": [
+          "1c86c95c166a2fb2edace72e54b3d13e06306704"
+        ],
+        "refs": [],
+        "subject": "Start prideflag-copy",
+        "time": 1796767530,
+        "top": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ],
+          [
+            4,
+            4
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            3
+          ]
+        ],
+        "col": 0,
+        "hash": "1c86c95c166a2fb2edace72e54b3d13e06306704",
+        "parents": [
+          "146fb7866831e539efece003bd277a7f2b1d9427",
+          "79d1fbcd41db675543b99292bb8a56094aeb52af"
+        ],
+        "refs": [],
+        "subject": "Merge branch 'sliding-underline'",
+        "time": 1796767530,
+        "top": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            0
+          ],
+          [
+            4,
+            0
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ]
+        ],
+        "col": 3,
+        "hash": "79d1fbcd41db675543b99292bb8a56094aeb52af",
+        "parents": [
+          "91d9023f82462b5bf751978118118f91954dd602"
+        ],
+        "refs": [
+          {
+            "kind": "local",
+            "name": "sliding-underline"
+          },
+          {
+            "kind": "remote",
+            "name": "origin/sliding-underline"
+          }
+        ],
+        "subject": "Finish sliding-underline",
+        "time": 1796767529,
+        "top": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ]
+        ],
+        "col": 3,
+        "hash": "91d9023f82462b5bf751978118118f91954dd602",
+        "parents": [
+          "146fb7866831e539efece003bd277a7f2b1d9427"
+        ],
+        "refs": [],
+        "subject": "Start sliding-underline",
+        "time": 1796767529,
+        "top": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            1,
+            1
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "col": 0,
+        "hash": "146fb7866831e539efece003bd277a7f2b1d9427",
+        "parents": [
+          "6e9bb53a4d7867122c07a58fba0ea73a47dd3970",
+          "dd3ab025ecbada4786469bb18fefc8cd9d6473d1"
+        ],
+        "refs": [],
+        "subject": "Merge branch 'projects-search'",
+        "time": 1796767529,
+        "top": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            0
+          ],
+          [
+            3,
+            0
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ]
+        ],
+        "col": 2,
+        "hash": "dd3ab025ecbada4786469bb18fefc8cd9d6473d1",
+        "parents": [
+          "24af1a373ce253c74c1c6a3d6f0c249dc460cbcf"
+        ],
+        "refs": [
+          {
+            "kind": "local",
+            "name": "projects-search"
+          },
+          {
+            "kind": "remote",
+            "name": "origin/projects-search"
+          }
+        ],
+        "subject": "Finish projects-search",
+        "time": 1796767529,
+        "top": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ]
+        ],
+        "col": 2,
+        "hash": "24af1a373ce253c74c1c6a3d6f0c249dc460cbcf",
+        "parents": [
+          "6e9bb53a4d7867122c07a58fba0ea73a47dd3970"
+        ],
+        "refs": [],
+        "subject": "Start projects-search",
+        "time": 1796767528,
+        "top": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [
+          [
+            0,
+            0
+          ]
+        ],
+        "col": 0,
+        "hash": "6e9bb53a4d7867122c07a58fba0ea73a47dd3970",
+        "parents": [
+          "dfb7d734bb5e861f6a2d8d76b7dce57cc755f979"
+        ],
+        "refs": [],
+        "subject": "Add app shell",
+        "time": 1796767528,
+        "top": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            2,
+            0
+          ]
+        ]
+      },
+      {
+        "author": "Demo",
+        "bottom": [],
+        "col": 0,
+        "hash": "dfb7d734bb5e861f6a2d8d76b7dce57cc755f979",
+        "parents": [],
+        "refs": [],
+        "subject": "Initial commit",
+        "time": 1796767528,
+        "top": [
+          [
+            0,
+            0
+          ]
+        ]
+      }
+    ],
+    "truncated": false
+  },
+  "repo": "C:/demo/work"
+}
