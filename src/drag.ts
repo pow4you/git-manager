@@ -65,6 +65,8 @@ function autoScroll(x: number, y: number) {
 
 export function startDrag(e: PointerEvent, payload: DragPayload) {
   if (e.button !== 0 || drag.payload) return;
+  // Pressing a control inside a draggable row uses the control.
+  if ((e.target as Element | null)?.closest("input, select, textarea, button, a, [contenteditable]")) return;
   const sx = e.clientX;
   const sy = e.clientY;
   let started = false;

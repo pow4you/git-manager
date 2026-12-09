@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import type { OperationState, Plan, PlanCommit, Step, StepAction } from "../api";
 import { useEscapeLayer } from "../layers";
 import { api, errorText, relativeTime } from "../api";
+import { startDrag, type DropDetail } from "../drag";
 
 // `preset` comes from the commit menu's shortcuts (Reword, Squash into previous, Drop) or from
 // dragging a commit in the graph (a new order, oldest first).
@@ -27,8 +28,6 @@ const loading = ref(true);
 const busy = ref(false);
 useEscapeLayer(() => !busy.value && emit("close"));
 const error = ref<string | null>(null);
-const dragFrom = ref<number | null>(null);
-const dragOver = ref<number | null>(null);
 
 onMounted(async () => {
   try {
@@ -142,16 +141,10 @@ function move(from: number, to: number) {
   rows.value = list;
 }
 
-function onDragStart(i: number, e: DragEvent) {
-  dragFrom.value = i;
-  e.dataTransfer?.setData("text/plain", String(i));
-  if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
-}
-
-function onDrop(i: number) {
-  if (dragFrom.value !== null) move(dragFrom.value, i);
-  dragFrom.value = null;
-  dragOver.value = null;
+/** A row dropped on another takes its place. */
+function onDrop(e: Event, i: number) {
+  const from = rows.value.findIndex((r) => r.hash === (e as CustomEvent<DropDetail>).detail.payload.id);
+  if (from >= 0) move(from, i);
 }
 
 function steps(): Step[] {
@@ -202,13 +195,12 @@ async function apply() {
           <li
             v-for="(r, i) in rows"
             :key="r.hash"
-            :class="[r.action, { over: dragOver === i && dragFrom !== i }]"
-            draggable="true"
-            @dragstart="onDragStart(i, $event)"
-            @dragover.prevent="dragOver = i"
-            @dragleave="dragOver = null"
-            @drop.prevent="onDrop(i)"
-            @dragend="dragFrom = null; dragOver = null"
+            :class="r.action"
+            data-accept="reshape-row"
+            :data-drop-id="r.hash"
+            :data-hint-reshape-row="`Move to position ${i + 1}`"
+            @pointerdown="!busy && startDrag($event, { tags: ['reshape-row'], id: r.hash, label: `${r.hash.slice(0, 7)} ${r.subject}` })"
+            @gm-drop="onDrop($event, i)"
           >
             <div class="row">
               <span class="handle muted" title="Drag to reorder">::</span>
@@ -312,10 +304,6 @@ header p {
 
 .rows > li + li {
   border-top: 1px solid var(--border);
-}
-
-.rows > li.over {
-  box-shadow: inset 0 2px 0 var(--accent);
 }
 
 .rows > li.drop .subject {
