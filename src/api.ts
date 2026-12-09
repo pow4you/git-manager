@@ -597,6 +597,7 @@ export const api = {
   suggestMessage: (repo: string) => invoke<Suggestion>("suggest_message", { repo }),
   splitPropose: (repo: string) => invoke<SplitProposal>("split_propose", { repo }),
   splitMessage: (repo: string, units: string[]) => invoke<Suggestion>("split_message", { repo, units }),
+  /** `units`: block ids (whole blocks) and line ids (single lines). */
   splitCommit: (repo: string, groups: { message: string; units: string[] }[]) =>
     invoke<string>("split_commit", { repo, groups }),
   suggestBranches: (repo: string, commits: string[]) => invoke<BranchSuggestion[]>("suggest_branches", { repo, commits }),
