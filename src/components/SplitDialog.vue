@@ -26,6 +26,7 @@ interface Group {
 }
 
 const OUT = -1;
+type Target = number | "new";
 const units = ref<SplitUnit[]>([]);
 const groups = ref<Group[]>([]);
 const outCards = ref<Card[]>([]);
