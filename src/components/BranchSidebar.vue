@@ -10,7 +10,8 @@ import { startDrag, type DropDetail } from "../drag";
 const props = defineProps<{
   info: BranchInfo | null;
   staleDays: number;
-  view: "changes" | "history" | "settings";
+  view: "changes" | "history" | "queue" | "settings";
+  queueCount: number;
   changeCount: number;
   github: GithubStatus | null;
   stashes: Stash[];
@@ -18,7 +19,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   select: [branch: Branch];
   cleanup: [];
-  view: [view: "changes" | "history" | "settings"];
+  view: [view: "changes" | "history" | "queue" | "settings"];
   menu: [branch: Branch, x: number, y: number];
   newBranch: [];
   stashMenu: [stash: Stash, x: number, y: number];
@@ -63,12 +64,15 @@ function openMenu(b: Branch, e: MouseEvent) {
     <nav
       class="views"
       :class="{ 'no-tab': view === 'settings' }"
-      :style="{ '--tab': view === 'history' ? 1 : 0 }"
+      :style="{ '--tab': view === 'queue' ? 2 : view === 'history' ? 1 : 0 }"
     >
       <button :class="{ active: view === 'changes' }" @click="emit('view', 'changes')">
         Changes <span v-if="changeCount" class="count-pill">{{ changeCount }}</span>
       </button>
       <button :class="{ active: view === 'history' }" @click="emit('view', 'history')">History</button>
+      <button :class="{ active: view === 'queue' }" title="Scheduled pushes and commits" @click="emit('view', 'queue')">
+        Queue <span v-if="queueCount" class="count-pill">{{ queueCount }}</span>
+      </button>
     </nav>
     <div class="scroll">
       <h3 class="with-action">
@@ -205,7 +209,7 @@ ${s.name}${s.branch ? ` on ${s.branch}` : ''}, ${relativeTime(s.time)}`"
   top: 8px;
   bottom: 8px;
   left: 10px;
-  width: calc((100% - 24px) / 2);
+  width: calc((100% - 28px) / 3);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg);
@@ -221,7 +225,9 @@ ${s.name}${s.branch ? ` on ${s.branch}` : ''}, ${relativeTime(s.time)}`"
 
 .views button {
   position: relative;
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 2px;
   white-space: nowrap;
   border-color: transparent;
   background: transparent;

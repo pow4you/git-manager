@@ -240,6 +240,46 @@ export interface BranchSuggestion {
   commits: string[];
 }
 
+export type QueueAction =
+  | { type: "Push"; branch: string; remote: string; expect: string; commit: string | null }
+  | { type: "Commit"; branch: string; message: string; tree: string; parent: string | null };
+
+export interface QueueItem {
+  id: string;
+  repo: string;
+  label: string;
+  action: QueueAction;
+  /** Unix seconds. */
+  due: number;
+  created: number;
+  state: "pending" | "running" | "done" | "failed";
+  message: string | null;
+  started: number | null;
+  finished: number | null;
+  group: string | null;
+  step: number | null;
+  steps: number | null;
+}
+
+export interface QueueState {
+  items: QueueItem[];
+  scheduler: { supported: boolean; active: boolean; error: string | null };
+}
+
+export interface QueueOutcome {
+  id: string;
+  repo: string;
+  label: string;
+  ok: boolean;
+  message: string;
+}
+
+export interface DripSource {
+  branch: string;
+  remote: string;
+  commits: { hash: string; subject: string; time: number }[];
+}
+
 export interface ResplitSource {
   branch: string;
   baseRef: string;
@@ -517,6 +557,14 @@ export const api = {
   stashDrop: (repo: string, hash: string) => invoke<Stash>("stash_drop", { repo, hash }),
   stashRestore: (repo: string, hash: string, message: string, branch: string | null) =>
     invoke<string>("stash_restore", { repo, hash, message, branch }),
+  queueList: () => invoke<QueueState>("queue_list"),
+  queuePush: (repo: string, branch: string, due: number) => invoke<QueueState>("queue_push", { repo, branch, due }),
+  dripSource: (repo: string, branch: string) => invoke<DripSource>("drip_source", { repo, branch }),
+  queueDrip: (repo: string, branch: string, dues: number[]) => invoke<QueueState>("queue_drip", { repo, branch, dues }),
+  queueCommit: (repo: string, message: string, due: number) => invoke<QueueState>("queue_commit", { repo, message, due }),
+  queueCancel: (id: string, rest: boolean) => invoke<QueueState>("queue_cancel", { id, rest }),
+  queueRunNow: (id: string) => invoke<QueueOutcome[]>("queue_run_now", { id }),
+  queueClearFinished: () => invoke<QueueState>("queue_clear_finished"),
   suggestMessage: (repo: string) => invoke<Suggestion>("suggest_message", { repo }),
   splitPropose: (repo: string) => invoke<SplitProposal>("split_propose", { repo }),
   splitMessage: (repo: string, units: string[]) => invoke<Suggestion>("split_message", { repo, units }),

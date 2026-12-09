@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { listen } from "@tauri-apps/api/event";
 import type { DropDetail } from "./drag";
 import DragGhost from "./components/DragGhost.vue";
 import type {
@@ -26,6 +27,7 @@ import type {
   StepAction,
 } from "./api";
 import { api, errorText, WORK_TREE } from "./api";
+import type { QueueOutcome, QueueState } from "./api";
 import ContextMenu from "./components/ContextMenu.vue";
 import BranchDialog from "./components/BranchDialog.vue";
 import CommitTargetDialog from "./components/CommitTargetDialog.vue";
@@ -48,6 +50,8 @@ import ChangesView from "./components/ChangesView.vue";
 import ReshapeDialog from "./components/ReshapeDialog.vue";
 import ResplitDialog from "./components/ResplitDialog.vue";
 import SplitDialog from "./components/SplitDialog.vue";
+import QueueView from "./components/QueueView.vue";
+import ScheduleDialog from "./components/ScheduleDialog.vue";
 import MergeDialog from "./components/MergeDialog.vue";
 import { SettingsIcon } from "lucide-vue-next";
 import SettingsView from "./components/SettingsView.vue";
@@ -82,8 +86,9 @@ const staleDays = computed(() => settings.value.staleDays);
 const settingsSection = ref<SettingsSection>("general");
 const graphView = ref<InstanceType<typeof GraphView> | null>(null);
 const files = ref<FileStatus[]>([]);
-type View = "changes" | "history" | "settings";
-const view = ref<View>(localStorage.getItem("view") === "changes" ? "changes" : "history");
+type View = "changes" | "history" | "queue" | "settings";
+const savedView = localStorage.getItem("view");
+const view = ref<View>(savedView === "changes" || savedView === "queue" ? savedView : "history");
 // Bumped on every refresh so the open diff reloads too.
 const version = ref(0);
 const op = ref<OperationState | null>(null);
@@ -92,6 +97,11 @@ const opBusy = ref(false);
 const reshapeBase = ref<string | null | undefined>(undefined);
 const resplitBranch = ref<string | null>(null);
 const splitOpen = ref(false);
+const schedule = ref<{ mode: "push" | "drip" | "commit"; branch: string; message?: string } | null>(null);
+const queue = ref<QueueState | null>(null);
+const queueCount = computed(() => queue.value?.items.filter((i) => i.state !== "done").length ?? 0);
+const changesView = ref<{ clearMessage: () => void } | null>(null);
+let unlistenQueue: (() => void) | null = null;
 const mergeRequest = ref<{ source: string; target: string } | null>(null);
 const notice = ref<string | null>(null);
 const noticeUrl = ref<string | null>(null);
@@ -140,6 +150,7 @@ const dialogOpen = computed(
     reshapeBase.value !== undefined ||
     !!resplitBranch.value ||
     splitOpen.value ||
+    !!schedule.value ||
     !!mergeRequest.value ||
     !!prBranch.value ||
     !!branchDialog.value ||
@@ -183,7 +194,7 @@ async function loadIdeName() {
 
 // Settings opens in place of the main panes and closes again from the toolbar button, Escape,
 // or a click anywhere outside it. Unsaved edits block closing until saved or discarded.
-const previousView = ref<"changes" | "history">("history");
+const previousView = ref<"changes" | "history" | "queue">("history");
 const settingsDirty = ref(false);
 const settingsBlocked = ref(false);
 
@@ -578,6 +589,31 @@ async function onMerged(state: OperationState) {
   await refresh();
 }
 
+async function loadQueue() {
+  try {
+    queue.value = await api.queueList();
+  } catch (e) {
+    error.value = errorText(e);
+  }
+}
+
+function onQueued(state: QueueState, text: string) {
+  if (schedule.value?.mode === "commit") changesView.value?.clearMessage();
+  schedule.value = null;
+  queue.value = state;
+  notice.value = text;
+}
+
+/** The queue ran something (in the background or from Run now). */
+async function onQueueRan(outcomes: QueueOutcome[]) {
+  await loadQueue();
+  if (!outcomes.length) return;
+  const failed = outcomes.filter((o) => !o.ok);
+  if (failed.length) error.value = `Could not run "${failed[0].label}": ${failed[0].message}`;
+  else notice.value = outcomes.length === 1 ? `${outcomes[0].label}: ${outcomes[0].message}` : `Ran ${outcomes.length} queued items.`;
+  if (current.value && outcomes.some((o) => o.repo === current.value!.path.replace(/\\/g, "/"))) await refresh();
+}
+
 async function onSplitDone(message: string) {
   splitOpen.value = false;
   notice.value = message;
@@ -631,6 +667,8 @@ function openBranchMenu(b: Branch, x: number, y: number) {
       createPr: (branch) => (prBranch.value = branch),
       openUrl: openLink,
       resplit: (branch) => (resplitBranch.value = branch),
+      pushLater: (branch) => (schedule.value = { mode: "push", branch }),
+      drip: (branch) => (schedule.value = { mode: "drip", branch }),
       newBranch: (start) => (branchDialog.value = { mode: "create", start }),
       rename: (from) => (branchDialog.value = { mode: "rename", from }),
       remove: askDeleteBranch,
@@ -1074,6 +1112,12 @@ onMounted(async () => {
     // Not running in Tauri (the browser preview).
   }
   try {
+    unlistenQueue = await listen<QueueOutcome[]>("queue-ran", (e) => void onQueueRan(e.payload));
+  } catch {
+    // Not running in Tauri.
+  }
+  void loadQueue();
+  try {
     settings.value = await api.getSettings();
     repos.value = await api.listRepos();
   } catch (e) {
@@ -1087,6 +1131,7 @@ onBeforeUnmount(() => {
   document.removeEventListener("mousedown", onMouseDownOutside, true);
   document.removeEventListener("click", onClickOutside, true);
   unlistenDragDrop?.();
+  unlistenQueue?.();
 });
 </script>
 
@@ -1226,6 +1271,7 @@ onBeforeUnmount(() => {
         :stale-days="staleDays"
         :view="view"
         :change-count="files.length"
+        :queue-count="queueCount"
         :github="github"
         @select="onBranch"
         @cleanup="showCleanup = true"
@@ -1254,8 +1300,18 @@ onBeforeUnmount(() => {
         @section="settingsSection = $event"
         @identity="(id) => { identity = id; void loadGithub(); }"
       />
+      <QueueView
+        v-if="view === 'queue'"
+        class="span-2 view-enter"
+        :state="queue"
+        :repos="repos"
+        @changed="queue = $event"
+        @ran="loadQueue"
+        @error="error = $event"
+      />
       <ChangesView
         v-if="view === 'changes'"
+        ref="changesView"
         class="span-2 view-enter"
         :repo="current.path"
         :files="files"
@@ -1265,6 +1321,7 @@ onBeforeUnmount(() => {
         @changed="refresh()"
         @committed="onCommitted"
         @split="splitOpen = true"
+        @commit-later="(message) => (schedule = { mode: 'commit', branch: branchInfo?.head ?? '', message })"
         @error="error = $event"
         @open="openInIde"
       />
@@ -1451,6 +1508,15 @@ onBeforeUnmount(() => {
       @close="confirm = null"
     />
 
+    <ScheduleDialog
+      v-if="schedule && current"
+      :repo="current.path"
+      :mode="schedule.mode"
+      :branch="schedule.branch"
+      :message="schedule.message"
+      @queued="onQueued"
+      @close="schedule = null"
+    />
     <SplitDialog
       v-if="splitOpen && current"
       :repo="current.path"

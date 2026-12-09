@@ -20,6 +20,7 @@ const emit = defineEmits<{
   error: [message: string];
   open: [path: string, line?: number];
   split: [];
+  commitLater: [message: string];
 }>();
 
 const selectedPath = ref<string | null>(null);
@@ -175,6 +176,18 @@ async function suggest() {
   }
 }
 
+function fullMessage() {
+  return description.value.trim() ? `${summary.value.trim()}\n\n${description.value.trim()}` : summary.value.trim();
+}
+
+/** Called once a "Commit later" is queued: the message went with it. */
+function clearMessage() {
+  summary.value = "";
+  description.value = "";
+  suggestion.value = null;
+}
+defineExpose({ clearMessage });
+
 const canCommit = computed(() => !busy.value && stagedCount.value > 0 && summary.value.trim().length > 0);
 
 async function commit() {
@@ -245,11 +258,22 @@ async function commit() {
           </button>
         </div>
         <textarea v-model="description" placeholder="Description" rows="4" :disabled="busy" />
-        <button class="primary" type="submit" :disabled="!canCommit">
-          {{ splitting ? "Commit part with" : "Commit" }} {{ stagedCount }} {{ stagedCount === 1 ? "file" : "files" }}{{
-            branch ? ` to ${branch}` : ""
-          }}
-        </button>
+        <div class="commit-row">
+          <button class="primary" type="submit" :disabled="!canCommit">
+            {{ splitting ? "Commit part with" : "Commit" }} {{ stagedCount }} {{ stagedCount === 1 ? "file" : "files" }}{{
+              branch ? ` to ${branch}` : ""
+            }}
+          </button>
+          <button
+            v-if="!splitting"
+            type="button"
+            :disabled="!canCommit || !branch"
+            title="Commit what is staged now at a later time"
+            @click="emit('commitLater', fullMessage())"
+          >
+            Later...
+          </button>
+        </div>
       </form>
     </div>
 
@@ -325,6 +349,15 @@ async function commit() {
   flex: 1;
   min-width: 0;
   font-weight: 600;
+}
+
+.commit-row {
+  display: flex;
+  gap: 6px;
+}
+
+.commit-row .primary {
+  flex: 1;
 }
 
 .summary-row {
