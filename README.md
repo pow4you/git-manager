@@ -4,7 +4,7 @@ A small desktop app for branch and history work, with diffs and conflicts handed
 
 Stack: Tauri 2, Vue 3 + TypeScript, Rust backend that calls the git CLI.
 
-## Status: M11 built; M6 shakedown on real repositories pending (roadmap in PLAN.md)
+## Status: M12 built; M6 shakedown on real repositories pending (roadmap in PLAN.md)
 
 - Repo switcher (list stored in the app config dir, e.g. `%APPDATA%\dev.lea.gitmanager\repos.json`)
 - Branch sidebar: local and remote branches, ahead/behind, merged and stale badges
@@ -19,7 +19,8 @@ Stack: Tauri 2, Vue 3 + TypeScript, Rust backend that calls the git CLI.
 - Split: the rebase stops at the commit, its changes come back as uncommitted changes, and the Changes view commits them in parts starting from the original message; then Continue
 - Operation bar for a rebase, merge or cherry-pick in progress: conflicts go to the IDE, then Continue or Abort
 - Branch menu (right-click or "..." on a branch, or a branch label in the graph): Switch to, Check out as local branch, New branch from here, Merge into main or the current branch, Push, pull request, Resplit, Rename, Delete (warns when not merged)
-- Resplit board: the commits of a branch since it left the base become cards in columns, one column per new branch (one per commit to start); drag cards or use "Move to"; every change is checked and a commit that does not apply without an earlier one is flagged with its files; optionally delete the source branch afterwards
+- Resplit board: the commits of a branch since it left the base become cards in columns, one column per new branch (one per commit to start); drag cards or use "Move to"; every change is checked and a commit that does not apply without an earlier one is flagged with its files; optionally delete the source branch afterwards, and optionally merge each new branch into the default branch with a merge commit, in board order (in memory unless it is checked out; the merges stop at the first conflict, and the new branches and the merges before it are one undoable operation)
+- Drag and drop: a branch (sidebar row or graph label) onto a local branch opens the merge dialog; a commit row onto a branch offers Move here and Copy here; a commit of the checked-out branch onto another of its commits (those not on the default branch, up to the first merge) opens Reshape with that order; a folder dropped from Explorer or Finder is added as a repository. The pointer shows what dropping would do; Escape cancels. Built on pointer events, since HTML5 drag and drop does not work on Windows while the window accepts file drops
 - Merge with a merge commit (`--no-ff`): shows how many commits come in and which files would conflict; editable message
 - Account profiles (label, commit name and email, GitHub login), stored in the app config dir (`profiles.json`); "Use for this repo" writes `user.name`, `user.email` and `credential.https://github.com.username` to the repo's own config, so Git Credential Manager picks that GitHub account for pushes
 - Add GitHub account (Settings, Accounts): Git Credential Manager signs in (to a given login, or through its own account picker), then `GET /user` and `GET /user/emails` prefill a new profile with the name, login and the account's `noreply` address as the commit email

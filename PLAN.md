@@ -32,7 +32,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | **Phase 2: GitHub and repositories** | | | |
 | M11 | GitHub accounts, new, clone and publish repositories | built | M10 |
 | **Phase 3: speed and automation** | | | |
-| M12 | Shortcuts: drag and drop, resplit then merge | planned | M9 |
+| M12 | Shortcuts: drag and drop, resplit then merge | built | M9 |
 | M13 | Commit message and split helpers (rule-based) | planned | M8 |
 | M14 | Timed and staggered commits and pushes | planned | M10 |
 | M15 | Local model for commit messages | planned | M13 |
@@ -138,7 +138,7 @@ Why this order:
    - Drag a branch onto another branch (sidebar or graph label) to open the merge dialog.
    - Drag a commit onto a branch: "Move here" or "Copy here" (the M9 operations).
    - Drag commits of the current branch up or down in the graph to open Reshape with that order preset.
-   - Drag files between "Not staged" and "Staged" in Changes.
+   - Drag files between "Not staged" and "Staged" in Changes. (Dropped: since M8 the Changes view is one tree with a checkbox per file and folder, so there are no two lists to drag between.)
    - Drop a folder from Explorer or Finder onto the window to add it as a repository.
 2. Resplit then merge: an option on the resplit board, "Merge each new branch into main with a merge commit". The merges run in board order, in memory when main is not checked out; they stop at the first conflict, and everything up to that point is one undoable operation. This covers the full Card case in one step.
 
