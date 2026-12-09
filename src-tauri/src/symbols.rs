@@ -2,6 +2,7 @@
 //! CSS selectors, JSON keys) with their line ranges, from tree-sitter grammars. Used to say which
 //! symbols a diff touches: the enclosing definition of each changed line.
 
+use std::collections::HashSet;
 use tree_sitter::{Language, Node, Parser};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,7 +88,7 @@ pub fn symbols(path: &str, text: &str) -> Vec<Symbol> {
         return vue_symbols(path, text);
     }
     match lang_for(path) {
-        Some(l) => parse(l, text, 0),
+        Some(l) => parse(l, text, 0, true),
         None => Vec::new(),
     }
 }
@@ -101,7 +102,8 @@ pub fn enclosing(symbols: &[Symbol], line: u32) -> Option<&Symbol> {
         .min_by_key(|s| s.end - s.start)
 }
 
-fn parse(l: Lang, text: &str, line_offset: u32) -> Vec<Symbol> {
+/// `standalone` is false for script and style blocks of a Vue component.
+fn parse(l: Lang, text: &str, line_offset: u32, standalone: bool) -> Vec<Symbol> {
     let mut parser = Parser::new();
     if parser.set_language(&grammar(l)).is_err() {
         return Vec::new();
@@ -119,9 +121,59 @@ fn parse(l: Lang, text: &str, line_offset: u32) -> Vec<Symbol> {
         line_offset,
         &mut out,
     );
+    if standalone && matches!(l, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
+        module_exports(tree.root_node(), text, &mut out);
+    }
     out
 }
 
+/// Visibility rules that need the whole JS/TS file: `export { a, b as c }` and `export default a`
+/// make `a` and `b` public; CommonJS files and plain scripts (no import, export or require) make
+/// every definition public.
+fn module_exports(root: Node, text: &str, out: &mut [Symbol]) {
+    let src = text.as_bytes();
+    let mut is_module = text.contains("require(");
+    let mut named: HashSet<String> = HashSet::new();
+    let mut cursor = root.walk();
+    for child in root.children(&mut cursor) {
+        match child.kind() {
+            "import_statement" => is_module = true,
+            "export_statement" => {
+                is_module = true;
+                collect_exported(child, src, &mut named);
+            }
+            _ => {}
+        }
+    }
+    let everything = text.contains("module.exports") || text.contains("exports.") || !is_module;
+    for s in out.iter_mut() {
+        let first = s.name.split('.').next().unwrap_or(&s.name);
+        if everything || named.contains(first) {
+            s.public = true;
+        }
+    }
+}
+
+fn collect_exported(node: Node, src: &[u8], named: &mut HashSet<String>) {
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        match child.kind() {
+            "export_specifier" => {
+                if let Some(n) = name_of(child, "name", src) {
+                    named.insert(n.to_string());
+                }
+            }
+            // `export default highlight;`
+            "identifier" if node.kind() == "export_statement" => {
+                if let Ok(n) = child.utf8_text(src) {
+                    named.insert(n.to_string());
+                }
+            }
+            "export_clause" => collect_exported(child, src, named),
+            _ => {}
+        }
+    }
+}
 
 /// Whether a definition is usable from other files by its own declaration (see [`Symbol::public`]).
 fn visible(l: Lang, node: Node, name: &str) -> bool {
@@ -353,6 +405,7 @@ fn vue_symbols(path: &str, text: &str) -> Vec<Symbol> {
         name: stem(path).to_string(),
         start: 1,
         end: lines,
+        public: true,
     }];
     let mut rest = text;
     let mut consumed = 0usize;
@@ -395,12 +448,16 @@ fn vue_symbols(path: &str, text: &str) -> Vec<Symbol> {
                 } else {
                     Lang::JavaScript
                 };
-                out.extend(parse(l, body, off).into_iter().map(|mut s| {
+                out.extend(parse(l, body, off, false).into_iter().map(|mut s| {
                     s.start = s.start.max(1);
+                    s.public = false;
                     s
                 }));
             }
-            "style" => out.extend(parse(Lang::Css, body, off)),
+            "style" => out.extend(parse(Lang::Css, body, off, false).into_iter().map(|mut s| {
+                s.public = false;
+                s
+            })),
             _ => {
                 let start = text[..consumed + open].matches('\n').count() as u32 + 1;
                 let end = text[..consumed + body_end].matches('\n').count() as u32 + 1;
@@ -409,6 +466,7 @@ fn vue_symbols(path: &str, text: &str) -> Vec<Symbol> {
                     name: "template".into(),
                     start,
                     end,
+                    public: false,
                 });
             }
         }
