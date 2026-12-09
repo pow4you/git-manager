@@ -276,14 +276,13 @@ const firstPlace = computed(() => {
   return m;
 });
 
-/** Which block defines each name. */
 const definer = computed(() => {
   const m = new Map<string, string>();
   for (const u of units.value) for (const d of u.defines) m.set(d, u.id);
   return m;
 });
-
-/** Why a card would not work in its column: it uses a name that comes later or not at all. */
+/** Why a card would not work in its column: it uses a name that comes later or not at all.
+ * A name defined by several blocks is fine once any of them is committed at or before it. */
 function warning(card: Card, col: number): string | null {
   if (col === OUT) return null;
   const at = colIndex(col);

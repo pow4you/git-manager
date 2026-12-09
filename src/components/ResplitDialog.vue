@@ -133,7 +133,10 @@ function moveTo(hash: string, target: number | "out" | "new") {
   columns.value.find((c) => c.id === target)?.commits.push(hash);
 }
 
+/** Changes with the branch names, so the Move to... selects are rebuilt: a select keeps the
+ * width of its longest option even after that option is renamed to something shorter. */
 const moveKey = computed(() => columns.value.map((c) => `${c.id}:${c.name}`).join("|"));
+
 function onMove(hash: string, e: Event) {
   const v = (e.target as HTMLSelectElement).value;
   moveTo(hash, v === "out" || v === "new" ? v : Number(v));
