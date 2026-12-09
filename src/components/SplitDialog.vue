@@ -86,20 +86,10 @@ function colIndex(col: number): number {
 }
 
 /** Why a unit would not work where it is: it uses a name that comes later or not at all. */
-function warning(u: SplitUnit): string | null {
-  const at = place.value.get(u.id) ?? -1;
-  if (at < 0) return null;
-  for (const name of u.uses) {
-    const d = definer.value.get(name);
-    if (!d) continue;
-    const there = place.value.get(d) ?? -1;
-    if (there < 0) return `Uses ${name}, which is left out.`;
-    if (there > at) return `Uses ${name}, which is added in a later commit.`;
   }
   return null;
 }
 
-const warnings = computed(() => units.value.filter((u) => warning(u)).length);
 
 function moveTo(id: string, target: number | "out" | "new") {
   for (const g of groups.value) g.units = g.units.filter((u) => u !== id);
@@ -175,6 +165,19 @@ const firstPlace = computed(() => {
   groups.value.forEach((g, i) => g.cards.forEach((c) => !m.has(c.unit) && m.set(c.unit, i)));
   return m;
 });
+function warning(card: Card, col: number): string | null {
+  if (col === OUT) return null;
+  const at = colIndex(col);
+  for (const name of unitOf(card).uses) {
+    const d = definer.value.get(name);
+    if (!d || d === card.unit) continue;
+    const there = firstPlace.value.get(d);
+    if (there === undefined) return `Uses ${name}, which is left uncommitted.`;
+    if (there > at) return `Uses ${name}, which is added in a later commit.`;
+  }
+  return null;
+}
+const warnings = computed(() => groups.value.reduce((n, g) => n + g.cards.filter((c) => warning(c, g.id)).length, 0));
 function idsOf(g: Group): string[] {
   return sorted(g.cards).flatMap((c) => (unitOf(c).whole || !isPartial(c) ? [c.unit] : c.lines));
 }
