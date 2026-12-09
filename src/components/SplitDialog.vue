@@ -149,6 +149,14 @@ function isPartial(card: Card): boolean {
   const u = unitOf(card);
   return !u.whole && card.lines.length < u.lines.length;
 }
+const KIND_LABEL: Partial<Record<SplitKind, string>> = {
+  dependency: "dependency",
+  config: "config",
+  test: "test",
+  format: "formatting",
+  comment: "comment",
+  docs: "docs",
+};
 const firstPlace = computed(() => {
   const m = new Map<string, number>();
   groups.value.forEach((g, i) => g.cards.forEach((c) => !m.has(c.unit) && m.set(c.unit, i)));

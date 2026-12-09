@@ -213,6 +213,10 @@ export interface Suggestion {
 }
 
 /** A hunk, or a whole file, that the split dialog can put into a commit. */
+
+export type SplitKind = "dependency" | "code" | "config" | "test" | "format" | "comment" | "docs";
+
+/** One block of the changes: one symbol's lines, imports, a file's top level, or a whole file. */
 export interface SplitUnit {
   id: string;
   path: string;
