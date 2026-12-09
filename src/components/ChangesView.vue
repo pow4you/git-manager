@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type { FileStatus, SplitInfo } from "../api";
+import { WandSparklesIcon } from "lucide-vue-next";
+import type { FileStatus, SplitInfo, Suggestion } from "../api";
 import { api, errorText } from "../api";
 import DiffView from "./DiffView.vue";
 import FileTree from "./FileTree.vue";
@@ -141,6 +142,33 @@ function toggleAll() {
   void run(() => (allState.value === "all" ? api.unstageFiles(props.repo, paths) : api.stageFiles(props.repo, paths)));
 }
 
+// Suggest fills only fields that are empty or still hold the last suggestion.
+const suggestion = ref<Suggestion | null>(null);
+const suggesting = ref(false);
+const free = (value: string, last: string | undefined) => !value.trim() || value === last;
+const summaryFree = computed(() => free(summary.value, suggestion.value?.summary));
+const descriptionFree = computed(() => free(description.value, suggestion.value?.description));
+const suggestTitle = computed(() => {
+  if (stagedCount.value === 0) return "Stage changes to get a suggested message.";
+  if (!summaryFree.value && !descriptionFree.value)
+    return "Suggest fills only empty fields; clear the summary or the description to get a suggestion.";
+  return "Write a message from the staged changes: which functions, components and selectors they add, change or remove";
+});
+
+async function suggest() {
+  suggesting.value = true;
+  try {
+    const s = await api.suggestMessage(props.repo);
+    if (summaryFree.value) summary.value = s.summary;
+    if (descriptionFree.value) description.value = s.description;
+    suggestion.value = s;
+  } catch (e) {
+    emit("error", errorText(e));
+  } finally {
+    suggesting.value = false;
+  }
+}
+
 const canCommit = computed(() => !busy.value && stagedCount.value > 0 && summary.value.trim().length > 0);
 
 async function commit() {
@@ -153,6 +181,7 @@ async function commit() {
     const hash = await api.commit(props.repo, message);
     summary.value = "";
     description.value = "";
+    suggestion.value = null;
     emit("committed", hash);
   } catch (e) {
     emit("error", errorText(e));
@@ -189,7 +218,18 @@ async function commit() {
       <div v-if="!files.length" class="clean muted">No local changes.</div>
 
       <form class="commit" @submit.prevent="commit">
-        <input v-model="summary" class="summary" placeholder="Summary (required)" :disabled="busy" />
+        <div class="summary-row">
+          <input v-model="summary" class="summary" placeholder="Summary (required)" :disabled="busy" />
+          <button
+            type="button"
+            class="suggest"
+            :disabled="busy || suggesting || stagedCount === 0 || (!summaryFree && !descriptionFree)"
+            :title="suggestTitle"
+            @click="suggest"
+          >
+            <WandSparklesIcon :size="14" /> {{ suggesting ? "..." : "Suggest" }}
+          </button>
+        </div>
         <textarea v-model="description" placeholder="Description" rows="4" :disabled="busy" />
         <button class="primary" type="submit" :disabled="!canCommit">
           {{ splitting ? "Commit part with" : "Commit" }} {{ stagedCount }} {{ stagedCount === 1 ? "file" : "files" }}{{
@@ -268,7 +308,21 @@ async function commit() {
 }
 
 .commit .summary {
+  flex: 1;
+  min-width: 0;
   font-weight: 600;
+}
+
+.summary-row {
+  display: flex;
+  gap: 6px;
+}
+
+.suggest {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .nothing {

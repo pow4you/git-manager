@@ -1837,3 +1837,49 @@ fn resplit_then_merge_each_branch_into_main() {
         resplit::create(&f.work, "mixed", &old, &old, &groups, false, Some("mixed")).unwrap_err();
     assert!(err.contains("being resplit"), "{err}");
 }
+
+// ---- M13: message suggestions ----
+
+use crate::suggest;
+
+fn write(f: &Fixture, path: &str, text: &str) {
+    let p = f.work.join(path);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, text).unwrap();
+}
+
+const SEARCH_V1: &str = "export function search(q: string) {\n  return q;\n}\n";
+const SEARCH_V2: &str = "export function search(q: string) {\n  return q.trim();\n}\n\nexport function highlightMatch(s: string) {\n  return `<b>${s}</b>`;\n}\n";
+
+#[test]
+fn suggests_a_message_from_staged_symbols() {
+    let f = plain_repo();
+    write(&f, "src/search.ts", SEARCH_V1);
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "search"]);
+    write(&f, "src/search.ts", SEARCH_V2);
+    assert!(
+        suggest::suggest_staged(&f.work).is_err(),
+        "nothing staged yet"
+    );
+    sh(&f.work, &["add", "src/search.ts"]);
+    let s = suggest::suggest_staged(&f.work).unwrap();
+    assert_eq!(
+        s.summary,
+        "Add highlightMatch and update search in search.ts"
+    );
+    assert_eq!(s.description, "");
+    write(
+        &f,
+        "src/box.ts",
+        "import { highlightMatch } from './search';\nexport const box = highlightMatch('x');\n",
+    );
+    sh(&f.work, &["add", "src/box.ts"]);
+    sh(&f.work, &["mv", "gone.txt", "kept.txt"]);
+    let s = suggest::suggest_staged(&f.work).unwrap();
+    assert_eq!(s.summary, "Update kept, box and 1 more (3 files)");
+    assert_eq!(
+        s.description,
+        "- kept.txt: renamed from gone.txt\n- src/box.ts: new file with box\n- src/search.ts: added highlightMatch; changed search"
+    );
+}

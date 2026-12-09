@@ -356,6 +356,10 @@ export function installMockIpc() {
       case "undo_last":
         op = { ...idle };
         return "Undid (mock)";
+      case "suggest_message":
+        if (![...stagedNow.values()].includes("all") && !fixture.status.some((f) => f.staged !== "none"))
+          throw "Stage some changes first.";
+        return { summary: "Remove readme.md", description: "" };
       case "resplit_load": {
         const commits = mixedCommits();
         const base = byParent(commits[0]);

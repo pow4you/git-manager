@@ -14,6 +14,8 @@ mod repos;
 mod reshape;
 mod resplit;
 mod settings;
+mod suggest;
+mod symbols;
 mod sync;
 mod titlebar;
 mod undo;
@@ -448,6 +450,11 @@ async fn undo_last(repo: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn suggest_message(repo: String) -> Result<suggest::Suggestion, String> {
+    blocking(move || suggest::suggest_staged(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
 async fn resplit_load(
     repo: String,
     branch: String,
@@ -742,6 +749,7 @@ pub fn run() {
             operation_continue,
             operation_abort,
             undo_last,
+            suggest_message,
             resplit_load,
             resplit_preview,
             resplit_create,
