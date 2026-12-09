@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-vue-next";
-import type { SplitUnit } from "../api";
+import type { SplitKind, SplitLine, SplitUnit } from "../api";
 import { api, errorText } from "../api";
 import { useEscapeLayer } from "../layers";
 import { startDrag, type DropDetail } from "../drag";
@@ -11,11 +11,13 @@ import { startDrag, type DropDetail } from "../drag";
 const props = defineProps<{ repo: string; splitting: boolean }>();
 const emit = defineEmits<{ close: []; done: [message: string] }>();
 
+/** Some or all lines of one block, in one column. Whole blocks have no line ids. */
 interface Card {
   key: number;
   unit: string;
   lines: string[];
 }
+
 interface Group {
   id: number;
   summary: string;
@@ -25,34 +27,56 @@ interface Group {
   auto: boolean;
 }
 
+/** The column of uncommitted changes. */
 const OUT = -1;
 type Target = number | "new";
+
 const units = ref<SplitUnit[]>([]);
 const groups = ref<Group[]>([]);
 const outCards = ref<Card[]>([]);
 const loading = ref(true);
 const busy = ref(false);
 const error = ref<string | null>(null);
-const open = ref<Set<string>>(new Set());
+/** Blocks shown with all their lines. */
 const expanded = ref<Set<number>>(new Set());
+/** Selected line ids per card, and the last clicked line for shift-click ranges. */
 const selected = ref<Map<number, Set<string>>>(new Map());
 let anchor: { card: number; line: string } | null = null;
+/** Where the proposal put each block, so its reason is shown only there. */
 const proposedIn = new Map<string, number>();
 useEscapeLayer(() => !busy.value && emit("close"));
 let nextId = 1;
 let nextKey = 1;
 const COLLAPSED_LINES = 12;
+
 const byId = computed(() => new Map(units.value.map((u, i) => [u.id, { ...u, index: i }])));
 const unitOf = (c: Card) => byId.value.get(c.unit)!;
 
 function fullCard(u: SplitUnit): Card {
   return { key: nextKey++, unit: u.id, lines: u.whole ? [] : u.lines.map((l) => l.id) };
 }
+
 onMounted(async () => {
   try {
     const p = await api.splitPropose(props.repo);
     units.value = p.units;
-    groups.value = p.groups.map((g) => ({ id: nextId++, ...g, auto: true }));
+    const used = new Set<string>();
+    groups.value = p.groups.map((g) => {
+      const id = nextId++;
+      for (const u of g.units) {
+        used.add(u);
+        proposedIn.set(u, id);
+      }
+      return {
+        id,
+        summary: g.summary,
+        description: g.description,
+        cards: g.units.map((u) => fullCard(p.units.find((x) => x.id === u)!)),
+        auto: true,
+      };
+    });
+    outCards.value = p.units.filter((u) => !used.has(u.id)).map(fullCard);
+    for (const c of outCards.value) proposedIn.set(c.unit, OUT);
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -60,32 +84,18 @@ onMounted(async () => {
   }
 });
 
-
-function unitsOf(ids: string[]) {
-  return ids
-    .map((id) => byId.value.get(id))
-    .filter((u): u is SplitUnit & { index: number } => !!u)
-    .sort((a, b) => a.index - b.index);
 function cardsOf(col: number): Card[] {
   return col === OUT ? outCards.value : (groups.value.find((g) => g.id === col)?.cards ?? []);
 }
 
-const leftOut = computed(() => {
-  const used = new Set(groups.value.flatMap((g) => g.units));
-  return units.value.filter((u) => !used.has(u.id));
-});
-
-/** Group index of each unit; -1 when left out. */
 function sorted(cards: Card[]): Card[] {
   return [...cards].sort((a, b) => (byId.value.get(a.unit)?.index ?? 0) - (byId.value.get(b.unit)?.index ?? 0));
 }
 
-/** Which unit defines each name. */
 function colIndex(col: number): number {
   return groups.value.findIndex((g) => g.id === col);
 }
 
-/** Why a unit would not work where it is: it uses a name that comes later or not at all. */
 function locate(key: number): { col: number; card: Card } | null {
   for (const col of [OUT, ...groups.value.map((g) => g.id)]) {
     const card = cardsOf(col).find((c) => c.key === key);
@@ -102,17 +112,14 @@ function setCards(col: number, cards: Card[]) {
   }
 }
 
-function moveTo(id: string, target: number | "out" | "new") {
-  for (const g of groups.value) g.units = g.units.filter((u) => u !== id);
-  if (target === "out") return;
+/** Move a whole card, or some of its lines, to another column. Lines of the same block in the
+ * target column join that block's card there. */
 function move(key: number, target: Target, lines?: string[]) {
   const from = locate(key);
   if (!from) return;
   const u = unitOf(from.card);
   let col: number;
   if (target === "new") {
-    groups.value.push({ id: nextId++, summary: "", description: "", units: [id], auto: true });
-    return;
     col = nextId++;
     groups.value.push({ id: col, summary: "", description: "", cards: [], auto: true });
   } else col = target;
@@ -134,12 +141,13 @@ function move(key: number, target: Target, lines?: string[]) {
   } else if (!there) {
     setCards(col, [...cardsOf(col), { key: nextKey++, unit: u.id, lines: moving }]);
   }
-  groups.value.find((g) => g.id === target)?.units.push(id);
   clearSelection(key);
 }
+
 function selectionOf(key: number): string[] {
   return [...(selected.value.get(key) ?? [])];
 }
+
 function clearSelection(key: number) {
   const m = new Map(selected.value);
   m.delete(key);
@@ -171,19 +179,19 @@ function onMove(card: Card, e: Event) {
   const sel = selectionOf(card.key);
   move(card.key, v === "new" ? "new" : Number(v), sel.length ? sel : undefined);
 }
+
 function onDrop(e: Event, target: number) {
   const [key, part] = (e as CustomEvent<DropDetail>).detail.payload.id.split(":");
   const sel = part === "sel" ? selectionOf(Number(key)) : undefined;
   move(Number(key), target, sel);
 }
+
 function dragCard(e: PointerEvent, card: Card) {
   if (busy.value) return;
   const u = unitOf(card);
   startDrag(e, { tags: ["split-unit"], id: String(card.key), label: `${u.symbol} · ${fileName(u.path)}` });
 }
 
-function dragUnit(e: PointerEvent, u: SplitUnit) {
-  if (!busy.value) startDrag(e, { tags: ["split-unit"], id: u.id, label: `${fileName(u.path)}: ${u.label}` });
 function dragLine(e: PointerEvent, card: Card, line: SplitLine) {
   const sel = selected.value.get(card.key);
   if (busy.value || !sel?.has(line.id)) return;
@@ -232,20 +240,24 @@ function linesOf(card: Card): SplitLine[] {
   const keep = new Set(card.lines);
   return u.lines.filter((l) => keep.has(l.id));
 }
+
 function shownLines(card: Card): SplitLine[] {
   const all = linesOf(card);
   return expanded.value.has(card.key) ? all : all.slice(0, COLLAPSED_LINES);
 }
+
 function counts(card: Card): { added: number; removed: number } {
   const u = unitOf(card);
   if (u.whole) return { added: u.added, removed: u.removed };
   const ls = linesOf(card);
   return { added: ls.filter((l) => l.kind === "+").length, removed: ls.filter((l) => l.kind === "-").length };
 }
+
 function isPartial(card: Card): boolean {
   const u = unitOf(card);
   return !u.whole && card.lines.length < u.lines.length;
 }
+
 const KIND_LABEL: Partial<Record<SplitKind, string>> = {
   dependency: "dependency",
   config: "config",
@@ -254,16 +266,22 @@ const KIND_LABEL: Partial<Record<SplitKind, string>> = {
   comment: "comment",
   docs: "docs",
 };
+
+/** Index of the earliest group holding lines of each block; blocks only left out are absent. */
 const firstPlace = computed(() => {
   const m = new Map<string, number>();
   groups.value.forEach((g, i) => g.cards.forEach((c) => !m.has(c.unit) && m.set(c.unit, i)));
   return m;
 });
+
+/** Which block defines each name. */
 const definer = computed(() => {
   const m = new Map<string, string>();
   for (const u of units.value) for (const d of u.defines) m.set(d, u.id);
   return m;
 });
+
+/** Why a card would not work in its column: it uses a name that comes later or not at all. */
 function warning(card: Card, col: number): string | null {
   if (col === OUT) return null;
   const at = colIndex(col);
@@ -276,18 +294,24 @@ function warning(card: Card, col: number): string | null {
   }
   return null;
 }
+
 const warnings = computed(() => groups.value.reduce((n, g) => n + g.cards.filter((c) => warning(c, g.id)).length, 0));
+
+/** The proposal's reason, while the block is still whole and where it was proposed. */
 function reasonFor(card: Card, col: number): string {
   const u = unitOf(card);
   return proposedIn.get(u.id) === col && !isPartial(card) ? u.reason : "";
 }
+
+/** What a group commits: whole blocks by id, parts of blocks by line id. */
 function idsOf(g: Group): string[] {
   return sorted(g.cards).flatMap((c) => (unitOf(c).whole || !isPartial(c) ? [c.unit] : c.lines));
 }
+
 // Messages that were not edited follow the changes in their group.
 let timer: ReturnType<typeof setTimeout> | undefined;
 watch(
-  () => JSON.stringify(groups.value.map((g) => [g.id, g.units, g.auto])),
+  () => JSON.stringify(groups.value.map((g) => [g.id, idsOf(g), g.auto])),
   () => {
     clearTimeout(timer);
     timer = setTimeout(refreshMessages, 250);
@@ -320,7 +344,7 @@ async function refreshMessages() {
 watch(
   () => loading.value,
   (l) => {
-    if (!l) for (const g of groups.value) suggestedFor.set(g.id, JSON.stringify(g.units));
+    if (!l) for (const g of groups.value) suggestedFor.set(g.id, JSON.stringify(idsOf(g)));
   },
 );
 
@@ -363,111 +387,118 @@ async function commitAll() {
       <header>
         <h2>Split changes into commits</h2>
         <p class="muted">
-          Covers every uncommitted change, staged or not. Each column becomes one commit, from left to right; drag
-          changes between columns. Your files are not touched.
+          Covers every uncommitted change, staged or not, cut into one block per function, rule or key. Blocks are
+          grouped only where something ties them together; the rest starts under Left uncommitted with the reason.
+          Each column becomes one commit, from left to right. Drag a block by its header; click lines (Shift for a
+          range) to move only those. Your files are not touched.
         </p>
       </header>
 
       <div v-if="loading" class="body muted">Reading the changes...</div>
       <div v-else-if="units.length" class="board">
         <section
-          class="column out"
-          data-accept="split-unit"
-          data-hint-split-unit="Leave uncommitted"
-          @gm-drop="onDrop($event, 'out')"
-        >
-          <h3>Left uncommitted</h3>
-          <p v-if="!leftOut.length" class="muted hint">Drop changes here to keep them out of every commit.</p>
-          <template v-for="u in leftOut" :key="u.id">
-            <article class="card" @pointerdown="dragUnit($event, u)">
-              <div class="card-line">
-                <span class="file" :title="u.path"><span class="muted">{{ folder(u.path) }}</span>{{ fileName(u.path) }}</span>
-                <span class="count"><span class="add">+{{ u.added }}</span> <span class="del">-{{ u.removed }}</span></span>
-              </div>
-              <div class="label">{{ u.label }}</div>
-              <div class="card-tools">
-                <select class="move" :value="''" @change="onMove(u.id, $event)">
-                  <option value="" disabled>Move to...</option>
-                  <option v-for="(g, i) in groups" :key="g.id" :value="g.id">{{ i + 1 }}. {{ g.summary || "(no message)" }}</option>
-                  <option value="new">New commit</option>
-                </select>
-                <button v-if="u.lines.length" class="mini" @click="toggle(u.id)">{{ open.has(u.id) ? "Hide" : "Lines" }}</button>
-              </div>
-              <div v-if="open.has(u.id)" class="lines">
-                <div v-for="(l, k) in u.lines" :key="k" :class="l.kind === '+' ? 'l-add' : l.kind === '-' ? 'l-del' : ''">{{ l.kind }}{{ l.text }}</div>
-                <div v-if="u.moreLines" class="muted">{{ u.moreLines }} more lines</div>
-              </div>
-            </article>
-          </template>
-        </section>
-
-        <section
-          v-for="(g, i) in groups"
-          :key="g.id"
+          v-for="col in [OUT, ...groups.map((g) => g.id)]"
+          :key="col"
           class="column"
+          :class="{ out: col === OUT }"
           data-accept="split-unit"
-          :data-hint-split-unit="`Move to commit ${i + 1}`"
-          @gm-drop="onDrop($event, g.id)"
+          :data-hint-split-unit="col === OUT ? 'Leave uncommitted' : `Move to commit ${colIndex(col) + 1}`"
+          @gm-drop="onDrop($event, col)"
         >
-          <div class="col-head">
-            <span class="num">{{ i + 1 }}</span>
-            <button class="icon" :disabled="i === 0 || busy" title="Commit earlier" @click="shift(i, -1)">
-              <ChevronLeftIcon :size="14" />
-            </button>
-            <button class="icon" :disabled="i === groups.length - 1 || busy" title="Commit later" @click="shift(i, 1)">
-              <ChevronRightIcon :size="14" />
-            </button>
-            <span class="spacer" />
-            <button v-if="!g.auto" class="mini" title="Replace the message with a suggestion for this column's changes" @click="resetMessage(g)">
-              Suggest
-            </button>
-            <button v-if="!g.units.length" class="mini" title="Remove this column" @click="removeGroup(g.id)">Remove</button>
-          </div>
-          <input
-            v-model="g.summary"
-            class="summary"
-            placeholder="Summary (required)"
-            :disabled="busy"
-            aria-label="Commit summary"
-            @input="edited(g)"
-          />
-          <textarea
-            v-model="g.description"
-            rows="3"
-            placeholder="Description"
-            :disabled="busy"
-            aria-label="Commit description"
-            @input="edited(g)"
-          />
-          <p v-if="!g.units.length" class="muted hint">Empty; it is skipped.</p>
-          <article
-            v-for="u in unitsOf(g.units)"
-            :key="u.id"
-            class="card"
-            :class="{ warn: warning(u) }"
-            @pointerdown="dragUnit($event, u)"
-          >
-            <div class="card-line">
-              <span class="file" :title="u.path"><span class="muted">{{ folder(u.path) }}</span>{{ fileName(u.path) }}</span>
-              <span class="count"><span class="add">+{{ u.added }}</span> <span class="del">-{{ u.removed }}</span></span>
+          <template v-if="col === OUT">
+            <h3>Left uncommitted</h3>
+            <p v-if="!outCards.length" class="muted hint">Drop changes here to keep them out of every commit.</p>
+          </template>
+          <template v-for="(g, i) in groups" v-else :key="g.id">
+            <template v-if="g.id === col">
+              <div class="col-head">
+                <span class="num">{{ i + 1 }}</span>
+                <button class="icon" :disabled="i === 0 || busy" title="Commit earlier" @click="shift(i, -1)">
+                  <ChevronLeftIcon :size="14" />
+                </button>
+                <button class="icon" :disabled="i === groups.length - 1 || busy" title="Commit later" @click="shift(i, 1)">
+                  <ChevronRightIcon :size="14" />
+                </button>
+                <span class="spacer" />
+                <button
+                  v-if="!g.auto"
+                  class="mini"
+                  title="Replace the message with a suggestion for this column's changes"
+                  @click="resetMessage(g)"
+                >
+                  Suggest
+                </button>
+                <button v-if="!g.cards.length" class="mini" title="Remove this column" @click="removeGroup(g.id)">Remove</button>
+              </div>
+              <input
+                v-model="g.summary"
+                class="summary"
+                placeholder="Summary (required)"
+                :disabled="busy"
+                aria-label="Commit summary"
+                @input="edited(g)"
+              />
+              <textarea
+                v-model="g.description"
+                rows="3"
+                placeholder="Description"
+                :disabled="busy"
+                aria-label="Commit description"
+                @input="edited(g)"
+              />
+              <p v-if="!g.cards.length" class="muted hint">Empty; it is skipped.</p>
+            </template>
+          </template>
+
+          <article v-for="card in sorted(cardsOf(col))" :key="card.key" class="card" :class="{ warn: warning(card, col) }">
+            <div class="card-head" @pointerdown="dragCard($event, card)">
+              <span class="symbol">{{ unitOf(card).symbol }}</span>
+              <span v-if="KIND_LABEL[unitOf(card).kind]" class="kind">{{ KIND_LABEL[unitOf(card).kind] }}</span>
+              <span v-if="isPartial(card)" class="kind" title="Other lines of this block are in another column">part</span>
+              <span class="spacer" />
+              <span class="count"
+                ><span class="add">+{{ counts(card).added }}</span> <span class="del">-{{ counts(card).removed }}</span></span
+              >
             </div>
-            <div class="label">{{ u.label }}</div>
-            <div v-if="warning(u)" class="warn-text">{{ warning(u) }}</div>
+            <div class="file" :title="unitOf(card).path">
+              <span class="muted">{{ folder(unitOf(card).path) }}</span>{{ fileName(unitOf(card).path)
+              }}<span v-if="unitOf(card).label !== unitOf(card).symbol" class="muted"> · {{ unitOf(card).label }}</span>
+            </div>
+            <div v-if="reasonFor(card, col)" class="reason">{{ reasonFor(card, col) }}</div>
+            <div v-if="warning(card, col)" class="warn-text">{{ warning(card, col) }}</div>
+            <div v-if="linesOf(card).length" class="lines" :class="{ fixed: unitOf(card).whole }">
+              <div
+                v-for="(l, k) in shownLines(card)"
+                :key="l.id || k"
+                class="line"
+                :class="[l.kind === '+' ? 'l-add' : 'l-del', { sel: selected.get(card.key)?.has(l.id) }]"
+                @click="clickLine(card, l, $event)"
+                @pointerdown="dragLine($event, card, l)"
+              >
+                <span class="no">{{ l.oldNo ?? "" }}</span><span class="no">{{ l.newNo ?? "" }}</span
+                ><span class="text">{{ l.kind }}{{ l.text }}</span>
+              </div>
+            </div>
             <div class="card-tools">
-              <select class="move" :value="''" @change="onMove(u.id, $event)">
-                <option value="" disabled>Move to...</option>
-                <option v-for="o in groups.filter((x) => x.id !== g.id)" :key="o.id" :value="o.id">
-                  {{ groups.indexOf(o) + 1 }}. {{ o.summary || "(no message)" }}
+              <select class="move" :value="''" :disabled="busy" @change="onMove(card, $event)">
+                <option value="" disabled>
+                  {{ selected.get(card.key)?.size ? `Move ${selected.get(card.key)?.size} lines to...` : "Move to..." }}
+                </option>
+                <option v-for="o in groups.filter((x) => x.id !== col)" :key="o.id" :value="o.id">
+                  {{ colIndex(o.id) + 1 }}. {{ o.summary || "(no message)" }}
                 </option>
                 <option value="new">New commit</option>
-                <option value="out">Leave uncommitted</option>
+                <option v-if="col !== OUT" :value="OUT">Leave uncommitted</option>
               </select>
-              <button v-if="u.lines.length" class="mini" @click="toggle(u.id)">{{ open.has(u.id) ? "Hide" : "Lines" }}</button>
+              <button v-if="selected.get(card.key)?.size" class="mini" @click="clearSelection(card.key)">Clear selection</button>
+              <span class="spacer" />
+              <button v-if="linesOf(card).length > COLLAPSED_LINES" class="mini" @click="toggleExpanded(card.key)">
+                {{ expanded.has(card.key) ? "Fewer lines" : `All ${linesOf(card).length} lines` }}
+              </button>
+              <span v-if="unitOf(card).moreLines && expanded.has(card.key)" class="muted small">
+                {{ unitOf(card).moreLines }} more not shown
+              </span>
             </div>
-            <div v-if="open.has(u.id)" class="lines">
-                <div v-for="(l, k) in u.lines" :key="k" :class="l.kind === '+' ? 'l-add' : l.kind === '-' ? 'l-del' : ''">{{ l.kind }}{{ l.text }}</div>
-                <div v-if="u.moreLines" class="muted">{{ u.moreLines }} more lines</div>
-              </div>
           </article>
         </section>
 
@@ -478,8 +509,8 @@ async function commitAll() {
 
       <footer>
         <span class="spacer muted small">
-          <template v-if="warnings">{{ warnings }} {{ warnings === 1 ? "change uses" : "changes use" }} something committed later. </template>
-          {{ leftOut.length ? `${leftOut.length} left uncommitted. ` : "" }}{{
+          <template v-if="warnings">{{ warnings }} {{ warnings === 1 ? "block uses" : "blocks use" }} something committed later. </template>
+          {{ outCards.length ? `${outCards.length} left uncommitted. ` : "" }}{{
             splitting ? "Continue the reshape afterwards." : "Undo is available afterwards."
           }}
         </span>
@@ -510,8 +541,8 @@ async function commitAll() {
 .dialog {
   display: flex;
   flex-direction: column;
-  width: min(1200px, 96vw);
-  height: min(720px, 92vh);
+  width: min(1400px, 97vw);
+  height: min(820px, 94vh);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -546,7 +577,7 @@ header p {
 }
 
 .column {
-  flex: 0 0 280px;
+  flex: 0 0 360px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -558,7 +589,7 @@ header p {
 }
 
 .column.out {
-  flex-basis: 240px;
+  flex-basis: 340px;
   border-style: dashed;
 }
 
@@ -631,6 +662,7 @@ select {
 }
 
 .card {
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -638,17 +670,20 @@ select {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  cursor: grab;
 }
 
 .card.warn {
   border-color: var(--warn);
 }
 
-.card-line {
+.card-head {
   display: flex;
+  align-items: center;
   gap: 6px;
   min-width: 0;
+  cursor: grab;
+}
+
 .symbol {
   min-width: 0;
   overflow: hidden;
@@ -658,6 +693,7 @@ select {
   font-weight: 600;
   font-size: 12px;
 }
+
 .kind {
   flex: none;
   padding: 0 5px;
@@ -670,16 +706,15 @@ select {
 }
 
 .file {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  direction: rtl;
-  text-align: left;
+  font-size: 12px;
 }
 
 .count {
+  flex: none;
   font-size: 11px;
   font-family: var(--mono);
 }
@@ -710,33 +745,30 @@ select {
 
 .move {
   font-size: 11px;
+  max-width: 200px;
 }
 
 .lines {
   margin: 2px 0 0;
-  max-height: 220px;
-  overflow: auto;
+  overflow-x: auto;
   font-family: var(--mono);
   font-size: 11px;
   line-height: 1.45;
   background: var(--bg-subtle);
   border-radius: var(--radius);
-  padding: 4px 0;
-  user-select: text;
-  cursor: text;
+  padding: 2px 0;
 }
 
-.lines > div {
-  display: block;
-  padding: 0 6px;
 .line {
   display: flex;
   white-space: pre;
   cursor: pointer;
 }
+
 .lines.fixed .line {
   cursor: default;
 }
+
 .no {
   flex: none;
   width: 30px;
@@ -745,6 +777,7 @@ select {
   color: var(--text-muted);
   user-select: none;
 }
+
 .text {
   padding: 0 6px 0 2px;
 }
@@ -763,6 +796,7 @@ select {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
   cursor: grab;
 }
+
 .add-col {
   flex: 0 0 auto;
   align-self: flex-start;
