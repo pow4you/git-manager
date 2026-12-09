@@ -5,6 +5,8 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import fixture from "./fixture.json";
+import type { Settings } from "../api";
+import { branchingFor, periodName } from "../layout";
 
 type Args = Record<string, unknown>;
 type Row = (typeof fixture.graph.rows)[number];
@@ -226,6 +228,23 @@ export function installMockIpc() {
     theme: "system",
     ide: null as null | { id: string; name: string; path: string | null; command: string | null },
     repoIde: {} as Record<string, { id: string; name: string; path: string | null; command: string | null }>,
+    repoBranching: {} as Settings["repoBranching"],
+  };
+  // A rough copy of the backend's naming rule (branching.rs), enough for the mock.
+  const VERBS: Record<string, string> = { add: "feat", fix: "fix", update: "chore", bump: "chore", document: "docs", test: "test", refactor: "refactor", rename: "refactor", tweak: "feat" };
+  const STOP = new Set(["a", "an", "the", "to", "of", "in", "on", "for", "and", "with", "from"]);
+  const branchName = (repoPath: string, subject: string, pattern?: string, words?: number) => {
+    const b = branchingFor(settings as unknown as Settings, repoPath);
+    const parts = subject.toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean);
+    const type = /readme|\.md$/.test(subject.toLowerCase()) ? "docs" : (VERBS[parts[0]] ?? "feat");
+    const max = (words ?? b.words) || 4;
+    const name = parts.slice(VERBS[parts[0]] ? 1 : 0).filter((w) => !STOP.has(w)).slice(0, max).join("-").replace(/\./g, "-") || "change";
+    return ((pattern ?? b.pattern) || "{type}/{name}").replace("{type}", type).replace("{name}", name);
+  };
+  const yesterday = () => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return d;
   };
   const ides = [
     { id: "webstorm", name: "WebStorm", kind: "jetBrains", version: "2026.2.3", path: "C:/Program Files/JetBrains/WebStorm 2026.2.3/bin/webstorm64.exe" },
@@ -261,7 +280,22 @@ export function installMockIpc() {
         repoList = repoList.filter((r) => r.path !== a.path);
         return repoList;
       case "list_branches":
-        if (a.repo === repo.path) return fixture.branches;
+        if (a.repo === repo.path) {
+          // With a time-boxed layout, yesterday's period branch is still open (to show Close).
+          const layout = branchingFor(settings as unknown as Settings, repo.path).layout;
+          const main = fixture.branches.branches[0];
+          const extra =
+            layout.kind === "timeboxed" && layout.period
+              ? [{ ...main, branch: periodName(layout.period, layout, yesterday()), upstream: null, ahead: 0, behind: 0, isHead: false, merged: false, hash: "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00" }]
+              : [];
+          const own = branchingFor(settings as unknown as Settings, repo.path).defaultBranch;
+          return {
+            ...fixture.branches,
+            branches: [...fixture.branches.branches, ...extra],
+            defaultBranch: own || fixture.branches.defaultBranch,
+            defaultSource: own ? "setting" : "origin/HEAD",
+          };
+        }
         {
           // The second repository has the feature branch "mixed" checked out.
           const local = (fixture.branches.branches as { kind: string; branch: string; hash: string }[])
@@ -271,6 +305,7 @@ export function installMockIpc() {
             ...fixture.branches,
             branches: local,
             defaultRemoteBranch: null,
+            defaultSource: "name",
             head: "mixed",
             headHash: local.find((b) => b.branch === "mixed")?.hash ?? null,
           };
@@ -390,6 +425,17 @@ export function installMockIpc() {
         return null;
       case "commit":
         return fixture.graph.rows[0].hash;
+      case "commit_to_new_branch":
+        console.info(cmd, a);
+        op = { ...idle, undo: `Commit to new branch ${a.name as string}` };
+        return fixture.graph.rows[0].hash;
+      case "branch_name_for":
+        return branchName(a.repo as string, a.subject as string);
+      case "branch_name_preview":
+        return (a.subjects as string[]).map((x) => branchName(repo.path, x, a.pattern as string, a.words as number));
+      case "branch_groups":
+        await sleep(300);
+        return (a.branches as string[]).includes("mixed") ? [["mixed", 2]] : [];
       case "reshape_load": {
         const commits = mixedCommits();
         const base = byParent(commits[0]);
@@ -522,8 +568,8 @@ export function installMockIpc() {
       case "suggest_branches": {
         const [c1, c2, c3] = a.commits as string[];
         return [
-          { name: "search-box-using-helper", commits: [c1, c2].filter(Boolean) },
-          ...(c3 ? [{ name: "underline-tweak", commits: [c3] }] : []),
+          { name: branchName(a.repo as string, "Add search box using helper"), commits: [c1, c2].filter(Boolean) },
+          ...(c3 ? [{ name: branchName(a.repo as string, "Tweak underline"), commits: [c3] }] : []),
         ];
       }
       case "resplit_load": {
@@ -535,7 +581,8 @@ export function installMockIpc() {
           base: base.hash,
           baseSubject: base.subject,
           commits: commits.map((c) => ({ hash: c.hash, subject: c.subject, message: c.subject, author: c.author, time: c.time })),
-          checkedOut: false,
+          names: commits.map((c) => branchName(a.repo as string, c.subject)),
+          checkedOut: a.branch === "main",
         };
       }
       case "resplit_preview": {
@@ -560,7 +607,7 @@ export function installMockIpc() {
         console.info(cmd, a);
         op = { ...idle, undo: `Resplit ${a.branch as string} (mock)` };
         return `Created ${(a.groups as { name: string }[]).map((g) => g.name).join(", ")} (mock).${
-          a.mergeInto ? ` Merged them into ${a.mergeInto as string}.` : ""
+          a.moveOff ? ` Moved the commits off ${a.branch as string}.` : a.mergeInto ? ` Merged them into ${a.mergeInto as string}.` : ""
         }`;
       case "merge_preview":
         return {
@@ -639,6 +686,7 @@ export function installMockIpc() {
         return {
           repo: { owner: "demo-user", name: "demo", remote: "origin", webUrl: "https://github.com/demo-user/demo" },
           login: identity().login.value,
+          defaultBranch: "main",
           prs: [
             {
               number: 12,
