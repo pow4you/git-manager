@@ -452,6 +452,23 @@ export function installMockIpc() {
       case "queue_clear_finished":
         queueItems = queueItems.filter((i) => i.state !== "done");
         return queueState();
+      case "redate_load": {
+        const commits = mixedCommits();
+        const base = byParent(commits[0]);
+        return {
+          branch: a.branch,
+          base: base.hash,
+          baseTime: base.time,
+          commits: commits.map((c) => ({ hash: c.hash, subject: c.subject, authorTime: c.time, commitTime: c.time, merge: false })),
+          checkedOut: false,
+        };
+      }
+      case "redate_apply": {
+        console.info(cmd, a);
+        const n = (a.dates as unknown[]).length;
+        op = { ...idle, undo: `Spread the dates of ${n} commits on ${a.branch as string}` };
+        return `Spread the dates of ${n} commits on ${a.branch as string} (mock).`;
+      }
       case "suggest_message":
         if (![...stagedNow.values()].includes("all") && !fixture.status.some((f) => f.staged !== "none"))
           throw "Stage some changes first.";
