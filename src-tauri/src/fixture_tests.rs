@@ -781,7 +781,7 @@ fn resplit_moves_commits_onto_new_branches_and_undoes() {
             .all(|p| p.problem.is_none() && p.conflict.is_none())
     );
 
-    let msg = resplit::create(&f.work, "mixed", "main", &main_tip, &groups, true).unwrap();
+    let msg = resplit::create(&f.work, "mixed", "main", &main_tip, &groups, true, None).unwrap();
     assert_eq!(msg, "Created search, footer, underline and deleted mixed.");
     // The first commit already sits on main and is reused as it is.
     assert_eq!(rev_of(&f, "search"), c1);
@@ -814,7 +814,7 @@ fn resplit_keeps_dependent_commits_in_order_on_one_branch() {
     let (f, [c1, c2, c3]) = mixed_repo();
     let main_tip = rev_of(&f, "main");
     let groups = [group("search", &[&c2, &c1]), group("underline", &[&c3])];
-    resplit::create(&f.work, "mixed", "main", &main_tip, &groups, false).unwrap();
+    resplit::create(&f.work, "mixed", "main", &main_tip, &groups, false, None).unwrap();
     assert_eq!(
         sh(
             &f.work,
@@ -845,7 +845,8 @@ fn resplit_reports_conflicts_and_bad_names() {
     assert_eq!(conflict.hash, b);
     assert_eq!(conflict.files, vec!["f.txt"]);
     assert!(p[1].problem.as_ref().unwrap().contains("already exists"));
-    let err = resplit::create(&f.work, "topic", "main", &main_tip, &groups, false).unwrap_err();
+    let err =
+        resplit::create(&f.work, "topic", "main", &main_tip, &groups, false, None).unwrap_err();
     assert!(
         err.contains("conflicts") && err.contains("already exists"),
         "{err}"
@@ -876,7 +877,7 @@ fn resplit_reports_conflicts_and_bad_names() {
     );
     let both = [group("both", &[&a, &b])];
     assert!(
-        resplit::create(&f.work, "topic", "main", &main_tip, &both, true)
+        resplit::create(&f.work, "topic", "main", &main_tip, &both, true, None)
             .unwrap_err()
             .contains("checked out")
     );
@@ -888,13 +889,14 @@ fn resplit_reports_conflicts_and_bad_names() {
             "main",
             &main_tip,
             &[group("one", &[&a])],
-            true
+            true,
+            None
         )
         .unwrap_err()
         .contains("would drop them")
     );
     assert!(
-        resplit::create(&f.work, "topic", "main", "0000", &both, false)
+        resplit::create(&f.work, "topic", "main", "0000", &both, false, None)
             .unwrap_err()
             .contains("moved")
     );
@@ -1001,6 +1003,7 @@ fn undo_refuses_after_later_work_and_reads_old_entries() {
         &main_tip,
         &[group("search", &[&c1])],
         false,
+        None,
     )
     .unwrap();
     merge::switch(&f.work, "search").unwrap();
@@ -1752,4 +1755,85 @@ fn clone_reports_progress_and_publish_pushes_to_the_new_remote() {
         sh(&bare, &["rev-parse", "main"]),
         sh(&made, &["rev-parse", "main"])
     );
+}
+
+// ---- M12: resplit then merge ----
+
+#[test]
+fn resplit_then_merge_each_branch_into_main() {
+    // main checked out: the merges land in the work tree, all undone in one step.
+    let (f, [c1, c2, c3]) = mixed_repo();
+    sh(&f.work, &["checkout", "-q", "main"]);
+    let main_tip = rev_of(&f, "main");
+    let groups = [
+        group("search", &[&c1]),
+        group("footer", &[&c2]),
+        group("underline", &[&c3]),
+    ];
+    let msg = resplit::create(
+        &f.work,
+        "mixed",
+        "main",
+        &main_tip,
+        &groups,
+        false,
+        Some("main"),
+    )
+    .unwrap();
+    assert_eq!(
+        msg,
+        "Created search, footer, underline. Merged them into main."
+    );
+    assert_eq!(
+        sh(&f.work, &["log", "--merges", "--format=%s", "main"]),
+        "Merge branch 'underline'\nMerge branch 'footer'\nMerge branch 'search'"
+    );
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+    assert_eq!(
+        std::fs::read_to_string(f.work.join("footer.txt")).unwrap(),
+        "footer fixed\n"
+    );
+    assert_eq!(
+        undo::last_label(&f.work).as_deref(),
+        Some("Resplit mixed into search, footer, underline and merge into main")
+    );
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(rev_of(&f, "main"), main_tip);
+    assert!(reshape::rev(&f.work, "refs/heads/search").is_none());
+    assert_eq!(
+        std::fs::read_to_string(f.work.join("footer.txt")).unwrap(),
+        "footer\n"
+    );
+
+    // main moved on with a conflicting change and is not checked out: the merges stop there.
+    let old = rev_of(&f, "main");
+    sh(&f.work, &["checkout", "-q", "main"]);
+    std::fs::write(f.work.join("underline.txt"), "underline on main\n").unwrap();
+    sh(&f.work, &["commit", "-q", "-am", "main changes underline"]);
+    sh(&f.work, &["checkout", "-q", "mixed"]);
+    let main_now = rev_of(&f, "main");
+    let groups = [
+        group("search", &[&c1]),
+        group("underline", &[&c3]),
+        group("footer", &[&c2]),
+    ];
+    let msg = resplit::create(&f.work, "mixed", &old, &old, &groups, false, Some("main")).unwrap();
+    assert!(
+        msg.contains(
+            "Merged search into main. Merging underline into main conflicts in underline.txt"
+        ),
+        "{msg}"
+    );
+    assert_eq!(rev_of(&f, "main^1"), main_now);
+    assert_eq!(rev_of(&f, "main^2"), rev_of(&f, "search"));
+    assert!(reshape::rev(&f.work, "refs/heads/footer").is_some());
+    assert_eq!(rev_of(&f, "HEAD"), rev_of(&f, "mixed"));
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(rev_of(&f, "main"), main_now);
+    assert!(reshape::rev(&f.work, "refs/heads/underline").is_none());
+
+    // The branch being resplit cannot be the target.
+    let err =
+        resplit::create(&f.work, "mixed", &old, &old, &groups, false, Some("mixed")).unwrap_err();
+    assert!(err.contains("being resplit"), "{err}");
 }

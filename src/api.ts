@@ -495,7 +495,8 @@ export const api = {
     base: string,
     groups: ResplitGroup[],
     deleteSource: boolean,
-  ) => invoke<string>("resplit_create", { repo, branch, baseRef, base, groups, deleteSource }),
+    mergeInto: string | null = null,
+  ) => invoke<string>("resplit_create", { repo, branch, baseRef, base, groups, deleteSource, mergeInto }),
   mergePreview: (repo: string, source: string, target: string) =>
     invoke<MergePreview>("merge_preview", { repo, source, target }),
   mergeBranch: (repo: string, source: string, target: string, message: string) =>

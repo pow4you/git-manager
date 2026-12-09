@@ -6,15 +6,19 @@
 //! author, date and message. A commit whose parent already is the new branch tip is reused as
 //! it is. Only when every branch applies cleanly are the refs created, in one `update-ref`
 //! transaction, and the operation recorded for Undo.
+//!
+//! Optionally each new branch is then merged into a target branch (usually main) with a merge
+//! commit, in board order and in memory. The merges stop at the first conflict; the branches and
+//! the merges before it land together as one undoable operation.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::reshape::{PlanCommit, current_branch, ensure_idle, rev};
+use crate::reshape::{PlanCommit, current_branch, ensure_clean, ensure_idle, rev};
 use crate::undo::{self, RefChange};
-use crate::{branches, git};
+use crate::{branches, git, merge};
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -365,6 +369,7 @@ pub fn create(
     base: &str,
     groups: &[Group],
     delete_source: bool,
+    merge_into: Option<&str>,
 ) -> Result<String, String> {
     ensure_idle(repo)?;
     let source = load(repo, branch, Some(base_ref))?;
@@ -421,17 +426,158 @@ pub fn create(
         changes.push(RefChange::branch(branch, Some(source_tip), None));
     }
     let names: Vec<&str> = previews.iter().map(|p| p.name.as_str()).collect();
-    let label = format!("Resplit {branch} into {}", names.join(", "));
+    let merges = match merge_into {
+        Some(target) => Some(merge_all(repo, branch, target.trim(), &previews)?),
+        None => None,
+    };
+    if let Some(m) = &merges
+        && let Some(after) = &m.after
+    {
+        if !m.checked_out {
+            script.push_str(&format!(
+                "update refs/heads/{} {after} {}\n",
+                m.target, m.before
+            ));
+        }
+        changes.push(RefChange::branch(
+            &m.target,
+            Some(m.before.clone()),
+            Some(after.clone()),
+        ));
+    }
+    let label = match &merges {
+        Some(m) if !m.merged.is_empty() => format!(
+            "Resplit {branch} into {} and merge into {}",
+            names.join(", "),
+            m.target
+        ),
+        _ => format!("Resplit {branch} into {}", names.join(", ")),
+    };
     let reflog = format!("git-manager: {label}");
     git::run_with_input(
         repo,
         &["update-ref", "-m", &reflog, "--stdin"],
         script.as_bytes(),
     )?;
+    // The checked-out target moves with the work tree; it is clean, so this cannot conflict.
+    let ff = match &merges {
+        Some(m) if m.checked_out => m.after.as_deref(),
+        _ => None,
+    };
+    let ff_error = ff.and_then(|tip| git::run(repo, &["merge", "--ff-only", "-q", tip]).err());
+    if ff_error.is_some() {
+        changes.pop();
+    }
     undo::record(repo, &label, changes)?;
-    Ok(if delete_source {
+    let mut msg = if delete_source {
         format!("Created {} and deleted {branch}.", names.join(", "))
     } else {
         format!("Created {}.", names.join(", "))
+    };
+    if let Some(m) = &merges {
+        msg.push(' ');
+        msg.push_str(&m.summary(names.len()));
+    }
+    if let Some(e) = ff_error {
+        msg.push_str(&format!(
+            " {} could not be moved to the merges in the work tree: {e}",
+            merges
+                .as_ref()
+                .map(|m| m.target.as_str())
+                .unwrap_or_default()
+        ));
+    }
+    Ok(msg)
+}
+
+struct Merges {
+    target: String,
+    before: String,
+    /// New tip of the target; None when nothing was merged.
+    after: Option<String>,
+    checked_out: bool,
+    merged: Vec<String>,
+    /// The branch whose merge conflicts, and the files.
+    stopped: Option<(String, Vec<String>)>,
+}
+
+impl Merges {
+    fn summary(&self, total: usize) -> String {
+        let t = &self.target;
+        match &self.stopped {
+            None if self.merged.len() == total => format!("Merged them into {t}."),
+            None if self.merged.is_empty() => format!("{t} already had them; nothing to merge."),
+            None => format!(
+                "Merged {} into {t}; {t} already had the others.",
+                self.merged.join(", ")
+            ),
+            Some((name, files)) => {
+                let done = if self.merged.is_empty() {
+                    String::new()
+                } else {
+                    format!("Merged {} into {t}. ", self.merged.join(", "))
+                };
+                format!(
+                    "{done}Merging {name} into {t} conflicts in {}, so it and the branches after it were not merged. Switch to {t} and merge {name} there to resolve it.",
+                    files.join(", ")
+                )
+            }
+        }
+    }
+}
+
+fn is_ancestor(repo: &Path, a: &str, b: &str) -> bool {
+    git::run_status(repo, &["merge-base", "--is-ancestor", a, b]).is_ok_and(|(code, _)| code == 0)
+}
+
+/// Merge the new branches' tips into `target` one by one, in memory.
+fn merge_all(
+    repo: &Path,
+    branch: &str,
+    target: &str,
+    previews: &[GroupPreview],
+) -> Result<Merges, String> {
+    if target == branch {
+        return Err(format!(
+            "{branch} is the branch being resplit; choose another branch to merge into."
+        ));
+    }
+    if previews.iter().any(|p| p.name == target) {
+        return Err(format!("{target} is one of the new branches."));
+    }
+    let tref = format!("refs/heads/{target}");
+    let before = rev(repo, &tref).ok_or(format!("{target} is not a local branch."))?;
+    let checked_out = current_branch(repo).ok().as_deref() == Some(target);
+    if checked_out {
+        ensure_clean(repo)?;
+    }
+    let mut tip = before.clone();
+    let mut merged = Vec::new();
+    let mut stopped = None;
+    for p in previews {
+        let theirs = p.tip.clone().unwrap_or_default();
+        if is_ancestor(repo, &theirs, &tip) {
+            continue;
+        }
+        match merge_trees(repo, &tip, &theirs, None)? {
+            Ok(tree) => {
+                let message =
+                    merge::default_message(&format!("refs/heads/{}", p.name), &p.name, target);
+                tip = commit_tree(repo, &tree, &[&tip, &theirs], &format!("{message}\n"), None)?;
+                merged.push(p.name.clone());
+            }
+            Err(files) => {
+                stopped = Some((p.name.clone(), files));
+                break;
+            }
+        }
+    }
+    Ok(Merges {
+        target: target.to_string(),
+        after: (tip != before).then_some(tip),
+        before,
+        checked_out,
+        merged,
+        stopped,
     })
 }

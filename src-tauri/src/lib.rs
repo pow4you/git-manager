@@ -474,6 +474,7 @@ async fn resplit_create(
     base: String,
     groups: Vec<resplit::Group>,
     delete_source: bool,
+    merge_into: Option<String>,
 ) -> Result<String, String> {
     blocking(move || {
         resplit::create(
@@ -483,6 +484,7 @@ async fn resplit_create(
             &base,
             &groups,
             delete_source,
+            merge_into.as_deref(),
         )
     })
     .await
