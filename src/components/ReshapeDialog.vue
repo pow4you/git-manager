@@ -4,8 +4,13 @@ import type { OperationState, Plan, PlanCommit, Step, StepAction } from "../api"
 import { useEscapeLayer } from "../layers";
 import { api, errorText, relativeTime } from "../api";
 
-// `preset` comes from the commit menu's shortcuts (Reword, Squash into previous, Drop).
-const props = defineProps<{ repo: string; base: string | null; preset?: { hash: string; action: StepAction } | null }>();
+// `preset` comes from the commit menu's shortcuts (Reword, Squash into previous, Drop) or from
+// dragging a commit in the graph (a new order, oldest first).
+const props = defineProps<{
+  repo: string;
+  base: string | null;
+  preset?: { hash?: string; action?: StepAction; order?: string[] } | null;
+}>();
 const emit = defineEmits<{ close: []; applied: [state: OperationState] }>();
 
 interface Row extends PlanCommit {
@@ -31,10 +36,15 @@ onMounted(async () => {
     plan.value = p;
     rows.value = p.commits.map((c) => ({
       ...c,
-      action: c.hash === props.preset?.hash ? props.preset.action : "pick",
+      action: (c.hash === props.preset?.hash && props.preset.action) || "pick",
       draft: c.message,
       touched: false,
     }));
+    const order = props.preset?.order;
+    if (order) {
+      const at = (h: string) => (order.includes(h) ? order.indexOf(h) : order.length);
+      rows.value.sort((a, b) => at(a.hash) - at(b.hash));
+    }
   } catch (e) {
     error.value = errorText(e);
   } finally {

@@ -5,6 +5,7 @@ import type { Branch, BranchInfo, Checks, GithubStatus, Stash } from "../api";
 import { relativeTime } from "../api";
 import { checksOf as checksFor, prOf as prFor } from "../menus";
 import AvatarImg from "./AvatarImg.vue";
+import { startDrag, type DropDetail } from "../drag";
 
 const props = defineProps<{
   info: BranchInfo | null;
@@ -22,6 +23,8 @@ const emit = defineEmits<{
   newBranch: [];
   stashMenu: [stash: Stash, x: number, y: number];
   newStash: [];
+  /** A branch or commit was dropped onto a local branch. */
+  drop: [detail: DropDetail, branch: string];
   openUrl: [url: string];
 }>();
 
@@ -80,8 +83,14 @@ function openMenu(b: Branch, e: MouseEvent) {
         class="branch"
         :class="{ head: b.isHead }"
         :title="`${b.name}\nLast commit ${relativeTime(b.lastCommit)}${b.upstream ? `\nTracks ${b.upstream}` : ''}`"
+        data-accept="branch commit"
+        :data-drop-id="b.branch"
+        :data-hint-branch="`Merge into ${b.branch}...`"
+        :data-hint-commit="`Move or copy to ${b.branch}...`"
         @click="emit('select', b)"
         @contextmenu.prevent.stop="openMenu(b, $event)"
+        @pointerdown="startDrag($event, { tags: ['branch'], id: b.branch, label: b.branch })"
+        @gm-drop="emit('drop', ($event as CustomEvent<DropDetail>).detail, b.branch)"
       >
         <span class="name">{{ b.branch }}</span>
         <button class="more" title="Branch actions" @click.stop="openMenu(b, $event)">...</button>
@@ -140,6 +149,7 @@ ${s.name}${s.branch ? ` on ${s.branch}` : ''}, ${relativeTime(s.time)}`"
           :key="b.fullRef"
           class="branch"
           :title="`${b.name}\nLast commit ${relativeTime(b.lastCommit)}`"
+          @pointerdown="startDrag($event, { tags: ['branch'], id: b.name, label: b.name })"
           @click="emit('select', b)"
           @contextmenu.prevent.stop="openMenu(b, $event)"
         >

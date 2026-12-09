@@ -353,3 +353,16 @@ button:focus-visible {
     transition-duration: 1ms !important;
   }
 }
+
+/* Drag and drop (src/drag.ts). */
+body.dragging,
+body.dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+.drop-over {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--bg-hover);
+}

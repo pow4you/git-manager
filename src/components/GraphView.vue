@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { RefLabel, Row, Segment } from "../api";
 import { relativeTime, WORK_TREE } from "../api";
+import { startDrag, type DropDetail } from "../drag";
 
 const props = defineProps<{
   rows: Row[];
@@ -10,12 +11,34 @@ const props = defineProps<{
   selected: string | null;
   /** Text of the uncommitted changes row, e.g. "Uncommitted changes (3 files, +40 -12)". */
   workTreeLabel?: string;
+  /** Commits of the checked-out branch that can be reordered by dragging (newest first). */
+  reorderable?: string[];
 }>();
 const emit = defineEmits<{
   select: [hash: string];
   rowMenu: [row: Row, x: number, y: number];
   refMenu: [label: RefLabel, x: number, y: number];
+  /** A branch or commit was dropped onto a branch label. */
+  refDrop: [detail: DropDetail, branch: string];
+  /** A commit was dropped onto another commit of the branch. */
+  reorder: [dragged: string, onto: string];
 }>();
+
+const canReorder = computed(() => new Set((props.reorderable?.length ?? 0) > 1 ? props.reorderable : []));
+
+function dragRow(e: PointerEvent, row: Row) {
+  if (row.hash === WORK_TREE) return;
+  const tags = canReorder.value.has(row.hash) ? ["commit", "chain"] : ["commit"];
+  startDrag(e, { tags, id: row.hash, label: `${row.hash.slice(0, 7)} ${row.subject}` });
+}
+
+function dragRef(e: PointerEvent, r: RefLabel) {
+  if (r.kind === "tag") return;
+  e.stopPropagation();
+  startDrag(e, { tags: ["branch"], id: r.name, label: r.name });
+}
+
+const isLocal = (r: RefLabel) => r.kind === "local" || r.kind === "head";
 
 function onRowMenu(row: Row, e: MouseEvent) {
   emit("select", row.hash);
@@ -109,8 +132,13 @@ defineExpose({ scrollToHash, scrollToTop });
         class="row"
         :class="{ selected: row.hash === selected, worktree: row.hash === WORK_TREE }"
         :style="{ transform: `translateY(${index * ROW}px)` }"
+        :data-accept="canReorder.has(row.hash) ? 'chain' : undefined"
+        :data-drop-id="row.hash"
+        data-hint-commit="Reorder here in Reshape..."
         @click="emit('select', row.hash)"
         @contextmenu.prevent="onRowMenu(row, $event)"
+        @pointerdown="dragRow($event, row)"
+        @gm-drop="emit('reorder', ($event as CustomEvent<DropDetail>).detail.payload.id, row.hash)"
       >
         <svg class="lanes" :width="graphWidth" :height="ROW">
           <path
@@ -152,8 +180,14 @@ defineExpose({ scrollToHash, scrollToTop });
             :key="r.kind + r.name"
             class="badge"
             :class="r.kind"
-            :title="r.kind === 'tag' ? r.name : `${r.name} (right-click for branch actions)`"
+            :title="r.kind === 'tag' ? r.name : `${r.name} (right-click for branch actions, drag onto a branch to merge)`"
+            :data-accept="isLocal(r) ? 'branch commit' : undefined"
+            :data-drop-id="r.name"
+            :data-hint-branch="`Merge into ${r.name}...`"
+            :data-hint-commit="`Move or copy to ${r.name}...`"
             @contextmenu.prevent.stop="r.kind !== 'tag' && emit('refMenu', r, $event.clientX, $event.clientY)"
+            @pointerdown="dragRef($event, r)"
+            @gm-drop.stop="emit('refDrop', ($event as CustomEvent<DropDetail>).detail, r.name)"
             >{{ r.name }}</span
           >
           <span class="text">{{ row.hash === WORK_TREE ? workTreeLabel || row.subject : row.subject }}</span>
