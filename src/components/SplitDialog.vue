@@ -277,6 +277,10 @@ function warning(card: Card, col: number): string | null {
   return null;
 }
 const warnings = computed(() => groups.value.reduce((n, g) => n + g.cards.filter((c) => warning(c, g.id)).length, 0));
+function reasonFor(card: Card, col: number): string {
+  const u = unitOf(card);
+  return proposedIn.get(u.id) === col && !isPartial(card) ? u.reason : "";
+}
 function idsOf(g: Group): string[] {
   return sorted(g.cards).flatMap((c) => (unitOf(c).whole || !isPartial(c) ? [c.unit] : c.lines));
 }
