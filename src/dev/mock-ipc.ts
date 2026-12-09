@@ -155,27 +155,45 @@ export function installMockIpc() {
   ];
   const renumber = () => (stashes = stashes.map((x, i) => ({ ...x, name: `stash@{${i}}` })));
   const line = (kind: string, text: string, oldNo: number | null, newNo: number | null) => ({ kind, text, oldNo, newNo, noNewline: false });
+  // M15: blocks per symbol with line ids, the reason for each placement.
+  let lineNo = 0;
+  const block = (
+    id: string,
+    path: string,
+    symbol: string,
+    label: string,
+    kind: string,
+    lines: ReturnType<typeof line>[],
+    extra: Record<string, unknown> = {},
+  ) => ({
+    id, path, status: "modified", whole: false, symbol, label, kind,
+    lines: lines.map((l) => ({ id: `${id}-l${lineNo++}`, kind: l.kind, text: l.text, oldNo: l.oldNo, newNo: l.newNo })),
+    moreLines: 0, added: lines.filter((l) => l.kind === "+").length, removed: lines.filter((l) => l.kind === "-").length,
+    defines: [] as string[], uses: [] as string[], reason: "",
+    ...extra,
+  });
   const splitUnits = [
-    {
-      id: "u-readme", path: "readme.md", status: "deleted", whole: true, label: "deleted",
-      lines: [line("-", "# Demo", 1, null), line("-", "", 2, null), line("-", "A small demo repository.", 3, null)],
-      moreLines: 0, added: 0, removed: 3, defines: [], uses: [],
-    },
-    {
-      id: "u-helper", path: "src/helper.ts", status: "added", whole: true, label: "helper (new)",
-      lines: [line("+", "export function helper(s: string) {", null, 1), line("+", "  return s.toLowerCase();", null, 2), line("+", "}", null, 3)],
-      moreLines: 0, added: 3, removed: 0, defines: ["helper"], uses: [],
-    },
-    {
-      id: "u-search-1", path: "src/search.ts", status: "modified", whole: false, label: "highlightMatch (new), search",
-      lines: [line("-", "  return items.filter((i) => i.includes(q));", 12, null), line("+", "  return items.filter((i) => helper(i).includes(helper(q)));", null, 12), line("+", "}", null, 13), line("+", "", null, 14), line("+", "export function highlightMatch(s: string, q: string) {", null, 15)],
-      moreLines: 0, added: 4, removed: 1, defines: ["highlightMatch"], uses: ["helper"],
-    },
-    {
-      id: "u-search-2", path: "src/search.ts", status: "modified", whole: false, label: "lines 30-31",
-      lines: [line("+", "// Matches are case-insensitive.", null, 30), line("+", "export const CASE = false;", null, 31)],
-      moreLines: 0, added: 2, removed: 0, defines: [], uses: [],
-    },
+    block("u-readme", "readme.md", "deleted file", "deleted", "docs",
+      [line("-", "# Demo", 1, null), line("-", "", 2, null), line("-", "A small demo repository.", 3, null)],
+      { status: "deleted", reason: "Documentation." }),
+    block("u-helper", "src/helper.ts", "new file", "helper (new)", "code",
+      [line("+", "export function helper(s: string) {", null, 1), line("+", "  return s.toLowerCase();", null, 2), line("+", "}", null, 3)],
+      { status: "added", defines: ["helper"], reason: "Adds helper, used in search.ts." }),
+    block("u-search-imports", "src/search.ts", "imports", "imports for search", "code",
+      [line("+", "import { helper } from './helper';", null, 1)],
+      { reason: "Imports for search." }),
+    block("u-search", "src/search.ts", "search", "search", "code",
+      [line("-", "  return items.filter((i) => i.includes(q));", 12, null), line("+", "  return items.filter((i) => helper(i).includes(helper(q)));", null, 13)],
+      { uses: ["helper"], reason: "Uses helper from helper.ts." }),
+    block("u-highlight", "src/search.ts", "highlightMatch", "highlightMatch (new)", "code",
+      [line("+", "", null, 15), line("+", "export function highlightMatch(s: string, q: string) {", null, 16), line("+", "  const at = s.toLowerCase().indexOf(q.toLowerCase());", null, 17), line("+", "  if (at < 0) return s;", null, 18), line("+", "  return `${s.slice(0, at)}<mark>${s.slice(at, at + q.length)}</mark>${s.slice(at + q.length)}`;", null, 19), line("+", "}", null, 20)],
+      { defines: ["highlightMatch"], reason: "No link to other changes found. Same file as search." }),
+    block("u-case", "src/search.ts", "CASE", "CASE (new)", "code",
+      [line("+", "// Matches are case-insensitive.", null, 30), line("+", "export const CASE = false;", null, 31)],
+      { defines: ["CASE"], reason: "No link to other changes found. Same file as search." }),
+    block("u-fmt", "src/footer.css", ".footer", ".footer", "format",
+      [line("-", ".footer{color:red}", 4, null), line("+", ".footer {", null, 4), line("+", "  color: red;", null, 5), line("+", "}", null, 6)],
+      { reason: "Formatting only." }),
   ];
   // M14: a drip-feed in progress, one failed push, one finished commit.
   const qItem = (id: string, label: string, due: number, state: string, extra: Record<string, unknown> = {}) => ({
@@ -478,19 +496,21 @@ export function installMockIpc() {
           units: splitUnits,
           groups: [
             {
-              summary: "Add helper.ts, update search.ts",
-              description: "- src/helper.ts: new file with helper\n- src/search.ts: added highlightMatch; changed search",
-              units: ["u-helper", "u-search-1", "u-search-2"],
+              summary: "Add helper and use it in search",
+              description: "- src/helper.ts: helper (new)\n- src/search.ts, imports: imports for search\n- src/search.ts: search",
+              units: ["u-helper", "u-search-imports", "u-search"],
             },
+            { summary: "Format footer.css", description: "", units: ["u-fmt"] },
             { summary: "Remove readme.md", description: "", units: ["u-readme"] },
           ],
         };
       case "split_message": {
         const ids = a.units as string[];
-        const paths = [...new Set(splitUnits.filter((u) => ids.includes(u.id)).map((u) => u.path.split("/").pop()))];
+        const touched = splitUnits.filter((u) => ids.includes(u.id) || u.lines.some((l) => ids.includes(l.id)));
+        const paths = [...new Set(touched.map((u) => u.path.split("/").pop()))];
         return {
           summary: paths.length === 1 ? `Update ${paths[0]}` : `Update ${paths.slice(0, -1).join(", ")} and ${paths[paths.length - 1]}`,
-          description: paths.length > 1 ? paths.map((p) => `- ${p}: changed`).join("\n") : "",
+          description: touched.length > 1 ? touched.map((u) => `- ${u.path}: ${u.label}`).join("\n") : "",
         };
       }
       case "split_commit": {

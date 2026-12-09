@@ -213,6 +213,14 @@ export interface Suggestion {
 }
 
 /** A hunk, or a whole file, that the split dialog can put into a commit. */
+/** A changed line of a split block; `id` is empty when the block only moves as a whole. */
+export interface SplitLine {
+  id: string;
+  kind: "+" | "-";
+  text: string;
+  oldNo: number | null;
+  newNo: number | null;
+}
 
 export type SplitKind = "dependency" | "code" | "config" | "test" | "format" | "comment" | "docs";
 
@@ -221,16 +229,22 @@ export interface SplitUnit {
   id: string;
   path: string;
   status: "added" | "deleted" | "modified";
+  /** Only movable as a whole: binary, mode change, lock file, very large. */
   whole: boolean;
-  /** What it touches: "highlightMatch (new)", "pick, template", "lines 12-18". */
+  /** "highlightMatch", "imports", "top level", "new file". */
+  symbol: string;
+  /** "highlightMatch (new)", "lines 12-18". */
   label: string;
-  lines: DiffLine[];
+  kind: SplitKind;
+  lines: SplitLine[];
   moreLines: number;
   added: number;
   removed: number;
   defines: string[];
-  /** Names defined by other units that this one uses. */
+  /** Names defined by other blocks that this one uses. */
   uses: string[];
+  /** Why it is in its proposed group, or why it was left uncommitted. */
+  reason: string;
 }
 
 export interface SplitProposal {

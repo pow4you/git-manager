@@ -102,6 +102,21 @@ function selectionOf(key: number): string[] {
 function onMove(id: string, e: Event) {
   const v = (e.target as HTMLSelectElement).value;
   moveTo(id, v === "out" || v === "new" ? v : Number(v));
+function clickLine(card: Card, line: SplitLine, e: MouseEvent) {
+  if (unitOf(card).whole || busy.value) return;
+  const m = new Map(selected.value);
+  const set = new Set(m.get(card.key) ?? []);
+  if (e.shiftKey && anchor?.card === card.key) {
+    const a = card.lines.indexOf(anchor.line);
+    const b = card.lines.indexOf(line.id);
+    const [lo, hi] = a < b ? [a, b] : [b, a];
+    for (const id of card.lines.slice(lo, hi + 1)) set.add(id);
+  } else if (set.has(line.id)) set.delete(line.id);
+  else set.add(line.id);
+  anchor = { card: card.key, line: line.id };
+  if (set.size) m.set(card.key, set);
+  else m.delete(card.key);
+  selected.value = m;
 }
 
 function onDrop(e: Event, target: number | "out") {
@@ -110,6 +125,15 @@ function onDrop(e: Event, target: number | "out") {
 
 function dragUnit(e: PointerEvent, u: SplitUnit) {
   if (!busy.value) startDrag(e, { tags: ["split-unit"], id: u.id, label: `${fileName(u.path)}: ${u.label}` });
+function dragLine(e: PointerEvent, card: Card, line: SplitLine) {
+  const sel = selected.value.get(card.key);
+  if (busy.value || !sel?.has(line.id)) return;
+  e.stopPropagation();
+  startDrag(e, {
+    tags: ["split-unit"],
+    id: `${card.key}:sel`,
+    label: `${sel.size} ${sel.size === 1 ? "line" : "lines"} of ${unitOf(card).symbol}`,
+  });
 }
 
 function shift(i: number, by: number) {
@@ -143,6 +167,22 @@ function folder(path: string) {
   return i < 0 ? "" : path.slice(0, i + 1);
 }
 
+function linesOf(card: Card): SplitLine[] {
+  const u = unitOf(card);
+  if (u.whole) return u.lines;
+  const keep = new Set(card.lines);
+  return u.lines.filter((l) => keep.has(l.id));
+}
+function shownLines(card: Card): SplitLine[] {
+  const all = linesOf(card);
+  return expanded.value.has(card.key) ? all : all.slice(0, COLLAPSED_LINES);
+}
+function counts(card: Card): { added: number; removed: number } {
+  const u = unitOf(card);
+  if (u.whole) return { added: u.added, removed: u.removed };
+  const ls = linesOf(card);
+  return { added: ls.filter((l) => l.kind === "+").length, removed: ls.filter((l) => l.kind === "-").length };
+}
 function isPartial(card: Card): boolean {
   const u = unitOf(card);
   return !u.whole && card.lines.length < u.lines.length;
@@ -555,6 +595,15 @@ select {
   font-weight: 600;
   font-size: 12px;
 }
+.kind {
+  flex: none;
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 15px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
 }
 
 .file {

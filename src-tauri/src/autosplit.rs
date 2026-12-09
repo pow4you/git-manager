@@ -1,9 +1,9 @@
 //! Rule-based grouping: splitting uncommitted changes into several commits, and suggesting
 //! branches for the resplit board.
 //!
-//! The changes against HEAD are read with zero context, so every hunk can be committed on its
-//! own: a commit's version of a file is HEAD's text with the hunks of that commit and the
-//! commits before it applied (`suggest::apply_hunks`).
+//! The changes against HEAD are read with zero context and cut into blocks of single lines
+//! (`blocks`), so any set of lines can be committed on its own: a commit's version of a file
+//! is HEAD's text with the lines of that commit and the commits before it applied.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
@@ -13,18 +13,25 @@ use serde::{Deserialize, Serialize};
 use crate::changes::{DiffLine, Hunk};
 use crate::git;
 use crate::reshape::current_branch;
-use crate::suggest::{
-    self, EMPTY_TREE, FileChange, FileSummary, Groups, Status, Touched, dir_of, is_docs, is_test,
-    tested_stem,
-};
 use crate::symbols;
 use crate::undo::{self, RefChange};
 
 /// Lines of a hunk sent for display.
 const PREVIEW_LINES: usize = 60;
+/// A changed line of a block. `id` is empty for lines of whole-file blocks, which cannot be
+/// moved on their own.
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockLine {
+    pub id: String,
+    pub kind: char,
+    pub text: String,
+    pub old_no: Option<u32>,
+    pub new_no: Option<u32>,
+}
 
-/// One piece of the changes that can go into a commit: a hunk, or a whole file (new, deleted,
-/// binary, or a mode change).
+/// One block of the changes: the lines of one symbol, imports, the rest of a file's top level,
+/// or a whole file.
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Unit {
@@ -32,18 +39,24 @@ pub struct Unit {
     pub path: String,
     /// `added`, `deleted` or `modified`.
     pub status: &'static str,
+    /// Only movable as a whole (binary, mode change, lock file, very large).
     pub whole: bool,
-    /// What it touches: "highlightMatch (new)", "pick, template", or "lines 12-18".
+    /// Header: "highlightMatch", "imports", "top level", "new file".
+    pub symbol: String,
+    /// What happened: "highlightMatch (new)", "lines 12-18".
     pub label: String,
-    pub lines: Vec<DiffLine>,
-    /// Lines left out of `lines`.
+    pub kind: Kind,
+    pub lines: Vec<BlockLine>,
+    /// Lines left out of `lines` (whole blocks only).
     pub more_lines: usize,
     pub added: usize,
     pub removed: usize,
-    /// Names this unit defines.
+    /// Names this block defines.
     pub defines: Vec<String>,
-    /// Names defined by other units that this one uses.
+    /// Names defined by other blocks that this one uses.
     pub uses: Vec<String>,
+    /// Why it is in its group, or why it was left uncommitted.
+    pub reason: String,
 }
 
 #[derive(Serialize, Debug, Clone)]
@@ -54,6 +67,7 @@ pub struct ProposedGroup {
     pub units: Vec<String>,
 }
 
+/// Blocks not in any group are left uncommitted until placed.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Proposal {
@@ -61,6 +75,7 @@ pub struct Proposal {
     pub groups: Vec<ProposedGroup>,
 }
 
+/// `units` holds block ids (the whole block) and line ids (single lines).
 #[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitGroup {
@@ -95,6 +110,7 @@ fn hunk_text(h: &Hunk) -> String {
 }
 
 /// A synthetic hunk adding every line of a new file, so its definitions count as added.
+/// A synthetic hunk adding every line of a new file.
 fn whole_add_hunk(text: &str) -> Hunk {
     let lines: Vec<DiffLine> = text
         .lines()
@@ -290,7 +306,8 @@ pub fn propose(repo: &Path) -> Result<Proposal, String> {
     Ok(Proposal { units, groups })
 }
 
-/// The message suggested for a set of units, for a group edited by hand.
+/// The message suggested for a set of blocks, for a group edited by hand. Line ids count for
+/// the block they belong to.
 pub fn message_for_units(repo: &Path, ids: &[String]) -> Result<suggest::Suggestion, String> {
     let (_, files) = read_changes(repo)?;
     let pieces = pieces(repo, &files);
@@ -301,12 +318,15 @@ pub fn message_for_units(repo: &Path, ids: &[String]) -> Result<suggest::Suggest
         .collect();
     Ok(message_for(&members, &files))
 }
+
+/// What one group commits: whole blocks and single lines.
+#[derive(Default)]
 struct Selection {
     whole: Vec<usize>,
     atoms: Vec<usize>,
 }
 
-/// Commit the groups one after another, as one undoable operation. Units left out stay
+/// Commit the groups one after another, as one undoable operation. Lines left out stay
 /// uncommitted. Refuses if the changes no longer match the proposal.
 pub fn commit_all(repo: &Path, groups: &[CommitGroup]) -> Result<String, String> {
     let groups: Vec<&CommitGroup> = groups.iter().filter(|g| !g.units.is_empty()).collect();
