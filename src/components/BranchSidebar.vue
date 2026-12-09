@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { Branch, BranchInfo, Checks, GithubStatus, PullRequest } from "../api";
 import { relativeTime } from "../api";
+import { useEscapeLayer } from "../layers";
 
 const props = defineProps<{
   info: BranchInfo | null;
@@ -144,24 +145,24 @@ function pick(item: MenuItem) {
 function closeMenu() {
   menu.value = null;
 }
-function onKey(e: KeyboardEvent) {
-  if (e.key === "Escape") closeMenu();
-}
+useEscapeLayer(closeMenu, () => menu.value !== null);
 onMounted(() => {
   window.addEventListener("click", closeMenu);
-  window.addEventListener("keydown", onKey);
   window.addEventListener("blur", closeMenu);
 });
 onBeforeUnmount(() => {
   window.removeEventListener("click", closeMenu);
-  window.removeEventListener("keydown", onKey);
   window.removeEventListener("blur", closeMenu);
 });
 </script>
 
 <template>
   <aside class="sidebar">
-    <nav class="views">
+    <nav
+      class="views"
+      :class="{ 'no-tab': view === 'settings' }"
+      :style="{ '--tab': view === 'history' ? 1 : 0 }"
+    >
       <button :class="{ active: view === 'changes' }" @click="emit('view', 'changes')">
         Changes <span v-if="changeCount" class="count-pill">{{ changeCount }}</span>
       </button>
@@ -260,25 +261,51 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-height: 0;
   border-right: 1px solid var(--border);
-  background: var(--bg-subtle);
 }
 
 .views {
+  position: relative;
   display: flex;
   gap: 4px;
   padding: 8px 10px;
   border-bottom: 1px solid var(--border);
 }
 
+/* One pill slides between the tabs instead of each tab lighting up on its own. */
+.views::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 10px;
+  width: calc((100% - 24px) / 2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  transform: translateX(calc(var(--tab, 0) * (100% + 4px)));
+  transition:
+    transform var(--dur) var(--ease-out),
+    opacity var(--dur-fast) ease;
+}
+
+.views.no-tab::before {
+  opacity: 0;
+}
+
 .views button {
+  position: relative;
   flex: 1;
+  white-space: nowrap;
   border-color: transparent;
   background: transparent;
 }
 
+.views button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--accent);
+}
+
 .views button.active {
-  background: var(--bg);
-  border-color: var(--border);
   font-weight: 600;
 }
 
@@ -291,7 +318,7 @@ onBeforeUnmount(() => {
   font-size: 11px;
   line-height: 16px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
 }
 
 .scroll {
@@ -365,7 +392,7 @@ h3 {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  box-shadow: var(--shadow-pop);
 }
 
 .menu button {
@@ -413,15 +440,15 @@ h3 {
 }
 
 .ci.success {
-  background: #1a7f37;
+  background: var(--ok);
 }
 
 .ci.failure {
-  background: #cf222e;
+  background: var(--danger);
 }
 
 .ci.pending {
-  background: #bf8700;
+  background: var(--warn);
 }
 
 .count {

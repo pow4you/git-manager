@@ -4,7 +4,7 @@ A small desktop app for branch and history work, with diffs and conflicts handed
 
 Stack: Tauri 2, Vue 3 + TypeScript, Rust backend that calls the git CLI.
 
-## Status: M6 built, shakedown on real repositories pending (roadmap in PLAN.md)
+## Status: M7 built; M6 shakedown on real repositories pending (roadmap in PLAN.md)
 
 - Repo switcher (list stored in the app config dir, e.g. `%APPDATA%\dev.lea.gitmanager\repos.json`)
 - Branch sidebar: local and remote branches, ahead/behind, merged and stale badges
@@ -22,7 +22,8 @@ Stack: Tauri 2, Vue 3 + TypeScript, Rust backend that calls the git CLI.
 - Pull requests and CI per branch: open PRs (`#12`, click to open) and a check dot (green passed, amber running, red failed; click opens the run) for the default branch, PR branches and every local branch on the GitHub remote
 - Push a branch (`git push --set-upstream`, never forced) and "Create pull request..." with title and description from the commits; unpushed commits are pushed first
 - Undo for reshape, resplit and merge: every ref the operation changed goes back, as long as nothing was committed on top since
-- Settings (gear button at the right end of the toolbar, shown in place of the main panes; the button, Escape or a click outside closes it, and unsaved edits block closing until saved or discarded): General (stale-branch age, what window focus reloads), IDE (default and per-repo choice, Test button), Accounts (the profiles), About (versions and storage paths); stored in `settings.json` in the app config dir, per-repo values keyed by repo path
+- Look: cool blue-gray toolbar and sidebar around white panes, one blue accent, an accent bar on the selected row; light, dark or follow the system (Settings, General); short transitions for hover, press, dialogs, menus and view switches, turned off when the system asks for reduced motion
+- Settings (gear button at the right end of the toolbar, shown in place of the main panes; the button, Escape or a click outside closes it, and unsaved edits block closing until saved or discarded): General (theme, stale-branch age, what window focus reloads), IDE (default and per-repo choice, Test button), Accounts (the profiles), About (versions and storage paths); stored in `settings.json` in the app config dir, per-repo values keyed by repo path
 - IDE choice: JetBrains IDEs (WebStorm, IntelliJ IDEA, PyCharm, RustRover, PhpStorm, GoLand, CLion, Rider), VS Code, Cursor, Zed and Sublime Text are detected with version and path, or a custom command; every "Open in" button names the chosen IDE, and double-clicking a diff line opens the file at that line
 
 Resplit never touches the work tree: each commit is cherry-picked in memory with `git merge-tree --write-tree` and `git commit-tree` (original author, date and message), a commit already sitting on the new tip is reused, and the branches are created in one `git update-ref --stdin` transaction. Merging into a branch that is not checked out works the same way; on conflicts it asks to switch to that branch, where `git merge --no-ff` stops for the IDE and the operation bar. This needs git 2.40 or newer.
@@ -58,6 +59,12 @@ The fixture tests create throwaway repositories in the temp dir with a local bar
 ## UI without Tauri
 
 `npx -y pnpm@8.15.9 dev` alone serves the UI at http://localhost:1420. Outside Tauri it uses `src/dev/mock-ipc.ts`, which replays backend output recorded in `src/dev/fixture.json` (regenerate with the ignored `dump_ui_fixture` test). Staging and deleting only pretend to succeed there.
+
+## Styling and icon
+
+Colors are CSS variables in `src/style.css`: the light set on `:root`, the dark set on `:root[data-theme="dark"]`. `data-theme` is set before the first paint by a small script in `index.html` and kept in sync by `src/theme.ts`, which also colors the native title bar. The sidebar and toolbar map the general tokens to their own (`--sidebar-*`, `--toolbar-*`), so their surfaces can differ from the panes without touching components.
+
+The app icon's source is `app-icon.svg`; regenerate every size with `npx -y pnpm@8.15.9 tauri icon app-icon.svg` (then delete the `android` and `ios` folders it adds).
 
 ## Opening files in the IDE
 

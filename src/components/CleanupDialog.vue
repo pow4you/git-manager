@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import type { Candidate, Outcome, Target } from "../api";
+import { useEscapeLayer } from "../layers";
 import { api, describeDeletion, errorText, relativeTime } from "../api";
 
 const props = defineProps<{ repo: string; staleDays: number }>();
@@ -8,6 +9,7 @@ const emit = defineEmits<{ close: []; changed: []; settings: [] }>();
 
 const loading = ref(true);
 const busy = ref(false);
+useEscapeLayer(() => !busy.value && emit("close"));
 const error = ref<string | null>(null);
 const candidates = ref<Candidate[]>([]);
 const mergedInto = ref<string | null>(null);
@@ -185,7 +187,7 @@ const label = (t: Target) => (t.kind === "remote" ? `${t.remote}/${t.branch}` : 
   z-index: 50;
   display: grid;
   place-items: center;
-  background: rgb(0 0 0 / 0.3);
+  background: var(--backdrop);
 }
 
 .dialog {
@@ -196,7 +198,7 @@ const label = (t: Target) => (t.kind === "remote" ? `${t.remote}/${t.branch}` : 
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 10px;
-  box-shadow: 0 16px 48px rgb(0 0 0 / 0.25);
+  box-shadow: var(--shadow-dialog);
 }
 
 header {

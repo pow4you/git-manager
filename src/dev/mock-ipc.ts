@@ -48,6 +48,7 @@ export function installMockIpc() {
     staleDays: 90,
     refreshOnFocus: true,
     githubOnFocus: true,
+    theme: "system",
     ide: null as null | { id: string; name: string; path: string | null; command: string | null },
     repoIde: {} as Record<string, { id: string; name: string; path: string | null; command: string | null }>,
   };

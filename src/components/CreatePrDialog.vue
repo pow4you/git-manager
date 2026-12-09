@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import type { PrDraft, PullRequest } from "../api";
+import { useEscapeLayer } from "../layers";
 import { api, errorText } from "../api";
 
 const props = defineProps<{ repo: string; branch: string; base: string; bases: string[]; repoUrl: string }>();
@@ -14,6 +15,7 @@ const asDraft = ref(false);
 const touched = ref(false);
 const loading = ref(false);
 const busy = ref(false);
+useEscapeLayer(() => !busy.value && emit("close"));
 const step = ref("");
 const error = ref<string | null>(null);
 
@@ -131,7 +133,7 @@ async function create() {
   z-index: 50;
   display: grid;
   place-items: center;
-  background: rgb(0 0 0 / 0.3);
+  background: var(--backdrop);
 }
 
 .dialog {
@@ -142,7 +144,7 @@ async function create() {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 10px;
-  box-shadow: 0 16px 48px rgb(0 0 0 / 0.25);
+  box-shadow: var(--shadow-dialog);
 }
 
 header {

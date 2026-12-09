@@ -393,10 +393,8 @@ const sectionLabel = (name: SectionName) =>
   color: var(--light);
 }
 
-@media (prefers-color-scheme: dark) {
-  .tok {
-    color: var(--dark);
-  }
+:root[data-theme="dark"] .tok {
+  color: var(--dark);
 }
 
 .check {
@@ -427,7 +425,7 @@ const sectionLabel = (name: SectionName) =>
   top: 45%;
   width: 3px;
   height: 6px;
-  border: solid #fff;
+  border: solid var(--accent-contrast);
   border-width: 0 1.5px 1.5px 0;
   transform: translate(-50%, -50%) rotate(45deg);
 }

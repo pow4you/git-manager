@@ -17,6 +17,10 @@ fn yes() -> bool {
     true
 }
 
+fn system() -> String {
+    "system".into()
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -29,6 +33,9 @@ pub struct Settings {
     /// Also reload PRs and checks on focus (at most every two minutes).
     #[serde(default = "yes")]
     pub github_on_focus: bool,
+    /// `system`, `light` or `dark`.
+    #[serde(default = "system")]
+    pub theme: String,
     /// Global IDE; `None` means WebStorm if installed, else the first IDE found.
     #[serde(default)]
     pub ide: Option<IdeChoice>,
@@ -43,6 +50,7 @@ impl Default for Settings {
             stale_days: default_stale_days(),
             refresh_on_focus: true,
             github_on_focus: true,
+            theme: system(),
             ide: None,
             repo_ide: BTreeMap::new(),
         }
@@ -63,6 +71,9 @@ pub fn load(dir: &Path) -> Settings {
 pub fn save(dir: &Path, s: &Settings) -> Result<Settings, String> {
     if !(1..=3650).contains(&s.stale_days) {
         return Err("Stale age must be between 1 and 3650 days.".into());
+    }
+    if !["system", "light", "dark"].contains(&s.theme.as_str()) {
+        return Err(format!("Unknown theme \"{}\".", s.theme));
     }
     let mut s = s.clone();
     // Drop overrides without a usable IDE.
@@ -152,6 +163,12 @@ mod tests {
             )
             .is_err()
         );
+        let blue = Settings {
+            theme: "blue".into(),
+            ..s.clone()
+        };
+        assert!(save(&dir, &blue).is_err());
+        assert_eq!(load(&dir).theme, "system");
         s.ide = Some(choice("vscode"));
         s.repo_ide.insert("C:/work/card".into(), choice("webstorm"));
         save(&dir, &s).unwrap();

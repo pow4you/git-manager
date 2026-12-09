@@ -303,10 +303,13 @@ export interface IdeChoice {
   command: string | null;
 }
 
+export type ThemePref = "system" | "light" | "dark";
+
 export interface Settings {
   staleDays: number;
   refreshOnFocus: boolean;
   githubOnFocus: boolean;
+  theme: ThemePref;
   ide: IdeChoice | null;
   repoIde: Record<string, IdeChoice>;
 }

@@ -25,9 +25,12 @@ import ChangesView from "./components/ChangesView.vue";
 import ReshapeDialog from "./components/ReshapeDialog.vue";
 import ResplitDialog from "./components/ResplitDialog.vue";
 import MergeDialog from "./components/MergeDialog.vue";
+import { SettingsIcon } from "lucide-vue-next";
 import SettingsView from "./components/SettingsView.vue";
 import type { SettingsSection } from "./components/SettingsView.vue";
 import { ideName } from "./ide";
+import { setTheme } from "./theme";
+import { useEscapeLayer } from "./layers";
 import CreatePrDialog from "./components/CreatePrDialog.vue";
 
 const repos = ref<RepoEntry[]>([]);
@@ -45,6 +48,7 @@ const settings = ref<Settings>({
   staleDays: 90,
   refreshOnFocus: true,
   githubOnFocus: true,
+  theme: (localStorage.getItem("theme") as Settings["theme"] | null) ?? "system",
   ide: null,
   repoIde: {},
 });
@@ -80,6 +84,8 @@ const dialogOpen = computed(
 const localBranches = computed(
   () => branchInfo.value?.branches.filter((b) => b.kind === "local").map((b) => b.branch) ?? [],
 );
+
+watch(() => settings.value.theme, setTheme);
 
 // Settings is not restored on start; the app opens on the last of Changes or History.
 watch(view, (v) => v !== "settings" && localStorage.setItem("view", v));
@@ -158,9 +164,7 @@ function onClickOutside(e: MouseEvent) {
   e.preventDefault();
   e.stopPropagation();
 }
-function onKeyDown(e: KeyboardEvent) {
-  if (e.key === "Escape" && view.value === "settings" && !dialogOpen.value) closeSettings();
-}
+useEscapeLayer(closeSettings, () => view.value === "settings");
 
 const headLabel = computed(() => {
   const info = branchInfo.value;
@@ -446,7 +450,6 @@ onMounted(async () => {
   window.addEventListener("focus", onFocus);
   document.addEventListener("mousedown", onMouseDownOutside, true);
   document.addEventListener("click", onClickOutside, true);
-  document.addEventListener("keydown", onKeyDown);
   try {
     settings.value = await api.getSettings();
     repos.value = await api.listRepos();
@@ -460,7 +463,6 @@ onBeforeUnmount(() => {
   window.removeEventListener("focus", onFocus);
   document.removeEventListener("mousedown", onMouseDownOutside, true);
   document.removeEventListener("click", onClickOutside, true);
-  document.removeEventListener("keydown", onKeyDown);
 });
 </script>
 
@@ -519,16 +521,7 @@ onBeforeUnmount(() => {
           :aria-pressed="view === 'settings'"
           @click="toggleSettings"
         >
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <path
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linejoin="round"
-              d="M10.3 2.5h3.4l.5 2.6c.6.2 1.2.5 1.7.9l2.5-.9 1.7 2.9-2 1.8c.1.6.1 1.3 0 1.9l2 1.8-1.7 2.9-2.5-.9c-.5.4-1.1.7-1.7.9l-.5 2.6h-3.4l-.5-2.6c-.6-.2-1.2-.5-1.7-.9l-2.5.9-1.7-2.9 2-1.8a6 6 0 0 1 0-1.9l-2-1.8 1.7-2.9 2.5.9c.5-.4 1.1-.7 1.7-.9z"
-            />
-            <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8" />
-          </svg>
+          <SettingsIcon :size="16" :stroke-width="1.75" aria-hidden="true" />
         </button>
       </template>
     </header>
@@ -582,7 +575,7 @@ onBeforeUnmount(() => {
       />
       <SettingsView
         v-if="view === 'settings'"
-        class="span-2"
+        class="span-2 view-enter"
         :repo="current.path"
         :repo-name="current.name"
         :settings="settings"
@@ -598,7 +591,7 @@ onBeforeUnmount(() => {
       />
       <ChangesView
         v-if="view === 'changes'"
-        class="span-2"
+        class="span-2 view-enter"
         :repo="current.path"
         :files="files"
         :branch="branchInfo?.head ?? op?.branch ?? null"
@@ -611,6 +604,7 @@ onBeforeUnmount(() => {
       />
       <GraphView
         v-if="view === 'history'"
+        class="view-enter"
         ref="graphView"
         :rows="graph?.rows ?? []"
         :max-cols="graph?.maxCols ?? 1"
@@ -702,7 +696,7 @@ onBeforeUnmount(() => {
 .toolbar .icon.active {
   background: var(--bg);
   border-color: var(--accent, var(--border));
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 12%);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.12);
 }
 
 .toolbar {
@@ -711,7 +705,6 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 6px 10px;
   border-bottom: 1px solid var(--border);
-  background: var(--bg-subtle);
 }
 
 .head-branch {
@@ -790,7 +783,7 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) minmax(260px, 28%);
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) minmax(260px, 28%);
 }
 
 .span-2 {

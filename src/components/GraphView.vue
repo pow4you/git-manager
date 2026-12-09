@@ -172,6 +172,7 @@ defineExpose({ scrollToHash, scrollToTop });
 
 .row.selected {
   background: var(--bg-selected);
+  box-shadow: var(--selected-mark);
 }
 
 .row.more {

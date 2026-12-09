@@ -1,23 +1,23 @@
 :root {
   --bg: #ffffff;
-  --bg-subtle: #f6f8fa;
-  --bg-hover: #eef1f4;
-  --bg-selected: #dbe9fb;
-  --border: #d8dee4;
+  --bg-subtle: #f3f6fa;
+  --bg-hover: #e9eef5;
+  --bg-selected: #e1ecfb;
+  --border: #d5dde7;
   --text: #1f2328;
   --text-muted: #656d76;
-  --accent: #0969da;
+  --accent: #2f6fdb;
   --danger: #cf222e;
   --ok: #1a7f37;
   --badge-local: #ddf4ff;
   --badge-local-text: #0550ae;
   --badge-remote: #eaeef2;
   --badge-remote-text: #424a53;
-  --badge-head: #0969da;
+  --badge-head: #2f6fdb;
   --badge-head-text: #ffffff;
   --badge-tag: #fff8c5;
   --badge-tag-text: #7d4e00;
-  --lane-0: #0969da;
+  --lane-0: #2f6fdb;
   --lane-1: #8250df;
   --lane-2: #1a7f37;
   --lane-3: #bf3989;
@@ -27,44 +27,81 @@
   --lane-7: #cf222e;
   --diff-add: #e6ffec;
   --diff-del: #ffebe9;
+  /* Surfaces and effects. */
+  --surface-toolbar: #e9eef5;
+  --surface-sidebar: #eff3f8;
+  --accent-contrast: #ffffff;
+  --warn: #bf8700;
+  --backdrop: rgb(0 0 0 / 0.3);
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.15);
+  --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.25);
+  /* Extra mark on selected rows, e.g. an accent bar: a box-shadow value. */
+  --selected-mark: inset 3px 0 0 var(--accent);
+  /* What the sidebar and toolbar use for text, hover, selection and borders. */
+  --sidebar-text: var(--text);
+  --sidebar-muted: var(--text-muted);
+  --sidebar-hover: #e1e8f1;
+  --sidebar-selected: #d6e4f8;
+  --sidebar-border: #d3dbe6;
+  --sidebar-control: var(--bg);
+  --toolbar-text: var(--text);
+  --toolbar-muted: var(--text-muted);
+  --toolbar-hover: var(--bg-hover);
+  --toolbar-border: #cfd8e3;
+  --toolbar-control: var(--bg);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 90ms;
+  --dur: 150ms;
+  --dur-slow: 220ms;
+  /* The sidebar and the repo selector above it share this width, so their edges line up. */
+  --sidebar-width: 240px;
   --row-height: 26px;
   --radius: 6px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
-  color-scheme: light dark;
+  color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0d1117;
-    --bg-subtle: #161b22;
-    --bg-hover: #1f2630;
-    --bg-selected: #1c3557;
-    --border: #30363d;
-    --text: #e6edf3;
-    --text-muted: #8d96a0;
-    --accent: #4493f8;
-    --danger: #f85149;
-    --ok: #3fb950;
-    --badge-local: #12304f;
-    --badge-local-text: #79c0ff;
-    --badge-remote: #262c36;
-    --badge-remote-text: #b1bac4;
-    --badge-head: #1f6feb;
-    --badge-head-text: #ffffff;
-    --badge-tag: #3a2e05;
-    --badge-tag-text: #e3b341;
-    --lane-0: #4493f8;
-    --lane-1: #a371f7;
-    --lane-2: #3fb950;
-    --lane-3: #db61a2;
-    --lane-4: #f0883e;
-    --lane-5: #39c5cf;
-    --lane-6: #d29922;
-    --lane-7: #f85149;
-    --diff-add: rgb(46 160 67 / 0.15);
-    --diff-del: rgb(248 81 73 / 0.15);
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --warn: #d29922;
+  --backdrop: rgb(0 0 0 / 0.5);
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.45);
+  --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.55);
+  --bg: #0b0f15;
+  --bg-subtle: #121821;
+  --bg-hover: #1a2230;
+  --bg-selected: #172a46;
+  --border: #263040;
+  --text: #e6edf3;
+  --text-muted: #8d96a0;
+  --accent: #5b9cf6;
+  --danger: #f85149;
+  --ok: #3fb950;
+  --badge-local: #12304f;
+  --badge-local-text: #79c0ff;
+  --badge-remote: #262c36;
+  --badge-remote-text: #b1bac4;
+  --badge-head: #2f6fdb;
+  --badge-head-text: #ffffff;
+  --badge-tag: #3a2e05;
+  --badge-tag-text: #e3b341;
+  --lane-0: #5b9cf6;
+  --lane-1: #a371f7;
+  --lane-2: #3fb950;
+  --lane-3: #db61a2;
+  --lane-4: #f0883e;
+  --lane-5: #39c5cf;
+  --lane-6: #d29922;
+  --lane-7: #f85149;
+  --diff-add: rgb(46 160 67 / 0.15);
+  --diff-del: rgb(248 81 73 / 0.15);
+  --surface-toolbar: #131a24;
+  --surface-sidebar: #10161f;
+  --sidebar-hover: #1a2331;
+  --sidebar-selected: #1b3050;
+  --sidebar-border: #232d3c;
+  --toolbar-border: #263142;
 }
 
 * {
@@ -108,7 +145,7 @@ button:disabled {
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
 }
 
 button.danger {
@@ -183,4 +220,136 @@ input[type="number"] {
 .badge.stale {
   background: var(--bg-hover);
   color: var(--text-muted);
+}
+
+/* ----- Surfaces: the sidebar and toolbar remap the general tokens to their own ----- */
+
+.sidebar {
+  --text: var(--sidebar-text);
+  --text-muted: var(--sidebar-muted);
+  --bg: var(--sidebar-control);
+  --bg-hover: var(--sidebar-hover);
+  --bg-selected: var(--sidebar-selected);
+  --border: var(--sidebar-border);
+  color: var(--text);
+  background: var(--surface-sidebar);
+}
+
+.toolbar {
+  --text: var(--toolbar-text);
+  --text-muted: var(--toolbar-muted);
+  --bg: var(--toolbar-control);
+  --bg-hover: var(--toolbar-hover);
+  --border: var(--toolbar-border);
+  color: var(--text);
+  background: var(--surface-toolbar);
+}
+
+/* Popups opened from the toolbar or sidebar keep the normal surface. */
+.toolbar .menu,
+.sidebar .menu {
+  --text: var(--page-text);
+  --text-muted: var(--page-muted);
+  --bg: var(--page-bg);
+  --bg-hover: var(--page-hover);
+  --border: var(--page-border);
+  color: var(--text);
+}
+
+:root,
+:root[data-theme="dark"] {
+  --page-text: var(--text);
+  --page-muted: var(--text-muted);
+  --page-bg: var(--bg);
+  --page-hover: var(--bg-hover);
+  --page-border: var(--border);
+}
+
+/* ----- Motion: short and responsive; nothing waits on an animation ----- */
+
+button,
+input,
+select {
+  transition:
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease,
+    transform 60ms ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+input:focus-visible,
+select:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.row,
+.files li,
+.branch {
+  transition: background-color var(--dur-fast) ease;
+}
+
+.backdrop {
+  animation: gm-fade var(--dur) ease-out;
+}
+
+.backdrop > .dialog {
+  animation: gm-pop var(--dur-slow) var(--ease-out);
+}
+
+.menu {
+  animation: gm-drop var(--dur) var(--ease-out);
+  transform-origin: top left;
+}
+
+.view-enter {
+  animation: gm-fade-up var(--dur) var(--ease-out);
+}
+
+.error-bar,
+.notice-bar,
+.unsaved {
+  animation: gm-drop var(--dur) var(--ease-out);
+}
+
+@keyframes gm-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes gm-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@keyframes gm-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@keyframes gm-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
 }

@@ -24,6 +24,12 @@ const emit = defineEmits<{
   stay: [];
 }>();
 
+const THEMES: { id: Settings["theme"]; label: string }[] = [
+  { id: "system", label: "System" },
+  { id: "light", label: "Light" },
+  { id: "dark", label: "Dark" },
+];
+
 const SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: "general", label: "General" },
   { id: "ide", label: "IDE" },
@@ -243,6 +249,21 @@ const missing = (c: IdeChoice | null) => !!c && c.id !== "custom" && !ides.value
 
       <section v-show="section === 'general'">
         <h2>General</h2>
+        <div class="row">
+          <span class="label">Theme</span>
+          <span class="segmented" role="radiogroup" aria-label="Theme">
+            <button
+              v-for="t in THEMES"
+              :key="t.id"
+              role="radio"
+              :aria-checked="settings.theme === t.id"
+              :class="{ on: settings.theme === t.id }"
+              @click="update({ theme: t.id })"
+            >
+              {{ t.label }}
+            </button>
+          </span>
+        </div>
         <label class="row">
           <span class="label">Stale remote branches</span>
           <span>
@@ -528,6 +549,28 @@ dd {
   margin: 0;
   user-select: text;
   word-break: break-all;
+}
+
+.segmented {
+  display: inline-flex;
+  justify-self: start;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 2px;
+  gap: 2px;
+  background: var(--bg-subtle);
+}
+
+.segmented button {
+  border-color: transparent;
+  background: transparent;
+  padding: 2px 12px;
+}
+
+.segmented button.on {
+  background: var(--bg);
+  border-color: var(--border);
+  font-weight: 600;
 }
 
 .unsaved {

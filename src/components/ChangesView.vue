@@ -233,6 +233,7 @@ async function commit() {
 
 .files li.active {
   background: var(--bg-selected);
+  box-shadow: var(--selected-mark);
 }
 
 .path {

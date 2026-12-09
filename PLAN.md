@@ -1,6 +1,6 @@
 # Git manager: plan
 
-Status (2026-12-09): M1 to M5 are done. The roadmap M6 to M15 below was approved on 2026-12-09, after being regrouped into three phases with Settings and the IDE choice added as M6. M6 is built except the shakedown on real repositories (step 3), which needs the real app on this machine.
+Status (2026-12-09): M1 to M5 are done. The roadmap M6 to M15 below was approved on 2026-12-09, after being regrouped into three phases with Settings and the IDE choice added as M6. M6 is built except the shakedown on real repositories (step 3), which needs the real app on this machine. M7 is built: the Slate direction was chosen from three mockups (Slate, Ink, Sand), and the name stays "Git Manager".
 
 ## Problem
 
@@ -25,7 +25,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M5 | Account profiles, PR and CI status, push, create PR | done `7a7dd65` | |
 | **Phase 1: daily driver** | | | |
 | M6 | Settings, IDE choice, shakedown | built, shakedown pending | |
-| M7 | Look and feel, logo | planned | M6 |
+| M7 | Look and feel, logo | built | M6 |
 | M8 | File trees with line counts, commit preview | planned | M7 |
 | M9 | Acting from the graph and the sidebar | planned | M8 |
 | M10 | Syncing and stash | planned | M9 |
@@ -173,7 +173,7 @@ After M13's rule-based messages have been in use: an optional small local model 
 
 ## Open questions
 
-- App name (needed for the logo in M7).
+- None open. The app name stays "Git Manager" (decided 2026-12-09); the icon is a small transit map: three lines leave one station and split off to their own terminals, as resplit does with a branch.
 
 ## Appendix: original v1 design (2026-12-08)
 

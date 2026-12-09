@@ -11,6 +11,7 @@ mod repos;
 mod reshape;
 mod resplit;
 mod settings;
+mod titlebar;
 mod undo;
 
 #[cfg(test)]
@@ -321,6 +322,16 @@ async fn create_pr(
         .await
 }
 
+/// Colors the native title bar like the toolbar (Windows 11).
+#[tauri::command]
+fn set_title_bar_color(
+    window: tauri::WebviewWindow,
+    background: String,
+    text: String,
+) -> Result<(), String> {
+    titlebar::apply(&window, &background, &text)
+}
+
 #[tauri::command]
 fn get_settings(app: AppHandle) -> Result<settings::Settings, String> {
     Ok(settings::load(&config_dir(&app)?))
@@ -412,6 +423,7 @@ pub fn run() {
             fetch_all,
             get_settings,
             save_settings,
+            set_title_bar_color,
             detect_ides,
             resolve_ide,
             open_in_ide,

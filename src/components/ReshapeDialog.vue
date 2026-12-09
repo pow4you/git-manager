@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import type { OperationState, Plan, PlanCommit, Step, StepAction } from "../api";
+import { useEscapeLayer } from "../layers";
 import { api, errorText, relativeTime } from "../api";
 
 const props = defineProps<{ repo: string; base: string | null }>();
@@ -18,6 +19,7 @@ const plan = ref<Plan | null>(null);
 const rows = ref<Row[]>([]);
 const loading = ref(true);
 const busy = ref(false);
+useEscapeLayer(() => !busy.value && emit("close"));
 const error = ref<string | null>(null);
 const dragFrom = ref<number | null>(null);
 const dragOver = ref<number | null>(null);
@@ -246,7 +248,7 @@ async function apply() {
   z-index: 50;
   display: grid;
   place-items: center;
-  background: rgb(0 0 0 / 0.3);
+  background: var(--backdrop);
 }
 
 .dialog {
@@ -257,7 +259,7 @@ async function apply() {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 10px;
-  box-shadow: 0 16px 48px rgb(0 0 0 / 0.25);
+  box-shadow: var(--shadow-dialog);
 }
 
 header {

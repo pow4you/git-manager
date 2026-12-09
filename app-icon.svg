@@ -1,0 +1,16 @@
+<!-- App icon source. Regenerate every size with: npx -y pnpm@8.15.9 tauri icon app-icon.svg
+     (then delete the android and ios folders it adds).
+     Three lines leave one station together and peel off at different heights: a branch resplit
+     into three, drawn as a transit map. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <g fill="none" stroke-width="88" stroke-linecap="round" stroke-linejoin="miter">
+    <path d="M400 840 L400 700 L220 520 L220 430" stroke="#f7972f" />
+    <path d="M624 840 L624 640 L806 458 L806 340" stroke="#e5487f" />
+    <path d="M512 840 L512 520 L572 460 L572 210" stroke="#1fa6b0" />
+  </g>
+  <rect x="326" y="780" width="372" height="124" rx="62" fill="#ffffff" stroke="#2b3445" stroke-width="34" />
+  <circle cx="220" cy="420" r="66" fill="#ffffff" stroke="#f7972f" stroke-width="34" />
+  <circle cx="806" cy="330" r="66" fill="#ffffff" stroke="#e5487f" stroke-width="34" />
+  <circle cx="572" cy="200" r="66" fill="#ffffff" stroke="#1fa6b0" stroke-width="34" />
+  <circle cx="512" cy="580" r="44" fill="#ffffff" stroke="#1fa6b0" stroke-width="28" />
+</svg>

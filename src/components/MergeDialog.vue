@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { MergePreview, OperationState } from "../api";
+import { useEscapeLayer } from "../layers";
 import { api, errorText } from "../api";
 import { ideName } from "../ide";
 
@@ -13,6 +14,7 @@ const message = ref("");
 const touched = ref(false);
 const loading = ref(false);
 const busy = ref(false);
+useEscapeLayer(() => !busy.value && emit("close"));
 const error = ref<string | null>(null);
 
 let token = 0;
@@ -146,7 +148,7 @@ async function merge(switchFirst = false) {
   z-index: 50;
   display: grid;
   place-items: center;
-  background: rgb(0 0 0 / 0.3);
+  background: var(--backdrop);
 }
 
 .dialog {
@@ -157,7 +159,7 @@ async function merge(switchFirst = false) {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 10px;
-  box-shadow: 0 16px 48px rgb(0 0 0 / 0.25);
+  box-shadow: var(--shadow-dialog);
 }
 
 header {

@@ -1,12 +1,18 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
+import { ChevronDownIcon } from "lucide-vue-next";
 import type { RepoEntry } from "../api";
+import { useEscapeLayer } from "../layers";
 
 defineProps<{ repos: RepoEntry[]; current: RepoEntry | null }>();
 const emit = defineEmits<{ select: [repo: RepoEntry]; add: []; remove: [repo: RepoEntry] }>();
 
 const open = ref(false);
 const root = ref<HTMLElement | null>(null);
+useEscapeLayer(
+  () => (open.value = false),
+  () => open.value,
+);
 
 function onDocClick(e: MouseEvent) {
   if (root.value && !root.value.contains(e.target as Node)) open.value = false;
@@ -30,7 +36,7 @@ function add() {
     <button class="current" @click="open = !open">
       <span class="label muted">Repository</span>
       <span class="name">{{ current?.name ?? "None" }}</span>
-      <span class="caret muted">&#9662;</span>
+      <ChevronDownIcon class="caret muted" :size="14" :stroke-width="2" aria-hidden="true" />
     </button>
     <div v-if="open" class="menu">
       <div
@@ -64,7 +70,9 @@ function add() {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  min-width: 220px;
+  /* Toolbar padding (10px) + gap (8px) + this = the sidebar edge, where the next separator sits. */
+  width: calc(var(--sidebar-width) - 19px);
+  min-width: 0;
   border-color: transparent;
   background: transparent;
 }
@@ -74,12 +82,17 @@ function add() {
 }
 
 .name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
 }
 
 .caret {
+  flex: none;
   margin-left: auto;
-  font-size: 10px;
+  align-self: center;
 }
 
 .menu {
@@ -93,7 +106,7 @@ function add() {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.15);
+  box-shadow: var(--shadow-pop);
   padding: 4px;
 }
 
