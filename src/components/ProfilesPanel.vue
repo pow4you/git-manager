@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import type { Identity, Profile } from "../api";
 import { api, errorText } from "../api";
+import AvatarImg from "./AvatarImg.vue";
 
 const props = defineProps<{ repo: string; repoName: string; identity: Identity | null }>();
 const emit = defineEmits<{ changed: [identity: Identity]; dirty: [dirty: boolean] }>();
@@ -82,6 +83,38 @@ const signIn = () =>
     info.value = `Signed in again as ${props.identity?.login.value}.`;
   });
 
+// ----- Add GitHub account -----
+
+const signingIn = ref(false);
+const showSignIn = ref(false);
+const loginHint = ref("");
+/** Email addresses offered for the profile being made from a new account. */
+const emailChoices = ref<string[]>([]);
+
+async function addAccount() {
+  signingIn.value = true;
+  error.value = null;
+  info.value = null;
+  try {
+    const a = await api.addGithubAccount(loginHint.value);
+    showSignIn.value = false;
+    loginHint.value = "";
+    const existing = profiles.value.find((p) => p.login.toLowerCase() === a.login.toLowerCase());
+    if (existing) {
+      info.value = `Signed in as ${a.login}. The profile "${existing.label}" already uses this account.`;
+      return;
+    }
+    edit(null);
+    editing.value = { id: "", label: a.login, name: a.name, email: a.noreply, login: a.login };
+    emailChoices.value = [a.noreply, ...a.emails];
+    info.value = `Signed in as ${a.login}. Check the new profile below and save it. The suggested email is the account's noreply address, which keeps your own address out of commits.`;
+  } catch (e) {
+    error.value = errorText(e);
+  } finally {
+    signingIn.value = false;
+  }
+}
+
 const scopeText = (scope: string | null) =>
   scope === "local" ? "this repo" : scope === "global" ? "all repos (global)" : scope ?? "";
 
@@ -134,6 +167,7 @@ defineExpose({ save: () => (dirty.value ? save() : Promise.resolve(true)), disca
           <h3>Profiles</h3>
           <ul class="profiles">
             <li v-for="p in profiles" :key="p.id" :class="{ active: identity?.profile === p.id }">
+              <AvatarImg :login="p.login || null" :label="p.label" :size="28" />
               <div class="who">
                 <strong>{{ p.label }}</strong>
                 <span class="muted">{{ p.name }} &lt;{{ p.email }}&gt;</span>
@@ -154,14 +188,45 @@ defineExpose({ save: () => (dirty.value ? save() : Promise.resolve(true)), disca
             </li>
             <li v-if="!profiles.length" class="muted">No profiles yet.</li>
           </ul>
-          <button v-if="!editing" :disabled="busy" @click="startNew">Add profile</button>
+          <div v-if="!showSignIn" class="add-actions">
+            <button
+              :disabled="busy || signingIn"
+              title="Sign in to a GitHub account through Git Credential Manager and make a profile for it"
+              @click="showSignIn = true"
+            >
+              Add GitHub account...
+            </button>
+            <button v-if="!editing" :disabled="busy || signingIn" @click="startNew">Add profile without signing in</button>
+          </div>
+          <form v-else class="edit" @submit.prevent="addAccount">
+            <h3>Add GitHub account</h3>
+            <p class="muted">
+              Git Credential Manager opens its own sign-in window and keeps the token; this app stores none. Enter the
+              login to sign in to that account, or leave it empty to choose in Git Credential Manager.
+            </p>
+            <label>
+              GitHub login
+              <input v-model="loginHint" placeholder="Optional" spellcheck="false" :disabled="signingIn" />
+            </label>
+            <p v-if="signingIn" class="muted">Waiting for the sign-in in Git Credential Manager...</p>
+            <div class="edit-actions">
+              <button type="button" :disabled="signingIn" @click="showSignIn = false">Cancel</button>
+              <button type="submit" class="primary" :disabled="signingIn">Sign in</button>
+            </div>
+          </form>
         </section>
 
         <form v-if="editing" class="edit" @submit.prevent="save">
           <h3>{{ editing.id ? "Edit profile" : "New profile" }}</h3>
           <label>Label <input v-model="editing.label" placeholder="Work" /></label>
           <label>Name for commits <input v-model="editing.name" /></label>
-          <label>Email for commits <input v-model="editing.email" type="email" /></label>
+          <label>
+            Email for commits
+            <input v-model="editing.email" type="email" list="profile-emails" />
+            <datalist id="profile-emails">
+              <option v-for="e in emailChoices" :key="e" :value="e" />
+            </datalist>
+          </label>
           <label>
             GitHub login
             <input v-model="editing.login" placeholder="Leave empty for name and email only" spellcheck="false" />
@@ -280,6 +345,15 @@ dd {
   border-radius: var(--radius);
   padding: 4px 8px;
   user-select: text;
+}
+
+.edit p {
+  margin: 0;
+}
+
+.add-actions {
+  display: flex;
+  gap: 6px;
 }
 
 .edit-actions {

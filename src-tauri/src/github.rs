@@ -5,7 +5,7 @@
 //! it has no token yet. Tokens are cached in memory for the session only.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
@@ -132,6 +132,32 @@ fn credential_request(login: &str) -> String {
     format!("protocol=https\nhost=github.com\nusername={login}\n\n")
 }
 
+/// Logins whose token was handed back to the credential manager this session.
+fn approved() -> &'static Mutex<HashSet<String>> {
+    static SET: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    SET.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+/// Tell the credential manager the token works, as git does after a successful push; GCM
+/// stores a token from a new sign-in only then.
+fn approve(dir: &Path, login: &str, token: &str) {
+    if login.is_empty() || approved().lock().unwrap().contains(login) {
+        return;
+    }
+    let input = format!("protocol=https\nhost=github.com\nusername={login}\npassword={token}\n\n");
+    if git::run_with_input(dir, &["credential", "approve"], input.as_bytes()).is_ok() {
+        approved().lock().unwrap().insert(login.to_string());
+    }
+}
+
+/// Remember a token that was just obtained for `login` (see `hub::add_account`).
+pub(crate) fn remember(login: &str, token: &str) {
+    tokens()
+        .lock()
+        .unwrap()
+        .insert(login.to_string(), token.to_string());
+}
+
 fn token(repo: &Path, login: &str) -> Result<String, String> {
     if let Some(t) = tokens().lock().unwrap().get(login) {
         return Ok(t.clone());
@@ -159,6 +185,7 @@ fn token(repo: &Path, login: &str) -> Result<String, String> {
 
 fn forget(login: &str) {
     tokens().lock().unwrap().remove(login);
+    approved().lock().unwrap().remove(login);
 }
 
 /// Drop the stored sign-in for the repo's login in GCM and sign in again.
@@ -173,10 +200,13 @@ pub fn sign_in_again(repo: &Path) -> Result<(), String> {
     token(repo, &login).map(|_| ())
 }
 
-struct Client {
+pub(crate) struct Client {
     agent: ureq::Agent,
-    token: String,
+    /// None for the endpoints that need no sign-in (gitignore templates).
+    token: Option<String>,
     login: String,
+    /// Folder git runs in for credential calls.
+    dir: PathBuf,
 }
 
 impl Client {
@@ -184,29 +214,52 @@ impl Client {
         let login = login_of(repo).ok_or(
             "Choose a profile with a GitHub login for this repo to see pull requests and checks.",
         )?;
-        let token = token(repo, &login)?;
+        Client::for_login(repo, &login)
+    }
+
+    /// A client for one GitHub account; GCM shows its sign-in when it has no token yet.
+    pub(crate) fn for_login(dir: &Path, login: &str) -> Result<Client, String> {
+        let token = token(dir, login)?;
+        Ok(Client::with_token(dir, login, Some(token)))
+    }
+
+    pub(crate) fn anonymous() -> Client {
+        Client::with_token(&std::env::temp_dir(), "", None)
+    }
+
+    pub(crate) fn with_token(dir: &Path, login: &str, token: Option<String>) -> Client {
         let agent = ureq::AgentBuilder::new()
             .timeout(Duration::from_secs(20))
             .build();
-        Ok(Client {
+        Client {
             agent,
             token,
-            login,
-        })
+            login: login.to_string(),
+            dir: dir.to_path_buf(),
+        }
     }
 
     fn request(&self, method: &str, path: &str) -> ureq::Request {
-        self.agent
+        let req = self
+            .agent
             .request(method, &format!("{}{path}", api_base()))
-            .set("Authorization", &format!("Bearer {}", self.token))
             .set("Accept", "application/vnd.github+json")
             .set("X-GitHub-Api-Version", "2022-11-28")
-            .set("User-Agent", "git-manager")
+            .set("User-Agent", "git-manager");
+        match &self.token {
+            Some(t) => req.set("Authorization", &format!("Bearer {t}")),
+            None => req,
+        }
     }
 
     fn handle(&self, result: Result<ureq::Response, ureq::Error>) -> Result<Value, String> {
         match result {
-            Ok(resp) => resp.into_json().map_err(|e| e.to_string()),
+            Ok(resp) => {
+                if let Some(t) = &self.token {
+                    approve(&self.dir, &self.login, t);
+                }
+                resp.into_json().map_err(|e| e.to_string())
+            }
             Err(ureq::Error::Status(code, resp)) => {
                 let body: Value = resp.into_json().unwrap_or(Value::Null);
                 if code == 401 {
@@ -222,11 +275,11 @@ impl Client {
         }
     }
 
-    fn get(&self, path: &str) -> Result<Value, String> {
+    pub(crate) fn get(&self, path: &str) -> Result<Value, String> {
         self.handle(self.request("GET", path).call())
     }
 
-    fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
+    pub(crate) fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
         self.handle(self.request("POST", path).send_json(body.clone()))
     }
 }

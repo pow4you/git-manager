@@ -285,6 +285,48 @@ export interface Stash {
   time: number;
 }
 
+/** A GitHub account that was just signed in to, before it becomes a profile. */
+export interface NewAccount {
+  login: string;
+  name: string;
+  noreply: string;
+  emails: string[];
+}
+
+export interface AddedRepo {
+  repos: RepoEntry[];
+  entry: RepoEntry;
+}
+
+export interface RemoteRepo {
+  fullName: string;
+  cloneUrl: string;
+  description: string;
+  private: boolean;
+  fork: boolean;
+  pushedAt: string;
+  /** Signed-in account that lists it; used to clone it. */
+  account: string;
+}
+
+export interface RemoteRepoList {
+  repos: RemoteRepo[];
+  errors: string[];
+}
+
+export interface CloneProgress {
+  phase: string;
+  percent: number;
+  overall: number;
+}
+
+export interface PublishInfo {
+  owners: string[];
+  name: string;
+  branch: string;
+  remote: string;
+}
+
 /** Hash of the graph's pseudo row for uncommitted changes. */
 export const WORK_TREE = "worktree";
 
@@ -421,6 +463,17 @@ export const api = {
   revertCommit: (repo: string, hash: string) => invoke<OperationState>("revert_commit", { repo, hash }),
   resetTo: (repo: string, hash: string) => invoke<string>("reset_to", { repo, hash }),
   checkoutCommit: (repo: string, hash: string) => invoke<string>("checkout_commit", { repo, hash }),
+  addGithubAccount: (login: string) => invoke<NewAccount>("add_github_account", { login }),
+  githubAvatar: (login: string) => invoke<string | null>("github_avatar", { login }),
+  gitignoreTemplates: () => invoke<string[]>("gitignore_templates"),
+  createRepo: (parent: string, name: string, gitignore: string | null, readme: boolean, profile: string | null) =>
+    invoke<AddedRepo>("create_repo", { parent, name, gitignore, readme, profile }),
+  remoteRepos: () => invoke<RemoteRepoList>("remote_repos"),
+  cloneRepo: (url: string, parent: string, folder: string, login: string | null) =>
+    invoke<AddedRepo>("clone_repo", { url, parent, folder, login }),
+  publishInfo: (repo: string, login: string) => invoke<PublishInfo>("publish_info", { repo, login }),
+  publishRepo: (repo: string, login: string, owner: string, name: string, description: string, isPrivate: boolean) =>
+    invoke<{ message: string; url: string }>("publish_repo", { repo, login, owner, name, description, private: isPrivate }),
   pullCheck: (repo: string) => invoke<Divergence>("pull_check", { repo }),
   pull: (repo: string, mode: "ff" | "merge" | "rebase") => invoke<string>("pull", { repo, mode }),
   updateCheck: (repo: string, base: string) => invoke<Divergence>("update_check", { repo, base }),

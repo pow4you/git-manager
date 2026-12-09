@@ -5,6 +5,7 @@ mod commits;
 mod git;
 mod github;
 mod graph;
+mod hub;
 mod ide;
 mod merge;
 mod numstat;
@@ -23,7 +24,7 @@ mod fixture_tests;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 /// Run blocking git work off the main thread.
 async fn blocking<T: Send + 'static>(
@@ -159,6 +160,142 @@ async fn reset_to(repo: String, hash: String) -> Result<String, String> {
 #[tauri::command]
 async fn checkout_commit(repo: String, hash: String) -> Result<String, String> {
     blocking(move || commits::checkout_commit(&PathBuf::from(repo), &hash)).await
+}
+
+/// A repository that was just created or cloned, and the repo list with it.
+#[derive(serde::Serialize)]
+struct AddedRepo {
+    repos: Vec<repos::RepoEntry>,
+    entry: repos::RepoEntry,
+}
+
+#[tauri::command]
+async fn add_github_account(login: String) -> Result<hub::NewAccount, String> {
+    blocking(move || hub::add_account(&login)).await
+}
+
+#[tauri::command]
+async fn github_avatar(app: AppHandle, login: String) -> Option<String> {
+    let dir = app.path().app_cache_dir().ok()?;
+    blocking(move || Ok::<_, String>(hub::avatar(&dir, &login)))
+        .await
+        .ok()
+        .flatten()
+}
+
+#[tauri::command]
+async fn gitignore_templates() -> Result<Vec<String>, String> {
+    blocking(hub::gitignore_templates).await
+}
+
+#[tauri::command]
+async fn create_repo(
+    app: AppHandle,
+    parent: String,
+    name: String,
+    gitignore: Option<String>,
+    readme: bool,
+    profile: Option<String>,
+) -> Result<AddedRepo, String> {
+    let list = profiles::load(&config_dir(&app)?)?;
+    let p = match profile {
+        Some(id) => Some(
+            list.into_iter()
+                .find(|p| p.id == id)
+                .ok_or("That profile no longer exists.")?,
+        ),
+        None => None,
+    };
+    blocking(move || {
+        let text = match gitignore.as_deref().filter(|t| !t.is_empty()) {
+            Some(t) => Some(hub::gitignore_template(t)?),
+            None => None,
+        };
+        let path = hub::create_repo(&hub::NewRepo {
+            parent: &PathBuf::from(parent),
+            name: &name,
+            gitignore: text.as_deref(),
+            readme,
+            identity: p
+                .as_ref()
+                .map(|p| (p.name.as_str(), p.email.as_str(), p.login.as_str())),
+        })?;
+        let (repos, entry) = repos::add_entry(&app, &path.to_string_lossy())?;
+        Ok(AddedRepo { repos, entry })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn remote_repos(app: AppHandle) -> Result<hub::RemoteRepoList, String> {
+    let mut logins: Vec<String> = profiles::load(&config_dir(&app)?)?
+        .into_iter()
+        .map(|p| p.login)
+        .filter(|l| !l.is_empty())
+        .collect();
+    logins.sort_by_key(|l| l.to_lowercase());
+    logins.dedup_by_key(|l| l.to_lowercase());
+    blocking(move || Ok(hub::remote_repos(&logins))).await
+}
+
+#[tauri::command]
+async fn clone_repo(
+    app: AppHandle,
+    url: String,
+    parent: String,
+    folder: String,
+    login: Option<String>,
+) -> Result<AddedRepo, String> {
+    let list = profiles::load(&config_dir(&app)?)?;
+    blocking(move || {
+        let emitter = app.clone();
+        let path = hub::clone(
+            &PathBuf::from(parent),
+            &url,
+            &folder,
+            login.as_deref(),
+            &mut |p| {
+                let _ = emitter.emit("clone-progress", p);
+            },
+        )?;
+        // The clone uses the profile of the account it was cloned with.
+        if let Some(p) = login
+            .as_deref()
+            .and_then(|l| list.iter().find(|p| p.login.eq_ignore_ascii_case(l)))
+        {
+            profiles::apply(&path, p)?;
+        }
+        let (repos, entry) = repos::add_entry(&app, &path.to_string_lossy())?;
+        Ok(AddedRepo { repos, entry })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn publish_info(repo: String, login: String) -> Result<hub::PublishInfo, String> {
+    blocking(move || hub::publish_info(&PathBuf::from(repo), &login)).await
+}
+
+#[tauri::command]
+async fn publish_repo(
+    repo: String,
+    login: String,
+    owner: String,
+    name: String,
+    description: String,
+    private: bool,
+) -> Result<hub::Published, String> {
+    blocking(move || {
+        hub::publish(
+            &PathBuf::from(repo),
+            &login,
+            &owner,
+            &name,
+            &description,
+            private,
+        )
+    })
+    .await
 }
 
 #[tauri::command]
@@ -556,6 +693,14 @@ pub fn run() {
             restore_branch,
             fetch_all,
             commit_file_diff,
+            add_github_account,
+            github_avatar,
+            gitignore_templates,
+            create_repo,
+            remote_repos,
+            clone_repo,
+            publish_info,
+            publish_repo,
             pull_check,
             pull,
             update_check,

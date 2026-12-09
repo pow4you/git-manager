@@ -30,7 +30,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M9 | Acting from the graph and the sidebar | built | M8 |
 | M10 | Syncing and stash | built | M9 |
 | **Phase 2: GitHub and repositories** | | | |
-| M11 | GitHub accounts, new, clone and publish repositories | planned | M10 |
+| M11 | GitHub accounts, new, clone and publish repositories | built | M10 |
 | **Phase 3: speed and automation** | | | |
 | M12 | Shortcuts: drag and drop, resplit then merge | planned | M9 |
 | M13 | Commit message and split helpers (rule-based) | planned | M8 |

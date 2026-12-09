@@ -3,6 +3,7 @@
 // src-tauri/src/fixture_tests.rs. Writes only pretend to succeed; reshape keeps a little state
 // so the operation bar and undo button can be seen.
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { emit } from "@tauri-apps/api/event";
 import fixture from "./fixture.json";
 
 type Args = Record<string, unknown>;
@@ -137,6 +138,15 @@ export function installMockIpc() {
     { id: "p2", label: "Work", name: "Demo User", email: "demo@work.example.invalid", login: "demo-work" },
   ];
   let inUse = "p1";
+  // A second repository without any remote, to show Publish.
+  const scratch = { path: "C:/demo/scratch", name: "scratch (mock)" };
+  let repoList = [repo, scratch];
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const avatarSvg = (login: string) => {
+    const hue = [...login].reduce((h, c) => h + c.charCodeAt(0) * 37, 0) % 360;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="hsl(${hue} 55% 55%)"/><circle cx="24" cy="19" r="9" fill="white" opacity="0.9"/><rect x="10" y="31" width="28" height="17" rx="8" fill="white" opacity="0.9"/></svg>`;
+    return `data:image/svg+xml;base64,${btoa(svg)}`;
+  };
   const hour = 3600;
   const t0 = Math.floor(Date.now() / 1000);
   let stashes = [
@@ -178,15 +188,76 @@ export function installMockIpc() {
     pending,
     url: "https://github.com/demo-user/demo/actions",
   });
-  mockIPC((cmd: string, args?: unknown) => {
+  mockIPC(async (cmd: string, args?: unknown) => {
     const a = (args ?? {}) as Args;
     switch (cmd) {
       case "list_repos":
       case "add_repo":
+        return repoList;
       case "remove_repo":
-        return [repo];
+        repoList = repoList.filter((r) => r.path !== a.path);
+        return repoList;
       case "list_branches":
-        return fixture.branches;
+        if (a.repo === repo.path) return fixture.branches;
+        return {
+          ...fixture.branches,
+          branches: (fixture.branches.branches as { kind: string }[])
+            .filter((b) => b.kind !== "remote")
+            .map((b) => ({ ...b, upstream: null, ahead: 0, behind: 0 })),
+          defaultRemoteBranch: null,
+        };
+      case "add_github_account":
+        await sleep(900);
+        return {
+          login: (a.login as string) || "demo-new",
+          name: "Demo New",
+          noreply: `4242+${(a.login as string) || "demo-new"}@users.noreply.github.com`,
+          emails: ["demo.new@example.invalid"],
+        };
+      case "github_avatar":
+        return (a.login as string).startsWith("demo") ? avatarSvg(a.login as string) : null;
+      case "gitignore_templates":
+        await sleep(200);
+        return ["Go", "Node", "Python", "Rust", "VisualStudio"];
+      case "create_repo": {
+        console.info(cmd, a);
+        const entry = { path: `${(a.parent as string).replace(/[\\/]+$/, "")}/${a.name}`, name: a.name as string };
+        repoList = [...repoList, entry];
+        return { repos: repoList, entry };
+      }
+      case "remote_repos":
+        await sleep(500);
+        return {
+          repos: [
+            { fullName: "demo-user/card", cloneUrl: "https://github.com/demo-user/card.git", description: "Personal site", private: false, fork: false, pushedAt: new Date(Date.now() - 2 * 864e5).toISOString(), account: "demo-user" },
+            { fullName: "demo-user/git-manager", cloneUrl: "https://github.com/demo-user/git-manager.git", description: "Desktop Git manager", private: true, fork: false, pushedAt: new Date(Date.now() - 5 * 864e5).toISOString(), account: "demo-user" },
+            { fullName: "demo-org/radial-menu", cloneUrl: "https://github.com/demo-org/radial-menu.git", description: "Radial menu for Vue, React and Svelte", private: false, fork: false, pushedAt: new Date(Date.now() - 40 * 864e5).toISOString(), account: "demo-work" },
+            { fullName: "demo-work/upstream-lib", cloneUrl: "https://github.com/demo-work/upstream-lib.git", description: "", private: false, fork: true, pushedAt: new Date(Date.now() - 400 * 864e5).toISOString(), account: "demo-work" },
+          ],
+          errors: [],
+        };
+      case "clone_repo": {
+        console.info(cmd, a);
+        for (const [phase, from, span] of [["Receiving objects", 10, 75], ["Resolving deltas", 85, 10]] as const)
+          for (let pct = 0; pct <= 100; pct += 20) {
+            await emit("clone-progress", { phase, percent: pct, overall: Math.round(from + (span * pct) / 100) });
+            await sleep(120);
+          }
+        const folder = (a.folder as string) || (a.url as string).split("/").pop()!.replace(/\.git$/, "");
+        const entry = { path: `${(a.parent as string).replace(/[\\/]+$/, "")}/${folder}`, name: folder };
+        repoList = [...repoList, entry];
+        return { repos: repoList, entry };
+      }
+      case "publish_info":
+        await sleep(300);
+        return { owners: [a.login, "demo-org"], name: "scratch", branch: "main", remote: "origin" };
+      case "publish_repo":
+        console.info(cmd, a);
+        await sleep(600);
+        return {
+          message: `Published ${a.owner}/${a.name} as a ${a.private ? "private" : "public"} repository and pushed main.`,
+          url: `https://github.com/${a.owner}/${a.name}`,
+        };
       case "load_graph":
         return graphWithWorkTree();
       case "commit_context": {
@@ -386,6 +457,7 @@ export function installMockIpc() {
         inUse = a.id as string;
         return identity();
       case "github_status":
+        if (a.repo !== repo.path) return { repo: null, login: identity().login.value, prs: [], checks: [], error: null };
         return {
           repo: { owner: "demo-user", name: "demo", remote: "origin", webUrl: "https://github.com/demo-user/demo" },
           login: identity().login.value,
@@ -457,5 +529,5 @@ export function installMockIpc() {
       default:
         throw new Error(`mock-ipc: no handler for ${cmd}`);
     }
-  });
+  }, { shouldMockEvents: true });
 }

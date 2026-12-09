@@ -44,6 +44,11 @@ fn same_path(a: &str, b: &str) -> bool {
 
 /// Add a folder. Any folder inside a work tree resolves to the work tree's top level.
 pub fn add(app: &AppHandle, folder: &str) -> Result<Vec<RepoEntry>, String> {
+    add_entry(app, folder).map(|(list, _)| list)
+}
+
+/// `add`, also returning the entry for the folder.
+pub fn add_entry(app: &AppHandle, folder: &str) -> Result<(Vec<RepoEntry>, RepoEntry), String> {
     let top = git::run(Path::new(folder), &["rev-parse", "--show-toplevel"])
         .map_err(|_| format!("{folder} is not inside a git repository"))?;
     let top = top.trim().to_string();
@@ -51,13 +56,14 @@ pub fn add(app: &AppHandle, folder: &str) -> Result<Vec<RepoEntry>, String> {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| top.clone());
+    let entry = RepoEntry { path: top, name };
     let mut repos = load(app)?;
-    if !repos.iter().any(|r| same_path(&r.path, &top)) {
-        repos.push(RepoEntry { path: top, name });
+    if !repos.iter().any(|r| same_path(&r.path, &entry.path)) {
+        repos.push(entry.clone());
         repos.sort_by_key(|r| r.name.to_lowercase());
         save(app, &repos)?;
     }
-    Ok(repos)
+    Ok((repos, entry))
 }
 
 pub fn remove(app: &AppHandle, path: &str) -> Result<Vec<RepoEntry>, String> {

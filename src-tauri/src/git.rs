@@ -129,3 +129,66 @@ pub fn records(out: &str, sep: char) -> impl Iterator<Item = &str> {
         .map(|r| r.trim_start_matches('\n'))
         .filter(|r| !r.trim().is_empty())
 }
+
+/// Run git and pass each progress line on stderr (split on `\r` and `\n`) to `on_line`, for
+/// `git clone --progress`. Returns the last stderr lines as the error when git fails.
+pub fn run_progress(
+    dir: &Path,
+    args: &[&str],
+    on_line: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    use std::io::Read;
+    let mut child = command(dir, args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("{SPAWN_ERROR}: {e}"))?;
+    let mut stderr = child.stderr.take().ok_or("no stderr")?;
+    let (mut buf, mut line, mut tail) = ([0u8; 4096], Vec::new(), Vec::<String>::new());
+    let mut flush = |line: &mut Vec<u8>, tail: &mut Vec<String>| {
+        if line.is_empty() {
+            return;
+        }
+        let text = String::from_utf8_lossy(line).trim().to_string();
+        line.clear();
+        if text.is_empty() {
+            return;
+        }
+        on_line(&text);
+        tail.push(text);
+        if tail.len() > 8 {
+            tail.remove(0);
+        }
+    };
+    loop {
+        let n = stderr.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        for &b in &buf[..n] {
+            if b == b'\r' || b == b'\n' {
+                flush(&mut line, &mut tail);
+            } else {
+                line.push(b);
+            }
+        }
+    }
+    flush(&mut line, &mut tail);
+    let status = child.wait().map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        // Progress lines are noise in an error; keep the rest.
+        let lines: Vec<&str> = tail
+            .iter()
+            .map(String::as_str)
+            .filter(|l| !l.contains('%'))
+            .collect();
+        Err(if lines.is_empty() {
+            format!("git {} failed", args.join(" "))
+        } else {
+            lines.join("\n")
+        })
+    }
+}

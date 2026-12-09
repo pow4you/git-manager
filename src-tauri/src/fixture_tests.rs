@@ -1655,3 +1655,101 @@ fn stash_save_apply_pop_drop_and_restore() {
     assert!(sync::stash_list(&f.work).unwrap().is_empty());
     assert!(f.work.join("loose.txt").exists());
 }
+
+// ---- M11: new repository, clone, publish ----
+
+use crate::hub;
+
+#[test]
+fn create_a_new_repository_with_a_first_commit() {
+    let f = fixture();
+    let made = hub::create_repo(&hub::NewRepo {
+        parent: &f.root,
+        name: "fresh",
+        gitignore: Some("target/\n"),
+        readme: true,
+        identity: Some(("Demo", "demo@example.invalid", "demo-login")),
+    })
+    .unwrap();
+    assert_eq!(sh(&made, &["branch", "--show-current"]), "main");
+    assert_eq!(log_range_in(&made, "-1"), ["Initial commit"]);
+    assert_eq!(sh(&made, &["ls-files"]), ".gitignore\nREADME.md");
+    assert_eq!(sh(&made, &["config", "user.email"]), "demo@example.invalid");
+    assert_eq!(
+        sh(&made, &["config", crate::profiles::CREDENTIAL_KEY]),
+        "demo-login"
+    );
+    // Taken folder names are refused; an empty repo still gets its first commit.
+    let err = hub::create_repo(&hub::NewRepo {
+        parent: &f.root,
+        name: "fresh",
+        gitignore: None,
+        readme: false,
+        identity: None,
+    })
+    .unwrap_err();
+    assert!(err.contains("not empty"), "{err}");
+    let empty = hub::create_repo(&hub::NewRepo {
+        parent: &f.root,
+        name: "empty",
+        gitignore: None,
+        readme: false,
+        identity: Some(("Demo", "demo@example.invalid", "")),
+    })
+    .unwrap();
+    assert_eq!(sh(&empty, &["rev-list", "--count", "HEAD"]), "1");
+}
+
+fn log_range_in(dir: &Path, range: &str) -> Vec<String> {
+    sh(dir, &["log", "--format=%s", range])
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn clone_reports_progress_and_publish_pushes_to_the_new_remote() {
+    let f = fixture();
+    let url = format!(
+        "file:///{}",
+        f.root
+            .join("origin.git")
+            .to_string_lossy()
+            .replace('\\', "/")
+            .trim_start_matches('/')
+    );
+    let mut seen = Vec::new();
+    let cloned = hub::clone(&f.root, &url, "", None, &mut |p| seen.push(p)).unwrap();
+    assert!(cloned.ends_with("origin"));
+    assert_eq!(sh(&cloned, &["rev-parse", "HEAD"]), tip(&f, "origin/main"));
+    assert!(
+        seen.iter().any(|p| p.phase == "Receiving objects"),
+        "{seen:?}"
+    );
+    assert!(hub::clone(&f.root, &url, "origin", None, &mut |_| {}).is_err());
+
+    // Publishing: the remote part, against a new local bare repository.
+    let made = hub::create_repo(&hub::NewRepo {
+        parent: &f.root,
+        name: "to-publish",
+        gitignore: None,
+        readme: true,
+        identity: Some(("Demo", "demo@example.invalid", "")),
+    })
+    .unwrap();
+    let bare = f.root.join("published.git");
+    sh(&f.root, &["init", "-q", "--bare", bare.to_str().unwrap()]);
+    hub::connect_and_push(&made, "demo-login", bare.to_str().unwrap(), "main").unwrap();
+    assert_eq!(
+        sh(&made, &["rev-parse", "--abbrev-ref", "main@{upstream}"]),
+        "origin/main"
+    );
+    assert_eq!(
+        sh(&made, &["config", crate::profiles::CREDENTIAL_KEY]),
+        "demo-login"
+    );
+    assert_eq!(
+        sh(&bare, &["rev-parse", "main"]),
+        sh(&made, &["rev-parse", "main"])
+    );
+}

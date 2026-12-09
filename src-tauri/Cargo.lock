@@ -1253,6 +1253,7 @@ dependencies = [
 name = "git-manager"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "serde",
  "serde_json",
  "tauri",

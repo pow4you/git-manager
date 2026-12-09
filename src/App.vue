@@ -13,6 +13,7 @@ import type {
   OperationState,
   PullRequest,
   FileChange,
+  AddedRepo,
   Divergence,
   RefLabel,
   RepoEntry,
@@ -29,6 +30,10 @@ import ConfirmDialog from "./components/ConfirmDialog.vue";
 import WorkTreeDetail from "./components/WorkTreeDetail.vue";
 import SyncDialog from "./components/SyncDialog.vue";
 import StashDialog from "./components/StashDialog.vue";
+import AvatarImg from "./components/AvatarImg.vue";
+import NewRepoDialog from "./components/NewRepoDialog.vue";
+import CloneDialog from "./components/CloneDialog.vue";
+import PublishDialog from "./components/PublishDialog.vue";
 import type { MenuEntry } from "./menus";
 import { branchItems, commitItems } from "./menus";
 import RepoSwitcher from "./components/RepoSwitcher.vue";
@@ -94,6 +99,9 @@ const reshapePreset = ref<{ hash: string; action: StepAction } | null>(null);
 const stashes = ref<Stash[]>([]);
 const syncDialog = ref<{ mode: "pull" | "update"; info: Divergence; bases?: string[] } | null>(null);
 const showStash = ref(false);
+const showNewRepo = ref(false);
+const showClone = ref(false);
+const showPublish = ref(false);
 /** A button next to the notice; shown only while that notice is. */
 const noticeAction = ref<{ for: string; label: string; run: () => void } | null>(null);
 const ctxMenu = ref<{ x: number; y: number; title: string; items: MenuEntry[] } | null>(null);
@@ -122,7 +130,10 @@ const dialogOpen = computed(
     !!targetDialog.value ||
     !!confirm.value ||
     !!syncDialog.value ||
-    showStash.value,
+    showStash.value ||
+    showNewRepo.value ||
+    showClone.value ||
+    showPublish.value,
 );
 const localBranches = computed(
   () => branchInfo.value?.branches.filter((b) => b.kind === "local").map((b) => b.branch) ?? [],
@@ -904,6 +915,28 @@ function askDropStash(s: Stash) {
   };
 }
 
+// ----- New, clone, publish (M11) -----
+
+/** New repositories and clones go next to the current one by default, e.g. WebstormProjects. */
+const defaultParent = computed(() => current.value?.path.replace(/[\\/][^\\/]+[\\/]?$/, "") ?? "");
+const canPublish = computed(() => !github.value?.repo && !hasRemote.value);
+
+async function onRepoAdded(added: AddedRepo, verb: string) {
+  showNewRepo.value = false;
+  showClone.value = false;
+  repos.value = added.repos;
+  await switchRepo(added.entry);
+  say(`${verb} ${added.entry.name} in ${added.entry.path}.`);
+}
+
+async function onPublished(result: { message: string; url: string }) {
+  showPublish.value = false;
+  say(result.message);
+  noticeUrl.value = result.url;
+  await refresh();
+  await loadGithub();
+}
+
 async function onStashed(s: Stash) {
   showStash.value = false;
   say(`Stashed your changes as "${s.message}".`, restoreAction(s));
@@ -933,7 +966,15 @@ onBeforeUnmount(() => {
 <template>
   <div class="app">
     <header class="toolbar">
-      <RepoSwitcher :repos="repos" :current="current" @select="switchRepo" @add="addRepo" @remove="removeRepo" />
+      <RepoSwitcher
+        :repos="repos"
+        :current="current"
+        @select="switchRepo"
+        @add="addRepo"
+        @create="showNewRepo = true"
+        @clone="showClone = true"
+        @remove="removeRepo"
+      />
       <div v-if="current" class="head-branch">
         <span class="muted">Current branch</span>
         <strong>{{ headLabel }}</strong>
@@ -942,7 +983,7 @@ onBeforeUnmount(() => {
         data-settings-toggle
         :title="accountTitle"
         @click="openSettings('accounts')">
-        <span class="muted">Account</span>
+        <AvatarImg :login="identity.login.value" :label="accountLabel" :size="18" />
         <strong>{{ accountLabel }}</strong>
         <span v-if="identity.login.value" class="muted">@{{ identity.login.value }}</span>
       </button>
@@ -952,7 +993,7 @@ onBeforeUnmount(() => {
           {{ fetching ? "Fetching..." : "Fetch" }}
         </button>
         <button
-          v-if="headBranch"
+          v-if="headBranch && !canPublish"
           :disabled="opBusy || opBlocked || !headBranch.upstream"
           :title="
             headBranch.upstream
@@ -971,6 +1012,14 @@ onBeforeUnmount(() => {
         >
           Push<span v-if="headBranch.ahead" class="count">&uarr;{{ headBranch.ahead }}</span
           ><span v-else-if="!headBranch.upstream" class="count">new</span>
+        </button>
+        <button
+          v-if="headBranch && canPublish"
+          :disabled="opBusy || opBlocked"
+          title="Create this repository on GitHub, add it as a remote and push the current branch"
+          @click="showPublish = true"
+        >
+          Publish
         </button>
         <button
           v-if="op?.undo"
@@ -1166,8 +1215,12 @@ onBeforeUnmount(() => {
 
     <main v-else class="welcome">
       <h1>No repository selected</h1>
-      <p class="muted">Add a folder that contains a git repository to get started.</p>
-      <button class="primary" @click="addRepo">Add repository...</button>
+      <p class="muted">Add a folder that contains a git repository, start a new one, or clone one from GitHub.</p>
+      <div class="welcome-actions">
+        <button class="primary" @click="addRepo">Add existing...</button>
+        <button @click="showNewRepo = true">New repository...</button>
+        <button @click="showClone = true">Clone...</button>
+      </div>
     </main>
 
     <ReshapeDialog
@@ -1221,6 +1274,24 @@ onBeforeUnmount(() => {
       :bases="syncDialog.bases"
       @choose="chooseSync"
       @close="syncDialog = null"
+    />
+
+    <NewRepoDialog
+      v-if="showNewRepo"
+      :default-parent="defaultParent"
+      :default-profile="identity?.profile ?? null"
+      @done="onRepoAdded($event, 'Created')"
+      @close="showNewRepo = false"
+    />
+
+    <CloneDialog v-if="showClone" :default-parent="defaultParent" @done="onRepoAdded($event, 'Cloned')" @close="showClone = false" />
+
+    <PublishDialog
+      v-if="showPublish && current"
+      :repo="current.path"
+      :login="identity?.login.value ?? null"
+      @done="onPublished"
+      @close="showPublish = false"
     />
 
     <StashDialog
@@ -1337,7 +1408,7 @@ onBeforeUnmount(() => {
 
 .account {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   margin-left: 4px;
   border-color: transparent;
@@ -1453,5 +1524,10 @@ onBeforeUnmount(() => {
 .welcome h1 {
   margin: 0;
   font-size: 18px;
+}
+
+.welcome-actions {
+  display: flex;
+  gap: 6px;
 }
 </style>

@@ -4,6 +4,7 @@ import { computed } from "vue";
 import type { Branch, BranchInfo, Checks, GithubStatus, Stash } from "../api";
 import { relativeTime } from "../api";
 import { checksOf as checksFor, prOf as prFor } from "../menus";
+import AvatarImg from "./AvatarImg.vue";
 
 const props = defineProps<{
   info: BranchInfo | null;
@@ -88,9 +89,9 @@ function openMenu(b: Branch, e: MouseEvent) {
           v-if="prOf(b)"
           class="pr"
           :class="{ draft: prOf(b)!.draft }"
-          :title="`#${prOf(b)!.number} ${prOf(b)!.title}${prOf(b)!.draft ? ' (draft)' : ''}`"
+          :title="`#${prOf(b)!.number} ${prOf(b)!.title}${prOf(b)!.draft ? ' (draft)' : ''}, by ${prOf(b)!.author}`"
           @click.stop="emit('openUrl', prOf(b)!.url)"
-          >#{{ prOf(b)!.number }}</a
+          ><AvatarImg :login="prOf(b)!.author" :size="12" />#{{ prOf(b)!.number }}</a
         >
         <span
           v-if="checksOf(b)"
@@ -148,9 +149,9 @@ ${s.name}${s.branch ? ` on ${s.branch}` : ''}, ${relativeTime(s.time)}`"
           v-if="prOf(b)"
           class="pr"
           :class="{ draft: prOf(b)!.draft }"
-          :title="`#${prOf(b)!.number} ${prOf(b)!.title}${prOf(b)!.draft ? ' (draft)' : ''}`"
+          :title="`#${prOf(b)!.number} ${prOf(b)!.title}${prOf(b)!.draft ? ' (draft)' : ''}, by ${prOf(b)!.author}`"
           @click.stop="emit('openUrl', prOf(b)!.url)"
-          >#{{ prOf(b)!.number }}</a
+          ><AvatarImg :login="prOf(b)!.author" :size="12" />#{{ prOf(b)!.number }}</a
         >
         <span
           v-if="checksOf(b)"
@@ -332,6 +333,9 @@ h3 {
 }
 
 .pr {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-size: 11px;
   color: var(--accent);
   cursor: pointer;

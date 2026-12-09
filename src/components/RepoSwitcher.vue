@@ -5,7 +5,7 @@ import type { RepoEntry } from "../api";
 import { useEscapeLayer } from "../layers";
 
 defineProps<{ repos: RepoEntry[]; current: RepoEntry | null }>();
-const emit = defineEmits<{ select: [repo: RepoEntry]; add: []; remove: [repo: RepoEntry] }>();
+const emit = defineEmits<{ select: [repo: RepoEntry]; add: []; create: []; clone: []; remove: [repo: RepoEntry] }>();
 
 const open = ref(false);
 const root = ref<HTMLElement | null>(null);
@@ -25,9 +25,11 @@ function pick(repo: RepoEntry) {
   emit("select", repo);
 }
 
-function add() {
+function act(what: "add" | "create" | "clone") {
   open.value = false;
-  emit("add");
+  if (what === "add") emit("add");
+  else if (what === "create") emit("create");
+  else emit("clone");
 }
 </script>
 
@@ -55,7 +57,9 @@ function add() {
       </div>
       <div v-if="repos.length === 0" class="item muted">No repositories added.</div>
       <div class="footer">
-        <button @click="add">Add repository...</button>
+        <button title="Add a folder that already holds a git repository" @click="act('add')">Add existing...</button>
+        <button title="git init a new repository" @click="act('create')">New...</button>
+        <button title="Clone from GitHub or a URL" @click="act('clone')">Clone...</button>
       </div>
     </div>
   </div>
@@ -147,6 +151,8 @@ function add() {
 }
 
 .footer {
+  display: flex;
+  gap: 6px;
   border-top: 1px solid var(--border);
   margin-top: 4px;
   padding: 6px 4px 2px;
