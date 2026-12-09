@@ -52,6 +52,21 @@ fn grammar(l: Lang) -> Language {
     }
 }
 
+/// The language a name in this file belongs to, for matching uses to definitions: Vue and
+/// TypeScript share JavaScript's names.
+pub fn family(path: &str) -> Option<&'static str> {
+    if path.to_ascii_lowercase().ends_with(".vue") {
+        return Some("js");
+    }
+    Some(match lang_for(path)? {
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => "js",
+        Lang::Rust => "rust",
+        Lang::Python => "python",
+        Lang::Css => "css",
+        Lang::Json => "json",
+    })
+}
+
 /// Whether symbols can be found in this file at all.
 pub fn supported(path: &str) -> bool {
     path.to_ascii_lowercase().ends_with(".vue") || lang_for(path).is_some()
