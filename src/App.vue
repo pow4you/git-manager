@@ -1294,7 +1294,7 @@ onBeforeUnmount(() => {
         data-settings-toggle
         :title="accountTitle"
         @click="openSettings('accounts')">
-        <AvatarImg :login="identity.login.value" :label="accountLabel" :size="18" />
+        <AvatarImg :login="identity.login.value" :label="accountLabel" :size="1.125" />
         <strong>{{ accountLabel }}</strong>
         <span v-if="identity.login.value" class="muted">@{{ identity.login.value }}</span>
       </button>
@@ -1489,7 +1489,7 @@ onBeforeUnmount(() => {
         v-if="view === 'history'"
         ref="middle"
         class="middle view-enter"
-        :style="previewOpen ? { gridTemplateRows: `${previewSplit}fr 5px ${1 - previewSplit}fr` } : undefined"
+        :style="previewOpen ? { gridTemplateRows: `${previewSplit}fr 0.3125rem ${1 - previewSplit}fr` } : undefined"
       >
         <GraphView
           ref="graphView"
@@ -1749,27 +1749,27 @@ onBeforeUnmount(() => {
 .toolbar .icon {
   display: inline-flex;
   align-items: center;
-  padding: 4px 6px;
+  padding: 0.25rem 0.375rem;
 }
 
 .toolbar .icon.active {
   background: var(--bg);
   border-color: var(--accent, var(--border));
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.12);
+  box-shadow: inset 0 0.0625rem 0.125rem rgb(0 0 0 / 0.12);
 }
 
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--border);
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  border-bottom: 0.0625rem solid var(--border);
 }
 
 /* Unpushed and unpulled commits on the Push and Pull buttons. */
 .toolbar .count {
-  margin-left: 5px;
-  font-size: 11px;
+  margin-left: 0.3125rem;
+  font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
@@ -1777,26 +1777,26 @@ onBeforeUnmount(() => {
 .head-branch {
   display: flex;
   align-items: baseline;
-  gap: 8px;
-  padding-left: 12px;
-  border-left: 1px solid var(--border);
+  gap: 0.5rem;
+  padding-left: 0.75rem;
+  border-left: 0.0625rem solid var(--border);
 }
 
 .head-branch .muted {
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .account {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-left: 4px;
+  gap: 0.375rem;
+  margin-left: 0.25rem;
   border-color: transparent;
   background: transparent;
 }
 
 .account .muted {
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .spacer {
@@ -1806,10 +1806,10 @@ onBeforeUnmount(() => {
 .error-bar {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
-  padding: 6px 12px;
+  gap: 0.75rem;
+  padding: 0.375rem 0.75rem;
   color: var(--danger);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 0.0625rem solid var(--border);
   white-space: pre-wrap;
   user-select: text;
 }
@@ -1817,9 +1817,9 @@ onBeforeUnmount(() => {
 .notice-bar {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--border);
+  gap: 0.75rem;
+  padding: 0.375rem 0.75rem;
+  border-bottom: 0.0625rem solid var(--border);
   background: var(--diff-add);
   user-select: text;
 }
@@ -1829,11 +1829,11 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
   background: var(--badge-local);
   color: var(--badge-local-text);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 0.0625rem solid var(--border);
 }
 
 .op-bar.conflict {
@@ -1843,7 +1843,7 @@ onBeforeUnmount(() => {
 
 .op-actions {
   display: flex;
-  gap: 6px;
+  gap: 0.375rem;
   flex: none;
 }
 
@@ -1851,7 +1851,7 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) minmax(260px, 28%);
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) minmax(16.25rem, 28%);
 }
 
 .span-2 {
@@ -1880,7 +1880,7 @@ onBeforeUnmount(() => {
 .divider::before {
   content: "";
   position: absolute;
-  inset: -4px 0;
+  inset: -0.25rem 0;
   z-index: 1;
 }
 
@@ -1899,12 +1899,12 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .welcome h1 {
   margin: 0;
-  font-size: 18px;
+  font-size: 1.125rem;
 }
 
 .folder-drop {
@@ -1915,13 +1915,13 @@ onBeforeUnmount(() => {
   place-items: center;
   background: var(--backdrop);
   color: var(--text);
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 600;
   pointer-events: none;
 }
 
 .welcome-actions {
   display: flex;
-  gap: 6px;
+  gap: 0.375rem;
 }
 </style>

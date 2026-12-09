@@ -379,7 +379,7 @@ async function commit() {
 <style scoped>
 .changes {
   display: grid;
-  grid-template-columns: minmax(240px, 30%) minmax(0, 1fr);
+  grid-template-columns: minmax(15rem, 30%) minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
 }
@@ -388,15 +388,15 @@ async function commit() {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--border);
+  border-right: 0.0625rem solid var(--border);
 }
 
 .list-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 0.0625rem solid var(--border);
   font-weight: 600;
 }
 
@@ -407,15 +407,15 @@ async function commit() {
 
 .clean {
   flex: 1;
-  padding: 16px 12px;
+  padding: 1rem 0.75rem;
 }
 
 .commit {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--border);
+  gap: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  border-top: 0.0625rem solid var(--border);
   background: var(--bg-subtle);
 }
 
@@ -424,9 +424,9 @@ async function commit() {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 5px 8px;
+  padding: 0.3125rem 0.5rem;
   resize: vertical;
   user-select: text;
 }
@@ -439,7 +439,7 @@ async function commit() {
 
 .commit-row {
   display: flex;
-  gap: 6px;
+  gap: 0.375rem;
 }
 
 .commit-row .primary {
@@ -459,8 +459,8 @@ async function commit() {
 
 .anyway {
   align-self: flex-start;
-  padding: 2px 8px;
-  font-size: 12px;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.75rem;
   border-color: transparent;
   background: transparent;
   color: var(--text-muted);
@@ -473,27 +473,27 @@ async function commit() {
 
 .summary-row {
   display: flex;
-  gap: 6px;
+  gap: 0.375rem;
 }
 
 .suggest,
 .head-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
   white-space: nowrap;
 }
 
 .head-btn {
   margin-left: auto;
-  padding: 1px 8px;
-  font-size: 12px;
+  padding: 0.0625rem 0.5rem;
+  font-size: 0.75rem;
   font-weight: 400;
 }
 
 .nothing {
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: 1.5rem;
 }
 </style>

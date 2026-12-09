@@ -24,7 +24,7 @@ async function browse() {
 <style scoped>
 .row {
   display: flex;
-  gap: 6px;
+  gap: 0.375rem;
 }
 
 .row input {

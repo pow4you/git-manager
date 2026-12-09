@@ -154,75 +154,75 @@ async function merge(switchFirst = false) {
 .dialog {
   display: flex;
   flex-direction: column;
-  width: min(560px, 94vw);
+  width: min(35rem, 94vw);
   max-height: 88vh;
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 0.0625rem solid var(--border);
+  border-radius: 0.625rem;
   box-shadow: var(--shadow-dialog);
 }
 
 header {
-  padding: 16px 20px 4px;
+  padding: 1rem 1.25rem 0.25rem;
 }
 
 h2 {
-  margin: 0 0 6px;
-  font-size: 16px;
+  margin: 0 0 0.375rem;
+  font-size: 1rem;
 }
 
 .target select {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 2px 4px;
-  margin: 0 4px;
+  padding: 0.125rem 0.25rem;
+  margin: 0 0.25rem;
 }
 
 .body {
   overflow: auto;
-  padding: 4px 20px 12px;
+  padding: 0.25rem 1.25rem 0.75rem;
 }
 
 .conflicts {
-  margin: 8px 0;
-  padding: 8px 12px;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
   border-radius: var(--radius);
   background: var(--diff-del);
 }
 
 .conflicts p {
-  margin: 0 0 4px;
+  margin: 0 0 0.25rem;
 }
 
 .conflicts ul {
   margin: 0;
-  padding-left: 18px;
+  padding-left: 1.125rem;
 }
 
 .message {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-top: 10px;
+  gap: 0.25rem;
+  margin-top: 0.625rem;
 }
 
 .message textarea {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 5px 8px;
+  padding: 0.3125rem 0.5rem;
   resize: vertical;
   user-select: text;
 }
 
 .command {
-  margin: 8px 0 0;
-  font-size: 12px;
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -231,7 +231,7 @@ h2 {
 .error {
   color: var(--danger);
   margin: 0;
-  padding: 0 20px 8px;
+  padding: 0 1.25rem 0.5rem;
   white-space: pre-wrap;
   user-select: text;
 }
@@ -239,9 +239,9 @@ h2 {
 footer {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--border);
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  border-top: 0.0625rem solid var(--border);
 }
 
 .spacer {
@@ -249,6 +249,6 @@ footer {
 }
 
 .small {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 </style>

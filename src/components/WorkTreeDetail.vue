@@ -95,26 +95,26 @@ function preview(path: string) {
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  border-left: 1px solid var(--border);
+  border-left: 0.0625rem solid var(--border);
 }
 
 header {
-  padding: 14px 16px 10px;
-  border-bottom: 1px solid var(--border);
+  padding: 0.875rem 1rem 0.625rem;
+  border-bottom: 0.0625rem solid var(--border);
 }
 
 h2 {
-  margin: 0 0 6px;
-  font-size: 14px;
+  margin: 0 0 0.375rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
 header p {
-  margin: 0 0 10px;
+  margin: 0 0 0.625rem;
 }
 
 .op {
-  padding: 6px 8px;
+  padding: 0.375rem 0.5rem;
   border-radius: var(--radius);
   background: var(--bg-subtle);
 }
@@ -122,23 +122,23 @@ header p {
 .add {
   color: var(--ok);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .del {
   color: var(--danger);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .files-head {
-  padding: 8px 16px 4px;
-  font-size: 12px;
+  padding: 0.5rem 1rem 0.25rem;
+  font-size: 0.75rem;
 }
 
 .files {
   flex: 1;
   min-height: 0;
-  padding-bottom: 8px;
+  padding-bottom: 0.5rem;
 }
 </style>

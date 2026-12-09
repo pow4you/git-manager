@@ -45,9 +45,12 @@ function onRowMenu(row: Row, e: MouseEvent) {
   emit("rowMenu", row, e.clientX, e.clientY);
 }
 
-const ROW = 26;
-const LANE = 14;
-const PAD = 8;
+// Row height and lane geometry follow the root font size like the rem values in the CSS
+// (--row-height is 1.625rem). Scrolling and the SVG work in pixels, so they are measured here.
+const REM = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+const ROW = 1.625 * REM;
+const LANE = 0.875 * REM;
+const PAD = 0.5 * REM;
 const LANE_COLORS = 8;
 const OVERSCAN = 10;
 
@@ -188,7 +191,7 @@ defineExpose({ scrollToHash, scrollToTop });
             @contextmenu.prevent.stop="r.kind !== 'tag' && emit('refMenu', r, $event.clientX, $event.clientY)"
             @pointerdown="dragRef($event, r)"
             @gm-drop.stop="emit('refDrop', ($event as CustomEvent<DropDetail>).detail, r.name)"
-            >{{ r.name }}</span
+            ><span class="name">{{ r.name }}</span></span
           >
           <span class="text">{{ row.hash === WORK_TREE ? workTreeLabel || row.subject : row.subject }}</span>
         </div>
@@ -225,8 +228,8 @@ defineExpose({ scrollToHash, scrollToTop });
   height: var(--row-height);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-right: 12px;
+  gap: 0.5rem;
+  padding-right: 0.75rem;
   cursor: default;
 }
 
@@ -240,7 +243,7 @@ defineExpose({ scrollToHash, scrollToTop });
 }
 
 .row.more {
-  padding-left: 16px;
+  padding-left: 1rem;
   font-style: italic;
 }
 
@@ -258,21 +261,27 @@ defineExpose({ scrollToHash, scrollToTop });
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
   overflow: hidden;
 }
 
 /* Ref badges give way to the subject when space is short. */
 .subject .badge {
   flex: 0 1 auto;
-  min-width: 24px;
-  max-width: 160px;
+  min-width: 1.5rem;
+  max-width: 10rem;
+  overflow: hidden;
+}
+
+/* The badge is a flex box; the name inside it is what gets the ellipsis. */
+.subject .badge .name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .subject .text {
-  flex: 1 0 120px;
+  flex: 1 0 7.5rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -280,7 +289,7 @@ defineExpose({ scrollToHash, scrollToTop });
 
 .author {
   flex: none;
-  width: 130px;
+  width: 8.125rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -288,13 +297,13 @@ defineExpose({ scrollToHash, scrollToTop });
 
 .date {
   flex: none;
-  width: 100px;
+  width: 6.25rem;
   text-align: right;
   white-space: nowrap;
 }
 
 .empty {
-  padding: 24px;
+  padding: 1.5rem;
 }
 
 .row.worktree .text {

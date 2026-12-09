@@ -193,21 +193,21 @@ const label = (t: Target) => (t.kind === "remote" ? `${t.remote}/${t.branch}` : 
 .dialog {
   display: flex;
   flex-direction: column;
-  width: min(640px, 92vw);
+  width: min(40rem, 92vw);
   max-height: 86vh;
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 0.0625rem solid var(--border);
+  border-radius: 0.625rem;
   box-shadow: var(--shadow-dialog);
 }
 
 header {
-  padding: 16px 20px 8px;
+  padding: 1rem 1.25rem 0.5rem;
 }
 
 h2 {
-  margin: 0 0 6px;
-  font-size: 16px;
+  margin: 0 0 0.375rem;
+  font-size: 1rem;
 }
 
 header p {
@@ -217,20 +217,20 @@ header p {
 .body {
   flex: 1;
   overflow: auto;
-  padding: 4px 20px 12px;
+  padding: 0.25rem 1.25rem 0.75rem;
 }
 
 h3 {
   display: flex;
   align-items: baseline;
-  gap: 8px;
-  margin: 14px 0 4px;
-  font-size: 12px;
+  gap: 0.5rem;
+  margin: 0.875rem 0 0.25rem;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
 h3 .link {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: normal;
 }
 
@@ -238,20 +238,20 @@ h3 .link {
   list-style: none;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
 }
 
 .list li {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
+  gap: 0.5rem;
+  padding: 0.3125rem 0.625rem;
   cursor: default;
 }
 
 .list li + li {
-  border-top: 1px solid var(--border);
+  border-top: 0.0625rem solid var(--border);
 }
 
 .list li:hover {
@@ -267,13 +267,13 @@ h3 .link {
 }
 
 .when {
-  width: 110px;
+  width: 6.875rem;
   text-align: right;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .msg {
-  font-size: 12px;
+  font-size: 0.75rem;
   max-width: 55%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -282,22 +282,22 @@ h3 .link {
 
 .commands pre {
   margin: 0;
-  padding: 8px 10px;
+  padding: 0.5rem 0.625rem;
   background: var(--bg-subtle);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   white-space: pre-wrap;
   user-select: text;
 }
 
 .small {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .error {
   color: var(--danger);
   margin: 0;
-  padding: 0 20px 8px;
+  padding: 0 1.25rem 0.5rem;
   white-space: pre-wrap;
 }
 
@@ -308,8 +308,8 @@ h3 .link {
 footer {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--border);
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  border-top: 0.0625rem solid var(--border);
 }
 </style>

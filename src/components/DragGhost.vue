@@ -18,15 +18,15 @@ import { drag } from "../drag";
   z-index: 100;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  max-width: 320px;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
+  gap: 0.0625rem;
+  max-width: 20rem;
+  padding: 0.25rem 0.5rem;
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   background: var(--bg);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+  box-shadow: 0 0.25rem 0.875rem rgb(0 0 0 / 18%);
   pointer-events: none;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .what {

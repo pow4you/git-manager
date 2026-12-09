@@ -3,6 +3,7 @@
 // backdrop close it unless it is busy.
 import { useEscapeLayer } from "../layers";
 
+/** `width` is in rem; the dialog never gets wider than 94vw. */
 const props = defineProps<{ title: string; busy?: boolean; error?: string | null; width?: number }>();
 const emit = defineEmits<{ close: [] }>();
 
@@ -11,7 +12,7 @@ useEscapeLayer(() => !props.busy && emit("close"));
 
 <template>
   <div class="backdrop" @mousedown.self="!busy && emit('close')">
-    <div class="dialog" role="dialog" :aria-label="title" :style="width ? { width: `min(${width}px, 94vw)` } : undefined">
+    <div class="dialog" role="dialog" :aria-label="title" :style="width ? { width: `min(${width}rem, 94vw)` } : undefined">
       <header>
         <h2>{{ title }}</h2>
       </header>
@@ -40,39 +41,39 @@ useEscapeLayer(() => !props.busy && emit("close"));
 .dialog {
   display: flex;
   flex-direction: column;
-  width: min(480px, 94vw);
+  width: min(30rem, 94vw);
   max-height: 88vh;
   background: var(--bg);
   color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 0.0625rem solid var(--border);
+  border-radius: 0.625rem;
   box-shadow: var(--shadow-dialog);
 }
 
 header {
-  padding: 16px 20px 4px;
+  padding: 1rem 1.25rem 0.25rem;
 }
 
 h2 {
-  margin: 0 0 6px;
-  font-size: 16px;
+  margin: 0 0 0.375rem;
+  font-size: 1rem;
   overflow-wrap: anywhere;
 }
 
 .body {
   overflow: auto;
-  padding: 4px 20px 12px;
+  padding: 0.25rem 1.25rem 0.75rem;
 }
 
 .body :deep(p) {
-  margin: 0 0 8px;
+  margin: 0 0 0.5rem;
 }
 
 .body :deep(.field) {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-bottom: 10px;
+  gap: 0.25rem;
+  margin-bottom: 0.625rem;
 }
 
 .body :deep(input[type="text"]),
@@ -80,37 +81,37 @@ h2 {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 5px 8px;
+  padding: 0.3125rem 0.5rem;
   user-select: text;
 }
 
 .body :deep(.check) {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
 }
 
 .body :deep(.hint) {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .body :deep(.problem) {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--danger);
 }
 
 .body :deep(.warning) {
-  padding: 8px 12px;
+  padding: 0.5rem 0.75rem;
   border-radius: var(--radius);
   background: var(--diff-del);
 }
 
 .body :deep(.command) {
-  margin: 8px 0 0;
+  margin: 0.5rem 0 0;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
@@ -118,7 +119,7 @@ h2 {
 .error {
   color: var(--danger);
   margin: 0;
-  padding: 0 20px 8px;
+  padding: 0 1.25rem 0.5rem;
   white-space: pre-wrap;
   user-select: text;
 }
@@ -126,9 +127,9 @@ h2 {
 footer {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--border);
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  border-top: 0.0625rem solid var(--border);
 }
 
 .spacer {
@@ -136,6 +137,6 @@ footer {
 }
 
 .small {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 </style>

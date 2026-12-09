@@ -203,23 +203,23 @@ async function queue() {
 .dialog {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  width: min(480px, 94vw);
+  gap: 0.625rem;
+  width: min(30rem, 94vw);
   max-height: 90vh;
-  padding: 18px 20px 14px;
+  padding: 1.125rem 1.25rem 0.875rem;
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 0.0625rem solid var(--border);
+  border-radius: 0.625rem;
   box-shadow: var(--shadow-dialog);
 }
 
 .dialog.drip {
-  width: min(640px, 94vw);
+  width: min(40rem, 94vw);
 }
 
 h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 1rem;
 }
 
 p {
@@ -228,28 +228,28 @@ p {
 
 .message {
   margin: 0;
-  padding: 6px 10px;
+  padding: 0.375rem 0.625rem;
   white-space: pre-wrap;
-  border-left: 3px solid var(--border);
+  border-left: 0.1875rem solid var(--border);
   background: var(--bg-subtle);
-  max-height: 120px;
+  max-height: 7.5rem;
   overflow: auto;
 }
 
 .row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .row > span {
-  min-width: 40px;
+  min-width: 2.5rem;
 }
 
 .choice {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
 }
 
 input,
@@ -257,27 +257,27 @@ select {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 3px 6px;
+  padding: 0.1875rem 0.375rem;
 }
 
 .num {
-  width: 64px;
+  width: 4rem;
 }
 
 .plan {
   min-height: 0;
   overflow: auto;
-  max-height: 280px;
-  border: 1px solid var(--border);
+  max-height: 17.5rem;
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
 }
 
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 th {
@@ -290,12 +290,12 @@ th {
 
 th,
 td {
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--border);
+  padding: 0.25rem 0.5rem;
+  border-bottom: 0.0625rem solid var(--border);
 }
 
 .subject {
-  max-width: 320px;
+  max-width: 20rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -313,7 +313,7 @@ td {
 footer {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 4px;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
 }
 </style>

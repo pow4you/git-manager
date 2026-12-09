@@ -167,7 +167,7 @@ defineExpose({ save: () => (dirty.value ? save() : Promise.resolve(true)), disca
           <h3>Profiles</h3>
           <ul class="profiles">
             <li v-for="p in profiles" :key="p.id" :class="{ active: identity?.profile === p.id }">
-              <AvatarImg :login="p.login || null" :label="p.label" :size="28" />
+              <AvatarImg :login="p.login || null" :label="p.label" :size="1.75" />
               <div class="who">
                 <strong>{{ p.label }}</strong>
                 <span class="muted">{{ p.name }} &lt;{{ p.email }}&gt;</span>
@@ -247,7 +247,7 @@ defineExpose({ save: () => (dirty.value ? save() : Promise.resolve(true)), disca
 
 
 header {
-  padding: 0 0 4px;
+  padding: 0 0 0.25rem;
 }
 
 
@@ -256,19 +256,19 @@ header p {
 }
 
 h3 {
-  margin: 14px 0 6px;
-  font-size: 13px;
+  margin: 0.875rem 0 0.375rem;
+  font-size: 0.8125rem;
 }
 
 .body {
-  padding: 0 0 12px;
+  padding: 0 0 0.75rem;
 }
 
 dl {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 2px 12px;
-  margin: 0 0 8px;
+  gap: 0.125rem 0.75rem;
+  margin: 0 0 0.5rem;
 }
 
 dt {
@@ -281,26 +281,26 @@ dd {
 }
 
 .scope {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .profiles {
   list-style: none;
-  margin: 0 0 8px;
+  margin: 0 0 0.5rem;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
 }
 
 .profiles li {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 0.375rem;
+  padding: 0.5rem 0.625rem;
 }
 
 .profiles li + li {
-  border-top: 1px solid var(--border);
+  border-top: 0.0625rem solid var(--border);
 }
 
 .profiles li.active {
@@ -315,7 +315,7 @@ dd {
 }
 
 .who span {
-  font-size: 12px;
+  font-size: 0.75rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -324,26 +324,26 @@ dd {
 .edit {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 4px 12px 12px;
-  border: 1px solid var(--border);
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem 0.75rem;
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
 }
 
 .edit label {
   display: grid;
-  grid-template-columns: 140px 1fr;
+  grid-template-columns: 8.75rem 1fr;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .edit input {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 4px 8px;
+  padding: 0.25rem 0.5rem;
   user-select: text;
 }
 
@@ -353,19 +353,19 @@ dd {
 
 .add-actions {
   display: flex;
-  gap: 6px;
+  gap: 0.375rem;
 }
 
 .edit-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 0.375rem;
 }
 
 .info,
 .error {
   margin: 0;
-  padding: 0 0 8px;
+  padding: 0 0 0.5rem;
   white-space: pre-wrap;
   user-select: text;
 }

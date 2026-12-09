@@ -117,7 +117,7 @@ const age = (iso: string) => {
 </script>
 
 <template>
-  <DialogShell title="Clone a repository" :busy="busy" :error="error" :width="600" @close="emit('close')">
+  <DialogShell title="Clone a repository" :busy="busy" :error="error" :width="37.5" @close="emit('close')">
     <form id="clone-form" @submit.prevent="submit">
       <div class="tabs" role="tablist">
         <button
@@ -155,7 +155,7 @@ const age = (iso: string) => {
               </span>
               <span class="when muted">{{ age(r.pushedAt) }}</span>
               <span v-if="r.description" class="desc muted">{{ r.description }}</span>
-              <span v-if="accounts.length > 1" class="via muted"><AvatarImg :login="r.account" :size="12" /> {{ r.account }}</span>
+              <span v-if="accounts.length > 1" class="via muted"><AvatarImg :login="r.account" :size="0.75" /> {{ r.account }}</span>
             </div>
             <div v-if="!filtered.length" class="none muted">{{ query ? "No repository matches." : "No repositories." }}</div>
           </template>
@@ -203,8 +203,8 @@ const age = (iso: string) => {
 <style scoped>
 .tabs {
   display: flex;
-  gap: 4px;
-  margin-bottom: 10px;
+  gap: 0.25rem;
+  margin-bottom: 0.625rem;
 }
 
 .tabs button.active {
@@ -215,27 +215,27 @@ const age = (iso: string) => {
 .search {
   width: 100%;
   box-sizing: border-box;
-  margin-bottom: 6px;
+  margin-bottom: 0.375rem;
 }
 
 .list {
-  height: 220px;
+  height: 13.75rem;
   overflow: auto;
-  margin-bottom: 10px;
-  border: 1px solid var(--border);
+  margin-bottom: 0.625rem;
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
 }
 
 .repo {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 0 8px;
-  padding: 5px 10px;
+  gap: 0 0.5rem;
+  padding: 0.3125rem 0.625rem;
   cursor: default;
 }
 
 .repo + .repo {
-  border-top: 1px solid var(--border);
+  border-top: 0.0625rem solid var(--border);
 }
 
 .repo:hover {
@@ -244,19 +244,19 @@ const age = (iso: string) => {
 
 .repo.selected {
   background: var(--accent-subtle, var(--bg-hover));
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 0.125rem 0 0 var(--accent);
 }
 
 .repo-name {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
   font-weight: 500;
 }
 
 .when,
 .via {
-  font-size: 11px;
+  font-size: 0.6875rem;
   text-align: right;
 }
 
@@ -264,31 +264,31 @@ const age = (iso: string) => {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 3px;
+  gap: 0.1875rem;
   grid-column: 2;
 }
 
 .desc {
   grid-column: 1;
-  font-size: 12px;
+  font-size: 0.75rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .none {
-  padding: 10px;
+  padding: 0.625rem;
 }
 
 .progress {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0.25rem;
 }
 
 .bar {
-  height: 6px;
-  border-radius: 3px;
+  height: 0.375rem;
+  border-radius: 0.1875rem;
   background: var(--bg-hover);
   overflow: hidden;
 }
@@ -300,7 +300,7 @@ const age = (iso: string) => {
 }
 
 .small {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .mono {

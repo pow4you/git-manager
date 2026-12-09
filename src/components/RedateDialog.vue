@@ -200,21 +200,21 @@ async function apply() {
 .dialog {
   display: flex;
   flex-direction: column;
-  width: min(820px, 96vw);
+  width: min(51.25rem, 96vw);
   max-height: 90vh;
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 0.0625rem solid var(--border);
+  border-radius: 0.625rem;
   box-shadow: var(--shadow-dialog);
 }
 
 header {
-  padding: 16px 20px 8px;
+  padding: 1rem 1.25rem 0.5rem;
 }
 
 h2 {
-  margin: 0 0 4px;
-  font-size: 16px;
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
 }
 
 header p {
@@ -225,55 +225,55 @@ header p {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  padding: 6px 20px 10px;
+  gap: 0.5rem 0.875rem;
+  padding: 0.375rem 1.25rem 0.625rem;
 }
 
 .window label {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
 }
 
 .days {
   display: inline-flex;
-  gap: 6px;
+  gap: 0.375rem;
 }
 
 .day {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 input {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 2px 5px;
+  padding: 0.125rem 0.3125rem;
 }
 
 .num {
-  width: 52px;
+  width: 3.25rem;
 }
 
 .body {
-  padding: 12px 20px;
+  padding: 0.75rem 1.25rem;
 }
 
 .table {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  margin: 0 20px;
-  border: 1px solid var(--border);
+  margin: 0 1.25rem;
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
 }
 
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 th {
@@ -286,8 +286,8 @@ th {
 
 th,
 td {
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--border);
+  padding: 0.25rem 0.5rem;
+  border-bottom: 0.0625rem solid var(--border);
 }
 
 tr.kept td {
@@ -295,7 +295,7 @@ tr.kept td {
 }
 
 .subject {
-  max-width: 340px;
+  max-width: 21.25rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -311,16 +311,16 @@ tr.kept td {
 }
 
 .error {
-  margin: 8px 20px 0;
+  margin: 0.5rem 1.25rem 0;
 }
 
 footer {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 20px;
-  margin-top: 10px;
-  border-top: 1px solid var(--border);
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  margin-top: 0.625rem;
+  border-top: 0.0625rem solid var(--border);
 }
 
 .spacer {
@@ -328,6 +328,6 @@ footer {
 }
 
 .small {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 </style>

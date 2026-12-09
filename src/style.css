@@ -33,10 +33,10 @@
   --accent-contrast: #ffffff;
   --warn: #bf8700;
   --backdrop: rgb(0 0 0 / 0.3);
-  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.15);
-  --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.25);
+  --shadow-pop: 0 0.5rem 1.5rem rgb(0 0 0 / 0.15);
+  --shadow-dialog: 0 1rem 3rem rgb(0 0 0 / 0.25);
   /* Extra mark on selected rows, e.g. an accent bar: a box-shadow value. */
-  --selected-mark: inset 3px 0 0 var(--accent);
+  --selected-mark: inset 0.1875rem 0 0 var(--accent);
   /* What the sidebar and toolbar use for text, hover, selection and borders. */
   --sidebar-text: var(--text);
   --sidebar-muted: var(--text-muted);
@@ -54,9 +54,9 @@
   --dur: 150ms;
   --dur-slow: 220ms;
   /* The sidebar and the repo selector above it share this width, so their edges line up. */
-  --sidebar-width: 240px;
-  --row-height: 26px;
-  --radius: 6px;
+  --sidebar-width: 15rem;
+  --row-height: 1.625rem;
+  --radius: 0.375rem;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
   color-scheme: light;
@@ -66,8 +66,8 @@
   color-scheme: dark;
   --warn: #d29922;
   --backdrop: rgb(0 0 0 / 0.5);
-  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.45);
-  --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.55);
+  --shadow-pop: 0 0.5rem 1.5rem rgb(0 0 0 / 0.45);
+  --shadow-dialog: 0 1rem 3rem rgb(0 0 0 / 0.55);
   --bg: #0b0f15;
   --bg-subtle: #121821;
   --bg-hover: #1a2230;
@@ -116,7 +116,7 @@ body,
 }
 
 body {
-  font: 13px/1.4 var(--font);
+  font: 0.8125rem/1.4 var(--font);
   color: var(--text);
   background: var(--bg);
   overflow: hidden;
@@ -127,9 +127,9 @@ button {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 4px 10px;
+  padding: 0.25rem 0.625rem;
   cursor: pointer;
 }
 
@@ -171,10 +171,10 @@ input[type="number"] {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 2px 6px;
-  width: 64px;
+  padding: 0.125rem 0.375rem;
+  width: 4rem;
 }
 
 .muted {
@@ -183,15 +183,16 @@ input[type="number"] {
 
 .mono {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .badge {
-  display: inline-block;
-  font-size: 11px;
-  line-height: 16px;
-  padding: 0 6px;
-  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  padding: 0 0.375rem;
+  border-radius: 0.5rem;
   white-space: nowrap;
   vertical-align: middle;
 }
@@ -285,8 +286,8 @@ button:active:not(:disabled) {
 input:focus-visible,
 select:focus-visible,
 button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: 0.125rem solid var(--accent);
+  outline-offset: 0.0625rem;
 }
 
 .row,
@@ -327,21 +328,21 @@ button:focus-visible {
 @keyframes gm-pop {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
+    transform: translateY(0.5rem) scale(0.98);
   }
 }
 
 @keyframes gm-drop {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.98);
+    transform: translateY(-0.25rem) scale(0.98);
   }
 }
 
 @keyframes gm-fade-up {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(0.25rem);
   }
 }
 
@@ -362,7 +363,7 @@ body.dragging * {
 }
 
 .drop-over {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  outline: 0.125rem solid var(--accent);
+  outline-offset: -0.125rem;
   background: var(--bg-hover);
 }

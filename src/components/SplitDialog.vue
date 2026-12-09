@@ -543,21 +543,21 @@ async function commitAll() {
 .dialog {
   display: flex;
   flex-direction: column;
-  width: min(1400px, 97vw);
-  height: min(820px, 94vh);
+  width: min(87.5rem, 97vw);
+  height: min(51.25rem, 94vh);
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 0.0625rem solid var(--border);
+  border-radius: 0.625rem;
   box-shadow: var(--shadow-dialog);
 }
 
 header {
-  padding: 16px 20px 8px;
+  padding: 1rem 1.25rem 0.5rem;
 }
 
 h2 {
-  margin: 0 0 4px;
-  font-size: 16px;
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
 }
 
 header p {
@@ -565,27 +565,27 @@ header p {
 }
 
 .body {
-  padding: 12px 20px;
+  padding: 0.75rem 1.25rem;
 }
 
 .board {
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: 10px;
+  gap: 0.625rem;
   align-items: stretch;
   overflow-x: auto;
-  padding: 8px 20px 12px;
+  padding: 0.5rem 1.25rem 0.75rem;
 }
 
 .column {
-  flex: 0 0 360px;
+  flex: 0 0 22.5rem;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px;
+  gap: 0.375rem;
+  padding: 0.5rem;
   overflow-y: auto;
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-subtle);
 }
@@ -594,22 +594,22 @@ header p {
    covers the board's padding strip, where scrolled columns would show. */
 .column.out {
   position: sticky;
-  left: 20px;
+  left: 1.25rem;
   z-index: 1;
-  flex-basis: 340px;
+  flex-basis: 21.25rem;
   border-style: dashed;
-  box-shadow: -21px 0 0 var(--bg);
+  box-shadow: -1.3125rem 0 0 var(--bg);
 }
 
 .column.out.pinned {
   box-shadow:
-    -21px 0 0 var(--bg),
-    8px 0 12px -6px rgb(0 0 0 / 0.2);
+    -1.3125rem 0 0 var(--bg),
+    0.5rem 0 0.75rem -0.375rem rgb(0 0 0 / 0.2);
 }
 
 h3 {
-  margin: 2px 2px 4px;
-  font-size: 12px;
+  margin: 0.125rem 0.125rem 0.25rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--text-muted);
 }
@@ -617,11 +617,11 @@ h3 {
 .col-head {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 0.125rem;
 }
 
 .num {
-  min-width: 18px;
+  min-width: 1.125rem;
   font-weight: 600;
   color: var(--text-muted);
 }
@@ -629,7 +629,7 @@ h3 {
 .icon {
   display: inline-grid;
   place-items: center;
-  padding: 2px;
+  padding: 0.125rem;
 }
 
 .spacer {
@@ -641,9 +641,9 @@ textarea {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 4px 6px;
+  padding: 0.25rem 0.375rem;
   resize: vertical;
   user-select: text;
 }
@@ -653,36 +653,36 @@ textarea {
 }
 
 textarea {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 select {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 1px 4px;
+  padding: 0.0625rem 0.25rem;
 }
 
 .mini {
-  padding: 0 6px;
-  font-size: 11px;
+  padding: 0 0.375rem;
+  font-size: 0.6875rem;
 }
 
 .hint {
-  margin: 2px;
-  font-size: 12px;
+  margin: 0.125rem;
+  font-size: 0.75rem;
 }
 
 .card {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 6px 8px;
+  gap: 0.1875rem;
+  padding: 0.375rem 0.5rem;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
 }
 
@@ -693,7 +693,7 @@ select {
 .card-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
   min-width: 0;
   cursor: grab;
 }
@@ -705,17 +705,17 @@ select {
   white-space: nowrap;
   font-family: var(--mono);
   font-weight: 600;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .kind {
   flex: none;
-  padding: 0 5px;
-  font-size: 10px;
-  line-height: 15px;
-  border-radius: 8px;
+  padding: 0 0.3125rem;
+  font-size: 0.625rem;
+  line-height: 0.9375rem;
+  border-radius: 0.5rem;
   background: var(--bg-subtle);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   color: var(--text-muted);
 }
 
@@ -724,12 +724,12 @@ select {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .count {
   flex: none;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-family: var(--mono);
 }
 
@@ -742,35 +742,35 @@ select {
 }
 
 .reason {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-muted);
 }
 
 .warn-text {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--warn);
 }
 
 .card-tools {
   display: flex;
-  gap: 6px;
+  gap: 0.375rem;
   align-items: center;
 }
 
 .move {
-  font-size: 11px;
-  max-width: 200px;
+  font-size: 0.6875rem;
+  max-width: 12.5rem;
 }
 
 .lines {
-  margin: 2px 0 0;
+  margin: 0.125rem 0 0;
   overflow-x: auto;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.45;
   background: var(--bg-subtle);
   border-radius: var(--radius);
-  padding: 2px 0;
+  padding: 0.125rem 0;
 }
 
 .line {
@@ -785,15 +785,15 @@ select {
 
 .no {
   flex: none;
-  width: 30px;
-  padding-right: 4px;
+  width: 1.875rem;
+  padding-right: 0.25rem;
   text-align: right;
   color: var(--text-muted);
   user-select: none;
 }
 
 .text {
-  padding: 0 6px 0 2px;
+  padding: 0 0.375rem 0 0.125rem;
 }
 
 .l-add {
@@ -805,8 +805,8 @@ select {
 }
 
 .line.sel {
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
+  outline: 0.0625rem solid var(--accent);
+  outline-offset: -0.0625rem;
   background: color-mix(in srgb, var(--accent) 22%, transparent);
   cursor: grab;
 }
@@ -819,7 +819,7 @@ select {
 .error {
   color: var(--danger);
   margin: 0;
-  padding: 0 20px 8px;
+  padding: 0 1.25rem 0.5rem;
   white-space: pre-wrap;
   user-select: text;
 }
@@ -827,12 +827,12 @@ select {
 footer {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--border);
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  border-top: 0.0625rem solid var(--border);
 }
 
 .small {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 </style>

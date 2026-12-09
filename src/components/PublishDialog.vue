@@ -77,13 +77,13 @@ async function submit() {
 </script>
 
 <template>
-  <DialogShell title="Publish to GitHub" :busy="busy" :error="error" :width="520" @close="emit('close')">
+  <DialogShell title="Publish to GitHub" :busy="busy" :error="error" :width="32.5" @close="emit('close')">
     <form id="publish-form" @submit.prevent="submit">
       <template v-if="!confirming">
         <label class="field">
           <span class="muted">Account</span>
           <span class="row">
-            <AvatarImg :login="account" :size="20" />
+            <AvatarImg :login="account" :size="1.25" />
             <select v-model="account" :disabled="busy || !accounts.length">
               <option v-for="a in accounts" :key="a" :value="a">{{ a }}</option>
             </select>
@@ -147,7 +147,7 @@ async function submit() {
 .row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .row select {

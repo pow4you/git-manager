@@ -111,11 +111,11 @@ function openMenu(b: Branch, e: MouseEvent) {
       :style="{ '--tab': view === 'queue' ? 2 : view === 'history' ? 1 : 0 }"
     >
       <button :class="{ active: view === 'changes' }" @click="emit('view', 'changes')">
-        Changes <span v-if="changeCount" class="count-pill">{{ changeCount }}</span>
+        Changes<span v-if="changeCount" class="count-pill">{{ changeCount }}</span>
       </button>
       <button :class="{ active: view === 'history' }" @click="emit('view', 'history')">History</button>
       <button :class="{ active: view === 'queue' }" title="Scheduled pushes and commits" @click="emit('view', 'queue')">
-        Queue <span v-if="queueCount" class="count-pill">{{ queueCount }}</span>
+        Queue<span v-if="queueCount" class="count-pill">{{ queueCount }}</span>
       </button>
     </nav>
     <div class="scroll">
@@ -194,7 +194,7 @@ function openMenu(b: Branch, e: MouseEvent) {
           :class="{ draft: prOf(b)!.draft }"
           :title="`#${prOf(b)!.number} ${prOf(b)!.title}${prOf(b)!.draft ? ' (draft)' : ''}, by ${prOf(b)!.author}`"
           @click.stop="emit('openUrl', prOf(b)!.url)"
-          ><AvatarImg :login="prOf(b)!.author" :size="12" />#{{ prOf(b)!.number }}</a
+          ><AvatarImg :login="prOf(b)!.author" :size="0.75" />#{{ prOf(b)!.number }}</a
         >
         <span
           v-if="checksOf(b)"
@@ -258,7 +258,7 @@ ${s.name}${s.branch ? ` on ${s.branch}` : ''}, ${relativeTime(s.time)}`"
           :class="{ draft: prOf(b)!.draft }"
           :title="`#${prOf(b)!.number} ${prOf(b)!.title}${prOf(b)!.draft ? ' (draft)' : ''}, by ${prOf(b)!.author}`"
           @click.stop="emit('openUrl', prOf(b)!.url)"
-          ><AvatarImg :login="prOf(b)!.author" :size="12" />#{{ prOf(b)!.number }}</a
+          ><AvatarImg :login="prOf(b)!.author" :size="0.75" />#{{ prOf(b)!.number }}</a
         >
         <span
           v-if="checksOf(b)"
@@ -284,29 +284,33 @@ ${s.name}${s.branch ? ` on ${s.branch}` : ''}, ${relativeTime(s.time)}`"
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--border);
+  border-right: 0.0625rem solid var(--border);
 }
 
+/* Three tabs of a fixed, equal width: nothing in them (bold label, counters) can move them. */
 .views {
   position: relative;
-  display: flex;
-  gap: 4px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.5rem 0.625rem;
+  border-bottom: 0.0625rem solid var(--border);
 }
 
-/* One pill slides between the tabs instead of each tab lighting up on its own. */
+/* One pill slides between the tabs instead of each tab lighting up on its own. It is one column
+   wide: the row minus its side padding (2 x 0.625rem) and the two gaps (2 x 0.25rem), over 3.
+   --tab (0, 1 or 2, set in the template) moves it one column plus one gap per tab. */
 .views::before {
   content: "";
   position: absolute;
-  top: 8px;
-  bottom: 8px;
-  left: 10px;
-  width: calc((100% - 28px) / 3);
-  border: 1px solid var(--border);
+  top: 0.5rem;
+  bottom: 0.5rem;
+  left: 0.625rem;
+  width: calc((100% - 1.75rem) / 3);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   background: var(--bg);
-  transform: translateX(calc(var(--tab, 0) * (100% + 4px)));
+  transform: translateX(calc(var(--tab, 0) * (100% + 0.25rem)));
   transition:
     transform var(--dur) var(--ease-out),
     opacity var(--dur-fast) ease;
@@ -318,9 +322,9 @@ ${s.name}${s.branch ? ` on ${s.branch}` : ''}, ${relativeTime(s.time)}`"
 
 .views button {
   position: relative;
-  flex: 1 1 0;
   min-width: 0;
-  padding-inline: 2px;
+  overflow: visible;
+  padding-inline: 0.125rem;
   white-space: nowrap;
   border-color: transparent;
   background: transparent;
@@ -335,14 +339,20 @@ ${s.name}${s.branch ? ` on ${s.branch}` : ''}, ${relativeTime(s.time)}`"
   font-weight: 600;
 }
 
+/* The counter sits on the tab's top-right corner, above the label, so it takes no width. Its
+   weight is fixed so it does not change when the tab turns bold. */
 .count-pill {
-  display: inline-block;
-  min-width: 18px;
-  padding: 0 5px;
-  margin-left: 4px;
-  border-radius: 9px;
-  font-size: 11px;
-  line-height: 16px;
+  position: absolute;
+  top: -0.4375rem;
+  right: -0.25rem;
+  display: flex;
+  justify-content: center;
+  min-width: 1rem;
+  padding: 0 0.25rem;
+  font-weight: 600;
+  border-radius: 0.4375rem;
+  font-size: 0.625rem;
+  line-height: 0.875rem;
   background: var(--accent);
   color: var(--accent-contrast);
 }
@@ -350,12 +360,12 @@ ${s.name}${s.branch ? ` on ${s.branch}` : ''}, ${relativeTime(s.time)}`"
 .scroll {
   flex: 1;
   overflow: auto;
-  padding: 8px 0;
+  padding: 0.5rem 0;
 }
 
 h3 {
-  margin: 10px 14px 4px;
-  font-size: 11px;
+  margin: 0.625rem 0.875rem 0.25rem;
+  font-size: 0.6875rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -365,8 +375,8 @@ h3 {
 .branch {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 14px 3px 22px;
+  gap: 0.375rem;
+  padding: 0.1875rem 0.875rem 0.1875rem 1.375rem;
   cursor: default;
 }
 
@@ -380,11 +390,11 @@ h3 {
 
 .branch.head::before {
   content: "";
-  width: 6px;
-  height: 6px;
+  width: 0.375rem;
+  height: 0.375rem;
   border-radius: 50%;
   background: var(--accent);
-  margin-left: -12px;
+  margin-left: -0.75rem;
 }
 
 .name {
@@ -397,15 +407,16 @@ h3 {
 
 .more {
   display: none;
-  padding: 0 5px;
-  font-size: 11px;
-  line-height: 16px;
+  padding: 0 0.3125rem;
+  font-size: 0.6875rem;
+  line-height: 1rem;
   border-color: transparent;
   background: transparent;
 }
 
 .branch:hover .more {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
 }
 
 .stash .when {
@@ -414,7 +425,7 @@ h3 {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .with-action {
@@ -427,9 +438,9 @@ h3 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
-  margin-right: -6px;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-right: -0.375rem;
   padding: 0;
   border-color: transparent;
   background: transparent;
@@ -444,8 +455,8 @@ h3 {
 .pr {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  font-size: 11px;
+  gap: 0.1875rem;
+  font-size: 0.6875rem;
   color: var(--accent);
   cursor: pointer;
   font-variant-numeric: tabular-nums;
@@ -461,8 +472,8 @@ h3 {
 
 .ci {
   flex: none;
-  width: 8px;
-  height: 8px;
+  width: 0.5rem;
+  height: 0.5rem;
   border-radius: 50%;
   cursor: pointer;
 }
@@ -480,13 +491,13 @@ h3 {
 }
 
 .count {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .none {
-  padding: 3px 22px;
+  padding: 0.1875rem 1.375rem;
 }
 
 .lock {
@@ -497,9 +508,9 @@ h3 {
 .row-action,
 .start {
   flex: none;
-  padding: 0 6px;
-  font-size: 11px;
-  line-height: 16px;
+  padding: 0 0.375rem;
+  font-size: 0.6875rem;
+  line-height: 1rem;
   text-transform: none;
   letter-spacing: 0;
   font-weight: 500;
@@ -508,7 +519,7 @@ h3 {
 .badge.groups {
   flex: none;
   cursor: pointer;
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   background: var(--bg);
   color: var(--accent);
 }
@@ -518,13 +529,13 @@ h3 {
 }
 
 .actions {
-  padding: 10px 14px;
-  border-top: 1px solid var(--border);
+  padding: 0.625rem 0.875rem;
+  border-top: 0.0625rem solid var(--border);
 }
 
 .gh-error {
-  margin: 0 0 8px;
-  font-size: 11px;
+  margin: 0 0 0.5rem;
+  font-size: 0.6875rem;
   color: var(--text-muted);
   display: -webkit-box;
   -webkit-line-clamp: 3;

@@ -277,7 +277,7 @@ defineExpose({ focus: () => el.value?.focus() });
 .tree {
   list-style: none;
   margin: 0;
-  padding: 2px 0;
+  padding: 0.125rem 0;
   overflow: auto;
   outline: none;
 }
@@ -285,9 +285,9 @@ defineExpose({ focus: () => el.value?.focus() });
 .row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 10px 0 6px;
-  min-height: 24px;
+  gap: 0.375rem;
+  padding: 0 0.625rem 0 0.375rem;
+  min-height: 1.5rem;
   cursor: default;
 }
 
@@ -301,8 +301,8 @@ defineExpose({ focus: () => el.value?.focus() });
 }
 
 .tree:focus-visible .row.active {
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
+  outline: 0.0625rem solid var(--accent);
+  outline-offset: -0.0625rem;
 }
 
 /* One column per enclosing folder, with a line under that folder's chevron. */
@@ -310,12 +310,12 @@ defineExpose({ focus: () => el.value?.focus() });
   flex: none;
   display: flex;
   align-self: stretch;
-  margin-right: -6px;
+  margin-right: -0.375rem;
 }
 
 .guide {
   position: relative;
-  width: 20px;
+  width: 1.25rem;
 }
 
 .guide::before {
@@ -323,8 +323,8 @@ defineExpose({ focus: () => el.value?.focus() });
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 6.5px;
-  width: 1px;
+  left: 0.40625rem;
+  width: 0.0625rem;
   background: var(--border);
 }
 
@@ -339,9 +339,9 @@ defineExpose({ focus: () => el.value?.focus() });
 
 .file-icon {
   flex: none;
-  width: 16px;
-  height: 16px;
-  margin: 0 -1px;
+  width: 1rem;
+  height: 1rem;
+  margin: 0 -0.0625rem;
 }
 
 /* Deleted files: the icon fades with the row's meaning. */
@@ -361,7 +361,7 @@ defineExpose({ focus: () => el.value?.focus() });
 
 .chevron-space {
   flex: none;
-  width: 14px;
+  width: 0.875rem;
 }
 
 .row input[type="checkbox"] {
@@ -384,9 +384,9 @@ defineExpose({ focus: () => el.value?.focus() });
 .count {
   flex: none;
   display: flex;
-  gap: 5px;
+  gap: 0.3125rem;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -400,9 +400,9 @@ defineExpose({ focus: () => el.value?.focus() });
 
 .status {
   flex: none;
-  width: 14px;
+  width: 0.875rem;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   text-align: center;
 }
@@ -430,14 +430,14 @@ defineExpose({ focus: () => el.value?.focus() });
 .open-btn,
 .open-space {
   flex: none;
-  width: 24px;
+  width: 1.5rem;
 }
 
 .open-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 20px;
+  height: 1.25rem;
   padding: 0;
   border-color: transparent;
   background: transparent;

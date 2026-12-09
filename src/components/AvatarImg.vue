@@ -3,8 +3,9 @@
 import { computed, ref, watch } from "vue";
 import { api } from "../api";
 
+/** `size` is in rem. */
 const props = withDefaults(defineProps<{ login: string | null | undefined; size?: number; label?: string }>(), {
-  size: 18,
+  size: 1.125,
   label: undefined,
 });
 
@@ -26,11 +27,12 @@ watch(
 );
 
 const initials = computed(() => (props.label ?? props.login ?? "?").trim().slice(0, 1).toUpperCase());
+const box = computed(() => ({ width: `${props.size}rem`, height: `${props.size}rem` }));
 </script>
 
 <template>
-  <img v-if="src" class="avatar" :src="src" :width="size" :height="size" alt="" />
-  <span v-else class="avatar initials" :style="{ width: `${size}px`, height: `${size}px`, fontSize: `${size * 0.55}px` }">
+  <img v-if="src" class="avatar" :src="src" :style="box" alt="" />
+  <span v-else class="avatar initials" :style="{ ...box, fontSize: `${size * 0.55}rem` }">
     {{ initials }}
   </span>
 </template>

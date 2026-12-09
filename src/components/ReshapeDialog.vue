@@ -262,21 +262,21 @@ async function apply() {
 .dialog {
   display: flex;
   flex-direction: column;
-  width: min(760px, 94vw);
+  width: min(47.5rem, 94vw);
   max-height: 88vh;
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 0.0625rem solid var(--border);
+  border-radius: 0.625rem;
   box-shadow: var(--shadow-dialog);
 }
 
 header {
-  padding: 16px 20px 8px;
+  padding: 1rem 1.25rem 0.5rem;
 }
 
 h2 {
-  margin: 0 0 4px;
-  font-size: 16px;
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
 }
 
 header p {
@@ -286,24 +286,25 @@ header p {
 .body {
   flex: 1;
   overflow: auto;
-  padding: 4px 20px 12px;
+  padding: 0.25rem 1.25rem 0.75rem;
 }
 
 .rows {
   list-style: none;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
 }
 
 .rows > li {
-  padding: 6px 10px;
+  display: grid;
+  padding: 0.375rem 0.625rem;
   background: var(--bg);
 }
 
 .rows > li + li {
-  border-top: 1px solid var(--border);
+  border-top: 0.0625rem solid var(--border);
 }
 
 .rows > li.drop .subject {
@@ -312,13 +313,13 @@ header p {
 }
 
 .rows > li.squash {
-  padding-left: 28px;
+  padding-left: 1.75rem;
 }
 
 .row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .handle {
@@ -331,10 +332,10 @@ select {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 2px 4px;
-  width: 168px;
+  padding: 0.125rem 0.25rem;
+  width: 10.5rem;
 }
 
 .subject {
@@ -346,63 +347,62 @@ select {
 }
 
 .when {
-  font-size: 12px;
+  font-size: 0.75rem;
   white-space: nowrap;
 }
 
 .moves {
   display: flex;
-  gap: 2px;
+  gap: 0.125rem;
 }
 
 .mini {
-  padding: 0 6px;
-  font-size: 12px;
+  padding: 0 0.375rem;
+  font-size: 0.75rem;
 }
 
 .message {
-  display: block;
-  width: calc(100% - 36px);
-  margin: 6px 0 2px 36px;
+  width: calc(100% - 2.25rem);
+  margin: 0.375rem 0 0.125rem 2.25rem;
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 5px 8px;
+  padding: 0.3125rem 0.5rem;
   resize: vertical;
   user-select: text;
 }
 
 .note {
-  margin: 4px 0 0 36px;
-  font-size: 12px;
+  margin: 0.25rem 0 0 2.25rem;
+  font-size: 0.75rem;
 }
 
 .problems {
-  margin: 10px 0 0;
-  padding-left: 18px;
+  margin: 0.625rem 0 0;
+  padding-left: 1.125rem;
   color: var(--danger);
 }
 
 .error {
   color: var(--danger);
   margin: 0;
-  padding: 0 20px 8px;
+  padding: 0 1.25rem 0.5rem;
   white-space: pre-wrap;
   user-select: text;
 }
 
 .small {
-  font-size: 12px;
+  font-size: 0.75rem;
   flex: 1;
 }
 
 footer {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--border);
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  border-top: 0.0625rem solid var(--border);
 }
 </style>

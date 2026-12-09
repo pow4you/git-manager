@@ -61,7 +61,7 @@ async function submit() {
 </script>
 
 <template>
-  <DialogShell title="New repository" :busy="busy" :error="error" :width="520" @close="emit('close')">
+  <DialogShell title="New repository" :busy="busy" :error="error" :width="32.5" @close="emit('close')">
     <form id="new-repo-form" @submit.prevent="submit">
       <FolderField v-model="parent" label="Create in" picker-title="Folder for the new repository" :disabled="busy" />
       <label class="field">
@@ -107,7 +107,7 @@ async function submit() {
 
 <style scoped>
 .profile {
-  margin-top: 10px;
+  margin-top: 0.625rem;
 }
 
 .mono {

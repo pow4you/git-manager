@@ -427,21 +427,21 @@ async function create() {
 .dialog {
   display: flex;
   flex-direction: column;
-  width: min(1100px, 96vw);
-  height: min(640px, 90vh);
+  width: min(68.75rem, 96vw);
+  height: min(40rem, 90vh);
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 0.0625rem solid var(--border);
+  border-radius: 0.625rem;
   box-shadow: var(--shadow-dialog);
 }
 
 header {
-  padding: 16px 20px 8px;
+  padding: 1rem 1.25rem 0.5rem;
 }
 
 h2 {
-  margin: 0 0 4px;
-  font-size: 16px;
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
 }
 
 header p {
@@ -452,33 +452,33 @@ select {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 1px 4px;
+  padding: 0.0625rem 0.25rem;
 }
 
 .body {
-  padding: 12px 20px;
+  padding: 0.75rem 1.25rem;
 }
 
 .board {
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: 10px;
+  gap: 0.625rem;
   align-items: stretch;
   overflow-x: auto;
-  padding: 8px 20px 12px;
+  padding: 0.5rem 1.25rem 0.75rem;
 }
 
 .column {
-  flex: 0 0 240px;
+  flex: 0 0 15rem;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px;
+  gap: 0.375rem;
+  padding: 0.5rem;
   overflow-y: auto;
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-subtle);
 }
@@ -492,46 +492,46 @@ select {
 }
 
 h3 {
-  margin: 2px 2px 4px;
-  font-size: 12px;
+  margin: 0.125rem 0.125rem 0.25rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--text-muted);
 }
 
 .col-head {
   display: flex;
-  gap: 4px;
+  gap: 0.25rem;
 }
 
 .name {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 3px 6px;
+  padding: 0.1875rem 0.375rem;
   user-select: text;
 }
 
 .mini {
-  padding: 0 6px;
-  font-size: 11px;
+  padding: 0 0.375rem;
+  font-size: 0.6875rem;
 }
 
 .hint {
-  margin: 2px;
-  font-size: 12px;
+  margin: 0.125rem;
+  font-size: 0.75rem;
 }
 
 .card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px 8px;
+  gap: 0.25rem;
+  padding: 0.375rem 0.5rem;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   cursor: grab;
 }
@@ -543,7 +543,7 @@ h3 {
 
 .card-line {
   display: flex;
-  gap: 6px;
+  gap: 0.375rem;
   min-width: 0;
 }
 
@@ -558,12 +558,12 @@ h3 {
 .move {
   align-self: flex-start;
   max-width: 100%;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .status {
-  margin: 2px;
-  font-size: 12px;
+  margin: 0.125rem;
+  font-size: 0.75rem;
 }
 
 .bad-text {
@@ -574,14 +574,14 @@ h3 {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0.375rem;
   align-items: stretch;
 }
 
 .error {
   color: var(--danger);
   margin: 0;
-  padding: 0 20px 8px;
+  padding: 0 1.25rem 0.5rem;
   white-space: pre-wrap;
   user-select: text;
 }
@@ -589,15 +589,15 @@ h3 {
 footer {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--border);
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  border-top: 0.0625rem solid var(--border);
 }
 
 .delete {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
 }
 
 .spacer {
@@ -605,6 +605,6 @@ footer {
 }
 
 .small {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 </style>

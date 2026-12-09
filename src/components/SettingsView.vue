@@ -693,16 +693,16 @@ function setPeriod(p: Period) {
 <style scoped>
 .settings {
   display: grid;
-  grid-template-columns: 160px minmax(0, 1fr);
+  grid-template-columns: 10rem minmax(0, 1fr);
   min-height: 0;
 }
 
 .sections {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 12px 8px;
-  border-right: 1px solid var(--border);
+  gap: 0.125rem;
+  padding: 0.75rem 0.5rem;
+  border-right: 0.0625rem solid var(--border);
 }
 
 .sections button {
@@ -719,26 +719,26 @@ function setPeriod(p: Period) {
 
 .content {
   overflow: auto;
-  padding: 12px 24px 24px;
-  max-width: 760px;
+  padding: 0.75rem 1.5rem 1.5rem;
+  max-width: 47.5rem;
 }
 
 h2 {
-  margin: 4px 0 12px;
-  font-size: 16px;
+  margin: 0.25rem 0 0.75rem;
+  font-size: 1rem;
 }
 
 h3 {
-  margin: 16px 0 6px;
-  font-size: 13px;
+  margin: 1rem 0 0.375rem;
+  font-size: 0.8125rem;
 }
 
 .row {
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
+  grid-template-columns: 11.25rem minmax(0, 1fr);
   align-items: center;
-  gap: 4px 12px;
-  margin: 8px 0;
+  gap: 0.25rem 0.75rem;
+  margin: 0.5rem 0;
 }
 
 .row .hint {
@@ -747,7 +747,7 @@ h3 {
 
 .row.check {
   display: flex;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .label {
@@ -759,24 +759,24 @@ select {
   font: inherit;
   color: inherit;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 4px 8px;
+  padding: 0.25rem 0.5rem;
   user-select: text;
 }
 
 select {
-  min-width: 260px;
+  min-width: 16.25rem;
 }
 
 .num {
-  width: 72px;
-  margin: 0 4px;
+  width: 4.5rem;
+  margin: 0 0.25rem;
 }
 
 .hint,
 .small {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .examples {
@@ -784,23 +784,23 @@ select {
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 2px;
+  gap: 0.125rem;
 }
 
 .examples li {
   display: flex;
-  gap: 8px;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 
 .ide-block {
-  padding: 4px 0 8px;
+  padding: 0.25rem 0 0.5rem;
 }
 
 .test {
   display: flex;
-  gap: 8px;
-  margin: 12px 0;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
 }
 
 .found {
@@ -809,19 +809,19 @@ select {
 }
 
 .found td {
-  padding: 3px 12px 3px 0;
+  padding: 0.1875rem 0.75rem 0.1875rem 0;
   vertical-align: top;
 }
 
 .path {
-  font-size: 12px;
+  font-size: 0.75rem;
   word-break: break-all;
 }
 
 dl {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 6px 16px;
+  gap: 0.375rem 1rem;
 }
 
 dt {
@@ -837,17 +837,17 @@ dd {
 .segmented {
   display: inline-flex;
   justify-self: start;
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 2px;
-  gap: 2px;
+  padding: 0.125rem;
+  gap: 0.125rem;
   background: var(--bg-subtle);
 }
 
 .segmented button {
   border-color: transparent;
   background: transparent;
-  padding: 2px 12px;
+  padding: 0.125rem 0.75rem;
 }
 
 .segmented button.on {
@@ -860,27 +860,27 @@ dd {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 16px;
-  margin: 0 0 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--danger);
+  gap: 1rem;
+  margin: 0 0 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 0.0625rem solid var(--danger);
   border-radius: var(--radius);
   background: var(--diff-del);
 }
 
 .unsaved ul {
-  margin: 4px 0 0;
-  padding-left: 18px;
+  margin: 0.25rem 0 0;
+  padding-left: 1.125rem;
 }
 
 .unsaved-actions {
   display: flex;
-  gap: 6px;
+  gap: 0.375rem;
   flex-shrink: 0;
 }
 
 .message {
-  padding: 6px 10px;
+  padding: 0.375rem 0.625rem;
   border-radius: var(--radius);
   background: var(--diff-add);
   user-select: text;

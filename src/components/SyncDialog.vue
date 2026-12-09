@@ -48,7 +48,7 @@ const summary = computed(() => {
 </script>
 
 <template>
-  <DialogShell :title="title" :error="error" :width="520" @close="emit('close')">
+  <DialogShell :title="title" :error="error" :width="32.5" @close="emit('close')">
     <label v-if="mode === 'update' && bases?.length" class="field">
       <span class="muted">From</span>
       <select v-model="base" :disabled="loading">
@@ -90,14 +90,14 @@ const summary = computed(() => {
 <style scoped>
 .files {
   margin: 0;
-  padding-left: 18px;
+  padding-left: 1.125rem;
 }
 
 .choices {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 8px 12px;
-  margin: 8px 0 0;
+  gap: 0.5rem 0.75rem;
+  margin: 0.5rem 0 0;
 }
 
 .choices dt {
@@ -105,11 +105,8 @@ const summary = computed(() => {
 }
 
 .choices dd {
+  display: grid;
+  gap: 0.125rem;
   margin: 0;
-}
-
-.choices .command {
-  display: block;
-  margin-top: 2px;
 }
 </style>

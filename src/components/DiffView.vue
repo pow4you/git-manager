@@ -334,9 +334,9 @@ const sectionLabel = (name: SectionName) =>
 .bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--border);
+  gap: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  border-bottom: 0.0625rem solid var(--border);
 }
 
 .path {
@@ -351,11 +351,11 @@ const sectionLabel = (name: SectionName) =>
 .scroll {
   flex: 1;
   overflow: auto;
-  padding-bottom: 16px;
+  padding-bottom: 1rem;
 }
 
 .notice {
-  margin: 12px 16px;
+  margin: 0.75rem 1rem;
 }
 
 .section h3 {
@@ -364,13 +364,13 @@ const sectionLabel = (name: SectionName) =>
   z-index: 1;
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 0.625rem;
   margin: 0;
-  padding: 6px 12px;
-  font-size: 12px;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.75rem;
   font-weight: 600;
   background: var(--bg-subtle);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 0.0625rem solid var(--border);
 }
 
 .hint {
@@ -378,8 +378,8 @@ const sectionLabel = (name: SectionName) =>
 }
 
 .hunk {
-  margin: 8px 12px 0;
-  border: 1px solid var(--border);
+  margin: 0.5rem 0.75rem 0;
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
 }
@@ -387,10 +387,10 @@ const sectionLabel = (name: SectionName) =>
 .hunk-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 3px 6px;
+  gap: 0.5rem;
+  padding: 0.1875rem 0.375rem;
   background: var(--bg-subtle);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 0.0625rem solid var(--border);
 }
 
 .hunk-head .mono {
@@ -402,10 +402,10 @@ const sectionLabel = (name: SectionName) =>
 
 .line {
   display: grid;
-  grid-template-columns: 24px 40px 40px 14px 1fr;
+  grid-template-columns: 1.5rem 2.5rem 2.5rem 0.875rem 1fr;
   font-family: var(--mono);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 
 .line.add {
@@ -435,7 +435,7 @@ const sectionLabel = (name: SectionName) =>
 }
 
 .no {
-  padding-right: 6px;
+  padding-right: 0.375rem;
   text-align: right;
   color: var(--text-muted);
   user-select: none;
@@ -448,7 +448,7 @@ const sectionLabel = (name: SectionName) =>
 
 .code {
   white-space: pre;
-  padding-right: 12px;
+  padding-right: 0.75rem;
   font-family: inherit;
   user-select: text;
 }
@@ -462,18 +462,18 @@ const sectionLabel = (name: SectionName) =>
 }
 
 .check {
-  width: 14px;
-  height: 14px;
+  width: 0.875rem;
+  height: 0.875rem;
   padding: 0;
-  border: 1.5px solid var(--text-muted);
-  border-radius: 3px;
+  border: 0.09375rem solid var(--text-muted);
+  border-radius: 0.1875rem;
   background: var(--bg);
   flex: none;
 }
 
 .check.small {
-  width: 12px;
-  height: 12px;
+  width: 0.75rem;
+  height: 0.75rem;
 }
 
 .check.on {
@@ -487,10 +487,10 @@ const sectionLabel = (name: SectionName) =>
   position: absolute;
   left: 50%;
   top: 45%;
-  width: 3px;
-  height: 6px;
+  width: 0.1875rem;
+  height: 0.375rem;
   border: solid var(--accent-contrast);
-  border-width: 0 1.5px 1.5px 0;
+  border-width: 0 0.09375rem 0.09375rem 0;
   transform: translate(-50%, -50%) rotate(45deg);
 }
 
@@ -501,10 +501,10 @@ const sectionLabel = (name: SectionName) =>
 .close {
   display: inline-flex;
   align-items: center;
-  padding: 4px 6px;
+  padding: 0.25rem 0.375rem;
 }
 
 .readonly .hunk-head {
-  padding-left: 10px;
+  padding-left: 0.625rem;
 }
 </style>

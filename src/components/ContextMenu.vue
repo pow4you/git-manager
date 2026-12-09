@@ -67,7 +67,7 @@ function onKey(e: KeyboardEvent) {
     <li v-if="title" class="menu-title muted">{{ title }}</li>
     <template v-for="(item, i) in items" :key="i">
       <li v-if="item === 'separator'" class="separator" role="separator" />
-      <li v-else>
+      <li v-else class="item">
         <button
           role="menuitem"
           :class="{ destructive: item.danger }"
@@ -87,21 +87,27 @@ function onKey(e: KeyboardEvent) {
 .context-menu {
   position: fixed;
   z-index: 40;
-  min-width: 220px;
-  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  min-width: 13.75rem;
+  max-width: min(22.5rem, 96vw);
   margin: 0;
-  padding: 4px;
+  padding: 0.25rem;
   list-style: none;
   background: var(--bg);
   color: var(--text);
-  border: 1px solid var(--border);
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-pop);
 }
 
+.item {
+  display: flex;
+}
+
 button {
-  display: block;
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   text-align: left;
   border-color: transparent;
   background: transparent;
@@ -121,20 +127,20 @@ button.destructive:not(:disabled) {
 }
 
 .separator {
-  height: 1px;
-  margin: 4px 6px;
+  height: 0.0625rem;
+  margin: 0.25rem 0.375rem;
   background: var(--border);
 }
 
 .menu-title {
-  padding: 4px 8px;
-  font-size: 11px;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.6875rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .empty {
-  padding: 4px 8px;
+  padding: 0.25rem 0.5rem;
 }
 </style>

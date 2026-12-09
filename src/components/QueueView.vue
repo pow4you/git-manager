@@ -153,13 +153,13 @@ const schedulerText = computed(() => {
 }
 
 header {
-  padding: 14px 20px 10px;
-  border-bottom: 1px solid var(--border);
+  padding: 0.875rem 1.25rem 0.625rem;
+  border-bottom: 0.0625rem solid var(--border);
 }
 
 h2 {
-  margin: 0 0 4px;
-  font-size: 16px;
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
 }
 
 header p {
@@ -171,36 +171,36 @@ header p {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 8px 20px 20px;
+  padding: 0.5rem 1.25rem 1.25rem;
 }
 
 .empty {
-  padding: 24px 0;
+  padding: 1.5rem 0;
 }
 
 h3 {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 14px 0 6px;
-  font-size: 12px;
+  gap: 0.5rem;
+  margin: 0.875rem 0 0.375rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--text-muted);
 }
 
 .mini {
-  padding: 0 6px;
-  font-size: 11px;
+  padding: 0 0.375rem;
+  font-size: 0.6875rem;
   font-weight: 400;
 }
 
 .item {
   display: flex;
-  gap: 10px;
+  gap: 0.625rem;
   align-items: flex-start;
-  padding: 8px 10px;
-  margin-bottom: 6px;
-  border: 1px solid var(--border);
+  padding: 0.5rem 0.625rem;
+  margin-bottom: 0.375rem;
+  border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   background: var(--bg);
 }
@@ -219,7 +219,7 @@ h3 {
 
 .kind {
   flex: none;
-  margin-top: 2px;
+  margin-top: 0.125rem;
   color: var(--text-muted);
 }
 
@@ -233,16 +233,16 @@ h3 {
 }
 
 .meta {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .inline {
-  vertical-align: -2px;
+  vertical-align: -0.125rem;
 }
 
 .reason {
-  margin-top: 2px;
-  font-size: 12px;
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
   color: var(--danger);
   white-space: pre-wrap;
   user-select: text;
@@ -250,7 +250,7 @@ h3 {
 
 .actions {
   display: flex;
-  gap: 6px;
+  gap: 0.375rem;
   flex: none;
 }
 </style>
