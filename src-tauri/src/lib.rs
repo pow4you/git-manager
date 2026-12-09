@@ -834,6 +834,31 @@ async fn commit_to_new_branch(
 /// Branches whose commits since the default branch fall into several independent groups, with
 /// the number of groups. Branches with errors or a single group are left out.
 #[tauri::command]
+async fn branch_groups(
+    repo: String,
+    branches: Vec<String>,
+) -> Result<Vec<(String, usize)>, String> {
+    blocking(move || {
+        let repo = PathBuf::from(repo);
+        let mut out = Vec::new();
+        for b in branches.iter().take(12) {
+            let Ok(source) = resplit::load(&repo, b, None) else {
+                continue;
+            };
+            if source.commits.len() < 2 || source.commits.len() > 40 {
+                continue;
+            }
+            let hashes: Vec<String> = source.commits.iter().map(|c| c.hash.clone()).collect();
+            if let Ok(groups) = autosplit::suggest_branches(&repo, &hashes)
+                && groups.len() > 1
+            {
+                out.push((b.clone(), groups.len()));
+            }
+        }
+        Ok(out)
+    })
+    .await
+}
 
 #[tauri::command]
 async fn detect_ides(rescan: bool) -> Result<Vec<ide::Ide>, String> {

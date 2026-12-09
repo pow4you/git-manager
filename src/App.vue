@@ -289,6 +289,7 @@ async function refresh(opts: { resetView?: boolean } = {}) {
     graph.value = g;
     files.value = st;
     version.value++;
+    void loadGroupCounts();
     error.value = null;
     if (opts.resetView) graphView.value?.scrollToTop();
     const keep = selected.value && g.rows.some((r) => r.hash === selected.value);
@@ -330,6 +331,36 @@ function dismissStray() {
 }
 
 /** Branches whose commits fall into independent groups ("3 changes" in the sidebar), by tip. */
+const groupCounts = ref<Record<string, number>>({});
+const groupCache = new Map<string, number>();
+let groupToken = 0;
+async function loadGroupCounts() {
+  const repo = current.value;
+  const info = branchInfo.value;
+  if (!repo || !info) return;
+  const r = roles.value;
+  const candidates = info.branches.filter(
+    (b) => b.kind === "local" && !b.merged && b.branch !== info.defaultBranch && !r?.protected.has(b.branch),
+  );
+  const key = (b: { branch: string; hash: string }) => `${repo.path}|${b.branch}@${b.hash}`;
+  const todo = candidates.filter((b) => !groupCache.has(key(b))).map((b) => b.branch);
+  const mine = ++groupToken;
+  if (todo.length) {
+    try {
+      const found = new Map(await api.branchGroups(repo.path, todo));
+      for (const b of candidates) if (todo.includes(b.branch)) groupCache.set(key(b), found.get(b.branch) ?? 0);
+    } catch {
+      return;
+    }
+  }
+  if (mine !== groupToken) return;
+  const out: Record<string, number> = {};
+  for (const b of candidates) {
+    const n = groupCache.get(key(b)) ?? 0;
+    if (n > 1) out[b.branch] = n;
+  }
+  groupCounts.value = out;
+}
 
 /** Create this period's work branch from the integration branch and switch to it. */
 function startPeriod() {

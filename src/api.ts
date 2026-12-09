@@ -329,6 +329,8 @@ export interface ResplitSource {
   base: string;
   baseSubject: string;
   commits: PlanCommit[];
+  /** A branch name per commit by the repository's naming rule. */
+  names: string[];
   checkedOut: boolean;
 }
 

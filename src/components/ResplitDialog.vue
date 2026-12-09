@@ -68,17 +68,11 @@ function baseLabel(ref: string): string {
 
 const existing = computed(() => new Set(props.info.branches.filter((b) => b.kind === "local").map((b) => b.branch)));
 
-function slug(subject: string): string {
-  return (
-    subject
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .split("-")
-      .slice(0, 4)
-      .join("-") || "branch"
-  );
 /** The naming rule's name for a commit (computed by the backend when the board loads). */
+function nameOf(hash: string): string {
+  const s = source.value;
+  const i = s?.commits.findIndex((c) => c.hash === hash) ?? -1;
+  return (s && i >= 0 ? s.names[i] : null) ?? "branch";
 }
 
 function uniqueName(wanted: string, taken: Set<string>): string {
@@ -95,9 +89,9 @@ async function load(base: string | null) {
     const s = await api.resplitLoad(props.repo, props.branch, base);
     source.value = s;
     baseRef.value = s.baseRef;
-    // Start with one branch per commit; drag commits together to combine them.
-    const taken = new Set<string>();
-    columns.value = s.commits.map((c) => ({ id: nextId++, name: uniqueName(slug(c.subject), taken), commits: [c.hash] }));
+    onePerCommit();
+    // The board opens with the suggested grouping; "One branch per commit" undoes it.
+    if (s.commits.length > 1) await suggestBranches();
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -105,6 +99,12 @@ async function load(base: string | null) {
   }
 }
 
+function onePerCommit() {
+  const s = source.value;
+  if (!s) return;
+  const taken = new Set<string>();
+  columns.value = s.commits.map((c) => ({ id: nextId++, name: uniqueName(nameOf(c.hash), taken), commits: [c.hash] }));
+}
 
 onMounted(() => load(props.base ?? null));
 
@@ -126,9 +126,8 @@ function moveTo(hash: string, target: number | "out" | "new") {
   for (const col of columns.value) col.commits = col.commits.filter((h) => h !== hash);
   if (target === "out") return;
   if (target === "new") {
-    const c = byHash.value.get(hash);
     const taken = new Set(columns.value.map((x) => x.name));
-    columns.value.push({ id: nextId++, name: uniqueName(slug(c?.subject ?? "branch"), taken), commits: [hash] });
+    columns.value.push({ id: nextId++, name: uniqueName(nameOf(hash), taken), commits: [hash] });
     return;
   }
   columns.value.find((c) => c.id === target)?.commits.push(hash);

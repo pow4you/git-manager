@@ -34,6 +34,8 @@ pub struct Source {
     pub base_subject: String,
     /// Commits of `branch` that are not on the base, oldest first.
     pub commits: Vec<PlanCommit>,
+    /// A branch name for each commit by the repository's naming rule, in the same order.
+    pub names: Vec<String>,
     pub checked_out: bool,
 }
 
@@ -246,12 +248,17 @@ pub fn load(repo: &Path, branch: &str, base: Option<&str>) -> Result<Source, Str
     let base_subject = git::run(repo, &["log", "-1", "--format=%s", &base_hash])?
         .trim()
         .to_string();
+    let names = commits
+        .iter()
+        .map(|c| crate::branching::name_for(repo, &c.subject))
+        .collect();
     Ok(Source {
         branch: branch.to_string(),
         base_ref,
         base: base_hash,
         base_subject,
         commits,
+        names,
         checked_out: current_branch(repo).ok().as_deref() == Some(branch),
     })
 }
