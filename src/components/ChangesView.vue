@@ -11,7 +11,7 @@ const props = defineProps<{
   version: number;
   splitting: SplitInfo | null;
 }>();
-const emit = defineEmits<{ changed: []; committed: [hash: string]; error: [message: string]; open: [path: string] }>();
+const emit = defineEmits<{ changed: []; committed: [hash: string]; error: [message: string]; open: [path: string, line?: number] }>();
 
 const selectedPath = ref<string | null>(null);
 const busy = ref(false);
@@ -181,9 +181,9 @@ async function commit() {
       :version="version"
       @changed="emit('changed')"
       @error="emit('error', $event)"
-      @open="emit('open', $event)"
+      @open="(path, line) => emit('open', path, line)"
     />
-    <div v-else class="nothing muted">Nothing to commit. Changes made in WebStorm show up here.</div>
+    <div v-else class="nothing muted">Nothing to commit. Changes made in your IDE show up here.</div>
   </div>
 </template>
 

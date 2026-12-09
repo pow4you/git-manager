@@ -1,13 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import type { Identity, Profile } from "../api";
 import { api, errorText } from "../api";
 
 const props = defineProps<{ repo: string; repoName: string; identity: Identity | null }>();
-const emit = defineEmits<{ close: []; changed: [identity: Identity] }>();
+const emit = defineEmits<{ changed: [identity: Identity]; dirty: [dirty: boolean] }>();
 
 const profiles = ref<Profile[]>([]);
 const editing = ref<Profile | null>(null);
+/** The profile as it was when editing started; edits differ from it until saved or cancelled. */
+const original = ref<string>("");
+const dirty = computed(() => !!editing.value && JSON.stringify(editing.value) !== original.value);
+watch(dirty, (d) => emit("dirty", d));
+
+function edit(p: Profile | null) {
+  editing.value = p ? { ...p } : null;
+  original.value = p ? JSON.stringify(p) : "";
+}
 const busy = ref(false);
 const error = ref<string | null>(null);
 const info = ref<string | null>(null);
@@ -24,23 +33,25 @@ onMounted(async () => {
 function startNew() {
   // Prefill from what the repo uses now, so the first profile is one click away.
   const id = props.identity;
-  editing.value = {
+  edit({
     id: "",
     label: "",
     name: id?.name.value ?? "",
     email: id?.email.value ?? "",
     login: id?.login.value ?? "",
-  };
+  });
 }
 
-async function run(action: () => Promise<void>) {
+async function run(action: () => Promise<void>): Promise<boolean> {
   busy.value = true;
   error.value = null;
   info.value = null;
   try {
     await action();
+    return true;
   } catch (e) {
     error.value = errorText(e);
+    return false;
   } finally {
     busy.value = false;
   }
@@ -49,7 +60,7 @@ async function run(action: () => Promise<void>) {
 const save = () =>
   run(async () => {
     profiles.value = await api.saveProfile(editing.value!);
-    editing.value = null;
+    edit(null);
     emit("changed", await api.repoIdentity(props.repo));
   });
 
@@ -83,13 +94,13 @@ const rows = computed(() => {
     { label: "GitHub account", s: id.login },
   ];
 });
+
+defineExpose({ save: () => (dirty.value ? save() : Promise.resolve(true)), discard: () => edit(null) });
 </script>
 
 <template>
-  <div class="backdrop" @mousedown.self="!busy && emit('close')">
-    <div class="dialog" role="dialog" aria-label="Accounts">
+  <div class="panel">
       <header>
-        <h2>Accounts</h2>
         <p class="muted">
           A profile sets the commit name and email for one repository and picks the GitHub account Git Credential
           Manager uses for pushing and for pull requests. It is written to the repo's own git config.
@@ -138,7 +149,7 @@ const rows = computed(() => {
               >
                 Use for {{ repoName }}
               </button>
-              <button :disabled="busy" @click="editing = { ...p }">Edit</button>
+              <button :disabled="busy" @click="edit(p)">Edit</button>
               <button :disabled="busy" @click="remove(p)">Delete</button>
             </li>
             <li v-if="!profiles.length" class="muted">No profiles yet.</li>
@@ -156,7 +167,7 @@ const rows = computed(() => {
             <input v-model="editing.login" placeholder="Leave empty for name and email only" spellcheck="false" />
           </label>
           <div class="edit-actions">
-            <button type="button" :disabled="busy" @click="editing = null">Cancel</button>
+            <button type="button" :disabled="busy" @click="edit(null)">Cancel</button>
             <button type="submit" class="primary" :disabled="busy">Save profile</button>
           </div>
         </form>
@@ -164,43 +175,16 @@ const rows = computed(() => {
 
       <p v-if="info" class="info">{{ info }}</p>
       <p v-if="error" class="error">{{ error }}</p>
-
-      <footer>
-        <button :disabled="busy" @click="emit('close')">Close</button>
-      </footer>
-    </div>
   </div>
 </template>
 
 <style scoped>
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: grid;
-  place-items: center;
-  background: rgb(0 0 0 / 0.3);
-}
 
-.dialog {
-  display: flex;
-  flex-direction: column;
-  width: min(640px, 94vw);
-  max-height: 88vh;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 16px 48px rgb(0 0 0 / 0.25);
-}
 
 header {
-  padding: 16px 20px 4px;
+  padding: 0 0 4px;
 }
 
-h2 {
-  margin: 0 0 4px;
-  font-size: 16px;
-}
 
 header p {
   margin: 0;
@@ -212,8 +196,7 @@ h3 {
 }
 
 .body {
-  overflow: auto;
-  padding: 0 20px 12px;
+  padding: 0 0 12px;
 }
 
 dl {
@@ -308,7 +291,7 @@ dd {
 .info,
 .error {
   margin: 0;
-  padding: 0 20px 8px;
+  padding: 0 0 8px;
   white-space: pre-wrap;
   user-select: text;
 }
@@ -317,10 +300,4 @@ dd {
   color: var(--danger);
 }
 
-footer {
-  display: flex;
-  justify-content: flex-end;
-  padding: 12px 20px;
-  border-top: 1px solid var(--border);
-}
 </style>

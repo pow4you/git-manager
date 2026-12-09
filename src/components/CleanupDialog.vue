@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref } from "vue";
 import type { Candidate, Outcome, Target } from "../api";
 import { api, describeDeletion, errorText, relativeTime } from "../api";
 
 const props = defineProps<{ repo: string; staleDays: number }>();
-const emit = defineEmits<{ close: []; changed: []; "update:staleDays": [days: number] }>();
+const emit = defineEmits<{ close: []; changed: []; settings: [] }>();
 
 const loading = ref(true);
 const busy = ref(false);
@@ -13,7 +13,6 @@ const candidates = ref<Candidate[]>([]);
 const mergedInto = ref<string | null>(null);
 const selected = ref(new Set<string>());
 const outcomes = ref<(Outcome & { restored?: string; restoreError?: string })[] | null>(null);
-const days = ref(props.staleDays);
 
 const key = (t: Target) => `${t.kind}:${t.remote ?? ""}:${t.branch}`;
 
@@ -21,7 +20,7 @@ async function load() {
   loading.value = true;
   error.value = null;
   try {
-    const result = await api.cleanupCandidates(props.repo, days.value);
+    const result = await api.cleanupCandidates(props.repo, props.staleDays);
     candidates.value = result.candidates;
     mergedInto.value = result.mergedInto;
     selected.value = new Set(result.candidates.filter((c) => c.preselect).map((c) => key(c.target)));
@@ -33,11 +32,6 @@ async function load() {
 }
 onMounted(load);
 
-watch(days, (d) => {
-  if (!Number.isFinite(d) || d < 1) return;
-  emit("update:staleDays", d);
-  void load();
-});
 
 const local = computed(() => candidates.value.filter((c) => c.target.kind === "local"));
 const remote = computed(() => candidates.value.filter((c) => c.target.kind === "remote"));
@@ -102,8 +96,8 @@ const label = (t: Target) => (t.kind === "remote" ? `${t.remote}/${t.branch}` : 
         <p class="muted">
           Merged means fully contained in <strong>{{ mergedInto ?? "the default branch" }}</strong>.
           Stale remote branches have had no commits for
-          <input v-model.number="days" type="number" min="1" :disabled="busy || !!outcomes" /> days and are not
-          selected by default.
+          {{ staleDays }} days and are not selected by default
+          (<button class="link" :disabled="busy" @click="emit('settings')">change in Settings</button>).
         </p>
       </header>
 

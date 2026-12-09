@@ -1,20 +1,20 @@
 # Git Manager
 
-A small desktop app for branch and history work, with diffs and conflicts handed to WebStorm. Scope, screens and milestones are in [PLAN.md](PLAN.md).
+A small desktop app for branch and history work, with diffs and conflicts handed to your IDE (WebStorm by default). Scope, screens and milestones are in [PLAN.md](PLAN.md).
 
 Stack: Tauri 2, Vue 3 + TypeScript, Rust backend that calls the git CLI.
 
-## Status: M5 done (roadmap from M6 on in PLAN.md)
+## Status: M6 built, shakedown on real repositories pending (roadmap in PLAN.md)
 
 - Repo switcher (list stored in the app config dir, e.g. `%APPDATA%\dev.lea.gitmanager\repos.json`)
 - Branch sidebar: local and remote branches, ahead/behind, merged and stale badges
 - Read-only branch graph (lane layout in `src-tauri/src/graph.rs`, virtualized list in the UI)
-- Commit detail with file list and "Open in WebStorm"
+- Commit detail with file list and "Open in <IDE>"
 - Clean up dialog: delete merged local branches and merged or stale remote branches, with a preview of the commands and per-branch Restore
 - Changes view: file list with staging checkboxes, syntax-highlighted hunks (Shiki), stage or unstage single lines by clicking or dragging over the gutter, hunk checkboxes, commit box with drafts kept per repo
 - Reshape: reorder (drag or arrows), reword, squash into previous with a combined message, split, or drop the commits of the current branch, either since it left the default branch ("Reshape...") or from a chosen commit ("Reshape from here...")
 - Split: the rebase stops at the commit, its changes come back as uncommitted changes, and the Changes view commits them in parts starting from the original message; then Continue
-- Operation bar for a rebase, merge or cherry-pick in progress: conflicts go to WebStorm, then Continue or Abort
+- Operation bar for a rebase, merge or cherry-pick in progress: conflicts go to the IDE, then Continue or Abort
 - Branch menu (right-click or "..." on a branch): Switch to, Check out as local branch, Merge into main or the current branch, Resplit
 - Resplit board: the commits of a branch since it left the base become cards in columns, one column per new branch (one per commit to start); drag cards or use "Move to"; every change is checked and a commit that does not apply without an earlier one is flagged with its files; optionally delete the source branch afterwards
 - Merge with a merge commit (`--no-ff`): shows how many commits come in and which files would conflict; editable message
@@ -22,14 +22,16 @@ Stack: Tauri 2, Vue 3 + TypeScript, Rust backend that calls the git CLI.
 - Pull requests and CI per branch: open PRs (`#12`, click to open) and a check dot (green passed, amber running, red failed; click opens the run) for the default branch, PR branches and every local branch on the GitHub remote
 - Push a branch (`git push --set-upstream`, never forced) and "Create pull request..." with title and description from the commits; unpushed commits are pushed first
 - Undo for reshape, resplit and merge: every ref the operation changed goes back, as long as nothing was committed on top since
+- Settings (gear button at the right end of the toolbar, shown in place of the main panes; the button, Escape or a click outside closes it, and unsaved edits block closing until saved or discarded): General (stale-branch age, what window focus reloads), IDE (default and per-repo choice, Test button), Accounts (the profiles), About (versions and storage paths); stored in `settings.json` in the app config dir, per-repo values keyed by repo path
+- IDE choice: JetBrains IDEs (WebStorm, IntelliJ IDEA, PyCharm, RustRover, PhpStorm, GoLand, CLion, Rider), VS Code, Cursor, Zed and Sublime Text are detected with version and path, or a custom command; every "Open in" button names the chosen IDE, and double-clicking a diff line opens the file at that line
 
-Resplit never touches the work tree: each commit is cherry-picked in memory with `git merge-tree --write-tree` and `git commit-tree` (original author, date and message), a commit already sitting on the new tip is reused, and the branches are created in one `git update-ref --stdin` transaction. Merging into a branch that is not checked out works the same way; on conflicts it asks to switch to that branch, where `git merge --no-ff` stops for WebStorm and the operation bar. This needs git 2.40 or newer.
+Resplit never touches the work tree: each commit is cherry-picked in memory with `git merge-tree --write-tree` and `git commit-tree` (original author, date and message), a commit already sitting on the new tip is reused, and the branches are created in one `git update-ref --stdin` transaction. Merging into a branch that is not checked out works the same way; on conflicts it asks to switch to that branch, where `git merge --no-ff` stops for the IDE and the operation bar. This needs git 2.40 or newer.
 
-GitHub access reuses Git Credential Manager: the app asks for the pinned account's token with `git credential fill` (GCM shows its sign-in window the first time) and keeps it in memory only. "Sign in again" in Accounts runs `git credential reject` and signs in anew. PRs and checks are loaded on repo switch, Fetch, Refresh, and on window focus at most every two minutes. `GIT_MANAGER_GITHUB_API` points the app at another API base (used by the tests).
+GitHub access reuses Git Credential Manager: the app asks for the pinned account's token with `git credential fill` (GCM shows its sign-in window the first time) and keeps it in memory only. "Sign in again" in Settings, Accounts runs `git credential reject` and signs in anew. PRs and checks are loaded on repo switch, Fetch, Refresh, and on window focus at most every two minutes (can be turned off in Settings, General). `GIT_MANAGER_GITHUB_API` points the app at another API base (used by the tests).
 
 Reshape runs `git rebase -i` with a todo written by the app (via `GIT_SEQUENCE_EDITOR`); messages are applied with `exec git commit --amend -F`, so git never opens an editor. State for in-progress operations and the undo log lives in `.git/git-manager/`.
 
-Staging works on the real index, so it matches what WebStorm and `git status` show. Line staging builds a patch from the displayed diff and applies it with `git apply --cached`; a selection made on an outdated diff is refused.
+Staging works on the real index, so it matches what the IDE and `git status` show. Line staging builds a patch from the displayed diff and applies it with `git apply --cached`; a selection made on an outdated diff is refused.
 
 ## Requirements
 
@@ -57,6 +59,17 @@ The fixture tests create throwaway repositories in the temp dir with a local bar
 
 `npx -y pnpm@8.15.9 dev` alone serves the UI at http://localhost:1420. Outside Tauri it uses `src/dev/mock-ipc.ts`, which replays backend output recorded in `src/dev/fixture.json` (regenerate with the ignored `dump_ui_fixture` test). Staging and deleting only pretend to succeed there.
 
-## Open in WebStorm
+## Opening files in the IDE
 
-The launcher is looked up in this order: `WEBSTORM_PATH`, `webstorm64.exe`/`webstorm` on PATH, the default JetBrains install folder (Windows) or `/Applications/WebStorm.app` (macOS).
+Detection (`src-tauri/src/ide.rs`) looks in Program Files (and its `JetBrains` folder), `%LOCALAPPDATA%\Programs`, JetBrains Toolbox (`%LOCALAPPDATA%\JetBrains\Toolbox\apps` and its `scripts` folder) and PATH; on macOS in `/Applications` and `~/Applications`. The newest version of each product wins. Without a choice in Settings the app uses WebStorm if installed, else the first IDE found. `cargo test show_detected_ides -- --ignored --nocapture` prints what this machine has.
+
+How a file at a line is opened:
+
+| IDE | Arguments |
+|---|---|
+| JetBrains | `<repo> --line N <file>` |
+| VS Code, Cursor | `<repo> -g <file>:N` |
+| Zed, Sublime Text | `<repo> <file>:N` |
+| Custom | the command with `{repo}`, `{file}`, `{line}` filled in; without a file, words containing `{file}` or `{line}` and a flag right before them are left out |
+
+A launcher that exits with an error within two seconds is reported in the app.

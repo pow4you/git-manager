@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import type { CommitDetail } from "../api";
 import { formatDate } from "../api";
+import { ideName } from "../ide";
 
 const props = defineProps<{ detail: CommitDetail | null; loading: boolean; canReshape: boolean }>();
 const emit = defineEmits<{ open: [file: string]; select: [hash: string]; reshape: [hash: string] }>();
@@ -80,10 +81,10 @@ function copy(text: string) {
           <button
             class="open"
             :disabled="f.status === 'D'"
-            :title="f.status === 'D' ? 'File was deleted in this commit' : 'Open the current version in WebStorm'"
+            :title="f.status === 'D' ? 'File was deleted in this commit' : `Open the current version in ${ideName}`"
             @click="emit('open', f.path)"
           >
-            WebStorm
+            {{ ideName }}
           </button>
         </li>
       </ul>

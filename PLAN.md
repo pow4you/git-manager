@@ -1,6 +1,6 @@
 # Git manager: plan
 
-Status (2026-12-09): M1 to M5 are done. The roadmap M6 to M15 below was approved on 2026-12-09, after being regrouped into three phases with Settings and the IDE choice added as M6. Nothing after M5 is built yet; M6 is next.
+Status (2026-12-09): M1 to M5 are done. The roadmap M6 to M15 below was approved on 2026-12-09, after being regrouped into three phases with Settings and the IDE choice added as M6. M6 is built except the shakedown on real repositories (step 3), which needs the real app on this machine.
 
 ## Problem
 
@@ -24,7 +24,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M4 | Resplit board, merge with merge commit | done `bccc646` | |
 | M5 | Account profiles, PR and CI status, push, create PR | done `7a7dd65` | |
 | **Phase 1: daily driver** | | | |
-| M6 | Settings, IDE choice, shakedown | next | |
+| M6 | Settings, IDE choice, shakedown | built, shakedown pending | |
 | M7 | Look and feel, logo | planned | M6 |
 | M8 | File trees with line counts, commit preview | planned | M7 |
 | M9 | Acting from the graph and the sidebar | planned | M8 |
@@ -56,7 +56,7 @@ Why this order:
 
 ### M6: settings, IDE choice, shakedown
 
-1. A Settings tab next to Changes and History, shown in place of the main panes. Sections:
+1. Settings, opened from a gear button at the right end of the toolbar and shown in place of the main panes. The button toggles it; Escape or a click anywhere outside closes it, and unsaved edits block closing until saved or discarded. Sections:
    - General: stale-branch age for Clean up (moved out of the dialog), what window focus refreshes.
    - IDE: global default and the current repo's override (see 2).
    - Accounts: the profiles from the Accounts dialog, which then opens this section.

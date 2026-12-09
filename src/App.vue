@@ -13,6 +13,7 @@ import type {
   OperationState,
   PullRequest,
   RepoEntry,
+  Settings,
 } from "./api";
 import { api, errorText } from "./api";
 import RepoSwitcher from "./components/RepoSwitcher.vue";
@@ -24,7 +25,9 @@ import ChangesView from "./components/ChangesView.vue";
 import ReshapeDialog from "./components/ReshapeDialog.vue";
 import ResplitDialog from "./components/ResplitDialog.vue";
 import MergeDialog from "./components/MergeDialog.vue";
-import ProfilesDialog from "./components/ProfilesDialog.vue";
+import SettingsView from "./components/SettingsView.vue";
+import type { SettingsSection } from "./components/SettingsView.vue";
+import { ideName } from "./ide";
 import CreatePrDialog from "./components/CreatePrDialog.vue";
 
 const repos = ref<RepoEntry[]>([]);
@@ -38,10 +41,19 @@ const loading = ref(false);
 const fetching = ref(false);
 const error = ref<string | null>(null);
 const showCleanup = ref(false);
-const staleDays = ref(Number(localStorage.getItem("staleDays")) || 90);
+const settings = ref<Settings>({
+  staleDays: 90,
+  refreshOnFocus: true,
+  githubOnFocus: true,
+  ide: null,
+  repoIde: {},
+});
+const staleDays = computed(() => settings.value.staleDays);
+const settingsSection = ref<SettingsSection>("general");
 const graphView = ref<InstanceType<typeof GraphView> | null>(null);
 const files = ref<FileStatus[]>([]);
-const view = ref<"changes" | "history">(localStorage.getItem("view") === "changes" ? "changes" : "history");
+type View = "changes" | "history" | "settings";
+const view = ref<View>(localStorage.getItem("view") === "changes" ? "changes" : "history");
 // Bumped on every refresh so the open diff reloads too.
 const version = ref(0);
 const op = ref<OperationState | null>(null);
@@ -55,13 +67,11 @@ const noticeUrl = ref<string | null>(null);
 const identity = ref<Identity | null>(null);
 const github = ref<GithubStatus | null>(null);
 const githubLoading = ref(false);
-const showProfiles = ref(false);
 const prBranch = ref<string | null>(null);
 let githubLoadedAt = 0;
 const dialogOpen = computed(
   () =>
     showCleanup.value ||
-    showProfiles.value ||
     reshapeBase.value !== undefined ||
     !!resplitBranch.value ||
     !!mergeRequest.value ||
@@ -71,8 +81,86 @@ const localBranches = computed(
   () => branchInfo.value?.branches.filter((b) => b.kind === "local").map((b) => b.branch) ?? [],
 );
 
-watch(staleDays, (d) => localStorage.setItem("staleDays", String(d)));
-watch(view, (v) => localStorage.setItem("view", v));
+// Settings is not restored on start; the app opens on the last of Changes or History.
+watch(view, (v) => v !== "settings" && localStorage.setItem("view", v));
+
+async function saveSettings(next: Settings) {
+  try {
+    settings.value = await api.saveSettings(next);
+    void loadIdeName();
+  } catch (e) {
+    error.value = errorText(e);
+  }
+}
+
+/** Label for every "Open in ..." button: the IDE this repo opens in. */
+async function loadIdeName() {
+  const repo = current.value;
+  if (!repo) return;
+  try {
+    const r = await api.resolveIde(repo.path);
+    if (current.value?.path === repo.path) ideName.value = r.choice?.name ?? "IDE";
+  } catch {
+    ideName.value = "IDE";
+  }
+}
+
+// Settings opens in place of the main panes and closes again from the toolbar button, Escape,
+// or a click anywhere outside it. Unsaved edits block closing until saved or discarded.
+const previousView = ref<"changes" | "history">("history");
+const settingsDirty = ref(false);
+const settingsBlocked = ref(false);
+
+function openSettings(section: SettingsSection) {
+  settingsSection.value = section;
+  if (view.value !== "settings") previousView.value = view.value;
+  view.value = "settings";
+}
+
+/** Returns false when unsaved edits keep Settings open. */
+function closeSettings(): boolean {
+  if (view.value !== "settings") return true;
+  if (settingsDirty.value) {
+    settingsBlocked.value = true;
+    return false;
+  }
+  settingsBlocked.value = false;
+  view.value = previousView.value;
+  return true;
+}
+
+function toggleSettings() {
+  if (view.value === "settings") closeSettings();
+  else openSettings(settingsSection.value);
+}
+
+function leaveSettings() {
+  settingsDirty.value = false;
+  closeSettings();
+}
+
+let swallowClick = false;
+function onMouseDownOutside(e: MouseEvent) {
+  swallowClick = false;
+  if (view.value !== "settings" || dialogOpen.value) return;
+  const t = e.target as Element | null;
+  if (!t || t.closest(".settings, [data-settings-toggle]")) return;
+  if (!closeSettings()) {
+    // Keep the click from doing anything else while the unsaved edits are pointed out.
+    e.preventDefault();
+    e.stopPropagation();
+    swallowClick = true;
+  }
+}
+function onClickOutside(e: MouseEvent) {
+  if (!swallowClick) return;
+  swallowClick = false;
+  e.preventDefault();
+  e.stopPropagation();
+}
+function onKeyDown(e: KeyboardEvent) {
+  if (e.key === "Escape" && view.value === "settings" && !dialogOpen.value) closeSettings();
+}
 
 const headLabel = computed(() => {
   const info = branchInfo.value;
@@ -142,7 +230,7 @@ const accountTitle = computed(() => {
   const id = identity.value;
   if (!id) return "";
   const who = `${id.name.value ?? "?"} <${id.email.value ?? "?"}>`;
-  return `Commits as ${who}. GitHub account: ${id.login.value ?? "none"}. Click to manage profiles.`;
+  return `Commits as ${who}. GitHub account: ${id.login.value ?? "none"}. Click to manage accounts in Settings.`;
 });
 
 const prBases = computed(() => {
@@ -222,6 +310,7 @@ async function switchRepo(repo: RepoEntry | null) {
   else localStorage.removeItem("currentRepo");
   await refresh({ resetView: true });
   void loadGithub();
+  void loadIdeName();
 }
 
 async function addRepo() {
@@ -266,10 +355,10 @@ async function onCommitted(hash: string) {
   void select(hash);
 }
 
-async function openInWebStorm(file?: string) {
+async function openInIde(file?: string, line?: number) {
   if (!current.value) return;
   try {
-    await api.openInWebStorm(current.value.path, file);
+    await api.openInIde(current.value.path, file, line);
   } catch (e) {
     error.value = errorText(e);
   }
@@ -308,7 +397,7 @@ const opMessage = computed(() => {
   const name = s.kind === "cherry-pick" ? "Cherry-pick" : s.kind[0].toUpperCase() + s.kind.slice(1);
   if (s.conflicted.length) {
     const n = s.conflicted.length;
-    return `${name} paused${step}: ${n} ${n === 1 ? "file has" : "files have"} conflicts. Resolve them in WebStorm, tick them in Changes, then Continue.`;
+    return `${name} paused${step}: ${n} ${n === 1 ? "file has" : "files have"} conflicts. Resolve them in ${ideName.value}, tick them in Changes, then Continue.`;
   }
   if (s.split) {
     const left = s.trackedChanges + s.untracked;
@@ -345,17 +434,21 @@ async function onResplit(message: string) {
   await refresh();
 }
 
-// Pick up changes made in WebStorm or the terminal when the window regains focus.
+// Pick up changes made in the IDE or the terminal when the window regains focus.
 function onFocus() {
-  if (dialogOpen.value || loading.value) return;
+  if (dialogOpen.value || loading.value || !settings.value.refreshOnFocus) return;
   void refresh();
   // GitHub is asked at most every two minutes on focus; Fetch and Refresh ask right away.
-  if (Date.now() - githubLoadedAt > 120_000) void loadGithub();
+  if (settings.value.githubOnFocus && Date.now() - githubLoadedAt > 120_000) void loadGithub();
 }
 
 onMounted(async () => {
   window.addEventListener("focus", onFocus);
+  document.addEventListener("mousedown", onMouseDownOutside, true);
+  document.addEventListener("click", onClickOutside, true);
+  document.addEventListener("keydown", onKeyDown);
   try {
+    settings.value = await api.getSettings();
     repos.value = await api.listRepos();
   } catch (e) {
     error.value = errorText(e);
@@ -363,7 +456,12 @@ onMounted(async () => {
   const last = localStorage.getItem("currentRepo");
   await switchRepo(repos.value.find((r) => r.path === last) ?? repos.value[0] ?? null);
 });
-onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
+onBeforeUnmount(() => {
+  window.removeEventListener("focus", onFocus);
+  document.removeEventListener("mousedown", onMouseDownOutside, true);
+  document.removeEventListener("click", onClickOutside, true);
+  document.removeEventListener("keydown", onKeyDown);
+});
 </script>
 
 <template>
@@ -374,7 +472,10 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
         <span class="muted">Current branch</span>
         <strong>{{ headLabel }}</strong>
       </div>
-      <button v-if="current && identity" class="account" :title="accountTitle" @click="showProfiles = true">
+      <button v-if="current && identity" class="account"
+        data-settings-toggle
+        :title="accountTitle"
+        @click="openSettings('accounts')">
         <span class="muted">Account</span>
         <strong>{{ accountLabel }}</strong>
         <span v-if="identity.login.value" class="muted">@{{ identity.login.value }}</span>
@@ -406,7 +507,29 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
         >
           Refresh
         </button>
-        <button title="Open this repository in WebStorm" @click="openInWebStorm()">Open in WebStorm</button>
+        <button :title="`Open this repository in ${ideName} (change in Settings, IDE)`" @click="openInIde()">
+          Open in {{ ideName }}
+        </button>
+        <button
+          class="icon"
+          :class="{ active: view === 'settings' }"
+          data-settings-toggle
+          title="Settings"
+          aria-label="Settings"
+          :aria-pressed="view === 'settings'"
+          @click="toggleSettings"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+              d="M10.3 2.5h3.4l.5 2.6c.6.2 1.2.5 1.7.9l2.5-.9 1.7 2.9-2 1.8c.1.6.1 1.3 0 1.9l2 1.8-1.7 2.9-2.5-.9c-.5.4-1.1.7-1.7.9l-.5 2.6h-3.4l-.5-2.6c-.6-.2-1.2-.5-1.7-.9l-2.5.9-1.7-2.9 2-1.8a6 6 0 0 1 0-1.9l-2-1.8 1.7-2.9 2.5.9c.5-.4 1.1-.7 1.7-.9z"
+            />
+            <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8" />
+          </svg>
+        </button>
       </template>
     </header>
 
@@ -457,6 +580,22 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
         @create-pr="prBranch = $event"
         @open-url="openLink"
       />
+      <SettingsView
+        v-if="view === 'settings'"
+        class="span-2"
+        :repo="current.path"
+        :repo-name="current.name"
+        :settings="settings"
+        :identity="identity"
+        :section="settingsSection"
+        :blocked="settingsBlocked"
+        @save="saveSettings"
+        @dirty="(d) => { settingsDirty = d; if (!d) settingsBlocked = false; }"
+        @leave="leaveSettings"
+        @stay="settingsBlocked = false"
+        @section="settingsSection = $event"
+        @identity="(id) => { identity = id; void loadGithub(); }"
+      />
       <ChangesView
         v-if="view === 'changes'"
         class="span-2"
@@ -468,7 +607,7 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
         @changed="refresh()"
         @committed="onCommitted"
         @error="error = $event"
-        @open="openInWebStorm"
+        @open="openInIde"
       />
       <GraphView
         v-if="view === 'history'"
@@ -484,7 +623,7 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
         :detail="detail"
         :loading="detailLoading"
         :can-reshape="!!branchInfo?.head && op?.kind === 'none'"
-        @open="openInWebStorm"
+        @open="openInIde"
         @select="selectAndReveal"
         @reshape="reshapeBase = `${$event}^`"
       />
@@ -523,14 +662,6 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
       @close="mergeRequest = null"
     />
 
-    <ProfilesDialog
-      v-if="showProfiles && current"
-      :repo="current.path"
-      :repo-name="current.name"
-      :identity="identity"
-      @changed="(id) => { identity = id; void loadGithub(); }"
-      @close="showProfiles = false"
-    />
 
     <CreatePrDialog
       v-if="prBranch && current && github?.repo"
@@ -546,7 +677,8 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
 
     <CleanupDialog
       v-if="showCleanup && current"
-      v-model:stale-days="staleDays"
+      :stale-days="staleDays"
+      @settings="showCleanup = false; openSettings('general')"
       :repo="current.path"
       @changed="refresh()"
       @close="showCleanup = false"
@@ -559,6 +691,18 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
   display: flex;
   flex-direction: column;
   height: 100%;
+}
+
+.toolbar .icon {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 6px;
+}
+
+.toolbar .icon.active {
+  background: var(--bg);
+  border-color: var(--accent, var(--border));
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 12%);
 }
 
 .toolbar {

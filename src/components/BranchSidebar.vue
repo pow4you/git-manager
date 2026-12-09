@@ -6,14 +6,14 @@ import { relativeTime } from "../api";
 const props = defineProps<{
   info: BranchInfo | null;
   staleDays: number;
-  view: "changes" | "history";
+  view: "changes" | "history" | "settings";
   changeCount: number;
   github: GithubStatus | null;
 }>();
 const emit = defineEmits<{
   select: [branch: Branch];
   cleanup: [];
-  view: [view: "changes" | "history"];
+  view: [view: "changes" | "history" | "settings"];
   switchTo: [branch: string];
   merge: [source: string, target: string];
   resplit: [branch: string];

@@ -1,0 +1,192 @@
+//! App settings, stored as `settings.json` in the app config dir. Values for one repository are
+//! keyed by its path (compared case-insensitively on Windows).
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::ide::{self, IdeChoice};
+
+fn default_stale_days() -> u32 {
+    90
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    /// Remote branches without commits for this many days count as stale in Clean up.
+    #[serde(default = "default_stale_days")]
+    pub stale_days: u32,
+    /// Reload branches, history and changes when the window gets focus.
+    #[serde(default = "yes")]
+    pub refresh_on_focus: bool,
+    /// Also reload PRs and checks on focus (at most every two minutes).
+    #[serde(default = "yes")]
+    pub github_on_focus: bool,
+    /// Global IDE; `None` means WebStorm if installed, else the first IDE found.
+    #[serde(default)]
+    pub ide: Option<IdeChoice>,
+    /// Per-repo IDE overrides, keyed by repo path.
+    #[serde(default)]
+    pub repo_ide: BTreeMap<String, IdeChoice>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            stale_days: default_stale_days(),
+            refresh_on_focus: true,
+            github_on_focus: true,
+            ide: None,
+            repo_ide: BTreeMap::new(),
+        }
+    }
+}
+
+fn store(dir: &Path) -> PathBuf {
+    dir.join("settings.json")
+}
+
+pub fn load(dir: &Path) -> Settings {
+    fs::read_to_string(store(dir))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+pub fn save(dir: &Path, s: &Settings) -> Result<Settings, String> {
+    if !(1..=3650).contains(&s.stale_days) {
+        return Err("Stale age must be between 1 and 3650 days.".into());
+    }
+    let mut s = s.clone();
+    // Drop overrides without a usable IDE.
+    s.repo_ide.retain(|_, c| !c.id.is_empty());
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?;
+    fs::write(store(dir), text).map_err(|e| e.to_string())?;
+    Ok(s)
+}
+
+fn same_path(a: &str, b: &str) -> bool {
+    let norm = |p: &str| p.replace('\\', "/").trim_end_matches('/').to_string();
+    if cfg!(windows) {
+        norm(a).eq_ignore_ascii_case(&norm(b))
+    } else {
+        norm(a) == norm(b)
+    }
+}
+
+/// Where the IDE for a repo comes from.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedIde {
+    pub choice: Option<IdeChoice>,
+    /// `repo`, `default` or `detected`; `none` when nothing is installed or chosen.
+    pub source: String,
+}
+
+pub fn resolve(s: &Settings, repo: &str, detected: &[ide::Ide]) -> ResolvedIde {
+    if let Some((_, c)) = s.repo_ide.iter().find(|(k, _)| same_path(k, repo)) {
+        return ResolvedIde {
+            choice: Some(c.clone()),
+            source: "repo".into(),
+        };
+    }
+    if let Some(c) = &s.ide {
+        return ResolvedIde {
+            choice: Some(c.clone()),
+            source: "default".into(),
+        };
+    }
+    match ide::fallback(detected) {
+        Some(c) => ResolvedIde {
+            choice: Some(c),
+            source: "detected".into(),
+        },
+        None => ResolvedIde {
+            choice: None,
+            source: "none".into(),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn choice(id: &str) -> IdeChoice {
+        IdeChoice {
+            id: id.into(),
+            name: id.into(),
+            path: Some(format!("{id}.exe")),
+            command: None,
+        }
+    }
+
+    #[test]
+    fn defaults_save_and_resolve() {
+        let dir = std::env::temp_dir().join(format!("gm-settings-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let s = load(&dir);
+        assert_eq!(s, Settings::default());
+        // Old or partial files keep the defaults for missing keys.
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(store(&dir), r#"{"staleDays": 30}"#).unwrap();
+        let s = load(&dir);
+        assert_eq!((s.stale_days, s.refresh_on_focus), (30, true));
+
+        let mut s = Settings::default();
+        assert!(
+            save(
+                &dir,
+                &Settings {
+                    stale_days: 0,
+                    ..s.clone()
+                }
+            )
+            .is_err()
+        );
+        s.ide = Some(choice("vscode"));
+        s.repo_ide.insert("C:/work/card".into(), choice("webstorm"));
+        save(&dir, &s).unwrap();
+        let s = load(&dir);
+        let detected = vec![ide::Ide {
+            id: "zed".into(),
+            name: "Zed".into(),
+            kind: ide::Kind::Zed,
+            version: None,
+            path: "zed.exe".into(),
+        }];
+        let r = resolve(
+            &s,
+            if cfg!(windows) {
+                r"C:\Work\card\"
+            } else {
+                "C:/work/card/"
+            },
+            &detected,
+        );
+        assert_eq!(
+            (r.source.as_str(), r.choice.unwrap().id.as_str()),
+            ("repo", "webstorm")
+        );
+        let r = resolve(&s, "C:/work/other", &detected);
+        assert_eq!(
+            (r.source.as_str(), r.choice.unwrap().id.as_str()),
+            ("default", "vscode")
+        );
+        let r = resolve(&Settings::default(), "C:/work/other", &detected);
+        assert_eq!(
+            (r.source.as_str(), r.choice.unwrap().id.as_str()),
+            ("detected", "zed")
+        );
+        assert_eq!(resolve(&Settings::default(), "x", &[]).source, "none");
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

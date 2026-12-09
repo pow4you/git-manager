@@ -44,6 +44,25 @@ export function installMockIpc() {
     { id: "p2", label: "Work", name: "Demo User", email: "demo@work.example.invalid", login: "demo-work" },
   ];
   let inUse = "p1";
+  let settings = {
+    staleDays: 90,
+    refreshOnFocus: true,
+    githubOnFocus: true,
+    ide: null as null | { id: string; name: string; path: string | null; command: string | null },
+    repoIde: {} as Record<string, { id: string; name: string; path: string | null; command: string | null }>,
+  };
+  const ides = [
+    { id: "webstorm", name: "WebStorm", kind: "jetBrains", version: "2026.2.3", path: "C:/Program Files/JetBrains/WebStorm 2026.2.3/bin/webstorm64.exe" },
+    { id: "pycharm", name: "PyCharm", kind: "jetBrains", version: "2026.3", path: "C:/Program Files/JetBrains/PyCharm 2026.3/bin/pycharm64.exe" },
+    { id: "vscode", name: "VS Code", kind: "vsCode", version: "1.146.0", path: "C:/Users/demo/AppData/Local/Programs/Microsoft VS Code/Code.exe" },
+  ];
+  const resolve = (repoPath: string) => {
+    const own = settings.repoIde[repoPath];
+    if (own) return { choice: own, source: "repo" };
+    if (settings.ide) return { choice: settings.ide, source: "default" };
+    const w = ides[0];
+    return { choice: { id: w.id, name: w.name, path: w.path, command: null }, source: "detected" };
+  };
   const identity = () => {
     const p = profiles.find((x) => x.id === inUse);
     const set = (value: string | undefined) => ({ value: value ?? null, scope: value ? "local" : null });
@@ -240,9 +259,21 @@ export function installMockIpc() {
       case "plugin:opener|open_url":
         console.info(cmd, a);
         return null;
-      case "open_in_webstorm":
-        console.info("open_in_webstorm", a);
+      case "get_settings":
+        return settings;
+      case "save_settings":
+        settings = a.settings as typeof settings;
+        return settings;
+      case "detect_ides":
+        return ides;
+      case "resolve_ide":
+        return resolve(a.repo as string);
+      case "test_ide":
+      case "open_in_ide":
+        console.info(cmd, a);
         return null;
+      case "about_info":
+        return { version: "0.1.0", gitVersion: "2.45.1.windows.1", configDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager" };
       case "plugin:dialog|open":
         return null;
       default:

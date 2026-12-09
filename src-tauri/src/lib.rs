@@ -4,13 +4,14 @@ mod cleanup;
 mod git;
 mod github;
 mod graph;
+mod ide;
 mod merge;
 mod profiles;
 mod repos;
 mod reshape;
 mod resplit;
+mod settings;
 mod undo;
-mod webstorm;
 
 #[cfg(test)]
 mod fixture_tests;
@@ -321,8 +322,76 @@ async fn create_pr(
 }
 
 #[tauri::command]
-fn open_in_webstorm(repo: String, file: Option<String>) -> Result<(), String> {
-    webstorm::open(&repo, file.as_deref())
+fn get_settings(app: AppHandle) -> Result<settings::Settings, String> {
+    Ok(settings::load(&config_dir(&app)?))
+}
+
+#[tauri::command]
+fn save_settings(
+    app: AppHandle,
+    settings: settings::Settings,
+) -> Result<settings::Settings, String> {
+    settings::save(&config_dir(&app)?, &settings)
+}
+
+#[tauri::command]
+async fn detect_ides(rescan: bool) -> Result<Vec<ide::Ide>, String> {
+    blocking(move || Ok(ide::detect(rescan))).await
+}
+
+#[tauri::command]
+async fn resolve_ide(app: AppHandle, repo: String) -> Result<settings::ResolvedIde, String> {
+    let s = settings::load(&config_dir(&app)?);
+    blocking(move || Ok(settings::resolve(&s, &repo, &ide::detect(false)))).await
+}
+
+#[tauri::command]
+async fn open_in_ide(
+    app: AppHandle,
+    repo: String,
+    file: Option<String>,
+    line: Option<u32>,
+) -> Result<(), String> {
+    let s = settings::load(&config_dir(&app)?);
+    blocking(move || {
+        let resolved = settings::resolve(&s, &repo, &ide::detect(false));
+        let choice = resolved
+            .choice
+            .ok_or("No IDE found. Choose one in Settings, or set a custom command.")?;
+        ide::open(&choice, &repo, file.as_deref(), line)
+    })
+    .await
+}
+
+/// Open the repo with a choice that is not saved yet (the Test button in Settings).
+#[tauri::command]
+async fn test_ide(repo: String, choice: ide::IdeChoice) -> Result<(), String> {
+    blocking(move || ide::open(&choice, &repo, None, None)).await
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AboutInfo {
+    version: String,
+    git_version: String,
+    config_dir: String,
+}
+
+#[tauri::command]
+async fn about_info(app: AppHandle) -> Result<AboutInfo, String> {
+    let version = app.package_info().version.to_string();
+    let config_dir = config_dir(&app)?.to_string_lossy().into_owned();
+    blocking(move || {
+        let git_version = git::run(&std::env::temp_dir(), &["--version"])
+            .map(|v| v.trim().trim_start_matches("git version ").to_string())
+            .unwrap_or_else(|e| e);
+        Ok(AboutInfo {
+            version,
+            git_version,
+            config_dir,
+        })
+    })
+    .await
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -341,7 +410,13 @@ pub fn run() {
             delete_branches,
             restore_branch,
             fetch_all,
-            open_in_webstorm,
+            get_settings,
+            save_settings,
+            detect_ides,
+            resolve_ide,
+            open_in_ide,
+            test_ide,
+            about_info,
             working_status,
             file_diff,
             apply_lines,

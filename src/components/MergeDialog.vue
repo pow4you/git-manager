@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import type { MergePreview, OperationState } from "../api";
 import { api, errorText } from "../api";
+import { ideName } from "../ide";
 
 const props = defineProps<{ repo: string; source: string; target: string; targets: string[] }>();
 const emit = defineEmits<{ close: []; merged: [state: OperationState] }>();
@@ -93,7 +94,7 @@ async function merge(switchFirst = false) {
             <p v-if="preview.targetCheckedOut">
               Conflicts expected in {{ preview.conflicts.length }}
               {{ preview.conflicts.length === 1 ? "file" : "files" }}. The merge will stop so you can resolve them in
-              WebStorm, then Continue.
+              {{ ideName }}, then Continue.
             </p>
             <p v-else>
               Conflicts in {{ preview.conflicts.length }} {{ preview.conflicts.length === 1 ? "file" : "files" }}. To

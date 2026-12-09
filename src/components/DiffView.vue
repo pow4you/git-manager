@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ideName } from "../ide";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { FileDiff, FileStatus, Hunk, Selection } from "../api";
 import { api, errorText } from "../api";
@@ -8,7 +9,7 @@ import { languageFor, tokenize } from "../highlight";
 type SectionName = "staged" | "unstaged";
 
 const props = defineProps<{ repo: string; file: FileStatus; version: number }>();
-const emit = defineEmits<{ changed: []; error: [message: string]; open: [path: string] }>();
+const emit = defineEmits<{ changed: []; error: [message: string]; open: [path: string, line?: number] }>();
 
 const diff = ref<FileDiff | null>(null);
 const loading = ref(false);
@@ -87,7 +88,7 @@ const sections = computed(() => {
 const emptyMessage = computed(() => {
   const d = diff.value;
   if (!d) return loading.value ? "Loading..." : "";
-  if (d.tooLarge) return "This diff is too large to show here. Stage the whole file, or open it in WebStorm.";
+  if (d.tooLarge) return "This diff is too large to show here. Stage the whole file, or open it in your IDE.";
   if (d.staged.binary || d.unstaged.binary) return "Binary file. Stage or unstage it as a whole from the file list.";
   if (!d.lineStaging) return "This file is not UTF-8 text. Stage or unstage it as a whole from the file list.";
   if (!sections.value.length) return "No content changes (mode change or empty file).";
@@ -167,6 +168,12 @@ async function apply(section: SectionName, selections: Selection[]) {
 onMounted(() => window.addEventListener("mouseup", onMouseUp));
 onBeforeUnmount(() => window.removeEventListener("mouseup", onMouseUp));
 
+// First changed line, so "Open" lands where the changes are.
+const firstLine = computed(() => {
+  const h = sections.value[0]?.hunks[0];
+  return h ? Math.max(1, h.lines.find((l) => l.kind !== " ")?.newNo ?? h.newStart) : undefined;
+});
+
 const sectionLabel = (name: SectionName) =>
   name === "staged" ? "Click lines to unstage them" : "Click lines to stage them";
 </script>
@@ -176,12 +183,18 @@ const sectionLabel = (name: SectionName) =>
     <header class="bar">
       <span class="path" :title="file.path">{{ file.path }}</span>
       <span v-if="file.conflicted" class="badge stale">conflict</span>
-      <button :disabled="file.worktree === 'D'" @click="emit('open', file.path)">Open in WebStorm</button>
+      <button
+        :disabled="file.worktree === 'D'"
+        title="Double-click a line to open the file at that line"
+        @click="emit('open', file.path, firstLine)"
+      >
+        Open in {{ ideName }}
+      </button>
     </header>
 
     <div class="scroll">
       <p v-if="file.conflicted" class="notice">
-        This file has merge conflicts. Resolve them in WebStorm, then tick the file to mark it resolved.
+        This file has merge conflicts. Resolve them in {{ ideName }}, then tick the file to mark it resolved.
       </p>
       <p v-if="emptyMessage" class="notice muted">{{ emptyMessage }}</p>
 
@@ -209,6 +222,7 @@ const sectionLabel = (name: SectionName) =>
               line.kind === '+' ? 'add' : line.kind === '-' ? 'del' : 'ctx',
               { picking: inDrag(sec.name, h, i) },
             ]"
+            @dblclick="file.worktree !== 'D' && emit('open', file.path, line.newNo ?? line.oldNo ?? undefined)"
           >
             <span
               class="gutter"

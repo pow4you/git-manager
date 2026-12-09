@@ -286,6 +286,42 @@ export interface PrDraft {
   remote: string;
 }
 
+export type IdeKind = "jetBrains" | "vsCode" | "zed" | "sublime" | "custom";
+
+export interface Ide {
+  id: string;
+  name: string;
+  kind: IdeKind;
+  version: string | null;
+  path: string;
+}
+
+export interface IdeChoice {
+  id: string;
+  name: string;
+  path: string | null;
+  command: string | null;
+}
+
+export interface Settings {
+  staleDays: number;
+  refreshOnFocus: boolean;
+  githubOnFocus: boolean;
+  ide: IdeChoice | null;
+  repoIde: Record<string, IdeChoice>;
+}
+
+export interface ResolvedIde {
+  choice: IdeChoice | null;
+  source: "repo" | "default" | "detected" | "none";
+}
+
+export interface AboutInfo {
+  version: string;
+  gitVersion: string;
+  configDir: string;
+}
+
 export const api = {
   listRepos: () => invoke<RepoEntry[]>("list_repos"),
   addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
@@ -344,8 +380,14 @@ export const api = {
   prDraft: (repo: string, head: string, base: string) => invoke<PrDraft>("pr_draft", { repo, head, base }),
   createPr: (repo: string, head: string, base: string, title: string, body: string, draft: boolean) =>
     invoke<PullRequest>("create_pr", { repo, head, base, title, body, draft }),
-  openInWebStorm: (repo: string, file?: string) =>
-    invoke<void>("open_in_webstorm", { repo, file: file ?? null }),
+  getSettings: () => invoke<Settings>("get_settings"),
+  saveSettings: (settings: Settings) => invoke<Settings>("save_settings", { settings }),
+  detectIdes: (rescan = false) => invoke<Ide[]>("detect_ides", { rescan }),
+  resolveIde: (repo: string) => invoke<ResolvedIde>("resolve_ide", { repo }),
+  testIde: (repo: string, choice: IdeChoice) => invoke<null>("test_ide", { repo, choice }),
+  aboutInfo: () => invoke<AboutInfo>("about_info"),
+  openInIde: (repo: string, file?: string, line?: number) =>
+    invoke<null>("open_in_ide", { repo, file: file ?? null, line: line ?? null }),
 };
 
 /** The git command a deletion runs, shown before the user confirms. */
