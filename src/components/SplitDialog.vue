@@ -176,6 +176,11 @@ function onDrop(e: Event, target: number) {
   const sel = part === "sel" ? selectionOf(Number(key)) : undefined;
   move(Number(key), target, sel);
 }
+function dragCard(e: PointerEvent, card: Card) {
+  if (busy.value) return;
+  const u = unitOf(card);
+  startDrag(e, { tags: ["split-unit"], id: String(card.key), label: `${u.symbol} · ${fileName(u.path)}` });
+}
 
 function dragUnit(e: PointerEvent, u: SplitUnit) {
   if (!busy.value) startDrag(e, { tags: ["split-unit"], id: u.id, label: `${fileName(u.path)}: ${u.label}` });
