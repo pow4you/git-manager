@@ -119,33 +119,6 @@ fn whole_add_hunk(text: &str) -> Hunk {
     }
 }
 
-fn label_for(t: &Touched, h: Option<&Hunk>) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    parts.extend(t.added.iter().map(|(_, n)| format!("{n} (new)")));
-    parts.extend(t.changed.iter().map(|(_, n)| n.clone()));
-    parts.extend(t.removed.iter().map(|(_, n)| format!("{n} (removed)")));
-    if parts.len() > 3 {
-        let more = parts.len() - 2;
-        parts.truncate(2);
-        parts.push(format!("{more} more"));
-    }
-    if !parts.is_empty() {
-        return parts.join(", ");
-    }
-    match h {
-        Some(h) if h.new_count > 0 => {
-            let end = h.new_start + h.new_count - 1;
-            if end == h.new_start {
-                format!("line {}", h.new_start)
-            } else {
-                format!("lines {}-{end}", h.new_start)
-            }
-        }
-        Some(h) => format!("removed lines after {}", h.new_start),
-        None => String::new(),
-    }
-}
-
 /// All uncommitted changes against HEAD, staged or not, untracked files included.
 fn read_changes(repo: &Path) -> Result<(String, Vec<FileChange>), String> {
     let head = suggest::head_rev(repo);
@@ -204,258 +177,75 @@ fn read_changes(repo: &Path) -> Result<(String, Vec<FileChange>), String> {
     Ok((head, files))
 }
 
-fn pieces(repo: &Path, files: &[FileChange]) -> Vec<Piece> {
-    let mut out = Vec::new();
-    for (fi, f) in files.iter().enumerate() {
-        let parsed = suggest::parse(f);
-        let per_hunk: Vec<Touched> = f
-            .hunks
-            .iter()
-            .map(|h| suggest::touched(&parsed, h))
-            .collect();
-        let counts = |h: &Hunk| {
-            (
-                h.lines.iter().filter(|l| l.kind == '+').count(),
-                h.lines.iter().filter(|l| l.kind == '-').count(),
-            )
-        };
-        if f.whole || f.status != Status::Modified {
-            let mut t = Touched::default();
-            for x in &per_hunk {
-                t.merge(x);
-            }
-            let size = std::fs::metadata(repo.join(&f.path))
-                .map(|m| m.len())
-                .unwrap_or(0)
-                .to_string();
-            let body: String = f.hunks.iter().map(hunk_text).collect();
-            let lines: Vec<DiffLine> = f
-                .hunks
-                .iter()
-                .flat_map(|h| h.lines.iter().cloned())
-                .collect();
-            let (added, removed) = f
-                .hunks
-                .iter()
-                .map(counts)
-                .fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
-            let label = match f.status {
-                Status::Deleted => "deleted".to_string(),
-                _ if f.whole && f.hunks.is_empty() && f.status == Status::Modified => {
-                    "mode or binary change".into()
-                }
-                _ if f.whole => "binary or non-text file".into(),
-                _ => label_for(&t, None),
-            };
-            out.push(Piece {
-                unit: Unit {
-                    id: hash_id(&[&f.path, status_word(f.status), "file", &size, &body]),
-                    path: f.path.clone(),
-                    status: status_word(f.status),
-                    whole: true,
-                    label: if label.is_empty() {
-                        "new file".into()
-                    } else {
-                        label
-                    },
-                    more_lines: lines.len().saturating_sub(PREVIEW_LINES),
-                    lines: lines.into_iter().take(PREVIEW_LINES).collect(),
-                    added,
-                    removed,
-                    defines: t.defines(),
-                    uses: Vec::new(),
-                },
-                file: fi,
-                hunk: None,
-                touched: t,
-            });
-            continue;
-        }
-        for (hi, (h, t)) in f.hunks.iter().zip(per_hunk).enumerate() {
-            let (added, removed) = counts(h);
-            out.push(Piece {
-                unit: Unit {
-                    id: hash_id(&[&f.path, "hunk", &hunk_text(h)]),
-                    path: f.path.clone(),
-                    status: "modified",
-                    whole: false,
-                    label: label_for(&t, Some(h)),
-                    more_lines: h.lines.len().saturating_sub(PREVIEW_LINES),
-                    lines: h.lines.iter().take(PREVIEW_LINES).cloned().collect(),
-                    added,
-                    removed,
-                    defines: t.defines(),
-                    uses: Vec::new(),
-                },
-                file: fi,
-                hunk: Some(hi),
-                touched: t,
-            });
-        }
 fn status_word(b: &Block, files: &[FileChange]) -> &'static str {
     if !b.file_block {
         return "modified";
     }
-    // Keep only the uses that point at another unit's definitions.
-    let defined: HashMap<String, usize> = out
-        .iter()
-        .enumerate()
-        .flat_map(|(i, p)| p.unit.defines.iter().map(move |d| (d.clone(), i)))
-        .collect();
-    for (i, p) in out.iter_mut().enumerate() {
-        p.unit.uses = p
-            .touched
-            .uses
-            .iter()
-            .filter(|u| defined.get(*u).is_some_and(|&j| j != i))
-            .cloned()
-            .collect();
     match files[b.file].status {
         Status::Added => "added",
         Status::Deleted => "deleted",
         _ => "modified",
     }
-    out
-}
 
 /// Files whose hunks are grouped by folder rather than by symbols: configuration, lock files.
 fn plain(path: &str) -> bool {
     !symbols::supported(path) || path.to_ascii_lowercase().ends_with(".json")
 }
 
-/// Group the pieces: a file's hunks stay together, a hunk using a name defined in another goes
-/// with it, tests go with the code they test, configuration files group by folder, and docs
-/// go together. Everything else stays apart, so unrelated folders separate.
-fn group(pieces: &[Piece], files: &[FileChange]) -> Vec<Vec<usize>> {
-    let mut g = Groups::new(pieces.len());
-    let mut first_of_file: HashMap<usize, usize> = HashMap::new();
-    for (i, p) in pieces.iter().enumerate() {
-        match first_of_file.get(&p.file) {
-            Some(&j) => g.union(i, j),
-            None => {
-                first_of_file.insert(p.file, i);
-            }
-        }
-    }
-    let defined: HashMap<&str, usize> = pieces
-        .iter()
-        .enumerate()
-        .flat_map(|(i, p)| p.unit.defines.iter().map(move |d| (d.as_str(), i)))
-        .collect();
-    for (i, p) in pieces.iter().enumerate() {
-        for u in &p.unit.uses {
-            if let Some(&j) = defined.get(u.as_str()) {
-                g.union(i, j);
-            }
-        }
-    }
-    // Tests: with the code whose names they use, else with the file of the same stem.
-    for (i, p) in pieces.iter().enumerate() {
-        let path = &files[p.file].path;
-        if !is_test(path) {
-            continue;
-        }
-        let mut linked = false;
-        for (j, q) in pieces.iter().enumerate() {
-            if is_test(&files[q.file].path) {
-                continue;
-            }
-            let names = q
-                .touched
-                .added
-                .iter()
-                .chain(&q.touched.changed)
-                .map(|(_, n)| n.rsplit(['.', ':']).next().unwrap_or(n));
-            if names.into_iter().any(|n| p.touched.uses.contains(n)) {
-                g.union(i, j);
-                linked = true;
-            }
-        }
-        if !linked {
-            let stem = tested_stem(path);
-            if let Some((j, _)) = pieces.iter().enumerate().find(|(_, q)| {
-                !is_test(&files[q.file].path)
-                    && symbols::stem(&files[q.file].path).eq_ignore_ascii_case(&stem)
-            }) {
-                g.union(i, j);
-            }
-        }
-    }
-    let mut plain_dirs: HashMap<&str, usize> = HashMap::new();
-    let mut docs: Option<usize> = None;
-    for (i, p) in pieces.iter().enumerate() {
-        let path = &files[p.file].path;
-        if is_docs(path) {
-            match docs {
-                Some(j) => g.union(i, j),
-                None => docs = Some(i),
-            }
-        } else if plain(path) {
-            match plain_dirs.get(dir_of(path)) {
-                Some(&j) => g.union(i, j),
-                None => {
-                    plain_dirs.insert(dir_of(path), i);
                 }
-            }
-        }
     }
-    let mut sets = g.sets();
-    // Docs last.
-    sets.sort_by_key(|s| s.iter().all(|&i| is_docs(&files[pieces[i].file].path)));
-    sets
 }
 
-/// The message for a set of pieces, one file summary per file.
-fn message_for(pieces: &[&Piece], files: &[FileChange]) -> suggest::Suggestion {
-    let mut by_file: Vec<(usize, Touched, bool)> = Vec::new();
-    for p in pieces {
-        match by_file.iter_mut().find(|(f, _, _)| *f == p.file) {
-            Some((_, t, whole)) => {
-                t.merge(&p.touched);
-                *whole |= p.hunk.is_none();
-            }
-            None => by_file.push((p.file, p.touched.clone(), p.hunk.is_none())),
-        }
-    }
-    by_file.sort_by_key(|(f, _, _)| *f);
-    let summaries: Vec<FileSummary> = by_file
-        .into_iter()
-        .map(|(f, touched, whole)| {
-            let file = &files[f];
-            FileSummary {
-                path: file.path.clone(),
-                old_path: file.old_path.clone(),
-                status: if whole { file.status } else { Status::Modified },
-                touched,
-            }
-        })
-        .collect();
-    suggest::message(&summaries)
 }
 
 /// How to split the uncommitted changes into commits.
 pub fn propose(repo: &Path) -> Result<Proposal, String> {
-    let (_, files) = read_changes(repo)?;
-    if files.is_empty() {
+    let (_, ch) = load(repo)?;
+    if ch.files.is_empty() {
         return Err("There are no uncommitted changes to split.".into());
     }
-    let pieces = pieces(repo, &files);
-    let groups = group(&pieces, &files)
-        .into_iter()
+    let edges = blocks::edges(&ch);
+    let grouping = blocks::group(&ch, &edges);
+    let reasons = blocks::reasons(&ch, &edges, &grouping);
+    let groups = grouping
+        .groups
+        .iter()
         .map(|set| {
-            let members: Vec<&Piece> = set.iter().map(|&i| &pieces[i]).collect();
-            let m = message_for(&members, &files);
+            let m = blocks::message(&ch, set);
             ProposedGroup {
                 summary: m.summary,
                 description: m.description,
-                units: members.iter().map(|p| p.unit.id.clone()).collect(),
+                units: set.iter().map(|&i| ch.blocks[i].id.clone()).collect(),
             }
         })
         .collect();
-    Ok(Proposal {
-        units: pieces.into_iter().map(|p| p.unit).collect(),
-        groups,
-    })
+    // Names a block uses that another block defines, for the order warnings.
+    let mut defined: HashMap<&str, HashSet<usize>> = HashMap::new();
+    for (i, b) in ch.blocks.iter().enumerate() {
+        for d in &b.defines {
+            defined.entry(d.as_str()).or_default().insert(i);
+        }
+    }
+    let units = (0..ch.blocks.len())
+        .map(|i| {
+            let b = &ch.blocks[i];
+            let uses: Vec<String> = if matches!(b.kind, Kind::Code | Kind::Test | Kind::Config) {
+                b.plus
+                    .iter()
+                    .filter(|n| {
+                        defined
+                            .get(n.as_str())
+                            .is_some_and(|s| s.iter().any(|&j| j != i))
+                    })
+                    .cloned()
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            unit(&ch, i, uses, reasons[i].clone())
+        })
+        .collect();
+    Ok(Proposal { units, groups })
 }
 
 /// The message suggested for a set of units, for a group edited by hand.
@@ -483,17 +273,55 @@ pub fn commit_all(repo: &Path, groups: &[CommitGroup]) -> Result<String, String>
     if !git::run(repo, &["ls-files", "-u"])?.trim().is_empty() {
         return Err("Resolve the conflicts first.".into());
     }
-    let (head, files) = read_changes(repo)?;
-    let pieces = pieces(repo, &files);
-    let by_id: HashMap<&str, &Piece> = pieces.iter().map(|p| (p.unit.id.as_str(), p)).collect();
+    let (head, ch) = load(repo)?;
+    let block_ids: HashMap<&str, usize> = ch
+        .blocks
+        .iter()
+        .enumerate()
+        .map(|(i, b)| (b.id.as_str(), i))
+        .collect();
+    let atom_ids: HashMap<&str, usize> = ch
+        .atoms
+        .iter()
+        .enumerate()
+        .map(|(i, a)| (a.id.as_str(), i))
+        .collect();
+    let stale = || {
+        "The changes changed since the split was proposed. Close it and open Split again."
+            .to_string()
+    };
+    let mut used_atoms: HashSet<usize> = HashSet::new();
+    let mut used_whole: HashSet<usize> = HashSet::new();
+    let mut selections: Vec<Selection> = Vec::new();
     for g in &groups {
-        if g.units.iter().any(|u| !by_id.contains_key(u.as_str())) {
-            return Err(
-                "The changes changed since the split was proposed. Close it and open Split again."
-                    .into(),
-            );
+        let mut sel = Selection::default();
+        for id in &g.units {
+            if let Some(&b) = block_ids.get(id.as_str()) {
+                if ch.blocks[b].whole {
+                    if !used_whole.insert(b) {
+                        return Err("A change is in two commits.".into());
+                    }
+                    sel.whole.push(b);
+                } else {
+                    for &a in &ch.blocks[b].atoms {
+                        if !used_atoms.insert(a) {
+                            return Err("A change is in two commits.".into());
+                        }
+                        sel.atoms.push(a);
+                    }
+                }
+            } else if let Some(&a) = atom_ids.get(id.as_str()) {
+                if !used_atoms.insert(a) {
+                    return Err("A change is in two commits.".into());
+                }
+                sel.atoms.push(a);
+            } else {
+                return Err(stale());
+            }
         }
+        selections.push(sel);
     }
+
     let branch = current_branch(repo).ok();
     let before = (head != EMPTY_TREE).then(|| head.clone());
     // Start from HEAD; what was staged before is replaced by the groups.
@@ -502,21 +330,24 @@ pub fn commit_all(repo: &Path, groups: &[CommitGroup]) -> Result<String, String>
     } else {
         git::run(repo, &["read-tree", "--empty"])?;
     }
-    let mut committed: Vec<&Piece> = Vec::new();
+    let mut committed: HashSet<usize> = HashSet::new();
+    let mut committed_whole: HashSet<usize> = HashSet::new();
     let mut made = 0usize;
     let mut failure: Option<String> = None;
-    for g in &groups {
-        let members: Vec<&Piece> = g.units.iter().map(|u| by_id[u.as_str()]).collect();
+    for (g, sel) in groups.iter().zip(&selections) {
         let result = (|| {
-            // Every piece of a touched file committed so far or in this group.
-            let touched_files: HashSet<usize> = members.iter().map(|p| p.file).collect();
-            let mut all: Vec<&Piece> = committed
-                .iter()
-                .copied()
-                .filter(|p| touched_files.contains(&p.file))
-                .collect();
-            all.extend(members.iter().copied());
-            stage_group(repo, &files, &members, &all)?;
+            for &b in &sel.whole {
+                stage_whole(repo, &ch, b)?;
+            }
+            let files: BTreeSet<usize> = sel.atoms.iter().map(|&a| ch.atoms[a].file).collect();
+            for f in files {
+                let cumulative: Vec<usize> = (0..ch.atoms.len())
+                    .filter(|&a| {
+                        ch.atoms[a].file == f && (committed.contains(&a) || sel.atoms.contains(&a))
+                    })
+                    .collect();
+                stage_file(repo, &ch, f, &cumulative)?;
+            }
             git::run_with_input(
                 repo,
                 &["commit", "-q", "--cleanup=strip", "-F", "-"],
@@ -526,7 +357,8 @@ pub fn commit_all(repo: &Path, groups: &[CommitGroup]) -> Result<String, String>
         match result {
             Ok(_) => {
                 made += 1;
-                committed.extend(members);
+                committed.extend(sel.atoms.iter().copied());
+                committed_whole.extend(sel.whole.iter().copied());
             }
             Err(e) => {
                 failure = Some(e);
@@ -544,7 +376,18 @@ pub fn commit_all(repo: &Path, groups: &[CommitGroup]) -> Result<String, String>
     {
         undo::record_reset(repo, &label, RefChange::branch(b, before, Some(after)))?;
     }
-    let left = pieces.len() - committed.len();
+    let left = ch
+        .blocks
+        .iter()
+        .enumerate()
+        .filter(|(i, b)| {
+            if b.whole {
+                !committed_whole.contains(i)
+            } else {
+                b.atoms.iter().any(|a| !committed.contains(a))
+            }
+        })
+        .count();
     let left_note = if left > 0 && failure.is_none() {
         format!(
             " {left} {} left uncommitted.",
@@ -566,60 +409,66 @@ pub fn commit_all(repo: &Path, groups: &[CommitGroup]) -> Result<String, String>
     }
 }
 
-/// Put one group's version of its files into the index. `all` holds every piece of those files
-/// committed so far plus the group's own.
-fn stage_group(
-    repo: &Path,
-    files: &[FileChange],
-    members: &[&Piece],
-    all: &[&Piece],
-) -> Result<(), String> {
-    let mut done: HashSet<usize> = HashSet::new();
-    for p in members {
-        if !done.insert(p.file) {
-            continue;
-        }
-        let f = &files[p.file];
-        if p.hunk.is_none() {
-            if f.status == Status::Deleted {
-                git::run(
-                    repo,
-                    &["rm", "--cached", "-q", "--ignore-unmatch", "--", &f.path],
-                )?;
-            } else {
-                git::run(repo, &["add", "-f", "--", &f.path])?;
-            }
-            continue;
-        }
-        let mut hunks: Vec<&Hunk> = all
-            .iter()
-            .filter(|q| q.file == p.file)
-            .filter_map(|q| q.hunk.map(|h| &f.hunks[h]))
-            .collect();
-        hunks.sort_by_key(|h| h.old_start);
-        hunks.dedup_by(|a, b| std::ptr::eq(*a, *b));
-        let text = suggest::apply_hunks(&f.old_text, &hunks);
-        let blob = git::run_with_input(
-            repo,
-            &["hash-object", "-w", "--no-filters", "--stdin"],
-            text.as_bytes(),
-        )?;
-        let staged = git::run(repo, &["ls-files", "-s", "--", &f.path])?;
-        let mode = staged
-            .split_whitespace()
-            .next()
-            .unwrap_or("100644")
-            .to_string();
+fn stage_whole(repo: &Path, ch: &Changes, b: usize) -> Result<(), String> {
+    let f = &ch.files[ch.blocks[b].file];
+    if f.status == Status::Deleted {
         git::run(
             repo,
-            &[
-                "update-index",
-                "--add",
-                "--cacheinfo",
-                &format!("{mode},{},{}", blob.trim(), f.path),
-            ],
+            &["rm", "--cached", "-q", "--ignore-unmatch", "--", &f.path],
         )?;
+    } else {
+        git::run(repo, &["add", "-f", "--", &f.path])?;
     }
+    Ok(())
+}
+
+/// Put a file into the index with the given lines (everything committed so far plus the
+/// current group) applied to its HEAD version.
+fn stage_file(repo: &Path, ch: &Changes, f: usize, lines: &[usize]) -> Result<(), String> {
+    let file = &ch.files[f];
+    let all = ch.atoms.iter().filter(|a| a.file == f).count();
+    if lines.len() == all {
+        match file.status {
+            Status::Deleted => {
+                git::run(
+                    repo,
+                    &["rm", "--cached", "-q", "--ignore-unmatch", "--", &file.path],
+                )?;
+                return Ok(());
+            }
+            Status::Added => {
+                git::run(repo, &["add", "-f", "--", &file.path])?;
+                return Ok(());
+            }
+            _ => {}
+        }
+    }
+    let atoms: Vec<&blocks::Atom> = lines.iter().map(|&a| &ch.atoms[a]).collect();
+    let text = blocks::apply(&file.old_text, &atoms);
+    // New files were read from disk as they are, so git's filters (line endings) apply; the
+    // other texts come from git already normalized.
+    let path_arg = format!("--path={}", file.path);
+    let args: Vec<&str> = if file.status == Status::Added {
+        vec!["hash-object", "-w", &path_arg, "--stdin"]
+    } else {
+        vec!["hash-object", "-w", "--no-filters", "--stdin"]
+    };
+    let blob = git::run_with_input(repo, &args, text.as_bytes())?;
+    let staged = git::run(repo, &["ls-files", "-s", "--", &file.path])?;
+    let mode = staged
+        .split_whitespace()
+        .next()
+        .unwrap_or("100644")
+        .to_string();
+    git::run(
+        repo,
+        &[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            &format!("{mode},{},{}", blob.trim(), file.path),
+        ],
+    )?;
     Ok(())
 }
 

@@ -1890,7 +1890,7 @@ fn suggests_a_message_from_staged_symbols() {
 }
 
 #[test]
-fn splits_changes_into_groups_commits_them_and_undoes() {
+fn splits_by_evidence_and_commits_single_lines() {
     let f = plain_repo();
     identity(&f);
     write(&f, "src/search.ts", SEARCH_V1);
@@ -1918,42 +1918,101 @@ fn splits_changes_into_groups_commits_them_and_undoes() {
     let before_diff = sh(&f.work, &["diff", "HEAD", "--stat"]);
 
     let p = autosplit::propose(&f.work).unwrap();
-    let path_of = |id: &String| p.units.iter().find(|u| &u.id == id).unwrap().path.clone();
-    let groups: Vec<Vec<String>> = p
+    let unit = |id: &String| p.units.iter().find(|u| &u.id == id).unwrap();
+    let groups: Vec<Vec<(String, String)>> = p
         .groups
         .iter()
-        .map(|g| g.units.iter().map(path_of).collect())
+        .map(|g| {
+            g.units
+                .iter()
+                .map(|id| (unit(id).path.clone(), unit(id).symbol.clone()))
+                .collect()
+        })
         .collect();
+    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
     assert_eq!(
         groups,
         [
-            vec!["f.txt", "f.txt", "gone.txt"],
-            vec!["src/box.ts", "src/search.ts"],
-            vec!["web/footer.css"],
-            vec!["README.md"],
+            vec![
+                pair("src/box.ts", "new file"),
+                pair("src/search.ts", "highlightMatch")
+            ],
+            vec![pair("web/footer.css", ".footer")],
+            vec![pair("README.md", "top level")],
         ]
     );
     let summaries: Vec<&str> = p.groups.iter().map(|g| g.summary.as_str()).collect();
     assert_eq!(
         summaries,
         [
-            "Update f.txt and gone.txt",
-            "Update box.ts and search.ts",
+            "Add highlightMatch and use it in box",
             "Update .footer in footer.css",
             "Update README.md"
         ]
     );
-    let box_unit = p.units.iter().find(|u| u.path == "src/box.ts").unwrap();
-    assert_eq!(box_unit.uses, ["highlightMatch"]);
-    assert!(
+    // Blocks without evidence are left uncommitted, with the reason.
+    let grouped: Vec<&String> = p.groups.iter().flat_map(|g| &g.units).collect();
+    let mut unsure: Vec<(&str, &str)> = p
+        .units
+        .iter()
+        .filter(|u| !grouped.contains(&&u.id))
+        .map(|u| (u.path.as_str(), u.symbol.as_str()))
+        .collect();
+    unsure.sort();
+    assert_eq!(
+        unsure,
+        [
+            ("f.txt", "top level"),
+            ("gone.txt", "deleted file"),
+            ("src/search.ts", "search")
+        ]
+    );
+    let reason = |path: &str, symbol: &str| {
         p.units
             .iter()
-            .any(|u| u.label == "highlightMatch (new), search"),
-        "{:?}",
-        p.units.iter().map(|u| &u.label).collect::<Vec<_>>()
+            .find(|u| u.path == path && u.symbol == symbol)
+            .unwrap()
+            .reason
+            .clone()
+    };
+    assert_eq!(
+        reason("src/box.ts", "new file"),
+        "Uses highlightMatch from search.ts."
     );
+    assert_eq!(
+        reason("src/search.ts", "highlightMatch"),
+        "Adds highlightMatch, used in box.ts."
+    );
+    assert_eq!(
+        reason("web/footer.css", ".footer"),
+        "Only change in its folder."
+    );
+    assert_eq!(
+        reason("src/search.ts", "search"),
+        "No link to other changes found. Same file as highlightMatch."
+    );
+    let box_unit = p.units.iter().find(|u| u.path == "src/box.ts").unwrap();
+    assert_eq!(box_unit.uses, ["highlightMatch"]);
+    // The blank line before the new function goes with it.
+    let hm = p
+        .units
+        .iter()
+        .find(|u| u.symbol == "highlightMatch")
+        .unwrap();
+    assert_eq!(hm.lines.len(), 4);
+    assert!(hm.lines.iter().all(|l| !l.id.is_empty()));
 
-    // Leave the second f.txt hunk out.
+    // Commit line 2 of f.txt with the search change; leave line 14 and gone.txt out.
+    let ftxt = p.units.iter().find(|u| u.path == "f.txt").unwrap();
+    assert_eq!(ftxt.lines.len(), 4);
+    let line2: Vec<String> = ftxt
+        .lines
+        .iter()
+        .filter(|l| l.old_no == Some(2) || l.new_no == Some(2))
+        .map(|l| l.id.clone())
+        .collect();
+    assert_eq!(line2.len(), 2);
+    let search = p.units.iter().find(|u| u.symbol == "search").unwrap();
     let mut commit_groups: Vec<autosplit::CommitGroup> = p
         .groups
         .iter()
@@ -1962,29 +2021,53 @@ fn splits_changes_into_groups_commits_them_and_undoes() {
             units: g.units.clone(),
         })
         .collect();
-    commit_groups[0].units.remove(1);
+    let mut extra = line2.clone();
+    extra.push(search.id.clone());
+    commit_groups.push(autosplit::CommitGroup {
+        message: "Trim queries".into(),
+        units: extra,
+    });
+    // Message suggestions take single lines too.
+    assert_eq!(
+        autosplit::message_for_units(&f.work, &line2)
+            .unwrap()
+            .summary,
+        "Update f.txt"
+    );
     let msg = autosplit::commit_all(&f.work, &commit_groups).unwrap();
-    assert_eq!(msg, "Created 4 commits. 1 change left uncommitted.");
+    assert_eq!(msg, "Created 4 commits. 2 changes left uncommitted.");
     assert_eq!(
         sh(
             &f.work,
             &["log", "--reverse", "--format=%s", &format!("{base}..HEAD")]
         ),
-        "Update f.txt and gone.txt\nUpdate box.ts and search.ts\nUpdate .footer in footer.css\nUpdate README.md"
+        "Add highlightMatch and use it in box\nUpdate .footer in footer.css\nUpdate README.md\nTrim queries"
+    );
+    // The first commit has the new function but not the trimmed search.
+    let first = sh(&f.work, &["show", "HEAD~3:src/search.ts"]);
+    assert_eq!(
+        first,
+        "export function search(q: string) {
+  return q;
+}
+
+export function highlightMatch(s: string) {
+  return `<b>${s}</b>`;
+}"
     );
     assert_eq!(
-        sh(&f.work, &["show", "HEAD~3:f.txt"]).lines().nth(13),
-        Some("14")
-    );
-    assert_eq!(
-        sh(&f.work, &["show", "HEAD~3:f.txt"]).lines().nth(1),
-        Some("TWO")
-    );
-    assert_eq!(
-        sh(&f.work, &["show", "HEAD~2:src/search.ts"]),
+        sh(&f.work, &["show", "HEAD:src/search.ts"]),
         SEARCH_V2.trim_end()
     );
-    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "M f.txt");
+    let committed_f = sh(&f.work, &["show", "HEAD:f.txt"]);
+    assert_eq!(committed_f.lines().nth(1), Some("TWO"));
+    assert_eq!(committed_f.lines().nth(13), Some("14"));
+    assert!(sh(&f.work, &["ls-tree", "--name-only", "HEAD"]).contains("gone.txt"));
+    let status = sh(&f.work, &["status", "--porcelain"]);
+    assert!(
+        status.contains("M f.txt") && status.contains("D gone.txt"),
+        "{status}"
+    );
     assert_eq!(
         std::fs::read_to_string(f.work.join("f.txt"))
             .unwrap()
@@ -2003,6 +2086,142 @@ fn splits_changes_into_groups_commits_them_and_undoes() {
     undo::undo_last(&f.work).unwrap();
     assert_eq!(rev_of(&f, "HEAD"), base);
     assert_eq!(sh(&f.work, &["diff", "HEAD", "--stat"]), before_diff);
+}
+
+fn split_evidence_renames_moves_formatting_comments_and_lock_files() {
+    let f = plain_repo();
+    identity(&f);
+    let files: &[(&str, &str)] = &[
+        (
+            "src/api.ts",
+            "export function fetchRepo(id: string) {\n  return id;\n}\n",
+        ),
+        (
+            "src/app.ts",
+            "import { fetchRepo } from './api';\nexport function start() {\n  return fetchRepo('a');\n}\n",
+        ),
+        (
+            "src/list.ts",
+            "import { fetchRepo } from './api';\nexport function list() {\n  return [fetchRepo('b')];\n}\n",
+        ),
+        (
+            "src/util.ts",
+            "export function pad(s: string) {\n  return s.padStart(2, '0');\n}\n\nexport function other() {\n  return 1;\n}\n",
+        ),
+        (
+            "src/fmt.ts",
+            "export function f(a:number,b:number) {\n  return a+b;\n}\n",
+        ),
+        ("src/notes.ts", "export const x = 1;\n"),
+        (
+            "src/old.ts",
+            "export function slugify(s: string) {\n  const lower = s.toLowerCase();\n  const dashed = lower.replace(/ +/g, '-');\n  return dashed.trim();\n}\n",
+        ),
+        (
+            "package.json",
+            "{\n  \"name\": \"demo\",\n  \"dependencies\": {\n    \"vue\": \"^3.5.12\"\n  }\n}\n",
+        ),
+        ("pnpm-lock.yaml", "lockfileVersion: '9.0'\nvue: 3.5.12\n"),
+    ];
+    for (p, t) in files {
+        write(&f, p, t);
+    }
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "evidence base"]);
+    for (p, t) in files {
+        write(&f, p, &t.replace("fetchRepo", "loadRepo"));
+    }
+    write(
+        &f,
+        "src/util.ts",
+        "export function pad(s: string) {\n  return s.padStart(2, '0');\n}\n\nexport function other() {\n  return slugify(loadRepo('x'));\n}\n",
+    );
+    write(
+        &f,
+        "src/fmt.ts",
+        "export function f(a: number, b: number) {\n  return a + b;\n}\n",
+    );
+    write(&f, "src/notes.ts", "// explains x\nexport const x = 1;\n");
+    std::fs::remove_file(f.work.join("src/old.ts")).unwrap();
+    write(&f, "src/text.ts", files[6].1);
+    write(&f, "package.json", &files[7].1.replace("3.5.12", "3.5.13"));
+    write(
+        &f,
+        "pnpm-lock.yaml",
+        &files[8].1.replace("3.5.12", "3.5.13"),
+    );
+
+    let p = autosplit::propose(&f.work).unwrap();
+    let unit = |id: &String| p.units.iter().find(|u| &u.id == id).unwrap();
+    let got: Vec<(String, Vec<String>)> = p
+        .groups
+        .iter()
+        .map(|g| {
+            let mut members: Vec<String> = g
+                .units
+                .iter()
+                .map(|id| format!("{} {}", unit(id).path, unit(id).symbol))
+                .collect();
+            members.sort();
+            (g.summary.clone(), members)
+        })
+        .collect();
+    let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        got,
+        [
+            (
+                "Update vue to 3.5.13".to_string(),
+                s(&["package.json dependencies", "pnpm-lock.yaml whole file"])
+            ),
+            (
+                "Rename fetchRepo to loadRepo (3 files)".to_string(),
+                s(&[
+                    "src/api.ts loadRepo",
+                    "src/app.ts imports",
+                    "src/app.ts start",
+                    "src/list.ts imports",
+                    "src/list.ts list"
+                ])
+            ),
+            (
+                "Move slugify to text.ts".to_string(),
+                s(&["src/old.ts deleted file", "src/text.ts new file"])
+            ),
+            ("Format fmt.ts".to_string(), s(&["src/fmt.ts f"])),
+            (
+                "Update comments in notes.ts".to_string(),
+                s(&["src/notes.ts top level"])
+            ),
+        ]
+    );
+    let other = p.units.iter().find(|u| u.symbol == "other").unwrap();
+    assert!(!p.groups.iter().any(|g| g.units.contains(&other.id)));
+    assert_eq!(
+        other.reason,
+        "Needs loadRepo (api.ts) and slugify (text.ts), which are in different commits."
+    );
+    let api = p.units.iter().find(|u| u.path == "src/api.ts").unwrap();
+    assert_eq!(api.label, "fetchRepo renamed to loadRepo");
+    let reasons: Vec<&str> = ["src/text.ts", "src/fmt.ts", "pnpm-lock.yaml"]
+        .iter()
+        .map(|path| {
+            p.units
+                .iter()
+                .find(|u| u.path == *path)
+                .unwrap()
+                .reason
+                .as_str()
+        })
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            "Moved from old.ts.",
+            "Formatting only.",
+            "Manifest and lock file change together."
+        ]
+    );
 }
 
 #[test]
