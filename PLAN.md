@@ -34,7 +34,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | **Phase 3: speed and automation** | | | |
 | M12 | Shortcuts: drag and drop, resplit then merge | built | M9 |
 | M13 | Commit message and split helpers (rule-based) | built | M8 |
-| M14 | Timed and staggered commits and pushes | planned | M10 |
+| M14 | Timed and staggered commits and pushes | built | M10 |
 | M15 | Local model for commit messages | planned | M13 |
 
 Why this order:
