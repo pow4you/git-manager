@@ -2068,6 +2068,8 @@ export function highlightMatch(s: string) {
         status.contains("M f.txt") && status.contains("D gone.txt"),
         "{status}"
     );
+    // Left-out lines stay as unstaged changes; nothing is left in the index.
+    assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
     assert_eq!(
         std::fs::read_to_string(f.work.join("f.txt"))
             .unwrap()

@@ -48,6 +48,8 @@ useEscapeLayer(() => !busy.value && emit("close"));
 let nextId = 1;
 let nextKey = 1;
 const COLLAPSED_LINES = 12;
+/** The board is scrolled sideways: Left uncommitted stays pinned over the commits. */
+const scrolled = ref(false);
 
 const byId = computed(() => new Map(units.value.map((u, i) => [u.id, { ...u, index: i }])));
 const unitOf = (c: Card) => byId.value.get(c.unit)!;
@@ -395,12 +397,16 @@ async function commitAll() {
       </header>
 
       <div v-if="loading" class="body muted">Reading the changes...</div>
-      <div v-else-if="units.length" class="board">
+      <div
+        v-else-if="units.length"
+        class="board"
+        @scroll="scrolled = ($event.target as HTMLElement).scrollLeft > 0"
+      >
         <section
           v-for="col in [OUT, ...groups.map((g) => g.id)]"
           :key="col"
           class="column"
-          :class="{ out: col === OUT }"
+          :class="{ out: col === OUT, pinned: col === OUT && scrolled }"
           data-accept="split-unit"
           :data-hint-split-unit="col === OUT ? 'Leave uncommitted' : `Move to commit ${colIndex(col) + 1}`"
           @gm-drop="onDrop($event, col)"
@@ -588,9 +594,21 @@ header p {
   background: var(--bg-subtle);
 }
 
+/* Pinned at the left so it stays in view however many commits there are. The first shadow
+   covers the board's padding strip, where scrolled columns would show. */
 .column.out {
+  position: sticky;
+  left: 20px;
+  z-index: 1;
   flex-basis: 340px;
   border-style: dashed;
+  box-shadow: -21px 0 0 var(--bg);
+}
+
+.column.out.pinned {
+  box-shadow:
+    -21px 0 0 var(--bg),
+    8px 0 12px -6px rgb(0 0 0 / 0.2);
 }
 
 h3 {

@@ -27,6 +27,8 @@ const selectedPath = ref<string | null>(null);
 const busy = ref(false);
 const summary = ref("");
 const description = ref("");
+/** The last suggestion, to tell untouched fields from edited ones. */
+const suggestion = ref<Suggestion | null>(null);
 
 const selected = computed(() => props.files.find((f) => f.path === selectedPath.value) ?? null);
 const stagedCount = computed(() => props.files.filter((f) => f.staged !== "none").length);
@@ -44,24 +46,42 @@ watch(
   { immediate: true },
 );
 
-// Commit message drafts survive switching repos and restarting the app.
+// Commit message drafts survive switching repos and restarting the app. The suggestion is saved
+// with them, so it is still known afterwards which fields hold it untouched.
+type Draft = { summary?: string; description?: string; suggested?: Suggestion | null };
 const draftKey = computed(() => `draft:${props.repo}`);
 watch(
   draftKey,
   (key) => {
-    const saved = JSON.parse(localStorage.getItem(key) ?? "{}") as { summary?: string; description?: string };
+    const saved = JSON.parse(localStorage.getItem(key) ?? "{}") as Draft;
     summary.value = saved.summary ?? "";
     description.value = saved.description ?? "";
+    suggestion.value = saved.suggested ?? null;
   },
   { immediate: true },
 );
-watch([summary, description], () => {
+watch([summary, description, suggestion], () => {
   if (summary.value || description.value) {
-    localStorage.setItem(draftKey.value, JSON.stringify({ summary: summary.value, description: description.value }));
+    const draft: Draft = { summary: summary.value, description: description.value, suggested: suggestion.value };
+    localStorage.setItem(draftKey.value, JSON.stringify(draft));
   } else {
     localStorage.removeItem(draftKey.value);
   }
 });
+
+// A suggestion describes what was staged when it was made. Once nothing is staged (committed here,
+// by Split, in a terminal or another app, or unstaged), fields that still hold it are cleared, so it
+// cannot end up on other changes. Edited fields stay.
+watch(
+  () => props.version,
+  () => {
+    const s = suggestion.value;
+    if (!s || stagedCount.value > 0) return;
+    if (summary.value === s.summary) summary.value = "";
+    if (description.value === s.description) description.value = "";
+    suggestion.value = null;
+  },
+);
 
 // While splitting, start each part from the original message.
 watch(
@@ -150,7 +170,6 @@ function toggleAll() {
 }
 
 // Suggest fills only fields that are empty or still hold the last suggestion.
-const suggestion = ref<Suggestion | null>(null);
 const suggesting = ref(false);
 const free = (value: string, last: string | undefined) => !value.trim() || value === last;
 const summaryFree = computed(() => free(summary.value, suggestion.value?.summary));
