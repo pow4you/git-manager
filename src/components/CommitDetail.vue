@@ -1,11 +1,24 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { CommitDetail } from "../api";
+import type { CommitDetail, FileChange } from "../api";
 import { formatDate } from "../api";
-import { ideName } from "../ide";
+import FileTree from "./FileTree.vue";
+import type { TreeFile } from "./FileTree.vue";
 
-const props = defineProps<{ detail: CommitDetail | null; loading: boolean; canReshape: boolean }>();
-const emit = defineEmits<{ open: [file: string]; select: [hash: string]; reshape: [hash: string] }>();
+const props = defineProps<{
+  repo: string;
+  detail: CommitDetail | null;
+  loading: boolean;
+  canReshape: boolean;
+  /** Path of the file shown in the preview below the graph. */
+  previewPath: string | null;
+}>();
+const emit = defineEmits<{
+  open: [file: string];
+  select: [hash: string];
+  reshape: [hash: string];
+  preview: [file: FileChange];
+}>();
 
 const subject = computed(() => props.detail?.message.split("\n")[0] ?? "");
 const body = computed(() => props.detail?.message.split("\n").slice(1).join("\n").trim() ?? "");
@@ -18,6 +31,22 @@ const STATUS: Record<string, string> = {
   C: "Copied",
   T: "Type changed",
 };
+
+const treeFiles = computed<TreeFile[]>(() =>
+  (props.detail?.files ?? []).map((f) => ({
+    path: f.path,
+    status: f.status,
+    statusTitle: STATUS[f.status] ?? f.status,
+    lines: f.lines,
+    title: f.oldPath ? `${f.oldPath} -> ${f.path}` : f.path,
+    noOpen: f.status === "D",
+  })),
+);
+
+function preview(path: string) {
+  const f = props.detail?.files.find((x) => x.path === path);
+  if (f) emit("preview", f);
+}
 
 function copy(text: string) {
   void navigator.clipboard?.writeText(text);
@@ -71,23 +100,19 @@ function copy(text: string) {
         </div>
       </header>
       <div class="files-head muted">
-        {{ detail.files.length }} {{ detail.files.length === 1 ? "file" : "files" }}
-        <span v-if="detail.parents.length > 1">(compared with first parent)</span>
+        <span>{{ detail.files.length }} {{ detail.files.length === 1 ? "file" : "files" }}</span>
+        <span v-if="detail.parents.length > 1">(compared with the first parent)</span>
+        <span class="hint">Click a file to preview it</span>
       </div>
-      <ul class="files">
-        <li v-for="f in detail.files" :key="f.path" :title="f.oldPath ? `${f.oldPath} -> ${f.path}` : f.path">
-          <span class="status" :class="'s-' + f.status" :title="STATUS[f.status] ?? f.status">{{ f.status }}</span>
-          <span class="path">{{ f.path }}</span>
-          <button
-            class="open"
-            :disabled="f.status === 'D'"
-            :title="f.status === 'D' ? 'File was deleted in this commit' : `Open the current version in ${ideName}`"
-            @click="emit('open', f.path)"
-          >
-            {{ ideName }}
-          </button>
-        </li>
-      </ul>
+      <FileTree
+        class="files"
+        :files="treeFiles"
+        :selected="previewPath"
+        :state-key="`commit:${repo}`"
+        openable
+        @select="preview"
+        @open="emit('open', $event)"
+      />
     </template>
   </section>
 </template>
@@ -151,74 +176,25 @@ dd {
 }
 
 .files-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
   padding: 8px 16px 4px;
   font-size: 12px;
 }
 
+.files-head > * {
+  white-space: nowrap;
+}
+
+.files-head .hint {
+  margin-left: auto;
+}
+
 .files {
   flex: 1;
-  overflow: auto;
-  list-style: none;
-  margin: 0;
-  padding: 0 0 8px;
-}
-
-.files li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 2px 16px;
-}
-
-.files li:hover {
-  background: var(--bg-hover);
-}
-
-.status {
-  flex: none;
-  width: 14px;
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 600;
-  text-align: center;
-}
-
-.s-A {
-  color: var(--ok);
-}
-
-.s-D {
-  color: var(--danger);
-}
-
-.s-M,
-.s-T {
-  color: var(--lane-6);
-}
-
-.s-R,
-.s-C {
-  color: var(--lane-1);
-}
-
-.path {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  direction: rtl;
-  text-align: left;
-}
-
-.open {
-  flex: none;
-  font-size: 11px;
-  padding: 1px 6px;
-  visibility: hidden;
-}
-
-.files li:hover .open {
-  visibility: visible;
+  min-height: 0;
+  padding-bottom: 8px;
+  user-select: none;
 }
 </style>

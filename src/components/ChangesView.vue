@@ -3,6 +3,8 @@ import { computed, ref, watch } from "vue";
 import type { FileStatus, SplitInfo } from "../api";
 import { api, errorText } from "../api";
 import DiffView from "./DiffView.vue";
+import FileTree from "./FileTree.vue";
+import type { TreeFile } from "./FileTree.vue";
 
 const props = defineProps<{
   repo: string;
@@ -95,10 +97,25 @@ async function run(action: () => Promise<unknown>) {
   }
 }
 
-function toggleFile(f: FileStatus) {
+const treeFiles = computed<TreeFile[]>(() =>
+  props.files.map((f) => ({
+    path: f.path,
+    status: letter(f),
+    statusTitle: STATUS[letter(f)] ?? letter(f),
+    lines: f.lines,
+    title: f.oldPath ? `${f.oldPath} -> ${f.path}` : f.path,
+    check: f.staged,
+  })),
+);
+
+/** Stage or unstage files from the tree: one file, or everything below a folder. */
+function toggleFiles(items: TreeFile[], stage: boolean) {
+  const wanted = new Set(items.map((i) => i.path));
   // A renamed file needs its old path in the same call so the rename stays together.
-  const paths = f.oldPath ? [f.path, f.oldPath] : [f.path];
-  void run(() => (f.staged === "all" ? api.unstageFiles(props.repo, paths) : api.stageFiles(props.repo, paths)));
+  const paths = props.files
+    .filter((f) => wanted.has(f.path))
+    .flatMap((f) => (f.oldPath ? [f.path, f.oldPath] : [f.path]));
+  void run(() => (stage ? api.stageFiles(props.repo, paths) : api.unstageFiles(props.repo, paths)));
 }
 
 function toggleAll() {
@@ -141,26 +158,16 @@ async function commit() {
         />
         <span>{{ files.length }} changed {{ files.length === 1 ? "file" : "files" }}</span>
       </header>
-      <ul class="files">
-        <li
-          v-for="f in files"
-          :key="f.path"
-          :class="{ active: f.path === selectedPath }"
-          :title="f.oldPath ? `${f.oldPath} -> ${f.path}` : f.path"
-          @click="selectedPath = f.path"
-        >
-          <input
-            type="checkbox"
-            :checked="f.staged === 'all'"
-            :indeterminate="f.staged === 'partial'"
-            :disabled="busy"
-            @click.stop
-            @change="toggleFile(f)"
-          />
-          <span class="path">{{ f.path }}</span>
-          <span class="status" :class="'s-' + letter(f)" :title="STATUS[letter(f)] ?? letter(f)">{{ letter(f) }}</span>
-        </li>
-      </ul>
+      <FileTree
+        class="files"
+        :files="treeFiles"
+        :selected="selectedPath"
+        :state-key="`changes:${repo}`"
+        checkable
+        :busy="busy"
+        @select="selectedPath = $event"
+        @toggle="toggleFiles"
+      />
       <div v-if="!files.length" class="clean muted">No local changes.</div>
 
       <form class="commit" @submit.prevent="commit">
@@ -213,66 +220,7 @@ async function commit() {
 
 .files {
   flex: 1;
-  overflow: auto;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.files li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 12px;
-  cursor: default;
-}
-
-.files li:hover {
-  background: var(--bg-hover);
-}
-
-.files li.active {
-  background: var(--bg-selected);
-  box-shadow: var(--selected-mark);
-}
-
-.path {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  direction: rtl;
-  text-align: left;
-}
-
-.status {
-  flex: none;
-  width: 14px;
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 600;
-  text-align: center;
-}
-
-.s-A,
-.s-\? {
-  color: var(--ok);
-}
-
-.s-D,
-.s-U {
-  color: var(--danger);
-}
-
-.s-M,
-.s-T {
-  color: var(--lane-6);
-}
-
-.s-R,
-.s-C {
-  color: var(--lane-1);
+  min-height: 0;
 }
 
 .clean {

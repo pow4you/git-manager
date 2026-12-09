@@ -12,6 +12,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::git;
+use crate::numstat::{self, LineCount};
 
 /// Above this many diff lines the UI shows a notice instead of the hunks.
 const MAX_LINES: usize = 5000;
@@ -29,6 +30,8 @@ pub struct FileStatus {
     pub conflicted: bool,
     /// `none`, `partial` or `all`: how much of the file's change is staged.
     pub staged: String,
+    /// Staged plus unstaged lines; untracked files count as all added.
+    pub lines: Option<LineCount>,
 }
 
 pub fn status(repo: &Path) -> Result<Vec<FileStatus>, String> {
@@ -64,6 +67,7 @@ pub fn status(repo: &Path) -> Result<Vec<FileStatus>, String> {
                     untracked: true,
                     conflicted: false,
                     staged: "none".into(),
+                    lines: None,
                 });
                 None
             }
@@ -89,10 +93,103 @@ pub fn status(repo: &Path) -> Result<Vec<FileStatus>, String> {
             untracked: false,
             conflicted,
             staged: staged.into(),
+            lines: None,
         });
     }
+    add_line_counts(repo, &mut files);
     files.sort_by_key(|f| f.path.to_lowercase());
     Ok(files)
+}
+
+/// Fills `lines` from the staged and unstaged numstat; untracked files are counted from disk.
+fn add_line_counts(repo: &Path, files: &mut [FileStatus]) {
+    let stat = |args: &[&str]| {
+        git::try_run(repo, args)
+            .map(|o| numstat::parse(&o))
+            .unwrap_or_default()
+    };
+    let staged = stat(&["diff", "--cached", "-M", "--numstat", "-z", "--no-ext-diff"]);
+    let unstaged = stat(&["diff", "--numstat", "-z", "--no-ext-diff"]);
+    for f in files.iter_mut() {
+        f.lines = if f.untracked {
+            Some(numstat::untracked(&repo.join(&f.path), MAX_LINES as u32))
+        } else {
+            match (staged.get(&f.path), unstaged.get(&f.path)) {
+                (None, None) => None,
+                (a, b) => Some(
+                    a.copied()
+                        .unwrap_or_default()
+                        .plus(b.copied().unwrap_or_default()),
+                ),
+            }
+        };
+    }
+}
+
+/// One file of a commit, compared with the commit's first parent (or nothing, for a root commit).
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitFileDiff {
+    pub path: String,
+    pub section: Section,
+    pub too_large: bool,
+    /// False when the content is not UTF-8 text.
+    pub text: bool,
+    /// Set for merge commits: the parent the diff is against.
+    pub first_parent: Option<String>,
+}
+
+pub fn commit_file_diff(
+    repo: &Path,
+    hash: &str,
+    path: &str,
+    old_path: Option<&str>,
+) -> Result<CommitFileDiff, String> {
+    let line = git::run(repo, &["rev-list", "--parents", "-n", "1", hash, "--"])?;
+    let parents: Vec<&str> = line.split_whitespace().skip(1).collect();
+    let mut paths = vec![path];
+    if let Some(old) = old_path.filter(|o| *o != path) {
+        paths.push(old);
+    }
+    let mut args: Vec<&str> = match parents.first() {
+        None => vec![
+            "diff-tree",
+            "-p",
+            "--root",
+            "--no-commit-id",
+            "--no-ext-diff",
+            "--no-color",
+            "-U3",
+            hash,
+        ],
+        Some(p) => vec!["diff", "--no-ext-diff", "--no-color", "-U3", "-M", p, hash],
+    };
+    args.push("--");
+    args.extend(paths);
+    let raw = git::run_raw(repo, &args)?;
+    let (section, text) = match String::from_utf8(raw) {
+        Ok(t) => (parse_diff(&t), true),
+        Err(_) => (Section::default(), false),
+    };
+    let mut diff = CommitFileDiff {
+        path: path.to_string(),
+        too_large: false,
+        text,
+        first_parent: (parents.len() > 1).then(|| parents[0].to_string()),
+        section,
+    };
+    if diff
+        .section
+        .hunks
+        .iter()
+        .map(|h| h.lines.len())
+        .sum::<usize>()
+        > MAX_LINES
+    {
+        diff.too_large = true;
+        diff.section.hunks.clear();
+    }
+    Ok(diff)
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq)]

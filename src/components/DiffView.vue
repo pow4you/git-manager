@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { XIcon } from "lucide-vue-next";
 import { ideName } from "../ide";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { FileDiff, FileStatus, Hunk, Selection } from "../api";
@@ -8,8 +9,36 @@ import { languageFor, tokenize } from "../highlight";
 
 type SectionName = "staged" | "unstaged";
 
-const props = defineProps<{ repo: string; file: FileStatus; version: number }>();
-const emit = defineEmits<{ changed: []; error: [message: string]; open: [path: string, line?: number] }>();
+/** A file of a commit, shown read-only against the commit's first parent. */
+export interface CommitFileRef {
+  hash: string;
+  path: string;
+  oldPath: string | null;
+  status: string;
+}
+
+// Either a work tree file (Changes, with staging) or a file of a commit (read-only preview).
+const props = defineProps<{
+  repo: string;
+  file?: FileStatus;
+  commit?: CommitFileRef;
+  version?: number;
+  closable?: boolean;
+}>();
+const emit = defineEmits<{
+  changed: [];
+  error: [message: string];
+  open: [path: string, line?: number];
+  close: [];
+}>();
+
+const readonly = computed(() => !!props.commit);
+const path = computed(() => props.file?.path ?? props.commit?.path ?? "");
+const deleted = computed(() => (props.file ? props.file.worktree === "D" : props.commit?.status === "D"));
+const conflicted = computed(() => !!props.file?.conflicted);
+/** For merge commits: the first parent the preview compares with. */
+const firstParent = ref<string | null>(null);
+const notText = ref(false);
 
 const diff = ref<FileDiff | null>(null);
 const loading = ref(false);
@@ -21,8 +50,25 @@ async function load() {
   const token = ++loadToken;
   loading.value = true;
   try {
-    const d = await api.fileDiff(props.repo, props.file.path, props.file.untracked);
-    if (token !== loadToken) return;
+    let d: FileDiff;
+    if (props.commit) {
+      const c = await api.commitFileDiff(props.repo, props.commit.hash, props.commit.path, props.commit.oldPath);
+      if (token !== loadToken) return;
+      firstParent.value = c.firstParent;
+      notText.value = !c.text;
+      // Shown as one section; the staged side stays empty.
+      d = {
+        path: c.path,
+        staged: { hunks: [], binary: false },
+        unstaged: c.section,
+        untracked: false,
+        tooLarge: c.tooLarge,
+        lineStaging: false,
+      };
+    } else {
+      d = await api.fileDiff(props.repo, props.file!.path, props.file!.untracked);
+      if (token !== loadToken) return;
+    }
     diff.value = d;
     void highlight(d, token);
   } catch (e) {
@@ -35,7 +81,7 @@ async function load() {
   }
 }
 
-watch(() => [props.repo, props.file.path, props.version], load, { immediate: true });
+watch(() => [props.repo, path.value, props.version, props.commit?.hash], load, { immediate: true });
 
 // Highlight each side of each hunk separately so the grammar sees real source order.
 async function highlight(d: FileDiff, token: number) {
@@ -80,6 +126,11 @@ const sections = computed(() => {
   const d = diff.value;
   if (!d) return [];
   const list: { name: SectionName; title: string; hunks: Hunk[] }[] = [];
+  if (readonly.value) {
+    const title = firstParent.value ? `Merge commit, compared with its first parent ${firstParent.value.slice(0, 7)}` : "";
+    if (d.unstaged.hunks.length) list.push({ name: "unstaged", title, hunks: d.unstaged.hunks });
+    return list;
+  }
   if (d.unstaged.hunks.length) list.push({ name: "unstaged", title: "Not staged", hunks: d.unstaged.hunks });
   if (d.staged.hunks.length) list.push({ name: "staged", title: "Staged", hunks: d.staged.hunks });
   return list;
@@ -88,6 +139,13 @@ const sections = computed(() => {
 const emptyMessage = computed(() => {
   const d = diff.value;
   if (!d) return loading.value ? "Loading..." : "";
+  if (readonly.value) {
+    if (d.tooLarge) return `This diff is too large to show here. Open the file in ${ideName.value}.`;
+    if (d.unstaged.binary) return "Binary file.";
+    if (notText.value) return "This file is not UTF-8 text.";
+    if (!sections.value.length) return "No content changes (rename, mode change or empty file).";
+    return "";
+  }
   if (d.tooLarge) return "This diff is too large to show here. Stage the whole file, or open it in your IDE.";
   if (d.staged.binary || d.unstaged.binary) return "Binary file. Stage or unstage it as a whole from the file list.";
   if (!d.lineStaging) return "This file is not UTF-8 text. Stage or unstage it as a whole from the file list.";
@@ -155,7 +213,7 @@ async function apply(section: SectionName, selections: Selection[]) {
   try {
     // Once part of an untracked file is staged it is no longer untracked.
     const untracked = section === "unstaged" && diff.value.untracked;
-    await api.applyLines(props.repo, props.file.path, untracked, section, selections);
+    await api.applyLines(props.repo, path.value, untracked, section, selections);
     emit("changed");
   } catch (e) {
     emit("error", errorText(e));
@@ -179,33 +237,38 @@ const sectionLabel = (name: SectionName) =>
 </script>
 
 <template>
-  <section class="diff" :class="{ busy }">
+  <section class="diff" :class="{ busy, readonly }">
     <header class="bar">
-      <span class="path" :title="file.path">{{ file.path }}</span>
-      <span v-if="file.conflicted" class="badge stale">conflict</span>
+      <span class="path" :title="commit?.oldPath ? `${commit.oldPath} -> ${path}` : path">{{ path }}</span>
+      <span v-if="conflicted" class="badge stale">conflict</span>
+      <span v-if="readonly && firstParent" class="badge stale" title="Compared with the merge's first parent">merge</span>
       <button
-        :disabled="file.worktree === 'D'"
+        :disabled="deleted"
         title="Double-click a line to open the file at that line"
-        @click="emit('open', file.path, firstLine)"
+        @click="emit('open', path, firstLine)"
       >
         Open in {{ ideName }}
+      </button>
+      <button v-if="closable" class="close" title="Close the preview (Esc)" aria-label="Close the preview" @click="emit('close')">
+        <XIcon :size="14" aria-hidden="true" />
       </button>
     </header>
 
     <div class="scroll">
-      <p v-if="file.conflicted" class="notice">
+      <p v-if="conflicted" class="notice">
         This file has merge conflicts. Resolve them in {{ ideName }}, then tick the file to mark it resolved.
       </p>
       <p v-if="emptyMessage" class="notice muted">{{ emptyMessage }}</p>
 
       <div v-for="sec in sections" :key="sec.name" class="section">
-        <h3>
+        <h3 v-if="sec.title || !readonly">
           {{ sec.title }}
           <span class="muted hint">{{ diff?.lineStaging ? sectionLabel(sec.name) : "" }}</span>
         </h3>
         <div v-for="(hunk, h) in sec.hunks" :key="hunk.id" class="hunk">
           <div class="hunk-head">
             <button
+              v-if="!readonly"
               class="check"
               :class="{ on: sec.name === 'staged' }"
               :disabled="busy || !diff?.lineStaging"
@@ -222,9 +285,10 @@ const sectionLabel = (name: SectionName) =>
               line.kind === '+' ? 'add' : line.kind === '-' ? 'del' : 'ctx',
               { picking: inDrag(sec.name, h, i) },
             ]"
-            @dblclick="file.worktree !== 'D' && emit('open', file.path, line.newNo ?? line.oldNo ?? undefined)"
+            @dblclick="!deleted && emit('open', path, line.newNo ?? line.oldNo ?? undefined)"
           >
             <span
+              v-if="!readonly"
               class="gutter"
               :class="{ change: line.kind !== ' ' }"
               @mousedown="line.kind !== ' ' && onGutterDown($event, sec.name, h, i)"
@@ -432,5 +496,15 @@ const sectionLabel = (name: SectionName) =>
 
 .eof {
   font-style: italic;
+}
+
+.close {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 6px;
+}
+
+.readonly .hunk-head {
+  padding-left: 10px;
 }
 </style>

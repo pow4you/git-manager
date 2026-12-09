@@ -4,14 +4,15 @@ A small desktop app for branch and history work, with diffs and conflicts handed
 
 Stack: Tauri 2, Vue 3 + TypeScript, Rust backend that calls the git CLI.
 
-## Status: M7 built; M6 shakedown on real repositories pending (roadmap in PLAN.md)
+## Status: M8 built; M6 shakedown on real repositories pending (roadmap in PLAN.md)
 
 - Repo switcher (list stored in the app config dir, e.g. `%APPDATA%\dev.lea.gitmanager\repos.json`)
 - Branch sidebar: local and remote branches, ahead/behind, merged and stale badges
 - Read-only branch graph (lane layout in `src-tauri/src/graph.rs`, virtualized list in the UI)
-- Commit detail with file list and "Open in <IDE>"
+- Commit detail with a file tree and "Open in <IDE>" on every file; clicking a file splits the middle area into the graph and a read-only diff of that file (Shiki highlighting, line numbers) below a draggable divider whose size is remembered; Up and Down move between files, Esc closes the preview; merge commits are compared with their first parent and labelled
 - Clean up dialog: delete merged local branches and merged or stale remote branches, with a preview of the commands and per-branch Restore
-- Changes view: file list with staging checkboxes, syntax-highlighted hunks (Shiki), stage or unstage single lines by clicking or dragging over the gutter, hunk checkboxes, commit box with drafts kept per repo
+- File trees (Changes and commit detail): folders collapse (remembered per view and repo), single-child folders are joined (`src/components`), every file shows its status letter and `+added -deleted`, every folder the sum of its files, binary files "binary"; counts come from `git diff --numstat`, untracked files count as all added (stopping at 5000 lines, shown as `+5000+`)
+- Changes view: file tree with staging checkboxes (a folder checkbox stages or unstages everything below it), syntax-highlighted hunks (Shiki), stage or unstage single lines by clicking or dragging over the gutter, hunk checkboxes, commit box with drafts kept per repo
 - Reshape: reorder (drag or arrows), reword, squash into previous with a combined message, split, or drop the commits of the current branch, either since it left the default branch ("Reshape...") or from a chosen commit ("Reshape from here...")
 - Split: the rebase stops at the commit, its changes come back as uncommitted changes, and the Changes view commits them in parts starting from the original message; then Continue
 - Operation bar for a rebase, merge or cherry-pick in progress: conflicts go to the IDE, then Continue or Abort
@@ -58,7 +59,7 @@ The fixture tests create throwaway repositories in the temp dir with a local bar
 
 ## UI without Tauri
 
-`npx -y pnpm@8.15.9 dev` alone serves the UI at http://localhost:1420. Outside Tauri it uses `src/dev/mock-ipc.ts`, which replays backend output recorded in `src/dev/fixture.json` (regenerate with the ignored `dump_ui_fixture` test). Staging and deleting only pretend to succeed there.
+`npx -y pnpm@8.15.9 dev` alone serves the UI at http://localhost:1420. Outside Tauri it uses `src/dev/mock-ipc.ts`, which replays backend output recorded in `src/dev/fixture.json` (regenerate with the ignored `dump_ui_fixture` test). Staging and deleting only pretend to succeed there. The fixture predates line counts, so the mock adds made-up counts and commit diffs for the trees and the preview.
 
 ## Styling and icon
 

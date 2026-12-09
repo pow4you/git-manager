@@ -26,7 +26,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | **Phase 1: daily driver** | | | |
 | M6 | Settings, IDE choice, shakedown | built, shakedown pending | |
 | M7 | Look and feel, logo | built | M6 |
-| M8 | File trees with line counts, commit preview | planned | M7 |
+| M8 | File trees with line counts, commit preview | built | M7 |
 | M9 | Acting from the graph and the sidebar | planned | M8 |
 | M10 | Syncing and stash | planned | M9 |
 | **Phase 2: GitHub and repositories** | | | |

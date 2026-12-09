@@ -6,6 +6,7 @@ mod github;
 mod graph;
 mod ide;
 mod merge;
+mod numstat;
 mod profiles;
 mod repos;
 mod reshape;
@@ -89,6 +90,19 @@ async fn restore_branch(repo: String, target: cleanup::Target) -> Result<String,
 #[tauri::command]
 async fn fetch_all(repo: String) -> Result<String, String> {
     blocking(move || cleanup::fetch(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn commit_file_diff(
+    repo: String,
+    hash: String,
+    path: String,
+    old_path: Option<String>,
+) -> Result<changes::CommitFileDiff, String> {
+    blocking(move || {
+        changes::commit_file_diff(&PathBuf::from(&repo), &hash, &path, old_path.as_deref())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -421,6 +435,7 @@ pub fn run() {
             delete_branches,
             restore_branch,
             fetch_all,
+            commit_file_diff,
             get_settings,
             save_settings,
             set_title_bar_color,

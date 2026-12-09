@@ -1273,3 +1273,89 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     );
     assert_eq!(rev_of(&f, "HEAD"), c3);
 }
+
+// ---- M8: line counts and commit file diffs ----
+
+#[test]
+fn line_counts_for_commits_and_work_tree() {
+    let f = plain_repo();
+    // A commit with a modified, a renamed, a binary and an added file.
+    std::fs::write(
+        f.work.join("f.txt"),
+        "1\n2\nTWO-B\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n",
+    )
+    .unwrap();
+    sh(&f.work, &["mv", "gone.txt", "kept.txt"]);
+    std::fs::write(f.work.join("img.bin"), [0u8, 1, 2, 3]).unwrap();
+    std::fs::create_dir_all(f.work.join("src/ui")).unwrap();
+    std::fs::write(
+        f.work.join("src/ui/a.ts"),
+        "export const a = 1;\nexport const b = 2;\n",
+    )
+    .unwrap();
+    sh(&f.work, &["add", "-A"]);
+    sh(&f.work, &["commit", "-q", "-m", "mixed"]);
+    let head = sh(&f.work, &["rev-parse", "HEAD"]);
+
+    let d = graph::detail(&f.work, &head).unwrap();
+    let by = |p: &str| d.files.iter().find(|x| x.path == p).unwrap();
+    let lines = |p: &str| by(p).lines.unwrap();
+    assert_eq!((lines("f.txt").added, lines("f.txt").deleted), (1, 1));
+    assert_eq!(by("kept.txt").old_path.as_deref(), Some("gone.txt"));
+    assert_eq!((lines("kept.txt").added, lines("kept.txt").deleted), (0, 0));
+    assert!(lines("img.bin").binary);
+    assert_eq!(lines("src/ui/a.ts").added, 2);
+
+    let diff = changes::commit_file_diff(&f.work, &head, "f.txt", None).unwrap();
+    assert!(diff.text && diff.first_parent.is_none());
+    let changed: Vec<String> = diff
+        .section
+        .hunks
+        .iter()
+        .flat_map(|h| h.lines.iter())
+        .filter(|l| l.kind != ' ')
+        .map(|l| format!("{}{}", l.kind, l.text))
+        .collect();
+    assert_eq!(changed, ["+TWO-B", "-15"]);
+    let renamed = changes::commit_file_diff(&f.work, &head, "kept.txt", Some("gone.txt")).unwrap();
+    assert!(renamed.section.hunks.is_empty());
+    let bin = changes::commit_file_diff(&f.work, &head, "img.bin", None).unwrap();
+    assert!(bin.section.binary);
+
+    // Root commit: everything is added.
+    let root = sh(&f.work, &["rev-list", "--max-parents=0", "HEAD"]);
+    let first = changes::commit_file_diff(&f.work, &root, "gone.txt", None).unwrap();
+    assert_eq!(first.section.hunks[0].lines.len(), 3);
+    assert_eq!(
+        graph::detail(&f.work, &root).unwrap().files[0]
+            .lines
+            .unwrap()
+            .added,
+        15
+    );
+
+    // Work tree: staged plus unstaged, untracked counted from disk.
+    std::fs::write(f.work.join("f.txt"), "only\n").unwrap();
+    sh(&f.work, &["add", "f.txt"]);
+    std::fs::write(f.work.join("f.txt"), "only\nmore\n").unwrap();
+    std::fs::write(f.work.join("new.txt"), "a\nb\nc").unwrap();
+    let st = changes::status(&f.work).unwrap();
+    let get = |p: &str| st.iter().find(|x| x.path == p).unwrap().lines.unwrap();
+    // Staged: 15 lines -> "only" (+1 -15); unstaged: +1.
+    assert_eq!((get("f.txt").added, get("f.txt").deleted), (2, 15));
+    assert_eq!(get("new.txt").added, 3);
+}
+
+#[test]
+fn merge_commit_files_are_against_the_first_parent() {
+    let f = fixture();
+    let merge = sh(&f.work, &["rev-parse", "main"]);
+    let d = graph::detail(&f.work, &merge).unwrap();
+    assert_eq!(d.parents.len(), 2);
+    let file = &d.files[0];
+    assert_eq!(file.path, "feature-footer.txt");
+    assert_eq!(file.lines.unwrap().added, 1);
+    let diff = changes::commit_file_diff(&f.work, &merge, &file.path, None).unwrap();
+    assert_eq!(diff.first_parent.as_deref(), Some(d.parents[0].as_str()));
+    assert_eq!(diff.section.hunks[0].lines[0].text, "feature/footer");
+}

@@ -272,6 +272,7 @@ pub struct FileChange {
     pub status: String,
     pub path: String,
     pub old_path: Option<String>,
+    pub lines: Option<crate::numstat::LineCount>,
 }
 
 #[derive(Serialize, Debug)]
@@ -300,12 +301,14 @@ fn parse_name_status(out: &str) -> Vec<FileChange> {
                 status: letter,
                 path: new,
                 old_path: Some(old),
+                lines: None,
             });
         } else if let Some(path) = parts.next() {
             files.push(FileChange {
                 status: letter,
                 path: path.to_string(),
                 old_path: None,
+                lines: None,
             });
         }
     }
@@ -328,7 +331,7 @@ pub fn detail(repo: &Path, hash: &str) -> Result<CommitDetail, String> {
     }
     let parents: Vec<String> = f[1].split_whitespace().map(str::to_string).collect();
     // Files are listed against the first parent, so a merge commit shows what it brought in.
-    let files_out = match parents.first() {
+    let list = |what: &str| match parents.first() {
         None => git::run(
             repo,
             &[
@@ -336,14 +339,20 @@ pub fn detail(repo: &Path, hash: &str) -> Result<CommitDetail, String> {
                 "--root",
                 "-r",
                 "-M",
-                "--name-status",
+                what,
                 "--no-commit-id",
                 "-z",
                 hash,
             ],
-        )?,
-        Some(p) => git::run(repo, &["diff", "-M", "--name-status", "-z", p, hash])?,
+        ),
+        Some(p) => git::run(repo, &["diff", "-M", what, "-z", p, hash]),
     };
+    let files_out = list("--name-status")?;
+    let counts = crate::numstat::parse(&list("--numstat").unwrap_or_default());
+    let mut files = parse_name_status(&files_out);
+    for f in &mut files {
+        f.lines = counts.get(&f.path).copied();
+    }
     Ok(CommitDetail {
         hash: f[0].to_string(),
         parents,
@@ -353,7 +362,7 @@ pub fn detail(repo: &Path, hash: &str) -> Result<CommitDetail, String> {
         committer: f[5].to_string(),
         commit_time: f[6].parse().unwrap_or(0),
         message: f[7].trim_end().to_string(),
-        files: parse_name_status(&files_out),
+        files,
     })
 }
 

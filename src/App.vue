@@ -12,6 +12,7 @@ import type {
   Identity,
   OperationState,
   PullRequest,
+  FileChange,
   RepoEntry,
   Settings,
 } from "./api";
@@ -27,6 +28,8 @@ import ResplitDialog from "./components/ResplitDialog.vue";
 import MergeDialog from "./components/MergeDialog.vue";
 import { SettingsIcon } from "lucide-vue-next";
 import SettingsView from "./components/SettingsView.vue";
+import DiffView from "./components/DiffView.vue";
+import type { CommitFileRef } from "./components/DiffView.vue";
 import type { SettingsSection } from "./components/SettingsView.vue";
 import { ideName } from "./ide";
 import { setTheme } from "./theme";
@@ -263,6 +266,49 @@ async function onPrCreated(pr: PullRequest) {
   await loadGithub();
 }
 
+// ----- Commit preview: a file of the selected commit, shown below the graph -----
+
+const preview = ref<CommitFileRef | null>(null);
+const previewSplit = ref(Number(localStorage.getItem("previewSplit")) || 0.55);
+const middle = ref<HTMLElement | null>(null);
+
+function previewFile(f: FileChange) {
+  if (!detail.value) return;
+  preview.value = { hash: detail.value.hash, path: f.path, oldPath: f.oldPath, status: f.status };
+}
+
+// Another commit keeps the preview on the same file if it has it, else its first file.
+watch(detail, (d) => {
+  if (!preview.value) return;
+  if (!d || !d.files.length) {
+    preview.value = null;
+    return;
+  }
+  previewFile(d.files.find((f) => f.path === preview.value!.path) ?? d.files[0]);
+});
+
+useEscapeLayer(
+  () => (preview.value = null),
+  () => !!preview.value,
+);
+
+function startResize(e: PointerEvent) {
+  const box = middle.value?.getBoundingClientRect();
+  if (!box) return;
+  const target = e.currentTarget as HTMLElement;
+  target.setPointerCapture(e.pointerId);
+  const move = (ev: PointerEvent) => {
+    previewSplit.value = Math.min(0.85, Math.max(0.15, (ev.clientY - box.top) / box.height));
+  };
+  const up = () => {
+    target.removeEventListener("pointermove", move);
+    target.removeEventListener("pointerup", up);
+    localStorage.setItem("previewSplit", String(previewSplit.value));
+  };
+  target.addEventListener("pointermove", move);
+  target.addEventListener("pointerup", up);
+}
+
 let detailToken = 0;
 async function select(hash: string | null) {
   selected.value = hash;
@@ -299,6 +345,7 @@ function onBranch(b: Branch) {
 }
 
 async function switchRepo(repo: RepoEntry | null) {
+  preview.value = null;
   current.value = repo;
   branchInfo.value = null;
   graph.value = null;
@@ -602,20 +649,46 @@ onBeforeUnmount(() => {
         @error="error = $event"
         @open="openInIde"
       />
-      <GraphView
+      <div
         v-if="view === 'history'"
-        class="view-enter"
-        ref="graphView"
-        :rows="graph?.rows ?? []"
-        :max-cols="graph?.maxCols ?? 1"
-        :truncated="graph?.truncated ?? false"
-        :selected="selected"
-        @select="select"
-      />
+        ref="middle"
+        class="middle view-enter"
+        :style="preview ? { gridTemplateRows: `${previewSplit}fr 5px ${1 - previewSplit}fr` } : undefined"
+      >
+        <GraphView
+          ref="graphView"
+          :rows="graph?.rows ?? []"
+          :max-cols="graph?.maxCols ?? 1"
+          :truncated="graph?.truncated ?? false"
+          :selected="selected"
+          @select="select"
+        />
+        <template v-if="preview">
+          <div
+            class="divider"
+            role="separator"
+            aria-orientation="horizontal"
+            title="Drag to resize"
+            @pointerdown.prevent="startResize"
+          />
+          <DiffView
+            class="preview"
+            :repo="current.path"
+            :commit="preview"
+            closable
+            @open="openInIde"
+            @error="error = $event"
+            @close="preview = null"
+          />
+        </template>
+      </div>
       <CommitDetail
         v-if="view === 'history'"
+        :repo="current.path"
         :detail="detail"
         :loading="detailLoading"
+        :preview-path="preview?.path ?? null"
+        @preview="previewFile"
         :can-reshape="!!branchInfo?.head && op?.kind === 'none'"
         @open="openInIde"
         @select="selectAndReveal"
@@ -788,6 +861,41 @@ onBeforeUnmount(() => {
 
 .span-2 {
   grid-column: span 2;
+}
+
+.middle {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+
+.middle > * {
+  min-height: 0;
+}
+
+.divider {
+  position: relative;
+  cursor: row-resize;
+  background: var(--border);
+  transition: background-color var(--dur-fast) ease;
+}
+
+/* A taller grab area than the visible line. */
+.divider::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+  z-index: 1;
+}
+
+.divider:hover,
+.divider:active {
+  background: var(--accent);
+}
+
+.preview {
+  animation: gm-fade-up var(--dur) var(--ease-out);
 }
 
 .welcome {

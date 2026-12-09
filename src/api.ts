@@ -54,10 +54,20 @@ export interface Graph {
   truncated: boolean;
 }
 
+/** Added and deleted lines of one file; binary files have no counts. */
+export interface LineCount {
+  added: number;
+  deleted: number;
+  binary: boolean;
+  /** Stopped at a limit (very large untracked files). */
+  capped: boolean;
+}
+
 export interface FileChange {
   status: string;
   path: string;
   oldPath: string | null;
+  lines: LineCount | null;
 }
 
 export interface CommitDetail {
@@ -106,6 +116,7 @@ export interface FileStatus {
   untracked: boolean;
   conflicted: boolean;
   staged: "none" | "partial" | "all";
+  lines: LineCount | null;
 }
 
 export interface DiffLine {
@@ -129,6 +140,15 @@ export interface Hunk {
 export interface Section {
   hunks: Hunk[];
   binary: boolean;
+}
+
+export interface CommitFileDiff {
+  path: string;
+  section: Section;
+  tooLarge: boolean;
+  text: boolean;
+  /** Set for merge commits: the parent the diff is against. */
+  firstParent: string | null;
 }
 
 export interface FileDiff {
@@ -341,6 +361,8 @@ export const api = {
     invoke<string>("restore_branch", { repo, target }),
   fetchAll: (repo: string) => invoke<string>("fetch_all", { repo }),
   workingStatus: (repo: string) => invoke<FileStatus[]>("working_status", { repo }),
+  commitFileDiff: (repo: string, hash: string, path: string, oldPath: string | null) =>
+    invoke<CommitFileDiff>("commit_file_diff", { repo, hash, path, oldPath }),
   fileDiff: (repo: string, path: string, untracked: boolean) =>
     invoke<FileDiff>("file_diff", { repo, path, untracked }),
   applyLines: (repo: string, path: string, untracked: boolean, section: "staged" | "unstaged", selections: Selection[]) =>

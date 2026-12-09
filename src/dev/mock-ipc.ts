@@ -32,6 +32,64 @@ function mixedCommits(): Row[] {
   return out;
 }
 
+// The fixture was recorded before line counts existed; derive them here so the trees show counts.
+type Section = { hunks: { lines: { kind: string }[] }[]; binary: boolean };
+function countSection(sec: Section | undefined) {
+  const c = { added: 0, deleted: 0 };
+  for (const h of sec?.hunks ?? [])
+    for (const l of h.lines) {
+      if (l.kind === "+") c.added++;
+      else if (l.kind === "-") c.deleted++;
+    }
+  return c;
+}
+function statusWithLines() {
+  const diffs = fixture.diffs as Record<string, { staged: Section; unstaged: Section }>;
+  return fixture.status.map((f) => {
+    const d = diffs[f.path];
+    if (!d) return { ...f, lines: null };
+    const binary = d.staged.binary || d.unstaged.binary;
+    const a = countSection(d.staged);
+    const b = countSection(d.unstaged);
+    return { ...f, lines: { added: a.added + b.added, deleted: a.deleted + b.deleted, binary, capped: false } };
+  });
+}
+/** Stable pseudo counts per commit and path, so the demo looks the same on every load. */
+function seed(text: string) {
+  let h = 7;
+  for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h;
+}
+function fakeLines(hash: string, f: { status: string; path: string }) {
+  const n = seed(hash + f.path);
+  if (f.status === "D") return { added: 0, deleted: 3 + (n % 40), binary: false, capped: false };
+  if (f.status === "A") return { added: 3 + (n % 60), deleted: 0, binary: false, capped: false };
+  if (f.status === "R") return { added: n % 3, deleted: n % 3, binary: false, capped: false };
+  return { added: 1 + (n % 25), deleted: n % 12, binary: false, capped: false };
+}
+function detailWithLines(hash: string) {
+  const d = (fixture.details as Record<string, { files: { status: string; path: string }[] }>)[hash];
+  if (!d) return d;
+  return { ...d, files: d.files.map((f) => ({ ...f, lines: fakeLines(hash, f) })) };
+}
+function fakeCommitDiff(hash: string, path: string) {
+  const d = detailWithLines(hash) as unknown as { parents: string[]; files: { status: string; path: string; lines: { added: number; deleted: number } }[] };
+  const f = d.files.find((x) => x.path === path);
+  const lines: { kind: string; text: string; oldNo: number | null; newNo: number | null; noNewline: boolean }[] = [];
+  const del = f?.lines.deleted ?? 0;
+  const add = f?.lines.added ?? 0;
+  const start = f?.status === "A" ? 0 : 12;
+  let o = start || 1;
+  let nn = start || 1;
+  if (start) for (let i = 0; i < 3; i++) lines.push({ kind: " ", text: `  // context line ${o}`, oldNo: o++, newNo: nn++, noNewline: false });
+  for (let i = 0; i < del; i++) lines.push({ kind: "-", text: `const old${i} = "${path}";`, oldNo: o++, newNo: null, noNewline: false });
+  for (let i = 0; i < add; i++) lines.push({ kind: "+", text: `export const value${i} = ${i * 3}; // ${hash.slice(0, 7)}`, oldNo: null, newNo: nn++, noNewline: false });
+  const hunks = lines.length
+    ? [{ id: "h0", header: `@@ -${start || 0},${del + (start ? 3 : 0)} +${start || 1},${add + (start ? 3 : 0)} @@`, oldStart: start, oldCount: del, newStart: start || 1, newCount: add, lines }]
+    : [];
+  return { path, section: { hunks, binary: false }, tooLarge: false, text: true, firstParent: d.parents.length > 1 ? d.parents[0] : null };
+}
+
 function byParent(row: Row): Row {
   return fixture.graph.rows.find((r) => r.hash === row.parents[0]) ?? row;
 }
@@ -88,7 +146,9 @@ export function installMockIpc() {
       case "load_graph":
         return fixture.graph;
       case "commit_detail":
-        return (fixture.details as Record<string, unknown>)[a.hash as string];
+        return detailWithLines(a.hash as string);
+      case "commit_file_diff":
+        return fakeCommitDiff(a.hash as string, a.path as string);
       case "cleanup_candidates":
         return fixture.candidates;
       case "delete_branches":
@@ -102,7 +162,7 @@ export function installMockIpc() {
       case "fetch_all":
         return "";
       case "working_status":
-        return fixture.status;
+        return statusWithLines();
       case "file_diff":
         return (fixture.diffs as Record<string, unknown>)[a.path as string];
       case "apply_lines":
