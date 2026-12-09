@@ -81,6 +81,24 @@ pub fn run_with_input(repo: &Path, args: &[&str], input: &[u8]) -> Result<String
     run_with_input_env(repo, args, input, &[])
 }
 
+/// `run_with_input` returning raw stdout (`git cat-file --batch`).
+pub fn run_with_input_raw(repo: &Path, args: &[&str], input: &[u8]) -> Result<Vec<u8>, String> {
+    let mut child = command(repo, args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("{SPAWN_ERROR}: {e}"))?;
+    let mut stdin = child.stdin.take().ok_or("no stdin")?;
+    let input = input.to_vec();
+    // Write on another thread: cat-file answers while reading, and a full stdout pipe would
+    // otherwise block both sides.
+    let writer = std::thread::spawn(move || stdin.write_all(&input));
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let _ = writer.join();
+    finish(args, out)
+}
+
 /// `run_with_input` with extra environment variables (author identity for `git commit-tree`).
 pub fn run_with_input_env(
     repo: &Path,

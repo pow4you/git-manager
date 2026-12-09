@@ -207,6 +207,11 @@ export interface OperationState {
   undo: string | null;
 }
 
+export interface Suggestion {
+  summary: string;
+  description: string;
+}
+
 export interface ResplitSource {
   branch: string;
   baseRef: string;
@@ -484,6 +489,7 @@ export const api = {
   stashDrop: (repo: string, hash: string) => invoke<Stash>("stash_drop", { repo, hash }),
   stashRestore: (repo: string, hash: string, message: string, branch: string | null) =>
     invoke<string>("stash_restore", { repo, hash, message, branch }),
+  suggestMessage: (repo: string) => invoke<Suggestion>("suggest_message", { repo }),
   resplitLoad: (repo: string, branch: string, base: string | null) =>
     invoke<ResplitSource>("resplit_load", { repo, branch, base }),
   resplitPreview: (repo: string, branch: string, baseRef: string, groups: ResplitGroup[]) =>

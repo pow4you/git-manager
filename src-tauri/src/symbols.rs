@@ -1,0 +1,443 @@
+//! Named definitions in a source file (functions, methods, classes, Vue components, constants,
+//! CSS selectors, JSON keys) with their line ranges, from tree-sitter grammars. Used to say which
+//! symbols a diff touches: the enclosing definition of each changed line.
+
+use tree_sitter::{Language, Node, Parser};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Symbol {
+    /// `function`, `method`, `class`, `component`, `const`, `type`, `selector`, `key`, ...
+    pub kind: &'static str,
+    /// Qualified for nested definitions: `Search.render`, `Repo::open`.
+    pub name: String,
+    /// 1-based, inclusive.
+    pub start: u32,
+    pub end: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Lang {
+    TypeScript,
+    Tsx,
+    JavaScript,
+    Rust,
+    Python,
+    Css,
+    Json,
+}
+
+fn lang_for(path: &str) -> Option<Lang> {
+    let ext = path.rsplit('.').next()?.to_ascii_lowercase();
+    Some(match ext.as_str() {
+        "ts" | "mts" | "cts" => Lang::TypeScript,
+        "tsx" => Lang::Tsx,
+        "js" | "mjs" | "cjs" | "jsx" => Lang::JavaScript,
+        "rs" => Lang::Rust,
+        "py" => Lang::Python,
+        "css" | "scss" => Lang::Css,
+        "json" => Lang::Json,
+        _ => return None,
+    })
+}
+
+fn grammar(l: Lang) -> Language {
+    match l {
+        Lang::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+        Lang::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
+        Lang::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
+        Lang::Rust => tree_sitter_rust::LANGUAGE.into(),
+        Lang::Python => tree_sitter_python::LANGUAGE.into(),
+        Lang::Css => tree_sitter_css::LANGUAGE.into(),
+        Lang::Json => tree_sitter_json::LANGUAGE.into(),
+    }
+}
+
+/// The file name without folders and extension: `src/SearchBox.vue` gives `SearchBox`.
+pub fn stem(path: &str) -> &str {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    name.split('.')
+        .next()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(name)
+}
+
+/// All definitions in the file, outer ones before the ones nested in them.
+pub fn symbols(path: &str, text: &str) -> Vec<Symbol> {
+    if path.to_ascii_lowercase().ends_with(".vue") {
+        return vue_symbols(path, text);
+    }
+    match lang_for(path) {
+        Some(l) => parse(l, text, 0),
+        None => Vec::new(),
+    }
+}
+
+/// The innermost definition containing `line`.
+#[cfg(test)]
+pub fn enclosing(symbols: &[Symbol], line: u32) -> Option<&Symbol> {
+    symbols
+        .iter()
+        .filter(|s| s.start <= line && line <= s.end)
+        .min_by_key(|s| s.end - s.start)
+}
+
+fn parse(l: Lang, text: &str, line_offset: u32) -> Vec<Symbol> {
+    let mut parser = Parser::new();
+    if parser.set_language(&grammar(l)).is_err() {
+        return Vec::new();
+    }
+    let Some(tree) = parser.parse(text, None) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    walk(
+        l,
+        tree.root_node(),
+        text.as_bytes(),
+        None,
+        0,
+        line_offset,
+        &mut out,
+    );
+    out
+}
+
+fn name_of<'a>(node: Node, field: &str, src: &'a [u8]) -> Option<&'a str> {
+    node.child_by_field_name(field)?.utf8_text(src).ok()
+}
+
+fn collapse(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn walk(
+    l: Lang,
+    node: Node,
+    src: &[u8],
+    parent: Option<&str>,
+    depth: usize,
+    off: u32,
+    out: &mut Vec<Symbol>,
+) {
+    let found = definition(l, node, src, parent, depth);
+    let next_parent: Option<String> = match &found {
+        Some((kind, name)) => {
+            out.push(Symbol {
+                kind,
+                name: name.clone(),
+                start: node.start_position().row as u32 + 1 + off,
+                end: node.end_position().row as u32 + 1 + off,
+            });
+            // Constants and keys do not qualify what is nested in them, except JSON keys.
+            if *kind == "const" && l != Lang::Json {
+                parent.map(str::to_string)
+            } else {
+                Some(name.clone())
+            }
+        }
+        None => parent.map(str::to_string),
+    };
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        walk(l, child, src, next_parent.as_deref(), depth + 1, off, out);
+    }
+}
+
+fn qualify(parent: Option<&str>, sep: &str, name: &str) -> String {
+    match parent {
+        Some(p) => format!("{p}{sep}{name}"),
+        None => name.to_string(),
+    }
+}
+
+/// Whether a JS/TS declaration sits at the top of the module (possibly inside `export`).
+fn top_level(node: Node) -> bool {
+    match node.parent() {
+        Some(p) if p.kind() == "program" => true,
+        Some(p) if p.kind() == "export_statement" => {
+            p.parent().is_some_and(|g| g.kind() == "program")
+        }
+        _ => false,
+    }
+}
+
+fn definition(
+    l: Lang,
+    node: Node,
+    src: &[u8],
+    parent: Option<&str>,
+    depth: usize,
+) -> Option<(&'static str, String)> {
+    let k = node.kind();
+    match l {
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => match k {
+            "function_declaration" | "generator_function_declaration" => {
+                Some(("function", name_of(node, "name", src)?.to_string()))
+            }
+            "class_declaration" | "abstract_class_declaration" | "class" => {
+                Some(("class", name_of(node, "name", src)?.to_string()))
+            }
+            "method_definition" => {
+                Some(("method", qualify(parent, ".", name_of(node, "name", src)?)))
+            }
+            "interface_declaration" => Some(("interface", name_of(node, "name", src)?.to_string())),
+            "type_alias_declaration" => Some(("type", name_of(node, "name", src)?.to_string())),
+            "enum_declaration" => Some(("enum", name_of(node, "name", src)?.to_string())),
+            "variable_declarator" => {
+                let decl = node.parent()?;
+                let value = node.child_by_field_name("value").map(|v| v.kind());
+                let is_fn = matches!(
+                    value,
+                    Some("arrow_function" | "function_expression" | "function")
+                );
+                let name = name_of(node, "name", src)?;
+                if is_fn && (top_level(decl) || parent.is_some()) {
+                    Some(("function", qualify(parent, ".", name)))
+                } else if top_level(decl) {
+                    Some(("const", name.to_string()))
+                } else {
+                    None
+                }
+            }
+            // `methods: { open() {} }` style objects in Vue options components.
+            "pair" if parent.is_some() => {
+                let value = node.child_by_field_name("value")?.kind();
+                if matches!(value, "arrow_function" | "function_expression" | "function") {
+                    Some((
+                        "method",
+                        qualify(
+                            parent,
+                            ".",
+                            name_of(node, "key", src)?.trim_matches(['"', '\'']),
+                        ),
+                    ))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        },
+        Lang::Rust => match k {
+            "function_item" | "function_signature_item" => {
+                let name = name_of(node, "name", src)?;
+                Some(if parent.is_some() {
+                    ("method", qualify(parent, "::", name))
+                } else {
+                    ("function", name.to_string())
+                })
+            }
+            "impl_item" => {
+                let ty = node.child_by_field_name("type")?.utf8_text(src).ok()?;
+                Some(("impl", collapse(ty)))
+            }
+            "struct_item" => Some(("struct", name_of(node, "name", src)?.to_string())),
+            "enum_item" => Some(("enum", name_of(node, "name", src)?.to_string())),
+            "trait_item" => Some(("trait", name_of(node, "name", src)?.to_string())),
+            "mod_item" => Some(("module", name_of(node, "name", src)?.to_string())),
+            "type_item" => Some(("type", name_of(node, "name", src)?.to_string())),
+            "macro_definition" => Some(("macro", name_of(node, "name", src)?.to_string())),
+            "const_item" | "static_item" if parent.is_none() => {
+                Some(("const", name_of(node, "name", src)?.to_string()))
+            }
+            _ => None,
+        },
+        Lang::Python => match k {
+            "function_definition" => {
+                let name = name_of(node, "name", src)?;
+                Some(if parent.is_some() {
+                    ("method", qualify(parent, ".", name))
+                } else {
+                    ("function", name.to_string())
+                })
+            }
+            "class_definition" => {
+                Some(("class", qualify(parent, ".", name_of(node, "name", src)?)))
+            }
+            _ => None,
+        },
+        Lang::Css => match k {
+            "rule_set" => {
+                let sel = node.child(0)?;
+                (sel.kind() == "selectors")
+                    .then(|| ("selector", collapse(sel.utf8_text(src).unwrap_or(""))))
+            }
+            "keyframes_statement" => {
+                let name = (0..node.child_count())
+                    .filter_map(|i| node.child(i))
+                    .find(|c| c.kind() == "keyframes_name")?;
+                Some(("keyframes", name.utf8_text(src).ok()?.to_string()))
+            }
+            _ => None,
+        },
+        Lang::Json => match k {
+            // Keys of the top object and one level below: `scripts.build`.
+            "pair" if depth <= 6 => {
+                let key = node
+                    .child_by_field_name("key")?
+                    .utf8_text(src)
+                    .ok()?
+                    .trim_matches('"');
+                Some(("key", qualify(parent, ".", key)))
+            }
+            _ => None,
+        },
+    }
+}
+
+/// A Vue single-file component: the component spans the file; the script block is parsed as
+/// TypeScript or JavaScript and style blocks as CSS, at their line offsets.
+fn vue_symbols(path: &str, text: &str) -> Vec<Symbol> {
+    let lines = text.lines().count().max(1) as u32;
+    let mut out = vec![Symbol {
+        kind: "component",
+        name: stem(path).to_string(),
+        start: 1,
+        end: lines,
+    }];
+    let mut rest = text;
+    let mut consumed = 0usize;
+    while let Some(open) = rest.find('<') {
+        let tail = &rest[open..];
+        let tag = if tail.starts_with("<script") {
+            "script"
+        } else if tail.starts_with("<style") {
+            "style"
+        } else if tail.starts_with("<template") {
+            "template"
+        } else {
+            rest = &rest[open + 1..];
+            consumed += open + 1;
+            continue;
+        };
+        let Some(head_end) = tail.find('>') else {
+            break;
+        };
+        let head = &tail[..head_end];
+        let body_start = open + head_end + 1;
+        let close = format!("</{tag}>");
+        // Templates nest <template> tags; the block ends at the last closing tag.
+        let found = if tag == "template" {
+            rest.rfind(&close)
+        } else {
+            rest[body_start..].find(&close).map(|i| i + body_start)
+        };
+        let Some(body_end) = found.filter(|&e| e >= body_start) else {
+            break;
+        };
+        let body = &rest[body_start..body_end];
+        let off = text[..consumed + body_start].matches('\n').count() as u32;
+        match tag {
+            "script" => {
+                let l = if head.contains("lang=\"tsx\"") {
+                    Lang::Tsx
+                } else if head.contains("lang=\"ts\"") {
+                    Lang::TypeScript
+                } else {
+                    Lang::JavaScript
+                };
+                out.extend(parse(l, body, off).into_iter().map(|mut s| {
+                    s.start = s.start.max(1);
+                    s
+                }));
+            }
+            "style" => out.extend(parse(Lang::Css, body, off)),
+            _ => {
+                let start = text[..consumed + open].matches('\n').count() as u32 + 1;
+                let end = text[..consumed + body_end].matches('\n').count() as u32 + 1;
+                out.push(Symbol {
+                    kind: "template",
+                    name: "template".into(),
+                    start,
+                    end,
+                });
+            }
+        }
+        let skip = body_end + close.len();
+        rest = &rest[skip..];
+        consumed += skip;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(path: &str, text: &str) -> Vec<String> {
+        symbols(path, text)
+            .into_iter()
+            .map(|s| format!("{} {} {}-{}", s.kind, s.name, s.start, s.end))
+            .collect()
+    }
+
+    #[test]
+    fn typescript_functions_classes_and_constants() {
+        let src = "import x from 'y';\nexport const LIMIT = 5;\nexport function highlight(s: string) {\n  const local = 1;\n  return s;\n}\nconst open = () => {\n  return 1;\n};\nclass Search {\n  render() {\n    return 2;\n  }\n}\ninterface Hit { a: number }\n";
+        assert_eq!(
+            names("search.ts", src),
+            [
+                "const LIMIT 2-2",
+                "function highlight 3-6",
+                "function open 7-9",
+                "class Search 10-14",
+                "method Search.render 11-13",
+                "interface Hit 15-15"
+            ]
+        );
+        let s = symbols("search.ts", src);
+        assert_eq!(enclosing(&s, 4).unwrap().name, "highlight");
+        assert_eq!(enclosing(&s, 12).unwrap().name, "Search.render");
+        assert!(enclosing(&s, 1).is_none());
+    }
+
+    #[test]
+    fn rust_python_css_and_json() {
+        let rs =
+            "struct Repo;\nimpl Repo {\n    fn open() {}\n}\nfn main() {}\nconst MAX: u8 = 1;\n";
+        assert_eq!(
+            names("lib.rs", rs),
+            [
+                "struct Repo 1-1",
+                "impl Repo 2-4",
+                "method Repo::open 3-3",
+                "function main 5-5",
+                "const MAX 6-6"
+            ]
+        );
+        let py = "class A:\n    def run(self):\n        pass\n\ndef main():\n    pass\n";
+        assert_eq!(
+            names("a.py", py),
+            ["class A 1-3", "method A.run 2-3", "function main 5-6"]
+        );
+        let css =
+            ".footer a,\n.footer b {\n  color: red;\n}\n@keyframes spin { from { opacity: 0; } }\n";
+        assert_eq!(names("s.css", css)[0], "selector .footer a, .footer b 1-4");
+        assert!(
+            names("s.css", css)
+                .iter()
+                .any(|n| n.starts_with("keyframes spin"))
+        );
+        let json = "{\n  \"name\": \"x\",\n  \"scripts\": {\n    \"build\": \"vite\"\n  }\n}\n";
+        assert_eq!(
+            names("package.json", json),
+            ["key name 2-2", "key scripts 3-5", "key scripts.build 4-4"]
+        );
+    }
+
+    #[test]
+    fn vue_components_with_script_and_style() {
+        let vue = "<script setup lang=\"ts\">\nimport { ref } from \"vue\";\nfunction pick(i: number) {\n  return i;\n}\n</script>\n\n<template>\n  <div><template v-if=\"a\">x</template></div>\n</template>\n\n<style scoped>\n.row {\n  color: red;\n}\n</style>\n";
+        let s = symbols("src/SearchBox.vue", vue);
+        let n: Vec<String> = s
+            .iter()
+            .map(|s| format!("{} {} {}-{}", s.kind, s.name, s.start, s.end))
+            .collect();
+        assert_eq!(n[0], "component SearchBox 1-16");
+        assert!(n.contains(&"function pick 3-5".to_string()), "{n:?}");
+        assert!(n.contains(&"template template 8-10".to_string()), "{n:?}");
+        assert!(n.contains(&"selector .row 13-15".to_string()), "{n:?}");
+        assert_eq!(enclosing(&s, 4).unwrap().name, "pick");
+        assert_eq!(enclosing(&s, 9).unwrap().kind, "template");
+        assert_eq!(enclosing(&s, 7).unwrap().kind, "component");
+    }
+}
