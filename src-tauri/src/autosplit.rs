@@ -153,21 +153,25 @@ fn read_changes(repo: &Path) -> Result<(String, Vec<FileChange>), String> {
             Ok(t) if !t.contains('\0') => (false, t),
             _ => (true, String::new()),
         };
+        let mut hunk = whole_add_hunk(&text);
+        if let Some(l) = hunk.lines.last_mut() {
+            l.no_newline = !text.ends_with('\n');
+        }
         files.push(FileChange {
             path: path.to_string(),
             old_path: None,
             status: Status::Added,
             whole,
-            hunks: if whole {
+            hunks: if whole || text.is_empty() {
                 Vec::new()
             } else {
-                vec![whole_add_hunk(&text)]
+                vec![hunk]
             },
             old_text: String::new(),
             new_text: text,
         });
     }
-    // Mode changes have no hunks.
+    // Mode changes and empty new files have no lines.
     for f in &mut files {
         if f.hunks.is_empty() {
             f.whole = true;

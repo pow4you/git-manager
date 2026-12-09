@@ -503,6 +503,15 @@ select {
   display: flex;
   gap: 6px;
   min-width: 0;
+.symbol {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-weight: 600;
+  font-size: 12px;
+}
 }
 
 .file {
@@ -528,10 +537,9 @@ select {
   color: var(--danger);
 }
 
-.label {
+.reason {
   font-size: 12px;
-  font-family: var(--mono);
-  overflow-wrap: anywhere;
+  color: var(--text-muted);
 }
 
 .warn-text {
@@ -567,6 +575,16 @@ select {
   display: block;
   padding: 0 6px;
   white-space: pre;
+.no {
+  flex: none;
+  width: 30px;
+  padding-right: 4px;
+  text-align: right;
+  color: var(--text-muted);
+  user-select: none;
+}
+.text {
+  padding: 0 6px 0 2px;
 }
 
 .l-add {
