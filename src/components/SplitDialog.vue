@@ -105,19 +105,43 @@ function setCards(col: number, cards: Card[]) {
 function moveTo(id: string, target: number | "out" | "new") {
   for (const g of groups.value) g.units = g.units.filter((u) => u !== id);
   if (target === "out") return;
+function move(key: number, target: Target, lines?: string[]) {
+  const from = locate(key);
+  if (!from) return;
+  const u = unitOf(from.card);
+  let col: number;
   if (target === "new") {
     groups.value.push({ id: nextId++, summary: "", description: "", units: [id], auto: true });
     return;
+    col = nextId++;
+    groups.value.push({ id: col, summary: "", description: "", cards: [], auto: true });
+  } else col = target;
+  if (col === from.col) return;
+  const moving = u.whole || !lines ? from.card.lines : lines.filter((l) => from.card.lines.includes(l));
+  if (!u.whole && !moving.length) return;
+  const rest = u.whole || !lines ? [] : from.card.lines.filter((l) => !moving.includes(l));
+  setCards(
+    from.col,
+    rest.length
+      ? cardsOf(from.col).map((c) => (c.key === key ? { ...c, lines: rest } : c))
+      : cardsOf(from.col).filter((c) => c.key !== key),
+  );
+  const there = cardsOf(col).find((c) => c.unit === u.id);
+  const order = new Map(u.lines.map((l, i) => [l.id, i]));
+  if (there && !u.whole) {
+    const merged = [...new Set([...there.lines, ...moving])].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+    setCards(col, cardsOf(col).map((c) => (c.key === there.key ? { ...c, lines: merged } : c)));
+  } else if (!there) {
+    setCards(col, [...cardsOf(col), { key: nextKey++, unit: u.id, lines: moving }]);
   }
   groups.value.find((g) => g.id === target)?.units.push(id);
+  clearSelection(key);
+}
 function selectionOf(key: number): string[] {
   return [...(selected.value.get(key) ?? [])];
 }
 }
 
-function onMove(id: string, e: Event) {
-  const v = (e.target as HTMLSelectElement).value;
-  moveTo(id, v === "out" || v === "new" ? v : Number(v));
 function clickLine(card: Card, line: SplitLine, e: MouseEvent) {
   if (unitOf(card).whole || busy.value) return;
   const m = new Map(selected.value);
@@ -135,8 +159,17 @@ function clickLine(card: Card, line: SplitLine, e: MouseEvent) {
   selected.value = m;
 }
 
-function onDrop(e: Event, target: number | "out") {
-  moveTo((e as CustomEvent<DropDetail>).detail.payload.id, target);
+function onMove(card: Card, e: Event) {
+  const el = e.target as HTMLSelectElement;
+  const v = el.value;
+  el.value = "";
+  const sel = selectionOf(card.key);
+  move(card.key, v === "new" ? "new" : Number(v), sel.length ? sel : undefined);
+}
+function onDrop(e: Event, target: number) {
+  const [key, part] = (e as CustomEvent<DropDetail>).detail.payload.id.split(":");
+  const sel = part === "sel" ? selectionOf(Number(key)) : undefined;
+  move(Number(key), target, sel);
 }
 
 function dragUnit(e: PointerEvent, u: SplitUnit) {
