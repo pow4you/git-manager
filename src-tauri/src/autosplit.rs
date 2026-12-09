@@ -190,10 +190,6 @@ fn status_word(b: &Block, files: &[FileChange]) -> &'static str {
         Status::Deleted => "deleted",
         _ => "modified",
     }
-
-/// Files whose hunks are grouped by folder rather than by symbols: configuration, lock files.
-fn plain(path: &str) -> bool {
-    !symbols::supported(path) || path.to_ascii_lowercase().ends_with(".json")
 }
 
                 }
