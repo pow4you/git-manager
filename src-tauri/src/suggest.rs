@@ -91,14 +91,19 @@ impl Touched {
 
     /// Plain identifiers this defines: the last part of each added name.
     pub fn defines(&self) -> Vec<String> {
-        self.added
-            .iter()
-            .filter_map(|(_, n)| {
-                let last = n.rsplit(['.', ':']).next().unwrap_or(n);
-                is_identifier(last).then(|| last.to_string())
-            })
-            .collect()
+        self.added.iter().filter_map(|(_, n)| plain(n)).collect()
     }
+    fn mark_public(&mut self, s: &Symbol) {
+        if let Some(n) = plain(&s.name).filter(|_| s.public) {
+            self.public.insert(n);
+        }
+    }
+
+/// The last part of a qualified name (`Search.render`, `Repo::open`), if it is an identifier.
+fn plain(name: &str) -> Option<String> {
+    let last = name.rsplit(['.', ':']).next().unwrap_or(name);
+    is_identifier(last).then(|| last.to_string())
+}
 
 /// Whether code in the file `user` can refer to a name defined in the file `def`: always in the
 /// same file; otherwise only in the same language, and only if the definition is `public` or, in
@@ -396,8 +401,10 @@ pub fn touched(p: &Parsed, h: &Hunk) -> Touched {
                 let c = chain(&p.new, n);
                 if let Some(s) = c.iter().find(|s| !p.old_names.contains(&s.name)) {
                     Touched::push(&mut t.added, s);
+                    t.mark_public(s);
                 } else if let Some(s) = c.last() {
                     Touched::push(&mut t.changed, s);
+                    t.mark_public(s);
                 }
             }
             '-' => {
