@@ -37,6 +37,7 @@ const open = ref<Set<string>>(new Set());
 const expanded = ref<Set<number>>(new Set());
 const selected = ref<Map<number, Set<string>>>(new Map());
 let anchor: { card: number; line: string } | null = null;
+const proposedIn = new Map<string, number>();
 useEscapeLayer(() => !busy.value && emit("close"));
 let nextId = 1;
 const unitOf = (c: Card) => byId.value.get(c.unit)!;
