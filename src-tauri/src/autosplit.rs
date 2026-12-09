@@ -254,6 +254,9 @@ fn unit(ch: &Changes, i: usize, uses: Vec<String>, reason: String) -> Unit {
     }
 }
 
+fn load(repo: &Path) -> Result<(String, Changes), String> {
+    let (head, files) = read_changes(repo)?;
+    Ok((head, blocks::read(repo, files)))
 }
 
 /// How to split the uncommitted changes into commits.
