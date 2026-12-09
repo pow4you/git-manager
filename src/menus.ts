@@ -139,6 +139,46 @@ export interface CommitActions {
   openUrl: (url: string) => void;
 }
 
+/** Why a commit cannot be moved or copied to another branch, or false when it can. */
+export function moveCopyBlockers(ctx: CommitContext, busy: boolean): { move: string | false; copy: string | false } {
+  const blocked: string | false = busy ? "An operation is in progress. Continue or abort it first." : false;
+  const branch = ctx.branch;
+  const rewrite: string | false =
+    blocked || (!branch ? "HEAD is detached; switch to a branch first." : !ctx.onHead ? `Not a commit of ${branch}.` : false);
+  const notShared: string | false = ctx.onDefault ? "Already on the default branch; copy it instead." : false;
+  return {
+    move: rewrite || notShared || (ctx.merge || ctx.root ? "Merge commits and the first commit cannot be moved." : false),
+    copy: blocked || (ctx.merge ? "Merge commits cannot be copied; merge the branch instead." : false),
+  };
+}
+
+/** Menu for a commit dropped onto a branch. */
+export function dropCommitItems(
+  hash: string,
+  ctx: CommitContext,
+  target: string,
+  busy: boolean,
+  act: { move: () => void; copy: () => void },
+): MenuEntry[] {
+  const short = hash.slice(0, 7);
+  const why = moveCopyBlockers(ctx, busy);
+  const same = target === ctx.branch ? `It is already on ${target}.` : false;
+  return [
+    {
+      label: `Move to ${target}`,
+      command: `copy ${short} onto ${target} (git merge-tree + git commit-tree), then drop it from ${ctx.branch ?? "here"} (git reset --keep)`,
+      disabled: same || why.move,
+      run: act.move,
+    },
+    {
+      label: `Copy to ${target}`,
+      command: `git cherry-pick ${short} onto ${target} (in memory when it is not checked out)`,
+      disabled: why.copy,
+      run: act.copy,
+    },
+  ];
+}
+
 export function commitItems(
   row: Row,
   ctx: CommitContext,
@@ -153,20 +193,19 @@ export function commitItems(
   const blocked = busy ? "An operation is in progress. Continue or abort it first." : false;
   // Rewriting history is limited to the checked-out branch's own commits.
   const rewrite = blocked || (!branch ? noBranch : !ctx.onHead ? `Not a commit of ${branch}.` : false);
-  const notShared = ctx.onDefault ? "Already on the default branch; copy it instead." : false;
+  const why = moveCopyBlockers(ctx, busy);
   const items: MenuEntry[] = [
     { label: "Create branch here...", command: `git branch <name> ${short}`, run: () => act.newBranch(row.hash) },
     {
       label: "Move to branch...",
       command: "copy onto the branch (git merge-tree + git commit-tree), then drop it here (git reset --keep)",
-      disabled:
-        rewrite || notShared || (ctx.merge || ctx.root ? "Merge commits and the first commit cannot be moved." : false),
+      disabled: why.move,
       run: () => act.move(row),
     },
     {
       label: "Copy to branch...",
       command: `git cherry-pick ${short} (in memory when the branch is not checked out)`,
-      disabled: blocked || (ctx.merge ? "Merge commits cannot be copied; merge the branch instead." : false),
+      disabled: why.copy,
       run: () => act.copy(row),
     },
     "separator",

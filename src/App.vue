@@ -2,6 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import type { DropDetail } from "./drag";
+import DragGhost from "./components/DragGhost.vue";
 import type {
   Branch,
   BranchInfo,
@@ -35,7 +38,7 @@ import NewRepoDialog from "./components/NewRepoDialog.vue";
 import CloneDialog from "./components/CloneDialog.vue";
 import PublishDialog from "./components/PublishDialog.vue";
 import type { MenuEntry } from "./menus";
-import { branchItems, commitItems } from "./menus";
+import { branchItems, commitItems, dropCommitItems } from "./menus";
 import RepoSwitcher from "./components/RepoSwitcher.vue";
 import BranchSidebar from "./components/BranchSidebar.vue";
 import GraphView from "./components/GraphView.vue";
@@ -95,7 +98,17 @@ const github = ref<GithubStatus | null>(null);
 const githubLoading = ref(false);
 const prBranch = ref<string | null>(null);
 let githubLoadedAt = 0;
-const reshapePreset = ref<{ hash: string; action: StepAction } | null>(null);
+/** Reshape opened from a shortcut: one commit's action, or a new order from dragging in the graph. */
+interface ReshapePreset {
+  hash?: string;
+  action?: StepAction;
+  /** Commits oldest first. */
+  order?: string[];
+}
+const reshapePreset = ref<ReshapePreset | null>(null);
+/** A folder from Explorer is being dragged over the window. */
+const folderDrop = ref(false);
+let unlistenDragDrop: (() => void) | null = null;
 const stashes = ref<Stash[]>([]);
 const syncDialog = ref<{ mode: "pull" | "update"; info: Divergence; bases?: string[] } | null>(null);
 const showStash = ref(false);
@@ -432,17 +445,28 @@ async function switchRepo(repo: RepoEntry | null) {
 async function addRepo() {
   const folder = await openDialog({ directory: true, title: "Add a repository" });
   if (typeof folder !== "string") return;
-  try {
-    repos.value = await api.addRepo(folder);
-    // The picked folder may be inside the repo; the longest matching repo path is the one added.
-    const picked = folder.replace(/\\/g, "/").toLowerCase();
-    const added = repos.value
-      .filter((r) => picked.startsWith(r.path.toLowerCase()))
-      .sort((a, b) => b.path.length - a.path.length)[0];
-    if (added) await switchRepo(added);
-  } catch (e) {
-    error.value = errorText(e);
+  await addRepoFolders([folder]);
+}
+
+/** Add folders (picked, or dropped from Explorer) and open the last one that is a repository. */
+async function addRepoFolders(folders: string[]) {
+  const problems: string[] = [];
+  let added: RepoEntry | undefined;
+  for (const folder of folders) {
+    try {
+      repos.value = await api.addRepo(folder);
+      // The folder may be inside the repo; the longest matching repo path is the one added.
+      const picked = folder.replace(/\\/g, "/").toLowerCase();
+      added =
+        repos.value
+          .filter((r) => picked.startsWith(r.path.toLowerCase()))
+          .sort((a, b) => b.path.length - a.path.length)[0] ?? added;
+    } catch (e) {
+      problems.push(errorText(e));
+    }
   }
+  if (added) await switchRepo(added);
+  error.value = problems.length ? problems.join("\n") : null;
 }
 
 async function removeRepo(repo: RepoEntry) {
@@ -592,12 +616,7 @@ function openBranchMenu(b: Branch, x: number, y: number) {
     title: b.name,
     items: branchItems(b, branchInfo.value, github.value, {
       switchTo,
-      merge: (source, target) => {
-        const open = () => (mergeRequest.value = { source, target });
-        // Merging into the checked-out branch runs in the work tree.
-        if (target === branchInfo.value?.head) withCleanTree(`merging into ${target}`, open);
-        else open();
-      },
+      merge: requestMerge,
       updateFrom: openUpdate,
       push: pushBranch,
       createPr: (branch) => (prBranch.value = branch),
@@ -817,7 +836,7 @@ function withCleanTree(what: string, open: () => void) {
   offerStash(what, open);
 }
 
-function openReshape(base: string | null, preset: { hash: string; action: StepAction } | null = null) {
+function openReshape(base: string | null, preset: ReshapePreset | null = null) {
   withCleanTree("reshaping", () => {
     reshapePreset.value = preset;
     reshapeBase.value = base;
@@ -937,6 +956,90 @@ async function onPublished(result: { message: string; url: string }) {
   await loadGithub();
 }
 
+// ----- Drag and drop (M12) -----
+
+function requestMerge(source: string, target: string) {
+  const open = () => (mergeRequest.value = { source, target });
+  // Merging into the checked-out branch runs in the work tree.
+  if (target === branchInfo.value?.head) withCleanTree(`merging into ${target}`, open);
+  else open();
+}
+
+/** A branch dropped on a branch merges; a commit opens Move here / Copy here. */
+async function onDropOnBranch(d: DropDetail, target: string) {
+  const repo = current.value;
+  if (!repo) return;
+  if (d.payload.tags.includes("branch")) return requestMerge(d.payload.id, target);
+  const hash = d.payload.id;
+  try {
+    const ctx = await api.commitContext(repo.path, hash);
+    ctxMenu.value = {
+      x: d.x,
+      y: d.y,
+      title: d.payload.label,
+      items: dropCommitItems(hash, ctx, target, opBlocked.value, {
+        move: () => void runOp((r) => api.moveCommit(r, hash, target), "moving the commit"),
+        copy: () =>
+          void runOp(async (r) => {
+            const state = await api.copyCommit(r, hash, target);
+            return state.conflicted.length ? "" : `Copied the commit to ${target}.`;
+          }, `copying the commit to ${target}`),
+      }),
+    };
+  } catch (e) {
+    error.value = errorText(e);
+  }
+}
+
+/**
+ * Commits of the checked-out branch that are not on the default branch, newest first, up to
+ * the first merge: the ones a drag in the graph can reorder.
+ */
+const ownCommits = computed<string[]>(() => {
+  const info = branchInfo.value;
+  const rows = graph.value?.rows;
+  if (!info?.head || !info.headHash || !rows || info.head === info.defaultBranch || opBlocked.value) return [];
+  const byHash = new Map(rows.map((r) => [r.hash, r]));
+  const tips = info.branches
+    .filter(
+      (b) =>
+        (b.kind === "local" && b.branch === info.defaultBranch) ||
+        (b.kind === "remote" && b.name === info.defaultRemoteBranch),
+    )
+    .map((b) => b.hash);
+  const onDefault = new Set<string>();
+  const stack = [...tips];
+  while (stack.length) {
+    const h = stack.pop()!;
+    const r = byHash.get(h);
+    if (onDefault.has(h) || !r) continue;
+    onDefault.add(h);
+    stack.push(...r.parents);
+  }
+  const out: string[] = [];
+  let h: string | undefined = info.headHash;
+  while (h && !onDefault.has(h)) {
+    const r = byHash.get(h);
+    if (!r || r.parents.length !== 1) break;
+    out.push(h);
+    h = r.parents[0];
+  }
+  return out;
+});
+
+/** The dragged commit takes the place of the one it was dropped on; Reshape opens with that order. */
+function onReorder(dragged: string, onto: string) {
+  const own = ownCommits.value;
+  const from = own.indexOf(dragged);
+  const to = own.indexOf(onto);
+  if (from < 0 || to < 0 || from === to) return;
+  const order = own.slice();
+  order.splice(from, 1);
+  order.splice(to, 0, dragged);
+  const oldest = Math.max(from, to);
+  openReshape(`${own[oldest]}^`, { order: order.slice(0, oldest + 1).reverse() });
+}
+
 async function onStashed(s: Stash) {
   showStash.value = false;
   say(`Stashed your changes as "${s.message}".`, restoreAction(s));
@@ -947,6 +1050,20 @@ onMounted(async () => {
   window.addEventListener("focus", onFocus);
   document.addEventListener("mousedown", onMouseDownOutside, true);
   document.addEventListener("click", onClickOutside, true);
+  // Folders dropped from Explorer or Finder are added as repositories.
+  try {
+    unlistenDragDrop = await getCurrentWebview().onDragDropEvent((e) => {
+      const p = e.payload;
+      if (p.type === "enter" || p.type === "over") folderDrop.value = true;
+      else if (p.type === "leave") folderDrop.value = false;
+      else {
+        folderDrop.value = false;
+        void addRepoFolders(p.paths);
+      }
+    });
+  } catch {
+    // Not running in Tauri (the browser preview).
+  }
   try {
     settings.value = await api.getSettings();
     repos.value = await api.listRepos();
@@ -960,6 +1077,7 @@ onBeforeUnmount(() => {
   window.removeEventListener("focus", onFocus);
   document.removeEventListener("mousedown", onMouseDownOutside, true);
   document.removeEventListener("click", onClickOutside, true);
+  unlistenDragDrop?.();
 });
 </script>
 
@@ -1109,6 +1227,7 @@ onBeforeUnmount(() => {
         @stash-menu="openStashMenu"
         @new-stash="showStash = true"
         @open-url="openLink"
+        @drop="onDropOnBranch"
       />
       <SettingsView
         v-if="view === 'settings'"
@@ -1155,6 +1274,9 @@ onBeforeUnmount(() => {
           @select="select"
           @row-menu="openRowMenu"
           @ref-menu="openRefMenu"
+          :reorderable="ownCommits"
+          @ref-drop="onDropOnBranch"
+          @reorder="onReorder"
         />
         <template v-if="previewOpen">
           <div
@@ -1222,6 +1344,9 @@ onBeforeUnmount(() => {
         <button @click="showClone = true">Clone...</button>
       </div>
     </main>
+
+    <DragGhost />
+    <div v-if="folderDrop" class="folder-drop">Drop a folder to add it as a repository</div>
 
     <ReshapeDialog
       v-if="reshapeBase !== undefined && current"
@@ -1524,6 +1649,19 @@ onBeforeUnmount(() => {
 .welcome h1 {
   margin: 0;
   font-size: 18px;
+}
+
+.folder-drop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  background: var(--backdrop);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  pointer-events: none;
 }
 
 .welcome-actions {

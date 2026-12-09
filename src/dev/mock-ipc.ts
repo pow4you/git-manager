@@ -199,13 +199,19 @@ export function installMockIpc() {
         return repoList;
       case "list_branches":
         if (a.repo === repo.path) return fixture.branches;
-        return {
-          ...fixture.branches,
-          branches: (fixture.branches.branches as { kind: string }[])
+        {
+          // The second repository has the feature branch "mixed" checked out.
+          const local = (fixture.branches.branches as { kind: string; branch: string; hash: string }[])
             .filter((b) => b.kind !== "remote")
-            .map((b) => ({ ...b, upstream: null, ahead: 0, behind: 0 })),
-          defaultRemoteBranch: null,
-        };
+            .map((b) => ({ ...b, upstream: null, ahead: 0, behind: 0, isHead: b.branch === "mixed" }));
+          return {
+            ...fixture.branches,
+            branches: local,
+            defaultRemoteBranch: null,
+            head: "mixed",
+            headHash: local.find((b) => b.branch === "mixed")?.hash ?? null,
+          };
+        }
       case "add_github_account":
         await sleep(900);
         return {
