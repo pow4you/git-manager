@@ -243,8 +243,9 @@ export interface SplitUnit {
   added: number;
   removed: number;
   defines: string[];
-  /** Names defined by other blocks that this one uses. */
-  uses: string[];
+  /** Names this block uses that other blocks define, with those blocks' ids; only definitions
+   * it can reach count (same file, or exported in another file of the same language). */
+  uses: { name: string; by: string[] }[];
   /** Why it is in its proposed group, or why it was left uncommitted. */
   reason: string;
 }
