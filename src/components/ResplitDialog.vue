@@ -133,6 +133,7 @@ function moveTo(hash: string, target: number | "out" | "new") {
   columns.value.find((c) => c.id === target)?.commits.push(hash);
 }
 
+const moveKey = computed(() => columns.value.map((c) => `${c.id}:${c.name}`).join("|"));
 function onMove(hash: string, e: Event) {
   const v = (e.target as HTMLSelectElement).value;
   moveTo(hash, v === "out" || v === "new" ? v : Number(v));
@@ -306,7 +307,7 @@ async function create() {
               <span class="mono muted">{{ c.hash.slice(0, 7) }}</span>
               <span class="subject" :title="c.message">{{ c.subject }}</span>
             </div>
-            <select class="move" :value="''" @change="onMove(c.hash, $event)">
+            <select :key="moveKey" class="move" :value="''" @change="onMove(c.hash, $event)">
               <option value="" disabled>Move to...</option>
               <option v-for="col in columns" :key="col.id" :value="col.id">{{ col.name || "(unnamed)" }}</option>
               <option value="new">New branch</option>
@@ -341,7 +342,7 @@ async function create() {
               <span class="mono muted">{{ c.hash.slice(0, 7) }}</span>
               <span class="subject" :title="c.message">{{ c.subject }}</span>
             </div>
-            <select class="move" :value="''" @change="onMove(c.hash, $event)">
+            <select :key="moveKey" class="move" :value="''" @change="onMove(c.hash, $event)">
               <option value="" disabled>Move to...</option>
               <option v-for="other in columns.filter((x) => x.id !== col.id)" :key="other.id" :value="other.id">
                 {{ other.name || "(unnamed)" }}
