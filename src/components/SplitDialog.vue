@@ -41,6 +41,7 @@ const proposedIn = new Map<string, number>();
 useEscapeLayer(() => !busy.value && emit("close"));
 let nextId = 1;
 let nextKey = 1;
+const COLLAPSED_LINES = 12;
 const unitOf = (c: Card) => byId.value.get(c.unit)!;
 
 onMounted(async () => {
