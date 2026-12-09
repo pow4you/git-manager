@@ -2114,9 +2114,9 @@ fn split_commits_partial_hunks_of_crlf_files() {
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
 }
 
-// ---- M14: queue and drip-feed pushes ----
+// ---- M14: queue, drip-feed pushes, spread dates ----
 
-use crate::queue;
+use crate::{queue, redate};
 
 /// The fixture with a checked-out branch `timed` holding three commits no remote has.
 fn timed_repo() -> (Fixture, PathBuf, [String; 3]) {
@@ -2248,4 +2248,64 @@ fn scheduled_commit_uses_what_was_staged_and_refuses_a_moved_branch() {
         .unwrap();
     queue::cancel(&dir, &failed.id, false).unwrap();
     assert_eq!(sh(&f.work, &["for-each-ref", "refs/git-manager/queue"]), "");
+}
+
+#[test]
+fn spreads_dates_of_unpushed_commits_and_undoes() {
+    let (f, _dir, hashes) = timed_repo();
+    let trees = || sh(&f.work, &["log", "--format=%T %s", "-3", "timed"]);
+    let before_trees = trees();
+    let src = redate::load(&f.work, "timed").unwrap();
+    assert_eq!(
+        src.commits
+            .iter()
+            .map(|c| c.hash.clone())
+            .collect::<Vec<_>>(),
+        hashes
+    );
+    assert!(src.checked_out);
+    let base = src.base_time.unwrap();
+    let dates: Vec<redate::NewDate> = hashes
+        .iter()
+        .enumerate()
+        .map(|(i, h)| redate::NewDate {
+            hash: h.clone(),
+            time: base + 10 * (i as i64 + 1),
+            offset: 60,
+        })
+        .collect();
+    let msg = redate::apply(&f.work, "timed", &dates).unwrap();
+    assert_eq!(msg, "Spread the dates of 3 commits on timed.");
+    assert_eq!(trees(), before_trees);
+    let got = sh(
+        &f.work,
+        &["log", "--reverse", "--format=%at %ct %ai", "-3", "timed"],
+    );
+    let want: Vec<String> = (1..=3).map(|i| format!("{0} {0}", base + 10 * i)).collect();
+    for (line, w) in got.lines().zip(&want) {
+        assert!(
+            line.starts_with(w.as_str()) && line.ends_with("+0100"),
+            "{line}"
+        );
+    }
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(rev_of(&f, "timed"), hashes[2]);
+
+    // Only the last two, out of order: refused.
+    let mut late = vec![dates[1].clone(), dates[2].clone()];
+    late[1].time = late[0].time - 1;
+    assert!(
+        redate::apply(&f.work, "timed", &late)
+            .unwrap_err()
+            .contains("order")
+    );
+    // Pushed commits are refused.
+    sh(&f.work, &["push", "-q", "origin", "timed"]);
+    assert!(redate::load(&f.work, "timed").unwrap().commits.is_empty());
+    assert!(
+        redate::apply(&f.work, "timed", &dates)
+            .unwrap_err()
+            .contains("pushed")
+    );
 }

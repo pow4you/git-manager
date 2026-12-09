@@ -1,4 +1,4 @@
-// Local date and time helpers for the queue. Times are Unix seconds.
+// Local date and time helpers for the queue and the redate dialog. Times are Unix seconds.
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -6,6 +6,11 @@ const pad = (n: number) => String(n).padStart(2, "0");
 export function toLocalInput(secs: number): string {
   const d = new Date(secs * 1000);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Value for `<input type="date">`. */
+export function toDateInput(secs: number): string {
+  return toLocalInput(secs).slice(0, 10);
 }
 
 /** Parse a datetime-local or date value as local time. */
@@ -56,4 +61,9 @@ export function relative(secs: number): string {
   const text =
     abs < 60 ? "less than a minute" : abs < 3600 ? `${Math.round(abs / 60)} min` : abs < 86_400 ? `${Math.round(abs / 3600)} h` : `${Math.round(abs / 86_400)} ${Math.round(abs / 86_400) === 1 ? "day" : "days"}`;
   return diff >= 0 ? `in ${text}` : `${text} ago`;
+}
+
+/** Minutes east of UTC at that moment (daylight saving included). */
+export function offsetAt(secs: number): number {
+  return -new Date(secs * 1000).getTimezoneOffset();
 }

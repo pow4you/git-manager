@@ -12,6 +12,7 @@ mod merge;
 mod numstat;
 mod profiles;
 mod queue;
+mod redate;
 mod repos;
 mod reshape;
 mod resplit;
@@ -558,6 +559,20 @@ async fn queue_clear_finished(app: AppHandle) -> Result<QueueState, String> {
     .await
 }
 
+#[tauri::command]
+async fn redate_load(repo: String, branch: String) -> Result<redate::RedateSource, String> {
+    blocking(move || redate::load(&PathBuf::from(repo), &branch)).await
+}
+
+#[tauri::command]
+async fn redate_apply(
+    repo: String,
+    branch: String,
+    dates: Vec<redate::NewDate>,
+) -> Result<String, String> {
+    blocking(move || redate::apply(&PathBuf::from(repo), &branch, &dates)).await
+}
+
 /// Runs due queue items every 20 seconds while the app is open and tells the window.
 fn start_queue_runner(app: AppHandle) {
     std::thread::spawn(move || {
@@ -857,6 +872,8 @@ pub fn run() {
             queue_cancel,
             queue_run_now,
             queue_clear_finished,
+            redate_load,
+            redate_apply,
             list_repos,
             add_repo,
             remove_repo,

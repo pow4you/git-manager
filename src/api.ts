@@ -280,6 +280,29 @@ export interface DripSource {
   commits: { hash: string; subject: string; time: number }[];
 }
 
+export interface RedateCommit {
+  hash: string;
+  subject: string;
+  authorTime: number;
+  commitTime: number;
+  merge: boolean;
+}
+
+export interface RedateSource {
+  branch: string;
+  base: string | null;
+  baseTime: number | null;
+  commits: RedateCommit[];
+  checkedOut: boolean;
+}
+
+export interface NewDate {
+  hash: string;
+  time: number;
+  /** Minutes east of UTC. */
+  offset: number;
+}
+
 export interface ResplitSource {
   branch: string;
   baseRef: string;
@@ -565,6 +588,8 @@ export const api = {
   queueCancel: (id: string, rest: boolean) => invoke<QueueState>("queue_cancel", { id, rest }),
   queueRunNow: (id: string) => invoke<QueueOutcome[]>("queue_run_now", { id }),
   queueClearFinished: () => invoke<QueueState>("queue_clear_finished"),
+  redateLoad: (repo: string, branch: string) => invoke<RedateSource>("redate_load", { repo, branch }),
+  redateApply: (repo: string, branch: string, dates: NewDate[]) => invoke<string>("redate_apply", { repo, branch, dates }),
   suggestMessage: (repo: string) => invoke<Suggestion>("suggest_message", { repo }),
   splitPropose: (repo: string) => invoke<SplitProposal>("split_propose", { repo }),
   splitMessage: (repo: string, units: string[]) => invoke<Suggestion>("split_message", { repo, units }),

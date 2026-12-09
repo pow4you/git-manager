@@ -50,6 +50,7 @@ export interface BranchActions {
   updateFrom: (base: string) => void;
   pushLater: (branch: string) => void;
   drip: (branch: string) => void;
+  redate: (branch: string) => void;
 }
 
 export function branchItems(
@@ -102,6 +103,11 @@ export function branchItems(
         label: "Drip-feed push...",
         command: `queued: git push <remote> <commit>:${b.branch}, one commit at a time`,
         run: () => act.drip(b.branch),
+      });
+      items.push({
+        label: "Spread commit dates...",
+        command: "git commit-tree with new dates for the unpushed commits, then git update-ref",
+        run: () => act.redate(b.branch),
       });
     }
     if (pr) items.push({ label: `Open pull request #${pr.number}`, command: pr.url, run: () => act.openUrl(pr.url) });

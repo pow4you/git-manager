@@ -52,6 +52,7 @@ import ResplitDialog from "./components/ResplitDialog.vue";
 import SplitDialog from "./components/SplitDialog.vue";
 import QueueView from "./components/QueueView.vue";
 import ScheduleDialog from "./components/ScheduleDialog.vue";
+import RedateDialog from "./components/RedateDialog.vue";
 import MergeDialog from "./components/MergeDialog.vue";
 import { SettingsIcon } from "lucide-vue-next";
 import SettingsView from "./components/SettingsView.vue";
@@ -98,6 +99,7 @@ const reshapeBase = ref<string | null | undefined>(undefined);
 const resplitBranch = ref<string | null>(null);
 const splitOpen = ref(false);
 const schedule = ref<{ mode: "push" | "drip" | "commit"; branch: string; message?: string } | null>(null);
+const redateBranch = ref<string | null>(null);
 const queue = ref<QueueState | null>(null);
 const queueCount = computed(() => queue.value?.items.filter((i) => i.state !== "done").length ?? 0);
 const changesView = ref<{ clearMessage: () => void } | null>(null);
@@ -151,6 +153,7 @@ const dialogOpen = computed(
     !!resplitBranch.value ||
     splitOpen.value ||
     !!schedule.value ||
+    !!redateBranch.value ||
     !!mergeRequest.value ||
     !!prBranch.value ||
     !!branchDialog.value ||
@@ -614,6 +617,12 @@ async function onQueueRan(outcomes: QueueOutcome[]) {
   if (current.value && outcomes.some((o) => o.repo === current.value!.path.replace(/\\/g, "/"))) await refresh();
 }
 
+async function onRedated(message: string) {
+  redateBranch.value = null;
+  notice.value = message;
+  await refresh();
+}
+
 async function onSplitDone(message: string) {
   splitOpen.value = false;
   notice.value = message;
@@ -669,6 +678,7 @@ function openBranchMenu(b: Branch, x: number, y: number) {
       resplit: (branch) => (resplitBranch.value = branch),
       pushLater: (branch) => (schedule.value = { mode: "push", branch }),
       drip: (branch) => (schedule.value = { mode: "drip", branch }),
+      redate: (branch) => (redateBranch.value = branch),
       newBranch: (start) => (branchDialog.value = { mode: "create", start }),
       rename: (from) => (branchDialog.value = { mode: "rename", from }),
       remove: askDeleteBranch,
@@ -1516,6 +1526,13 @@ onBeforeUnmount(() => {
       :message="schedule.message"
       @queued="onQueued"
       @close="schedule = null"
+    />
+    <RedateDialog
+      v-if="redateBranch && current"
+      :repo="current.path"
+      :branch="redateBranch"
+      @done="onRedated"
+      @close="redateBranch = null"
     />
     <SplitDialog
       v-if="splitOpen && current"
