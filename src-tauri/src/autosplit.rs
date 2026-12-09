@@ -1,10 +1,11 @@
-//! Rule-based grouping: splitting uncommitted changes into several commits.
+//! Rule-based grouping: splitting uncommitted changes into several commits, and suggesting
+//! branches for the resplit board.
 //!
 //! The changes against HEAD are read with zero context, so every hunk can be committed on its
 //! own: a commit's version of a file is HEAD's text with the hunks of that commit and the
 //! commits before it applied (`suggest::apply_hunks`).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -621,4 +622,235 @@ fn stage_group(
         )?;
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Branch suggestion for the resplit board
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchSuggestion {
+    pub name: String,
+    /// Oldest first.
+    pub commits: Vec<String>,
+}
+
+struct CommitInfo {
+    hash: String,
+    subject: String,
+    files: Vec<FileChange>,
+    touched: Vec<Touched>,
+    defines: BTreeSet<String>,
+    uses: BTreeSet<String>,
+}
+
+const VERBS: &[&str] = &[
+    "add",
+    "adds",
+    "added",
+    "update",
+    "updates",
+    "updated",
+    "fix",
+    "fixes",
+    "fixed",
+    "remove",
+    "removes",
+    "removed",
+    "refactor",
+    "use",
+    "make",
+    "implement",
+    "improve",
+    "change",
+    "rename",
+    "move",
+    "support",
+    "allow",
+    "create",
+    "delete",
+    "clean",
+    "tidy",
+    "introduce",
+];
+const STOP: &[&str] = &[
+    "a", "an", "the", "to", "of", "for", "and", "in", "on", "with", "from", "into", "ts", "js",
+    "rs", "vue", "py", "css", "md",
+];
+
+/// A branch name from a commit subject: "Add highlightMatch to search.ts" gives
+/// `highlight-match-search`.
+pub fn branch_name(subject: &str) -> String {
+    let mut spaced = String::new();
+    let mut prev_lower = false;
+    for c in subject.chars() {
+        if c.is_uppercase() && prev_lower {
+            spaced.push(' ');
+        }
+        prev_lower = c.is_lowercase() || c.is_ascii_digit();
+        spaced.push(c);
+    }
+    let words: Vec<String> = spaced
+        .to_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect();
+    let skip = usize::from(words.first().is_some_and(|w| VERBS.contains(&w.as_str())));
+    let kept: Vec<&str> = words
+        .iter()
+        .skip(skip)
+        .map(String::as_str)
+        .filter(|w| !STOP.contains(w))
+        .take(4)
+        .collect();
+    if kept.is_empty() {
+        "branch".into()
+    } else {
+        kept.join("-")
+    }
+}
+
+fn ranges_meet(a: (u32, u32), b: (u32, u32), slack: u32) -> bool {
+    let (a0, a1) = (a.0.saturating_sub(slack), a.0 + a.1.max(1) + slack);
+    let (b0, b1) = (b.0, b.0 + b.1.max(1));
+    a0 < b1 && b0 < a1
+}
+
+/// Whether the later commit `b` builds on the earlier `a`.
+fn depends(a: &CommitInfo, b: &CommitInfo) -> bool {
+    if b.uses.iter().any(|u| a.defines.contains(u)) {
+        return true;
+    }
+    for (fb, tb) in b.files.iter().zip(&b.touched) {
+        let b_old = fb.old_path.as_deref().unwrap_or(&fb.path);
+        for (fa, ta) in a.files.iter().zip(&a.touched) {
+            if fa.path != b_old {
+                continue;
+            }
+            if fa.status == Status::Added || fb.status == Status::Deleted {
+                return true;
+            }
+            let made: HashSet<&str> = ta
+                .added
+                .iter()
+                .chain(&ta.changed)
+                .map(|(_, n)| n.as_str())
+                .collect();
+            if tb
+                .changed
+                .iter()
+                .chain(&tb.removed)
+                .any(|(_, n)| made.contains(n.as_str()))
+            {
+                return true;
+            }
+            for hb in &fb.hunks {
+                if fa.hunks.iter().any(|ha| {
+                    ranges_meet(
+                        (ha.new_start, ha.new_count),
+                        (hb.old_start, hb.old_count),
+                        3,
+                    )
+                }) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Group the commits (oldest first) into branches: a commit that builds on another (uses a
+/// name it adds, edits what it added or changed, or touches the lines next to its edits) goes
+/// on the same branch after it; the rest go to separate branches.
+pub fn suggest_branches(repo: &Path, commits: &[String]) -> Result<Vec<BranchSuggestion>, String> {
+    if commits.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut args: Vec<&str> = vec![
+        "-c",
+        "core.quotepath=off",
+        "show",
+        "-U0",
+        "--no-renames",
+        "--no-color",
+        "--no-ext-diff",
+        "--first-parent",
+        "--format=format:%x01%H%x02%s",
+    ];
+    args.extend(commits.iter().map(String::as_str));
+    let out = git::run(repo, &args)?;
+    let mut infos: Vec<CommitInfo> = Vec::new();
+    for rec in out.split('\u{1}').filter(|r| !r.trim().is_empty()) {
+        let (head, patch) = rec.split_once('\n').unwrap_or((rec, ""));
+        let (hash, subject) = head.split_once('\u{2}').unwrap_or((head, ""));
+        let files = suggest::read_patch(repo, patch, &format!("{hash}^"))?;
+        let mut touched = Vec::new();
+        let (mut defines, mut uses) = (BTreeSet::new(), BTreeSet::new());
+        for f in &files {
+            let p = suggest::parse(f);
+            let mut t = Touched::default();
+            for h in &f.hunks {
+                t.merge(&suggest::touched(&p, h));
+            }
+            defines.extend(t.defines());
+            uses.extend(t.uses.iter().cloned());
+            touched.push(t);
+        }
+        infos.push(CommitInfo {
+            hash: hash.trim().to_string(),
+            subject: subject.to_string(),
+            files,
+            touched,
+            defines,
+            uses,
+        });
+    }
+    // `git show` lists commits in the order given; keep the caller's order regardless.
+    let order: HashMap<&str, usize> = commits
+        .iter()
+        .enumerate()
+        .map(|(i, h)| (h.as_str(), i))
+        .collect();
+    infos.sort_by_key(|c| order.get(c.hash.as_str()).copied().unwrap_or(usize::MAX));
+    // A commit's own definitions do not count as uses.
+    for c in &mut infos {
+        let own = c.defines.clone();
+        c.uses.retain(|u| !own.contains(u));
+    }
+    let mut g = Groups::new(infos.len());
+    for j in 0..infos.len() {
+        for i in 0..j {
+            if depends(&infos[i], &infos[j]) {
+                g.union(i, j);
+            }
+        }
+    }
+    Ok(g.sets()
+        .into_iter()
+        .map(|set| BranchSuggestion {
+            name: branch_name(&infos[set[0]].subject),
+            commits: set.iter().map(|&i| infos[i].hash.clone()).collect(),
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn branch_names_drop_verbs_and_split_camel_case() {
+        assert_eq!(
+            branch_name("Add highlightMatch to search.ts"),
+            "highlight-match-search"
+        );
+        assert_eq!(
+            branch_name("Search box using helper"),
+            "search-box-using-helper"
+        );
+        assert_eq!(branch_name("Fix: the footer"), "footer");
+        assert_eq!(branch_name("Update"), "branch");
+    }
 }
