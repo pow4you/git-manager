@@ -2,9 +2,10 @@
 // One file tree for every file list: Changes and the commit detail.
 // Folders with a single subfolder and no files are joined ("src/components"), folders show the sum
 // of their files' line counts, and collapsed folders are remembered per view and repo.
-import { ChevronRightIcon, SquareArrowOutUpRightIcon } from "lucide-vue-next";
+import { ChevronRightIcon, FolderIcon, FolderOpenIcon, SquareArrowOutUpRightIcon } from "lucide-vue-next";
 import { computed, nextTick, ref, watch } from "vue";
 import type { LineCount } from "../api";
+import { fileIcon } from "../fileIcons";
 import { ideName } from "../ide";
 
 export type Check = "none" | "partial" | "all";
@@ -45,9 +46,10 @@ interface Folder {
   files: TreeFile[];
 }
 
+// `parents` lists the folder keys a row sits in, outermost first: one indent guide each.
 type Row =
-  | { kind: "folder"; key: string; label: string; depth: number; files: TreeFile[] }
-  | { kind: "file"; key: string; label: string; depth: number; file: TreeFile };
+  | { kind: "folder"; key: string; label: string; parents: string[]; files: TreeFile[] }
+  | { kind: "file"; key: string; label: string; parents: string[]; file: TreeFile };
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
 
@@ -98,7 +100,7 @@ function toggleFolder(path: string) {
 
 const rows = computed<Row[]>(() => {
   const out: Row[] = [];
-  const walk = (dir: Folder, depth: number) => {
+  const walk = (dir: Folder, parents: string[]) => {
     for (const sub of [...dir.folders.values()].sort((a, b) => byName(a.name, b.name))) {
       // Join chains of folders that only hold one folder.
       let node = sub;
@@ -107,16 +109,19 @@ const rows = computed<Row[]>(() => {
         node = [...node.folders.values()][0];
         label += `/${node.name}`;
       }
-      out.push({ kind: "folder", key: node.path, label, depth, files: allFiles(node) });
-      if (!collapsed.value.has(node.path)) walk(node, depth + 1);
+      out.push({ kind: "folder", key: node.path, label, parents, files: allFiles(node) });
+      if (!collapsed.value.has(node.path)) walk(node, [...parents, node.path]);
     }
     for (const f of [...dir.files].sort((a, b) => byName(a.path, b.path))) {
-      out.push({ kind: "file", key: f.path, label: f.path.split("/").pop() ?? f.path, depth, file: f });
+      out.push({ kind: "file", key: f.path, label: f.path.split("/").pop() ?? f.path, parents, file: f });
     }
   };
-  walk(root.value, 0);
+  walk(root.value, []);
   return out;
 });
+
+/** The guide of a folder that holds the selected file is drawn darker. */
+const holdsSelected = (folder: string) => !!props.selected?.startsWith(`${folder}/`);
 
 // ----- counts and checks -----
 
@@ -183,11 +188,13 @@ defineExpose({ focus: () => el.value?.focus() });
         class="row folder"
         role="treeitem"
         :aria-expanded="!collapsed.has(row.key)"
-        :style="{ paddingLeft: `${6 + row.depth * 14}px` }"
         :title="row.key"
         @click="toggleFolder(row.key)"
       >
-        <ChevronRightIcon class="chevron" :class="{ open: !collapsed.has(row.key) }" :size="14" aria-hidden="true" />
+        <span class="guides" aria-hidden="true"
+          ><span v-for="g in row.parents" :key="g" class="guide" :class="{ lit: holdsSelected(g) }"
+        /></span>
+        <ChevronRightIcon class="chevron" :class="{ expanded: !collapsed.has(row.key) }" :size="14" aria-hidden="true" />
         <input
           v-if="checkable"
           type="checkbox"
@@ -197,6 +204,12 @@ defineExpose({ focus: () => el.value?.focus() });
           :title="checkOf(row.files) === 'all' ? 'Unstage everything in this folder' : 'Stage everything in this folder'"
           @click.stop
           @change="toggle(row.files)"
+        />
+        <component
+          :is="collapsed.has(row.key) ? FolderIcon : FolderOpenIcon"
+          class="folder-icon"
+          :size="14"
+          aria-hidden="true"
         />
         <span class="name">{{ row.label }}</span>
         <span class="count">
@@ -216,10 +229,12 @@ defineExpose({ focus: () => el.value?.focus() });
         :data-path="row.key"
         :aria-selected="row.key === selected"
         :class="{ active: row.key === selected }"
-        :style="{ paddingLeft: `${6 + row.depth * 14}px` }"
         :title="row.file.title ?? row.file.path"
         @click="emit('select', row.key)"
       >
+        <span class="guides" aria-hidden="true"
+          ><span v-for="g in row.parents" :key="g" class="guide" :class="{ lit: holdsSelected(g) }"
+        /></span>
         <span class="chevron-space" />
         <input
           v-if="checkable"
@@ -230,6 +245,8 @@ defineExpose({ focus: () => el.value?.focus() });
           @click.stop
           @change="toggle([row.file])"
         />
+        <img v-if="fileIcon(row.key)" class="file-icon" :src="fileIcon(row.key)!" alt="" width="16" height="16" />
+        <span v-else class="file-icon" />
         <span class="name">{{ row.label }}</span>
         <span class="count">
           <template v-if="row.file.lines?.binary"><span class="muted">binary</span></template>
@@ -243,7 +260,7 @@ defineExpose({ focus: () => el.value?.focus() });
         }}</span>
         <button
           v-if="openable"
-          class="open"
+          class="open-btn"
           :disabled="row.file.noOpen"
           :title="row.file.noOpen ? 'The file was deleted' : `Open the current version in ${ideName}`"
           :aria-label="`Open ${row.file.path} in ${ideName}`"
@@ -269,7 +286,7 @@ defineExpose({ focus: () => el.value?.focus() });
   display: flex;
   align-items: center;
   gap: 6px;
-  padding-right: 10px;
+  padding: 0 10px 0 6px;
   min-height: 24px;
   cursor: default;
 }
@@ -288,13 +305,57 @@ defineExpose({ focus: () => el.value?.focus() });
   outline-offset: -1px;
 }
 
+/* One column per enclosing folder, with a line under that folder's chevron. */
+.guides {
+  flex: none;
+  display: flex;
+  align-self: stretch;
+  margin-right: -6px;
+}
+
+.guide {
+  position: relative;
+  width: 20px;
+}
+
+.guide::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 6.5px;
+  width: 1px;
+  background: var(--border);
+}
+
+.guide.lit::before {
+  background: var(--text-muted);
+}
+
+.folder-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.file-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0 -1px;
+}
+
+/* Deleted files: the icon fades with the row's meaning. */
+.row.file:has(.s-D) .file-icon {
+  opacity: 0.5;
+}
+
 .chevron {
   flex: none;
   color: var(--text-muted);
   transition: transform var(--dur-fast) var(--ease-out);
 }
 
-.chevron.open {
+.chevron.expanded {
   transform: rotate(90deg);
 }
 
@@ -366,13 +427,13 @@ defineExpose({ focus: () => el.value?.focus() });
   color: var(--lane-1);
 }
 
-.open,
+.open-btn,
 .open-space {
   flex: none;
   width: 24px;
 }
 
-.open {
+.open-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -384,13 +445,13 @@ defineExpose({ focus: () => el.value?.focus() });
   opacity: 0;
 }
 
-.row:hover .open,
-.row.active .open,
-.open:focus-visible {
+.row:hover .open-btn,
+.row.active .open-btn,
+.open-btn:focus-visible {
   opacity: 1;
 }
 
-.open:hover:not(:disabled) {
+.open-btn:hover:not(:disabled) {
   color: var(--accent);
   border-color: var(--border);
 }

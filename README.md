@@ -11,7 +11,7 @@ Stack: Tauri 2, Vue 3 + TypeScript, Rust backend that calls the git CLI.
 - Read-only branch graph (lane layout in `src-tauri/src/graph.rs`, virtualized list in the UI)
 - Commit detail with a file tree and "Open in <IDE>" on every file; clicking a file splits the middle area into the graph and a read-only diff of that file (Shiki highlighting, line numbers) below a draggable divider whose size is remembered; Up and Down move between files, Esc closes the preview; merge commits are compared with their first parent and labelled
 - Clean up dialog: delete merged local branches and merged or stale remote branches, with a preview of the commands and per-branch Restore
-- File trees (Changes and commit detail): folders collapse (remembered per view and repo), single-child folders are joined (`src/components`), every file shows its status letter and `+added -deleted`, every folder the sum of its files, binary files "binary"; counts come from `git diff --numstat`, untracked files count as all added (stopping at 5000 lines, shown as `+5000+`)
+- File trees (Changes and commit detail): folders collapse (remembered per view and repo), single-child folders are joined (`src/components`), every file shows a file type icon, its status letter and `+added -deleted`, every folder the sum of its files, binary files "binary"; counts come from `git diff --numstat`, untracked files count as all added (stopping at 5000 lines, shown as `+5000+`)
 - Changes view: file tree with staging checkboxes (a folder checkbox stages or unstages everything below it), syntax-highlighted hunks (Shiki), stage or unstage single lines by clicking or dragging over the gutter, hunk checkboxes, commit box with drafts kept per repo
 - Reshape: reorder (drag or arrows), reword, squash into previous with a combined message, split, or drop the commits of the current branch, either since it left the default branch ("Reshape...") or from a chosen commit ("Reshape from here...")
 - Split: the rebase stops at the commit, its changes come back as uncommitted changes, and the Changes view commits them in parts starting from the original message; then Continue
@@ -64,6 +64,8 @@ The fixture tests create throwaway repositories in the temp dir with a local bar
 ## Styling and icon
 
 Colors are CSS variables in `src/style.css`: the light set on `:root`, the dark set on `:root[data-theme="dark"]`. `data-theme` is set before the first paint by a small script in `index.html` and kept in sync by `src/theme.ts`, which also colors the native title bar. The sidebar and toolbar map the general tokens to their own (`--sidebar-*`, `--toolbar-*`), so their surfaces can differ from the panes without touching components.
+
+File type icons come from [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) (MIT, the `material-icon-theme` package). A small Vite plugin in `vite.config.ts` turns its manifest into a lookup by file name and extension (`virtual:file-icons`, loaded on first use) and serves the SVGs from `/file-icons/`, copying only the file icons (about 640, 1.6 MB) and the license into the build; `src/fileIcons.ts` matches names the way VS Code does and picks the light variants in the light theme.
 
 The app icon's source is `app-icon.svg`; regenerate every size with `npx -y pnpm@8.15.9 tauri icon app-icon.svg` (then delete the `android` and `ios` folders it adds).
 

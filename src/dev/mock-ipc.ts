@@ -43,9 +43,12 @@ function countSection(sec: Section | undefined) {
     }
   return c;
 }
+/** Staging state per path, so ticking files in the demo sticks. */
+const stagedNow = new Map<string, string>();
 function statusWithLines() {
   const diffs = fixture.diffs as Record<string, { staged: Section; unstaged: Section }>;
-  return fixture.status.map((f) => {
+  return fixture.status.map((plain) => {
+    const f = { ...plain, staged: stagedNow.get(plain.path) ?? plain.staged };
     const d = diffs[f.path];
     if (!d) return { ...f, lines: null };
     const binary = d.staged.binary || d.unstaged.binary;
@@ -165,9 +168,12 @@ export function installMockIpc() {
         return statusWithLines();
       case "file_diff":
         return (fixture.diffs as Record<string, unknown>)[a.path as string];
-      case "apply_lines":
       case "stage_files":
       case "unstage_files":
+        console.info(cmd, a);
+        for (const p of a.paths as string[]) stagedNow.set(p, cmd === "stage_files" ? "all" : "none");
+        return null;
+      case "apply_lines":
         console.info(cmd, a);
         return null;
       case "commit":

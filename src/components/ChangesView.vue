@@ -97,6 +97,14 @@ async function run(action: () => Promise<unknown>) {
   }
 }
 
+// Staging state shown right after a click, until git's answer reloads the list. Without it
+// a folder's checkbox would lag behind the files ticked inside it.
+const pending = ref(new Map<string, FileStatus["staged"]>());
+watch(
+  () => props.files,
+  () => (pending.value = new Map()),
+);
+
 const treeFiles = computed<TreeFile[]>(() =>
   props.files.map((f) => ({
     path: f.path,
@@ -104,7 +112,7 @@ const treeFiles = computed<TreeFile[]>(() =>
     statusTitle: STATUS[letter(f)] ?? letter(f),
     lines: f.lines,
     title: f.oldPath ? `${f.oldPath} -> ${f.path}` : f.path,
-    check: f.staged,
+    check: pending.value.get(f.path) ?? f.staged,
   })),
 );
 
@@ -115,7 +123,17 @@ function toggleFiles(items: TreeFile[], stage: boolean) {
   const paths = props.files
     .filter((f) => wanted.has(f.path))
     .flatMap((f) => (f.oldPath ? [f.path, f.oldPath] : [f.path]));
-  void run(() => (stage ? api.stageFiles(props.repo, paths) : api.unstageFiles(props.repo, paths)));
+  const next = new Map(pending.value);
+  for (const p of wanted) next.set(p, stage ? "all" : "none");
+  pending.value = next;
+  void run(async () => {
+    try {
+      await (stage ? api.stageFiles(props.repo, paths) : api.unstageFiles(props.repo, paths));
+    } catch (e) {
+      pending.value = new Map();
+      throw e;
+    }
+  });
 }
 
 function toggleAll() {
