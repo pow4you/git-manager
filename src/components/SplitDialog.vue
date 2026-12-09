@@ -25,6 +25,7 @@ interface Group {
   auto: boolean;
 }
 
+const OUT = -1;
 const units = ref<SplitUnit[]>([]);
 const groups = ref<Group[]>([]);
 const outCards = ref<Card[]>([]);
