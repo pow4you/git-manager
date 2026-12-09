@@ -53,10 +53,16 @@ pub struct Unit {
     pub removed: usize,
     /// Names this block defines.
     pub defines: Vec<String>,
-    /// Names defined by other blocks that this one uses.
-    pub uses: Vec<String>,
+    /// Names this block uses that other blocks define, where it can reach them.
+    pub uses: Vec<NameUse>,
     /// Why it is in its group, or why it was left uncommitted.
     pub reason: String,
+}
+
+pub struct NameUse {
+    pub name: String,
+    /// Block ids.
+    pub by: Vec<String>,
 }
 
 #[derive(Serialize, Debug, Clone)]
@@ -181,7 +187,7 @@ fn status_word(b: &Block, files: &[FileChange]) -> &'static str {
     }
 }
 
-fn unit(ch: &Changes, i: usize, uses: Vec<String>, reason: String) -> Unit {
+fn unit(ch: &Changes, i: usize, uses: Vec<NameUse>, reason: String) -> Unit {
     let b = &ch.blocks[i];
     let lines = if b.whole {
         b.preview
