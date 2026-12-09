@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { PlusIcon } from "lucide-vue-next";
 import { computed } from "vue";
-import type { Branch, BranchInfo, Checks, GithubStatus } from "../api";
+import type { Branch, BranchInfo, Checks, GithubStatus, Stash } from "../api";
 import { relativeTime } from "../api";
 import { checksOf as checksFor, prOf as prFor } from "../menus";
 
@@ -11,6 +11,7 @@ const props = defineProps<{
   view: "changes" | "history" | "settings";
   changeCount: number;
   github: GithubStatus | null;
+  stashes: Stash[];
 }>();
 const emit = defineEmits<{
   select: [branch: Branch];
@@ -18,6 +19,8 @@ const emit = defineEmits<{
   view: [view: "changes" | "history" | "settings"];
   menu: [branch: Branch, x: number, y: number];
   newBranch: [];
+  stashMenu: [stash: Stash, x: number, y: number];
+  newStash: [];
   openUrl: [url: string];
 }>();
 
@@ -102,6 +105,32 @@ function openMenu(b: Branch, e: MouseEvent) {
         <span v-else-if="b.merged && !isDefault(b)" class="badge merged">merged</span>
       </div>
       <div v-if="local.length === 0" class="none muted">No local branches.</div>
+
+      <h3 class="with-action">
+        Stashes
+        <button
+          class="add"
+          :disabled="!changeCount"
+          :title="changeCount ? 'Stash changes...' : 'No uncommitted changes to stash'"
+          aria-label="Stash changes"
+          @click="emit('newStash')"
+        >
+          <PlusIcon :size="13" aria-hidden="true" />
+        </button>
+      </h3>
+      <div
+        v-for="s in stashes"
+        :key="s.hash"
+        class="branch stash"
+        :title="`${s.message}
+${s.name}${s.branch ? ` on ${s.branch}` : ''}, ${relativeTime(s.time)}`"
+        @click="emit('stashMenu', s, $event.clientX, $event.clientY)"
+        @contextmenu.prevent.stop="emit('stashMenu', s, $event.clientX, $event.clientY)"
+      >
+        <span class="name">{{ s.message }}</span>
+        <span class="when muted">{{ s.branch ?? "" }}</span>
+      </div>
+      <div v-if="stashes.length === 0" class="none muted">No stashes.</div>
 
       <template v-for="[remote, list] in remotes" :key="remote">
         <h3>{{ remote }}</h3>
@@ -267,6 +296,15 @@ h3 {
 
 .branch:hover .more {
   display: inline-block;
+}
+
+.stash .when {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
 }
 
 .with-action {

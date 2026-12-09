@@ -1,0 +1,325 @@
+//! Pulling the current branch, updating it from the default branch, and stashes.
+//!
+//! Pull fetches, then fast-forwards; when the branch and its upstream have diverged the user
+//! picks merge or rebase, which run in the work tree and may stop for conflicts (operation bar).
+//! Every way the branch moves is recorded for Undo.
+
+use std::path::Path;
+
+use serde::Serialize;
+
+use crate::git;
+use crate::reshape::{current_branch, ensure_clean, ensure_idle, finish_step, rev, track};
+use crate::resplit::merge_trees;
+use crate::undo::{self, RefChange};
+
+/// How the checked-out branch relates to another branch (its upstream, or the default branch).
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Divergence {
+    pub branch: String,
+    /// The other side, e.g. `origin/feature` or `origin/main`.
+    pub other: String,
+    /// Commits only on the current branch.
+    pub ahead: usize,
+    /// Commits only on the other side.
+    pub behind: usize,
+    /// Files a merge would conflict in, from `git merge-tree`; empty when it is clean.
+    pub conflicts: Vec<String>,
+}
+
+fn counts(repo: &Path, a: &str, b: &str) -> Result<(usize, usize), String> {
+    let out = git::run(
+        repo,
+        &["rev-list", "--left-right", "--count", &format!("{a}...{b}")],
+    )?;
+    let mut it = out.split_whitespace().map(|n| n.parse().unwrap_or(0));
+    Ok((it.next().unwrap_or(0), it.next().unwrap_or(0)))
+}
+
+fn divergence(
+    repo: &Path,
+    branch: &str,
+    other: &str,
+    other_ref: &str,
+) -> Result<Divergence, String> {
+    let (ahead, behind) = counts(repo, "HEAD", other_ref)?;
+    let conflicts = if ahead > 0 && behind > 0 {
+        merge_trees(repo, "HEAD", other_ref, None)?
+            .err()
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    Ok(Divergence {
+        branch: branch.to_string(),
+        other: other.to_string(),
+        ahead,
+        behind,
+        conflicts,
+    })
+}
+
+fn upstream(repo: &Path, branch: &str) -> Result<String, String> {
+    git::try_run(
+        repo,
+        &[
+            "rev-parse",
+            "--abbrev-ref",
+            "--symbolic-full-name",
+            "@{upstream}",
+        ],
+    )
+    .map(|s| s.trim().to_string())
+    .filter(|s| !s.is_empty())
+    .ok_or_else(|| format!("{branch} has no upstream branch yet. Push it first."))
+}
+
+/// Fetches the branch's remote and compares the branch with its upstream.
+pub fn pull_check(repo: &Path) -> Result<Divergence, String> {
+    ensure_idle(repo)?;
+    let branch = current_branch(repo)?;
+    let up = upstream(repo, &branch)?;
+    let remote = git::try_run(
+        repo,
+        &["config", "--get", &format!("branch.{branch}.remote")],
+    )
+    .map(|s| s.trim().to_string())
+    .unwrap_or_else(|| "origin".into());
+    if remote != "." {
+        git::run(repo, &["fetch", "--prune", &remote])?;
+    }
+    divergence(repo, &branch, &up, "@{upstream}")
+}
+
+/// `mode`: `ff` (only fast-forward), `merge` or `rebase`.
+pub fn pull(repo: &Path, mode: &str) -> Result<String, String> {
+    ensure_idle(repo)?;
+    let branch = current_branch(repo)?;
+    let up = upstream(repo, &branch)?;
+    let d = divergence(repo, &branch, &up, "@{upstream}")?;
+    if d.behind == 0 {
+        return Ok(format!("{branch} is up to date with {up}."));
+    }
+    let before = rev(repo, "HEAD").ok_or("No commits yet.")?;
+    let label = format!("Pull {up} into {branch}");
+    if d.ahead == 0 {
+        git::run(repo, &["merge", "--ff-only", "-q", "@{upstream}"])?;
+        let after = rev(repo, "HEAD");
+        undo::record(
+            repo,
+            &label,
+            vec![RefChange::branch(&branch, Some(before), after)],
+        )?;
+        return Ok(format!(
+            "Pulled {} {} from {up}.",
+            d.behind,
+            if d.behind == 1 { "commit" } else { "commits" }
+        ));
+    }
+    let args: &[&str] = match mode {
+        "merge" => &["merge", "--no-edit", "@{upstream}"],
+        "rebase" => &["rebase", "@{upstream}"],
+        _ => {
+            return Err(format!(
+                "{branch} and {up} have diverged ({} and {} commits). Choose merge or rebase.",
+                d.ahead, d.behind
+            ));
+        }
+    };
+    ensure_clean(repo)?;
+    track(repo, &label, &branch, &before)?;
+    let state = finish_step(repo, git::run_env(repo, args, &[("GIT_EDITOR", "true")]))?;
+    Ok(if state.conflicted.is_empty() {
+        format!("Pulled {up} into {branch} ({mode}).")
+    } else {
+        String::new()
+    })
+}
+
+/// The ref for `base` (`main` or `origin/main`).
+fn base_ref(repo: &Path, base: &str) -> Result<String, String> {
+    for r in [format!("refs/remotes/{base}"), format!("refs/heads/{base}")] {
+        if rev(repo, &r).is_some() {
+            return Ok(r);
+        }
+    }
+    Err(format!("{base} is not a branch."))
+}
+
+pub fn update_check(repo: &Path, base: &str) -> Result<Divergence, String> {
+    let branch = current_branch(repo)?;
+    let r = base_ref(repo, base)?;
+    divergence(repo, &branch, base, &r)
+}
+
+/// Brings `base` into the checked-out branch: a merge commit, or a rebase onto it.
+pub fn update_from(repo: &Path, base: &str, mode: &str) -> Result<String, String> {
+    ensure_idle(repo)?;
+    let branch = current_branch(repo)?;
+    let r = base_ref(repo, base)?;
+    let d = divergence(repo, &branch, base, &r)?;
+    if d.behind == 0 {
+        return Ok(format!("{branch} already has everything from {base}."));
+    }
+    ensure_clean(repo)?;
+    let before = rev(repo, "HEAD").ok_or("No commits yet.")?;
+    let label = format!("Update {branch} from {base}");
+    track(repo, &label, &branch, &before)?;
+    let message = format!("Merge {base} into {branch}");
+    let args: Vec<&str> = match mode {
+        "merge" => vec!["merge", "--no-ff", "--no-edit", "-m", &message, &r],
+        "rebase" => vec!["rebase", &r],
+        _ => return Err("Choose merge or rebase.".into()),
+    };
+    let state = finish_step(repo, git::run_env(repo, &args, &[("GIT_EDITOR", "true")]))?;
+    Ok(if state.conflicted.is_empty() {
+        format!("Updated {branch} from {base} ({mode}).")
+    } else {
+        String::new()
+    })
+}
+
+// ----- stash -----
+
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Stash {
+    /// Commit id; stable while the list shifts, so every action names a stash by it.
+    pub hash: String,
+    /// `stash@{n}` right now.
+    pub name: String,
+    pub message: String,
+    /// Branch it was made on.
+    pub branch: Option<String>,
+    pub time: i64,
+}
+
+pub fn stash_list(repo: &Path) -> Result<Vec<Stash>, String> {
+    let out = git::try_run(repo, &["stash", "list", "--format=%H%x1f%gd%x1f%gs%x1f%ct"])
+        .unwrap_or_default();
+    Ok(out
+        .lines()
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split('\x1f').collect();
+            if f.len() < 4 {
+                return None;
+            }
+            // "On main: message" or "WIP on main: abc1234 subject"
+            let subject = f[2];
+            let (branch, message) = match subject.split_once(": ") {
+                Some((head, rest)) => {
+                    let b = head
+                        .strip_prefix("WIP on ")
+                        .or_else(|| head.strip_prefix("On "));
+                    (b.map(str::to_string), rest.to_string())
+                }
+                None => (None, subject.to_string()),
+            };
+            Some(Stash {
+                hash: f[0].to_string(),
+                name: f[1].to_string(),
+                message,
+                branch,
+                time: f[3].parse().unwrap_or(0),
+            })
+        })
+        .collect())
+}
+
+fn find(repo: &Path, hash: &str) -> Result<Stash, String> {
+    stash_list(repo)?
+        .into_iter()
+        .find(|s| s.hash == hash)
+        .ok_or_else(|| "That stash is gone; reload.".to_string())
+}
+
+/// Stashes the uncommitted changes (and untracked files if asked). Returns the new stash.
+pub fn stash_save(repo: &Path, message: &str, untracked: bool) -> Result<Stash, String> {
+    ensure_idle(repo)?;
+    let status = git::run(
+        repo,
+        &[
+            "status",
+            "--porcelain",
+            if untracked {
+                "--untracked-files=all"
+            } else {
+                "--untracked-files=no"
+            },
+        ],
+    )?;
+    if status.trim().is_empty() {
+        return Err(if untracked {
+            "There are no changes to stash.".into()
+        } else {
+            "There are no changes to tracked files to stash.".into()
+        });
+    }
+    let mut args = vec!["stash", "push"];
+    if untracked {
+        args.push("--include-untracked");
+    }
+    let message = message.trim();
+    if !message.is_empty() {
+        args.extend(["-m", message]);
+    }
+    git::run(repo, &args)?;
+    stash_list(repo)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| "The stash was not created.".into())
+}
+
+fn conflicted(repo: &Path) -> Vec<String> {
+    git::try_run(repo, &["diff", "--name-only", "--diff-filter=U"])
+        .map(|s| s.lines().map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
+/// Applies a stash; `pop` also drops it when it applied cleanly (git keeps it on conflicts).
+pub fn stash_apply(repo: &Path, hash: &str, pop: bool) -> Result<String, String> {
+    ensure_idle(repo)?;
+    let s = find(repo, hash)?;
+    let verb = if pop { "pop" } else { "apply" };
+    match git::run(repo, &["stash", verb, &s.name]) {
+        Ok(_) => Ok(if pop {
+            format!("Restored \"{}\" and removed the stash.", s.message)
+        } else {
+            format!("Applied \"{}\"; the stash is kept.", s.message)
+        }),
+        Err(e) => {
+            let files = conflicted(repo);
+            if files.is_empty() {
+                return Err(e);
+            }
+            Ok(format!(
+                "Applied \"{}\" with conflicts in {} {}. Resolve them in your IDE; the stash is kept.",
+                s.message,
+                files.len(),
+                if files.len() == 1 { "file" } else { "files" }
+            ))
+        }
+    }
+}
+
+pub fn stash_drop(repo: &Path, hash: &str) -> Result<Stash, String> {
+    let s = find(repo, hash)?;
+    git::run(repo, &["stash", "drop", "-q", &s.name])?;
+    Ok(s)
+}
+
+/// Puts a dropped stash back on the list (its commit is still in the object store).
+pub fn stash_restore(
+    repo: &Path,
+    hash: &str,
+    message: &str,
+    branch: Option<&str>,
+) -> Result<String, String> {
+    let subject = match branch {
+        Some(b) => format!("On {b}: {message}"),
+        None => message.to_string(),
+    };
+    git::run(repo, &["stash", "store", "-m", &subject, hash])?;
+    Ok(format!("Restored the stash \"{message}\"."))
+}

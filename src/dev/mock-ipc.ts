@@ -137,6 +137,15 @@ export function installMockIpc() {
     { id: "p2", label: "Work", name: "Demo User", email: "demo@work.example.invalid", login: "demo-work" },
   ];
   let inUse = "p1";
+  const hour = 3600;
+  const t0 = Math.floor(Date.now() / 1000);
+  let stashes = [
+    { hash: "5a5h0000000000000000000000000000000000a1", name: "stash@{0}", message: "Try a denser footer", branch: "sliding-underline", time: t0 - 5 * hour },
+    { hash: "5a5h0000000000000000000000000000000000a2", name: "stash@{1}", message: "WIP on main: 444b330 Add project search", branch: "main", time: t0 - 50 * hour },
+  ];
+  const renumber = () => (stashes = stashes.map((x, i) => ({ ...x, name: `stash@{${i}}` })));
+  // Uncommitted changes block switching branches until they are stashed.
+  let dirty = true;
   let settings = {
     staleDays: 90,
     refreshOnFocus: true,
@@ -320,7 +329,46 @@ export function installMockIpc() {
         return op;
       case "switch_branch":
         console.info(cmd, a);
+        if (dirty)
+          throw "error: Your local changes to the following files would be overwritten by checkout:\n\tsrc/search.ts\nPlease commit your changes or stash them before you switch branches.";
         return null;
+      case "pull_check":
+        return { branch: "main", other: "origin/main", ahead: 1, behind: 2, conflicts: ["src/search.ts"] };
+      case "update_check":
+        return { branch: "main", other: a.base, ahead: 3, behind: 4, conflicts: [] };
+      case "pull":
+      case "update_from":
+        console.info(cmd, a);
+        op = { ...idle, undo: cmd };
+        return `${cmd} ${a.mode} (mock)`;
+      case "stash_list":
+        return stashes;
+      case "stash_save": {
+        const message = (a.message as string)?.trim() || "WIP on main: 444b330 Add project search";
+        stashes = [{ hash: `5a5h${Date.now()}`, name: "stash@{0}", message, branch: "main", time: Math.floor(Date.now() / 1000) }, ...stashes];
+        renumber();
+        dirty = false;
+        return stashes[0];
+      }
+      case "stash_apply": {
+        console.info(cmd, a);
+        const st = stashes.find((x) => x.hash === a.hash)!;
+        if (a.pop) {
+          stashes = stashes.filter((x) => x.hash !== a.hash);
+          renumber();
+        }
+        return a.pop ? `Restored "${st.message}" and removed the stash.` : `Applied "${st.message}"; the stash is kept.`;
+      }
+      case "stash_drop": {
+        const st = stashes.find((x) => x.hash === a.hash)!;
+        stashes = stashes.filter((x) => x.hash !== a.hash);
+        renumber();
+        return st;
+      }
+      case "stash_restore":
+        stashes = [{ hash: a.hash as string, name: "", message: a.message as string, branch: a.branch as string | null, time: Math.floor(Date.now() / 1000) }, ...stashes] as typeof stashes;
+        renumber();
+        return `Restored the stash "${a.message}".`;
       case "list_profiles":
         return profiles;
       case "save_profile": {

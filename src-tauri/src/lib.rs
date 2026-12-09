@@ -13,6 +13,7 @@ mod repos;
 mod reshape;
 mod resplit;
 mod settings;
+mod sync;
 mod titlebar;
 mod undo;
 
@@ -158,6 +159,57 @@ async fn reset_to(repo: String, hash: String) -> Result<String, String> {
 #[tauri::command]
 async fn checkout_commit(repo: String, hash: String) -> Result<String, String> {
     blocking(move || commits::checkout_commit(&PathBuf::from(repo), &hash)).await
+}
+
+#[tauri::command]
+async fn pull_check(repo: String) -> Result<sync::Divergence, String> {
+    blocking(move || sync::pull_check(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn pull(repo: String, mode: String) -> Result<String, String> {
+    blocking(move || sync::pull(&PathBuf::from(repo), &mode)).await
+}
+
+#[tauri::command]
+async fn update_check(repo: String, base: String) -> Result<sync::Divergence, String> {
+    blocking(move || sync::update_check(&PathBuf::from(repo), &base)).await
+}
+
+#[tauri::command]
+async fn update_from(repo: String, base: String, mode: String) -> Result<String, String> {
+    blocking(move || sync::update_from(&PathBuf::from(repo), &base, &mode)).await
+}
+
+#[tauri::command]
+async fn stash_list(repo: String) -> Result<Vec<sync::Stash>, String> {
+    blocking(move || sync::stash_list(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn stash_save(repo: String, message: String, untracked: bool) -> Result<sync::Stash, String> {
+    blocking(move || sync::stash_save(&PathBuf::from(repo), &message, untracked)).await
+}
+
+#[tauri::command]
+async fn stash_apply(repo: String, hash: String, pop: bool) -> Result<String, String> {
+    blocking(move || sync::stash_apply(&PathBuf::from(repo), &hash, pop)).await
+}
+
+#[tauri::command]
+async fn stash_drop(repo: String, hash: String) -> Result<sync::Stash, String> {
+    blocking(move || sync::stash_drop(&PathBuf::from(repo), &hash)).await
+}
+
+#[tauri::command]
+async fn stash_restore(
+    repo: String,
+    hash: String,
+    message: String,
+    branch: Option<String>,
+) -> Result<String, String> {
+    blocking(move || sync::stash_restore(&PathBuf::from(repo), &hash, &message, branch.as_deref()))
+        .await
 }
 
 #[tauri::command]
@@ -504,6 +556,15 @@ pub fn run() {
             restore_branch,
             fetch_all,
             commit_file_diff,
+            pull_check,
+            pull,
+            update_check,
+            update_from,
+            stash_list,
+            stash_save,
+            stash_apply,
+            stash_drop,
+            stash_restore,
             branch_name_problem,
             create_branch,
             rename_branch,

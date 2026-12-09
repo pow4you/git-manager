@@ -47,6 +47,7 @@ export interface BranchActions {
   newBranch: (start: string) => void;
   rename: (branch: string) => void;
   remove: (branch: Branch) => void;
+  updateFrom: (base: string) => void;
 }
 
 export function branchItems(
@@ -72,6 +73,14 @@ export function branchItems(
   if (b.kind === "local") {
     if (!b.isHead) items.push({ label: `Switch to ${b.branch}`, command: `git switch ${b.branch}`, run: () => act.switchTo(b.branch) });
     items.push({ label: "New branch from here...", command: `git branch <name> ${b.branch}`, run: () => act.newBranch(b.branch) });
+    // The checked-out feature branch can take in what happened on the default branch.
+    const base = info.defaultRemoteBranch ?? def;
+    if (b.isHead && def && b.branch !== def && base)
+      items.push({
+        label: `Update from ${base}...`,
+        command: `git merge --no-ff ${base}, or git rebase ${base}`,
+        run: () => act.updateFrom(base),
+      });
     mergeInto(b.branch, def);
     mergeInto(b.branch, head);
     items.push("separator");

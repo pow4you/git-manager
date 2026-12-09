@@ -4,7 +4,7 @@ A small desktop app for branch and history work, with diffs and conflicts handed
 
 Stack: Tauri 2, Vue 3 + TypeScript, Rust backend that calls the git CLI.
 
-## Status: M9 built; M6 shakedown on real repositories pending (roadmap in PLAN.md)
+## Status: M10 built; M6 shakedown on real repositories pending (roadmap in PLAN.md)
 
 - Repo switcher (list stored in the app config dir, e.g. `%APPDATA%\dev.lea.gitmanager\repos.json`)
 - Branch sidebar: local and remote branches, ahead/behind, merged and stale badges
@@ -23,6 +23,10 @@ Stack: Tauri 2, Vue 3 + TypeScript, Rust backend that calls the git CLI.
 - Merge with a merge commit (`--no-ff`): shows how many commits come in and which files would conflict; editable message
 - Account profiles (label, commit name and email, GitHub login), stored in the app config dir (`profiles.json`); "Use for this repo" writes `user.name`, `user.email` and `credential.https://github.com.username` to the repo's own config, so Git Credential Manager picks that GitHub account for pushes
 - Pull requests and CI per branch: open PRs (`#12`, click to open) and a check dot (green passed, amber running, red failed; click opens the run) for the default branch, PR branches and every local branch on the GitHub remote
+- Pull (toolbar, with the number of commits to pull): fetches the branch's remote, then fast-forwards; when both sides have new commits a dialog shows the counts and expected conflicts (`git merge-tree`) and offers Merge or Rebase onto the upstream; conflicts go to the operation bar; undoable
+- Update from main (branch menu of the checked-out feature branch): merge the default branch in with a merge commit, or rebase onto it, from `origin/main` or `main`, with expected conflicts shown first; undoable
+- Push (toolbar, with the number of unpushed commits, or "new" for a branch without upstream)
+- Stashes in the sidebar: "+" stashes the changes with a message, optionally with untracked files; Apply, Pop and Drop per stash (a dropped stash can be restored right afterwards). Switching branches, checking out a commit, reverting, pulling, updating, reshaping and merging into the checked-out branch offer "Stash and continue" when uncommitted changes are in the way, and the notice afterwards offers to restore them
 - Push a branch (`git push --set-upstream`, never forced) and "Create pull request..." with title and description from the commits; unpushed commits are pushed first
 - Undo for reshape, resplit, merge, new, renamed and deleted branches, move, copy, revert and reset: every ref the operation changed goes back, as long as nothing was committed on top since (a reset is undone with `reset --mixed`, so the work tree is left alone)
 - Look: cool blue-gray toolbar and sidebar around white panes, one blue accent, an accent bar on the selected row; light, dark or follow the system (Settings, General); short transitions for hover, press, dialogs, menus and view switches, turned off when the system asks for reduced motion

@@ -13,8 +13,10 @@ import type {
   OperationState,
   PullRequest,
   FileChange,
+  Divergence,
   RefLabel,
   RepoEntry,
+  Stash,
   Row,
   Settings,
   StepAction,
@@ -25,6 +27,8 @@ import BranchDialog from "./components/BranchDialog.vue";
 import CommitTargetDialog from "./components/CommitTargetDialog.vue";
 import ConfirmDialog from "./components/ConfirmDialog.vue";
 import WorkTreeDetail from "./components/WorkTreeDetail.vue";
+import SyncDialog from "./components/SyncDialog.vue";
+import StashDialog from "./components/StashDialog.vue";
 import type { MenuEntry } from "./menus";
 import { branchItems, commitItems } from "./menus";
 import RepoSwitcher from "./components/RepoSwitcher.vue";
@@ -87,6 +91,11 @@ const githubLoading = ref(false);
 const prBranch = ref<string | null>(null);
 let githubLoadedAt = 0;
 const reshapePreset = ref<{ hash: string; action: StepAction } | null>(null);
+const stashes = ref<Stash[]>([]);
+const syncDialog = ref<{ mode: "pull" | "update"; info: Divergence; bases?: string[] } | null>(null);
+const showStash = ref(false);
+/** A button next to the notice; shown only while that notice is. */
+const noticeAction = ref<{ for: string; label: string; run: () => void } | null>(null);
 const ctxMenu = ref<{ x: number; y: number; title: string; items: MenuEntry[] } | null>(null);
 const branchDialog = ref<
   { mode: "create"; start: string; commitLabel?: string } | { mode: "rename"; from: string } | null
@@ -111,7 +120,9 @@ const dialogOpen = computed(
     !!prBranch.value ||
     !!branchDialog.value ||
     !!targetDialog.value ||
-    !!confirm.value,
+    !!confirm.value ||
+    !!syncDialog.value ||
+    showStash.value,
 );
 const localBranches = computed(
   () => branchInfo.value?.branches.filter((b) => b.kind === "local").map((b) => b.branch) ?? [],
@@ -213,13 +224,15 @@ async function refresh(opts: { resetView?: boolean } = {}) {
   const token = ++loadToken;
   loading.value = true;
   try {
-    const [info, g, st, state] = await Promise.all([
+    const [info, g, st, state, stashList] = await Promise.all([
       api.listBranches(repo.path),
       api.loadGraph(repo.path),
       api.workingStatus(repo.path),
       api.operationState(repo.path),
+      api.stashList(repo.path).catch(() => [] as Stash[]),
     ]);
     if (token !== loadToken) return;
+    stashes.value = stashList;
     op.value = state;
     branchInfo.value = info;
     graph.value = g;
@@ -464,7 +477,12 @@ async function onReshaped(state: OperationState) {
   await refresh();
 }
 
-async function runOp(action: (repo: string) => Promise<unknown>) {
+/**
+ * Runs an action and reloads. With `stashAs`, an action that uncommitted changes block offers
+ * "Stash and continue": the changes are stashed, the action runs again, and the notice offers
+ * to restore them.
+ */
+async function runOp(action: (repo: string) => Promise<unknown>, stashAs?: string) {
   if (!current.value) return;
   opBusy.value = true;
   notice.value = null;
@@ -474,7 +492,9 @@ async function runOp(action: (repo: string) => Promise<unknown>) {
     error.value = null;
     if (typeof result === "string" && result) notice.value = result;
   } catch (e) {
-    error.value = errorText(e);
+    const text = errorText(e);
+    if (stashAs && isDirtyError(text)) offerStash(stashAs, () => runOp(action));
+    else error.value = text;
   } finally {
     opBusy.value = false;
     await refresh();
@@ -508,7 +528,7 @@ function switchTo(branch: string) {
   void runOp(async (repo) => {
     await api.switchBranch(repo, branch);
     return `Switched to ${branch}.`;
-  });
+  }, `switching to ${branch}`);
 }
 
 async function onMerged(state: OperationState) {
@@ -561,7 +581,13 @@ function openBranchMenu(b: Branch, x: number, y: number) {
     title: b.name,
     items: branchItems(b, branchInfo.value, github.value, {
       switchTo,
-      merge: (source, target) => (mergeRequest.value = { source, target }),
+      merge: (source, target) => {
+        const open = () => (mergeRequest.value = { source, target });
+        // Merging into the checked-out branch runs in the work tree.
+        if (target === branchInfo.value?.head) withCleanTree(`merging into ${target}`, open);
+        else open();
+      },
+      updateFrom: openUpdate,
       push: pushBranch,
       createPr: (branch) => (prBranch.value = branch),
       openUrl: openLink,
@@ -612,14 +638,9 @@ async function openRowMenu(row: Row, x: number, y: number) {
           (branchDialog.value = { mode: "create", start: hash, commitLabel: `${hash.slice(0, 7)} ${row.subject}` }),
         move: (r) => (targetDialog.value = { mode: "move", hash: r.hash, subject: r.subject }),
         copy: (r) => (targetDialog.value = { mode: "copy", hash: r.hash, subject: r.subject }),
-        reshapeFrom: (hash) => {
-          reshapePreset.value = null;
-          reshapeBase.value = `${hash}^`;
-        },
-        preset: (r, action) => {
-          reshapePreset.value = { hash: r.hash, action };
-          reshapeBase.value = action === "squash" ? `${r.hash}~2` : `${r.hash}^`;
-        },
+        reshapeFrom: (hash) => openReshape(`${hash}^`),
+        preset: (r, action) =>
+          openReshape(action === "squash" ? `${r.hash}~2` : `${r.hash}^`, { hash: r.hash, action }),
         revert: askRevert,
         reset: askReset,
         checkout: askCheckout,
@@ -670,7 +691,7 @@ function askRevert(row: Row) {
       void runOp(async (repo) => {
         const state = await api.revertCommit(repo, row.hash);
         return state.conflicted.length ? "" : `Reverted "${row.subject}".`;
-      }),
+      }, "reverting"),
   };
 }
 
@@ -696,7 +717,7 @@ function askCheckout(row: Row) {
       "Commits made there belong to no branch and are easy to lose. Create a branch from it to keep them, or switch back to a branch when done.",
     command: `git switch --detach ${row.hash.slice(0, 7)}`,
     confirmLabel: "Check out",
-    run: () => void runOp((repo) => api.checkoutCommit(repo, row.hash)),
+    run: () => void runOp((repo) => api.checkoutCommit(repo, row.hash), "checking out the commit"),
   };
 }
 
@@ -724,6 +745,169 @@ async function onTargetDone(message: string, state: OperationState | null) {
 
 function previewWorkTreeFile(f: FileStatus) {
   workTreePreview.value = f.path;
+}
+
+// ----- Pull, push, update from main, stash (M10) -----
+
+const headBranch = computed(() => branchInfo.value?.branches.find((b) => b.kind === "local" && b.isHead) ?? null);
+const pushRemote = computed(() => github.value?.repo?.remote ?? headBranch.value?.upstream?.split("/")[0] ?? "origin");
+const hasRemote = computed(() => branchInfo.value?.branches.some((b) => b.kind === "remote") ?? false);
+const canPush = computed(() => {
+  const b = headBranch.value;
+  return !!b && (hasRemote.value || !!github.value?.repo) && (!b.upstream || b.ahead > 0);
+});
+const trackedChanges = computed(() => files.value.some((f) => !f.untracked));
+
+function say(message: string, action?: { label: string; run: () => void }) {
+  notice.value = message;
+  noticeUrl.value = null;
+  noticeAction.value = action ? { for: message, ...action } : null;
+}
+
+/** git's and this app's ways of saying that uncommitted changes are in the way. */
+function isDirtyError(text: string): boolean {
+  return /uncommitted changes|commit your changes or stash them|would be overwritten|unstaged changes|local changes/i.test(text);
+}
+
+/** Restore button for changes stashed by "Stash and continue". */
+function restoreAction(s: Stash) {
+  return {
+    label: "Restore stashed changes",
+    run: () => void runOp((repo) => api.stashApply(repo, s.hash, true)),
+  };
+}
+
+function offerStash(what: string, retry: () => Promise<unknown> | void) {
+  confirm.value = {
+    title: "Uncommitted changes are in the way",
+    message: `Your uncommitted changes block ${what}. Stash them, continue, and restore them afterwards when you are ready.`,
+    command: `git stash push -m "Before ${what}"`,
+    confirmLabel: "Stash and continue",
+    note: "The stash shows in the sidebar.",
+    run: async () => {
+      if (!current.value) return;
+      try {
+        const s = await api.stashSave(current.value.path, `Before ${what}`, false);
+        await retry();
+        const done = notice.value ? `${notice.value} ` : "";
+        say(`${done}Your changes are stashed as "${s.message}".`, restoreAction(s));
+        await refresh();
+      } catch (e) {
+        error.value = errorText(e);
+        await refresh();
+      }
+    },
+  };
+}
+
+/** Opens a dialog that needs a clean work tree, offering to stash first. */
+function withCleanTree(what: string, open: () => void) {
+  if (!trackedChanges.value) return open();
+  offerStash(what, open);
+}
+
+function openReshape(base: string | null, preset: { hash: string; action: StepAction } | null = null) {
+  withCleanTree("reshaping", () => {
+    reshapePreset.value = preset;
+    reshapeBase.value = base;
+  });
+}
+
+async function pullFlow() {
+  const repo = current.value;
+  if (!repo) return;
+  opBusy.value = true;
+  try {
+    const d = await api.pullCheck(repo.path);
+    if (d.behind === 0) {
+      say(`${d.branch} is up to date with ${d.other}${d.ahead ? ` (${d.ahead} to push)` : ""}.`);
+      await refresh();
+    } else if (d.ahead === 0) {
+      opBusy.value = false;
+      await runOp((r) => api.pull(r, "ff"), "pulling");
+    } else {
+      await refresh();
+      syncDialog.value = { mode: "pull", info: d };
+    }
+  } catch (e) {
+    error.value = errorText(e);
+  } finally {
+    opBusy.value = false;
+  }
+}
+
+async function openUpdate(base: string) {
+  const repo = current.value;
+  if (!repo) return;
+  try {
+    const info = await api.updateCheck(repo.path, base);
+    const def = branchInfo.value?.defaultBranch;
+    const bases = [branchInfo.value?.defaultRemoteBranch, def].filter((b): b is string => !!b);
+    syncDialog.value = { mode: "update", info, bases };
+  } catch (e) {
+    error.value = errorText(e);
+  }
+}
+
+function chooseSync(how: "merge" | "rebase", other: string) {
+  const d = syncDialog.value;
+  syncDialog.value = null;
+  if (!d) return;
+  if (d.mode === "pull") void runOp((repo) => api.pull(repo, how), "pulling");
+  else void runOp((repo) => api.updateFrom(repo, other, how), `updating from ${other}`);
+}
+
+function openStashMenu(s: Stash, x: number, y: number) {
+  ctxMenu.value = {
+    x,
+    y,
+    title: s.message,
+    items: [
+      {
+        label: "Apply",
+        command: `git stash apply ${s.name} (keeps the stash)`,
+        disabled: opBlocked.value ? "An operation is in progress." : false,
+        run: () => void runOp((repo) => api.stashApply(repo, s.hash, false)),
+      },
+      {
+        label: "Pop",
+        command: `git stash pop ${s.name} (apply, then remove the stash)`,
+        disabled: opBlocked.value ? "An operation is in progress." : false,
+        run: () => void runOp((repo) => api.stashApply(repo, s.hash, true)),
+      },
+      "separator",
+      { label: "Drop...", command: `git stash drop ${s.name}`, danger: true, run: () => askDropStash(s) },
+    ],
+  };
+}
+
+function askDropStash(s: Stash) {
+  confirm.value = {
+    title: "Drop this stash?",
+    message: `"${s.message}"${s.branch ? ` (made on ${s.branch})` : ""} is removed from the list.`,
+    command: `git stash drop ${s.name}`,
+    confirmLabel: "Drop",
+    danger: true,
+    note: "It can be restored right afterwards.",
+    run: () =>
+      void runOp(async (repo) => {
+        const dropped = await api.stashDrop(repo, s.hash);
+        const message = `Dropped the stash "${dropped.message}".`;
+        // runOp sets the notice from the return value; the action goes with it.
+        noticeAction.value = {
+          for: message,
+          label: "Restore it",
+          run: () => void runOp((r) => api.stashRestore(r, dropped.hash, dropped.message, dropped.branch)),
+        };
+        return message;
+      }),
+  };
+}
+
+async function onStashed(s: Stash) {
+  showStash.value = false;
+  say(`Stashed your changes as "${s.message}".`, restoreAction(s));
+  await refresh();
 }
 
 onMounted(async () => {
@@ -768,6 +952,27 @@ onBeforeUnmount(() => {
           {{ fetching ? "Fetching..." : "Fetch" }}
         </button>
         <button
+          v-if="headBranch"
+          :disabled="opBusy || opBlocked || !headBranch.upstream"
+          :title="
+            headBranch.upstream
+              ? `Fetch, then bring ${headBranch.upstream} into ${headBranch.branch} (fast-forward; merge or rebase if both have new commits)`
+              : `${headBranch.branch} has no upstream branch yet. Push it first.`
+          "
+          @click="pullFlow"
+        >
+          Pull<span v-if="headBranch.behind" class="count">&darr;{{ headBranch.behind }}</span>
+        </button>
+        <button
+          v-if="headBranch && canPush"
+          :disabled="opBusy || opBlocked"
+          :title="`git push --set-upstream ${pushRemote} ${headBranch.branch} (never forced)`"
+          @click="pushBranch(headBranch.branch)"
+        >
+          Push<span v-if="headBranch.ahead" class="count">&uarr;{{ headBranch.ahead }}</span
+          ><span v-else-if="!headBranch.upstream" class="count">new</span>
+        </button>
+        <button
           v-if="op?.undo"
           :disabled="opBusy"
           :title="`Undo ${op.undo}: put the branches it changed back where they were`"
@@ -778,7 +983,7 @@ onBeforeUnmount(() => {
         <button
           :disabled="!branchInfo?.head || op?.kind !== 'none'"
           title="Reorder, reword, squash, split or drop the commits of the current branch"
-          @click="reshapeBase = null"
+          @click="openReshape(null)"
         >
           Reshape...
         </button>
@@ -815,6 +1020,9 @@ onBeforeUnmount(() => {
       <span>
         {{ notice }}
         <button v-if="noticeUrl" class="link" @click="openLink(noticeUrl)">Open on GitHub</button>
+        <button v-if="noticeAction && noticeAction.for === notice" class="link" @click="noticeAction.run()">
+          {{ noticeAction.label }}
+        </button>
       </span>
       <button class="link" @click="notice = null">Dismiss</button>
     </div>
@@ -848,6 +1056,9 @@ onBeforeUnmount(() => {
         @view="view = $event"
         @menu="openBranchMenu"
         @new-branch="branchDialog = { mode: 'create', start: branchInfo?.head ?? 'HEAD' }"
+        :stashes="stashes"
+        @stash-menu="openStashMenu"
+        @new-stash="showStash = true"
         @open-url="openLink"
       />
       <SettingsView
@@ -949,7 +1160,7 @@ onBeforeUnmount(() => {
         :can-reshape="!!branchInfo?.head && op?.kind === 'none'"
         @open="openInIde"
         @select="selectAndReveal"
-        @reshape="reshapeBase = `${$event}^`"
+        @reshape="openReshape(`${$event}^`)"
       />
     </main>
 
@@ -1000,6 +1211,25 @@ onBeforeUnmount(() => {
       :current="branchInfo?.head ?? null"
       @done="onTargetDone"
       @close="targetDialog = null"
+    />
+
+    <SyncDialog
+      v-if="syncDialog && current"
+      :repo="current.path"
+      :mode="syncDialog.mode"
+      :info="syncDialog.info"
+      :bases="syncDialog.bases"
+      @choose="chooseSync"
+      @close="syncDialog = null"
+    />
+
+    <StashDialog
+      v-if="showStash && current"
+      :repo="current.path"
+      :branch="branchInfo?.head ?? null"
+      :has-untracked="files.some((f) => f.untracked)"
+      @done="onStashed"
+      @close="showStash = false"
     />
 
     <ConfirmDialog
@@ -1083,6 +1313,14 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 6px 10px;
   border-bottom: 1px solid var(--border);
+}
+
+/* Unpushed and unpulled commits on the Push and Pull buttons. */
+.toolbar .count {
+  margin-left: 5px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
 }
 
 .head-branch {

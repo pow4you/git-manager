@@ -28,7 +28,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M7 | Look and feel, logo | built | M6 |
 | M8 | File trees with line counts, commit preview | built | M7 |
 | M9 | Acting from the graph and the sidebar | built | M8 |
-| M10 | Syncing and stash | planned | M9 |
+| M10 | Syncing and stash | built | M9 |
 | **Phase 2: GitHub and repositories** | | | |
 | M11 | GitHub accounts, new, clone and publish repositories | planned | M10 |
 | **Phase 3: speed and automation** | | | |

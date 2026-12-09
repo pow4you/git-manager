@@ -267,6 +267,24 @@ export interface CommitContext {
   root: boolean;
 }
 
+/** How the checked-out branch relates to its upstream or the default branch. */
+export interface Divergence {
+  branch: string;
+  other: string;
+  ahead: number;
+  behind: number;
+  /** Files a merge would conflict in. */
+  conflicts: string[];
+}
+
+export interface Stash {
+  hash: string;
+  name: string;
+  message: string;
+  branch: string | null;
+  time: number;
+}
+
 /** Hash of the graph's pseudo row for uncommitted changes. */
 export const WORK_TREE = "worktree";
 
@@ -403,6 +421,16 @@ export const api = {
   revertCommit: (repo: string, hash: string) => invoke<OperationState>("revert_commit", { repo, hash }),
   resetTo: (repo: string, hash: string) => invoke<string>("reset_to", { repo, hash }),
   checkoutCommit: (repo: string, hash: string) => invoke<string>("checkout_commit", { repo, hash }),
+  pullCheck: (repo: string) => invoke<Divergence>("pull_check", { repo }),
+  pull: (repo: string, mode: "ff" | "merge" | "rebase") => invoke<string>("pull", { repo, mode }),
+  updateCheck: (repo: string, base: string) => invoke<Divergence>("update_check", { repo, base }),
+  updateFrom: (repo: string, base: string, mode: "merge" | "rebase") => invoke<string>("update_from", { repo, base, mode }),
+  stashList: (repo: string) => invoke<Stash[]>("stash_list", { repo }),
+  stashSave: (repo: string, message: string, untracked: boolean) => invoke<Stash>("stash_save", { repo, message, untracked }),
+  stashApply: (repo: string, hash: string, pop: boolean) => invoke<string>("stash_apply", { repo, hash, pop }),
+  stashDrop: (repo: string, hash: string) => invoke<Stash>("stash_drop", { repo, hash }),
+  stashRestore: (repo: string, hash: string, message: string, branch: string | null) =>
+    invoke<string>("stash_restore", { repo, hash, message, branch }),
   resplitLoad: (repo: string, branch: string, base: string | null) =>
     invoke<ResplitSource>("resplit_load", { repo, branch, base }),
   resplitPreview: (repo: string, branch: string, baseRef: string, groups: ResplitGroup[]) =>

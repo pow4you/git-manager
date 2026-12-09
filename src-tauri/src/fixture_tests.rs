@@ -1523,3 +1523,135 @@ fn uncommitted_changes_are_the_top_graph_row() {
     let head_row = g.rows.iter().find(|r| r.hash == top.parents[0]).unwrap();
     assert_eq!(head_row.col, top.col);
 }
+
+// ---- M10: pull, update from main, stash ----
+
+use crate::sync;
+
+/// A second clone of the fixture's remote, to make commits the first clone has to pull.
+fn other_clone(f: &Fixture) -> PathBuf {
+    let dir = f.root.join("other");
+    sh(
+        &f.root,
+        &[
+            "clone",
+            "-q",
+            f.root.join("origin.git").to_str().unwrap(),
+            dir.to_str().unwrap(),
+        ],
+    );
+    dir
+}
+
+#[test]
+fn pull_fast_forwards_or_merges_or_rebases() {
+    let f = fixture();
+    let other = other_clone(&f);
+    commit(&other, "remote.txt", "remote work");
+    sh(&other, &["push", "-q", "origin", "main"]);
+
+    let d = sync::pull_check(&f.work).unwrap();
+    assert_eq!((d.other.as_str(), d.ahead, d.behind), ("origin/main", 0, 1));
+    let before = tip(&f, "main");
+    assert!(sync::pull(&f.work, "ff").unwrap().contains("1 commit"));
+    assert_eq!(tip(&f, "main"), tip(&f, "origin/main"));
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(tip(&f, "main"), before);
+    sync::pull(&f.work, "ff").unwrap();
+
+    // Diverged: refuses without a choice, then merges or rebases.
+    commit(&other, "remote2.txt", "remote two");
+    sh(&other, &["push", "-q", "origin", "main"]);
+    commit(&f.work, "local.txt", "local work");
+    let d = sync::pull_check(&f.work).unwrap();
+    assert_eq!((d.ahead, d.behind), (1, 1));
+    assert!(d.conflicts.is_empty());
+    assert!(sync::pull(&f.work, "ff").is_err());
+    let before = tip(&f, "main");
+    sync::pull(&f.work, "merge").unwrap();
+    assert_eq!(
+        sh(&f.work, &["rev-list", "--count", "--merges", "-1", "main"]),
+        "1"
+    );
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(tip(&f, "main"), before);
+    sync::pull(&f.work, "rebase").unwrap();
+    assert_eq!(log_range(&f, "origin/main..main"), ["local work"]);
+}
+
+#[test]
+fn update_a_branch_from_main_and_see_conflicts_first() {
+    let f = topic_fixture();
+    sh(&f.work, &["switch", "-q", "main"]);
+    commit(&f.work, "one.txt", "main changed one");
+    commit(&f.work, "main-only.txt", "main only");
+    sh(&f.work, &["switch", "-q", "topic"]);
+
+    let d = sync::update_check(&f.work, "main").unwrap();
+    assert_eq!((d.ahead, d.behind), (3, 2));
+    assert_eq!(d.conflicts, ["one.txt"]);
+
+    // Without the conflicting file it merges cleanly.
+    sh(&f.work, &["switch", "-q", "main"]);
+    sh(&f.work, &["reset", "-q", "--hard", "main~2"]);
+    commit(&f.work, "main-only.txt", "main only");
+    sh(&f.work, &["switch", "-q", "topic"]);
+    assert!(
+        sync::update_check(&f.work, "main")
+            .unwrap()
+            .conflicts
+            .is_empty()
+    );
+    sync::update_from(&f.work, "main", "merge").unwrap();
+    assert!(f.work.join("main-only.txt").exists());
+    assert_eq!(log_range(&f, "-1"), ["Merge main into topic"]);
+    undo::undo_last(&f.work).unwrap();
+    sync::update_from(&f.work, "main", "rebase").unwrap();
+    assert_eq!(log_range(&f, "main..topic"), ["three", "two", "one"]);
+    assert!(
+        sync::update_from(&f.work, "main", "rebase")
+            .unwrap()
+            .contains("already")
+    );
+}
+
+#[test]
+fn stash_save_apply_pop_drop_and_restore() {
+    let f = topic_fixture();
+    assert!(sync::stash_save(&f.work, "nothing", false).is_err());
+    std::fs::write(f.work.join("one.txt"), "edited").unwrap();
+    std::fs::write(f.work.join("loose.txt"), "untracked").unwrap();
+    let s = sync::stash_save(&f.work, "half done", true).unwrap();
+    assert_eq!(s.message, "half done");
+    assert_eq!(s.branch.as_deref(), Some("topic"));
+    assert!(!f.work.join("loose.txt").exists());
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+
+    sync::stash_apply(&f.work, &s.hash, false).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(f.work.join("one.txt")).unwrap(),
+        "edited"
+    );
+    assert_eq!(sync::stash_list(&f.work).unwrap().len(), 1);
+    sh(&f.work, &["checkout", "-q", "--", "one.txt"]);
+    std::fs::remove_file(f.work.join("loose.txt")).unwrap();
+
+    let dropped = sync::stash_drop(&f.work, &s.hash).unwrap();
+    assert!(sync::stash_list(&f.work).unwrap().is_empty());
+    sync::stash_restore(
+        &f.work,
+        &dropped.hash,
+        &dropped.message,
+        dropped.branch.as_deref(),
+    )
+    .unwrap();
+    let back = sync::stash_list(&f.work).unwrap();
+    assert_eq!(
+        (back[0].message.as_str(), back[0].branch.as_deref()),
+        ("half done", Some("topic"))
+    );
+
+    sync::stash_apply(&f.work, &back[0].hash, true).unwrap();
+    assert!(sync::stash_list(&f.work).unwrap().is_empty());
+    assert!(f.work.join("loose.txt").exists());
+}
