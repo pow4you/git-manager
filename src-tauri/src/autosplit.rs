@@ -77,14 +77,6 @@ struct Piece {
     touched: Touched,
 }
 
-fn status_word(s: Status) -> &'static str {
-    match s {
-        Status::Added => "added",
-        Status::Deleted => "deleted",
-        _ => "modified",
-    }
-}
-
 fn hash_id(parts: &[&str]) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -300,6 +292,9 @@ fn pieces(repo: &Path, files: &[FileChange]) -> Vec<Piece> {
                 touched: t,
             });
         }
+fn status_word(b: &Block, files: &[FileChange]) -> &'static str {
+    if !b.file_block {
+        return "modified";
     }
     // Keep only the uses that point at another unit's definitions.
     let defined: HashMap<String, usize> = out
@@ -315,6 +310,10 @@ fn pieces(repo: &Path, files: &[FileChange]) -> Vec<Piece> {
             .filter(|u| defined.get(*u).is_some_and(|&j| j != i))
             .cloned()
             .collect();
+    match files[b.file].status {
+        Status::Added => "added",
+        Status::Deleted => "deleted",
+        _ => "modified",
     }
     out
 }
