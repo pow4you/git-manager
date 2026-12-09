@@ -10,6 +10,9 @@
 //! Optionally each new branch is then merged into a target branch (usually main) with a merge
 //! commit, in board order and in memory. The merges stop at the first conflict; the branches and
 //! the merges before it land together as one undoable operation.
+//!
+//! Or the commits are moved off the source branch: it goes back to where it left the base. This
+//! is how commits that landed on a protected branch (main, testing) end up on their own branches.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -31,6 +34,8 @@ pub struct Source {
     pub base_subject: String,
     /// Commits of `branch` that are not on the base, oldest first.
     pub commits: Vec<PlanCommit>,
+    /// A branch name for each commit by the repository's naming rule, in the same order.
+    pub names: Vec<String>,
     pub checked_out: bool,
 }
 
@@ -243,12 +248,17 @@ pub fn load(repo: &Path, branch: &str, base: Option<&str>) -> Result<Source, Str
     let base_subject = git::run(repo, &["log", "-1", "--format=%s", &base_hash])?
         .trim()
         .to_string();
+    let names = commits
+        .iter()
+        .map(|c| crate::branching::name_for(repo, &c.subject))
+        .collect();
     Ok(Source {
         branch: branch.to_string(),
         base_ref,
         base: base_hash,
         base_subject,
         commits,
+        names,
         checked_out: current_branch(repo).ok().as_deref() == Some(branch),
     })
 }
@@ -362,16 +372,41 @@ pub fn preview(
     run_preview(repo, &source, &groups)
 }
 
+/// What happens after the new branches exist.
+#[derive(Default)]
+pub struct Finish<'a> {
+    /// Delete the source branch (only when it is not checked out and every commit is placed).
+    pub delete_source: bool,
+    /// Merge each new branch into this branch with a merge commit, in board order.
+    pub merge_into: Option<&'a str>,
+    /// Move the commits off the source branch: it goes back to where it left the base.
+    pub move_off: bool,
+}
+
 pub fn create(
     repo: &Path,
     branch: &str,
     base_ref: &str,
     base: &str,
     groups: &[Group],
-    delete_source: bool,
-    merge_into: Option<&str>,
+    finish: &Finish,
 ) -> Result<String, String> {
+    let Finish {
+        delete_source,
+        merge_into,
+        move_off,
+    } = *finish;
     ensure_idle(repo)?;
+    if move_off && delete_source {
+        return Err(format!(
+            "Either delete {branch} or move the commits off it, not both."
+        ));
+    }
+    if move_off && merge_into.is_some_and(|t| t.trim() == branch) {
+        return Err(format!(
+            "Merging the new branches back into {branch} while moving the commits off it would undo the move."
+        ));
+    }
     let source = load(repo, branch, Some(base_ref))?;
     if source.base != base {
         return Err(format!(
@@ -383,6 +418,39 @@ pub fn create(
         return Err("Put at least one commit on a new branch.".into());
     }
     let assigned: usize = groups.iter().map(|g| g.commits.len()).sum();
+    let fork = git::run(
+        repo,
+        &["merge-base", &source.base, &format!("refs/heads/{branch}")],
+    )?
+    .trim()
+    .to_string();
+    if move_off {
+        if assigned < source.commits.len() {
+            return Err(format!(
+                "Some commits of {branch} are not on a new branch; moving them off {branch} would drop them."
+            ));
+        }
+        if let Some(remote) = pushed_to(repo, &source.commits[0].hash) {
+            return Err(format!(
+                "{remote} already has commits of {branch}; moving them off would rewrite pushed history."
+            ));
+        }
+        if source.checked_out {
+            let touched = changed_files(repo, &fork, &format!("refs/heads/{branch}"));
+            let dirty = dirty_files(repo);
+            let both: Vec<&String> = dirty.iter().filter(|f| touched.contains(*f)).collect();
+            if !both.is_empty() {
+                return Err(format!(
+                    "Uncommitted changes in {} touch files these commits change. Commit or stash them first.",
+                    both.iter()
+                        .take(5)
+                        .map(|s| s.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
+            }
+        }
+    }
     if delete_source {
         if source.checked_out {
             return Err(format!(
@@ -423,7 +491,17 @@ pub fn create(
     }
     if delete_source {
         script.push_str(&format!("delete refs/heads/{branch} {source_tip}\n"));
-        changes.push(RefChange::branch(branch, Some(source_tip), None));
+        changes.push(RefChange::branch(branch, Some(source_tip.clone()), None));
+    }
+    if move_off {
+        if !source.checked_out {
+            script.push_str(&format!("update refs/heads/{branch} {fork} {source_tip}\n"));
+        }
+        changes.push(RefChange::branch(
+            branch,
+            Some(source_tip.clone()),
+            Some(fork.clone()),
+        ));
     }
     let names: Vec<&str> = previews.iter().map(|p| p.name.as_str()).collect();
     let merges = match merge_into {
@@ -453,12 +531,27 @@ pub fn create(
         ),
         _ => format!("Resplit {branch} into {}", names.join(", ")),
     };
+    let label = if move_off {
+        format!("Move the commits of {branch} to {}", names.join(", "))
+    } else {
+        label
+    };
     let reflog = format!("git-manager: {label}");
-    git::run_with_input(
+    // The checked-out source moves with the work tree first: `reset --keep` refuses rather than
+    // overwrite anything, and then nothing else has happened yet.
+    if move_off && source.checked_out {
+        git::run(repo, &["reset", "--keep", "-q", &fork])?;
+    }
+    if let Err(e) = git::run_with_input(
         repo,
         &["update-ref", "-m", &reflog, "--stdin"],
         script.as_bytes(),
-    )?;
+    ) {
+        if move_off && source.checked_out {
+            let _ = git::run(repo, &["reset", "--keep", "-q", &source_tip]);
+        }
+        return Err(e);
+    }
     // The checked-out target moves with the work tree; it is clean, so this cannot conflict.
     let ff = match &merges {
         Some(m) if m.checked_out => m.after.as_deref(),
@@ -471,6 +564,12 @@ pub fn create(
     undo::record(repo, &label, changes)?;
     let mut msg = if delete_source {
         format!("Created {} and deleted {branch}.", names.join(", "))
+    } else if move_off {
+        format!(
+            "Created {} and moved the commits off {branch}, which is back at {}.",
+            names.join(", "),
+            &fork[..fork.len().min(8)]
+        )
     } else {
         format!("Created {}.", names.join(", "))
     };
@@ -526,6 +625,65 @@ impl Merges {
     }
 }
 
+/// A remote branch that already contains `commit`, if any.
+fn pushed_to(repo: &Path, commit: &str) -> Option<String> {
+    git::try_run(
+        repo,
+        &[
+            "for-each-ref",
+            "--contains",
+            commit,
+            "--format=%(refname:short)",
+            "refs/remotes",
+        ],
+    )
+    .and_then(|out| {
+        out.lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty() && !l.ends_with("/HEAD"))
+            .map(str::to_string)
+    })
+}
+
+fn changed_files(repo: &Path, from: &str, to: &str) -> HashSet<String> {
+    git::try_run(
+        repo,
+        &[
+            "-c",
+            "core.quotepath=off",
+            "diff",
+            "--name-only",
+            "--no-renames",
+            from,
+            to,
+        ],
+    )
+    .unwrap_or_default()
+    .lines()
+    .map(str::to_string)
+    .collect()
+}
+
+/// Files with staged or unstaged changes, untracked ones included.
+fn dirty_files(repo: &Path) -> Vec<String> {
+    git::try_run(
+        repo,
+        &[
+            "-c",
+            "core.quotepath=off",
+            "status",
+            "--porcelain",
+            "--no-renames",
+            "-uall",
+        ],
+    )
+    .unwrap_or_default()
+    .lines()
+    .filter(|l| l.len() > 3)
+    .map(|l| l[3..].trim_matches('"').to_string())
+    .collect()
+}
+
 fn is_ancestor(repo: &Path, a: &str, b: &str) -> bool {
     git::run_status(repo, &["merge-base", "--is-ancestor", a, b]).is_ok_and(|(code, _)| code == 0)
 }
@@ -561,8 +719,12 @@ fn merge_all(
         }
         match merge_trees(repo, &tip, &theirs, None)? {
             Ok(tree) => {
-                let message =
-                    merge::default_message(&format!("refs/heads/{}", p.name), &p.name, target);
+                let message = merge::default_message(
+                    repo,
+                    &format!("refs/heads/{}", p.name),
+                    &p.name,
+                    target,
+                );
                 tip = commit_tree(repo, &tree, &[&tip, &theirs], &format!("{message}\n"), None)?;
                 merged.push(p.name.clone());
             }

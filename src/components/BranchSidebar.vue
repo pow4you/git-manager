@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { PlusIcon } from "lucide-vue-next";
+import { LockIcon, PlusIcon } from "lucide-vue-next";
 import { computed } from "vue";
 import type { Branch, BranchInfo, Checks, GithubStatus, Stash } from "../api";
 import { relativeTime } from "../api";
 import { checksOf as checksFor, prOf as prFor } from "../menus";
 import AvatarImg from "./AvatarImg.vue";
 import { startDrag, type DropDetail } from "../drag";
+import type { Role, Roles } from "../layout";
 
 const props = defineProps<{
   info: BranchInfo | null;
@@ -15,6 +16,10 @@ const props = defineProps<{
   changeCount: number;
   github: GithubStatus | null;
   stashes: Stash[];
+  /** The repository's branch layout; without one the local branches are one list. */
+  roles: Roles | null;
+  /** Branches whose commits fall into several independent groups, with the count. */
+  groupCounts: Record<string, number>;
 }>();
 const emit = defineEmits<{
   select: [branch: Branch];
@@ -27,6 +32,10 @@ const emit = defineEmits<{
   /** A branch or commit was dropped onto a local branch. */
   drop: [detail: DropDetail, branch: string];
   openUrl: [url: string];
+  startPeriod: [];
+  closePeriod: [branch: string];
+  promote: [source: string, target: string];
+  resplit: [branch: string];
 }>();
 
 const local = computed(() => props.info?.branches.filter((b) => b.kind === "local") ?? []);
@@ -39,6 +48,41 @@ const remotes = computed(() => {
   }
   return [...groups.entries()];
 });
+
+const TITLES: Record<Role, string> = {
+  production: "Production",
+  testing: "Testing",
+  integration: "Integration",
+  work: "Work",
+  feature: "Features",
+};
+const ORDER: Role[] = ["production", "testing", "integration", "work", "feature"];
+
+/** Local branches by role under a layout, else one "Local" list. */
+const sections = computed(() => {
+  const r = props.roles;
+  if (!r) return [{ role: null as Role | null, title: "Local", branches: local.value }];
+  return ORDER.map((role) => ({ role: role as Role | null, title: TITLES[role], branches: local.value.filter((b) => r.roleOf(b.branch) === role) })).filter(
+    (s) => s.branches.length || (s.role === "work" && r.period) || s.role === "feature",
+  );
+});
+
+const periodLabel = computed(() => {
+  const p = props.roles?.period;
+  return p === "day" ? "today's branch" : p === "week" ? "this week's branch" : "this sprint's branch";
+});
+
+const isProtected = (b: Branch) => !!props.roles?.protected.has(b.branch);
+const isEnded = (b: Branch) => !!props.roles?.ended.includes(b.branch);
+
+/** The next branch of the promotion chain: integration to testing, testing to production. */
+function promoteTarget(b: Branch): string | null {
+  const r = props.roles;
+  if (!r) return null;
+  if (b.branch === r.integration && r.testing) return r.testing;
+  if (b.branch === r.testing && r.production) return r.production;
+  return null;
+}
 
 const isDefault = (b: Branch) =>
   b.kind === "local" ? b.branch === props.info?.defaultBranch : b.name === props.info?.defaultRemoteBranch;
@@ -75,14 +119,29 @@ function openMenu(b: Branch, e: MouseEvent) {
       </button>
     </nav>
     <div class="scroll">
+      <template v-for="sec in sections" :key="sec.title">
       <h3 class="with-action">
-        Local
-        <button class="add" title="New branch..." aria-label="New branch" @click="emit('newBranch')">
+        {{ sec.title }}
+        <button
+          v-if="sec.role === 'work' && roles && !roles.hasCurrentPeriod"
+          class="mini start"
+          :title="`Create ${roles.currentPeriod} from ${roles.integration ?? 'the default branch'} and switch to it`"
+          @click="emit('startPeriod')"
+        >
+          Start {{ periodLabel }}
+        </button>
+        <button
+          v-if="sec.role === null || sec.role === 'feature'"
+          class="add"
+          title="New branch..."
+          aria-label="New branch"
+          @click="emit('newBranch')"
+        >
           <PlusIcon :size="13" aria-hidden="true" />
         </button>
       </h3>
       <div
-        v-for="b in local"
+        v-for="b in sec.branches"
         :key="b.fullRef"
         class="branch"
         :class="{ head: b.isHead }"
@@ -97,7 +156,38 @@ function openMenu(b: Branch, e: MouseEvent) {
         @gm-drop="emit('drop', ($event as CustomEvent<DropDetail>).detail, b.branch)"
       >
         <span class="name">{{ b.branch }}</span>
+        <LockIcon
+          v-if="isProtected(b)"
+          class="lock"
+          :size="11"
+          aria-label="Protected"
+          :title="`Protected: commits here are offered a new branch instead`"
+        />
         <button class="more" title="Branch actions" @click.stop="openMenu(b, $event)">...</button>
+        <button
+          v-if="isEnded(b)"
+          class="mini row-action"
+          :title="`This period is over. Merge ${b.branch} into ${roles?.integration} with a merge commit, then start ${roles?.currentPeriod}.`"
+          @click.stop="emit('closePeriod', b.branch)"
+        >
+          Close
+        </button>
+        <button
+          v-if="promoteTarget(b)"
+          class="mini row-action"
+          :title="`Merge ${b.branch} into ${promoteTarget(b)} with a merge commit`"
+          @click.stop="emit('promote', b.branch, promoteTarget(b)!)"
+        >
+          Promote
+        </button>
+        <button
+          v-if="groupCounts[b.branch]"
+          class="badge groups"
+          :title="`Its commits fall into ${groupCounts[b.branch]} independent changes. Click to put them on separate branches.`"
+          @click.stop="emit('resplit', b.branch)"
+        >
+          {{ groupCounts[b.branch] }} changes
+        </button>
         <a
           v-if="prOf(b)"
           class="pr"
@@ -116,9 +206,12 @@ function openMenu(b: Branch, e: MouseEvent) {
         <span v-if="b.ahead" class="count" title="Commits not yet pushed">&uarr;{{ b.ahead }}</span>
         <span v-if="b.behind" class="count" title="Commits not yet pulled">&darr;{{ b.behind }}</span>
         <span v-if="b.upstreamGone" class="badge stale" title="Its upstream branch was deleted">gone</span>
-        <span v-else-if="b.merged && !isDefault(b)" class="badge merged">merged</span>
+        <span v-else-if="b.merged && !isDefault(b) && !isProtected(b)" class="badge merged">merged</span>
       </div>
-      <div v-if="local.length === 0" class="none muted">No local branches.</div>
+      <div v-if="sec.branches.length === 0" class="none muted">
+        {{ sec.role === "work" ? "None yet." : sec.role === "feature" ? "No feature branches." : "No local branches." }}
+      </div>
+      </template>
 
       <h3 class="with-action">
         Stashes
@@ -394,6 +487,34 @@ h3 {
 
 .none {
   padding: 3px 22px;
+}
+
+.lock {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.row-action,
+.start {
+  flex: none;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 16px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+
+.badge.groups {
+  flex: none;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--accent);
+}
+
+.badge.groups:hover {
+  background: var(--bg-hover);
 }
 
 .actions {

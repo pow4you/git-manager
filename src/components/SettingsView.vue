@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import type { AboutInfo, Ide, IdeChoice, Identity, Settings } from "../api";
+import type { AboutInfo, BranchInfo, BranchLayout, Ide, IdeChoice, Identity, LayoutKind, Period, RepoBranching, Settings } from "../api";
 import { api, errorText } from "../api";
+import { branchingFor, periodName, preset, resolveRoles, withBranching, withPeriod } from "../layout";
 import ProfilesPanel from "./ProfilesPanel.vue";
 
-export type SettingsSection = "general" | "ide" | "accounts" | "about";
+export type SettingsSection = "general" | "branches" | "ide" | "accounts" | "about";
 
 const props = defineProps<{
   repo: string;
   repoName: string;
   settings: Settings;
   identity: Identity | null;
+  branchInfo: BranchInfo | null;
   section: SettingsSection;
   /** Closing was tried with unsaved edits. */
   blocked: boolean;
@@ -32,6 +34,7 @@ const THEMES: { id: Settings["theme"]; label: string }[] = [
 
 const SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: "general", label: "General" },
+  { id: "branches", label: "Branches" },
   { id: "ide", label: "IDE" },
   { id: "accounts", label: "Accounts" },
   { id: "about", label: "About" },
@@ -75,11 +78,30 @@ function update(patch: Partial<Settings>) {
 
 // ----- Text fields: edited as drafts, saved on Enter or when the field loses focus -----
 
-type Drafts = { staleDays: number; globalName: string; globalCommand: string; repoName: string; repoCommand: string };
+type Drafts = {
+  staleDays: number;
+  globalName: string;
+  globalCommand: string;
+  repoName: string;
+  repoCommand: string;
+  pattern: string;
+  words: number;
+  testing: string;
+  production: string;
+  sprintDays: number;
+  sprintStart: string;
+};
 
 function savedValues(s: Settings): Drafts {
   const own = s.repoIde[repoKeyIn(s)];
+  const b = branchingFor(s, props.repo);
   return {
+    pattern: b.pattern,
+    words: b.words || 4,
+    testing: b.layout.testing,
+    production: b.layout.production,
+    sprintDays: b.layout.sprintDays,
+    sprintStart: b.layout.sprintStart,
     staleDays: s.staleDays,
     globalName: s.ide?.id === "custom" ? s.ide.name : "",
     globalCommand: s.ide?.id === "custom" ? s.ide.command ?? "" : "",
@@ -102,6 +124,11 @@ watch(
 );
 
 const validDays = (d: number) => Number.isFinite(d) && Math.round(d) >= 1 && Math.round(d) <= 3650;
+const validPattern = (p: string) => !p.trim() || (p.includes("{name}") && !/\s/.test(p.trim()));
+const validWords = (w: number) => Number.isFinite(w) && Math.round(w) >= 1 && Math.round(w) <= 8;
+/** 4 words is the default, stored as 0 so a later default change reaches it. */
+const storedWords = (w: number) => (Math.round(w) === 4 ? 0 : Math.round(w));
+const validSprintDays = (d: number) => Number.isFinite(d) && Math.round(d) >= 0 && Math.round(d) <= 90;
 
 const dirtyFields = computed(() => {
   const saved = savedValues(props.settings);
@@ -113,6 +140,9 @@ const dirtyWhere = computed(() => {
   if (dirtyFields.value.includes("staleDays")) out.push("General: stale remote branches");
   if (dirtyFields.value.some((k) => k.startsWith("global"))) out.push("IDE: default custom command");
   if (dirtyFields.value.some((k) => k.startsWith("repo"))) out.push(`IDE: custom command for ${props.repoName}`);
+  if (dirtyFields.value.some((k) => k === "pattern" || k === "words")) out.push(`Branches: names for ${props.repoName}`);
+  if (dirtyFields.value.some((k) => ["testing", "production", "sprintDays", "sprintStart"].includes(k)))
+    out.push(`Branches: layout of ${props.repoName}`);
   if (profilesDirty.value) out.push("Accounts: profile being edited");
   return out;
 });
@@ -132,11 +162,30 @@ function patched(): Settings {
   const own = s.repoIde[repoKey.value];
   if (own?.id === "custom")
     next.repoIde[repoKey.value] = { ...own, name: d.repoName.trim() || "custom command", command: d.repoCommand };
-  return next;
+  const b = branchingFor(s, props.repo);
+  const layout: BranchLayout = {
+    ...b.layout,
+    testing: d.testing.trim(),
+    production: d.production.trim(),
+    sprintDays: validSprintDays(d.sprintDays) ? Math.round(d.sprintDays) : b.layout.sprintDays,
+    sprintStart: d.sprintStart,
+  };
+  const nb: RepoBranching = {
+    ...b,
+    pattern: validPattern(d.pattern) ? d.pattern.trim() : b.pattern,
+    words: validWords(d.words) ? storedWords(d.words) : b.words,
+    layout,
+  };
+  return JSON.stringify(nb) === JSON.stringify(b) ? next : withBranching(next, props.repo, nb);
 }
 
 function commitDrafts() {
-  if (!validDays(drafts.value.staleDays)) drafts.value = { ...drafts.value, staleDays: props.settings.staleDays };
+  const d = drafts.value;
+  const saved = savedValues(props.settings);
+  if (!validDays(d.staleDays)) drafts.value = { ...drafts.value, staleDays: props.settings.staleDays };
+  if (!validWords(d.words)) drafts.value = { ...drafts.value, words: saved.words };
+  if (!validSprintDays(d.sprintDays)) drafts.value = { ...drafts.value, sprintDays: saved.sprintDays };
+  // An invalid pattern stays as typed, with its hint, until it is fixed.
   if (dirtyFields.value.length) emit("save", patched());
 }
 
@@ -216,6 +265,78 @@ async function test() {
 }
 
 const missing = (c: IdeChoice | null) => !!c && c.id !== "custom" && !ides.value.some((i) => i.path === c.path);
+
+// ----- Branches -----
+
+const branching = computed(() => branchingFor(props.settings, props.repo));
+const localBranches = computed(() => props.branchInfo?.branches.filter((b) => b.kind === "local").map((b) => b.branch) ?? []);
+
+function saveBranching(patch: Partial<RepoBranching>) {
+  emit("save", withBranching(patched(), props.repo, { ...branchingFor(patched(), props.repo), ...patch }));
+}
+
+function saveLayout(patch: Partial<BranchLayout>) {
+  const b = branchingFor(patched(), props.repo);
+  saveBranching({ layout: { ...b.layout, ...patch } });
+}
+
+function chooseKind(kind: LayoutKind) {
+  const b = branchingFor(patched(), props.repo);
+  saveBranching({ layout: preset(kind, b.layout) });
+}
+
+const SOURCES: Record<string, string> = {
+  setting: "chosen here",
+  "origin/HEAD": "from origin/HEAD",
+  github: "GitHub's default branch",
+  "init.defaultBranch": "from git config init.defaultBranch",
+  name: "a local branch with a usual name (main, master, trunk, develop)",
+};
+
+const defaultNote = computed(() => {
+  const i = props.branchInfo;
+  if (!i) return "";
+  if (!i.defaultBranch) return "No default branch found; choose one.";
+  return `Now: ${i.defaultBranch}, ${SOURCES[i.defaultSource] ?? i.defaultSource}. Used for merged badges, Clean up, resplit and as the integration branch.`;
+});
+
+const EXAMPLES = ["Add highlightMatch to search.ts", "Fix the footer on small screens", "Update vue to 3.5.13"];
+const previewNames = ref<string[]>([]);
+let previewTimer: ReturnType<typeof setTimeout> | undefined;
+watch(
+  () => [drafts.value.pattern, drafts.value.words] as const,
+  ([pattern, words]) => {
+    clearTimeout(previewTimer);
+    if (!validPattern(pattern) || !validWords(words)) return;
+    previewTimer = setTimeout(async () => {
+      previewNames.value = await api.branchNamePreview(pattern, Math.round(words), EXAMPLES).catch(() => []);
+    }, 150);
+  },
+  { immediate: true },
+);
+
+const roles = computed(() => (props.branchInfo ? resolveRoles(branching.value, props.branchInfo) : null));
+const protectedList = computed(() => [...(roles.value?.protected ?? [])].join(", "));
+
+const LAYOUT_HINTS: Record<LayoutKind, string> = {
+  "": "Without a layout nothing is protected and the sidebar shows one list of local branches.",
+  simple: "Feature branches start from the integration branch and merge back into it.",
+  environments: "Feature branches merge into the integration branch; Promote merges it into testing, and testing into production, each with a merge commit.",
+  timeboxed: "Each period gets a work branch cut from the integration branch. Feature branches start from it and merge back; when the period is over, Close merges it into the integration branch.",
+  custom: "The same fields, all editable. Leave a branch empty for none.",
+};
+
+/** Today's branch name for each period, as option labels. */
+const periodExamples = computed(() => {
+  const l = branching.value.layout;
+  const today = new Date();
+  return { day: periodName("day", l, today), week: periodName("week", l, today), sprint: periodName("sprint", l, today) };
+});
+
+function setPeriod(p: Period) {
+  const b = branchingFor(patched(), props.repo);
+  saveBranching({ layout: withPeriod(b.layout, p) });
+}
 </script>
 
 <template>
@@ -298,6 +419,154 @@ const missing = (c: IdeChoice | null) => !!c && c.id !== "custom" && !ides.value
           />
           <span>Also reload pull requests and checks (at most every two minutes)</span>
         </label>
+      </section>
+
+      <section v-show="section === 'branches'">
+        <h2>Branches</h2>
+        <p class="muted">For {{ repoName }}.</p>
+        <label class="row">
+          <span class="label">Default branch</span>
+          <select :value="branching.defaultBranch" @change="saveBranching({ defaultBranch: ($event.target as HTMLSelectElement).value })">
+            <option value="">Detect</option>
+            <option v-for="b in localBranches" :key="b" :value="b">{{ b }}</option>
+          </select>
+          <span class="hint muted">{{ defaultNote }}</span>
+        </label>
+
+        <h3>Names for new branches</h3>
+        <label class="row">
+          <span class="label">Pattern</span>
+          <input
+            v-model="drafts.pattern"
+            class="mono"
+            placeholder="{type}/{name}"
+            spellcheck="false"
+            @change="commitDrafts"
+            @keydown.enter="commitDrafts"
+          />
+          <span v-if="!validPattern(drafts.pattern)" class="hint error">The pattern needs {name} and no spaces.</span>
+          <span v-else class="hint muted">
+            {type} becomes feat, fix, docs, test, refactor or chore, read from the commit message; {name} is the message
+            without its verb. A prefix such as lea/{name} works too; leave out {type} to drop it.
+          </span>
+        </label>
+        <label class="row">
+          <span class="label">Words in {name}</span>
+          <span>
+            at most
+            <input
+              v-model.number="drafts.words"
+              class="num"
+              type="number"
+              min="1"
+              max="8"
+              @change="commitDrafts"
+              @keydown.enter="commitDrafts"
+            />
+            words
+          </span>
+        </label>
+        <div class="row">
+          <span class="label">Examples</span>
+          <ul class="examples">
+            <li v-for="(n, i) in previewNames" :key="i">
+              <span class="muted">{{ EXAMPLES[i] }}</span> <span class="mono">{{ n }}</span>
+            </li>
+          </ul>
+        </div>
+        <p class="muted small">Used by Commit to new branch, the resplit board, its suggestions and New branch from a commit.</p>
+
+        <h3>Layout</h3>
+        <label class="row">
+          <span class="label">Layout</span>
+          <select :value="branching.layout.kind" @change="chooseKind(($event.target as HTMLSelectElement).value as LayoutKind)">
+            <option value="">None</option>
+            <option value="simple">Simple: main plus feature branches</option>
+            <option value="environments">Environments: main, testing, production</option>
+            <option value="timeboxed">Time-boxed: day, week or sprint branches</option>
+            <option value="custom">Custom</option>
+          </select>
+          <span class="hint muted">{{ LAYOUT_HINTS[branching.layout.kind] }}</span>
+        </label>
+        <template v-if="branching.layout.kind">
+          <label class="row">
+            <span class="label">Integration</span>
+            <select :value="branching.layout.integration" @change="saveLayout({ integration: ($event.target as HTMLSelectElement).value })">
+              <option value="">The default branch{{ branchInfo?.defaultBranch ? ` (${branchInfo.defaultBranch})` : "" }}</option>
+              <option v-for="b in localBranches" :key="b" :value="b">{{ b }}</option>
+            </select>
+          </label>
+          <template v-if="branching.layout.kind === 'environments' || branching.layout.kind === 'custom'">
+            <label class="row">
+              <span class="label">Testing</span>
+              <input
+                v-model="drafts.testing"
+                class="mono"
+                spellcheck="false"
+                :placeholder="branching.layout.kind === 'environments' ? 'testing' : 'none'"
+                @change="commitDrafts"
+                @keydown.enter="commitDrafts"
+              />
+            </label>
+            <label class="row">
+              <span class="label">Production</span>
+              <input
+                v-model="drafts.production"
+                class="mono"
+                spellcheck="false"
+                :placeholder="branching.layout.kind === 'environments' ? 'deploy/prod' : 'none'"
+                @change="commitDrafts"
+                @keydown.enter="commitDrafts"
+              />
+              <span class="hint muted">Promote creates a branch that does not exist yet from the one before it.</span>
+            </label>
+          </template>
+          <template v-if="branching.layout.kind === 'timeboxed' || branching.layout.kind === 'custom'">
+            <label class="row">
+              <span class="label">Period</span>
+              <select
+                :value="branching.layout.period || (branching.layout.kind === 'timeboxed' ? 'day' : '')"
+                @change="setPeriod(($event.target as HTMLSelectElement).value as Period)"
+              >
+                <option v-if="branching.layout.kind === 'custom'" value="">None</option>
+                <option value="day">Day: {{ periodExamples.day }}</option>
+                <option value="week">Week: {{ periodExamples.week }}</option>
+                <option value="sprint">Sprint: {{ periodExamples.sprint }}</option>
+              </select>
+              <span v-if="roles?.currentPeriod" class="hint muted">This period: {{ roles.currentPeriod }}.</span>
+            </label>
+            <template v-if="branching.layout.period === 'sprint'">
+              <label class="row">
+                <span class="label">Sprint length</span>
+                <span>
+                  <input
+                    v-model.number="drafts.sprintDays"
+                    class="num"
+                    type="number"
+                    min="1"
+                    max="90"
+                    placeholder="14"
+                    @change="commitDrafts"
+                    @keydown.enter="commitDrafts"
+                  />
+                  days
+                </span>
+              </label>
+              <label class="row">
+                <span class="label">Sprint 1 starts</span>
+                <input v-model="drafts.sprintStart" type="date" @change="commitDrafts" />
+              </label>
+            </template>
+          </template>
+          <div class="row">
+            <span class="label">Protected</span>
+            <span class="mono">{{ protectedList || "none" }}</span>
+            <span class="hint muted">
+              Committing on these offers Commit to new branch first, and local commits on them that the remote does not
+              have get a banner to move them to branches.
+            </span>
+          </div>
+        </template>
       </section>
 
       <section v-show="section === 'ide'">
@@ -508,6 +777,20 @@ select {
 .hint,
 .small {
   font-size: 12px;
+}
+
+.examples {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+}
+
+.examples li {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .ide-block {

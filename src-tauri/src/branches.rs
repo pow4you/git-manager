@@ -5,7 +5,55 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::git;
+use crate::{branching, git};
+
+/// Branch names taken as the default branch when nothing else tells.
+const NAMES: &[&str] = &["main", "master", "trunk", "develop"];
+
+/// `origin/main` when `refs/remotes/origin/HEAD` points there.
+fn origin_head(repo: &Path) -> Option<String> {
+    git::try_run(
+        repo,
+        &[
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "refs/remotes/origin/HEAD",
+        ],
+    )
+    .map(|s| s.trim().to_string())
+    .filter(|s| !s.is_empty())
+}
+
+/// The local default branch and the rule that found it, in this order: the branch chosen in
+/// Settings, `origin/HEAD`, GitHub's default branch, `init.defaultBranch`, then the first of
+/// main, master, trunk and develop. Each candidate counts only if the local branch exists.
+fn detect_default(repo: &Path, branches: &[Branch]) -> (Option<String>, &'static str) {
+    let local = |n: &str| branches.iter().any(|b| b.kind == "local" && b.branch == n);
+    let chosen = branching::rules_for(repo).default_branch;
+    if !chosen.is_empty() && local(&chosen) {
+        return (Some(chosen), "setting");
+    }
+    if let Some(b) = origin_head(repo)
+        .and_then(|r| r.split_once('/').map(|(_, b)| b.to_string()))
+        .filter(|b| local(b))
+    {
+        return (Some(b), "origin/HEAD");
+    }
+    if let Some(b) = branching::github_default(repo).filter(|b| local(b)) {
+        return (Some(b), "github");
+    }
+    if let Some(b) = git::try_run(repo, &["config", "--get", "init.defaultBranch"])
+        .map(|s| s.trim().to_string())
+        .filter(|b| !b.is_empty() && local(b))
+    {
+        return (Some(b), "init.defaultBranch");
+    }
+    match NAMES.iter().find(|n| local(n)) {
+        Some(n) => (Some(n.to_string()), "name"),
+        None => (None, ""),
+    }
+}
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -36,6 +84,9 @@ pub struct BranchInfo {
     pub branches: Vec<Branch>,
     /// Local default branch, e.g. `main`.
     pub default_branch: Option<String>,
+    /// Which rule found it: `setting`, `origin/HEAD`, `github`, `init.defaultBranch` or `name`;
+    /// empty when there is none.
+    pub default_source: String,
     /// Remote default branch, e.g. `origin/main`.
     pub default_remote_branch: Option<String>,
     /// Current branch, `None` when detached.
@@ -130,37 +181,32 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
         });
     }
 
-    let default_remote_branch = git::try_run(
-        repo,
-        &[
-            "symbolic-ref",
-            "--quiet",
-            "--short",
-            "refs/remotes/origin/HEAD",
-        ],
-    )
-    .map(|s| s.trim().to_string())
-    .filter(|s| !s.is_empty())
-    .or_else(|| {
-        ["origin/main", "origin/master"]
+    let (default_branch, default_source) = detect_default(repo, &branches);
+    let has_remote = |name: &str| {
+        branches
             .iter()
-            .find(|n| branches.iter().any(|b| &b.name == *n))
-            .map(|s| s.to_string())
-    });
-    let default_branch = default_remote_branch
-        .as_deref()
-        .and_then(|r| r.split_once('/').map(|(_, b)| b.to_string()))
-        .filter(|b| branches.iter().any(|x| x.kind == "local" && &x.branch == b))
-        .or_else(|| {
-            ["main", "master"]
+            .any(|b| b.kind == "remote" && b.name == name)
+    };
+    let origin_head = origin_head(repo);
+    let default_remote_branch = if default_source == "setting" {
+        // A branch chosen by hand pairs with its own upstream, not with origin/HEAD.
+        default_branch.as_deref().and_then(|d| {
+            branches
                 .iter()
-                .find(|n| {
-                    branches
-                        .iter()
-                        .any(|b| b.kind == "local" && b.branch == **n)
-                })
-                .map(|s| s.to_string())
-        });
+                .find(|b| b.kind == "local" && b.branch == d)
+                .and_then(|b| b.upstream.clone())
+                .filter(|u| has_remote(u))
+                .or_else(|| Some(format!("origin/{d}")).filter(|u| has_remote(u)))
+        })
+    } else {
+        origin_head.or_else(|| {
+            default_branch
+                .iter()
+                .map(|d| format!("origin/{d}"))
+                .chain(NAMES.iter().map(|n| format!("origin/{n}")))
+                .find(|n| has_remote(n))
+        })
+    };
 
     let mut merged = HashSet::new();
     if let Some(b) = &default_branch {
@@ -183,6 +229,7 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
     Ok(BranchInfo {
         branches,
         default_branch,
+        default_source: default_source.to_string(),
         default_remote_branch,
         head,
         head_hash,

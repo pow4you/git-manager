@@ -63,6 +63,7 @@ import { ideName } from "./ide";
 import { setTheme } from "./theme";
 import { useEscapeLayer } from "./layers";
 import CreatePrDialog from "./components/CreatePrDialog.vue";
+import { branchingFor, resolveRoles } from "./layout";
 
 const repos = ref<RepoEntry[]>([]);
 const current = ref<RepoEntry | null>(null);
@@ -82,6 +83,7 @@ const settings = ref<Settings>({
   theme: (localStorage.getItem("theme") as Settings["theme"] | null) ?? "system",
   ide: null,
   repoIde: {},
+  repoBranching: {},
 });
 const staleDays = computed(() => settings.value.staleDays);
 const settingsSection = ref<SettingsSection>("general");
@@ -97,6 +99,14 @@ const opBusy = ref(false);
 // `undefined` = closed; `null` = branch since it left the default branch; a revision = from there.
 const reshapeBase = ref<string | null | undefined>(undefined);
 const resplitBranch = ref<string | null>(null);
+/** How the resplit board opens: from a base other than the default, with "Move the commits off". */
+const resplitOpts = ref<{ base?: string | null; moveOff?: boolean }>({});
+function openResplit(branch: string, opts: { base?: string | null; moveOff?: boolean } = {}) {
+  resplitOpts.value = opts;
+  resplitBranch.value = branch;
+}
+/** HEAD when the splitter opened, so its commits can be moved to branches afterwards. */
+let splitBase: string | null = null;
 const splitOpen = ref(false);
 const schedule = ref<{ mode: "push" | "drip" | "commit"; branch: string; message?: string } | null>(null);
 const redateBranch = ref<string | null>(null);
@@ -133,7 +143,7 @@ const showPublish = ref(false);
 const noticeAction = ref<{ for: string; label: string; run: () => void } | null>(null);
 const ctxMenu = ref<{ x: number; y: number; title: string; items: MenuEntry[] } | null>(null);
 const branchDialog = ref<
-  { mode: "create"; start: string; commitLabel?: string } | { mode: "rename"; from: string } | null
+  { mode: "create"; start: string; commitLabel?: string; subject?: string } | { mode: "rename"; from: string } | null
 >(null);
 const targetDialog = ref<{ mode: "move" | "copy"; hash: string; subject: string } | null>(null);
 const confirm = ref<{
@@ -279,6 +289,7 @@ async function refresh(opts: { resetView?: boolean } = {}) {
     graph.value = g;
     files.value = st;
     version.value++;
+    void loadGroupCounts();
     error.value = null;
     if (opts.resetView) graphView.value?.scrollToTop();
     const keep = selected.value && g.rows.some((r) => r.hash === selected.value);
@@ -288,6 +299,101 @@ async function refresh(opts: { resetView?: boolean } = {}) {
   } finally {
     if (token === loadToken) loading.value = false;
   }
+}
+
+// ----- Branch layout (M16) -----
+
+/** Roles of the branches under this repository's layout; null without a layout. */
+const roles = computed(() =>
+  current.value && branchInfo.value ? resolveRoles(branchingFor(settings.value, current.value.path), branchInfo.value) : null,
+);
+const headProtected = computed(() => !!branchInfo.value?.head && !!roles.value?.protected.has(branchInfo.value.head));
+
+/** Protected local branches with commits their upstream does not have; dismissed per tip. */
+const dismissedBanners = ref(new Set<string>());
+const strayCommits = computed(() => {
+  const r = roles.value;
+  if (!r || !branchInfo.value) return null;
+  const list = branchInfo.value.branches.filter(
+    (b) => b.kind === "local" && r.protected.has(b.branch) && b.upstream && b.ahead > 0 && !dismissedBanners.value.has(`${b.branch}@${b.hash}`),
+  );
+  return list.find((b) => b.isHead) ?? list[0] ?? null;
+});
+
+function moveStrayCommits() {
+  const b = strayCommits.value;
+  if (b?.upstream) openResplit(b.branch, { base: b.upstream, moveOff: true });
+}
+
+function dismissStray() {
+  const b = strayCommits.value;
+  if (b) dismissedBanners.value = new Set([...dismissedBanners.value, `${b.branch}@${b.hash}`]);
+}
+
+/** Branches whose commits fall into independent groups ("3 changes" in the sidebar), by tip. */
+const groupCounts = ref<Record<string, number>>({});
+const groupCache = new Map<string, number>();
+let groupToken = 0;
+async function loadGroupCounts() {
+  const repo = current.value;
+  const info = branchInfo.value;
+  if (!repo || !info) return;
+  const r = roles.value;
+  const candidates = info.branches.filter(
+    (b) => b.kind === "local" && !b.merged && b.branch !== info.defaultBranch && !r?.protected.has(b.branch),
+  );
+  const key = (b: { branch: string; hash: string }) => `${repo.path}|${b.branch}@${b.hash}`;
+  const todo = candidates.filter((b) => !groupCache.has(key(b))).map((b) => b.branch);
+  const mine = ++groupToken;
+  if (todo.length) {
+    try {
+      const found = new Map(await api.branchGroups(repo.path, todo));
+      for (const b of candidates) if (todo.includes(b.branch)) groupCache.set(key(b), found.get(b.branch) ?? 0);
+    } catch {
+      return;
+    }
+  }
+  if (mine !== groupToken) return;
+  const out: Record<string, number> = {};
+  for (const b of candidates) {
+    const n = groupCache.get(key(b)) ?? 0;
+    if (n > 1) out[b.branch] = n;
+  }
+  groupCounts.value = out;
+}
+
+/** Create this period's work branch from the integration branch and switch to it. */
+function startPeriod() {
+  const r = roles.value;
+  if (!r?.currentPeriod || !r.integration) return;
+  const name = r.currentPeriod;
+  const from = r.integration;
+  void runOp(async (repo) => {
+    await api.createBranch(repo, name, from, true);
+    return `Started ${name} from ${from}.`;
+  }, `starting ${name}`);
+}
+
+/** After closing an ended period, start the current one if it does not exist yet. */
+let startPeriodAfterMerge = false;
+function closePeriod(branch: string) {
+  const r = roles.value;
+  if (!r?.integration) return;
+  startPeriodAfterMerge = !r.hasCurrentPeriod;
+  mergeRequest.value = { source: branch, target: r.integration };
+}
+
+/** Promote along the chain; a target that does not exist yet is created from the source. */
+function promote(source: string, target: string) {
+  const exists = branchInfo.value?.branches.some((b) => b.kind === "local" && b.branch === target);
+  if (exists) {
+    mergeRequest.value = { source, target };
+    return;
+  }
+  void runOp(async (repo) => {
+    await api.createBranch(repo, target, source, false);
+    return `Created ${target} from ${source}.`;
+  }, `creating ${target}`);
 }
 
 let githubToken = 0;
@@ -303,6 +409,13 @@ async function loadGithub() {
     identity.value = id;
     github.value = gh;
     githubLoadedAt = Date.now();
+    // GitHub's default branch outranks init.defaultBranch and the usual names; reload the
+    // branches when it decides differently.
+    const info = branchInfo.value;
+    if (gh.defaultBranch && info && ["init.defaultBranch", "name", ""].includes(info.defaultSource) && gh.defaultBranch !== info.defaultBranch) {
+      const fresh = await api.listBranches(repo.path);
+      if (mine === githubToken) branchInfo.value = fresh;
+    }
   } catch (e) {
     if (mine === githubToken) error.value = errorText(e);
   } finally {
@@ -505,8 +618,10 @@ async function fetchAll() {
   }
 }
 
-async function onCommitted(hash: string) {
+async function onCommitted(hash: string, newBranch?: string) {
+  const from = branchInfo.value?.head;
   await refresh();
+  if (newBranch) notice.value = `Committed on the new branch ${newBranch}; ${from ?? "the previous branch"} is unchanged.`;
   selected.value = null;
   detail.value = null;
   void select(hash);
@@ -587,9 +702,12 @@ async function onMerged(state: OperationState) {
   const req = mergeRequest.value;
   mergeRequest.value = null;
   op.value = state;
+  const startNext = startPeriodAfterMerge;
+  startPeriodAfterMerge = false;
   if (state.conflicted.length) view.value = "changes";
   else if (req && state.kind === "none") notice.value = `Merged ${req.source} into ${req.target}.`;
   await refresh();
+  if (startNext && state.kind === "none" && !state.conflicted.length && roles.value && !roles.value.hasCurrentPeriod) startPeriod();
 }
 
 async function loadQueue() {
@@ -623,9 +741,20 @@ async function onRedated(message: string) {
   await refresh();
 }
 
+function openSplit() {
+  splitBase = branchInfo.value?.headHash ?? null;
+  splitOpen.value = true;
+}
+
 async function onSplitDone(message: string) {
   splitOpen.value = false;
   notice.value = message;
+  const branch = branchInfo.value?.head;
+  const base = splitBase;
+  // Commits that landed on a protected branch can go to branches of their own right away.
+  if (headProtected.value && branch && base && message.startsWith("Created")) {
+    noticeAction.value = { for: message, label: "Move to branches", run: () => openResplit(branch, { base, moveOff: true }) };
+  }
   await refresh();
 }
 
@@ -675,7 +804,7 @@ function openBranchMenu(b: Branch, x: number, y: number) {
       push: pushBranch,
       createPr: (branch) => (prBranch.value = branch),
       openUrl: openLink,
-      resplit: (branch) => (resplitBranch.value = branch),
+      resplit: (branch) => openResplit(branch),
       pushLater: (branch) => (schedule.value = { mode: "push", branch }),
       drip: (branch) => (schedule.value = { mode: "drip", branch }),
       redate: (branch) => (redateBranch.value = branch),
@@ -722,7 +851,7 @@ async function openRowMenu(row: Row, x: number, y: number) {
       title: `${row.hash.slice(0, 7)} ${row.subject}`,
       items: commitItems(row, ctx, d.message, opBlocked.value, github.value, {
         newBranch: (hash) =>
-          (branchDialog.value = { mode: "create", start: hash, commitLabel: `${hash.slice(0, 7)} ${row.subject}` }),
+          (branchDialog.value = { mode: "create", start: hash, commitLabel: `${hash.slice(0, 7)} ${row.subject}`, subject: row.subject }),
         move: (r) => (targetDialog.value = { mode: "move", hash: r.hash, subject: r.subject }),
         copy: (r) => (targetDialog.value = { mode: "copy", hash: r.hash, subject: r.subject }),
         reshapeFrom: (hash) => openReshape(`${hash}^`),
@@ -1258,6 +1387,19 @@ onBeforeUnmount(() => {
       <button class="link" @click="notice = null">Dismiss</button>
     </div>
 
+    <div v-if="strayCommits && !opMessage" class="stray-bar">
+      <span>
+        {{ strayCommits.branch }} has {{ strayCommits.ahead }} {{ strayCommits.ahead === 1 ? "commit" : "commits" }} that
+        {{ strayCommits.upstream }} does not have, and {{ strayCommits.branch }} is protected.
+      </span>
+      <span class="op-actions">
+        <button class="primary" title="Open the resplit board with these commits grouped into branches" @click="moveStrayCommits">
+          Move to branches
+        </button>
+        <button class="link" @click="dismissStray">Dismiss</button>
+      </span>
+    </div>
+
     <div v-if="opMessage" class="op-bar" :class="{ conflict: op?.conflicted.length }">
       <span>{{ opMessage }}</span>
       <span class="op-actions">
@@ -1287,7 +1429,13 @@ onBeforeUnmount(() => {
         @cleanup="showCleanup = true"
         @view="view = $event"
         @menu="openBranchMenu"
-        @new-branch="branchDialog = { mode: 'create', start: branchInfo?.head ?? 'HEAD' }"
+        @new-branch="branchDialog = { mode: 'create', start: roles?.startFrom ?? branchInfo?.head ?? 'HEAD' }"
+        :roles="roles"
+        :group-counts="groupCounts"
+        @start-period="startPeriod"
+        @close-period="closePeriod"
+        @promote="promote"
+        @resplit="openResplit($event)"
         :stashes="stashes"
         @stash-menu="openStashMenu"
         @new-stash="showStash = true"
@@ -1301,6 +1449,7 @@ onBeforeUnmount(() => {
         :repo-name="current.name"
         :settings="settings"
         :identity="identity"
+        :branch-info="branchInfo"
         :section="settingsSection"
         :blocked="settingsBlocked"
         @save="saveSettings"
@@ -1328,9 +1477,10 @@ onBeforeUnmount(() => {
         :branch="branchInfo?.head ?? op?.branch ?? null"
         :splitting="op?.split ?? null"
         :version="version"
+        :protected-branch="headProtected"
         @changed="refresh()"
         @committed="onCommitted"
-        @split="splitOpen = true"
+        @split="openSplit"
         @commit-later="(message) => (schedule = { mode: 'commit', branch: branchInfo?.head ?? '', message })"
         @error="error = $event"
         @open="openInIde"
@@ -1450,6 +1600,7 @@ onBeforeUnmount(() => {
       :from="branchDialog.mode === 'rename' ? branchDialog.from : undefined"
       :start="branchDialog.mode === 'create' ? branchDialog.start : undefined"
       :commit-label="branchDialog.mode === 'create' ? branchDialog.commitLabel : undefined"
+      :suggest-from="branchDialog.mode === 'create' ? branchDialog.subject : undefined"
       :branches="[...localBranches, ...remoteBranchNames]"
       :current="branchInfo?.head ?? null"
       @done="onBranchDone"
@@ -1546,6 +1697,10 @@ onBeforeUnmount(() => {
       :repo="current.path"
       :branch="resplitBranch"
       :info="branchInfo"
+      :base="resplitOpts.base"
+      :move-off="resplitOpts.moveOff"
+      :merge-into="roles?.startFrom"
+      :protected-branch="!!roles?.protected.has(resplitBranch)"
       @created="onResplit"
       @close="resplitBranch = null"
     />
@@ -1669,7 +1824,8 @@ onBeforeUnmount(() => {
   user-select: text;
 }
 
-.op-bar {
+.op-bar,
+.stray-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;

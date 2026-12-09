@@ -1,6 +1,7 @@
 mod autosplit;
 mod blocks;
 mod branches;
+mod branching;
 mod changes;
 mod cleanup;
 mod commits;
@@ -639,6 +640,7 @@ async fn resplit_preview(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn resplit_create(
     repo: String,
     branch: String,
@@ -647,6 +649,7 @@ async fn resplit_create(
     groups: Vec<resplit::Group>,
     delete_source: bool,
     merge_into: Option<String>,
+    move_off: Option<bool>,
 ) -> Result<String, String> {
     blocking(move || {
         resplit::create(
@@ -655,8 +658,11 @@ async fn resplit_create(
             &base_ref,
             &base,
             &groups,
-            delete_source,
-            merge_into.as_deref(),
+            &resplit::Finish {
+                delete_source,
+                merge_into: merge_into.as_deref(),
+                move_off: move_off.unwrap_or(false),
+            },
         )
     })
     .await
@@ -779,7 +785,9 @@ fn set_title_bar_color(
 
 #[tauri::command]
 fn get_settings(app: AppHandle) -> Result<settings::Settings, String> {
-    Ok(settings::load(&config_dir(&app)?))
+    let s = settings::load(&config_dir(&app)?);
+    branching::install(&s.repo_branching);
+    Ok(s)
 }
 
 #[tauri::command]
@@ -787,7 +795,69 @@ fn save_settings(
     app: AppHandle,
     settings: settings::Settings,
 ) -> Result<settings::Settings, String> {
-    settings::save(&config_dir(&app)?, &settings)
+    let saved = settings::save(&config_dir(&app)?, &settings)?;
+    branching::install(&saved.repo_branching);
+    Ok(saved)
+}
+
+/// The name a new branch for this commit subject gets, made unique among the local branches.
+#[tauri::command]
+async fn branch_name_for(repo: String, subject: String) -> Result<String, String> {
+    blocking(move || {
+        let repo = PathBuf::from(repo);
+        Ok(branching::unique(
+            &repo,
+            &branching::name_for(&repo, &subject),
+        ))
+    })
+    .await
+}
+
+/// Names for example subjects by a pattern being edited in Settings.
+#[tauri::command]
+fn branch_name_preview(pattern: String, words: u32, subjects: Vec<String>) -> Vec<String> {
+    subjects
+        .iter()
+        .map(|s| branching::apply(&pattern, words, s))
+        .collect()
+}
+
+#[tauri::command]
+async fn commit_to_new_branch(
+    repo: String,
+    name: String,
+    message: String,
+) -> Result<String, String> {
+    blocking(move || changes::commit_to_new_branch(&PathBuf::from(repo), &name, &message)).await
+}
+
+/// Branches whose commits since the default branch fall into several independent groups, with
+/// the number of groups. Branches with errors or a single group are left out.
+#[tauri::command]
+async fn branch_groups(
+    repo: String,
+    branches: Vec<String>,
+) -> Result<Vec<(String, usize)>, String> {
+    blocking(move || {
+        let repo = PathBuf::from(repo);
+        let mut out = Vec::new();
+        for b in branches.iter().take(12) {
+            let Ok(source) = resplit::load(&repo, b, None) else {
+                continue;
+            };
+            if source.commits.len() < 2 || source.commits.len() > 40 {
+                continue;
+            }
+            let hashes: Vec<String> = source.commits.iter().map(|c| c.hash.clone()).collect();
+            if let Ok(groups) = autosplit::suggest_branches(&repo, &hashes)
+                && groups.len() > 1
+            {
+                out.push((b.clone(), groups.len()));
+            }
+        }
+        Ok(out)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -861,6 +931,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            if let Ok(dir) = config_dir(app.handle()) {
+                branching::install(&settings::load(&dir).repo_branching);
+            }
             start_queue_runner(app.handle().clone());
             Ok(())
         })
@@ -943,6 +1016,10 @@ pub fn run() {
             resplit_create,
             merge_preview,
             merge_branch,
+            branch_name_for,
+            branch_name_preview,
+            commit_to_new_branch,
+            branch_groups,
             switch_branch,
             list_profiles,
             save_profile,

@@ -13,10 +13,13 @@ const props = defineProps<{
   branch: string | null;
   version: number;
   splitting: SplitInfo | null;
+  /** The current branch should not get direct commits (its layout protects it). */
+  protectedBranch: boolean;
 }>();
 const emit = defineEmits<{
   changed: [];
-  committed: [hash: string];
+  /** `newBranch` when the commit went to a new branch instead of the current one. */
+  committed: [hash: string, newBranch?: string];
   error: [message: string];
   open: [path: string, line?: number];
   split: [];
@@ -209,6 +212,51 @@ defineExpose({ clearMessage });
 
 const canCommit = computed(() => !busy.value && stagedCount.value > 0 && summary.value.trim().length > 0);
 
+// On a protected branch the commit goes to a new branch named from the summary, unless "Commit
+// here anyway" is used.
+const toNewBranch = computed(() => props.protectedBranch && !props.splitting && !!props.branch);
+const newBranchName = ref("");
+let nameTimer: ReturnType<typeof setTimeout> | undefined;
+let nameToken = 0;
+watch(
+  () => [toNewBranch.value, summary.value, props.version] as const,
+  ([on, text]) => {
+    clearTimeout(nameTimer);
+    if (!on || !text.trim()) {
+      newBranchName.value = "";
+      return;
+    }
+    const mine = ++nameToken;
+    nameTimer = setTimeout(async () => {
+      const name = await api.branchNameFor(props.repo, text.trim()).catch(() => "");
+      if (mine === nameToken) newBranchName.value = name;
+    }, 200);
+  },
+  { immediate: true },
+);
+
+function submit() {
+  if (toNewBranch.value) void commitToNewBranch();
+  else void commit();
+}
+
+async function commitToNewBranch() {
+  if (!canCommit.value || !newBranchName.value) return;
+  busy.value = true;
+  try {
+    const name = newBranchName.value;
+    const hash = await api.commitToNewBranch(props.repo, name, fullMessage());
+    summary.value = "";
+    description.value = "";
+    suggestion.value = null;
+    emit("committed", hash, name);
+  } catch (e) {
+    emit("error", errorText(e));
+  } finally {
+    busy.value = false;
+  }
+}
+
 async function commit() {
   if (!canCommit.value) return;
   busy.value = true;
@@ -263,7 +311,7 @@ async function commit() {
       />
       <div v-if="!files.length" class="clean muted">No local changes.</div>
 
-      <form class="commit" @submit.prevent="commit">
+      <form class="commit" @submit.prevent="submit">
         <div class="summary-row">
           <input v-model="summary" class="summary" placeholder="Summary (required)" :disabled="busy" />
           <button
@@ -278,7 +326,16 @@ async function commit() {
         </div>
         <textarea v-model="description" placeholder="Description" rows="4" :disabled="busy" />
         <div class="commit-row">
-          <button class="primary" type="submit" :disabled="!canCommit">
+          <button
+            v-if="toNewBranch"
+            class="primary new-branch"
+            type="submit"
+            :disabled="!canCommit || !newBranchName"
+            :title="`${branch} is protected. Create ${newBranchName || 'a branch named from the summary'} at the current commit, switch to it and commit there; ${branch} stays where it is.`"
+          >
+            Commit to new branch <span class="mono">{{ newBranchName || "..." }}</span>
+          </button>
+          <button v-else class="primary" type="submit" :disabled="!canCommit">
             {{ splitting ? "Commit part with" : "Commit" }} {{ stagedCount }} {{ stagedCount === 1 ? "file" : "files" }}{{
               branch ? ` to ${branch}` : ""
             }}
@@ -293,6 +350,16 @@ async function commit() {
             Later...
           </button>
         </div>
+        <button
+          v-if="toNewBranch"
+          type="button"
+          class="anyway"
+          :disabled="!canCommit"
+          :title="`Commit ${stagedCount} ${stagedCount === 1 ? 'file' : 'files'} directly to ${branch}`"
+          @click="commit"
+        >
+          Commit to {{ branch }} anyway
+        </button>
       </form>
     </div>
 
@@ -377,6 +444,31 @@ async function commit() {
 
 .commit-row .primary {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The new branch's name matters more than one line: let it wrap. */
+.commit-row .primary.new-branch {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
+.anyway {
+  align-self: flex-start;
+  padding: 2px 8px;
+  font-size: 12px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.anyway:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--bg-hover);
 }
 
 .summary-row {

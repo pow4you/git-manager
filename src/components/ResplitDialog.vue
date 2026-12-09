@@ -5,7 +5,19 @@ import { useEscapeLayer } from "../layers";
 import { api, errorText } from "../api";
 import { startDrag, type DropDetail } from "../drag";
 
-const props = defineProps<{ repo: string; branch: string; info: BranchInfo }>();
+const props = defineProps<{
+  repo: string;
+  branch: string;
+  info: BranchInfo;
+  /** Where the new branches start; the default branch when not given. */
+  base?: string | null;
+  /** Start with "Move the commits off" ticked (commits that landed on a protected branch). */
+  moveOff?: boolean;
+  /** Where "Merge each new branch" merges: the layout's start branch, else the default branch. */
+  mergeInto?: string | null;
+  /** The branch is protected by its layout, so moving the commits off it is offered. */
+  protectedBranch?: boolean;
+}>();
 const emit = defineEmits<{ close: []; created: [message: string] }>();
 
 interface Column {
@@ -24,10 +36,12 @@ const busy = ref(false);
 useEscapeLayer(() => !busy.value && emit("close"));
 const error = ref<string | null>(null);
 const deleteSource = ref(false);
+/** Move the commits off the source branch: it goes back to where it left the base. */
+const moveOffSource = ref(!!props.moveOff);
 /** Merge each new branch into the default branch afterwards. */
 const mergeAfter = ref(false);
 const mergeTarget = computed(() => {
-  const d = props.info.defaultBranch;
+  const d = props.mergeInto ?? props.info.defaultBranch;
   return d && d !== props.branch ? d : null;
 });
 const mergeTitle = computed(() =>
@@ -47,18 +61,18 @@ const baseOptions = computed(() => {
   return [...new Set(list)];
 });
 
+/** A commit given as the base (HEAD before the splitter ran) reads as that, not as a hash. */
+function baseLabel(ref: string): string {
+  return /^[0-9a-f]{40}$/.test(ref) ? `where ${props.branch} was before` : ref;
+}
+
 const existing = computed(() => new Set(props.info.branches.filter((b) => b.kind === "local").map((b) => b.branch)));
 
-function slug(subject: string): string {
-  return (
-    subject
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .split("-")
-      .slice(0, 4)
-      .join("-") || "branch"
-  );
+/** The naming rule's name for a commit (computed by the backend when the board loads). */
+function nameOf(hash: string): string {
+  const s = source.value;
+  const i = s?.commits.findIndex((c) => c.hash === hash) ?? -1;
+  return (s && i >= 0 ? s.names[i] : null) ?? "branch";
 }
 
 function uniqueName(wanted: string, taken: Set<string>): string {
@@ -75,9 +89,9 @@ async function load(base: string | null) {
     const s = await api.resplitLoad(props.repo, props.branch, base);
     source.value = s;
     baseRef.value = s.baseRef;
-    // Start with one branch per commit; drag commits together to combine them.
-    const taken = new Set<string>();
-    columns.value = s.commits.map((c) => ({ id: nextId++, name: uniqueName(slug(c.subject), taken), commits: [c.hash] }));
+    onePerCommit();
+    // The board opens with the suggested grouping; "One branch per commit" undoes it.
+    if (s.commits.length > 1) await suggestBranches();
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -85,7 +99,14 @@ async function load(base: string | null) {
   }
 }
 
-onMounted(() => load(null));
+function onePerCommit() {
+  const s = source.value;
+  if (!s) return;
+  const taken = new Set<string>();
+  columns.value = s.commits.map((c) => ({ id: nextId++, name: uniqueName(nameOf(c.hash), taken), commits: [c.hash] }));
+}
+
+onMounted(() => load(props.base ?? null));
 
 const byHash = computed(() => new Map((source.value?.commits ?? []).map((c, i) => [c.hash, { ...c, index: i }])));
 
@@ -105,9 +126,8 @@ function moveTo(hash: string, target: number | "out" | "new") {
   for (const col of columns.value) col.commits = col.commits.filter((h) => h !== hash);
   if (target === "out") return;
   if (target === "new") {
-    const c = byHash.value.get(hash);
     const taken = new Set(columns.value.map((x) => x.name));
-    columns.value.push({ id: nextId++, name: uniqueName(slug(c?.subject ?? "branch"), taken), commits: [hash] });
+    columns.value.push({ id: nextId++, name: uniqueName(nameOf(hash), taken), commits: [hash] });
     return;
   }
   columns.value.find((c) => c.id === target)?.commits.push(hash);
@@ -188,9 +208,26 @@ watch(
 
 const problems = computed(() => filled.value.some((c) => previews.value.get(c.id)?.problem || previews.value.get(c.id)?.conflict));
 
-const canDelete = computed(() => !!source.value && !source.value.checkedOut && unassigned.value.length === 0);
+const canDelete = computed(
+  () => !!source.value && !source.value.checkedOut && unassigned.value.length === 0 && !moveOffSource.value,
+);
 watch(canDelete, (ok) => {
   if (!ok) deleteSource.value = false;
+});
+
+const offerMoveOff = computed(() => !!props.protectedBranch || !!props.moveOff);
+const canMoveOff = computed(() => !!source.value && unassigned.value.length === 0 && !deleteSource.value);
+const moveOffTitle = computed(() => {
+  if (unassigned.value.length) return `Some commits are left out; moving them off ${props.branch} would drop them.`;
+  const back = source.value ? ` (${source.value.base.slice(0, 8)}, ${source.value.baseSubject})` : "";
+  return `${props.branch} goes back to where it left ${baseRef.value ?? "the base"}${back}; the commits live on the new branches.${
+    source.value?.checkedOut ? " Its files change with it; uncommitted changes in other files stay." : ""
+  } Refused for commits that are already pushed. Undo puts them back.`;
+});
+// Merging the branches back into the branch they are moved off would undo the move.
+const canMerge = computed(() => !!mergeTarget.value && !(moveOffSource.value && mergeTarget.value === props.branch));
+watch(canMerge, (ok) => {
+  if (!ok) mergeAfter.value = false;
 });
 
 const deleteTitle = computed(() => {
@@ -215,7 +252,8 @@ async function create() {
       source.value.base,
       filled.value.map((c) => ({ name: c.name.trim(), commits: c.commits })),
       deleteSource.value,
-      mergeAfter.value && mergeTarget.value ? mergeTarget.value : null,
+      mergeAfter.value && canMerge.value ? mergeTarget.value : null,
+      moveOffSource.value && canMoveOff.value,
     );
     emit("created", msg);
   } catch (e) {
@@ -234,11 +272,16 @@ async function create() {
         <p class="muted">
           New branches start from
           <select :value="baseRef ?? ''" :disabled="busy || loading" @change="changeBase">
-            <option v-for="b in baseOptions" :key="b" :value="b">{{ b }}</option>
+            <option v-for="b in baseOptions" :key="b" :value="b">{{ baseLabel(b) }}</option>
           </select>
           <template v-if="source">
             (<span class="mono">{{ source.base.slice(0, 8) }}</span> {{ source.baseSubject }}). Drag commits between
-            columns; each column becomes a branch. Your files are not touched.
+            columns; each column becomes a branch.
+            {{
+              moveOffSource && canMoveOff && source?.checkedOut
+                ? `Moving the commits off ${branch} changes your files with it.`
+                : "Your files are not touched."
+            }}
           </template>
         </p>
       </header>
@@ -325,18 +368,25 @@ async function create() {
           >
             {{ suggesting ? "Suggesting..." : "Suggest branches" }}
           </button>
+          <button class="add" :disabled="busy" title="Start over with one branch per commit" @click="onePerCommit">
+            One branch per commit
+          </button>
         </div>
       </div>
 
       <p v-if="error" class="error">{{ error }}</p>
 
       <footer>
-        <label class="delete" :title="deleteTitle">
+        <label v-if="offerMoveOff" class="delete" :title="moveOffTitle">
+          <input v-model="moveOffSource" type="checkbox" :disabled="!canMoveOff || busy" />
+          Move the commits off {{ branch }}
+        </label>
+        <label v-else class="delete" :title="deleteTitle">
           <input v-model="deleteSource" type="checkbox" :disabled="!canDelete || busy" />
           Delete {{ branch }} afterwards
         </label>
         <label class="delete" :title="mergeTitle">
-          <input v-model="mergeAfter" type="checkbox" :disabled="!mergeTarget || busy" />
+          <input v-model="mergeAfter" type="checkbox" :disabled="!canMerge || busy" />
           Merge each new branch into {{ mergeTarget ?? "main" }} with a merge commit
         </label>
         <span class="spacer muted small">{{ checking ? "Checking..." : "Undo is available afterwards." }}</span>
@@ -350,7 +400,9 @@ async function create() {
           {{
             busy
               ? "Creating..."
-              : `Create ${filled.length} ${filled.length === 1 ? "branch" : "branches"}${mergeAfter && mergeTarget ? ` and merge into ${mergeTarget}` : ""}`
+              : `Create ${filled.length} ${filled.length === 1 ? "branch" : "branches"}${
+                  moveOffSource && canMoveOff ? ` and move them off ${branch}` : mergeAfter && canMerge ? ` and merge into ${mergeTarget}` : ""
+                }`
           }}
         </button>
       </footer>

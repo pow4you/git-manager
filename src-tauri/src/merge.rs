@@ -44,13 +44,19 @@ fn source_ref(repo: &Path, source: &str) -> Result<String, String> {
     Err(format!("{source} is not a branch."))
 }
 
-pub(crate) fn default_message(source_ref: &str, source: &str, target: &str) -> String {
+/// Git's own wording: "Merge branch 'x'", with " into y" unless y is the default branch.
+pub(crate) fn default_message(repo: &Path, source_ref: &str, source: &str, target: &str) -> String {
     let what = if source_ref.starts_with("refs/remotes/") {
         format!("Merge remote-tracking branch '{source}'")
     } else {
         format!("Merge branch '{source}'")
     };
-    if target == "main" || target == "master" {
+    let default = crate::branches::list(repo)
+        .ok()
+        .and_then(|i| i.default_branch);
+    if default.as_deref() == Some(target)
+        || (default.is_none() && (target == "main" || target == "master"))
+    {
         what
     } else {
         format!("{what} into {target}")
@@ -79,7 +85,7 @@ pub fn preview(repo: &Path, source: &str, target: &str) -> Result<MergePreview, 
         already_merged: commits == 0,
         conflicts,
         target_checked_out: current_branch(repo).ok().as_deref() == Some(target),
-        message: default_message(&sref, source, target),
+        message: default_message(repo, &sref, source, target),
     })
 }
 
