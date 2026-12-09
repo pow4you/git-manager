@@ -42,6 +42,7 @@ useEscapeLayer(() => !busy.value && emit("close"));
 let nextId = 1;
 let nextKey = 1;
 const COLLAPSED_LINES = 12;
+const byId = computed(() => new Map(units.value.map((u, i) => [u.id, { ...u, index: i }])));
 const unitOf = (c: Card) => byId.value.get(c.unit)!;
 
 onMounted(async () => {
@@ -56,7 +57,6 @@ onMounted(async () => {
   }
 });
 
-const byId = computed(() => new Map(units.value.map((u, i) => [u.id, { ...u, index: i }])));
 
 function unitsOf(ids: string[]) {
   return ids
@@ -76,11 +76,6 @@ function sorted(cards: Card[]): Card[] {
 }
 
 /** Which unit defines each name. */
-const definer = computed(() => {
-  const m = new Map<string, string>();
-  for (const u of units.value) for (const d of u.defines) m.set(d, u.id);
-  return m;
-});
 function colIndex(col: number): number {
   return groups.value.findIndex((g) => g.id === col);
 }
@@ -163,6 +158,11 @@ const KIND_LABEL: Partial<Record<SplitKind, string>> = {
 const firstPlace = computed(() => {
   const m = new Map<string, number>();
   groups.value.forEach((g, i) => g.cards.forEach((c) => !m.has(c.unit) && m.set(c.unit, i)));
+  return m;
+});
+const definer = computed(() => {
+  const m = new Map<string, string>();
+  for (const u of units.value) for (const d of u.defines) m.set(d, u.id);
   return m;
 });
 function warning(card: Card, col: number): string | null {
