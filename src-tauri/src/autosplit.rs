@@ -10,6 +10,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::blocks::{self, Block, Changes, Kind};
 use crate::changes::{DiffLine, Hunk};
 use crate::git;
 use crate::reshape::current_branch;
@@ -312,14 +313,29 @@ pub fn propose(repo: &Path) -> Result<Proposal, String> {
 /// The message suggested for a set of blocks, for a group edited by hand. Line ids count for
 /// the block they belong to.
 pub fn message_for_units(repo: &Path, ids: &[String]) -> Result<suggest::Suggestion, String> {
-    let (_, files) = read_changes(repo)?;
-    let pieces = pieces(repo, &files);
+    let (_, ch) = load(repo)?;
     let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
-    let members: Vec<&Piece> = pieces
+    let atom_block: HashMap<usize, usize> = ch
+        .blocks
         .iter()
-        .filter(|p| wanted.contains(p.unit.id.as_str()))
+        .enumerate()
+        .flat_map(|(i, b)| b.atoms.iter().map(move |&a| (a, i)))
         .collect();
-    Ok(message_for(&members, &files))
+    let mut members: BTreeSet<usize> = BTreeSet::new();
+    for (i, b) in ch.blocks.iter().enumerate() {
+        if wanted.contains(b.id.as_str()) {
+            members.insert(i);
+        }
+    }
+    for (a, atom) in ch.atoms.iter().enumerate() {
+        if wanted.contains(atom.id.as_str())
+            && let Some(&b) = atom_block.get(&a)
+        {
+            members.insert(b);
+        }
+    }
+    let members: Vec<usize> = members.into_iter().collect();
+    Ok(blocks::message(&ch, &members))
 }
 
 /// What one group commits: whole blocks and single lines.
