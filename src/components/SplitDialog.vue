@@ -35,6 +35,7 @@ const busy = ref(false);
 const error = ref<string | null>(null);
 const open = ref<Set<string>>(new Set());
 const expanded = ref<Set<number>>(new Set());
+const selected = ref<Map<number, Set<string>>>(new Map());
 let anchor: { card: number; line: string } | null = null;
 useEscapeLayer(() => !busy.value && emit("close"));
 let nextId = 1;
@@ -102,6 +103,9 @@ function moveTo(id: string, target: number | "out" | "new") {
     return;
   }
   groups.value.find((g) => g.id === target)?.units.push(id);
+function selectionOf(key: number): string[] {
+  return [...(selected.value.get(key) ?? [])];
+}
 }
 
 function onMove(id: string, e: Event) {
