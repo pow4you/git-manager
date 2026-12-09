@@ -171,7 +171,7 @@ export function installMockIpc() {
     id, path, status: "modified", whole: false, symbol, label, kind,
     lines: lines.map((l) => ({ id: `${id}-l${lineNo++}`, kind: l.kind, text: l.text, oldNo: l.oldNo, newNo: l.newNo })),
     moreLines: 0, added: lines.filter((l) => l.kind === "+").length, removed: lines.filter((l) => l.kind === "-").length,
-    defines: [] as string[], uses: [] as string[], reason: "",
+    defines: [] as string[], uses: [] as { name: string; by: string[] }[], reason: "",
     ...extra,
   });
   const splitUnits = [
@@ -186,7 +186,7 @@ export function installMockIpc() {
       { reason: "Imports for search." }),
     block("u-search", "src/search.ts", "search", "search", "code",
       [line("-", "  return items.filter((i) => i.includes(q));", 12, null), line("+", "  return items.filter((i) => helper(i).includes(helper(q)));", null, 13)],
-      { uses: ["helper"], reason: "Uses helper from helper.ts." }),
+      { uses: [{ name: "helper", by: ["u-helper"] }], reason: "Uses helper from helper.ts." }),
     block("u-highlight", "src/search.ts", "highlightMatch", "highlightMatch (new)", "code",
       [line("+", "", null, 15), line("+", "export function highlightMatch(s: string, q: string) {", null, 16), line("+", "  const at = s.toLowerCase().indexOf(q.toLowerCase());", null, 17), line("+", "  if (at < 0) return s;", null, 18), line("+", "  return `${s.slice(0, at)}<mark>${s.slice(at, at + q.length)}</mark>${s.slice(at + q.length)}`;", null, 19), line("+", "}", null, 20)],
       { defines: ["highlightMatch"], reason: "No link to other changes found. Same file as search." }),
