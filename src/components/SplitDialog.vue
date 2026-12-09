@@ -34,6 +34,7 @@ const loading = ref(true);
 const busy = ref(false);
 const error = ref<string | null>(null);
 const open = ref<Set<string>>(new Set());
+const expanded = ref<Set<number>>(new Set());
 let anchor: { card: number; line: string } | null = null;
 useEscapeLayer(() => !busy.value && emit("close"));
 let nextId = 1;
@@ -131,11 +132,11 @@ function removeGroup(id: number) {
   groups.value = groups.value.filter((g) => g.id !== id);
 }
 
-function toggle(id: string) {
-  const s = new Set(open.value);
-  if (s.has(id)) s.delete(id);
-  else s.add(id);
-  open.value = s;
+function toggleExpanded(key: number) {
+  const s = new Set(expanded.value);
+  if (s.has(key)) s.delete(key);
+  else s.add(key);
+  expanded.value = s;
 }
 
 function fileName(path: string) {
