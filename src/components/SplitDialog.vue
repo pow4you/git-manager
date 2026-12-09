@@ -125,7 +125,7 @@ function shift(i: number, by: number) {
 }
 
 function addGroup() {
-  groups.value.push({ id: nextId++, summary: "", description: "", units: [], auto: true });
+  groups.value.push({ id: nextId++, summary: "", description: "", cards: [], auto: true });
 }
 
 function removeGroup(id: number) {
@@ -231,7 +231,7 @@ function resetMessage(g: Group) {
   void refreshMessages();
 }
 
-const filled = computed(() => groups.value.filter((g) => g.units.length));
+const filled = computed(() => groups.value.filter((g) => g.cards.length));
 const missingMessage = computed(() => filled.value.some((g) => !g.summary.trim()));
 
 async function commitAll() {
