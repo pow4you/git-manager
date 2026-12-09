@@ -121,6 +121,15 @@ pub fn reaches(user: &str, def: &str, public: bool) -> bool {
     }
     public || (lang == "rust" && user.starts_with(&rust_module_dir(def)))
 }
+
+/// The folder holding the submodules of a Rust file.
+fn rust_module_dir(path: &str) -> String {
+    let (dir, file) = path.rsplit_once('/').unwrap_or(("", path));
+    match file {
+        "lib.rs" | "main.rs" | "mod.rs" if dir.is_empty() => String::new(),
+        "lib.rs" | "main.rs" | "mod.rs" => format!("{dir}/"),
+        _ => format!("{}/", path.trim_end_matches(".rs")),
+    }
 }
 
 pub(crate) fn is_identifier(s: &str) -> bool {
