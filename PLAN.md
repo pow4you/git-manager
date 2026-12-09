@@ -1,12 +1,185 @@
 # Git manager: plan
 
-Status: approved 2026-12-08 (scope and stack as below). M1 and M2 implemented 2026-12-08, M3 to M5 on 2026-12-09. Auth decided: HTTPS through Git Credential Manager, tokens read with `git credential fill` (no keychain storage, no OAuth app).
+Status (2026-12-09): M1 to M5 are done. The roadmap M6 to M15 below was approved on 2026-12-09, after being regrouped into three phases with Settings and the IDE choice added as M6. Nothing after M5 is built yet; M6 is next.
 
 ## Problem
 
 GitHub Desktop has the right feel (calm, few controls, plain-language actions) but no branch graph, no way to split or reshape commits, and it is tied to one GitHub account. Fork and GitKraken have the history tools but cost money and bury them in a busy UI; Gitnuro and Ungit look cluttered and still miss the operations. The goal is a small cross-platform app for branch and history work, with GitHub Desktop's simplicity, that hands diffs and conflicts to WebStorm.
 
-## Must-haves for v1
+## Decisions
+
+- Stack: Tauri 2 with a Vue 3 + TypeScript UI, and a Rust backend that calls the git CLI (details under "Stack" in the appendix).
+- GitHub auth: HTTPS through Git Credential Manager. Each repo is pinned to an account with `credential.https://github.com.username`; the API token is read with `git credential fill` and kept in memory only. No keychain storage, no OAuth app (decided 2026-12-09).
+- Diffs are shown read-only in the app; editing and conflict resolution happen in your IDE (WebStorm by default, selectable globally and per repo from M6).
+- Every operation that moves or deletes refs goes through the undo log (one click back, as long as nothing was committed on top since).
+- Plain-language labels ("Update from main", "Merge into main", "Delete merged branches"), with the git command shown on hover.
+
+## Roadmap
+
+| # | Milestone | Status | Needs |
+|---|---|---|---|
+| M1 | Read-only graph, branch cleanup | done `aed84ec` | |
+| M2 | Changes view with hunk and line staging | done `2cae49d` | |
+| M3 | Reshape and split, with undo | done `5b117fa` | |
+| M4 | Resplit board, merge with merge commit | done `bccc646` | |
+| M5 | Account profiles, PR and CI status, push, create PR | done `7a7dd65` | |
+| **Phase 1: daily driver** | | | |
+| M6 | Settings, IDE choice, shakedown | next | |
+| M7 | Look and feel, logo | planned | M6 |
+| M8 | File trees with line counts, commit preview | planned | M7 |
+| M9 | Acting from the graph and the sidebar | planned | M8 |
+| M10 | Syncing and stash | planned | M9 |
+| **Phase 2: GitHub and repositories** | | | |
+| M11 | GitHub accounts, new, clone and publish repositories | planned | M10 |
+| **Phase 3: speed and automation** | | | |
+| M12 | Shortcuts: drag and drop, resplit then merge | planned | M9 |
+| M13 | Commit message and split helpers (rule-based) | planned | M8 |
+| M14 | Timed and staggered commits and pushes | planned | M10 |
+| M15 | Local model for commit messages | planned | M13 |
+
+Why this order:
+- Phase 1 makes the app usable every day without WebStorm's git window: seeing changes in full, acting on commits, staying in sync. Phase 2 adds what you need once per repository. Phase 3 speeds up work the app can already do.
+- Settings and the IDE choice come first (M6): "Open in WebStorm" is on every file list, and the shakedown that checks it should check the version that lets you pick the IDE. The Settings view is also where theme and other options from later milestones go.
+- Styling comes right after (M7) because every later milestone adds screens. Done early, it is done once, and new screens are built in the final look; the Settings view is the only screen restyled after the fact.
+- Drag and drop (M12) waits until the operations it triggers exist (move and copy commits arrive in M9).
+- The local model (M15) builds on the rule-based summaries of M13.
+
+## Done
+
+- **M1:** repo switcher; branch sidebar with ahead/behind and merged/stale badges; branch graph with lanes laid out in Rust and a virtualized list; commit detail; Clean up dialog that deletes merged and stale branches locally and on the remote, with per-branch Restore.
+- **M2:** Changes view on the real index: staging checkboxes, Shiki-highlighted hunks, staging single lines by click or drag, commit box with drafts per repo.
+- **M3:** Reshape (reorder, reword, squash, split, drop) through `git rebase -i` with an app-written todo; split commits are redone in parts in Changes; operation bar with Continue and Abort; Undo.
+- **M4:** resplit board (in-memory cherry-picks onto new branches, conflicts flagged per commit); merge with `--no-ff`, in memory when the target is not checked out; branch menu; undo across several refs.
+- **M5:** account profiles per repo; PR numbers and CI dots per branch; push with upstream; Create pull request with title and description from the commits.
+
+## Phase 1: daily driver
+
+### M6: settings, IDE choice, shakedown
+
+1. A Settings tab next to Changes and History, shown in place of the main panes. Sections:
+   - General: stale-branch age for Clean up (moved out of the dialog), what window focus refreshes.
+   - IDE: global default and the current repo's override (see 2).
+   - Accounts: the profiles from the Accounts dialog, which then opens this section.
+   - About: version, git version, where settings and the undo log are stored.
+
+   Settings live in `settings.json` in the app config dir; per-repo values are keyed by repo path. Later milestones add their options here (theme in M7, the queue in M14, the model in M15).
+2. Choose the IDE, as a global default plus "Use default / <IDE>" per repo:
+   - Detected automatically: JetBrains IDEs (WebStorm, IntelliJ IDEA, PyCharm, RustRover, PhpStorm, GoLand, CLion, Rider) from Program Files, JetBrains Toolbox and PATH, plus VS Code, Cursor, Zed and Sublime Text. Each shows the version and path found.
+   - "Custom command" with `{repo}`, `{file}` and `{line}` placeholders, for anything else.
+   - Each IDE has a known way to open the repo, a file, and a file at a line (JetBrains `--line N <file>`, VS Code `-g <file>:<line>`). The diff views open a file at the clicked line.
+   - Every "Open in WebStorm" button becomes "Open in <chosen IDE>", including conflicted files in the operation bar.
+   - A "Test" button opens the current repo in the chosen IDE and shows the error if it fails.
+3. Shakedown on real repositories: run the app on card and the other repos in `WebstormProjects` and fix what breaks or feels clumsy. Confirm in particular: opening files in the IDE, the GCM sign-in and PR/CI loading, and graph speed on card's full history.
+
+### M7: look and feel, logo
+
+1. Styling pass, away from uniform white: tinted sidebar and toolbar, one accent color, clearer selection and hover states, a lane palette that reads well in light and dark mode. Two or three directions shown as mockups first; the chosen one is applied. Also add responsive, snappy animations.
+2. Theme setting (light, dark, follow the system) in Settings.
+3. An own app icon replacing Tauri's default: SVG source in the repo, all sizes generated with `tauri icon`.
+
+### M8: file trees with line counts, commit preview
+
+1. One file tree component for every file list: Changes, commit detail, and the split editor. Folders collapse and expand (state kept per view and repo). Each file shows its status letter and `+added -deleted` lines; each folder shows the sum of its files. Single-child folders are joined (`src/components/`), as in WebStorm. Binary files show "binary" instead of counts.
+2. In Changes, folder checkboxes stage or unstage everything below them (tri-state, like the file checkboxes now).
+3. Line counts from git: `git diff --numstat -z` against the first parent for commits; staged plus unstaged numstat for the work tree; untracked files count as all added (capped like the diff view).
+4. Commit preview: clicking a file in a commit's tree splits the middle area into the graph on top and a read-only diff below, with a draggable divider (size remembered). It reuses the Changes diff view: Shiki highlighting, hunks, line numbers. Up and Down move between files in the tree, Esc closes the preview. "Open in WebStorm" stays on every file. Merge commits are shown against their first parent, labelled as such.
+
+```
++--------+---------------------------+-----------------+
+| LOCAL  | Graph                     | Commit 3f2a1c   |
+|  main  |  * o main  Merge ...      | "Add underline" |
+|  feat  |  | o feat  Add search     |                 |
+|        |  |/                      | v src/  +12 -3  |
+|        |===========================|   a.vue +10 -1  |
+|        | src/a.vue  +10 -1  [WS] x |   b.ts   +2 -2  |
+|        | @@ -10,6 +10,8 @@         | README  binary  |
+|        | + const foo = ...         |                 |
++--------+---------------------------+-----------------+
+```
+
+### M9: acting from the graph and the sidebar
+
+1. Uncommitted changes as the top row of the graph when the work tree is dirty: a hollow node on HEAD's lane labelled "Uncommitted changes (3 files, +40 -12)". Selecting it shows the work-tree file tree and diff preview like a commit, with a button to open Changes. During a rebase or merge, the row shows that state instead.
+2. Right-click menu on a commit row (each item shows its git command on hover; history-rewriting items go through the undo log):
+   - Create branch here...
+   - Move to branch...: copy the commit onto another branch (in-memory cherry-pick, as in resplit) and remove it from the current one (rebase drop), as one undoable operation. Only offered for commits on the current branch that are not yet on the default branch.
+   - Copy to branch...: the same without removing it (cherry-pick).
+   - Reshape from here..., plus shortcuts that open the reshape dialog with the action preset: Reword..., Squash into previous, Drop.
+   - Revert...: a new commit that undoes it (`git revert`; conflicts go to the operation bar).
+   - Reset current branch to here...: the commits after it go back to uncommitted changes (`git reset --mixed`), with Undo. A harder reset is left out on purpose.
+   - Check out this commit (detached HEAD), with a warning.
+   - Copy hash, Copy message, Open on GitHub.
+   - Right-clicking a branch label on a row opens the same branch menu as the sidebar.
+3. New branch from the sidebar: a "+" next to the Local heading and "New branch from here..." in the branch menu. The dialog has a name field (checked live with `git check-ref-format`, existing names flagged), a start point (current branch, any branch, or the commit when opened from the graph), and "Switch to it" (on by default; uncommitted changes come along, as with `git switch -c`).
+4. Rename and delete in the branch menu. Delete warns when the branch is not merged and can be undone.
+
+### M10: syncing and stash
+
+1. Pull for the current branch: fetch, then fast-forward. If the branches have diverged, choose "Merge" or "Rebase onto upstream"; conflicts go to the operation bar; undoable.
+2. "Update from main" for a feature branch: merge main into it with a merge commit, or rebase it onto main (reusing the reshape machinery). Expected conflicts are shown first, from `git merge-tree`.
+3. Stash: "Stash changes" (optionally with untracked files) with a message; a Stashes section in the sidebar with Apply, Pop and Drop. When switching branches, reshaping or merging is blocked by uncommitted changes, offer "Stash and continue", and restore the stash afterwards on request.
+4. A Push button in the toolbar for the current branch, showing how many commits are unpushed. It becomes "Publish" for repos without a GitHub remote once M11 adds publishing.
+
+## Phase 2: GitHub and repositories
+
+### M11: GitHub accounts, new, clone and publish repositories
+
+1. Sign in with GitHub from the app: "Add GitHub account" asks Git Credential Manager for a new account (GCM shows its browser sign-in), then reads `GET /user` and `GET /user/emails` to create the profile: name, login, and the account's `noreply` email as the suggested commit email. Still no token stored by the app.
+2. Profile pictures: `avatar_url` cached on disk per login and shown on the toolbar account button, in Accounts, and next to PR authors.
+3. New repository: pick a folder and name; `git init -b main`, an optional `.gitignore` from GitHub's templates (`GET /gitignore/templates`), an optional README, and a first commit. It is added to the repo list.
+4. Clone from GitHub: a searchable list of the signed-in accounts' repositories and their organizations' (`GET /user/repos`), or a pasted URL. The target folder defaults to the parent of the current repo (e.g. `WebstormProjects`). `git clone --progress` with a progress bar; the profile for the account used is applied to the clone.
+5. Publish to GitHub: create the repository (`POST /user/repos` or `/orgs/{org}/repos`; name, description, private by default, visibility confirmed before creating), add it as `origin`, and push the current branch with upstream.
+
+## Phase 3: speed and automation
+
+### M12: shortcuts: drag and drop, resplit then merge
+
+1. Drag and drop:
+   - Drag a branch onto another branch (sidebar or graph label) to open the merge dialog.
+   - Drag a commit onto a branch: "Move here" or "Copy here" (the M9 operations).
+   - Drag commits of the current branch up or down in the graph to open Reshape with that order preset.
+   - Drag files between "Not staged" and "Staged" in Changes.
+   - Drop a folder from Explorer or Finder onto the window to add it as a repository.
+2. Resplit then merge: an option on the resplit board, "Merge each new branch into main with a merge commit". The merges run in board order, in memory when main is not checked out; they stop at the first conflict, and everything up to that point is one undoable operation. This covers the full Card case in one step.
+
+### M13: commit message and split helpers (rule-based)
+
+1. Prewritten commit messages: the staged diff is mapped to the symbols it touches, down to function level (functions, methods, classes, Vue components, exported constants, CSS selectors). This uses tree-sitter grammars (TypeScript, JavaScript, Vue script blocks, Rust, Python, CSS, JSON) and finds the enclosing node of each changed line range. The summary line comes from templates ("Add highlightMatch to search.ts", "Update search and footer (3 files)"). The description lists per file what was added, changed or removed. Offered with a "Suggest" button; never overwrites text you typed.
+2. Automatic commit splitting: proposes how to split the uncommitted changes (or a commit being split) into several commits. Hunks that use a symbol added elsewhere stay with or after it, tests stay with the code they test, and unrelated folders separate. Each group gets a prewritten message. You review, move hunks between groups, rename, then "Commit all" stages and commits group by group, as one undoable operation.
+3. Auto brancher: "Suggest branches" on the resplit board groups commits into branches. A commit that touches lines added by another goes on the same branch, after it; commits with disjoint files and symbols go to separate branches; names come from the messages. It only fills the board; nothing is created until you confirm.
+
+### M14: timed and staggered commits and pushes
+
+1. Scheduled push or commit: queue "push branch X" or "commit what is staged" for a set time. Runs while the app is open; when it is closed, a scheduled task (Windows Task Scheduler first) starts the app in a headless queue mode (`git-manager --run-queue`). Before running, it checks that the branch is unchanged since scheduling and never forces; anything rejected stays in the queue with the reason and a notification.
+2. Drip-feed pushes: push the local commits of a branch one at a time (`git push <remote> <commit>:refs/heads/<branch>`), at an interval or once per day, through the same queue. Commits keep their real dates.
+3. Spread commit dates: rewrite the author and commit dates of a range of unpushed commits so they spread across a chosen window (date range, weekdays, hours), keeping their order. Done in memory like resplit, previewed as a table of old and new dates, and undoable. Refused for commits that are already pushed.
+4. A Queue view listing scheduled and pending items, with Cancel and Run now.
+
+### M15: local model for commit messages
+
+After M13's rule-based messages have been in use: an optional small local model (embedded llama.cpp with a 0.5B to 1.5B code model, downloaded once on first use, CPU only, offline). It rewrites the rule-based summary of the staged changes into a commit message. Off by default; the rule-based suggestion stays the fallback.
+
+## Not scheduled
+
+- Installer builds (`tauri build`) and first checks on macOS and Linux.
+
+## Out of scope
+
+- Side-by-side or word-level diffs, diff settings, blame. Use the IDE.
+- Merge-conflict editing. On conflict the app pauses the operation, lists conflicted files with "Open in <IDE>", and offers Continue / Abort.
+- Editing in diffs. The commit preview (M8) is read-only.
+- File history, submodules, LFS, worktrees, tags beyond display.
+- Hosts other than GitHub. The git side works with any remote; only the GitHub layer is GitHub-specific.
+
+## Open questions
+
+- App name (needed for the logo in M7).
+
+## Appendix: original v1 design (2026-12-08)
+
+The scope and sketches that M1 to M5 were built from, kept for reference.
+
+### Must-haves for v1
 
 Each item is tied to a situation that has already happened or happens routinely.
 
@@ -20,20 +193,11 @@ Each item is tied to a situation that has already happened or happens routinely.
 | Branch cleanup: list merged local branches and stale remote branches, delete selected in one go | Card: deleting merged branches locally; four stale `snyk-upgrade-*` branches on the remote |
 | Changes view with hunk and line staging, syntax-highlighted unified hunks | Committing only part of a file; also reused as the "split commit" editor |
 | Undo for every history-rewriting operation | Reshape and resplit rewrite refs; a mistake must cost one click, not a reflog search |
-| Account profiles, assigned per repo (name, email, GitHub login, token) | Several GitHub accounts; commits and pushes must use the right one |
+| Account profiles, assigned per repo (name, email, GitHub login) | Several GitHub accounts; commits and pushes must use the right one |
 | PR and CI status per branch, "Create PR" | Kept from GitHub Desktop; knowing whether a branch is ready to merge |
 | "Open in WebStorm" for files, diffs and conflicts | Diffs and conflict resolution stay in the IDE |
 
-Plain-language labels throughout ("Update from main", "Merge into main", "Delete merged branches"), with the underlying git command shown on hover for transparency.
-
-## Out of scope
-
-- Side-by-side or word-level diffs, diff settings, blame. Use WebStorm.
-- Merge-conflict editing. On conflict the app pauses the operation, lists conflicted files with "Open in WebStorm", and offers Continue / Abort.
-- File history, stash management UI, submodules, LFS, worktrees, tags beyond display.
-- Hosts other than GitHub. The git side works with any remote; only the PR/CI layer is GitHub-specific.
-
-## Screens (rough wireframes)
+### Screens (rough wireframes)
 
 Main window, the default view:
 
@@ -93,34 +257,16 @@ Source: feature/mixed (base: main)                              [Create branches
 
 Clean up dialog: two checklists (merged local branches; remote branches merged or older than N days), preselected, with a single "Delete selected" and a summary of the commands it will run.
 
-## Stack
+### Stack
 
-Recommendation: **Tauri 2 + Vue 3/TypeScript UI, Rust backend that calls the git CLI.**
+**Tauri 2 + Vue 3/TypeScript UI, Rust backend that calls the git CLI.**
 
 - Tauri: small installers (around 10 MB against roughly 100 MB+ for Electron), low memory, one codebase for Windows, macOS and Linux. Vue matches the existing Nuxt/Vue work. Rust handles process management, parsing and graph layout.
 - git CLI rather than libgit2: rebase, cherry-pick, merge and push behave exactly as in WebStorm and the terminal, including hooks, `.gitconfig`, Git Credential Manager (which already supports several GitHub accounts per host) and SSH config. libgit2 has no interactive rebase and weaker credential and hook support, so the hardest features would have to be reimplemented. Reads that turn out slow on large repos (graph, status) can later move to `gix` (gitoxide) without changing the UI.
-- Syntax highlighting with Shiki in the UI. Tokens in the OS keychain (`keyring` crate). GitHub API via the REST endpoints with OAuth device-flow login per account profile.
+- Syntax highlighting with Shiki in the UI. GitHub API via the REST endpoints, with tokens from Git Credential Manager. The keychain and OAuth device flow first sketched here were replaced by the GCM decision.
 
-Alternative: **Electron + Vue/TypeScript, Node backend with the git CLI** (via `simple-git` or plain `child_process`).
+Alternative considered: **Electron + Vue/TypeScript, Node backend with the git CLI** (via `simple-git` or plain `child_process`).
 
 - For: TypeScript end to end, Chromium renders identically on all three platforms, larger ecosystem of examples.
 - Against: much larger app and memory footprint; a second process model to secure.
 - Tauri's main cost: it uses the system webview (WebView2, WebKit on macOS, WebKitGTK on Linux), so CSS and performance can differ per platform, and Linux WebKitGTK is the weakest of the three. For an app with simple UI this is acceptable; the graph view needs testing on Linux early.
-
-## First milestone (M1): read-only graph plus branch cleanup
-
-Small enough for a few sessions, and already replaces the `snyk-upgrade-*` cleanup done by hand.
-
-1. Scaffold Tauri 2 + Vue 3 + TypeScript; build runs on Windows.
-2. Repo list: add a folder, persist the list, switch between repos.
-3. Branch sidebar: local and remote branches with ahead/behind counts and a "merged into main" badge.
-4. Read-only graph: parse `git log --all --topo-order`, lay out lanes in Rust, render a virtualized list in the UI. Must stay smooth on card's full history.
-5. Commit detail panel: message, author, file list, "Open in WebStorm".
-6. Clean up dialog: delete selected merged local branches and remote branches (`git branch -d`, `git push origin --delete`), with a confirmation that lists the commands.
-
-Later milestones, in order: M2 Changes view with hunk/line staging; M3 Reshape and split with undo; M4 Resplit board and merge with merge commit; M5 account profiles, PR and CI status.
-
-## Open questions
-
-- ~~HTTPS through Git Credential Manager, SSH with host aliases, or both for the several GitHub accounts?~~ HTTPS through GCM (2026-12-09).
-- App name.
