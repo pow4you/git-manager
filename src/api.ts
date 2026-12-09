@@ -24,6 +24,8 @@ export interface Branch {
 export interface BranchInfo {
   branches: Branch[];
   defaultBranch: string | null;
+  /** Which rule found the default branch; empty when there is none. */
+  defaultSource: "setting" | "origin/HEAD" | "github" | "init.defaultBranch" | "name" | "";
   defaultRemoteBranch: string | null;
   head: string | null;
   headHash: string | null;
@@ -481,6 +483,8 @@ export interface GithubStatus {
   login: string | null;
   prs: PullRequest[];
   checks: BranchChecks[];
+  /** The repository's default branch on GitHub. */
+  defaultBranch: string | null;
   error: string | null;
 }
 

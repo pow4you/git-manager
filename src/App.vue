@@ -304,6 +304,13 @@ async function loadGithub() {
     identity.value = id;
     github.value = gh;
     githubLoadedAt = Date.now();
+    // GitHub's default branch outranks init.defaultBranch and the usual names; reload the
+    // branches when it decides differently.
+    const info = branchInfo.value;
+    if (gh.defaultBranch && info && ["init.defaultBranch", "name", ""].includes(info.defaultSource) && gh.defaultBranch !== info.defaultBranch) {
+      const fresh = await api.listBranches(repo.path);
+      if (mine === githubToken) branchInfo.value = fresh;
+    }
   } catch (e) {
     if (mine === githubToken) error.value = errorText(e);
   } finally {

@@ -2531,3 +2531,52 @@ fn spreads_dates_of_unpushed_commits_and_undoes() {
             .contains("pushed")
     );
 }
+// ---- M16: default branch, naming, commit to new branch, moving commits off a branch ----
+use crate::branching;
+fn default_branch_detection_order() {
+    let f = fixture();
+    let info = branches::list(&f.work).unwrap();
+    assert_eq!(
+        (info.default_branch.as_deref(), info.default_source.as_str()),
+        (Some("main"), "origin/HEAD")
+    );
+    // A branch chosen in Settings wins and pairs with its own upstream (wip has none).
+    branching::install_for(
+        &f.work,
+        branching::RepoBranching {
+            default_branch: "wip".into(),
+            ..Default::default()
+        },
+    );
+    let info = branches::list(&f.work).unwrap();
+    assert_eq!(
+        (info.default_branch.as_deref(), info.default_source.as_str()),
+        (Some("wip"), "setting")
+    );
+    assert_eq!(info.default_remote_branch, None);
+    branching::install_for(&f.work, Default::default());
+    // Without origin/HEAD: GitHub's default, then init.defaultBranch, then the usual names. A
+    // local empty init.defaultBranch hides whatever the machine has configured.
+    sh(&f.work, &["remote", "set-head", "origin", "-d"]);
+    sh(&f.work, &["config", "init.defaultBranch", ""]);
+    branching::remember_github_default(&f.work, "wip");
+    let info = branches::list(&f.work).unwrap();
+    assert_eq!(
+        (info.default_branch.as_deref(), info.default_source.as_str()),
+        (Some("wip"), "github")
+    );
+    branching::remember_github_default(&f.work, "gone-on-github");
+    sh(&f.work, &["config", "init.defaultBranch", "feature/footer"]);
+    let info = branches::list(&f.work).unwrap();
+    assert_eq!(
+        (info.default_branch.as_deref(), info.default_source.as_str()),
+        (Some("feature/footer"), "init.defaultBranch")
+    );
+    sh(&f.work, &["config", "init.defaultBranch", ""]);
+    let info = branches::list(&f.work).unwrap();
+    assert_eq!(
+        (info.default_branch.as_deref(), info.default_source.as_str()),
+        (Some("main"), "name")
+    );
+    assert_eq!(info.default_remote_branch.as_deref(), Some("origin/main"));
+}

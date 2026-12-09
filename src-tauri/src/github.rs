@@ -67,6 +67,8 @@ pub struct GithubStatus {
     pub login: Option<String>,
     pub prs: Vec<PullRequest>,
     pub checks: Vec<BranchChecks>,
+    /// The repository's default branch on GitHub.
+    pub default_branch: Option<String>,
     /// Why PRs and checks could not be loaded; the rest of the app works without them.
     pub error: Option<String>,
 }
@@ -446,6 +448,14 @@ pub fn status(repo: &Path) -> GithubStatus {
 fn load_remote_state(repo: &Path, gh: &GithubRepo, st: &mut GithubStatus) -> Result<(), String> {
     let client = Client::new(repo)?;
     let base = format!("/repos/{}/{}", gh.owner, gh.name);
+    // For the default branch detection when origin/HEAD is not set (repositories that were pushed
+    // rather than cloned). Not fatal: PRs and checks still load without it.
+    if let Ok(info) = client.get(&base)
+        && let Some(b) = info["default_branch"].as_str()
+    {
+        crate::branching::remember_github_default(repo, b);
+        st.default_branch = Some(b.to_string());
+    }
     let list = client.get(&format!("{base}/pulls?state=open&per_page=100"))?;
     st.prs = parse_prs(&list, &gh.owner, &gh.name);
     for (branch, sha) in checked_branches(repo, gh, &st.prs) {
