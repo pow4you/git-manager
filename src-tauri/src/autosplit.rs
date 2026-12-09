@@ -301,6 +301,10 @@ pub fn message_for_units(repo: &Path, ids: &[String]) -> Result<suggest::Suggest
         .collect();
     Ok(message_for(&members, &files))
 }
+struct Selection {
+    whole: Vec<usize>,
+    atoms: Vec<usize>,
+}
 
 /// Commit the groups one after another, as one undoable operation. Units left out stay
 /// uncommitted. Refuses if the changes no longer match the proposal.
