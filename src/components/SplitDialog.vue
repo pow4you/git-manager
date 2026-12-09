@@ -81,6 +81,9 @@ const definer = computed(() => {
   for (const u of units.value) for (const d of u.defines) m.set(d, u.id);
   return m;
 });
+function colIndex(col: number): number {
+  return groups.value.findIndex((g) => g.id === col);
+}
 
 /** Why a unit would not work where it is: it uses a name that comes later or not at all. */
 function warning(u: SplitUnit): string | null {
