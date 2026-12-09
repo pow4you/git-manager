@@ -563,8 +563,22 @@ fn ranges_meet(a: (u32, u32), b: (u32, u32), slack: u32) -> bool {
 
 /// Whether the later commit `b` builds on the earlier `a`.
 fn depends(a: &CommitInfo, b: &CommitInfo) -> bool {
-    if b.uses.iter().any(|u| a.defines.contains(u)) {
-        return true;
+    for (fb, tb) in b.files.iter().zip(&b.touched) {
+        // `b.uses` leaves out what `b` defines itself.
+        for u in tb.uses.iter().filter(|u| b.uses.contains(*u)) {
+            let found =
+                a.files
+                    .iter()
+                    .zip(&a.touched)
+                    .zip(&a.file_defines)
+                    .any(|((fa, ta), defs)| {
+                        defs.contains(u)
+                            && suggest::reaches(&fb.path, &fa.path, ta.public.contains(u))
+                    });
+            if found {
+                return true;
+            }
+        }
     }
     for (fb, tb) in b.files.iter().zip(&b.touched) {
         let b_old = fb.old_path.as_deref().unwrap_or(&fb.path);

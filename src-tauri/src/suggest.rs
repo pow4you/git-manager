@@ -99,6 +99,23 @@ impl Touched {
             })
             .collect()
     }
+
+/// Whether code in the file `user` can refer to a name defined in the file `def`: always in the
+/// same file; otherwise only in the same language, and only if the definition is `public` or, in
+/// Rust, the user sits in the module tree of the defining file (private items of `lib.rs` reach
+/// the whole crate, those of `foo.rs` reach `foo/`).
+pub fn reaches(user: &str, def: &str, public: bool) -> bool {
+    if user == def {
+        return true;
+    }
+    let Some(lang) = symbols::family(def) else {
+        return false;
+    };
+    if symbols::family(user) != Some(lang) {
+        return false;
+    }
+    public || (lang == "rust" && user.starts_with(&rust_module_dir(def)))
+}
 }
 
 pub(crate) fn is_identifier(s: &str) -> bool {
@@ -824,6 +841,24 @@ pub fn is_docs(path: &str) -> bool {
 mod tests {
     use super::*;
 
+    fn names_reach_other_files_by_language_and_visibility() {
+        assert!(reaches("src/a.ts", "src/a.ts", false));
+        assert!(reaches("src/App.vue", "src/api.ts", true));
+        assert!(!reaches("src/App.vue", "scripts/shots.mjs", false));
+        assert!(!reaches("src-tauri/src/lib.rs", "src/api.ts", true));
+        assert!(!reaches("src/App.vue", "src/style.css", true));
+        assert!(!reaches("README.md", "src/api.ts", true));
+        // Private Rust items reach the module tree of their file; lib.rs is the whole crate.
+        assert!(reaches(
+            "src-tauri/src/autosplit.rs",
+            "src-tauri/src/lib.rs",
+            false
+        ));
+        assert!(reaches("src/repo/open.rs", "src/repo.rs", false));
+        assert!(reaches("src/repo/open.rs", "src/repo/mod.rs", false));
+        assert!(!reaches("src/changes.rs", "src/repo.rs", false));
+        assert!(reaches("src/changes.rs", "src/repo.rs", true));
+    }
     fn fs(
         path: &str,
         status: Status,

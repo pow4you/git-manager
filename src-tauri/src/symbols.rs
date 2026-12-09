@@ -107,6 +107,45 @@ fn parse(l: Lang, text: &str, line_offset: u32) -> Vec<Symbol> {
     out
 }
 
+
+/// Whether a definition is usable from other files by its own declaration (see [`Symbol::public`]).
+fn visible(l: Lang, node: Node, name: &str) -> bool {
+    match l {
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => {
+            let mut up = node.parent();
+            while let Some(p) = up {
+                if p.kind() == "export_statement" {
+                    return true;
+                }
+                up = p.parent();
+            }
+            false
+        }
+        Lang::Rust => {
+            if matches!(node.kind(), "impl_item" | "macro_definition") {
+                return true;
+            }
+            let mut cursor = node.walk();
+            if node
+                .children(&mut cursor)
+                .any(|c| c.kind() == "visibility_modifier")
+            {
+                return true;
+            }
+            // Methods of a trait or a trait impl are as visible as the trait.
+            node.parent()
+                .filter(|p| p.kind() == "declaration_list")
+                .and_then(|p| p.parent())
+                .is_some_and(|g| {
+                    g.kind() == "trait_item"
+                        || (g.kind() == "impl_item" && g.child_by_field_name("trait").is_some())
+                })
+        }
+        Lang::Python => !name.split('.').next().unwrap_or(name).starts_with('_'),
+        Lang::Css | Lang::Json => true,
+    }
+}
+
 fn name_of<'a>(node: Node, field: &str, src: &'a [u8]) -> Option<&'a str> {
     node.child_by_field_name(field)?.utf8_text(src).ok()
 }
@@ -132,6 +171,7 @@ fn walk(
                 name: name.clone(),
                 start: node.start_position().row as u32 + 1 + off,
                 end: node.end_position().row as u32 + 1 + off,
+                public: visible(l, node, name),
             });
             // Constants and keys do not qualify what is nested in them, except JSON keys.
             if *kind == "const" && l != Lang::Json {

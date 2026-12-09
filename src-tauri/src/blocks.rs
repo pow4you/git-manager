@@ -1266,7 +1266,11 @@ pub fn edges(ch: &Changes) -> Vec<Edge> {
         // Names this block uses that another adds.
         for name in &b.plus {
             for &d in definers.get(name.as_str()).into_iter().flatten() {
-                if d == u || !seen.insert((u, d)) {
+                let def = &blocks[d];
+                if d == u
+                    || !suggest::reaches(&b.path, &def.path, def.touched.public.contains(name))
+                    || !seen.insert((u, d))
+                {
                     continue;
                 }
                 let why = if test && blocks[d].kind != Kind::Test {
@@ -1286,10 +1290,12 @@ pub fn edges(ch: &Changes) -> Vec<Edge> {
                 continue;
             }
             // Call sites of a symbol whose signature changed.
+            let reach =
+                |n: &str| suggest::reaches(&b.path, &other.path, other.touched.public.contains(n));
             if let Some(n) = other
                 .signature
                 .iter()
-                .find(|n| b.plus.contains(*n) && b.minus.contains(*n))
+                .find(|n| b.plus.contains(*n) && b.minus.contains(*n) && reach(n))
             {
                 seen.insert((u, d));
                 out.push(Edge {
@@ -1302,7 +1308,10 @@ pub fn edges(ch: &Changes) -> Vec<Edge> {
             // Tests of a symbol that changed.
             if test && other.kind != Kind::Test {
                 let changed = other.touched.changed.iter().map(|(_, n)| last_part(n));
-                if let Some(n) = changed.into_iter().find(|n| b.plus.contains(*n)) {
+                if let Some(n) = changed
+                    .into_iter()
+                    .find(|n| b.plus.contains(*n) && reach(n))
+                {
                     seen.insert((u, d));
                     out.push(Edge {
                         from: u,
@@ -1869,6 +1878,11 @@ fn rename_summary(blocks: &[&Block]) -> Option<String> {
     })
 }
 
+/// Whether block `user` uses the name `n` that block `def` adds.
+fn uses_from(user: &Block, def: &Block, n: &str) -> bool {
+    user.plus.contains(n) && suggest::reaches(&user.path, &def.path, def.touched.public.contains(n))
+}
+
 /// "Add highlightMatch and use it in search and results": one block adds names that the
 /// others use.
 fn definer_summary(blocks: &[&Block]) -> Option<String> {
@@ -1883,7 +1897,7 @@ fn definer_summary(blocks: &[&Block]) -> Option<String> {
                     blocks
                         .iter()
                         .enumerate()
-                        .any(|(j, u)| j != i && u.plus.contains(*n))
+                        .any(|(j, u)| j != i && uses_from(u, d, n))
                 })
                 .cloned()
                 .collect();
@@ -1897,7 +1911,7 @@ fn definer_summary(blocks: &[&Block]) -> Option<String> {
         blocks
             .iter()
             .enumerate()
-            .filter(|(j, u)| *j != *d && names.iter().any(|n| u.plus.contains(n)))
+            .filter(|(j, u)| *j != *d && names.iter().any(|n| uses_from(u, blocks[*d], n)))
             .map(|(_, u)| topic(&u.path)),
     );
     let mut names = names.clone();
