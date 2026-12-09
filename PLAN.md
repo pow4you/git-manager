@@ -35,14 +35,17 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M12 | Shortcuts: drag and drop, resplit then merge | built | M9 |
 | M13 | Commit message and split helpers (rule-based) | built | M8 |
 | M14 | Timed and staggered commits and pushes | built | M10 |
-| M15 | Local model for commit messages | planned | M13 |
+| M15 | Splitter rework: symbol blocks, line view, evidence-based groups | built | M13 |
+| M16 | Branching rework: default branch, naming, layouts, auto brancher | proposed | M15 |
+| M17 | Local model for commit messages | planned | M15 |
 
 Why this order:
 - Phase 1 makes the app usable every day without WebStorm's git window: seeing changes in full, acting on commits, staying in sync. Phase 2 adds what you need once per repository. Phase 3 speeds up work the app can already do.
 - Settings and the IDE choice come first (M6): "Open in WebStorm" is on every file list, and the shakedown that checks it should check the version that lets you pick the IDE. The Settings view is also where theme and other options from later milestones go.
 - Styling comes right after (M7) because every later milestone adds screens. Done early, it is done once, and new screens are built in the final look; the Settings view is the only screen restyled after the fact.
 - Drag and drop (M12) waits until the operations it triggers exist (move and copy commits arrive in M9).
-- The local model (M15) builds on the rule-based summaries of M13.
+- The local model (M17) builds on the rule-based messages, which M15 reworks; it waits until those settle.
+- M15 and M16 came out of the review of M13 (2026-12-09): the split groups and messages were not good enough, the dialog had no line view, and "Suggest branches" was too hard to find.
 
 ## Done
 
@@ -155,7 +158,45 @@ Why this order:
 3. Spread commit dates: rewrite the author and commit dates of a range of unpushed commits so they spread across a chosen window (date range, weekdays, hours), keeping their order. Done in memory like resplit, previewed as a table of old and new dates, and undoable. Refused for commits that are already pushed.
 4. A Queue view listing scheduled and pending items, with Cancel and Run now.
 
-### M15: local model for commit messages
+## Phase 4: rework after the M13 review (proposed 2026-12-09)
+
+### M15: splitter rework
+
+The goal: uncommitted changes become one or several commits, and changes only go together when there is evidence that they belong together. Anything without evidence stays uncommitted until you place it.
+
+1. Blocks per symbol. Changes are cut at symbol boundaries (function, method, class, Vue block, CSS rule, JSON key), not at git's hunks: a hunk that spans two functions becomes two blocks, two hunks in one function become one block. Import lines form one block per set of blocks they serve; other lines outside any symbol form one block per file. Blank and comment lines go with their neighbour. Cutting uses the line-level patches the Changes view already builds for line staging.
+2. Line view. Each block is shown as its diff lines with line numbers, under a header with the symbol and file ("highlightMatch, src/search.ts"). Single lines or line ranges can be selected and dragged to another group, which splits the block.
+3. Evidence between blocks. Every link has a kind and a strength:
+   - Strong: a block uses a name that another block adds or renames; the same rename (old name to new name) appears in several blocks; an added import is for a name used in another block; a test block calls the symbol another block changes; lines removed in one block reappear in another (a move); a manifest and its lockfile (package.json and pnpm-lock.yaml, Cargo.toml and Cargo.lock).
+   - Weak: same file, same folder, a test file named after a code file. Shown as hints on unsure blocks. Co-change history is not used yet (open question below).
+   Groups are the connected parts over strong links. Weak links only break ties and order groups; they never pull a block into a group on their own.
+4. Unsure goes to Uncommitted. A block with no strong link to anything, or links into two different groups, starts in the Uncommitted column with the reason ("no link found", "used by both group 1 and group 3"). Exception: a file whose blocks have no links at all and is the only change in its folder may form its own group.
+5. Kinds of change. Before grouping, each block is classified: whitespace or formatting only, comment only, rename, move, dependency, test, docs, code. Formatting-only and comment-only blocks gather in their own groups ("Format files", "Update comments"); a rename across files is one group ("Rename X to Y").
+6. Messages follow the kind and the evidence: "Rename fetchRepo to loadRepo (5 files)", "Add highlightMatch and use it in search and results", "Update vue to 3.5.13", "Test highlightMatch". The description lists each block with what happened to it. Still rule-based; M17 can rewrite them.
+7. Reasons shown. Each block shows why it is where it is (a short line such as "uses highlightMatch from group 1"), so a wrong group can be fixed by seeing the wrong link.
+
+### M16: branching rework
+
+1. Default branch detection, in this order: a per-repository override in Settings, then `origin/HEAD`, then the default branch GitHub reports for the repository, then `init.defaultBranch`, then `main`, `master`, `trunk`, `develop` among the local branches. Settings shows which rule decided it.
+2. One naming rule for new branches, used by every dialog (resplit, auto brancher, new branch, split): a pattern per repository, default `{type}/{name}`, where `{type}` comes from the commit message (feat, fix, docs, test, refactor, chore) and `{name}` is the verb-stripped name from M13. Options: prefix (such as your initials), word limit, `{type}` off. The resplit board's own slug function goes away.
+3. Branch layouts: presets for the long-lived branches of a repository, chosen in Settings per repository:
+   - Simple: main plus feature branches.
+   - Environments: feature branches merge into `main`; promotion chain `main` to `testing` to `deploy/prod`, each step a merge commit through "Promote to testing" and "Promote to prod".
+   - Time-boxed: work branches `day/2026-12-09`, `week/2026-W50`, `sprint/<n>` cut from the integration branch, merged back when the period ends; "Start today's branch" creates the current one.
+   - Custom: the same fields edited by hand.
+   A layout gives the sidebar sections per role (production, testing, integration, work), marks branches that must not get direct commits, and decides where new branches start and merge.
+4. Auto brancher (new): work does not land on a protected branch by accident.
+   - Committing on a protected branch: the commit button becomes "Commit to new branch <name>" with the name from the message; "Commit here anyway" stays one click away.
+   - After "Commit all" in the splitter: the new commits are grouped with the branch suggestions below and you can put each group on its own branch from the integration branch, leaving the current branch where it was.
+   - Local commits on a protected branch that the remote does not have: a banner offers "Move to branches", which opens the resplit board already grouped.
+5. Branch suggestions are automatic: the resplit board opens with the suggested grouping and names instead of one branch per commit; "One branch per commit" resets it. A branch whose commits fall into independent groups gets a hint in the sidebar ("3 independent changes"), which opens the board.
+
+Open questions for M15 and M16:
+- Time-boxed layouts: what happens at the end of a day, week or sprint (merge into main, merge into testing, or only push), and whether a feature branch is cut from the day branch or from main.
+- Auto brancher: which of the three triggers you want, and whether "Commit to new branch" should be the default button or a second one.
+- Co-change history as a weak link: worth the cost of reading `git log` on large repositories, or left out.
+
+### M17: local model for commit messages
 
 After M13's rule-based messages have been in use: an optional small local model (embedded llama.cpp with a 0.5B to 1.5B code model, downloaded once on first use, CPU only, offline). It rewrites the rule-based summary of the staged changes into a commit message. Off by default; the rule-based suggestion stays the fallback.
 
