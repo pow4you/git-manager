@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import type { BranchInfo, GroupPreview, PlanCommit, ResplitSource } from "../api";
 import { useEscapeLayer } from "../layers";
 import { api, errorText } from "../api";
+import { startDrag, type DropDetail } from "../drag";
 
 const props = defineProps<{ repo: string; branch: string; info: BranchInfo }>();
 const emit = defineEmits<{ close: []; created: [message: string] }>();
@@ -38,8 +39,6 @@ const mergeTitle = computed(() =>
       } The merges stop at the first conflict; Undo reverts the branches and the merges together.`
     : "There is no default branch to merge into.",
 );
-const dragging = ref<string | null>(null);
-const dropTarget = ref<number | "out" | null>(null);
 let nextId = 1;
 
 const baseOptions = computed(() => {
@@ -128,10 +127,12 @@ function removeColumn(id: number) {
   columns.value = columns.value.filter((c) => c.id !== id);
 }
 
-function onDrop(target: number | "out") {
-  if (dragging.value) moveTo(dragging.value, target);
-  dragging.value = null;
-  dropTarget.value = null;
+function onDrop(e: Event, target: number | "out") {
+  moveTo((e as CustomEvent<DropDetail>).detail.payload.id, target);
+}
+
+function dragCard(e: PointerEvent, c: { hash: string; subject: string }) {
+  if (!busy.value) startDrag(e, { tags: ["resplit-card"], id: c.hash, label: `${c.hash.slice(0, 7)} ${c.subject}` });
 }
 
 const filled = computed(() => columns.value.filter((c) => c.commits.length > 0));
@@ -228,10 +229,9 @@ async function create() {
       <div v-else-if="source" class="board">
         <section
           class="column out"
-          :class="{ over: dropTarget === 'out' }"
-          @dragover.prevent="dropTarget = 'out'"
-          @dragleave="dropTarget = null"
-          @drop.prevent="onDrop('out')"
+          data-accept="resplit-card"
+          data-hint-resplit-card="Leave out"
+          @gm-drop="onDrop($event, 'out')"
         >
           <h3>Left out</h3>
           <p v-if="!unassigned.length" class="muted hint">Drop commits here to leave them off every new branch.</p>
@@ -239,9 +239,7 @@ async function create() {
             v-for="c in unassigned"
             :key="c.hash"
             class="card"
-            draggable="true"
-            @dragstart="dragging = c.hash"
-            @dragend="dragging = null"
+            @pointerdown="dragCard($event, c)"
           >
             <div class="card-line">
               <span class="mono muted">{{ c.hash.slice(0, 7) }}</span>
@@ -259,13 +257,10 @@ async function create() {
           v-for="col in columns"
           :key="col.id"
           class="column"
-          :class="{
-            over: dropTarget === col.id,
-            bad: previews.get(col.id)?.problem || previews.get(col.id)?.conflict,
-          }"
-          @dragover.prevent="dropTarget = col.id"
-          @dragleave="dropTarget = null"
-          @drop.prevent="onDrop(col.id)"
+          :class="{ bad: previews.get(col.id)?.problem || previews.get(col.id)?.conflict }"
+          data-accept="resplit-card"
+          :data-hint-resplit-card="`Move to ${col.name.trim() || 'this branch'}`"
+          @gm-drop="onDrop($event, col.id)"
         >
           <div class="col-head">
             <input v-model="col.name" class="name mono" spellcheck="false" :disabled="busy" aria-label="Branch name" />
@@ -279,9 +274,7 @@ async function create() {
             :key="c.hash"
             class="card"
             :class="{ conflict: previews.get(col.id)?.conflict?.hash === c.hash }"
-            draggable="true"
-            @dragstart="dragging = c.hash"
-            @dragend="dragging = null"
+            @pointerdown="dragCard($event, c)"
           >
             <div class="card-line">
               <span class="mono muted">{{ c.hash.slice(0, 7) }}</span>
@@ -408,10 +401,6 @@ select {
 
 .column.out {
   border-style: dashed;
-}
-
-.column.over {
-  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .column.bad {
