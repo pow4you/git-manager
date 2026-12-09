@@ -40,6 +40,7 @@ let anchor: { card: number; line: string } | null = null;
 const proposedIn = new Map<string, number>();
 useEscapeLayer(() => !busy.value && emit("close"));
 let nextId = 1;
+let nextKey = 1;
 const unitOf = (c: Card) => byId.value.get(c.unit)!;
 
 onMounted(async () => {
