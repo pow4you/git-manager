@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::branching::{self, RepoBranching};
 use crate::ide::{self, IdeChoice};
 
 fn default_stale_days() -> u32 {
@@ -42,6 +43,9 @@ pub struct Settings {
     /// Per-repo IDE overrides, keyed by repo path.
     #[serde(default)]
     pub repo_ide: BTreeMap<String, IdeChoice>,
+    /// Per-repo default branch, branch naming and layout, keyed by repo path.
+    #[serde(default)]
+    pub repo_branching: BTreeMap<String, RepoBranching>,
 }
 
 impl Default for Settings {
@@ -53,6 +57,7 @@ impl Default for Settings {
             theme: system(),
             ide: None,
             repo_ide: BTreeMap::new(),
+            repo_branching: BTreeMap::new(),
         }
     }
 }
@@ -76,8 +81,12 @@ pub fn save(dir: &Path, s: &Settings) -> Result<Settings, String> {
         return Err(format!("Unknown theme \"{}\".", s.theme));
     }
     let mut s = s.clone();
-    // Drop overrides without a usable IDE.
+    // Drop overrides without a usable IDE, and branching rules left at their defaults.
     s.repo_ide.retain(|_, c| !c.id.is_empty());
+    s.repo_branching.retain(|_, b| !b.is_default());
+    if let Some(p) = s.repo_branching.values().find_map(branching::problem) {
+        return Err(p);
+    }
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let text = serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?;
     fs::write(store(dir), text).map_err(|e| e.to_string())?;

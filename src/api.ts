@@ -519,6 +519,34 @@ export interface Settings {
   theme: ThemePref;
   ide: IdeChoice | null;
   repoIde: Record<string, IdeChoice>;
+  /** Default branch, naming and layout per repository, keyed by its path. */
+  repoBranching: Record<string, RepoBranching>;
+}
+
+export type LayoutKind = "" | "simple" | "environments" | "timeboxed" | "custom";
+export type Period = "" | "day" | "week" | "sprint";
+
+/** The long-lived branches of a repository; which fields count depends on `kind`. */
+export interface BranchLayout {
+  kind: LayoutKind;
+  /** Where feature branches merge; empty means the default branch. */
+  integration: string;
+  testing: string;
+  production: string;
+  period: Period;
+  sprintDays: number;
+  /** First day of sprint 1, YYYY-MM-DD. */
+  sprintStart: string;
+}
+
+export interface RepoBranching {
+  /** Chosen by hand; empty means detect. */
+  defaultBranch: string;
+  /** `{type}` and `{name}` are filled in; empty means `{type}/{name}`. */
+  pattern: string;
+  /** Words kept in `{name}`; 0 means 4. */
+  words: number;
+  layout: BranchLayout;
 }
 
 export interface ResolvedIde {
@@ -557,6 +585,14 @@ export const api = {
   stageFiles: (repo: string, paths: string[]) => invoke<void>("stage_files", { repo, paths }),
   unstageFiles: (repo: string, paths: string[]) => invoke<void>("unstage_files", { repo, paths }),
   commit: (repo: string, message: string) => invoke<string>("commit", { repo, message }),
+  commitToNewBranch: (repo: string, name: string, message: string) =>
+    invoke<string>("commit_to_new_branch", { repo, name, message }),
+  /** The name a new branch for this subject gets, unique among the local branches. */
+  branchNameFor: (repo: string, subject: string) => invoke<string>("branch_name_for", { repo, subject }),
+  branchNamePreview: (pattern: string, words: number, subjects: string[]) =>
+    invoke<string[]>("branch_name_preview", { pattern, words, subjects }),
+  /** Branches whose commits fall into several independent groups, with the count. */
+  branchGroups: (repo: string, branches: string[]) => invoke<[string, number][]>("branch_groups", { repo, branches }),
   reshapeLoad: (repo: string, base: string | null) => invoke<Plan>("reshape_load", { repo, base }),
   reshapeApply: (repo: string, branch: string, base: string, steps: Step[], label: string) =>
     invoke<OperationState>("reshape_apply", { repo, branch, base, steps, label }),
@@ -627,7 +663,8 @@ export const api = {
     groups: ResplitGroup[],
     deleteSource: boolean,
     mergeInto: string | null = null,
-  ) => invoke<string>("resplit_create", { repo, branch, baseRef, base, groups, deleteSource, mergeInto }),
+    moveOff = false,
+  ) => invoke<string>("resplit_create", { repo, branch, baseRef, base, groups, deleteSource, mergeInto, moveOff }),
   mergePreview: (repo: string, source: string, target: string) =>
     invoke<MergePreview>("merge_preview", { repo, source, target }),
   mergeBranch: (repo: string, source: string, target: string, message: string) =>

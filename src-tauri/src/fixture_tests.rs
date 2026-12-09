@@ -2280,9 +2280,9 @@ fn suggests_branches_from_dependencies() {
     assert_eq!(
         names,
         [
-            ("format-date-helper", 3),
-            ("write-notes", 1),
-            ("tweak-last-line", 1)
+            ("feat/format-date-helper", 3),
+            ("feat/write-notes", 1),
+            ("feat/tweak-last-line", 1)
         ]
     );
     assert_eq!(got[0].commits, [a, c, d]);

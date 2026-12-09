@@ -14,6 +14,8 @@ const props = defineProps<{
   start?: string;
   /** Create: label for a commit start point, e.g. "abc1234 Add search". */
   commitLabel?: string;
+  /** Create: a commit subject to suggest a name from, by the repository's naming rule. */
+  suggestFrom?: string;
   /** Local and remote branch names to start from. */
   branches: string[];
   current: string | null;
@@ -29,9 +31,17 @@ const busy = ref(false);
 const error = ref<string | null>(null);
 const input = ref<HTMLInputElement | null>(null);
 
-onMounted(() => {
+onMounted(async () => {
   input.value?.focus();
   input.value?.select();
+  if (props.mode === "create" && props.suggestFrom) {
+    const suggested = await api.branchNameFor(props.repo, props.suggestFrom).catch(() => "");
+    // Only while nothing was typed yet.
+    if (suggested && !name.value) {
+      name.value = suggested;
+      input.value?.select();
+    }
+  }
 });
 
 // Ask git after a short pause in typing; the newest answer wins.

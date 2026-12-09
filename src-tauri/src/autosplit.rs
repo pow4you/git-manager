@@ -11,6 +11,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::blocks::{self, Block, Changes, Kind};
+use crate::branching;
 use crate::changes::{DiffLine, Hunk};
 use crate::git;
 use crate::reshape::current_branch;
@@ -548,73 +549,6 @@ struct CommitInfo {
     uses: BTreeSet<String>,
 }
 
-const VERBS: &[&str] = &[
-    "add",
-    "adds",
-    "added",
-    "update",
-    "updates",
-    "updated",
-    "fix",
-    "fixes",
-    "fixed",
-    "remove",
-    "removes",
-    "removed",
-    "refactor",
-    "use",
-    "make",
-    "implement",
-    "improve",
-    "change",
-    "rename",
-    "move",
-    "support",
-    "allow",
-    "create",
-    "delete",
-    "clean",
-    "tidy",
-    "introduce",
-];
-const STOP: &[&str] = &[
-    "a", "an", "the", "to", "of", "for", "and", "in", "on", "with", "from", "into", "ts", "js",
-    "rs", "vue", "py", "css", "md",
-];
-
-/// A branch name from a commit subject: "Add highlightMatch to search.ts" gives
-/// `highlight-match-search`.
-pub fn branch_name(subject: &str) -> String {
-    let mut spaced = String::new();
-    let mut prev_lower = false;
-    for c in subject.chars() {
-        if c.is_uppercase() && prev_lower {
-            spaced.push(' ');
-        }
-        prev_lower = c.is_lowercase() || c.is_ascii_digit();
-        spaced.push(c);
-    }
-    let words: Vec<String> = spaced
-        .to_lowercase()
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .map(str::to_string)
-        .collect();
-    let skip = usize::from(words.first().is_some_and(|w| VERBS.contains(&w.as_str())));
-    let kept: Vec<&str> = words
-        .iter()
-        .skip(skip)
-        .map(String::as_str)
-        .filter(|w| !STOP.contains(w))
-        .take(4)
-        .collect();
-    if kept.is_empty() {
-        "branch".into()
-    } else {
-        kept.join("-")
-    }
-}
-
 fn ranges_meet(a: (u32, u32), b: (u32, u32), slack: u32) -> bool {
     let (a0, a1) = (a.0.saturating_sub(slack), a.0 + a.1.max(1) + slack);
     let (b0, b1) = (b.0, b.0 + b.1.max(1));
@@ -734,27 +668,8 @@ pub fn suggest_branches(repo: &Path, commits: &[String]) -> Result<Vec<BranchSug
     Ok(g.sets()
         .into_iter()
         .map(|set| BranchSuggestion {
-            name: branch_name(&infos[set[0]].subject),
+            name: branching::name_for(repo, &infos[set[0]].subject),
             commits: set.iter().map(|&i| infos[i].hash.clone()).collect(),
         })
         .collect())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn branch_names_drop_verbs_and_split_camel_case() {
-        assert_eq!(
-            branch_name("Add highlightMatch to search.ts"),
-            "highlight-match-search"
-        );
-        assert_eq!(
-            branch_name("Search box using helper"),
-            "search-box-using-helper"
-        );
-        assert_eq!(branch_name("Fix: the footer"), "footer");
-        assert_eq!(branch_name("Update"), "branch");
-    }
 }

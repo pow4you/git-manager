@@ -82,6 +82,7 @@ const settings = ref<Settings>({
   theme: (localStorage.getItem("theme") as Settings["theme"] | null) ?? "system",
   ide: null,
   repoIde: {},
+  repoBranching: {},
 });
 const staleDays = computed(() => settings.value.staleDays);
 const settingsSection = ref<SettingsSection>("general");
@@ -133,7 +134,7 @@ const showPublish = ref(false);
 const noticeAction = ref<{ for: string; label: string; run: () => void } | null>(null);
 const ctxMenu = ref<{ x: number; y: number; title: string; items: MenuEntry[] } | null>(null);
 const branchDialog = ref<
-  { mode: "create"; start: string; commitLabel?: string } | { mode: "rename"; from: string } | null
+  { mode: "create"; start: string; commitLabel?: string; subject?: string } | { mode: "rename"; from: string } | null
 >(null);
 const targetDialog = ref<{ mode: "move" | "copy"; hash: string; subject: string } | null>(null);
 const confirm = ref<{
@@ -722,7 +723,7 @@ async function openRowMenu(row: Row, x: number, y: number) {
       title: `${row.hash.slice(0, 7)} ${row.subject}`,
       items: commitItems(row, ctx, d.message, opBlocked.value, github.value, {
         newBranch: (hash) =>
-          (branchDialog.value = { mode: "create", start: hash, commitLabel: `${hash.slice(0, 7)} ${row.subject}` }),
+          (branchDialog.value = { mode: "create", start: hash, commitLabel: `${hash.slice(0, 7)} ${row.subject}`, subject: row.subject }),
         move: (r) => (targetDialog.value = { mode: "move", hash: r.hash, subject: r.subject }),
         copy: (r) => (targetDialog.value = { mode: "copy", hash: r.hash, subject: r.subject }),
         reshapeFrom: (hash) => openReshape(`${hash}^`),
