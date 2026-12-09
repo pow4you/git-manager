@@ -154,6 +154,29 @@ export function installMockIpc() {
     { hash: "5a5h0000000000000000000000000000000000a2", name: "stash@{1}", message: "WIP on main: 444b330 Add project search", branch: "main", time: t0 - 50 * hour },
   ];
   const renumber = () => (stashes = stashes.map((x, i) => ({ ...x, name: `stash@{${i}}` })));
+  const line = (kind: string, text: string, oldNo: number | null, newNo: number | null) => ({ kind, text, oldNo, newNo, noNewline: false });
+  const splitUnits = [
+    {
+      id: "u-readme", path: "readme.md", status: "deleted", whole: true, label: "deleted",
+      lines: [line("-", "# Demo", 1, null), line("-", "", 2, null), line("-", "A small demo repository.", 3, null)],
+      moreLines: 0, added: 0, removed: 3, defines: [], uses: [],
+    },
+    {
+      id: "u-helper", path: "src/helper.ts", status: "added", whole: true, label: "helper (new)",
+      lines: [line("+", "export function helper(s: string) {", null, 1), line("+", "  return s.toLowerCase();", null, 2), line("+", "}", null, 3)],
+      moreLines: 0, added: 3, removed: 0, defines: ["helper"], uses: [],
+    },
+    {
+      id: "u-search-1", path: "src/search.ts", status: "modified", whole: false, label: "highlightMatch (new), search",
+      lines: [line("-", "  return items.filter((i) => i.includes(q));", 12, null), line("+", "  return items.filter((i) => helper(i).includes(helper(q)));", null, 12), line("+", "}", null, 13), line("+", "", null, 14), line("+", "export function highlightMatch(s: string, q: string) {", null, 15)],
+      moreLines: 0, added: 4, removed: 1, defines: ["highlightMatch"], uses: ["helper"],
+    },
+    {
+      id: "u-search-2", path: "src/search.ts", status: "modified", whole: false, label: "lines 30-31",
+      lines: [line("+", "// Matches are case-insensitive.", null, 30), line("+", "export const CASE = false;", null, 31)],
+      moreLines: 0, added: 2, removed: 0, defines: [], uses: [],
+    },
+  ];
   // Uncommitted changes block switching branches until they are stashed.
   let dirty = true;
   let settings = {
@@ -360,6 +383,32 @@ export function installMockIpc() {
         if (![...stagedNow.values()].includes("all") && !fixture.status.some((f) => f.staged !== "none"))
           throw "Stage some changes first.";
         return { summary: "Remove readme.md", description: "" };
+      case "split_propose":
+        return {
+          units: splitUnits,
+          groups: [
+            {
+              summary: "Add helper.ts, update search.ts",
+              description: "- src/helper.ts: new file with helper\n- src/search.ts: added highlightMatch; changed search",
+              units: ["u-helper", "u-search-1", "u-search-2"],
+            },
+            { summary: "Remove readme.md", description: "", units: ["u-readme"] },
+          ],
+        };
+      case "split_message": {
+        const ids = a.units as string[];
+        const paths = [...new Set(splitUnits.filter((u) => ids.includes(u.id)).map((u) => u.path.split("/").pop()))];
+        return {
+          summary: paths.length === 1 ? `Update ${paths[0]}` : `Update ${paths.slice(0, -1).join(", ")} and ${paths[paths.length - 1]}`,
+          description: paths.length > 1 ? paths.map((p) => `- ${p}: changed`).join("\n") : "",
+        };
+      }
+      case "split_commit": {
+        console.info(cmd, a);
+        const n = (a.groups as unknown[]).length;
+        op = { ...idle, undo: `Commit changes in ${n} parts` };
+        return `Created ${n} ${n === 1 ? "commit" : "commits"} (mock).`;
+      }
       case "resplit_load": {
         const commits = mixedCommits();
         const base = byParent(commits[0]);

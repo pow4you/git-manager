@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { WandSparklesIcon } from "lucide-vue-next";
+import { SplitIcon, WandSparklesIcon } from "lucide-vue-next";
 import type { FileStatus, SplitInfo, Suggestion } from "../api";
 import { api, errorText } from "../api";
 import DiffView from "./DiffView.vue";
@@ -14,7 +14,13 @@ const props = defineProps<{
   version: number;
   splitting: SplitInfo | null;
 }>();
-const emit = defineEmits<{ changed: []; committed: [hash: string]; error: [message: string]; open: [path: string, line?: number] }>();
+const emit = defineEmits<{
+  changed: [];
+  committed: [hash: string];
+  error: [message: string];
+  open: [path: string, line?: number];
+  split: [];
+}>();
 
 const selectedPath = ref<string | null>(null);
 const busy = ref(false);
@@ -204,6 +210,14 @@ async function commit() {
           @change="toggleAll"
         />
         <span>{{ files.length }} changed {{ files.length === 1 ? "file" : "files" }}</span>
+        <button
+          class="head-btn"
+          :disabled="busy || !files.length"
+          title="Propose how to split the changes into several commits, each with a message"
+          @click="emit('split')"
+        >
+          <SplitIcon :size="14" /> Split into commits...
+        </button>
       </header>
       <FileTree
         class="files"
@@ -318,11 +332,19 @@ async function commit() {
   gap: 6px;
 }
 
-.suggest {
+.suggest,
+.head-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   white-space: nowrap;
+}
+
+.head-btn {
+  margin-left: auto;
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .nothing {

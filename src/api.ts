@@ -212,6 +212,28 @@ export interface Suggestion {
   description: string;
 }
 
+/** A hunk, or a whole file, that the split dialog can put into a commit. */
+export interface SplitUnit {
+  id: string;
+  path: string;
+  status: "added" | "deleted" | "modified";
+  whole: boolean;
+  /** What it touches: "highlightMatch (new)", "pick, template", "lines 12-18". */
+  label: string;
+  lines: DiffLine[];
+  moreLines: number;
+  added: number;
+  removed: number;
+  defines: string[];
+  /** Names defined by other units that this one uses. */
+  uses: string[];
+}
+
+export interface SplitProposal {
+  units: SplitUnit[];
+  groups: { summary: string; description: string; units: string[] }[];
+}
+
 export interface ResplitSource {
   branch: string;
   baseRef: string;
@@ -490,6 +512,10 @@ export const api = {
   stashRestore: (repo: string, hash: string, message: string, branch: string | null) =>
     invoke<string>("stash_restore", { repo, hash, message, branch }),
   suggestMessage: (repo: string) => invoke<Suggestion>("suggest_message", { repo }),
+  splitPropose: (repo: string) => invoke<SplitProposal>("split_propose", { repo }),
+  splitMessage: (repo: string, units: string[]) => invoke<Suggestion>("split_message", { repo, units }),
+  splitCommit: (repo: string, groups: { message: string; units: string[] }[]) =>
+    invoke<string>("split_commit", { repo, groups }),
   resplitLoad: (repo: string, branch: string, base: string | null) =>
     invoke<ResplitSource>("resplit_load", { repo, branch, base }),
   resplitPreview: (repo: string, branch: string, baseRef: string, groups: ResplitGroup[]) =>

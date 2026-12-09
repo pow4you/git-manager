@@ -47,6 +47,7 @@ import CleanupDialog from "./components/CleanupDialog.vue";
 import ChangesView from "./components/ChangesView.vue";
 import ReshapeDialog from "./components/ReshapeDialog.vue";
 import ResplitDialog from "./components/ResplitDialog.vue";
+import SplitDialog from "./components/SplitDialog.vue";
 import MergeDialog from "./components/MergeDialog.vue";
 import { SettingsIcon } from "lucide-vue-next";
 import SettingsView from "./components/SettingsView.vue";
@@ -90,6 +91,7 @@ const opBusy = ref(false);
 // `undefined` = closed; `null` = branch since it left the default branch; a revision = from there.
 const reshapeBase = ref<string | null | undefined>(undefined);
 const resplitBranch = ref<string | null>(null);
+const splitOpen = ref(false);
 const mergeRequest = ref<{ source: string; target: string } | null>(null);
 const notice = ref<string | null>(null);
 const noticeUrl = ref<string | null>(null);
@@ -137,6 +139,7 @@ const dialogOpen = computed(
     showCleanup.value ||
     reshapeBase.value !== undefined ||
     !!resplitBranch.value ||
+    splitOpen.value ||
     !!mergeRequest.value ||
     !!prBranch.value ||
     !!branchDialog.value ||
@@ -572,6 +575,12 @@ async function onMerged(state: OperationState) {
   op.value = state;
   if (state.conflicted.length) view.value = "changes";
   else if (req && state.kind === "none") notice.value = `Merged ${req.source} into ${req.target}.`;
+  await refresh();
+}
+
+async function onSplitDone(message: string) {
+  splitOpen.value = false;
+  notice.value = message;
   await refresh();
 }
 
@@ -1255,6 +1264,7 @@ onBeforeUnmount(() => {
         :version="version"
         @changed="refresh()"
         @committed="onCommitted"
+        @split="splitOpen = true"
         @error="error = $event"
         @open="openInIde"
       />
@@ -1441,6 +1451,13 @@ onBeforeUnmount(() => {
       @close="confirm = null"
     />
 
+    <SplitDialog
+      v-if="splitOpen && current"
+      :repo="current.path"
+      :splitting="!!op?.split"
+      @done="onSplitDone"
+      @close="splitOpen = false"
+    />
     <ResplitDialog
       v-if="resplitBranch && current && branchInfo"
       :repo="current.path"
