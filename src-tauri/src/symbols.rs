@@ -15,6 +15,9 @@ pub struct Symbol {
     /// 1-based, inclusive.
     pub start: u32,
     pub end: u32,
+    /// Usable from other files: `export`ed in JS/TS, `pub` in Rust, no leading `_` in Python.
+    /// Everything in a Vue component except the component itself is private to it.
+    pub public: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -541,6 +544,106 @@ mod tests {
             names("package.json", json),
             ["key name 2-2", "key scripts 3-5", "key scripts.build 4-4"]
         );
+    }
+
+    #[test]
+    fn visibility_outside_the_file() {
+        let public = |path: &str, text: &str| -> Vec<String> {
+            symbols(path, text)
+                .into_iter()
+                .filter(|s| s.public)
+                .map(|s| format!("{} {}", s.kind, s.name))
+                .collect()
+        };
+        // ES modules share what they export, directly or in a list.
+        let ts = "import x from 'y';
+export function shown() {}
+function hidden() {}
+const listed = 1;
+const other = 2;
+export class Box {
+  open() {}
+}
+export { listed };
+";
+        assert_eq!(
+            public("src/a.ts", ts),
+            [
+                "function shown",
+                "const listed",
+                "class Box",
+                "method Box.open"
+            ]
+        );
+        let js = "import x from 'y';
+function helper() {}
+function other() {}
+export default helper;
+";
+        assert_eq!(public("src/a.js", js), ["function helper"]);
+        // A module with imports and no exports keeps its helpers; plain scripts and CommonJS
+        // share everything.
+        let script = "import { rmSync } from 'node:fs';
+function load() {}
+";
+        assert!(public("scripts/shots.mjs", script).is_empty());
+        assert_eq!(
+            public(
+                "a.js",
+                "function run() {}
+"
+            ),
+            ["function run"]
+        );
+        assert_eq!(
+            public(
+                "a.js",
+                "const fs = require('fs');
+function run() {}
+module.exports = { run };
+"
+            ),
+            ["const fs", "function run"]
+        );
+        let rs = "pub fn open() {}
+fn helper() {}
+pub(crate) struct Repo;
+impl Repo {
+    pub fn name(&self) {}
+    fn inner(&self) {}
+}
+impl Display for Repo {
+    fn fmt(&self) {}
+}
+";
+        assert_eq!(
+            public("src/a.rs", rs),
+            [
+                "function open",
+                "struct Repo",
+                "impl Repo",
+                "method Repo::name",
+                "impl Repo",
+                "method Repo::fmt"
+            ]
+        );
+        let py = "def run():
+    pass
+
+def _helper():
+    pass
+";
+        assert_eq!(public("a.py", py), ["function run"]);
+        let vue = "<script setup lang=\"ts\">
+function pick() {}
+</script>
+<style>
+.row {
+  color: red;
+}
+</style>
+";
+        assert_eq!(public("src/Box.vue", vue), ["component Box"]);
     }
 
     #[test]

@@ -276,22 +276,19 @@ const firstPlace = computed(() => {
   return m;
 });
 
-const definer = computed(() => {
-  const m = new Map<string, string>();
-  for (const u of units.value) for (const d of u.defines) m.set(d, u.id);
-  return m;
-});
 /** Why a card would not work in its column: it uses a name that comes later or not at all.
  * A name defined by several blocks is fine once any of them is committed at or before it. */
 function warning(card: Card, col: number): string | null {
   if (col === OUT) return null;
   const at = colIndex(col);
-  for (const name of unitOf(card).uses) {
-    const d = definer.value.get(name);
-    if (!d || d === card.unit) continue;
-    const there = firstPlace.value.get(d);
-    if (there === undefined) return `Uses ${name}, which is left uncommitted.`;
-    if (there > at) return `Uses ${name}, which is added in a later commit.`;
+  for (const use of unitOf(card).uses) {
+    const others = use.by.filter((d) => d !== card.unit);
+    if (!others.length) continue;
+    const places = others.map((d) => firstPlace.value.get(d)).filter((p): p is number => p !== undefined);
+    if (places.some((p) => p <= at)) continue;
+    return places.length
+      ? `Uses ${use.name}, which is added in a later commit.`
+      : `Uses ${use.name}, which is left uncommitted.`;
   }
   return null;
 }

@@ -54,6 +54,8 @@ pub struct Touched {
     pub removed: Vec<(&'static str, String)>,
     /// Identifiers on added lines.
     pub uses: BTreeSet<String>,
+    /// Plain names of added or changed definitions that other files can use.
+    pub public: BTreeSet<String>,
 }
 
 impl Touched {
@@ -80,6 +82,7 @@ impl Touched {
             }
         }
         self.uses.extend(other.uses.iter().cloned());
+        self.public.extend(other.public.iter().cloned());
         let gone: HashSet<String> = self
             .added
             .iter()
@@ -93,11 +96,13 @@ impl Touched {
     pub fn defines(&self) -> Vec<String> {
         self.added.iter().filter_map(|(_, n)| plain(n)).collect()
     }
+
     fn mark_public(&mut self, s: &Symbol) {
         if let Some(n) = plain(&s.name).filter(|_| s.public) {
             self.public.insert(n);
         }
     }
+}
 
 /// The last part of a qualified name (`Search.render`, `Repo::open`), if it is an identifier.
 fn plain(name: &str) -> Option<String> {
@@ -857,6 +862,7 @@ pub fn is_docs(path: &str) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
     fn names_reach_other_files_by_language_and_visibility() {
         assert!(reaches("src/a.ts", "src/a.ts", false));
         assert!(reaches("src/App.vue", "src/api.ts", true));
@@ -875,6 +881,7 @@ mod tests {
         assert!(!reaches("src/changes.rs", "src/repo.rs", false));
         assert!(reaches("src/changes.rs", "src/repo.rs", true));
     }
+
     fn fs(
         path: &str,
         status: Status,
@@ -891,7 +898,7 @@ mod tests {
                 added: l(added),
                 changed: l(changed),
                 removed: l(removed),
-                uses: BTreeSet::new(),
+                ..Default::default()
             },
         }
     }

@@ -59,6 +59,9 @@ pub struct Unit {
     pub reason: String,
 }
 
+/// A name a block uses and the blocks that define it in a file it can reach.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct NameUse {
     pub name: String,
     /// Block ids.
@@ -260,24 +263,39 @@ pub fn propose(repo: &Path) -> Result<Proposal, String> {
         })
         .collect();
     // Names a block uses that another block defines, for the order warnings.
-    let mut defined: HashMap<&str, HashSet<usize>> = HashMap::new();
+    let mut defined: HashMap<&str, Vec<usize>> = HashMap::new();
     for (i, b) in ch.blocks.iter().enumerate() {
         for d in &b.defines {
-            defined.entry(d.as_str()).or_default().insert(i);
+            defined.entry(d.as_str()).or_default().push(i);
         }
     }
     let units = (0..ch.blocks.len())
         .map(|i| {
             let b = &ch.blocks[i];
-            let uses: Vec<String> = if matches!(b.kind, Kind::Code | Kind::Test | Kind::Config) {
+            let uses: Vec<NameUse> = if matches!(b.kind, Kind::Code | Kind::Test | Kind::Config) {
                 b.plus
                     .iter()
-                    .filter(|n| {
-                        defined
+                    .filter_map(|n| {
+                        let by: Vec<String> = defined
                             .get(n.as_str())
-                            .is_some_and(|s| s.iter().any(|&j| j != i))
+                            .into_iter()
+                            .flatten()
+                            .filter(|&&j| {
+                                let d = &ch.blocks[j];
+                                j != i
+                                    && suggest::reaches(
+                                        &b.path,
+                                        &d.path,
+                                        d.touched.public.contains(n),
+                                    )
+                            })
+                            .map(|&j| ch.blocks[j].id.clone())
+                            .collect();
+                        (!by.is_empty()).then(|| NameUse {
+                            name: n.clone(),
+                            by,
+                        })
                     })
-                    .cloned()
                     .collect()
             } else {
                 Vec::new()
@@ -551,6 +569,8 @@ struct CommitInfo {
     subject: String,
     files: Vec<FileChange>,
     touched: Vec<Touched>,
+    /// Per file, the names its changes define.
+    file_defines: Vec<BTreeSet<String>>,
     defines: BTreeSet<String>,
     uses: BTreeSet<String>,
 }
@@ -645,6 +665,7 @@ pub fn suggest_branches(repo: &Path, commits: &[String]) -> Result<Vec<BranchSug
         let (hash, subject) = head.split_once('\u{2}').unwrap_or((head, ""));
         let files = suggest::read_patch(repo, patch, &format!("{hash}^"))?;
         let mut touched = Vec::new();
+        let mut file_defines = Vec::new();
         let (mut defines, mut uses) = (BTreeSet::new(), BTreeSet::new());
         for f in &files {
             let p = suggest::parse(f);
@@ -652,8 +673,10 @@ pub fn suggest_branches(repo: &Path, commits: &[String]) -> Result<Vec<BranchSug
             for h in &f.hunks {
                 t.merge(&suggest::touched(&p, h));
             }
-            defines.extend(t.defines());
+            let own: BTreeSet<String> = t.defines().into_iter().collect();
+            defines.extend(own.iter().cloned());
             uses.extend(t.uses.iter().cloned());
+            file_defines.push(own);
             touched.push(t);
         }
         infos.push(CommitInfo {
@@ -661,6 +684,7 @@ pub fn suggest_branches(repo: &Path, commits: &[String]) -> Result<Vec<BranchSug
             subject: subject.to_string(),
             files,
             touched,
+            file_defines,
             defines,
             uses,
         });

@@ -2081,13 +2081,15 @@ fn splits_by_evidence_and_commits_single_lines() {
         "No link to other changes found. Same file as highlightMatch."
     );
     let box_unit = p.units.iter().find(|u| u.path == "src/box.ts").unwrap();
-    assert_eq!(box_unit.uses, ["highlightMatch"]);
     // The blank line before the new function goes with it.
     let hm = p
         .units
         .iter()
         .find(|u| u.symbol == "highlightMatch")
         .unwrap();
+    let names: Vec<&str> = box_unit.uses.iter().map(|u| u.name.as_str()).collect();
+    assert_eq!(names, ["highlightMatch"]);
+    assert_eq!(box_unit.uses[0].by, std::slice::from_ref(&hm.id));
     assert_eq!(hm.lines.len(), 4);
     assert!(hm.lines.iter().all(|l| !l.id.is_empty()));
 
@@ -2314,6 +2316,38 @@ fn split_evidence_renames_moves_formatting_comments_and_lock_files() {
             "Manifest and lock file change together."
         ]
     );
+}
+
+#[test]
+fn private_names_in_other_files_link_nothing() {
+    let f = plain_repo();
+    sh(&f.work, &["checkout", "-q", "-b", "work"]);
+    let script = "import { rmSync } from 'node:fs';
+function load(page) {
+  rmSync(page);
+}
+load('x');
+";
+    let view = "import { load } from './data';
+export function show() {
+  return load();
+}
+";
+    // The splitter: the view does not use the script's private load.
+    write(&f, "scripts/shots.mjs", script);
+    write(&f, "src/view.ts", view);
+    let p = autosplit::propose(&f.work).unwrap();
+    let view_unit = p.units.iter().find(|u| u.path == "src/view.ts").unwrap();
+    assert!(view_unit.uses.is_empty(), "{:?}", view_unit.uses);
+    // The branch suggestion: the two commits do not build on each other.
+    sh(&f.work, &["add", "scripts"]);
+    sh(&f.work, &["commit", "-q", "-m", "Add a screenshot script"]);
+    let a = rev_of(&f, "HEAD");
+    sh(&f.work, &["add", "src"]);
+    sh(&f.work, &["commit", "-q", "-m", "Show the loaded data"]);
+    let b = rev_of(&f, "HEAD");
+    let got = autosplit::suggest_branches(&f.work, &[a, b]).unwrap();
+    assert_eq!(got.len(), 2, "{got:?}");
 }
 
 #[test]

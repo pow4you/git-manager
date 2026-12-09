@@ -557,6 +557,7 @@ h3 {
 
 .move {
   align-self: flex-start;
+  max-width: 100%;
   font-size: 11px;
 }
 
