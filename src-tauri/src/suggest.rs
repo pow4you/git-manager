@@ -358,7 +358,7 @@ pub fn parse(f: &FileChange) -> Parsed {
 }
 
 /// Definitions containing `line`, outermost first.
-fn chain(syms: &[Symbol], line: u32) -> Vec<&Symbol> {
+pub(crate) fn chain(syms: &[Symbol], line: u32) -> Vec<&Symbol> {
     let mut c: Vec<&Symbol> = syms
         .iter()
         .filter(|s| s.start <= line && line <= s.end)

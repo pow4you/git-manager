@@ -32,6 +32,7 @@ const loading = ref(true);
 const busy = ref(false);
 const error = ref<string | null>(null);
 const open = ref<Set<string>>(new Set());
+let anchor: { card: number; line: string } | null = null;
 useEscapeLayer(() => !busy.value && emit("close"));
 let nextId = 1;
 const unitOf = (c: Card) => byId.value.get(c.unit)!;
@@ -592,7 +593,14 @@ select {
 .lines > div {
   display: block;
   padding: 0 6px;
+.line {
+  display: flex;
   white-space: pre;
+  cursor: pointer;
+}
+.lines.fixed .line {
+  cursor: default;
+}
 .no {
   flex: none;
   width: 30px;
@@ -613,6 +621,12 @@ select {
   background: var(--diff-del);
 }
 
+.line.sel {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  cursor: grab;
+}
 .add-col {
   flex: 0 0 auto;
   align-self: flex-start;
