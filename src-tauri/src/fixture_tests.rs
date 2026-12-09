@@ -781,7 +781,19 @@ fn resplit_moves_commits_onto_new_branches_and_undoes() {
             .all(|p| p.problem.is_none() && p.conflict.is_none())
     );
 
-    let msg = resplit::create(&f.work, "mixed", "main", &main_tip, &groups, true, None).unwrap();
+    let msg = resplit::create(
+        &f.work,
+        "mixed",
+        "main",
+        &main_tip,
+        &groups,
+        &resplit::Finish {
+            delete_source: true,
+            merge_into: None,
+            move_off: false,
+        },
+    )
+    .unwrap();
     assert_eq!(msg, "Created search, footer, underline and deleted mixed.");
     // The first commit already sits on main and is reused as it is.
     assert_eq!(rev_of(&f, "search"), c1);
@@ -814,7 +826,19 @@ fn resplit_keeps_dependent_commits_in_order_on_one_branch() {
     let (f, [c1, c2, c3]) = mixed_repo();
     let main_tip = rev_of(&f, "main");
     let groups = [group("search", &[&c2, &c1]), group("underline", &[&c3])];
-    resplit::create(&f.work, "mixed", "main", &main_tip, &groups, false, None).unwrap();
+    resplit::create(
+        &f.work,
+        "mixed",
+        "main",
+        &main_tip,
+        &groups,
+        &resplit::Finish {
+            delete_source: false,
+            merge_into: None,
+            move_off: false,
+        },
+    )
+    .unwrap();
     assert_eq!(
         sh(
             &f.work,
@@ -845,8 +869,19 @@ fn resplit_reports_conflicts_and_bad_names() {
     assert_eq!(conflict.hash, b);
     assert_eq!(conflict.files, vec!["f.txt"]);
     assert!(p[1].problem.as_ref().unwrap().contains("already exists"));
-    let err =
-        resplit::create(&f.work, "topic", "main", &main_tip, &groups, false, None).unwrap_err();
+    let err = resplit::create(
+        &f.work,
+        "topic",
+        "main",
+        &main_tip,
+        &groups,
+        &resplit::Finish {
+            delete_source: false,
+            merge_into: None,
+            move_off: false,
+        },
+    )
+    .unwrap_err();
     assert!(
         err.contains("conflicts") && err.contains("already exists"),
         "{err}"
@@ -877,9 +912,20 @@ fn resplit_reports_conflicts_and_bad_names() {
     );
     let both = [group("both", &[&a, &b])];
     assert!(
-        resplit::create(&f.work, "topic", "main", &main_tip, &both, true, None)
-            .unwrap_err()
-            .contains("checked out")
+        resplit::create(
+            &f.work,
+            "topic",
+            "main",
+            &main_tip,
+            &both,
+            &resplit::Finish {
+                delete_source: true,
+                merge_into: None,
+                move_off: false
+            }
+        )
+        .unwrap_err()
+        .contains("checked out")
     );
     sh(&f.work, &["checkout", "-q", "main"]);
     assert!(
@@ -889,16 +935,30 @@ fn resplit_reports_conflicts_and_bad_names() {
             "main",
             &main_tip,
             &[group("one", &[&a])],
-            true,
-            None
+            &resplit::Finish {
+                delete_source: true,
+                merge_into: None,
+                move_off: false
+            }
         )
         .unwrap_err()
         .contains("would drop them")
     );
     assert!(
-        resplit::create(&f.work, "topic", "main", "0000", &both, false, None)
-            .unwrap_err()
-            .contains("moved")
+        resplit::create(
+            &f.work,
+            "topic",
+            "main",
+            "0000",
+            &both,
+            &resplit::Finish {
+                delete_source: false,
+                merge_into: None,
+                move_off: false
+            }
+        )
+        .unwrap_err()
+        .contains("moved")
     );
     assert!(reshape::rev(&f.work, "refs/heads/both").is_none());
 }
@@ -1002,8 +1062,11 @@ fn undo_refuses_after_later_work_and_reads_old_entries() {
         "main",
         &main_tip,
         &[group("search", &[&c1])],
-        false,
-        None,
+        &resplit::Finish {
+            delete_source: false,
+            merge_into: None,
+            move_off: false,
+        },
     )
     .unwrap();
     merge::switch(&f.work, "search").unwrap();
@@ -1776,8 +1839,11 @@ fn resplit_then_merge_each_branch_into_main() {
         "main",
         &main_tip,
         &groups,
-        false,
-        Some("main"),
+        &resplit::Finish {
+            delete_source: false,
+            merge_into: Some("main"),
+            move_off: false,
+        },
     )
     .unwrap();
     assert_eq!(
@@ -1817,7 +1883,19 @@ fn resplit_then_merge_each_branch_into_main() {
         group("underline", &[&c3]),
         group("footer", &[&c2]),
     ];
-    let msg = resplit::create(&f.work, "mixed", &old, &old, &groups, false, Some("main")).unwrap();
+    let msg = resplit::create(
+        &f.work,
+        "mixed",
+        &old,
+        &old,
+        &groups,
+        &resplit::Finish {
+            delete_source: false,
+            merge_into: Some("main"),
+            move_off: false,
+        },
+    )
+    .unwrap();
     assert!(
         msg.contains(
             "Merged search into main. Merging underline into main conflicts in underline.txt"
@@ -1833,8 +1911,19 @@ fn resplit_then_merge_each_branch_into_main() {
     assert!(reshape::rev(&f.work, "refs/heads/underline").is_none());
 
     // The branch being resplit cannot be the target.
-    let err =
-        resplit::create(&f.work, "mixed", &old, &old, &groups, false, Some("mixed")).unwrap_err();
+    let err = resplit::create(
+        &f.work,
+        "mixed",
+        &old,
+        &old,
+        &groups,
+        &resplit::Finish {
+            delete_source: false,
+            merge_into: Some("mixed"),
+            move_off: false,
+        },
+    )
+    .unwrap_err();
     assert!(err.contains("being resplit"), "{err}");
 }
 
@@ -2531,8 +2620,12 @@ fn spreads_dates_of_unpushed_commits_and_undoes() {
             .contains("pushed")
     );
 }
+
 // ---- M16: default branch, naming, commit to new branch, moving commits off a branch ----
+
 use crate::branching;
+
+#[test]
 fn default_branch_detection_order() {
     let f = fixture();
     let info = branches::list(&f.work).unwrap();
@@ -2580,6 +2673,8 @@ fn default_branch_detection_order() {
     );
     assert_eq!(info.default_remote_branch.as_deref(), Some("origin/main"));
 }
+
+#[test]
 fn commits_to_a_new_branch_and_leaves_the_current_one() {
     let f = plain_repo();
     identity(&f);
@@ -2625,4 +2720,118 @@ TWO
     // What was not staged stays uncommitted.
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "?? other.txt");
     assert_eq!(branching::unique(&f.work, "feat/two"), "feat/two-2");
+}
+
+#[test]
+fn moves_commits_off_the_checked_out_branch_and_undoes() {
+    let f = plain_repo();
+    identity(&f);
+    let base = rev_of(&f, "HEAD");
+    commit(&f.work, "a.txt", "Add the search box");
+    commit(&f.work, "b.txt", "Fix the footer");
+    let tip = rev_of(&f, "HEAD");
+    write(
+        &f, "f.txt", "changed
+",
+    );
+
+    let source = resplit::load(&f.work, "main", Some(&base)).unwrap();
+    assert_eq!(source.names, ["feat/search-box", "fix/footer"]);
+    let groups = [
+        group("feat/search-box", &[&source.commits[0].hash]),
+        group("fix/footer", &[&source.commits[1].hash]),
+    ];
+    // An uncommitted change in a file the commits touch blocks the move, and nothing happens.
+    write(
+        &f, "b.txt", "edited
+",
+    );
+    let err = resplit::create(
+        &f.work,
+        "main",
+        &base,
+        &base,
+        &groups,
+        &resplit::Finish {
+            delete_source: false,
+            merge_into: None,
+            move_off: true,
+        },
+    )
+    .unwrap_err();
+    assert!(err.contains("b.txt"), "{err}");
+    assert_eq!(rev_of(&f, "main"), tip);
+    sh(&f.work, &["checkout", "--", "b.txt"]);
+    // Leaving a commit out would drop it.
+    assert!(
+        resplit::create(
+            &f.work,
+            "main",
+            &base,
+            &base,
+            &groups[..1],
+            &resplit::Finish {
+                delete_source: false,
+                merge_into: None,
+                move_off: true
+            }
+        )
+        .unwrap_err()
+        .contains("drop")
+    );
+
+    let msg = resplit::create(
+        &f.work,
+        "main",
+        &base,
+        &base,
+        &groups,
+        &resplit::Finish {
+            delete_source: false,
+            merge_into: None,
+            move_off: true,
+        },
+    )
+    .unwrap();
+    assert!(msg.contains("moved the commits off main"), "{msg}");
+    assert_eq!(rev_of(&f, "main"), base);
+    assert_eq!(rev_of(&f, "feat/search-box~1"), base);
+    assert_eq!(rev_of(&f, "fix/footer~1"), base);
+    assert!(!f.work.join("a.txt").exists() && !f.work.join("b.txt").exists());
+    // The unrelated uncommitted change is still there.
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "M f.txt");
+
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(rev_of(&f, "main"), tip);
+    assert!(sh(&f.work, &["branch", "--list", "fix/footer"]).is_empty());
+    assert!(f.work.join("b.txt").exists());
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "M f.txt");
+}
+
+#[test]
+fn moves_commits_off_a_branch_that_is_not_checked_out() {
+    let f = plain_repo();
+    identity(&f);
+    let base = rev_of(&f, "HEAD");
+    sh(&f.work, &["checkout", "-q", "-b", "testing"]);
+    commit(&f.work, "a.txt", "Add the search box");
+    let tip = rev_of(&f, "HEAD");
+    sh(&f.work, &["checkout", "-q", "main"]);
+    let source = resplit::load(&f.work, "testing", Some(&base)).unwrap();
+    let groups = [group("feat/search-box", &[&source.commits[0].hash])];
+    resplit::create(
+        &f.work,
+        "testing",
+        &base,
+        &base,
+        &groups,
+        &resplit::Finish {
+            delete_source: false,
+            merge_into: None,
+            move_off: true,
+        },
+    )
+    .unwrap();
+    assert_eq!(rev_of(&f, "testing"), base);
+    assert_eq!(rev_of(&f, "feat/search-box"), tip);
 }

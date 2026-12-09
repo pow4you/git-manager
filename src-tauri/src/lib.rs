@@ -640,6 +640,7 @@ async fn resplit_preview(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn resplit_create(
     repo: String,
     branch: String,
@@ -648,6 +649,7 @@ async fn resplit_create(
     groups: Vec<resplit::Group>,
     delete_source: bool,
     merge_into: Option<String>,
+    move_off: Option<bool>,
 ) -> Result<String, String> {
     blocking(move || {
         resplit::create(
@@ -656,8 +658,11 @@ async fn resplit_create(
             &base_ref,
             &base,
             &groups,
-            delete_source,
-            merge_into.as_deref(),
+            &resplit::Finish {
+                delete_source,
+                merge_into: merge_into.as_deref(),
+                move_off: move_off.unwrap_or(false),
+            },
         )
     })
     .await
@@ -794,6 +799,9 @@ fn save_settings(
     branching::install(&saved.repo_branching);
     Ok(saved)
 }
+
+/// The name a new branch for this commit subject gets, made unique among the local branches.
+#[tauri::command]
 async fn branch_name_for(repo: String, subject: String) -> Result<String, String> {
     blocking(move || {
         let repo = PathBuf::from(repo);
@@ -804,12 +812,17 @@ async fn branch_name_for(repo: String, subject: String) -> Result<String, String
     })
     .await
 }
+
+/// Names for example subjects by a pattern being edited in Settings.
+#[tauri::command]
 fn branch_name_preview(pattern: String, words: u32, subjects: Vec<String>) -> Vec<String> {
     subjects
         .iter()
         .map(|s| branching::apply(&pattern, words, s))
         .collect()
 }
+
+#[tauri::command]
 async fn commit_to_new_branch(
     repo: String,
     name: String,
@@ -817,6 +830,10 @@ async fn commit_to_new_branch(
 ) -> Result<String, String> {
     blocking(move || changes::commit_to_new_branch(&PathBuf::from(repo), &name, &message)).await
 }
+
+/// Branches whose commits since the default branch fall into several independent groups, with
+/// the number of groups. Branches with errors or a single group are left out.
+#[tauri::command]
 
 #[tauri::command]
 async fn detect_ides(rescan: bool) -> Result<Vec<ide::Ide>, String> {

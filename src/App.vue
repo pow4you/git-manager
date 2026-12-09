@@ -100,7 +100,13 @@ const opBusy = ref(false);
 const reshapeBase = ref<string | null | undefined>(undefined);
 const resplitBranch = ref<string | null>(null);
 /** How the resplit board opens: from a base other than the default, with "Move the commits off". */
+const resplitOpts = ref<{ base?: string | null; moveOff?: boolean }>({});
+function openResplit(branch: string, opts: { base?: string | null; moveOff?: boolean } = {}) {
+  resplitOpts.value = opts;
+  resplitBranch.value = branch;
+}
 /** HEAD when the splitter opened, so its commits can be moved to branches afterwards. */
+let splitBase: string | null = null;
 const splitOpen = ref(false);
 const schedule = ref<{ mode: "push" | "drip" | "commit"; branch: string; message?: string } | null>(null);
 const redateBranch = ref<string | null>(null);
@@ -303,8 +309,25 @@ const roles = computed(() =>
 const headProtected = computed(() => !!branchInfo.value?.head && !!roles.value?.protected.has(branchInfo.value.head));
 
 /** Protected local branches with commits their upstream does not have; dismissed per tip. */
+const dismissedBanners = ref(new Set<string>());
+const strayCommits = computed(() => {
+  const r = roles.value;
+  if (!r || !branchInfo.value) return null;
+  const list = branchInfo.value.branches.filter(
+    (b) => b.kind === "local" && r.protected.has(b.branch) && b.upstream && b.ahead > 0 && !dismissedBanners.value.has(`${b.branch}@${b.hash}`),
+  );
+  return list.find((b) => b.isHead) ?? list[0] ?? null;
+});
 
+function moveStrayCommits() {
+  const b = strayCommits.value;
+  if (b?.upstream) openResplit(b.branch, { base: b.upstream, moveOff: true });
+}
 
+function dismissStray() {
+  const b = strayCommits.value;
+  if (b) dismissedBanners.value = new Set([...dismissedBanners.value, `${b.branch}@${b.hash}`]);
+}
 
 /** Branches whose commits fall into independent groups ("3 changes" in the sidebar), by tip. */
 
@@ -687,10 +710,20 @@ async function onRedated(message: string) {
   await refresh();
 }
 
+function openSplit() {
+  splitBase = branchInfo.value?.headHash ?? null;
+  splitOpen.value = true;
+}
 
 async function onSplitDone(message: string) {
   splitOpen.value = false;
   notice.value = message;
+  const branch = branchInfo.value?.head;
+  const base = splitBase;
+  // Commits that landed on a protected branch can go to branches of their own right away.
+  if (headProtected.value && branch && base && message.startsWith("Created")) {
+    noticeAction.value = { for: message, label: "Move to branches", run: () => openResplit(branch, { base, moveOff: true }) };
+  }
   await refresh();
 }
 
@@ -740,7 +773,7 @@ function openBranchMenu(b: Branch, x: number, y: number) {
       push: pushBranch,
       createPr: (branch) => (prBranch.value = branch),
       openUrl: openLink,
-      resplit: (branch) => (resplitBranch.value = branch),
+      resplit: (branch) => openResplit(branch),
       pushLater: (branch) => (schedule.value = { mode: "push", branch }),
       drip: (branch) => (schedule.value = { mode: "drip", branch }),
       redate: (branch) => (redateBranch.value = branch),
@@ -1760,7 +1793,8 @@ onBeforeUnmount(() => {
   user-select: text;
 }
 
-.op-bar {
+.op-bar,
+.stray-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
