@@ -1,0 +1,142 @@
+# How to use Git Manager
+
+The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); the desktop app looks the same. Numbers in the text match the numbered callouts. To take them again after a UI change, see [Updating the screenshots](#updating-the-screenshots).
+
+- [The main window](#the-main-window)
+- [Committing](#committing)
+- [Splitting work into several commits](#splitting-work-into-several-commits)
+- [Acting on a commit](#acting-on-a-commit)
+- [Acting on a branch](#acting-on-a-branch)
+- [Putting a branch's commits on new branches (resplit)](#putting-a-branchs-commits-on-new-branches-resplit)
+- [Branch names, default branch and layouts](#branch-names-default-branch-and-layouts)
+- [Working with a layout](#working-with-a-layout)
+- [Scheduling pushes](#scheduling-pushes)
+- [Undo, drag and drop](#undo-drag-and-drop)
+
+## The main window
+
+![The main window with the History view](images/overview.png)
+
+1. **Repository switcher.** Switch between repositories, add one (or drop a folder from Explorer onto the window), create a new repository or clone one.
+2. **Views.** Changes shows uncommitted work (the badge counts changed files), History shows the graph, Queue shows scheduled commits and pushes.
+3. **Branch sidebar.** Local branches, stashes and remote branches, with commits to push (↑) and pull (↓) and `merged` and `stale` badges. Right-click a branch, or use its `...` button, for the [branch menu](#acting-on-a-branch).
+4. **Pull request and checks.** The PR number opens the pull request; the dot is the CI state (green passed, amber running, red failed) and opens the run.
+5. **Uncommitted changes.** A row on top of the graph on the checked-out branch's lane. Select it to see the changed files; "Open Changes" goes to the Changes view.
+6. **A commit.** Click to see its details, right-click for the [commit menu](#acting-on-a-commit).
+7. **Commit detail.** Author, date, parent and the changed files. Click a file to show its diff under the graph; Up and Down move between files, Escape closes it. "Open in WebStorm" (or your IDE) is on every file.
+8. **Toolbar.** Fetch; Pull and Push with the number of commits; Undo after an undoable operation; Reshape the current branch; Refresh; open the repository in your IDE.
+9. **Settings.** Theme, IDE, accounts and the branch rules per repository.
+
+## Committing
+
+![The Changes view](images/changes.png)
+
+1. **Changed files.** Tick a file or a folder to stage it; the numbers are lines added and removed, the letter is the status.
+2. **Split into commits** cuts all uncommitted changes into several commits. See [the next section](#splitting-work-into-several-commits).
+3. **Hunk checkbox.** Stages or unstages the whole hunk.
+4. **Line checkbox.** Click a line, or drag over several, to stage only those lines.
+5. **Summary and Suggest.** Suggest reads the staged diff and writes a summary and a description ("Add highlightMatch to search.ts"). It only fills fields that are empty or still hold its last suggestion.
+6. **Commit** commits what is staged to the current branch. **Later...** commits what is staged now at a time you choose (see [Queue](#scheduling-pushes)).
+
+On a branch that a [layout](#working-with-a-layout) protects, the main button commits to a new branch instead.
+
+## Splitting work into several commits
+
+![Split changes into commits](images/split.png)
+
+1. **Left uncommitted.** Blocks with nothing tying them to another change start here, with the reason. The column stays pinned on the left while you scroll.
+2. **One commit per column.** The message is suggested from the blocks; edit it here.
+3. **A block.** One function, method, CSS rule or top-level key, shown as diff lines. Drag a block by its header, or click lines (Shift for a range) and drag only those.
+4. **Why it is here**, for example "Adds helper, used in search.ts". A wrong link is easy to spot and undo.
+5. **Move to...** another column, without dragging.
+6. **Commit all** runs `git commit` (with hooks) for each column, from left to right. Undo takes them all back as uncommitted changes.
+
+## Acting on a commit
+
+![The commit menu](images/commit-menu.png)
+
+1. **Commit menu.** Right-click a commit. Every item shows its git command on hover, and greyed-out items say why they are unavailable.
+2. **Create branch here...** starts a branch at this commit; the name is suggested from its message.
+3. **Move to branch...** takes the commit off the current branch and puts it on another. Only for commits of the current branch that the default branch does not have yet, so it is greyed out here.
+4. **Copy to branch...** cherry-picks it onto another branch, in memory when that branch is not checked out.
+
+Below these: Reshape from here (reorder, reword, squash, split, drop), Revert, Reset the current branch to here (the commits come back as uncommitted changes), Check out this commit, Copy hash or message, Open on GitHub.
+
+## Acting on a branch
+
+![The branch menu](images/branch-menu.png)
+
+1. **Merge into main...** merges with a merge commit. The dialog first shows the incoming commits and which files would conflict.
+2. **Resplit into new branches...** opens the [resplit board](#putting-a-branchs-commits-on-new-branches-resplit).
+3. **Drip-feed push...** pushes the branch's unpushed commits one at a time. See [Scheduling pushes](#scheduling-pushes).
+
+The menu also has Switch to, New branch from here, Push, Push later, Spread commit dates, Create pull request, Rename and Delete.
+
+## Putting a branch's commits on new branches (resplit)
+
+![The resplit board](images/resplit.png)
+
+1. **Base.** Where the new branches start; by default the default branch.
+2. **Left out.** Commits dropped here go on none of the new branches.
+3. **Branch name**, from the [naming rule](#branch-names-default-branch-and-layouts). Each column becomes one branch.
+4. **Check per branch.** "Applies cleanly", or which commit needs a commit from another column.
+5. **Add branch, Suggest branches, One branch per commit.** The board opens already grouped: a commit that uses or edits what another one added goes on its branch. "One branch per commit" starts over.
+6. **After creating:** delete the source branch, or merge each new branch into main with a merge commit. On a protected branch, "Move the commits off" takes the place of Delete.
+7. **Create.** Works in memory without touching your files, and is one undoable step.
+
+## Branch names, default branch and layouts
+
+Settings, Branches. Everything here is per repository; layouts are off until you choose one.
+
+![Settings, Branches](images/layout-settings.png)
+
+1. **Default branch.** "Detect" tries `origin/HEAD`, GitHub's default branch, `init.defaultBranch`, then `main`, `master`, `trunk` and `develop`. The line below says which rule decided. It drives merged badges, Clean up, resplit and merge messages.
+2. **Naming pattern** for every branch name the app suggests. `{type}` becomes feat, fix, docs, test, refactor or chore, read from the commit message; `{name}` is the message without its verb. Add a prefix (`lea/{name}`) or leave out `{type}`.
+3. **Examples** update as you type.
+4. **Layout.** Simple (an integration branch plus feature branches), Environments (integration, `testing`, `deploy/prod`), Time-boxed (day, week or sprint branches) or Custom.
+5. **Period** of a time-boxed layout: `day/2026-12-09`, `week/2026-W50` or `sprint/3`.
+6. **Protected branches** under this layout.
+
+## Working with a layout
+
+![The sidebar and commit box with a time-boxed layout](images/layout-at-work.png)
+
+1. **Banner.** A protected branch has local commits its remote does not have. "Move to branches" opens the resplit board with those commits grouped and "Move the commits off main" ticked. Dismiss hides it until the branch moves.
+2. **Lock.** The branch is protected. The sidebar is grouped by role: Production, Testing, Integration, Work, Features.
+3. **Start today's branch** creates the current period's branch from the integration branch and switches to it.
+4. **Close** appears on a period branch whose period is over and that is not merged yet. It merges the branch into the integration branch with a merge commit, then starts the current period's branch. Nothing happens on its own.
+5. **"2 changes"**: this branch's commits fall into two independent groups. Click to put them on separate branches.
+6. **Commit to new branch** creates a branch named from the summary at the current commit, switches to it and commits there. The protected branch does not move.
+7. **Commit to main anyway** commits directly.
+
+In an Environments layout, Promote merges the integration branch into testing and testing into production, each with a merge commit. New feature branches start from the current period branch, or from the integration branch.
+
+After "Commit all" in the splitter on a protected branch, the notice offers "Move to branches" for the new commits.
+
+## Scheduling pushes
+
+![Drip-feed push](images/drip-feed.png)
+
+1. **Start** of the first push.
+2. **Interval** between pushes, or **once a day** at a fixed time, optionally skipping weekends.
+3. **Preview** of when each commit is pushed. Commits keep their dates.
+4. **Queue** adds the pushes to the Queue view.
+
+Queued items run while the app is open. While it is closed, a Windows scheduled task runs them every 5 minutes and removes itself when the queue is empty. Each push checks first that the branch is where it was when scheduled and never forces; a refused push stays in the Queue view with the reason.
+
+## Undo, drag and drop
+
+- **Undo** (toolbar) reverts the last operation that changed branches: reshape, resplit, merge, move, copy, revert, reset, new, renamed or deleted branches, Commit all, spread dates. It works as long as nothing was committed on top since.
+- **Drag a branch** (sidebar row or graph label) onto a local branch to merge it.
+- **Drag a commit** onto a branch for Move here and Copy here, or onto another commit of the checked-out branch to reorder (opens Reshape).
+- **Drop a folder** from Explorer onto the window to add it as a repository.
+- Escape cancels a drag, closes a dialog or the file preview.
+
+## Updating the screenshots
+
+```
+pnpm dev
+node scripts/doc-screenshots.mjs
+```
+
+The script drives the installed Microsoft Edge headless against the dev server and writes `docs/images/*.png` at 2x. Pass scene names (`overview`, `changes`, `split`, `commit-menu`, `branch-menu`, `resplit`, `layout-settings`, `layout-at-work`, `drip-feed`) to take only those. `EDGE` points it at another Chromium browser.
