@@ -2,7 +2,7 @@
 //! definition around it (see `symbols`), and templates turn the result into a summary line
 //! and a per-file description.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use serde::Serialize;
@@ -87,6 +87,17 @@ impl Touched {
             .map(|(_, n)| n.clone())
             .collect();
         self.changed.retain(|(_, n)| !gone.contains(n));
+    }
+
+    /// Plain identifiers this defines: the last part of each added name.
+    pub fn defines(&self) -> Vec<String> {
+        self.added
+            .iter()
+            .filter_map(|(_, n)| {
+                let last = n.rsplit(['.', ':']).next().unwrap_or(n);
+                is_identifier(last).then(|| last.to_string())
+            })
+            .collect()
     }
 }
 
@@ -729,6 +740,86 @@ pub fn suggest_staged(repo: &Path) -> Result<Suggestion, String> {
     Ok(message(&files.iter().map(summarize).collect::<Vec<_>>()))
 }
 
+// ---------------------------------------------------------------------------------------------
+// Grouping helpers shared by the split proposal and the branch suggestion.
+
+/// Union-find over indexes.
+pub struct Groups(Vec<usize>);
+
+impl Groups {
+    pub fn new(n: usize) -> Self {
+        Groups((0..n).collect())
+    }
+    pub fn find(&mut self, i: usize) -> usize {
+        let p = self.0[i];
+        if p == i {
+            return i;
+        }
+        let r = self.find(p);
+        self.0[i] = r;
+        r
+    }
+    pub fn union(&mut self, a: usize, b: usize) {
+        let (ra, rb) = (self.find(a), self.find(b));
+        // Keep the smaller index as the root so groups keep the order of their first member.
+        if ra < rb {
+            self.0[rb] = ra;
+        } else if rb < ra {
+            self.0[ra] = rb;
+        }
+    }
+    /// Members per group, groups ordered by their first member.
+    pub fn sets(&mut self) -> Vec<Vec<usize>> {
+        let mut by_root: HashMap<usize, Vec<usize>> = HashMap::new();
+        let mut order = Vec::new();
+        for i in 0..self.0.len() {
+            let r = self.find(i);
+            by_root
+                .entry(r)
+                .or_insert_with(|| {
+                    order.push(r);
+                    Vec::new()
+                })
+                .push(i);
+        }
+        order
+            .into_iter()
+            .map(|r| by_root.remove(&r).unwrap_or_default())
+            .collect()
+    }
+}
+
+/// Whether a path is a test: `search.test.ts`, `test_search.py`, `tests/`, `src/__tests__/`.
+pub fn is_test(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    let name = file_name(&lower);
+    lower
+        .split('/')
+        .any(|d| matches!(d, "test" | "tests" | "__tests__" | "spec"))
+        || name.contains(".test.")
+        || name.contains(".spec.")
+        || name.contains("_test.")
+        || name.starts_with("test_")
+}
+
+/// The stem a test file is about: `search.test.ts` and `test_search.py` give `search`.
+pub fn tested_stem(path: &str) -> String {
+    let name = file_name(path);
+    let name = name.strip_prefix("test_").unwrap_or(name);
+    let stem = name.split('.').next().unwrap_or(name);
+    stem.strip_suffix("_test")
+        .unwrap_or(stem)
+        .to_ascii_lowercase()
+}
+
+pub fn is_docs(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    lower.ends_with(".md")
+        || lower.ends_with(".rst")
+        || lower.ends_with(".adoc")
+        || lower.starts_with("docs/")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -897,6 +988,7 @@ mod tests {
         assert_eq!(t0.changed, [("function", "a".to_string())]);
         let t1 = touched(&p, &hunks[1]);
         assert_eq!(t1.added, [("function", "helper".to_string())]);
+        assert_eq!(t1.defines(), ["helper"]);
         assert_eq!(
             message(&[summarize(&f)]).summary,
             "Add helper and update a in s.ts"

@@ -1,3 +1,4 @@
+mod autosplit;
 mod branches;
 mod changes;
 mod cleanup;
@@ -455,6 +456,21 @@ async fn suggest_message(repo: String) -> Result<suggest::Suggestion, String> {
 }
 
 #[tauri::command]
+async fn split_propose(repo: String) -> Result<autosplit::Proposal, String> {
+    blocking(move || autosplit::propose(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn split_message(repo: String, units: Vec<String>) -> Result<suggest::Suggestion, String> {
+    blocking(move || autosplit::message_for_units(&PathBuf::from(repo), &units)).await
+}
+
+#[tauri::command]
+async fn split_commit(repo: String, groups: Vec<autosplit::CommitGroup>) -> Result<String, String> {
+    blocking(move || autosplit::commit_all(&PathBuf::from(repo), &groups)).await
+}
+
+#[tauri::command]
 async fn resplit_load(
     repo: String,
     branch: String,
@@ -750,6 +766,9 @@ pub fn run() {
             operation_abort,
             undo_last,
             suggest_message,
+            split_propose,
+            split_message,
+            split_commit,
             resplit_load,
             resplit_preview,
             resplit_create,

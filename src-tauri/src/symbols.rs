@@ -52,6 +52,11 @@ fn grammar(l: Lang) -> Language {
     }
 }
 
+/// Whether symbols can be found in this file at all.
+pub fn supported(path: &str) -> bool {
+    path.to_ascii_lowercase().ends_with(".vue") || lang_for(path).is_some()
+}
+
 /// The file name without folders and extension: `src/SearchBox.vue` gives `SearchBox`.
 pub fn stem(path: &str) -> &str {
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);

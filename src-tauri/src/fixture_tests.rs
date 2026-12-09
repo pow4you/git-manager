@@ -1838,14 +1838,19 @@ fn resplit_then_merge_each_branch_into_main() {
     assert!(err.contains("being resplit"), "{err}");
 }
 
-// ---- M13: message suggestions ----
+// ---- M13: message suggestions and automatic split ----
 
-use crate::suggest;
+use crate::{autosplit, suggest};
 
 fn write(f: &Fixture, path: &str, text: &str) {
     let p = f.work.join(path);
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
     std::fs::write(p, text).unwrap();
+}
+
+fn identity(f: &Fixture) {
+    sh(&f.work, &["config", "user.name", "Test"]);
+    sh(&f.work, &["config", "user.email", "test@example.invalid"]);
 }
 
 const SEARCH_V1: &str = "export function search(q: string) {\n  return q;\n}\n";
@@ -1882,4 +1887,168 @@ fn suggests_a_message_from_staged_symbols() {
         s.description,
         "- kept.txt: renamed from gone.txt\n- src/box.ts: new file with box\n- src/search.ts: added highlightMatch; changed search"
     );
+}
+
+#[test]
+fn splits_changes_into_groups_commits_them_and_undoes() {
+    let f = plain_repo();
+    identity(&f);
+    write(&f, "src/search.ts", SEARCH_V1);
+    write(&f, "web/footer.css", ".footer {\n  color: red;\n}\n");
+    write(&f, "README.md", "# Demo\n");
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "base 2"]);
+    let base = rev_of(&f, "HEAD");
+    write(&f, "src/search.ts", SEARCH_V2);
+    write(
+        &f,
+        "src/box.ts",
+        "import { highlightMatch } from './search';\nexport const box = highlightMatch('x');\n",
+    );
+    write(&f, "web/footer.css", ".footer {\n  color: blue;\n}\n");
+    write(&f, "README.md", "# Demo\n\nSearch highlights matches.\n");
+    write(
+        &f,
+        "f.txt",
+        "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\nFOURTEEN\n15\n",
+    );
+    std::fs::remove_file(f.work.join("gone.txt")).unwrap();
+    // Something staged beforehand does not matter.
+    sh(&f.work, &["add", "web/footer.css"]);
+    let before_diff = sh(&f.work, &["diff", "HEAD", "--stat"]);
+
+    let p = autosplit::propose(&f.work).unwrap();
+    let path_of = |id: &String| p.units.iter().find(|u| &u.id == id).unwrap().path.clone();
+    let groups: Vec<Vec<String>> = p
+        .groups
+        .iter()
+        .map(|g| g.units.iter().map(path_of).collect())
+        .collect();
+    assert_eq!(
+        groups,
+        [
+            vec!["f.txt", "f.txt", "gone.txt"],
+            vec!["src/box.ts", "src/search.ts"],
+            vec!["web/footer.css"],
+            vec!["README.md"],
+        ]
+    );
+    let summaries: Vec<&str> = p.groups.iter().map(|g| g.summary.as_str()).collect();
+    assert_eq!(
+        summaries,
+        [
+            "Update f.txt and gone.txt",
+            "Update box.ts and search.ts",
+            "Update .footer in footer.css",
+            "Update README.md"
+        ]
+    );
+    let box_unit = p.units.iter().find(|u| u.path == "src/box.ts").unwrap();
+    assert_eq!(box_unit.uses, ["highlightMatch"]);
+    assert!(
+        p.units
+            .iter()
+            .any(|u| u.label == "highlightMatch (new), search"),
+        "{:?}",
+        p.units.iter().map(|u| &u.label).collect::<Vec<_>>()
+    );
+
+    // Leave the second f.txt hunk out.
+    let mut commit_groups: Vec<autosplit::CommitGroup> = p
+        .groups
+        .iter()
+        .map(|g| autosplit::CommitGroup {
+            message: g.summary.clone(),
+            units: g.units.clone(),
+        })
+        .collect();
+    commit_groups[0].units.remove(1);
+    let msg = autosplit::commit_all(&f.work, &commit_groups).unwrap();
+    assert_eq!(msg, "Created 4 commits. 1 change left uncommitted.");
+    assert_eq!(
+        sh(
+            &f.work,
+            &["log", "--reverse", "--format=%s", &format!("{base}..HEAD")]
+        ),
+        "Update f.txt and gone.txt\nUpdate box.ts and search.ts\nUpdate .footer in footer.css\nUpdate README.md"
+    );
+    assert_eq!(
+        sh(&f.work, &["show", "HEAD~3:f.txt"]).lines().nth(13),
+        Some("14")
+    );
+    assert_eq!(
+        sh(&f.work, &["show", "HEAD~3:f.txt"]).lines().nth(1),
+        Some("TWO")
+    );
+    assert_eq!(
+        sh(&f.work, &["show", "HEAD~2:src/search.ts"]),
+        SEARCH_V2.trim_end()
+    );
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "M f.txt");
+    assert_eq!(
+        std::fs::read_to_string(f.work.join("f.txt"))
+            .unwrap()
+            .lines()
+            .nth(13),
+        Some("FOURTEEN")
+    );
+
+    // A stale proposal is refused.
+    assert!(
+        autosplit::commit_all(&f.work, &commit_groups)
+            .unwrap_err()
+            .contains("changed since")
+    );
+
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    assert_eq!(sh(&f.work, &["diff", "HEAD", "--stat"]), before_diff);
+}
+
+#[test]
+fn split_commits_partial_hunks_of_crlf_files() {
+    let f = plain_repo();
+    identity(&f);
+    sh(&f.work, &["config", "core.autocrlf", "true"]);
+    write(
+        &f,
+        "a.ts",
+        "export function one() {\r\n  return 1;\r\n}\r\n\r\nexport function two() {\r\n  return 2;\r\n}\r\n",
+    );
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "crlf base"]);
+    write(
+        &f,
+        "a.ts",
+        "export function one() {\r\n  return 11;\r\n}\r\n\r\nexport function two() {\r\n  return 22;\r\n}\r\n",
+    );
+    let p = autosplit::propose(&f.work).unwrap();
+    let units: Vec<&autosplit::Unit> = p.units.iter().filter(|u| u.path == "a.ts").collect();
+    assert_eq!(
+        units.iter().map(|u| u.label.as_str()).collect::<Vec<_>>(),
+        ["one", "two"]
+    );
+    let groups = [
+        autosplit::CommitGroup {
+            message: "one".into(),
+            units: vec![units[0].id.clone()],
+        },
+        autosplit::CommitGroup {
+            message: "two".into(),
+            units: vec![units[1].id.clone()],
+        },
+    ];
+    autosplit::commit_all(&f.work, &groups).unwrap();
+    assert_eq!(
+        sh(&f.work, &["show", "HEAD~1:a.ts"])
+            .matches("return")
+            .collect::<Vec<_>>()
+            .len(),
+        2
+    );
+    assert!(
+        sh(&f.work, &["show", "HEAD~1:a.ts"])
+            .contains("return 11;\n}\n\nexport function two() {\n  return 2;")
+    );
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
 }
