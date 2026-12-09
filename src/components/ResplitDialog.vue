@@ -23,6 +23,21 @@ const busy = ref(false);
 useEscapeLayer(() => !busy.value && emit("close"));
 const error = ref<string | null>(null);
 const deleteSource = ref(false);
+/** Merge each new branch into the default branch afterwards. */
+const mergeAfter = ref(false);
+const mergeTarget = computed(() => {
+  const d = props.info.defaultBranch;
+  return d && d !== props.branch ? d : null;
+});
+const mergeTitle = computed(() =>
+  mergeTarget.value
+    ? `After creating the branches, merge each into ${mergeTarget.value} with a merge commit (git merge --no-ff), in board order. ${
+        props.info.head === mergeTarget.value
+          ? `${mergeTarget.value} is checked out, so its files are updated; uncommitted changes must be stashed first.`
+          : `${mergeTarget.value} is not checked out, so this runs in memory.`
+      } The merges stop at the first conflict; Undo reverts the branches and the merges together.`
+    : "There is no default branch to merge into.",
+);
 const dragging = ref<string | null>(null);
 const dropTarget = ref<number | "out" | null>(null);
 let nextId = 1;
@@ -181,6 +196,7 @@ async function create() {
       source.value.base,
       filled.value.map((c) => ({ name: c.name.trim(), commits: c.commits })),
       deleteSource.value,
+      mergeAfter.value && mergeTarget.value ? mergeTarget.value : null,
     );
     emit("created", msg);
   } catch (e) {
@@ -298,6 +314,10 @@ async function create() {
           <input v-model="deleteSource" type="checkbox" :disabled="!canDelete || busy" />
           Delete {{ branch }} afterwards
         </label>
+        <label class="delete" :title="mergeTitle">
+          <input v-model="mergeAfter" type="checkbox" :disabled="!mergeTarget || busy" />
+          Merge each new branch into {{ mergeTarget ?? "main" }} with a merge commit
+        </label>
         <span class="spacer muted small">{{ checking ? "Checking..." : "Undo is available afterwards." }}</span>
         <button :disabled="busy" @click="emit('close')">Cancel</button>
         <button
@@ -306,7 +326,11 @@ async function create() {
           :title="`git update-ref: create ${filled.map((c) => c.name).join(', ')}`"
           @click="create"
         >
-          {{ busy ? "Creating..." : `Create ${filled.length} ${filled.length === 1 ? "branch" : "branches"}` }}
+          {{
+            busy
+              ? "Creating..."
+              : `Create ${filled.length} ${filled.length === 1 ? "branch" : "branches"}${mergeAfter && mergeTarget ? ` and merge into ${mergeTarget}` : ""}`
+          }}
         </button>
       </footer>
     </div>

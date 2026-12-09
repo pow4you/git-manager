@@ -383,7 +383,9 @@ export function installMockIpc() {
       case "resplit_create":
         console.info(cmd, a);
         op = { ...idle, undo: `Resplit ${a.branch as string} (mock)` };
-        return `Created ${(a.groups as { name: string }[]).map((g) => g.name).join(", ")} (mock).`;
+        return `Created ${(a.groups as { name: string }[]).map((g) => g.name).join(", ")} (mock).${
+          a.mergeInto ? ` Merged them into ${a.mergeInto as string}.` : ""
+        }`;
       case "merge_preview":
         return {
           source: a.source,

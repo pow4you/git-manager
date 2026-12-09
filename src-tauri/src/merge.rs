@@ -44,7 +44,7 @@ fn source_ref(repo: &Path, source: &str) -> Result<String, String> {
     Err(format!("{source} is not a branch."))
 }
 
-fn default_message(source_ref: &str, source: &str, target: &str) -> String {
+pub(crate) fn default_message(source_ref: &str, source: &str, target: &str) -> String {
     let what = if source_ref.starts_with("refs/remotes/") {
         format!("Merge remote-tracking branch '{source}'")
     } else {
