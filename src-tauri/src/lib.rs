@@ -1,6 +1,7 @@
 mod branches;
 mod changes;
 mod cleanup;
+mod commits;
 mod git;
 mod github;
 mod graph;
@@ -90,6 +91,73 @@ async fn restore_branch(repo: String, target: cleanup::Target) -> Result<String,
 #[tauri::command]
 async fn fetch_all(repo: String) -> Result<String, String> {
     blocking(move || cleanup::fetch(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn branch_name_problem(repo: String, name: String, except: Option<String>) -> Option<String> {
+    blocking(move || {
+        Ok::<_, String>(commits::branch_name_problem(
+            &PathBuf::from(repo),
+            &name,
+            except.as_deref(),
+        ))
+    })
+    .await
+    .unwrap_or(None)
+}
+
+#[tauri::command]
+async fn create_branch(
+    repo: String,
+    name: String,
+    start: String,
+    switch: bool,
+) -> Result<String, String> {
+    blocking(move || commits::create_branch(&PathBuf::from(repo), &name, &start, switch)).await
+}
+
+#[tauri::command]
+async fn rename_branch(repo: String, old: String, new: String) -> Result<String, String> {
+    blocking(move || commits::rename_branch(&PathBuf::from(repo), &old, &new)).await
+}
+
+#[tauri::command]
+async fn delete_branch(repo: String, name: String) -> Result<String, String> {
+    blocking(move || commits::delete_branch(&PathBuf::from(repo), &name)).await
+}
+
+#[tauri::command]
+async fn commit_context(repo: String, hash: String) -> Result<commits::CommitContext, String> {
+    blocking(move || commits::commit_context(&PathBuf::from(repo), &hash)).await
+}
+
+#[tauri::command]
+async fn move_commit(repo: String, hash: String, target: String) -> Result<String, String> {
+    blocking(move || commits::move_commit(&PathBuf::from(repo), &hash, &target)).await
+}
+
+#[tauri::command]
+async fn copy_commit(
+    repo: String,
+    hash: String,
+    target: String,
+) -> Result<reshape::OperationState, String> {
+    blocking(move || commits::copy_commit(&PathBuf::from(repo), &hash, &target)).await
+}
+
+#[tauri::command]
+async fn revert_commit(repo: String, hash: String) -> Result<reshape::OperationState, String> {
+    blocking(move || commits::revert_commit(&PathBuf::from(repo), &hash)).await
+}
+
+#[tauri::command]
+async fn reset_to(repo: String, hash: String) -> Result<String, String> {
+    blocking(move || commits::reset_to(&PathBuf::from(repo), &hash)).await
+}
+
+#[tauri::command]
+async fn checkout_commit(repo: String, hash: String) -> Result<String, String> {
+    blocking(move || commits::checkout_commit(&PathBuf::from(repo), &hash)).await
 }
 
 #[tauri::command]
@@ -436,6 +504,16 @@ pub fn run() {
             restore_branch,
             fetch_all,
             commit_file_diff,
+            branch_name_problem,
+            create_branch,
+            rename_branch,
+            delete_branch,
+            commit_context,
+            move_commit,
+            copy_commit,
+            revert_commit,
+            reset_to,
+            checkout_commit,
             get_settings,
             save_settings,
             set_title_bar_color,

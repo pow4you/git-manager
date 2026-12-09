@@ -12,6 +12,9 @@ use serde::Serialize;
 
 use crate::git;
 
+/// Hash of the pseudo row for uncommitted changes at the top of the graph.
+pub const WORK_TREE: &str = "worktree";
+
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct RefLabel {
@@ -225,8 +228,32 @@ pub fn load(repo: &Path, limit: usize) -> Result<Graph, String> {
     let mut rows = Vec::new();
     let mut max_cols = 0;
     let mut truncated = false;
+
+    // Uncommitted changes (or a rebase or merge in progress) as a row above HEAD, laid out like
+    // a child commit so it gets HEAD's lane.
+    let head = git::try_run(repo, &["rev-parse", "--verify", "--quiet", "HEAD"])
+        .map(|h| h.trim().to_string());
+    let dirty = git::try_run(repo, &["status", "--porcelain", "--untracked-files=normal"])
+        .is_some_and(|s| !s.trim().is_empty())
+        || crate::reshape::kind_in_progress(repo).is_ok_and(|k| k != "none");
+    if let (true, Some(h)) = (dirty, head) {
+        let parents = vec![h];
+        let p = layout.place(WORK_TREE, &parents);
+        max_cols = max_cols.max(p.col + 1);
+        rows.push(Row {
+            hash: WORK_TREE.into(),
+            parents,
+            author: String::new(),
+            time: crate::reshape::now(),
+            subject: "Uncommitted changes".into(),
+            col: p.col,
+            top: p.top,
+            bottom: p.bottom,
+            refs: Vec::new(),
+        });
+    }
     for rec in git::records(&out, '\x1e') {
-        if rows.len() == limit {
+        if rows.iter().filter(|r| r.hash != WORK_TREE).count() == limit {
             truncated = true;
             break;
         }

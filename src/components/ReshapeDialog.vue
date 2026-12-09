@@ -4,7 +4,8 @@ import type { OperationState, Plan, PlanCommit, Step, StepAction } from "../api"
 import { useEscapeLayer } from "../layers";
 import { api, errorText, relativeTime } from "../api";
 
-const props = defineProps<{ repo: string; base: string | null }>();
+// `preset` comes from the commit menu's shortcuts (Reword, Squash into previous, Drop).
+const props = defineProps<{ repo: string; base: string | null; preset?: { hash: string; action: StepAction } | null }>();
 const emit = defineEmits<{ close: []; applied: [state: OperationState] }>();
 
 interface Row extends PlanCommit {
@@ -28,7 +29,12 @@ onMounted(async () => {
   try {
     const p = await api.reshapeLoad(props.repo, props.base);
     plan.value = p;
-    rows.value = p.commits.map((c) => ({ ...c, action: "pick", draft: c.message, touched: false }));
+    rows.value = p.commits.map((c) => ({
+      ...c,
+      action: c.hash === props.preset?.hash ? props.preset.action : "pick",
+      draft: c.message,
+      touched: false,
+    }));
   } catch (e) {
     error.value = errorText(e);
   } finally {

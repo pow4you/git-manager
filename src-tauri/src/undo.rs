@@ -43,6 +43,10 @@ struct Entry {
     time: i64,
     refs: Vec<RefChange>,
     backup_refs: Vec<String>,
+    /// A `reset --mixed` of the checked-out branch: undone the same way, so the work tree (which
+    /// still holds the reset commits as changes) is left alone.
+    #[serde(default)]
+    mixed: bool,
 }
 
 /// Entries written by M3, which only knew single-branch changes.
@@ -79,6 +83,7 @@ fn load(repo: &Path) -> Vec<Entry> {
                 time: l.time,
                 refs: vec![RefChange::branch(&l.branch, Some(l.before), Some(l.after))],
                 backup_refs: vec![l.backup_ref],
+                mixed: false,
             },
         })
         .collect()
@@ -97,6 +102,20 @@ fn drop_backups(repo: &Path, entry: &Entry) {
 /// Record a finished operation. Refs that did not actually change are left out; nothing is
 /// recorded if none changed.
 pub fn record(repo: &Path, label: &str, changes: Vec<RefChange>) -> Result<(), String> {
+    record_entry(repo, label, changes, false)
+}
+
+/// Record a `reset --mixed` of the checked-out branch.
+pub fn record_reset(repo: &Path, label: &str, change: RefChange) -> Result<(), String> {
+    record_entry(repo, label, vec![change], true)
+}
+
+fn record_entry(
+    repo: &Path,
+    label: &str,
+    changes: Vec<RefChange>,
+    mixed: bool,
+) -> Result<(), String> {
     let refs: Vec<RefChange> = changes
         .into_iter()
         .filter(|c| c.before != c.after)
@@ -122,6 +141,7 @@ pub fn record(repo: &Path, label: &str, changes: Vec<RefChange>) -> Result<(), S
         time,
         refs,
         backup_refs,
+        mixed,
     });
     while log.len() > MAX_ENTRIES {
         let old = log.remove(0);
@@ -179,7 +199,8 @@ pub fn undo_last(repo: &Path) -> Result<String, String> {
         .find(|c| head.as_deref() == Some(c.name.as_str()))
         && let Some(before) = &c.before
     {
-        git::run(repo, &["reset", "--keep", before])?;
+        let mode = if entry.mixed { "--mixed" } else { "--keep" };
+        git::run(repo, &["reset", mode, "-q", before])?;
     }
     let mut script = String::new();
     for c in entry

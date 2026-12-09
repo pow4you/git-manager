@@ -257,6 +257,19 @@ export interface Identity {
   profile: string | null;
 }
 
+/** What the commit menu needs to know about a commit. */
+export interface CommitContext {
+  branch: string | null;
+  onHead: boolean;
+  isHead: boolean;
+  onDefault: boolean;
+  merge: boolean;
+  root: boolean;
+}
+
+/** Hash of the graph's pseudo row for uncommitted changes. */
+export const WORK_TREE = "worktree";
+
 export interface GithubRepo {
   owner: string;
   name: string;
@@ -377,6 +390,19 @@ export const api = {
   operationContinue: (repo: string) => invoke<OperationState>("operation_continue", { repo }),
   operationAbort: (repo: string) => invoke<OperationState>("operation_abort", { repo }),
   undoLast: (repo: string) => invoke<string>("undo_last", { repo }),
+  branchNameProblem: (repo: string, name: string, except: string | null) =>
+    invoke<string | null>("branch_name_problem", { repo, name, except }),
+  createBranch: (repo: string, name: string, start: string, switchTo: boolean) =>
+    invoke<string>("create_branch", { repo, name, start, switch: switchTo }),
+  renameBranch: (repo: string, old: string, name: string) => invoke<string>("rename_branch", { repo, old, new: name }),
+  deleteBranch: (repo: string, name: string) => invoke<string>("delete_branch", { repo, name }),
+  commitContext: (repo: string, hash: string) => invoke<CommitContext>("commit_context", { repo, hash }),
+  moveCommit: (repo: string, hash: string, target: string) => invoke<string>("move_commit", { repo, hash, target }),
+  copyCommit: (repo: string, hash: string, target: string) =>
+    invoke<OperationState>("copy_commit", { repo, hash, target }),
+  revertCommit: (repo: string, hash: string) => invoke<OperationState>("revert_commit", { repo, hash }),
+  resetTo: (repo: string, hash: string) => invoke<string>("reset_to", { repo, hash }),
+  checkoutCommit: (repo: string, hash: string) => invoke<string>("checkout_commit", { repo, hash }),
   resplitLoad: (repo: string, branch: string, base: string | null) =>
     invoke<ResplitSource>("resplit_load", { repo, branch, base }),
   resplitPreview: (repo: string, branch: string, baseRef: string, groups: ResplitGroup[]) =>

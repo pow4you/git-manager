@@ -1359,3 +1359,167 @@ fn merge_commit_files_are_against_the_first_parent() {
     assert_eq!(diff.first_parent.as_deref(), Some(d.parents[0].as_str()));
     assert_eq!(diff.section.hunks[0].lines[0].text, "feature/footer");
 }
+
+// ---- M9: acting from the graph and the sidebar ----
+
+use crate::commits;
+
+fn tip(f: &Fixture, r: &str) -> String {
+    sh(&f.work, &["rev-parse", r])
+}
+
+fn log_range(f: &Fixture, range: &str) -> Vec<String> {
+    sh(&f.work, &["log", "--format=%s", range])
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+/// main from the fixture, plus `topic` (checked out) with three commits on separate files and
+/// `other` at main.
+fn topic_fixture() -> Fixture {
+    let f = fixture();
+    sh(&f.work, &["branch", "other", "main"]);
+    sh(&f.work, &["checkout", "-q", "-b", "topic", "main"]);
+    for name in ["one", "two", "three"] {
+        commit(&f.work, &format!("{name}.txt"), name);
+    }
+    f
+}
+
+#[test]
+fn branch_names_are_checked() {
+    let f = topic_fixture();
+    let problem = |n: &str| commits::branch_name_problem(&f.work, n, None);
+    assert!(problem("fresh/name").is_none());
+    assert!(problem("").is_some());
+    assert!(problem("has space").is_some());
+    assert!(problem("a..b").is_some());
+    assert!(problem("-x").is_some());
+    assert!(problem("topic").unwrap().contains("already exists"));
+    assert!(problem("TOPIC").unwrap().contains("case"));
+    assert!(problem("topic/sub").unwrap().contains("folder"));
+    assert!(problem("feature").unwrap().contains("folder"));
+    assert!(commits::branch_name_problem(&f.work, "topic", Some("topic")).is_none());
+}
+
+#[test]
+fn create_rename_and_delete_branches_with_undo() {
+    let f = topic_fixture();
+    let main = tip(&f, "main");
+    commits::create_branch(&f.work, "made", "main", false).unwrap();
+    assert_eq!(tip(&f, "made"), main);
+    assert_eq!(sh(&f.work, &["branch", "--show-current"]), "topic");
+    undo::undo_last(&f.work).unwrap();
+    assert!(crate::reshape::rev(&f.work, "refs/heads/made").is_none());
+
+    // Switching carries uncommitted changes along.
+    std::fs::write(f.work.join("one.txt"), "changed").unwrap();
+    commits::create_branch(&f.work, "carry", "topic", true).unwrap();
+    assert_eq!(sh(&f.work, &["branch", "--show-current"]), "carry");
+    assert_eq!(
+        std::fs::read_to_string(f.work.join("one.txt")).unwrap(),
+        "changed"
+    );
+    sh(&f.work, &["checkout", "-q", "--", "one.txt"]);
+    sh(&f.work, &["switch", "-q", "topic"]);
+
+    commits::rename_branch(&f.work, "other", "renamed").unwrap();
+    assert!(crate::reshape::rev(&f.work, "refs/heads/other").is_none());
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(tip(&f, "other"), main);
+
+    commits::delete_branch(&f.work, "wip").unwrap_or_else(|e| panic!("{e}"));
+    assert!(commits::delete_branch(&f.work, "topic").is_err());
+    let wip_gone = crate::reshape::rev(&f.work, "refs/heads/wip");
+    assert!(wip_gone.is_none());
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(log_range(&f, "main..wip"), ["unmerged work"]);
+}
+
+#[test]
+fn move_a_commit_to_another_branch_and_undo() {
+    let f = topic_fixture();
+    let before_topic = tip(&f, "topic");
+    let before_other = tip(&f, "other");
+    let two = tip(&f, "topic~1");
+
+    let ctx = commits::commit_context(&f.work, &two).unwrap();
+    assert!(ctx.on_head && !ctx.on_default && !ctx.merge);
+    assert!(
+        commits::commit_context(&f.work, &tip(&f, "main"))
+            .unwrap()
+            .on_default
+    );
+    assert!(commits::move_commit(&f.work, &tip(&f, "main"), "other").is_err());
+
+    commits::move_commit(&f.work, &two, "other").unwrap();
+    assert_eq!(log_range(&f, "main..topic"), ["three", "one"]);
+    assert_eq!(log_range(&f, "main..other"), ["two"]);
+    assert!(!f.work.join("two.txt").exists());
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(tip(&f, "topic"), before_topic);
+    assert_eq!(tip(&f, "other"), before_other);
+    assert!(f.work.join("two.txt").exists());
+}
+
+#[test]
+fn copy_a_commit_in_memory_or_by_cherry_pick() {
+    let f = topic_fixture();
+    let one = tip(&f, "topic~2");
+    // Onto a branch that is not checked out: in memory.
+    let s = commits::copy_commit(&f.work, &one, "other").unwrap();
+    assert_eq!(s.kind, "none");
+    assert_eq!(log_range(&f, "main..other"), ["one"]);
+    assert!(commits::copy_commit(&f.work, &one, "topic").is_err());
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(tip(&f, "other"), tip(&f, "main"));
+
+    // Onto the checked-out branch: git cherry-pick, then undoable.
+    sh(&f.work, &["switch", "-q", "other"]);
+    commits::copy_commit(&f.work, &one, "other").unwrap();
+    assert_eq!(log_range(&f, "main..other"), ["one"]);
+    assert!(crate::reshape::state(&f.work).unwrap().undo.is_some());
+}
+
+#[test]
+fn revert_reset_and_check_out_a_commit() {
+    let f = topic_fixture();
+    let before = tip(&f, "topic");
+    let two = tip(&f, "topic~1");
+
+    commits::revert_commit(&f.work, &two).unwrap();
+    assert_eq!(log_range(&f, "topic~1..topic"), ["Revert \"two\""]);
+    assert!(!f.work.join("two.txt").exists());
+
+    // Reset back to `one`: two commits plus the revert come back as uncommitted changes.
+    let one = tip(&f, "topic~3");
+    let msg = commits::reset_to(&f.work, &one).unwrap();
+    assert!(msg.contains("3 commits"), "{msg}");
+    assert_eq!(tip(&f, "topic"), one);
+    assert!(f.work.join("three.txt").exists());
+    assert!(!sh(&f.work, &["status", "--porcelain"]).is_empty());
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+    assert_ne!(tip(&f, "topic"), before);
+    assert_eq!(tip(&f, "topic~1"), before);
+
+    commits::checkout_commit(&f.work, &two).unwrap();
+    assert_eq!(sh(&f.work, &["branch", "--show-current"]), "");
+    assert_eq!(tip(&f, "HEAD"), two);
+}
+
+#[test]
+fn uncommitted_changes_are_the_top_graph_row() {
+    let f = topic_fixture();
+    assert!(graph::load(&f.work, 100).unwrap().rows[0].hash != graph::WORK_TREE);
+    std::fs::write(f.work.join("new.txt"), "x").unwrap();
+    let g = graph::load(&f.work, 100).unwrap();
+    let top = &g.rows[0];
+    assert_eq!(top.hash, graph::WORK_TREE);
+    assert_eq!(top.parents, [tip(&f, "HEAD")]);
+    let head_row = g.rows.iter().find(|r| r.hash == top.parents[0]).unwrap();
+    assert_eq!(head_row.col, top.col);
+}

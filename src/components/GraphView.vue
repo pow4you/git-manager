@@ -1,15 +1,26 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import type { Row, Segment } from "../api";
-import { relativeTime } from "../api";
+import type { RefLabel, Row, Segment } from "../api";
+import { relativeTime, WORK_TREE } from "../api";
 
 const props = defineProps<{
   rows: Row[];
   maxCols: number;
   truncated: boolean;
   selected: string | null;
+  /** Text of the uncommitted changes row, e.g. "Uncommitted changes (3 files, +40 -12)". */
+  workTreeLabel?: string;
 }>();
-const emit = defineEmits<{ select: [hash: string] }>();
+const emit = defineEmits<{
+  select: [hash: string];
+  rowMenu: [row: Row, x: number, y: number];
+  refMenu: [label: RefLabel, x: number, y: number];
+}>();
+
+function onRowMenu(row: Row, e: MouseEvent) {
+  emit("select", row.hash);
+  emit("rowMenu", row, e.clientX, e.clientY);
+}
 
 const ROW = 26;
 const LANE = 14;
@@ -96,9 +107,10 @@ defineExpose({ scrollToHash, scrollToTop });
         v-for="{ row, index } in visible"
         :key="row.hash"
         class="row"
-        :class="{ selected: row.hash === selected }"
+        :class="{ selected: row.hash === selected, worktree: row.hash === WORK_TREE }"
         :style="{ transform: `translateY(${index * ROW}px)` }"
         @click="emit('select', row.hash)"
+        @contextmenu.prevent="onRowMenu(row, $event)"
       >
         <svg class="lanes" :width="graphWidth" :height="ROW">
           <path
@@ -112,8 +124,20 @@ defineExpose({ scrollToHash, scrollToTop });
             :key="'b' + i"
             :d="segmentPath(s, ROW / 2, ROW)"
             :stroke="color(s[1])"
+            :stroke-dasharray="row.hash === WORK_TREE ? '3 3' : undefined"
           />
           <circle
+            v-if="row.hash === WORK_TREE"
+            :cx="x(row.col)"
+            :cy="ROW / 2"
+            r="4.5"
+            fill="var(--bg)"
+            :stroke="color(row.col)"
+            stroke-width="1.5"
+            stroke-dasharray="2.4 1.6"
+          />
+          <circle
+            v-else
             :cx="x(row.col)"
             :cy="ROW / 2"
             :r="row.parents.length > 1 ? 3 : 4"
@@ -123,13 +147,19 @@ defineExpose({ scrollToHash, scrollToTop });
           />
         </svg>
         <div class="subject">
-          <span v-for="r in row.refs" :key="r.kind + r.name" class="badge" :class="r.kind" :title="r.name">{{
-            r.name
-          }}</span>
-          <span class="text">{{ row.subject }}</span>
+          <span
+            v-for="r in row.refs"
+            :key="r.kind + r.name"
+            class="badge"
+            :class="r.kind"
+            :title="r.kind === 'tag' ? r.name : `${r.name} (right-click for branch actions)`"
+            @contextmenu.prevent.stop="r.kind !== 'tag' && emit('refMenu', r, $event.clientX, $event.clientY)"
+            >{{ r.name }}</span
+          >
+          <span class="text">{{ row.hash === WORK_TREE ? workTreeLabel || row.subject : row.subject }}</span>
         </div>
         <div class="author muted">{{ row.author }}</div>
-        <div class="date muted">{{ relativeTime(row.time) }}</div>
+        <div class="date muted">{{ row.hash === WORK_TREE ? "" : relativeTime(row.time) }}</div>
       </div>
       <div
         v-if="truncated"
@@ -231,5 +261,14 @@ defineExpose({ scrollToHash, scrollToTop });
 
 .empty {
   padding: 24px;
+}
+
+.row.worktree .text {
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.row.worktree.selected .text {
+  color: var(--text);
 }
 </style>

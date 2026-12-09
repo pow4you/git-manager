@@ -155,7 +155,11 @@ pub(crate) fn merge_trees(
 }
 
 /// Copy `hash` onto `onto`. Returns the new commit, or the conflicting files.
-fn pick(repo: &Path, hash: &str, onto: &str) -> Result<Result<String, Vec<String>>, String> {
+pub(crate) fn pick(
+    repo: &Path,
+    hash: &str,
+    onto: &str,
+) -> Result<Result<String, Vec<String>>, String> {
     let c = read_commit(repo, hash)?;
     let parent = c
         .parents

@@ -13,10 +13,20 @@ import type {
   OperationState,
   PullRequest,
   FileChange,
+  RefLabel,
   RepoEntry,
+  Row,
   Settings,
+  StepAction,
 } from "./api";
-import { api, errorText } from "./api";
+import { api, errorText, WORK_TREE } from "./api";
+import ContextMenu from "./components/ContextMenu.vue";
+import BranchDialog from "./components/BranchDialog.vue";
+import CommitTargetDialog from "./components/CommitTargetDialog.vue";
+import ConfirmDialog from "./components/ConfirmDialog.vue";
+import WorkTreeDetail from "./components/WorkTreeDetail.vue";
+import type { MenuEntry } from "./menus";
+import { branchItems, commitItems } from "./menus";
 import RepoSwitcher from "./components/RepoSwitcher.vue";
 import BranchSidebar from "./components/BranchSidebar.vue";
 import GraphView from "./components/GraphView.vue";
@@ -76,13 +86,32 @@ const github = ref<GithubStatus | null>(null);
 const githubLoading = ref(false);
 const prBranch = ref<string | null>(null);
 let githubLoadedAt = 0;
+const reshapePreset = ref<{ hash: string; action: StepAction } | null>(null);
+const ctxMenu = ref<{ x: number; y: number; title: string; items: MenuEntry[] } | null>(null);
+const branchDialog = ref<
+  { mode: "create"; start: string; commitLabel?: string } | { mode: "rename"; from: string } | null
+>(null);
+const targetDialog = ref<{ mode: "move" | "copy"; hash: string; subject: string } | null>(null);
+const confirm = ref<{
+  title: string;
+  message: string;
+  warning?: string;
+  command?: string;
+  confirmLabel: string;
+  danger?: boolean;
+  note?: string;
+  run: () => void;
+} | null>(null);
 const dialogOpen = computed(
   () =>
     showCleanup.value ||
     reshapeBase.value !== undefined ||
     !!resplitBranch.value ||
     !!mergeRequest.value ||
-    !!prBranch.value,
+    !!prBranch.value ||
+    !!branchDialog.value ||
+    !!targetDialog.value ||
+    !!confirm.value,
 );
 const localBranches = computed(
   () => branchInfo.value?.branches.filter((b) => b.kind === "local").map((b) => b.branch) ?? [],
@@ -269,6 +298,10 @@ async function onPrCreated(pr: PullRequest) {
 // ----- Commit preview: a file of the selected commit, shown below the graph -----
 
 const preview = ref<CommitFileRef | null>(null);
+/** Path of the uncommitted file shown below the graph while the work tree row is selected. */
+const workTreePreview = ref<string | null>(null);
+const workTreeFile = computed(() => files.value.find((f) => f.path === workTreePreview.value) ?? null);
+const previewOpen = computed(() => !!preview.value || !!workTreeFile.value);
 const previewSplit = ref(Number(localStorage.getItem("previewSplit")) || 0.55);
 const middle = ref<HTMLElement | null>(null);
 
@@ -288,8 +321,11 @@ watch(detail, (d) => {
 });
 
 useEscapeLayer(
-  () => (preview.value = null),
-  () => !!preview.value,
+  () => {
+    preview.value = null;
+    workTreePreview.value = null;
+  },
+  () => previewOpen.value,
 );
 
 function startResize(e: PointerEvent) {
@@ -313,8 +349,11 @@ let detailToken = 0;
 async function select(hash: string | null) {
   selected.value = hash;
   const repo = current.value;
-  if (!hash || !repo) {
+  if (hash !== WORK_TREE) workTreePreview.value = null;
+  if (!hash || !repo || hash === WORK_TREE) {
+    detailToken++;
     detail.value = null;
+    detailLoading.value = false;
     return;
   }
   if (detail.value?.hash === hash) return;
@@ -346,6 +385,8 @@ function onBranch(b: Branch) {
 
 async function switchRepo(repo: RepoEntry | null) {
   preview.value = null;
+  workTreePreview.value = null;
+  ctxMenu.value = null;
   current.value = repo;
   branchInfo.value = null;
   graph.value = null;
@@ -493,6 +534,198 @@ function onFocus() {
   if (settings.value.githubOnFocus && Date.now() - githubLoadedAt > 120_000) void loadGithub();
 }
 
+// ----- Menus and the actions behind them (M9) -----
+
+const remoteBranchNames = computed(
+  () => branchInfo.value?.branches.filter((b) => b.kind === "remote").map((b) => b.name) ?? [],
+);
+const opBlocked = computed(() => !!op.value && op.value.kind !== "none");
+
+const workTreeLabel = computed(() => {
+  if (opBlocked.value) return opMessage.value.split(":")[0].replace(/\.$/, "");
+  let added = 0;
+  let deleted = 0;
+  for (const f of files.value) {
+    if (!f.lines || f.lines.binary) continue;
+    added += f.lines.added;
+    deleted += f.lines.deleted;
+  }
+  const n = files.value.length;
+  return `Uncommitted changes (${n} ${n === 1 ? "file" : "files"}, +${added} -${deleted})`;
+});
+
+function openBranchMenu(b: Branch, x: number, y: number) {
+  ctxMenu.value = {
+    x,
+    y,
+    title: b.name,
+    items: branchItems(b, branchInfo.value, github.value, {
+      switchTo,
+      merge: (source, target) => (mergeRequest.value = { source, target }),
+      push: pushBranch,
+      createPr: (branch) => (prBranch.value = branch),
+      openUrl: openLink,
+      resplit: (branch) => (resplitBranch.value = branch),
+      newBranch: (start) => (branchDialog.value = { mode: "create", start }),
+      rename: (from) => (branchDialog.value = { mode: "rename", from }),
+      remove: askDeleteBranch,
+    }),
+  };
+}
+
+/** A branch label on a graph row opens the same menu as the sidebar. */
+function openRefMenu(label: RefLabel, x: number, y: number) {
+  const list = branchInfo.value?.branches ?? [];
+  const b =
+    label.kind === "remote"
+      ? list.find((x) => x.kind === "remote" && x.name === label.name)
+      : list.find((x) => x.kind === "local" && x.branch === label.name);
+  if (b) openBranchMenu(b, x, y);
+}
+
+let menuToken = 0;
+async function openRowMenu(row: Row, x: number, y: number) {
+  const repo = current.value;
+  if (!repo) return;
+  if (row.hash === WORK_TREE) {
+    ctxMenu.value = {
+      x,
+      y,
+      title: "Uncommitted changes",
+      items: [{ label: "Open Changes", run: () => (view.value = "changes") }],
+    };
+    return;
+  }
+  const mine = ++menuToken;
+  try {
+    const [ctx, d] = await Promise.all([
+      api.commitContext(repo.path, row.hash),
+      detail.value?.hash === row.hash ? Promise.resolve(detail.value) : api.commitDetail(repo.path, row.hash),
+    ]);
+    if (mine !== menuToken) return;
+    ctxMenu.value = {
+      x,
+      y,
+      title: `${row.hash.slice(0, 7)} ${row.subject}`,
+      items: commitItems(row, ctx, d.message, opBlocked.value, github.value, {
+        newBranch: (hash) =>
+          (branchDialog.value = { mode: "create", start: hash, commitLabel: `${hash.slice(0, 7)} ${row.subject}` }),
+        move: (r) => (targetDialog.value = { mode: "move", hash: r.hash, subject: r.subject }),
+        copy: (r) => (targetDialog.value = { mode: "copy", hash: r.hash, subject: r.subject }),
+        reshapeFrom: (hash) => {
+          reshapePreset.value = null;
+          reshapeBase.value = `${hash}^`;
+        },
+        preset: (r, action) => {
+          reshapePreset.value = { hash: r.hash, action };
+          reshapeBase.value = action === "squash" ? `${r.hash}~2` : `${r.hash}^`;
+        },
+        revert: askRevert,
+        reset: askReset,
+        checkout: askCheckout,
+        copyText,
+        openUrl: openLink,
+      }),
+    };
+  } catch (e) {
+    if (mine === menuToken) error.value = errorText(e);
+  }
+}
+
+async function copyText(text: string, what: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    notice.value = `Copied the ${what}.`;
+    noticeUrl.value = null;
+  } catch (e) {
+    error.value = errorText(e);
+  }
+}
+
+function askDeleteBranch(b: Branch) {
+  const def = branchInfo.value?.defaultBranch ?? "the default branch";
+  confirm.value = {
+    title: `Delete ${b.branch}?`,
+    message: b.merged
+      ? `${b.branch} is merged into ${def}; nothing is lost.`
+      : `${b.branch} has commits that are not on ${def}.`,
+    warning: b.merged ? undefined : "Its commits stay recoverable with Undo until the undo log moves on.",
+    command: `git branch -D ${b.branch}`,
+    confirmLabel: `Delete ${b.branch}`,
+    danger: true,
+    note: "Undo is available afterwards.",
+    run: () => void runOp((repo) => api.deleteBranch(repo, b.branch)),
+  };
+}
+
+function askRevert(row: Row) {
+  const merge = row.parents.length > 1;
+  confirm.value = {
+    title: "Revert this commit?",
+    message: `A new commit on ${branchInfo.value?.head ?? "the current branch"} undoes "${row.subject}"${merge ? ", compared with its first parent" : ""}. History is not rewritten.`,
+    command: `git revert --no-edit ${merge ? "-m 1 " : ""}${row.hash.slice(0, 7)}`,
+    confirmLabel: "Revert",
+    note: "Conflicts stop for your IDE, then Continue.",
+    run: () =>
+      void runOp(async (repo) => {
+        const state = await api.revertCommit(repo, row.hash);
+        return state.conflicted.length ? "" : `Reverted "${row.subject}".`;
+      }),
+  };
+}
+
+function askReset(row: Row) {
+  const branch = branchInfo.value?.head ?? "the branch";
+  confirm.value = {
+    title: `Reset ${branch} to ${row.hash.slice(0, 7)}?`,
+    message: `${branch} moves back to "${row.subject}". The commits after it are taken off the branch and their changes come back as uncommitted changes, so nothing in your files is lost.`,
+    warning: "If those commits were already pushed, pushing again would need a force push, which this app never does.",
+    command: `git reset --mixed ${row.hash.slice(0, 7)}`,
+    confirmLabel: `Reset ${branch}`,
+    danger: true,
+    note: "Undo is available afterwards.",
+    run: () => void runOp((repo) => api.resetTo(repo, row.hash)),
+  };
+}
+
+function askCheckout(row: Row) {
+  confirm.value = {
+    title: `Check out ${row.hash.slice(0, 7)}?`,
+    message: `Your files switch to "${row.subject}" without being on a branch (detached HEAD).`,
+    warning:
+      "Commits made there belong to no branch and are easy to lose. Create a branch from it to keep them, or switch back to a branch when done.",
+    command: `git switch --detach ${row.hash.slice(0, 7)}`,
+    confirmLabel: "Check out",
+    run: () => void runOp((repo) => api.checkoutCommit(repo, row.hash)),
+  };
+}
+
+function onConfirm() {
+  const c = confirm.value;
+  confirm.value = null;
+  c?.run();
+}
+
+async function onBranchDone(message: string) {
+  branchDialog.value = null;
+  notice.value = message;
+  noticeUrl.value = null;
+  await refresh();
+}
+
+async function onTargetDone(message: string, state: OperationState | null) {
+  targetDialog.value = null;
+  if (state) op.value = state;
+  if (state?.conflicted.length) view.value = "changes";
+  notice.value = message || null;
+  noticeUrl.value = null;
+  await refresh();
+}
+
+function previewWorkTreeFile(f: FileStatus) {
+  workTreePreview.value = f.path;
+}
+
 onMounted(async () => {
   window.addEventListener("focus", onFocus);
   document.addEventListener("mousedown", onMouseDownOutside, true);
@@ -613,11 +846,8 @@ onBeforeUnmount(() => {
         @select="onBranch"
         @cleanup="showCleanup = true"
         @view="view = $event"
-        @switch-to="switchTo"
-        @merge="(source, target) => (mergeRequest = { source, target })"
-        @resplit="resplitBranch = $event"
-        @push="pushBranch"
-        @create-pr="prBranch = $event"
+        @menu="openBranchMenu"
+        @new-branch="branchDialog = { mode: 'create', start: branchInfo?.head ?? 'HEAD' }"
         @open-url="openLink"
       />
       <SettingsView
@@ -653,7 +883,7 @@ onBeforeUnmount(() => {
         v-if="view === 'history'"
         ref="middle"
         class="middle view-enter"
-        :style="preview ? { gridTemplateRows: `${previewSplit}fr 5px ${1 - previewSplit}fr` } : undefined"
+        :style="previewOpen ? { gridTemplateRows: `${previewSplit}fr 5px ${1 - previewSplit}fr` } : undefined"
       >
         <GraphView
           ref="graphView"
@@ -661,9 +891,12 @@ onBeforeUnmount(() => {
           :max-cols="graph?.maxCols ?? 1"
           :truncated="graph?.truncated ?? false"
           :selected="selected"
+          :work-tree-label="workTreeLabel"
           @select="select"
+          @row-menu="openRowMenu"
+          @ref-menu="openRefMenu"
         />
-        <template v-if="preview">
+        <template v-if="previewOpen">
           <div
             class="divider"
             role="separator"
@@ -672,6 +905,19 @@ onBeforeUnmount(() => {
             @pointerdown.prevent="startResize"
           />
           <DiffView
+            v-if="workTreeFile"
+            class="preview"
+            :repo="current.path"
+            :file="workTreeFile"
+            :version="version"
+            closable
+            @changed="refresh()"
+            @open="openInIde"
+            @error="error = $event"
+            @close="workTreePreview = null"
+          />
+          <DiffView
+            v-else-if="preview"
             class="preview"
             :repo="current.path"
             :commit="preview"
@@ -682,8 +928,19 @@ onBeforeUnmount(() => {
           />
         </template>
       </div>
+      <WorkTreeDetail
+        v-if="view === 'history' && selected === WORK_TREE"
+        :repo="current.path"
+        :files="files"
+        :op="op"
+        :op-message="opMessage"
+        :preview-path="workTreePreview"
+        @preview="previewWorkTreeFile"
+        @open="openInIde"
+        @changes="view = 'changes'"
+      />
       <CommitDetail
-        v-if="view === 'history'"
+        v-else-if="view === 'history'"
         :repo="current.path"
         :detail="detail"
         :loading="detailLoading"
@@ -706,8 +963,56 @@ onBeforeUnmount(() => {
       v-if="reshapeBase !== undefined && current"
       :repo="current.path"
       :base="reshapeBase"
-      @applied="onReshaped"
-      @close="reshapeBase = undefined"
+      :preset="reshapePreset"
+      @applied="onReshaped($event); reshapePreset = null"
+      @close="reshapeBase = undefined; reshapePreset = null"
+    />
+
+    <ContextMenu
+      v-if="ctxMenu"
+      :x="ctxMenu.x"
+      :y="ctxMenu.y"
+      :title="ctxMenu.title"
+      :items="ctxMenu.items"
+      @close="ctxMenu = null"
+    />
+
+    <BranchDialog
+      v-if="branchDialog && current"
+      :repo="current.path"
+      :mode="branchDialog.mode"
+      :from="branchDialog.mode === 'rename' ? branchDialog.from : undefined"
+      :start="branchDialog.mode === 'create' ? branchDialog.start : undefined"
+      :commit-label="branchDialog.mode === 'create' ? branchDialog.commitLabel : undefined"
+      :branches="[...localBranches, ...remoteBranchNames]"
+      :current="branchInfo?.head ?? null"
+      @done="onBranchDone"
+      @close="branchDialog = null"
+    />
+
+    <CommitTargetDialog
+      v-if="targetDialog && current"
+      :repo="current.path"
+      :mode="targetDialog.mode"
+      :hash="targetDialog.hash"
+      :subject="targetDialog.subject"
+      :branches="localBranches"
+      :current="branchInfo?.head ?? null"
+      @done="onTargetDone"
+      @close="targetDialog = null"
+    />
+
+    <ConfirmDialog
+      v-if="confirm"
+      :title="confirm.title"
+      :message="confirm.message"
+      :warning="confirm.warning"
+      :command="confirm.command"
+      :confirm-label="confirm.confirmLabel"
+      :danger="confirm.danger"
+      :note="confirm.note"
+      @confirm="onConfirm"
+      @close="confirm = null"
     />
 
     <ResplitDialog

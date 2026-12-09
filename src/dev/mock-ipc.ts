@@ -93,6 +93,38 @@ function fakeCommitDiff(hash: string, path: string) {
   return { path, section: { hunks, binary: false }, tooLarge: false, text: true, firstParent: d.parents.length > 1 ? d.parents[0] : null };
 }
 
+/** The graph with the "Uncommitted changes" row on top, as the backend adds it when the work tree is dirty. */
+function graphWithWorkTree() {
+  const head = fixture.branches.headHash as string;
+  const rows = fixture.graph.rows.map((r) => ({ ...r, top: [...r.top] }));
+  const i = rows.findIndex((r) => r.hash === head);
+  if (i < 0 || !fixture.status.length) return fixture.graph;
+  const col = rows[i].col;
+  // Rows above HEAD get a pass-through line in HEAD's column; HEAD's row a line in from the top.
+  for (let j = 0; j < i; j++) {
+    rows[j].top.push([col, col]);
+    rows[j] = { ...rows[j], bottom: [...rows[j].bottom, [col, col]] };
+  }
+  if (!rows[i].top.some((t) => t[1] === col)) rows[i].top.push([col, col]);
+  const wip = { hash: "worktree", parents: [head], author: "", time: Math.floor(Date.now() / 1000), subject: "Uncommitted changes", col, top: [], bottom: [[col, col]], refs: [] };
+  return { ...fixture.graph, rows: [wip, ...rows] };
+}
+
+/** Whether `hash` is reachable from `from` through the recorded parents. */
+function reachable(hash: string, from: string): boolean {
+  const byHash = new Map(fixture.graph.rows.map((r) => [r.hash, r]));
+  const seen = new Set<string>();
+  const stack = [from];
+  while (stack.length) {
+    const h = stack.pop()!;
+    if (h === hash) return true;
+    if (seen.has(h)) continue;
+    seen.add(h);
+    stack.push(...(byHash.get(h)?.parents ?? []));
+  }
+  return false;
+}
+
 function byParent(row: Row): Row {
   return fixture.graph.rows.find((r) => r.hash === row.parents[0]) ?? row;
 }
@@ -147,7 +179,38 @@ export function installMockIpc() {
       case "list_branches":
         return fixture.branches;
       case "load_graph":
-        return fixture.graph;
+        return graphWithWorkTree();
+      case "commit_context": {
+        const hash = a.hash as string;
+        const head = fixture.branches.headHash as string;
+        const parents = fixture.graph.rows.find((r) => r.hash === hash)?.parents ?? [];
+        const onHead = reachable(hash, head);
+        // main is checked out and is the default branch in the demo.
+        return { branch: "main", onHead, isHead: hash === head, onDefault: onHead, merge: parents.length > 1, root: !parents.length };
+      }
+      case "branch_name_problem": {
+        const name = (a.name as string) ?? "";
+        if (!name) return "Enter a name.";
+        if (/\s|\.\.|[~^:?*[\\]|^-|\.lock$|\/$/.test(name)) return "Not a valid branch name (mock check).";
+        if (name === a.except) return null;
+        const taken = fixture.branches.branches.find((b) => b.kind === "local" && b.branch.toLowerCase() === name.toLowerCase());
+        if (taken) return taken.branch === name ? `A branch named ${name} already exists.` : `${taken.branch} already exists and differs only in case.`;
+        return null;
+      }
+      case "create_branch":
+      case "rename_branch":
+      case "delete_branch":
+      case "move_commit":
+      case "reset_to":
+      case "checkout_commit":
+        console.info(cmd, a);
+        op = { ...idle, undo: cmd };
+        return `${cmd} (mock)`;
+      case "copy_commit":
+      case "revert_commit":
+        console.info(cmd, a);
+        op = { ...idle, undo: cmd };
+        return op;
       case "commit_detail":
         return detailWithLines(a.hash as string);
       case "commit_file_diff":
