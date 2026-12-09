@@ -192,7 +192,49 @@ fn status_word(b: &Block, files: &[FileChange]) -> &'static str {
     }
 }
 
+fn unit(ch: &Changes, i: usize, uses: Vec<String>, reason: String) -> Unit {
+    let b = &ch.blocks[i];
+    let lines = if b.whole {
+        b.preview
+            .iter()
+            .map(|l| BlockLine {
+                id: String::new(),
+                kind: l.kind,
+                text: l.text.clone(),
+                old_no: l.old_no,
+                new_no: l.new_no,
+            })
+            .collect()
+    } else {
+        b.atoms
+            .iter()
+            .map(|&a| {
+                let a = &ch.atoms[a];
+                BlockLine {
+                    id: a.id.clone(),
+                    kind: if a.removal { '-' } else { '+' },
+                    text: a.text.clone(),
+                    old_no: a.old_no,
+                    new_no: a.new_no,
                 }
+            })
+            .collect()
+    };
+    Unit {
+        id: b.id.clone(),
+        path: b.path.clone(),
+        status: status_word(b, &ch.files),
+        whole: b.whole,
+        symbol: b.symbol.clone(),
+        label: b.label.clone(),
+        kind: b.kind,
+        lines,
+        more_lines: b.more_lines,
+        added: b.added,
+        removed: b.removed,
+        defines: b.defines.clone(),
+        uses,
+        reason,
     }
 }
 

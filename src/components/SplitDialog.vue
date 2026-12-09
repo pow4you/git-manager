@@ -11,23 +11,30 @@ import { startDrag, type DropDetail } from "../drag";
 const props = defineProps<{ repo: string; splitting: boolean }>();
 const emit = defineEmits<{ close: []; done: [message: string] }>();
 
+interface Card {
+  key: number;
+  unit: string;
+  lines: string[];
+}
 interface Group {
   id: number;
   summary: string;
   description: string;
-  units: string[];
+  cards: Card[];
   /** The message is still the suggested one, so it follows the group's changes. */
   auto: boolean;
 }
 
 const units = ref<SplitUnit[]>([]);
 const groups = ref<Group[]>([]);
+const outCards = ref<Card[]>([]);
 const loading = ref(true);
 const busy = ref(false);
 const error = ref<string | null>(null);
 const open = ref<Set<string>>(new Set());
 useEscapeLayer(() => !busy.value && emit("close"));
 let nextId = 1;
+const unitOf = (c: Card) => byId.value.get(c.unit)!;
 
 onMounted(async () => {
   try {
@@ -56,11 +63,9 @@ const leftOut = computed(() => {
 });
 
 /** Group index of each unit; -1 when left out. */
-const place = computed(() => {
-  const m = new Map<string, number>();
-  groups.value.forEach((g, i) => g.units.forEach((u) => m.set(u, i)));
-  return m;
-});
+function sorted(cards: Card[]): Card[] {
+  return [...cards].sort((a, b) => (byId.value.get(a.unit)?.index ?? 0) - (byId.value.get(b.unit)?.index ?? 0));
+}
 
 /** Which unit defines each name. */
 const definer = computed(() => {
@@ -139,6 +144,18 @@ function folder(path: string) {
   return i < 0 ? "" : path.slice(0, i + 1);
 }
 
+function isPartial(card: Card): boolean {
+  const u = unitOf(card);
+  return !u.whole && card.lines.length < u.lines.length;
+}
+const firstPlace = computed(() => {
+  const m = new Map<string, number>();
+  groups.value.forEach((g, i) => g.cards.forEach((c) => !m.has(c.unit) && m.set(c.unit, i)));
+  return m;
+});
+function idsOf(g: Group): string[] {
+  return sorted(g.cards).flatMap((c) => (unitOf(c).whole || !isPartial(c) ? [c.unit] : c.lines));
+}
 // Messages that were not edited follow the changes in their group.
 let timer: ReturnType<typeof setTimeout> | undefined;
 watch(
@@ -152,16 +169,17 @@ const suggestedFor = new Map<number, string>();
 
 async function refreshMessages() {
   for (const g of groups.value) {
-    const key = JSON.stringify(g.units);
+    const ids = idsOf(g);
+    const key = JSON.stringify(ids);
     if (!g.auto || suggestedFor.get(g.id) === key) continue;
     suggestedFor.set(g.id, key);
-    if (!g.units.length) {
+    if (!ids.length) {
       g.summary = "";
       g.description = "";
       continue;
     }
     try {
-      const s = await api.splitMessage(props.repo, g.units);
+      const s = await api.splitMessage(props.repo, ids);
       if (!g.auto || suggestedFor.get(g.id) !== key) continue;
       g.summary = s.summary;
       g.description = s.description;
@@ -199,7 +217,7 @@ async function commitAll() {
       props.repo,
       filled.value.map((g) => ({
         message: g.description.trim() ? `${g.summary.trim()}\n\n${g.description.trim()}` : g.summary.trim(),
-        units: unitsOf(g.units).map((u) => u.id),
+        units: idsOf(g),
       })),
     );
     emit("done", msg);
