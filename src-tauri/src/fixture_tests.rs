@@ -2088,6 +2088,7 @@ export function highlightMatch(s: string) {
     assert_eq!(sh(&f.work, &["diff", "HEAD", "--stat"]), before_diff);
 }
 
+#[test]
 fn split_evidence_renames_moves_formatting_comments_and_lock_files() {
     let f = plain_repo();
     identity(&f);

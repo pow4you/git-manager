@@ -101,7 +101,7 @@ impl Touched {
     }
 }
 
-fn is_identifier(s: &str) -> bool {
+pub(crate) fn is_identifier(s: &str) -> bool {
     s.len() >= 3
         && s.chars()
             .next()
@@ -214,7 +214,7 @@ pub fn blobs(repo: &Path, specs: &[String]) -> Result<Vec<Option<Vec<u8>>>, Stri
 }
 
 /// Lines of `s` without their `\n`, and whether `s` ends with one.
-fn split_lines(s: &str) -> (Vec<&str>, bool) {
+pub(crate) fn split_lines(s: &str) -> (Vec<&str>, bool) {
     if s.is_empty() {
         return (Vec::new(), true);
     }
@@ -330,10 +330,10 @@ pub fn head_rev(repo: &Path) -> String {
 
 /// Symbols of both sides of a file, parsed once.
 pub struct Parsed {
-    old: Vec<Symbol>,
-    new: Vec<Symbol>,
-    old_names: HashSet<String>,
-    new_names: HashSet<String>,
+    pub(crate) old: Vec<Symbol>,
+    pub(crate) new: Vec<Symbol>,
+    pub(crate) old_names: HashSet<String>,
+    pub(crate) new_names: HashSet<String>,
 }
 
 pub fn parse(f: &FileChange) -> Parsed {
@@ -433,7 +433,7 @@ pub fn summarize(f: &FileChange) -> FileSummary {
 
 const SUMMARY_MAX: usize = 72;
 
-fn file_name(path: &str) -> &str {
+pub(crate) fn file_name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
@@ -442,7 +442,7 @@ pub fn dir_of(path: &str) -> &str {
 }
 
 /// The topic of a file for summaries: its stem, or its folder for generic names.
-fn topic(path: &str) -> String {
+pub(crate) fn topic(path: &str) -> String {
     let stem = symbols::stem(path);
     if matches!(
         stem.to_ascii_lowercase().as_str(),
@@ -455,7 +455,7 @@ fn topic(path: &str) -> String {
 }
 
 /// "a", "a and b", "a, b and c".
-fn and_list(items: &[String]) -> String {
+pub(crate) fn and_list(items: &[String]) -> String {
     match items {
         [] => String::new(),
         [a] => a.clone(),

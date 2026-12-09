@@ -14,11 +14,9 @@ use crate::blocks::{self, Block, Changes, Kind};
 use crate::changes::{DiffLine, Hunk};
 use crate::git;
 use crate::reshape::current_branch;
-use crate::symbols;
+use crate::suggest::{self, EMPTY_TREE, FileChange, Groups, Status, Touched};
 use crate::undo::{self, RefChange};
 
-/// Lines of a hunk sent for display.
-const PREVIEW_LINES: usize = 60;
 /// A changed line of a block. `id` is empty for lines of whole-file blocks, which cannot be
 /// moved on their own.
 #[derive(Serialize, Debug, Clone)]
@@ -84,33 +82,6 @@ pub struct CommitGroup {
     pub units: Vec<String>,
 }
 
-/// A unit with what is needed to commit it and to word messages.
-struct Piece {
-    unit: Unit,
-    file: usize,
-    /// Index into the file's hunks; `None` for whole-file units.
-    hunk: Option<usize>,
-    touched: Touched,
-}
-
-fn hash_id(parts: &[&str]) -> String {
-    use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    parts.hash(&mut h);
-    format!("{:016x}", h.finish())
-}
-
-fn hunk_text(h: &Hunk) -> String {
-    let mut s = h.header.clone();
-    for l in &h.lines {
-        s.push(l.kind);
-        s.push_str(&l.text);
-        s.push('\n');
-    }
-    s
-}
-
-/// A synthetic hunk adding every line of a new file, so its definitions count as added.
 /// A synthetic hunk adding every line of a new file.
 fn whole_add_hunk(text: &str) -> Hunk {
     let lines: Vec<DiffLine> = text
