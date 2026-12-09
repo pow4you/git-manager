@@ -234,6 +234,12 @@ export interface SplitProposal {
   groups: { summary: string; description: string; units: string[] }[];
 }
 
+export interface BranchSuggestion {
+  name: string;
+  /** Oldest first. */
+  commits: string[];
+}
+
 export interface ResplitSource {
   branch: string;
   baseRef: string;
@@ -516,6 +522,7 @@ export const api = {
   splitMessage: (repo: string, units: string[]) => invoke<Suggestion>("split_message", { repo, units }),
   splitCommit: (repo: string, groups: { message: string; units: string[] }[]) =>
     invoke<string>("split_commit", { repo, groups }),
+  suggestBranches: (repo: string, commits: string[]) => invoke<BranchSuggestion[]>("suggest_branches", { repo, commits }),
   resplitLoad: (repo: string, branch: string, base: string | null) =>
     invoke<ResplitSource>("resplit_load", { repo, branch, base }),
   resplitPreview: (repo: string, branch: string, baseRef: string, groups: ResplitGroup[]) =>

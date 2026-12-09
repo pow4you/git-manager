@@ -123,6 +123,24 @@ function addColumn() {
   columns.value.push({ id: nextId++, name: uniqueName("new-branch", taken), commits: [] });
 }
 
+const suggesting = ref(false);
+
+/** Fill the board from the commits' dependencies; nothing is created until Create. */
+async function suggestBranches() {
+  if (!source.value) return;
+  suggesting.value = true;
+  error.value = null;
+  try {
+    const groups = await api.suggestBranches(props.repo, source.value.commits.map((c) => c.hash));
+    const taken = new Set<string>();
+    columns.value = groups.map((g) => ({ id: nextId++, name: uniqueName(g.name, taken), commits: g.commits }));
+  } catch (e) {
+    error.value = errorText(e);
+  } finally {
+    suggesting.value = false;
+  }
+}
+
 function removeColumn(id: number) {
   columns.value = columns.value.filter((c) => c.id !== id);
 }
@@ -297,7 +315,17 @@ async function create() {
           <p v-else-if="col.commits.length && previews.get(col.id) && !checking" class="status muted">Applies cleanly.</p>
         </section>
 
-        <button class="add" :disabled="busy" @click="addColumn">Add branch</button>
+        <div class="side">
+          <button class="add" :disabled="busy" @click="addColumn">Add branch</button>
+          <button
+            class="add"
+            :disabled="busy || suggesting"
+            title="Group the commits into branches: a commit that uses or edits what another one added goes on its branch, after it; commits with separate files and names get their own branch. Only fills the board."
+            @click="suggestBranches"
+          >
+            {{ suggesting ? "Suggesting..." : "Suggest branches" }}
+          </button>
+        </div>
       </div>
 
       <p v-if="error" class="error">{{ error }}</p>
@@ -485,9 +513,12 @@ h3 {
   color: var(--danger);
 }
 
-.add {
+.side {
   flex: 0 0 auto;
-  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: stretch;
 }
 
 .error {

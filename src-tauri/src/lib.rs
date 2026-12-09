@@ -471,6 +471,14 @@ async fn split_commit(repo: String, groups: Vec<autosplit::CommitGroup>) -> Resu
 }
 
 #[tauri::command]
+async fn suggest_branches(
+    repo: String,
+    commits: Vec<String>,
+) -> Result<Vec<autosplit::BranchSuggestion>, String> {
+    blocking(move || autosplit::suggest_branches(&PathBuf::from(repo), &commits)).await
+}
+
+#[tauri::command]
 async fn resplit_load(
     repo: String,
     branch: String,
@@ -769,6 +777,7 @@ pub fn run() {
             split_propose,
             split_message,
             split_commit,
+            suggest_branches,
             resplit_load,
             resplit_preview,
             resplit_create,

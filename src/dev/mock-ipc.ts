@@ -409,6 +409,13 @@ export function installMockIpc() {
         op = { ...idle, undo: `Commit changes in ${n} parts` };
         return `Created ${n} ${n === 1 ? "commit" : "commits"} (mock).`;
       }
+      case "suggest_branches": {
+        const [c1, c2, c3] = a.commits as string[];
+        return [
+          { name: "search-box-using-helper", commits: [c1, c2].filter(Boolean) },
+          ...(c3 ? [{ name: "underline-tweak", commits: [c3] }] : []),
+        ];
+      }
       case "resplit_load": {
         const commits = mixedCommits();
         const base = byParent(commits[0]);

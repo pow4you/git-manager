@@ -1838,7 +1838,7 @@ fn resplit_then_merge_each_branch_into_main() {
     assert!(err.contains("being resplit"), "{err}");
 }
 
-// ---- M13: message suggestions and automatic split ----
+// ---- M13: message suggestions, automatic split, branch suggestions ----
 
 use crate::{autosplit, suggest};
 
@@ -2003,6 +2003,67 @@ fn splits_changes_into_groups_commits_them_and_undoes() {
     undo::undo_last(&f.work).unwrap();
     assert_eq!(rev_of(&f, "HEAD"), base);
     assert_eq!(sh(&f.work, &["diff", "HEAD", "--stat"]), before_diff);
+}
+
+#[test]
+fn suggests_branches_from_dependencies() {
+    let f = plain_repo();
+    sh(&f.work, &["checkout", "-q", "-b", "work"]);
+    let step = |files: &[(&str, &str)], msg: &str| {
+        for (p, t) in files {
+            write(&f, p, t);
+        }
+        sh(&f.work, &["add", "."]);
+        sh(&f.work, &["commit", "-q", "-m", msg]);
+        rev_of(&f, "HEAD")
+    };
+    let a = step(
+        &[(
+            "src/util.ts",
+            "export function formatDate(d: Date) {\n  return d.toISOString();\n}\n",
+        )],
+        "Add formatDate helper",
+    );
+    let b = step(&[("notes.txt", "unrelated\n")], "Write notes");
+    let c = step(
+        &[(
+            "src/app.ts",
+            "import { formatDate } from './util';\nconsole.log(formatDate(new Date()));\n",
+        )],
+        "Show the date in the app",
+    );
+    let d = step(
+        &[(
+            "src/util.ts",
+            "export function formatDate(d: Date) {\n  return d.toLocaleDateString();\n}\n",
+        )],
+        "Use local dates",
+    );
+    let e = step(
+        &[(
+            "f.txt",
+            "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\nfifteen\n",
+        )],
+        "Tweak the last line",
+    );
+    let got = autosplit::suggest_branches(
+        &f.work,
+        &[a.clone(), b.clone(), c.clone(), d.clone(), e.clone()],
+    )
+    .unwrap();
+    let names: Vec<(&str, usize)> = got
+        .iter()
+        .map(|g| (g.name.as_str(), g.commits.len()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("format-date-helper", 3),
+            ("write-notes", 1),
+            ("tweak-last-line", 1)
+        ]
+    );
+    assert_eq!(got[0].commits, [a, c, d]);
 }
 
 #[test]
