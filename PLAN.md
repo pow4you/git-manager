@@ -36,7 +36,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M13 | Commit message and split helpers (rule-based) | built | M8 |
 | M14 | Timed and staggered commits and pushes | built | M10 |
 | M15 | Splitter rework: symbol blocks, line view, evidence-based groups | built | M13 |
-| M16 | Branching rework: default branch, naming, layouts, auto brancher | proposed | M15 |
+| M16 | Branching rework: default branch, naming, layouts, auto brancher | built | M15 |
 | M17 | Local model for commit messages | planned | M15 |
 
 Why this order:
@@ -191,9 +191,15 @@ The goal: uncommitted changes become one or several commits, and changes only go
    - Local commits on a protected branch that the remote does not have: a banner offers "Move to branches", which opens the resplit board already grouped.
 5. Branch suggestions are automatic: the resplit board opens with the suggested grouping and names instead of one branch per commit; "One branch per commit" resets it. A branch whose commits fall into independent groups gets a hint in the sidebar ("3 independent changes"), which opens the board.
 
-Open questions for M15 and M16:
-- Time-boxed layouts: what happens at the end of a day, week or sprint (merge into main, merge into testing, or only push), and whether a feature branch is cut from the day branch or from main.
-- Auto brancher: which of the three triggers you want, and whether "Commit to new branch" should be the default button or a second one.
+Decided 2026-12-09:
+- Layouts are opt-in per repository: without one (the default) nothing is protected and the sidebar keeps one list of local branches.
+- End of a period: nothing happens on its own. The sidebar marks an ended period branch that is not merged with Close, which merges it into the integration branch with a merge commit and then starts the current period's branch.
+- Feature branches in a time-boxed layout start from the current period branch (from the integration branch when there is none yet) and merge back into it.
+- All three auto brancher triggers. "Commit to new branch <name>" is the main button on a protected branch; "Commit to <branch> anyway" is a smaller second one.
+
+Built as planned, with these details: the resplit board's "Move the commits off <branch>" moves the source branch back to where it left the base in the same undoable step, and is refused for pushed commits or when uncommitted changes touch the files involved; Promote creates a target branch that does not exist yet from its source; the sidebar's "N changes" hint checks at most 12 branches of 2 to 40 commits, cached by tip.
+
+Still open from M15:
 - Co-change history as a weak link: worth the cost of reading `git log` on large repositories, or left out.
 
 ### M17: local model for commit messages
