@@ -140,6 +140,11 @@ function move(key: number, target: Target, lines?: string[]) {
 function selectionOf(key: number): string[] {
   return [...(selected.value.get(key) ?? [])];
 }
+function clearSelection(key: number) {
+  const m = new Map(selected.value);
+  m.delete(key);
+  selected.value = m;
+  if (anchor?.card === key) anchor = null;
 }
 
 function clickLine(card: Card, line: SplitLine, e: MouseEvent) {
