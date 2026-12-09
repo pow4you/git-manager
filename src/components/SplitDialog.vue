@@ -94,6 +94,13 @@ function locate(key: number): { col: number; card: Card } | null {
   return null;
 }
 
+function setCards(col: number, cards: Card[]) {
+  if (col === OUT) outCards.value = cards;
+  else {
+    const g = groups.value.find((x) => x.id === col);
+    if (g) g.cards = cards;
+  }
+}
 
 function moveTo(id: string, target: number | "out" | "new") {
   for (const g of groups.value) g.units = g.units.filter((u) => u !== id);
