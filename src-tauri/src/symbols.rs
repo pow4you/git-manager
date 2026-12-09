@@ -3,6 +3,7 @@
 //! symbols a diff touches: the enclosing definition of each changed line.
 
 use std::collections::HashSet;
+
 use tree_sitter::{Language, Node, Parser};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
