@@ -1,4 +1,5 @@
 mod autosplit;
+mod blocks;
 mod branches;
 mod changes;
 mod cleanup;
