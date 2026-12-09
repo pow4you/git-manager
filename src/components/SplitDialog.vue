@@ -45,6 +45,9 @@ const COLLAPSED_LINES = 12;
 const byId = computed(() => new Map(units.value.map((u, i) => [u.id, { ...u, index: i }])));
 const unitOf = (c: Card) => byId.value.get(c.unit)!;
 
+function fullCard(u: SplitUnit): Card {
+  return { key: nextKey++, unit: u.id, lines: u.whole ? [] : u.lines.map((l) => l.id) };
+}
 onMounted(async () => {
   try {
     const p = await api.splitPropose(props.repo);
