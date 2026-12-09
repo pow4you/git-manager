@@ -564,8 +564,10 @@ async function fetchAll() {
   }
 }
 
-async function onCommitted(hash: string) {
+async function onCommitted(hash: string, newBranch?: string) {
+  const from = branchInfo.value?.head;
   await refresh();
+  if (newBranch) notice.value = `Committed on the new branch ${newBranch}; ${from ?? "the previous branch"} is unchanged.`;
   selected.value = null;
   detail.value = null;
   void select(hash);

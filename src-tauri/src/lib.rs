@@ -810,6 +810,13 @@ fn branch_name_preview(pattern: String, words: u32, subjects: Vec<String>) -> Ve
         .map(|s| branching::apply(&pattern, words, s))
         .collect()
 }
+async fn commit_to_new_branch(
+    repo: String,
+    name: String,
+    message: String,
+) -> Result<String, String> {
+    blocking(move || changes::commit_to_new_branch(&PathBuf::from(repo), &name, &message)).await
+}
 
 #[tauri::command]
 async fn detect_ides(rescan: bool) -> Result<Vec<ide::Ide>, String> {

@@ -2580,3 +2580,49 @@ fn default_branch_detection_order() {
     );
     assert_eq!(info.default_remote_branch.as_deref(), Some("origin/main"));
 }
+fn commits_to_a_new_branch_and_leaves_the_current_one() {
+    let f = plain_repo();
+    identity(&f);
+    let base = rev_of(&f, "HEAD");
+    assert!(
+        changes::commit_to_new_branch(&f.work, "feat/two", "Change two")
+            .unwrap_err()
+            .contains("Nothing is staged")
+    );
+    write(
+        &f,
+        "f.txt",
+        "1
+TWO
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+",
+    );
+    write(
+        &f,
+        "other.txt",
+        "not staged
+",
+    );
+    sh(&f.work, &["add", "f.txt"]);
+    assert!(changes::commit_to_new_branch(&f.work, "main", "x").is_err());
+    let hash = changes::commit_to_new_branch(&f.work, "feat/two", "Change two").unwrap();
+    assert_eq!(sh(&f.work, &["branch", "--show-current"]), "feat/two");
+    assert_eq!(rev_of(&f, "main"), base);
+    assert_eq!(rev_of(&f, "feat/two"), hash);
+    assert_eq!(rev_of(&f, "feat/two~1"), base);
+    // What was not staged stays uncommitted.
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "?? other.txt");
+    assert_eq!(branching::unique(&f.work, "feat/two"), "feat/two-2");
+}
