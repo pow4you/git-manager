@@ -66,6 +66,8 @@ function unitsOf(ids: string[]) {
     .map((id) => byId.value.get(id))
     .filter((u): u is SplitUnit & { index: number } => !!u)
     .sort((a, b) => a.index - b.index);
+function cardsOf(col: number): Card[] {
+  return col === OUT ? outCards.value : (groups.value.find((g) => g.id === col)?.cards ?? []);
 }
 
 const leftOut = computed(() => {
@@ -84,6 +86,10 @@ function colIndex(col: number): number {
 }
 
 /** Why a unit would not work where it is: it uses a name that comes later or not at all. */
+function locate(key: number): { col: number; card: Card } | null {
+  for (const col of [OUT, ...groups.value.map((g) => g.id)]) {
+    const card = cardsOf(col).find((c) => c.key === key);
+    if (card) return { col, card };
   }
   return null;
 }
