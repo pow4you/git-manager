@@ -177,6 +177,28 @@ export function installMockIpc() {
       moreLines: 0, added: 2, removed: 0, defines: [], uses: [],
     },
   ];
+  // M14: a drip-feed in progress, one failed push, one finished commit.
+  const qItem = (id: string, label: string, due: number, state: string, extra: Record<string, unknown> = {}) => ({
+    id, repo: "C:/demo/work", label, due, created: t0 - 3 * hour, state, message: null as string | null,
+    started: null, finished: null as number | null, group: null as string | null, step: null as number | null, steps: null as number | null,
+    action: { type: "Push", branch: "sliding-underline", remote: "origin", expect: "abc", commit: null },
+    ...extra,
+  });
+  let queueItems = [
+    qItem("q1", "Push 2 of 3 of sliding-underline to origin: 3dd4259 Add a sliding underline", t0 + 2 * hour, "pending", { group: "g1", step: 2, steps: 3 }),
+    qItem("q2", "Push 3 of 3 of sliding-underline to origin: 8316151 React to clicks", t0 + 26 * hour, "pending", { group: "g1", step: 3, steps: 3 }),
+    qItem("q3", "Push projects-search to origin", t0 - hour, "failed", {
+      finished: t0 - hour, message: "projects-search has changed since this was scheduled (it was at 4a3c341, now 9f1e2d0). Schedule it again.",
+    }),
+    qItem("q4", "Commit on main: Tidy the footer links", t0 - 5 * hour, "done", {
+      finished: t0 - 5 * hour, message: "Committed 72ae107 on main.",
+      action: { type: "Commit", branch: "main", message: "Tidy the footer links", tree: "t", parent: "p" },
+    }),
+    qItem("q5", "Push 1 of 3 of sliding-underline to origin: bb75c52 Underline markup", t0 - 2 * hour, "done", {
+      finished: t0 - 2 * hour, message: "Pushed bb75c52 to origin/sliding-underline.", group: "g1", step: 1, steps: 3,
+    }),
+  ];
+  const queueState = () => ({ items: [...queueItems], scheduler: { supported: true, active: queueItems.some((i) => i.state === "pending"), error: null } });
   // Uncommitted changes block switching branches until they are stashed.
   let dirty = true;
   let settings = {
@@ -379,6 +401,57 @@ export function installMockIpc() {
       case "undo_last":
         op = { ...idle };
         return "Undid (mock)";
+      case "queue_list":
+        return queueState();
+      case "queue_push":
+        queueItems.push(qItem(`q${Date.now()}`, `Push ${a.branch as string} to origin`, a.due as number, "pending"));
+        return queueState();
+      case "drip_source":
+        return {
+          branch: a.branch,
+          remote: "origin",
+          commits: mixedCommits().map((c) => ({ hash: c.hash, subject: c.subject, time: c.time })),
+        };
+      case "queue_drip": {
+        const dues = a.dues as number[];
+        const g = `g${Date.now()}`;
+        mixedCommits().forEach((c, i) =>
+          queueItems.push(
+            qItem(`${g}-${i}`, `Push ${i + 1} of ${dues.length} of ${a.branch as string} to origin: ${c.hash.slice(0, 7)} ${c.subject}`, dues[i], "pending", {
+              group: g, step: i + 1, steps: dues.length,
+            }),
+          ),
+        );
+        return queueState();
+      }
+      case "queue_commit":
+        queueItems.push(
+          qItem(`q${Date.now()}`, `Commit on main: ${(a.message as string).split("\n")[0]}`, a.due as number, "pending", {
+            action: { type: "Commit", branch: "main", message: a.message, tree: "t", parent: "p" },
+          }),
+        );
+        return queueState();
+      case "queue_cancel": {
+        const it = queueItems.find((i) => i.id === a.id);
+        queueItems = queueItems.filter(
+          (i) => i.id !== a.id && !(a.rest && it?.group && i.group === it.group && (i.step ?? 0) > (it.step ?? 0) && i.state !== "done"),
+        );
+        return queueState();
+      }
+      case "queue_run_now": {
+        const it = queueItems.find((i) => i.id === a.id);
+        if (!it) throw "That item is no longer queued.";
+        const ok = it.state !== "failed";
+        it.state = ok ? "done" : "failed";
+        it.finished = Math.floor(Date.now() / 1000);
+        it.message = ok ? "Pushed (mock)." : it.message;
+        const out = [{ id: it.id, repo: it.repo, label: it.label, ok, message: it.message ?? "" }];
+        void emit("queue-ran", out);
+        return out;
+      }
+      case "queue_clear_finished":
+        queueItems = queueItems.filter((i) => i.state !== "done");
+        return queueState();
       case "suggest_message":
         if (![...stagedNow.values()].includes("all") && !fixture.status.some((f) => f.staged !== "none"))
           throw "Stage some changes first.";

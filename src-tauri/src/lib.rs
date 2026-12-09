@@ -11,6 +11,7 @@ mod ide;
 mod merge;
 mod numstat;
 mod profiles;
+mod queue;
 mod repos;
 mod reshape;
 mod resplit;
@@ -450,6 +451,130 @@ async fn undo_last(repo: String) -> Result<String, String> {
     blocking(move || undo::undo_last(&PathBuf::from(repo))).await
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct QueueState {
+    items: Vec<queue::Item>,
+    scheduler: queue::Scheduler,
+}
+
+/// The queue and the scheduled task, kept in step after every change.
+fn queue_state(dir: &std::path::Path) -> Result<QueueState, String> {
+    let scheduler = queue::sync_scheduler(dir);
+    Ok(QueueState {
+        items: queue::list(dir)?,
+        scheduler,
+    })
+}
+
+#[tauri::command]
+async fn queue_list(app: AppHandle) -> Result<QueueState, String> {
+    let dir = config_dir(&app)?;
+    blocking(move || queue_state(&dir)).await
+}
+
+#[tauri::command]
+async fn queue_push(
+    app: AppHandle,
+    repo: String,
+    branch: String,
+    due: i64,
+) -> Result<QueueState, String> {
+    let dir = config_dir(&app)?;
+    blocking(move || {
+        queue::add_push(&dir, &PathBuf::from(repo), &branch, due)?;
+        queue_state(&dir)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn drip_source(repo: String, branch: String) -> Result<queue::DripSource, String> {
+    blocking(move || queue::drip_source(&PathBuf::from(repo), &branch)).await
+}
+
+#[tauri::command]
+async fn queue_drip(
+    app: AppHandle,
+    repo: String,
+    branch: String,
+    dues: Vec<i64>,
+) -> Result<QueueState, String> {
+    let dir = config_dir(&app)?;
+    blocking(move || {
+        queue::add_drip(&dir, &PathBuf::from(repo), &branch, &dues)?;
+        queue_state(&dir)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn queue_commit(
+    app: AppHandle,
+    repo: String,
+    message: String,
+    due: i64,
+) -> Result<QueueState, String> {
+    let dir = config_dir(&app)?;
+    blocking(move || {
+        queue::add_commit(&dir, &PathBuf::from(repo), &message, due)?;
+        queue_state(&dir)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn queue_cancel(app: AppHandle, id: String, rest: bool) -> Result<QueueState, String> {
+    let dir = config_dir(&app)?;
+    blocking(move || {
+        queue::cancel(&dir, &id, rest)?;
+        queue_state(&dir)
+    })
+    .await
+}
+
+/// Make an item due now and run what is due right away.
+#[tauri::command]
+async fn queue_run_now(app: AppHandle, id: String) -> Result<Vec<queue::Outcome>, String> {
+    let dir = config_dir(&app)?;
+    let outcomes = blocking(move || {
+        queue::run_now(&dir, &id)?;
+        let out = queue::run_due(&dir, queue::now_secs());
+        queue::sync_scheduler(&dir);
+        Ok(out)
+    })
+    .await?;
+    let _ = app.emit("queue-ran", &outcomes);
+    Ok(outcomes)
+}
+
+#[tauri::command]
+async fn queue_clear_finished(app: AppHandle) -> Result<QueueState, String> {
+    let dir = config_dir(&app)?;
+    blocking(move || {
+        queue::clear_finished(&dir)?;
+        queue_state(&dir)
+    })
+    .await
+}
+
+/// Runs due queue items every 20 seconds while the app is open and tells the window.
+fn start_queue_runner(app: AppHandle) {
+    std::thread::spawn(move || {
+        let Ok(dir) = config_dir(&app) else { return };
+        queue::sync_scheduler(&dir);
+        loop {
+            let outcomes = queue::run_due(&dir, queue::now_secs());
+            if !outcomes.is_empty() {
+                queue::notify_outcomes(&outcomes, true);
+                queue::sync_scheduler(&dir);
+                let _ = app.emit("queue-ran", &outcomes);
+            }
+            std::thread::sleep(std::time::Duration::from_secs(20));
+        }
+    });
+}
+
 #[tauri::command]
 async fn suggest_message(repo: String) -> Result<suggest::Suggestion, String> {
     blocking(move || suggest::suggest_staged(&PathBuf::from(repo))).await
@@ -711,10 +836,27 @@ async fn about_info(app: AppHandle) -> Result<AboutInfo, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Started by Windows Task Scheduler while the app is closed: run the queue, no window.
+    if std::env::args().any(|a| a == "--run-queue") {
+        queue::headless();
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            start_queue_runner(app.handle().clone());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
+            queue_list,
+            queue_push,
+            drip_source,
+            queue_drip,
+            queue_commit,
+            queue_cancel,
+            queue_run_now,
+            queue_clear_finished,
             list_repos,
             add_repo,
             remove_repo,

@@ -48,6 +48,8 @@ export interface BranchActions {
   rename: (branch: string) => void;
   remove: (branch: Branch) => void;
   updateFrom: (base: string) => void;
+  pushLater: (branch: string) => void;
+  drip: (branch: string) => void;
 }
 
 export function branchItems(
@@ -90,6 +92,18 @@ export function branchItems(
         command: `git push --set-upstream ${github.repo.remote} ${b.branch}`,
         run: () => act.push(b.branch),
       });
+    if (!b.upstream || b.ahead > 0) {
+      items.push({
+        label: "Push later...",
+        command: `queued: git push --set-upstream <remote> ${b.branch}`,
+        run: () => act.pushLater(b.branch),
+      });
+      items.push({
+        label: "Drip-feed push...",
+        command: `queued: git push <remote> <commit>:${b.branch}, one commit at a time`,
+        run: () => act.drip(b.branch),
+      });
+    }
     if (pr) items.push({ label: `Open pull request #${pr.number}`, command: pr.url, run: () => act.openUrl(pr.url) });
     else if (github?.repo && b.branch !== def)
       items.push({

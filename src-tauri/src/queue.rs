@@ -1,0 +1,798 @@
+//! Timed work: pushes and commits queued for a set time, and drip-feed pushes (one commit of a
+//! branch at a time). The queue lives in `<config dir>/queue.json` and is shared by the open
+//! app (a background thread) and the headless `--run-queue` mode that Windows Task Scheduler
+//! starts while the app is closed. A lock file guards each read-modify-write; it is never held
+//! while git runs.
+//!
+//! Every item records what it expects to find: a push the branch tip at scheduling time, a
+//! commit the commit it goes on top of. If that changed, the item fails with the reason and
+//! stays in the queue. Nothing is ever forced.
+
+use std::fs::OpenOptions;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+
+use crate::git;
+use crate::reshape::{current_branch, now, read_json, rev, write_json};
+
+/// The app identifier from tauri.conf.json; the headless mode derives the config dir from it.
+pub const IDENTIFIER: &str = "dev.lea.gitmanager";
+/// Name of the Windows scheduled task.
+pub const TASK: &str = "Git Manager queue";
+/// How often the scheduled task runs the queue, in minutes.
+pub const TASK_MINUTES: u32 = 5;
+/// Finished items stay visible this long.
+const KEEP_DONE_SECS: i64 = 7 * 24 * 3600;
+/// A running item older than this was interrupted (the app or the machine stopped).
+const STALE_RUNNING_SECS: i64 = 15 * 60;
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", tag = "type")]
+pub enum Action {
+    /// Push `commit` (or the whole branch when `None`) to `remote`, as `refs/heads/<branch>`.
+    #[serde(rename_all = "camelCase")]
+    Push {
+        branch: String,
+        remote: String,
+        /// Local branch tip when it was scheduled.
+        expect: String,
+        commit: Option<String>,
+    },
+    /// Commit `tree` (what was staged) on `branch`, on top of `parent`.
+    #[serde(rename_all = "camelCase")]
+    Commit {
+        branch: String,
+        message: String,
+        tree: String,
+        parent: Option<String>,
+    },
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    Pending,
+    Running,
+    Done,
+    Failed,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Item {
+    pub id: String,
+    pub repo: String,
+    pub label: String,
+    pub action: Action,
+    /// Unix seconds.
+    pub due: i64,
+    pub created: i64,
+    pub state: State,
+    /// Result, or why it failed.
+    pub message: Option<String>,
+    pub started: Option<i64>,
+    pub finished: Option<i64>,
+    /// Drip-feed series: steps run in order, and a failed step holds the later ones.
+    pub group: Option<String>,
+    pub step: Option<u32>,
+    pub steps: Option<u32>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Default)]
+struct Store {
+    items: Vec<Item>,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Outcome {
+    pub id: String,
+    pub repo: String,
+    pub label: String,
+    pub ok: bool,
+    pub message: String,
+}
+
+pub fn now_secs() -> i64 {
+    now()
+}
+
+fn store_path(dir: &Path) -> PathBuf {
+    dir.join("queue.json")
+}
+
+/// Exclusive lock on the queue file, released on drop.
+struct Lock(PathBuf);
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn lock(dir: &Path) -> Result<Lock, String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let path = dir.join("queue.lock");
+    for _ in 0..200 {
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(_) => return Ok(Lock(path)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                // Locks are held for milliseconds; an old one was left by a crash.
+                let old = std::fs::metadata(&path)
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| t.elapsed().ok())
+                    .is_some_and(|age| age > Duration::from_secs(60));
+                if old {
+                    let _ = std::fs::remove_file(&path);
+                } else {
+                    std::thread::sleep(Duration::from_millis(25));
+                }
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err("The queue is busy; try again.".into())
+}
+
+/// Read-modify-write the queue under the lock.
+fn update<T>(dir: &Path, f: impl FnOnce(&mut Vec<Item>) -> Result<T, String>) -> Result<T, String> {
+    let _lock = lock(dir)?;
+    let mut store: Store = read_json(&store_path(dir)).unwrap_or_default();
+    let out = f(&mut store.items)?;
+    write_json(&store_path(dir), &store)?;
+    Ok(out)
+}
+
+fn new_id() -> String {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static N: AtomicU32 = AtomicU32::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.subsec_nanos())
+        .unwrap_or(0);
+    format!(
+        "{:x}-{:x}-{:x}",
+        now(),
+        nanos,
+        N.fetch_add(1, Ordering::SeqCst)
+    )
+}
+
+fn keep_ref(id: &str) -> String {
+    format!("refs/git-manager/queue/{id}")
+}
+
+fn short(h: &str) -> &str {
+    &h[..h.len().min(7)]
+}
+
+/// All items: pending and running first by due time, then finished ones, newest first.
+/// Finished items older than a week are dropped.
+pub fn list(dir: &Path) -> Result<Vec<Item>, String> {
+    update(dir, |items| {
+        let cutoff = now() - KEEP_DONE_SECS;
+        items.retain(|i| i.state != State::Done || i.finished.unwrap_or(i.due) >= cutoff);
+        let mut out = items.clone();
+        out.sort_by_key(|i| match i.state {
+            State::Pending | State::Running => (0, i.due),
+            State::Failed => (1, -i.finished.unwrap_or(0)),
+            State::Done => (2, -i.finished.unwrap_or(0)),
+        });
+        Ok(out)
+    })
+}
+
+pub fn has_pending(dir: &Path) -> bool {
+    read_json::<Store>(&store_path(dir)).is_some_and(|s| {
+        s.items
+            .iter()
+            .any(|i| matches!(i.state, State::Pending | State::Running))
+    })
+}
+
+/// The remote a branch pushes to: its configured remote, else `origin`, else the only remote.
+pub fn remote_for(repo: &Path, branch: &str) -> Result<String, String> {
+    if let Some(r) = git::try_run(
+        repo,
+        &["config", "--get", &format!("branch.{branch}.remote")],
+    )
+    .map(|s| s.trim().to_string())
+    .filter(|s| !s.is_empty() && s != ".")
+    {
+        return Ok(r);
+    }
+    let remotes: Vec<String> = git::run(repo, &["remote"])?
+        .lines()
+        .map(str::to_string)
+        .collect();
+    if remotes.iter().any(|r| r == "origin") {
+        return Ok("origin".into());
+    }
+    match remotes.as_slice() {
+        [only] => Ok(only.clone()),
+        [] => Err("This repository has no remote to push to.".into()),
+        _ => Err(format!(
+            "Set an upstream for {branch} first; there are several remotes."
+        )),
+    }
+}
+
+fn branch_tip(repo: &Path, branch: &str) -> Result<String, String> {
+    rev(repo, &format!("refs/heads/{branch}")).ok_or(format!("{branch} is not a local branch."))
+}
+
+fn base_item(repo: &Path, label: String, action: Action, due: i64) -> Item {
+    Item {
+        id: new_id(),
+        repo: repo.to_string_lossy().replace('\\', "/"),
+        label,
+        action,
+        due,
+        created: now(),
+        state: State::Pending,
+        message: None,
+        started: None,
+        finished: None,
+        group: None,
+        step: None,
+        steps: None,
+    }
+}
+
+/// Queue a push of a whole branch.
+pub fn add_push(dir: &Path, repo: &Path, branch: &str, due: i64) -> Result<Item, String> {
+    let remote = remote_for(repo, branch)?;
+    let tip = branch_tip(repo, branch)?;
+    if rev(repo, &format!("refs/remotes/{remote}/{branch}")).as_deref() == Some(tip.as_str()) {
+        return Err(format!(
+            "{remote}/{branch} already has every commit of {branch}."
+        ));
+    }
+    let item = base_item(
+        repo,
+        format!("Push {branch} to {remote}"),
+        Action::Push {
+            branch: branch.into(),
+            remote,
+            expect: tip,
+            commit: None,
+        },
+        due,
+    );
+    update(dir, |items| {
+        items.push(item.clone());
+        Ok(item)
+    })
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DripCommit {
+    pub hash: String,
+    pub subject: String,
+    pub time: i64,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DripSource {
+    pub branch: String,
+    pub remote: String,
+    /// Commits the remote does not have, oldest first (first parents only).
+    pub commits: Vec<DripCommit>,
+}
+
+/// The commits a drip-feed would push one by one.
+pub fn drip_source(repo: &Path, branch: &str) -> Result<DripSource, String> {
+    let remote = remote_for(repo, branch)?;
+    branch_tip(repo, branch)?;
+    let local = format!("refs/heads/{branch}");
+    let tracking = format!("refs/remotes/{remote}/{branch}");
+    let mut args = vec![
+        "log",
+        "--reverse",
+        "--first-parent",
+        "--format=%H%x00%ct%x00%s",
+        &local,
+    ];
+    let not_tracking = format!("^{tracking}");
+    if rev(repo, &tracking).is_some() {
+        args.push(&not_tracking);
+    } else {
+        args.extend(["--not", "--remotes"]);
+    }
+    let out = git::run(repo, &args)?;
+    let commits = out
+        .lines()
+        .filter_map(|l| {
+            let mut p = l.splitn(3, '\0');
+            Some(DripCommit {
+                hash: p.next()?.to_string(),
+                time: p.next()?.parse().ok()?,
+                subject: p.next().unwrap_or("").to_string(),
+            })
+        })
+        .collect();
+    Ok(DripSource {
+        branch: branch.into(),
+        remote,
+        commits,
+    })
+}
+
+/// Queue one push per unpushed commit of `branch`, at the given times (one per commit, in order).
+pub fn add_drip(dir: &Path, repo: &Path, branch: &str, dues: &[i64]) -> Result<Vec<Item>, String> {
+    let src = drip_source(repo, branch)?;
+    if src.commits.is_empty() {
+        return Err(format!(
+            "{} already has every commit of {branch}.",
+            src.remote
+        ));
+    }
+    if dues.len() != src.commits.len() {
+        return Err(
+            "The branch changed while the drip-feed was being planned; open it again.".into(),
+        );
+    }
+    if dues.windows(2).any(|w| w[1] < w[0]) {
+        return Err("The push times must be in order.".into());
+    }
+    let tip = branch_tip(repo, branch)?;
+    let group = new_id();
+    let n = src.commits.len() as u32;
+    let items: Vec<Item> = src
+        .commits
+        .iter()
+        .zip(dues)
+        .enumerate()
+        .map(|(i, (c, &due))| {
+            let mut item = base_item(
+                repo,
+                format!(
+                    "Push {} of {n} of {branch} to {}: {} {}",
+                    i + 1,
+                    src.remote,
+                    short(&c.hash),
+                    c.subject
+                ),
+                Action::Push {
+                    branch: branch.into(),
+                    remote: src.remote.clone(),
+                    expect: tip.clone(),
+                    commit: Some(c.hash.clone()),
+                },
+                due,
+            );
+            item.group = Some(group.clone());
+            item.step = Some(i as u32 + 1);
+            item.steps = Some(n);
+            item
+        })
+        .collect();
+    update(dir, |all| {
+        all.extend(items.iter().cloned());
+        Ok(items)
+    })
+}
+
+/// Queue a commit of what is staged now, on the checked-out branch.
+pub fn add_commit(dir: &Path, repo: &Path, message: &str, due: i64) -> Result<Item, String> {
+    let message = message.trim();
+    if message.is_empty() {
+        return Err("Write a commit message first.".into());
+    }
+    let branch = current_branch(repo).map_err(|_| "Check out a branch first.".to_string())?;
+    let tree = git::run(repo, &["write-tree"])?.trim().to_string();
+    let parent = rev(repo, "HEAD");
+    let head_tree = parent
+        .as_ref()
+        .and_then(|p| rev(repo, &format!("{p}^{{tree}}")));
+    if head_tree.as_deref() == Some(tree.as_str()) {
+        return Err("Nothing is staged.".into());
+    }
+    let summary = message.lines().next().unwrap_or("");
+    let item = base_item(
+        repo,
+        format!("Commit on {branch}: {summary}"),
+        Action::Commit {
+            branch: branch.clone(),
+            message: message.into(),
+            tree: tree.clone(),
+            parent,
+        },
+        due,
+    );
+    // Keep the staged tree alive until the commit is made (git gc prunes unreachable objects).
+    git::run(repo, &["update-ref", &keep_ref(&item.id), &tree])?;
+    update(dir, |items| {
+        items.push(item.clone());
+        Ok(item)
+    })
+}
+
+fn drop_keep_ref(item: &Item) {
+    if matches!(item.action, Action::Commit { .. }) {
+        let _ = git::run(
+            Path::new(&item.repo),
+            &["update-ref", "-d", &keep_ref(&item.id)],
+        );
+    }
+}
+
+/// Remove an item; with `rest_of_group`, also the later steps of its drip-feed.
+pub fn cancel(dir: &Path, id: &str, rest_of_group: bool) -> Result<(), String> {
+    let removed = update(dir, |items| {
+        let item = items
+            .iter()
+            .find(|i| i.id == id)
+            .cloned()
+            .ok_or("That item is no longer queued.")?;
+        if item.state == State::Running {
+            return Err("It is running right now.".into());
+        }
+        let gone = |i: &Item| {
+            i.id == id
+                || (rest_of_group
+                    && i.group.is_some()
+                    && i.group == item.group
+                    && i.step >= item.step
+                    && i.state != State::Running
+                    && i.state != State::Done)
+        };
+        let removed: Vec<Item> = items.iter().filter(|i| gone(i)).cloned().collect();
+        items.retain(|i| !gone(i));
+        Ok(removed)
+    })?;
+    removed.iter().for_each(drop_keep_ref);
+    Ok(())
+}
+
+/// Make an item due now (also to retry a failed one).
+pub fn run_now(dir: &Path, id: &str) -> Result<(), String> {
+    update(dir, |items| {
+        let item = items
+            .iter_mut()
+            .find(|i| i.id == id)
+            .ok_or("That item is no longer queued.")?;
+        match item.state {
+            State::Running => return Err("It is running already.".into()),
+            State::Done => return Err("It has run already.".into()),
+            _ => {}
+        }
+        item.state = State::Pending;
+        item.due = item.due.min(now());
+        item.message = None;
+        Ok(())
+    })
+}
+
+pub fn clear_finished(dir: &Path) -> Result<(), String> {
+    update(dir, |items| {
+        items.retain(|i| i.state != State::Done);
+        Ok(())
+    })
+}
+
+/// Whether an earlier step of the item's drip-feed has not run yet.
+fn held(items: &[Item], item: &Item) -> bool {
+    item.group.is_some()
+        && items
+            .iter()
+            .any(|o| o.group == item.group && o.step < item.step && o.state != State::Done)
+}
+
+/// Take the next due item and mark it running.
+fn claim(dir: &Path, at: i64) -> Result<Option<Item>, String> {
+    update(dir, |items| {
+        for i in items.iter_mut() {
+            if i.state == State::Running && i.started.is_some_and(|s| at - s > STALE_RUNNING_SECS) {
+                i.state = State::Failed;
+                i.message = Some(
+                    "Interrupted before it finished; check the branch and run it again.".into(),
+                );
+                i.finished = Some(at);
+            }
+        }
+        let snapshot = items.clone();
+        let next = items
+            .iter_mut()
+            .filter(|i| i.state == State::Pending && i.due <= at && !held(&snapshot, i))
+            .min_by_key(|i| (i.due, i.step));
+        Ok(next.map(|i| {
+            i.state = State::Running;
+            i.started = Some(at);
+            i.clone()
+        }))
+    })
+}
+
+fn finish(dir: &Path, id: &str, result: &Result<String, String>) -> Result<(), String> {
+    update(dir, |items| {
+        if let Some(i) = items.iter_mut().find(|i| i.id == id) {
+            i.state = if result.is_ok() {
+                State::Done
+            } else {
+                State::Failed
+            };
+            i.message = Some(match result {
+                Ok(m) | Err(m) => m.trim().to_string(),
+            });
+            i.finished = Some(now());
+        }
+        Ok(())
+    })
+}
+
+/// Run every item that is due, one after another.
+pub fn run_due(dir: &Path, at: i64) -> Vec<Outcome> {
+    let mut out = Vec::new();
+    while let Ok(Some(item)) = claim(dir, at) {
+        let result = execute(&item);
+        if finish(dir, &item.id, &result).is_err() {
+            break;
+        }
+        if result.is_ok() {
+            drop_keep_ref(&item);
+        }
+        out.push(Outcome {
+            id: item.id.clone(),
+            repo: item.repo.clone(),
+            label: item.label.clone(),
+            ok: result.is_ok(),
+            message: match result {
+                Ok(m) | Err(m) => m.trim().to_string(),
+            },
+        });
+    }
+    out
+}
+
+fn execute(item: &Item) -> Result<String, String> {
+    let repo = Path::new(&item.repo);
+    if !repo.is_dir() {
+        return Err(format!("{} does not exist any more.", item.repo));
+    }
+    match &item.action {
+        Action::Push {
+            branch,
+            remote,
+            expect,
+            commit,
+        } => {
+            let tip = branch_tip(repo, branch)?;
+            if &tip != expect {
+                return Err(format!(
+                    "{branch} has changed since this was scheduled (it was at {}, now {}). Schedule it again.",
+                    short(expect),
+                    short(&tip)
+                ));
+            }
+            // A whole-branch push and the last drip step push the branch itself, which also
+            // sets the upstream (git cannot set one from a bare commit).
+            let whole = commit.is_none() || commit.as_deref() == Some(tip.as_str());
+            let local = format!("refs/heads/{branch}");
+            let what = if whole {
+                local.as_str()
+            } else {
+                commit.as_deref().unwrap_or(expect)
+            };
+            let spec = format!("{what}:refs/heads/{branch}");
+            let mut args = vec!["push"];
+            if whole {
+                args.push("--set-upstream");
+            }
+            args.extend([remote.as_str(), spec.as_str()]);
+            git::run_env(repo, &args, &[])?;
+            Ok(match commit {
+                Some(c) => format!("Pushed {} to {remote}/{branch}.", short(c)),
+                None => format!("Pushed {branch} to {remote}."),
+            })
+        }
+        Action::Commit {
+            branch,
+            message,
+            tree,
+            parent,
+        } => {
+            let now_at = rev(repo, &format!("refs/heads/{branch}"));
+            if &now_at != parent {
+                return Err(format!(
+                    "{branch} has moved since this commit was scheduled. Stage the changes and schedule it again."
+                ));
+            }
+            let mut args = vec!["commit-tree", tree.as_str()];
+            if let Some(p) = parent {
+                args.extend(["-p", p.as_str()]);
+            }
+            args.extend(["-F", "-"]);
+            let hash = git::run_with_input(repo, &args, message.as_bytes())?
+                .trim()
+                .to_string();
+            let old = parent.clone().unwrap_or_default();
+            git::run(
+                repo,
+                &[
+                    "update-ref",
+                    "-m",
+                    "git-manager: scheduled commit",
+                    &format!("refs/heads/{branch}"),
+                    &hash,
+                    &old,
+                ],
+            )?;
+            Ok(format!("Committed {} on {branch}.", short(&hash)))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// While the app is closed
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Scheduler {
+    /// A scheduled task can run the queue on this system.
+    pub supported: bool,
+    /// The task exists (there is something queued).
+    pub active: bool,
+    pub error: Option<String>,
+}
+
+fn scheduler_disabled() -> bool {
+    !cfg!(windows) || std::env::var_os("GIT_MANAGER_NO_SCHEDULER").is_some()
+}
+
+#[cfg(windows)]
+fn schtasks(args: &[&str], raw: Option<&str>) -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut cmd = std::process::Command::new("schtasks");
+    cmd.args(args).creation_flags(CREATE_NO_WINDOW);
+    if let Some(r) = raw {
+        cmd.raw_arg(r);
+    }
+    let out = cmd
+        .output()
+        .map_err(|e| format!("Could not run schtasks: {e}"))?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+#[cfg(not(windows))]
+fn schtasks(_args: &[&str], _raw: Option<&str>) -> Result<String, String> {
+    Err("Scheduled tasks are only set up on Windows for now.".into())
+}
+
+/// Create the scheduled task while something is queued, and remove it when nothing is.
+pub fn sync_scheduler(dir: &Path) -> Scheduler {
+    if scheduler_disabled() {
+        return Scheduler {
+            supported: false,
+            active: false,
+            error: None,
+        };
+    }
+    let pending = has_pending(dir);
+    let exists = schtasks(&["/Query", "/TN", TASK], None).is_ok();
+    let result = if pending {
+        std::env::current_exe()
+            .map_err(|e| e.to_string())
+            .and_then(|exe| {
+                let tr = format!("/TR \"\\\"{}\\\" --run-queue\"", exe.display());
+                let minutes = TASK_MINUTES.to_string();
+                schtasks(
+                    &[
+                        "/Create", "/F", "/SC", "MINUTE", "/MO", &minutes, "/TN", TASK,
+                    ],
+                    Some(&tr),
+                )
+                .map(|_| ())
+            })
+    } else if exists {
+        schtasks(&["/Delete", "/F", "/TN", TASK], None).map(|_| ())
+    } else {
+        Ok(())
+    };
+    Scheduler {
+        supported: true,
+        active: pending && result.is_ok(),
+        error: result.err(),
+    }
+}
+
+/// The app's config dir without Tauri, the same path Tauri's `app_config_dir` gives.
+pub fn config_dir_without_app() -> Option<PathBuf> {
+    let base = if cfg!(windows) {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support"))
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+    }?;
+    Some(base.join(IDENTIFIER))
+}
+
+/// A desktop notification. Release builds on Windows show it under the installed app's name.
+pub fn notify(title: &str, body: &str) {
+    let mut n = notify_rust::Notification::new();
+    n.summary(title).body(body).appname("Git Manager");
+    #[cfg(all(windows, not(debug_assertions)))]
+    n.app_id(IDENTIFIER);
+    let _ = n.show();
+}
+
+pub fn notify_outcomes(outcomes: &[Outcome], failures_only: bool) {
+    for o in outcomes.iter().filter(|o| !failures_only || !o.ok) {
+        let repo = o.repo.rsplit('/').next().unwrap_or(&o.repo);
+        if o.ok {
+            notify(&format!("{repo}: {}", o.label), &o.message);
+        } else {
+            notify(
+                &format!("{repo}: could not run \"{}\"", o.label),
+                &format!("{} It stays in the queue.", o.message),
+            );
+        }
+    }
+}
+
+/// `git-manager --run-queue`: run what is due, notify, and keep the scheduled task in step.
+pub fn headless() {
+    let Some(dir) = config_dir_without_app() else {
+        return;
+    };
+    let outcomes = run_due(&dir, now());
+    notify_outcomes(&outcomes, false);
+    sync_scheduler(&dir);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identifier_matches_the_tauri_config() {
+        assert!(
+            include_str!("../tauri.conf.json")
+                .contains(&format!("\"identifier\": \"{IDENTIFIER}\""))
+        );
+    }
+
+    #[test]
+    fn later_drip_steps_wait_for_earlier_ones() {
+        let mk = |step: u32, state: State| Item {
+            id: step.to_string(),
+            repo: String::new(),
+            label: String::new(),
+            action: Action::Push {
+                branch: "b".into(),
+                remote: "o".into(),
+                expect: "x".into(),
+                commit: None,
+            },
+            due: 0,
+            created: 0,
+            state,
+            message: None,
+            started: None,
+            finished: None,
+            group: Some("g".into()),
+            step: Some(step),
+            steps: Some(3),
+        };
+        let items = vec![
+            mk(1, State::Done),
+            mk(2, State::Failed),
+            mk(3, State::Pending),
+        ];
+        assert!(!held(&items, &items[1]));
+        assert!(held(&items, &items[2]));
+    }
+}
