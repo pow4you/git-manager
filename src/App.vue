@@ -42,6 +42,7 @@ import PublishDialog from "./components/PublishDialog.vue";
 import type { MenuEntry } from "./menus";
 import { branchItems, commitItems, dropCommitItems } from "./menus";
 import RepoSwitcher from "./components/RepoSwitcher.vue";
+import BranchSwitcher from "./components/BranchSwitcher.vue";
 import BranchSidebar from "./components/BranchSidebar.vue";
 import GraphView from "./components/GraphView.vue";
 import CommitDetail from "./components/CommitDetail.vue";
@@ -718,12 +719,15 @@ const canContinue = computed(() => {
   return !s.split || s.trackedChanges === 0;
 });
 
+/** New branch from the sidebar or the branch switcher: under the checked-out branch when it has
+ * child branches, else from where the layout starts new work. */
 function openNewBranch() {
   const head = branchInfo.value?.head ?? null;
   branchDialog.value = headHasChildren.value && head
     ? { mode: "create", start: head, parent: head }
     : { mode: "create", start: roles.value?.startFrom ?? head ?? "HEAD", parent: undefined };
 }
+
 function switchTo(branch: string) {
   void runOp(async (repo) => {
     await api.switchBranch(repo, branch);
@@ -1819,13 +1823,15 @@ onBeforeUnmount(() => {
   color: var(--text-muted);
 }
 
-
-
+/* At the right end, before Settings, set off from the repository buttons by a rule. */
 .account {
   display: flex;
   align-items: center;
   gap: 0.375rem;
   margin-left: 0.25rem;
+  padding-left: 0.75rem;
+  border-left: 0.0625rem solid var(--border) !important;
+  border-radius: 0;
   border-color: transparent;
   background: transparent;
 }
