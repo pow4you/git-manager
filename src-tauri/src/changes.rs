@@ -651,8 +651,20 @@ pub fn stage_files(repo: &Path, paths: &[String]) -> Result<(), String> {
     if paths.is_empty() {
         return Ok(());
     }
+    let mut ls = vec!["ls-files", "-z", "--"];
+    ls.extend(paths.iter().map(String::as_str));
+    let listed = git::run(repo, &ls)?;
+    let in_index: std::collections::HashSet<&str> = listed.split('\0').filter(|p| !p.is_empty()).collect();
+    let paths: Vec<&str> = paths
+        .iter()
+        .map(String::as_str)
+        .filter(|p| in_index.contains(p) || repo.join(p).symlink_metadata().is_ok())
+        .collect();
+    if paths.is_empty() {
+        return Ok(());
+    }
     let mut args = vec!["add", "-A", "--"];
-    args.extend(paths.iter().map(String::as_str));
+    args.extend(paths);
     git::run(repo, &args).map(|_| ())
 }
 

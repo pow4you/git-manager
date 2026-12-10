@@ -1,9 +1,8 @@
-mod autosplit;
-mod blocks;
 mod branches;
 mod branching;
 mod changes;
 mod cleanup;
+mod commit_plan;
 mod commits;
 mod git;
 mod github;
@@ -149,29 +148,6 @@ async fn set_branch_parent(
 #[tauri::command]
 async fn set_branch_off(repo: String, branch: String, on: Option<bool>) -> Result<(), String> {
     blocking(move || nesting::set_branch_off(&PathBuf::from(repo), &branch, on)).await
-}
-
-#[tauri::command]
-async fn commit_target(
-    repo: String,
-    message: String,
-) -> Result<Option<nesting::CommitTarget>, String> {
-    blocking(move || nesting::commit_target(&PathBuf::from(repo), &message)).await
-}
-
-#[tauri::command]
-async fn commit_to_branch(
-    repo: String,
-    branch: String,
-    message: String,
-    start: Option<String>,
-    parent: Option<String>,
-) -> Result<String, String> {
-    blocking(move || {
-        let new = start.as_deref().map(|s| (s, parent.as_deref()));
-        nesting::commit_to_branch(&PathBuf::from(repo), &branch, &message, new)
-    })
-    .await
 }
 
 #[tauri::command]
@@ -647,41 +623,43 @@ async fn suggest_message(repo: String) -> Result<suggest::Suggestion, String> {
 }
 
 #[tauri::command]
-async fn split_propose(repo: String) -> Result<autosplit::Proposal, String> {
-    blocking(move || autosplit::propose(&PathBuf::from(repo))).await
-}
-
-#[tauri::command]
-async fn split_message(repo: String, units: Vec<String>) -> Result<suggest::Suggestion, String> {
-    blocking(move || autosplit::message_for_units(&PathBuf::from(repo), &units)).await
-}
-
-#[tauri::command]
-async fn split_commit(
+async fn commit_plan(
     repo: String,
-    groups: Vec<autosplit::CommitGroup>,
+    options: commit_plan::Options,
+) -> Result<commit_plan::Plan, String> {
+    blocking(move || commit_plan::propose(&PathBuf::from(repo), &options)).await
+}
+
+#[tauri::command]
+async fn commit_plan_message(repo: String, units: Vec<String>) -> Result<suggest::Suggestion, String> {
+    blocking(move || commit_plan::message_for(&PathBuf::from(repo), &units)).await
+}
+
+/// Stage the first suggested commit from every change; returns its message.
+#[tauri::command]
+async fn commit_plan_stage(repo: String) -> Result<suggest::Suggestion, String> {
+    blocking(move || commit_plan::suggest_stage(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn commit_plan_apply(
+    repo: String,
+    commits: Vec<commit_plan::PlannedCommit>,
+    lanes: Vec<commit_plan::LaneChoice>,
     merge_back: Option<bool>,
 ) -> Result<String, String> {
     blocking(move || {
-        autosplit::commit_all(&PathBuf::from(repo), &groups, merge_back.unwrap_or(true))
+        commit_plan::apply(&PathBuf::from(repo), &commits, &lanes, merge_back.unwrap_or(false))
     })
     .await
-}
-
-#[tauri::command]
-async fn split_branches(
-    repo: String,
-    groups: Vec<autosplit::CommitGroup>,
-) -> Result<Vec<String>, String> {
-    blocking(move || autosplit::suggest_split_branches(&PathBuf::from(repo), &groups)).await
 }
 
 #[tauri::command]
 async fn suggest_branches(
     repo: String,
     commits: Vec<String>,
-) -> Result<Vec<autosplit::BranchSuggestion>, String> {
-    blocking(move || autosplit::suggest_branches(&PathBuf::from(repo), &commits)).await
+) -> Result<Vec<commit_plan::BranchSuggestion>, String> {
+    blocking(move || commit_plan::suggest_branches(&PathBuf::from(repo), &commits)).await
 }
 
 #[tauri::command]
@@ -888,15 +866,6 @@ fn branch_name_preview(pattern: String, words: u32, subjects: Vec<String>) -> Ve
         .collect()
 }
 
-#[tauri::command]
-async fn commit_to_new_branch(
-    repo: String,
-    name: String,
-    message: String,
-) -> Result<String, String> {
-    blocking(move || changes::commit_to_new_branch(&PathBuf::from(repo), &name, &message)).await
-}
-
 /// Branches whose commits since the default branch fall into several independent groups, with
 /// the number of groups. Branches with errors or a single group are left out.
 #[tauri::command]
@@ -915,7 +884,7 @@ async fn branch_groups(
                 continue;
             }
             let hashes: Vec<String> = source.commits.iter().map(|c| c.hash.clone()).collect();
-            if let Ok(groups) = autosplit::suggest_branches(&repo, &hashes)
+            if let Ok(groups) = commit_plan::suggest_branches(&repo, &hashes)
                 && groups.len() > 1
             {
                 out.push((b.clone(), groups.len()));
@@ -1046,8 +1015,6 @@ pub fn run() {
             create_branch,
             set_branch_parent,
             set_branch_off,
-            commit_target,
-            commit_to_branch,
             rename_branch,
             delete_branch,
             commit_context,
@@ -1077,10 +1044,10 @@ pub fn run() {
             operation_abort,
             undo_last,
             suggest_message,
-            split_propose,
-            split_message,
-            split_commit,
-            split_branches,
+            commit_plan,
+            commit_plan_message,
+            commit_plan_apply,
+            commit_plan_stage,
             suggest_branches,
             resplit_load,
             resplit_preview,
@@ -1089,7 +1056,6 @@ pub fn run() {
             merge_branch,
             branch_name_for,
             branch_name_preview,
-            commit_to_new_branch,
             branch_groups,
             switch_branch,
             list_profiles,

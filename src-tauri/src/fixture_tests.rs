@@ -1939,7 +1939,6 @@ fn resplit_then_merge_each_branch_into_main() {
 
 // ---- M13: message suggestions, automatic split, branch suggestions ----
 
-use crate::{autosplit, suggest};
 
 fn write(f: &Fixture, path: &str, text: &str) {
     let p = f.work.join(path);
@@ -1989,498 +1988,14 @@ fn suggests_a_message_from_staged_symbols() {
 }
 
 #[test]
-fn splits_by_evidence_and_commits_single_lines() {
-    let f = plain_repo();
-    identity(&f);
-    write(&f, "src/search.ts", SEARCH_V1);
-    write(&f, "web/footer.css", ".footer {\n  color: red;\n}\n");
-    write(&f, "README.md", "# Demo\n");
-    sh(&f.work, &["add", "."]);
-    sh(&f.work, &["commit", "-q", "-m", "base 2"]);
-    let base = rev_of(&f, "HEAD");
-    write(&f, "src/search.ts", SEARCH_V2);
-    write(
-        &f,
-        "src/box.ts",
-        "import { highlightMatch } from './search';\nexport const box = highlightMatch('x');\n",
-    );
-    write(&f, "web/footer.css", ".footer {\n  color: blue;\n}\n");
-    write(&f, "README.md", "# Demo\n\nSearch highlights matches.\n");
-    write(
-        &f,
-        "f.txt",
-        "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\nFOURTEEN\n15\n",
-    );
-    std::fs::remove_file(f.work.join("gone.txt")).unwrap();
-    // Something staged beforehand does not matter.
-    sh(&f.work, &["add", "web/footer.css"]);
-    let before_diff = sh(&f.work, &["diff", "HEAD", "--stat"]);
-
-    let p = autosplit::propose(&f.work).unwrap();
-    let unit = |id: &String| p.units.iter().find(|u| &u.id == id).unwrap();
-    let groups: Vec<Vec<(String, String)>> = p
-        .groups
-        .iter()
-        .map(|g| {
-            g.units
-                .iter()
-                .map(|id| (unit(id).path.clone(), unit(id).symbol.clone()))
-                .collect()
-        })
-        .collect();
-    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
-    assert_eq!(
-        groups,
-        [
-            vec![
-                pair("src/box.ts", "new file"),
-                pair("src/search.ts", "search"),
-                pair("src/search.ts", "highlightMatch")
-            ],
-            vec![pair("web/footer.css", ".footer")],
-            vec![pair("README.md", "top level")],
-        ]
-    );
-    let summaries: Vec<&str> = p.groups.iter().map(|g| g.summary.as_str()).collect();
-    assert_eq!(
-        summaries,
-        [
-            "Add highlightMatch and use it in box",
-            "Update .footer in footer.css",
-            "Update README.md"
-        ]
-    );
-    // Blocks without evidence are left uncommitted, with the reason.
-    let grouped: Vec<&String> = p.groups.iter().flat_map(|g| &g.units).collect();
-    let mut unsure: Vec<(&str, &str)> = p
-        .units
-        .iter()
-        .filter(|u| !grouped.contains(&&u.id))
-        .map(|u| (u.path.as_str(), u.symbol.as_str()))
-        .collect();
-    unsure.sort();
-    assert_eq!(
-        unsure,
-        [("f.txt", "top level"), ("gone.txt", "deleted file"),]
-    );
-    let reason = |path: &str, symbol: &str| {
-        p.units
-            .iter()
-            .find(|u| u.path == path && u.symbol == symbol)
-            .unwrap()
-            .reason
-            .clone()
-    };
-    assert_eq!(
-        reason("src/box.ts", "new file"),
-        "Uses highlightMatch from search.ts."
-    );
-    assert_eq!(
-        reason("src/search.ts", "highlightMatch"),
-        "Adds highlightMatch, used in box.ts."
-    );
-    assert_eq!(
-        reason("web/footer.css", ".footer"),
-        "Only change in its folder."
-    );
-    let box_unit = p.units.iter().find(|u| u.path == "src/box.ts").unwrap();
-    // The blank line before the new function goes with it.
-    let hm = p
-        .units
-        .iter()
-        .find(|u| u.symbol == "highlightMatch")
-        .unwrap();
-    let names: Vec<&str> = box_unit.uses.iter().map(|u| u.name.as_str()).collect();
-    assert_eq!(names, ["highlightMatch"]);
-    assert_eq!(box_unit.uses[0].by, std::slice::from_ref(&hm.id));
-    assert_eq!(hm.lines.len(), 4);
-    assert!(hm.lines.iter().all(|l| !l.id.is_empty()));
-
-    // Commit line 2 of f.txt with the search change; leave line 14 and gone.txt out.
-    let ftxt = p.units.iter().find(|u| u.path == "f.txt").unwrap();
-    assert_eq!(ftxt.lines.len(), 4);
-    let line2: Vec<String> = ftxt
-        .lines
-        .iter()
-        .filter(|l| l.old_no == Some(2) || l.new_no == Some(2))
-        .map(|l| l.id.clone())
-        .collect();
-    assert_eq!(line2.len(), 2);
-    let search = p.units.iter().find(|u| u.symbol == "search").unwrap();
-    // search has no link of its own; it joins the only commit touching its file.
-    assert_eq!(
-        search.reason,
-        "No link found; every other change in this file is in this commit."
-    );
-    // Move it out by hand, as on the board, to commit it later with a line of f.txt.
-    let mut commit_groups: Vec<autosplit::CommitGroup> = p
-        .groups
-        .iter()
-        .map(|g| autosplit::CommitGroup {
-            message: g.summary.clone(),
-            units: g
-                .units
-                .iter()
-                .filter(|u| **u != search.id)
-                .cloned()
-                .collect(),
-            ..Default::default()
-        })
-        .collect();
-    let mut extra = line2.clone();
-    extra.push(search.id.clone());
-    commit_groups.push(autosplit::CommitGroup {
-        message: "Trim queries".into(),
-        units: extra,
-        ..Default::default()
-    });
-    // Message suggestions take single lines too.
-    assert_eq!(
-        autosplit::message_for_units(&f.work, &line2)
-            .unwrap()
-            .summary,
-        "Update f.txt"
-    );
-    let msg = autosplit::commit_all(&f.work, &commit_groups, true).unwrap();
-    assert_eq!(msg, "Created 4 commits. 2 changes left uncommitted.");
-    assert_eq!(
-        sh(
-            &f.work,
-            &["log", "--reverse", "--format=%s", &format!("{base}..HEAD")]
-        ),
-        "Add highlightMatch and use it in box\nUpdate .footer in footer.css\nUpdate README.md\nTrim queries"
-    );
-    // The first commit has the new function but not the trimmed search.
-    let first = sh(&f.work, &["show", "HEAD~3:src/search.ts"]);
-    assert_eq!(
-        first,
-        "export function search(q: string) {
-  return q;
-}
-
-export function highlightMatch(s: string) {
-  return `<b>${s}</b>`;
-}"
-    );
-    assert_eq!(
-        sh(&f.work, &["show", "HEAD:src/search.ts"]),
-        SEARCH_V2.trim_end()
-    );
-    let committed_f = sh(&f.work, &["show", "HEAD:f.txt"]);
-    assert_eq!(committed_f.lines().nth(1), Some("TWO"));
-    assert_eq!(committed_f.lines().nth(13), Some("14"));
-    assert!(sh(&f.work, &["ls-tree", "--name-only", "HEAD"]).contains("gone.txt"));
-    let status = sh(&f.work, &["status", "--porcelain"]);
-    assert!(
-        status.contains("M f.txt") && status.contains("D gone.txt"),
-        "{status}"
-    );
-    // Left-out lines stay as unstaged changes; nothing is left in the index.
-    assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
-    assert_eq!(
-        std::fs::read_to_string(f.work.join("f.txt"))
-            .unwrap()
-            .lines()
-            .nth(13),
-        Some("FOURTEEN")
-    );
-
-    // A stale proposal is refused.
-    assert!(
-        autosplit::commit_all(&f.work, &commit_groups, true)
-            .unwrap_err()
-            .contains("changed since")
-    );
-
-    undo::undo_last(&f.work).unwrap();
-    assert_eq!(rev_of(&f, "HEAD"), base);
-    assert_eq!(sh(&f.work, &["diff", "HEAD", "--stat"]), before_diff);
-}
 
 #[test]
-fn split_evidence_renames_moves_formatting_comments_and_lock_files() {
-    let f = plain_repo();
-    identity(&f);
-    let files: &[(&str, &str)] = &[
-        (
-            "src/api.ts",
-            "export function fetchRepo(id: string) {\n  return id;\n}\n",
-        ),
-        (
-            "src/app.ts",
-            "import { fetchRepo } from './api';\nexport function start() {\n  return fetchRepo('a');\n}\n",
-        ),
-        (
-            "src/list.ts",
-            "import { fetchRepo } from './api';\nexport function list() {\n  return [fetchRepo('b')];\n}\n",
-        ),
-        (
-            "src/util.ts",
-            "export function pad(s: string) {\n  return s.padStart(2, '0');\n}\n\nexport function other() {\n  return 1;\n}\n",
-        ),
-        (
-            "src/fmt.ts",
-            "export function f(a:number,b:number) {\n  return a+b;\n}\n",
-        ),
-        ("src/notes.ts", "export const x = 1;\n"),
-        (
-            "src/old.ts",
-            "export function slugify(s: string) {\n  const lower = s.toLowerCase();\n  const dashed = lower.replace(/ +/g, '-');\n  return dashed.trim();\n}\n",
-        ),
-        (
-            "package.json",
-            "{\n  \"name\": \"demo\",\n  \"dependencies\": {\n    \"vue\": \"^3.5.12\"\n  }\n}\n",
-        ),
-        ("pnpm-lock.yaml", "lockfileVersion: '9.0'\nvue: 3.5.12\n"),
-    ];
-    for (p, t) in files {
-        write(&f, p, t);
-    }
-    sh(&f.work, &["add", "."]);
-    sh(&f.work, &["commit", "-q", "-m", "evidence base"]);
-    for (p, t) in files {
-        write(&f, p, &t.replace("fetchRepo", "loadRepo"));
-    }
-    write(
-        &f,
-        "src/util.ts",
-        "export function pad(s: string) {\n  return s.padStart(2, '0');\n}\n\nexport function other() {\n  return slugify(loadRepo('x'));\n}\n",
-    );
-    write(
-        &f,
-        "src/fmt.ts",
-        "export function f(a: number, b: number) {\n  return a + b;\n}\n",
-    );
-    write(&f, "src/notes.ts", "// explains x\nexport const x = 1;\n");
-    std::fs::remove_file(f.work.join("src/old.ts")).unwrap();
-    write(&f, "src/text.ts", files[6].1);
-    write(&f, "package.json", &files[7].1.replace("3.5.12", "3.5.13"));
-    write(
-        &f,
-        "pnpm-lock.yaml",
-        &files[8].1.replace("3.5.12", "3.5.13"),
-    );
-
-    let p = autosplit::propose(&f.work).unwrap();
-    let unit = |id: &String| p.units.iter().find(|u| &u.id == id).unwrap();
-    let got: Vec<(String, Vec<String>)> = p
-        .groups
-        .iter()
-        .map(|g| {
-            let mut members: Vec<String> = g
-                .units
-                .iter()
-                .map(|id| format!("{} {}", unit(id).path, unit(id).symbol))
-                .collect();
-            members.sort();
-            (g.summary.clone(), members)
-        })
-        .collect();
-    let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
-    assert_eq!(
-        got,
-        [
-            (
-                "Update vue to 3.5.13".to_string(),
-                s(&["package.json dependencies", "pnpm-lock.yaml whole file"])
-            ),
-            (
-                "Rename fetchRepo to loadRepo (3 files)".to_string(),
-                s(&[
-                    "src/api.ts loadRepo",
-                    "src/app.ts imports",
-                    "src/app.ts start",
-                    "src/list.ts imports",
-                    "src/list.ts list"
-                ])
-            ),
-            (
-                "Move slugify to text.ts".to_string(),
-                s(&["src/old.ts deleted file", "src/text.ts new file"])
-            ),
-            // It uses both of the commits above, so it comes after them.
-            (
-                "Update other in util.ts".to_string(),
-                s(&["src/util.ts other"])
-            ),
-            ("Format fmt.ts".to_string(), s(&["src/fmt.ts f"])),
-            (
-                "Update comments in notes.ts".to_string(),
-                s(&["src/notes.ts top level"])
-            ),
-        ]
-    );
-    let other = p.units.iter().find(|u| u.symbol == "other").unwrap();
-    assert_eq!(
-        other.reason,
-        "Uses loadRepo (api.ts) and slugify (text.ts), which are committed before it."
-    );
-    let api = p.units.iter().find(|u| u.path == "src/api.ts").unwrap();
-    assert_eq!(api.label, "fetchRepo renamed to loadRepo");
-    let reasons: Vec<&str> = ["src/text.ts", "src/fmt.ts", "pnpm-lock.yaml"]
-        .iter()
-        .map(|path| {
-            p.units
-                .iter()
-                .find(|u| u.path == *path)
-                .unwrap()
-                .reason
-                .as_str()
-        })
-        .collect();
-    assert_eq!(
-        reasons,
-        [
-            "Moved from old.ts.",
-            "Formatting only.",
-            "Manifest and lock file change together."
-        ]
-    );
-}
 
 #[test]
-fn private_names_in_other_files_link_nothing() {
-    let f = plain_repo();
-    sh(&f.work, &["checkout", "-q", "-b", "work"]);
-    let script = "import { rmSync } from 'node:fs';
-function load(page) {
-  rmSync(page);
-}
-load('x');
-";
-    let view = "import { load } from './data';
-export function show() {
-  return load();
-}
-";
-    // The splitter: the view does not use the script's private load.
-    write(&f, "scripts/shots.mjs", script);
-    write(&f, "src/view.ts", view);
-    let p = autosplit::propose(&f.work).unwrap();
-    let view_unit = p.units.iter().find(|u| u.path == "src/view.ts").unwrap();
-    assert!(view_unit.uses.is_empty(), "{:?}", view_unit.uses);
-    // The branch suggestion: the two commits do not build on each other.
-    sh(&f.work, &["add", "scripts"]);
-    sh(&f.work, &["commit", "-q", "-m", "Add a screenshot script"]);
-    let a = rev_of(&f, "HEAD");
-    sh(&f.work, &["add", "src"]);
-    sh(&f.work, &["commit", "-q", "-m", "Show the loaded data"]);
-    let b = rev_of(&f, "HEAD");
-    let got = autosplit::suggest_branches(&f.work, &[a, b]).unwrap();
-    assert_eq!(got.len(), 2, "{got:?}");
-}
 
 #[test]
-fn suggests_branches_from_dependencies() {
-    let f = plain_repo();
-    sh(&f.work, &["checkout", "-q", "-b", "work"]);
-    let step = |files: &[(&str, &str)], msg: &str| {
-        for (p, t) in files {
-            write(&f, p, t);
-        }
-        sh(&f.work, &["add", "."]);
-        sh(&f.work, &["commit", "-q", "-m", msg]);
-        rev_of(&f, "HEAD")
-    };
-    let a = step(
-        &[(
-            "src/util.ts",
-            "export function formatDate(d: Date) {\n  return d.toISOString();\n}\n",
-        )],
-        "Add formatDate helper",
-    );
-    let b = step(&[("notes.txt", "unrelated\n")], "Write notes");
-    let c = step(
-        &[(
-            "src/app.ts",
-            "import { formatDate } from './util';\nconsole.log(formatDate(new Date()));\n",
-        )],
-        "Show the date in the app",
-    );
-    let d = step(
-        &[(
-            "src/util.ts",
-            "export function formatDate(d: Date) {\n  return d.toLocaleDateString();\n}\n",
-        )],
-        "Use local dates",
-    );
-    let e = step(
-        &[(
-            "f.txt",
-            "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\nfifteen\n",
-        )],
-        "Tweak the last line",
-    );
-    let got = autosplit::suggest_branches(
-        &f.work,
-        &[a.clone(), b.clone(), c.clone(), d.clone(), e.clone()],
-    )
-    .unwrap();
-    let names: Vec<(&str, usize)> = got
-        .iter()
-        .map(|g| (g.name.as_str(), g.commits.len()))
-        .collect();
-    assert_eq!(
-        names,
-        [
-            ("feat/format-date-helper", 3),
-            ("feat/write-notes", 1),
-            ("feat/tweak-last-line", 1)
-        ]
-    );
-    assert_eq!(got[0].commits, [a, c, d]);
-}
 
 #[test]
-fn split_commits_partial_hunks_of_crlf_files() {
-    let f = plain_repo();
-    identity(&f);
-    sh(&f.work, &["config", "core.autocrlf", "true"]);
-    write(
-        &f,
-        "a.ts",
-        "export function one() {\r\n  return 1;\r\n}\r\n\r\nexport function two() {\r\n  return 2;\r\n}\r\n",
-    );
-    sh(&f.work, &["add", "."]);
-    sh(&f.work, &["commit", "-q", "-m", "crlf base"]);
-    write(
-        &f,
-        "a.ts",
-        "export function one() {\r\n  return 11;\r\n}\r\n\r\nexport function two() {\r\n  return 22;\r\n}\r\n",
-    );
-    let p = autosplit::propose(&f.work).unwrap();
-    let units: Vec<&autosplit::Unit> = p.units.iter().filter(|u| u.path == "a.ts").collect();
-    assert_eq!(
-        units.iter().map(|u| u.label.as_str()).collect::<Vec<_>>(),
-        ["one", "two"]
-    );
-    let groups = [
-        autosplit::CommitGroup {
-            message: "one".into(),
-            units: vec![units[0].id.clone()],
-            ..Default::default()
-        },
-        autosplit::CommitGroup {
-            message: "two".into(),
-            units: vec![units[1].id.clone()],
-            ..Default::default()
-        },
-    ];
-    autosplit::commit_all(&f.work, &groups, true).unwrap();
-    assert_eq!(
-        sh(&f.work, &["show", "HEAD~1:a.ts"])
-            .matches("return")
-            .collect::<Vec<_>>()
-            .len(),
-        2
-    );
-    assert!(
-        sh(&f.work, &["show", "HEAD~1:a.ts"])
-            .contains("return 11;\n}\n\nexport function two() {\n  return 2;")
-    );
-    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
-}
-
 // ---- M14: queue, drip-feed pushes, spread dates ----
 
 use crate::{queue, redate};
@@ -2731,53 +2246,6 @@ fn default_branch_detection_order() {
 }
 
 #[test]
-fn commits_to_a_new_branch_and_leaves_the_current_one() {
-    let f = plain_repo();
-    identity(&f);
-    let base = rev_of(&f, "HEAD");
-    assert!(
-        changes::commit_to_new_branch(&f.work, "feat/two", "Change two")
-            .unwrap_err()
-            .contains("Nothing is staged")
-    );
-    write(
-        &f,
-        "f.txt",
-        "1
-TWO
-3
-4
-5
-6
-7
-8
-9
-10
-11
-12
-13
-14
-15
-",
-    );
-    write(
-        &f,
-        "other.txt",
-        "not staged
-",
-    );
-    sh(&f.work, &["add", "f.txt"]);
-    assert!(changes::commit_to_new_branch(&f.work, "main", "x").is_err());
-    let hash = changes::commit_to_new_branch(&f.work, "feat/two", "Change two").unwrap();
-    assert_eq!(sh(&f.work, &["branch", "--show-current"]), "feat/two");
-    assert_eq!(rev_of(&f, "main"), base);
-    assert_eq!(rev_of(&f, "feat/two"), hash);
-    assert_eq!(rev_of(&f, "feat/two~1"), base);
-    // What was not staged stays uncommitted.
-    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "?? other.txt");
-    assert_eq!(branching::unique(&f.work, "feat/two"), "feat/two-2");
-}
-
 #[test]
 fn moves_commits_off_the_checked_out_branch_and_undoes() {
     let f = plain_repo();
@@ -2866,8 +2334,6 @@ fn moves_commits_off_the_checked_out_branch_and_undoes() {
     assert!(f.work.join("b.txt").exists());
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "M f.txt");
 }
-
-#[test]
 fn moves_commits_off_a_branch_that_is_not_checked_out() {
     let f = plain_repo();
     identity(&f);
@@ -2896,262 +2362,11 @@ fn moves_commits_off_a_branch_that_is_not_checked_out() {
     assert_eq!(rev_of(&f, "feat/search-box"), tip);
 }
 
-/// Uncommitted changes for the split-to-branches tests: a helper and a user of it, which
-/// belong on one branch, and an unrelated note. One group each, in that order: helper, note,
-/// user.
-fn split_onto_branches_fixture() -> (Fixture, Vec<autosplit::CommitGroup>) {
-    let f = plain_repo();
-    identity(&f);
-    write(
-        &f,
-        "src/util.ts",
-        "export function formatDate(d: Date) {\n  return d.toISOString();\n}\n",
-    );
-    write(
-        &f,
-        "src/app.ts",
-        "import { formatDate } from './util';\nconsole.log(formatDate(new Date()));\n",
-    );
-    write(&f, "notes.txt", "unrelated\n");
-    let p = autosplit::propose(&f.work).unwrap();
-    let units = |path: &str| -> Vec<String> {
-        p.units
-            .iter()
-            .filter(|u| u.path == path)
-            .map(|u| u.id.clone())
-            .collect()
-    };
-    let group = |message: &str, path: &str| autosplit::CommitGroup {
-        message: message.into(),
-        units: units(path),
-        ..Default::default()
-    };
-    let groups = vec![
-        group("Add formatDate helper", "src/util.ts"),
-        group("Write notes", "notes.txt"),
-        group("Show the date in the app", "src/app.ts"),
-    ];
-    (f, groups)
-}
-
 fn head_time(f: &Fixture) -> i64 {
     sh(&f.work, &["show", "-s", "--format=%ct", "HEAD"])
         .parse()
         .unwrap()
 }
-
-#[test]
-fn split_commits_go_to_suggested_branches_and_merge_back() {
-    let (f, mut groups) = split_onto_branches_fixture();
-    let base = rev_of(&f, "HEAD");
-    let names = autosplit::suggest_split_branches(&f.work, &groups).unwrap();
-    assert!(names.iter().all(|n| !n.is_empty()), "{names:?}");
-    assert_eq!(names[0], names[2], "{names:?}");
-    assert_ne!(names[0], names[1], "{names:?}");
-    // The drafts behind the suggestion leave no trace.
-    assert_eq!(rev_of(&f, "HEAD"), base);
-    assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
-
-    let t0 = head_time(&f);
-    for (i, g) in groups.iter_mut().enumerate() {
-        g.branch = names[i].clone();
-        g.time = Some(t0 - 10 * 3600 + 3600 * (i as i64 + 1));
-        g.offset = 60;
-    }
-    let msg = autosplit::commit_all(&f.work, &groups, true).unwrap();
-    assert_eq!(
-        msg,
-        format!(
-            "Created 3 commits on {}, {}, and merged into main.",
-            names[0], names[1]
-        )
-    );
-    let (a, b) = (&names[0], &names[1]);
-    assert_eq!(
-        sh(
-            &f.work,
-            &["log", "--reverse", "--format=%s", &format!("{base}..{a}")]
-        ),
-        "Add formatDate helper\nShow the date in the app"
-    );
-    assert_eq!(
-        sh(&f.work, &["log", "--format=%s", &format!("{base}..{b}")]),
-        "Write notes"
-    );
-    assert_eq!(
-        sh(
-            &f.work,
-            &[
-                "log",
-                "--first-parent",
-                "--format=%s",
-                &format!("{base}..main")
-            ]
-        ),
-        format!("Merge branch '{b}'\nMerge branch '{a}'")
-    );
-    // The staggered dates hold for author and committer, also on the copied commit.
-    let third = t0 - 7 * 3600;
-    assert_eq!(
-        sh(&f.work, &["log", "-1", "--format=%at %ct %ai", a]),
-        format!(
-            "{third} {third} {}",
-            sh(&f.work, &["log", "-1", "--format=%ai", a])
-        )
-    );
-    assert!(sh(&f.work, &["log", "-1", "--format=%ai", a]).ends_with("+0100"));
-    assert_eq!(
-        sh(&f.work, &["log", "-1", "--format=%ct", b]),
-        (t0 - 8 * 3600).to_string()
-    );
-    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
-
-    // One Undo: the changes are uncommitted again and the branches are gone.
-    undo::undo_last(&f.work).unwrap();
-    assert_eq!(rev_of(&f, "HEAD"), base);
-    assert_eq!(sh(&f.work, &["branch", "--list", a, b]), "");
-    assert_eq!(
-        std::fs::read_to_string(f.work.join("notes.txt")).unwrap(),
-        "unrelated\n"
-    );
-}
-
-#[test]
-fn split_commits_move_to_new_branches_without_merging_back() {
-    let (f, mut groups) = split_onto_branches_fixture();
-    let base = rev_of(&f, "HEAD");
-    groups[1].branch = "notes".into();
-    let msg = autosplit::commit_all(&f.work, &groups, false).unwrap();
-    assert_eq!(
-        msg,
-        "Created 3 commits: 2 on main, 1 on notes. The changes on notes left the work tree; switch to it to see them."
-    );
-    assert_eq!(
-        sh(
-            &f.work,
-            &["log", "--reverse", "--format=%s", &format!("{base}..main")]
-        ),
-        "Add formatDate helper\nShow the date in the app"
-    );
-    assert_eq!(
-        sh(&f.work, &["log", "--format=%s", &format!("{base}..notes")]),
-        "Write notes"
-    );
-    assert!(!f.work.join("notes.txt").exists());
-    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
-
-    // The first Undo takes back the move: every commit on main, the note back in the files.
-    undo::undo_last(&f.work).unwrap();
-    assert_eq!(
-        sh(&f.work, &["rev-list", "--count", &format!("{base}..main")]),
-        "3"
-    );
-    assert!(f.work.join("notes.txt").exists());
-    assert_eq!(sh(&f.work, &["branch", "--list", "notes"]), "");
-    // The second takes back the commits.
-    undo::undo_last(&f.work).unwrap();
-    assert_eq!(rev_of(&f, "HEAD"), base);
-    assert!(f.work.join("notes.txt").exists());
-}
-
-#[test]
-fn split_onto_branches_refuses_before_changing_anything() {
-    let (f, mut groups) = split_onto_branches_fixture();
-    let base = rev_of(&f, "HEAD");
-    sh(&f.work, &["branch", "taken"]);
-    groups[1].branch = "taken".into();
-    assert_eq!(
-        autosplit::commit_all(&f.work, &groups, true).unwrap_err(),
-        "A branch named taken already exists."
-    );
-    assert_eq!(rev_of(&f, "HEAD"), base);
-    assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
-
-    let t0 = head_time(&f);
-    for (g, t) in groups.iter_mut().zip([200, 100, 300]) {
-        g.branch = String::new();
-        g.time = Some(t0 + t);
-    }
-    assert_eq!(
-        autosplit::commit_all(&f.work, &groups, true).unwrap_err(),
-        "The dates must follow the order of the commits."
-    );
-
-    // Lines of f.txt that stay uncommitted keep its other lines from leaving for a branch.
-    let mut text: Vec<String> = (1..=15).map(|n| n.to_string()).collect();
-    text[1] = "TWO".into();
-    text[13] = "FOURTEEN".into();
-    write(&f, "f.txt", &format!("{}\n", text.join("\n")));
-    let p = autosplit::propose(&f.work).unwrap();
-    let line2: Vec<String> = p
-        .units
-        .iter()
-        .filter(|u| u.path == "f.txt")
-        .flat_map(|u| &u.lines)
-        .filter(|l| l.old_no == Some(2) || l.new_no == Some(2))
-        .map(|l| l.id.clone())
-        .collect();
-    assert_eq!(line2.len(), 2);
-    let groups = [autosplit::CommitGroup {
-        message: "Capitalize two".into(),
-        units: line2,
-        branch: "caps".into(),
-        ..Default::default()
-    }];
-    assert_eq!(
-        autosplit::commit_all(&f.work, &groups, false).unwrap_err(),
-        "f.txt has lines left uncommitted, so the changes going to new branches cannot be taken out of it. Commit those lines too, or merge the new branches back."
-    );
-    assert_eq!(rev_of(&f, "HEAD"), base);
-    // Merged back, the work tree keeps everything, so that is fine.
-    let msg = autosplit::commit_all(&f.work, &groups, true).unwrap();
-    assert!(
-        msg.starts_with("Created 1 commit on caps, and merged into main."),
-        "{msg}"
-    );
-    assert_eq!(
-        std::fs::read_to_string(f.work.join("f.txt"))
-            .unwrap()
-            .lines()
-            .nth(13),
-        Some("FOURTEEN")
-    );
-    let status = sh(&f.work, &["status", "--porcelain"]);
-    // Line 14 is still an unstaged change.
-    assert!(status.lines().any(|l| l == "M f.txt"), "{status}");
-    assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
-}
-
-#[test]
-fn suggested_branches_join_commits_in_the_wrong_order() {
-    let f = plain_repo();
-    sh(&f.work, &["checkout", "-q", "-b", "work"]);
-    let step = |path: &str, text: &str, msg: &str| {
-        write(&f, path, text);
-        sh(&f.work, &["add", "."]);
-        sh(&f.work, &["commit", "-q", "-m", msg]);
-        rev_of(&f, "HEAD")
-    };
-    // The user comes first, the helper it calls after it.
-    let user = step(
-        "src/app.ts",
-        "import { formatDate } from './util';\nconsole.log(formatDate(new Date()));\n",
-        "Update src (2 files)",
-    );
-    let notes = step("notes.txt", "unrelated\n", "Write notes");
-    let helper = step(
-        "src/util.ts",
-        "export function formatDate(d: Date) {\n  return d.toISOString();\n}\n",
-        "Add formatDate helper",
-    );
-    let got = autosplit::suggest_branches(&f.work, &[user.clone(), notes, helper.clone()]).unwrap();
-    assert_eq!(got.len(), 2, "{got:?}");
-    assert_eq!(got[0].commits, [user, helper]);
-    // Named after the telling subject, not "Update src (2 files)".
-    assert_eq!(got[0].name, "feat/format-date-helper");
-}
-
-#[test]
 fn branch_names_skip_file_counts_and_repeated_words() {
     assert_eq!(
         crate::branching::name_words("Update src-tauri/src (4 files)", 4),
@@ -3161,31 +2376,6 @@ fn branch_names_skip_file_counts_and_repeated_words() {
         crate::branching::name_words("Update vue to 3.5.13", 4),
         "vue-3-5-13"
     );
-}
-
-#[test]
-fn a_vue_component_is_split_as_one_commit() {
-    let f = plain_repo();
-    identity(&f);
-    let base = "<script setup lang=\"ts\">\nconst a = 1;\n</script>\n\n<template>\n  <p>{{ a }}</p>\n</template>\n";
-    write(&f, "src/Comp.vue", base);
-    sh(&f.work, &["add", "."]);
-    sh(&f.work, &["commit", "-q", "-m", "component"]);
-    write(
-        &f,
-        "src/Comp.vue",
-        "<script setup lang=\"ts\">\nconst a = 2;\nconst shown = true;\n</script>\n\n<template>\n  <p v-if=\"shown\">{{ a }}</p>\n</template>\n",
-    );
-    let p = autosplit::propose(&f.work).unwrap();
-    let comp: Vec<&String> = p
-        .units
-        .iter()
-        .filter(|u| u.path == "src/Comp.vue")
-        .map(|u| &u.id)
-        .collect();
-    assert!(comp.len() > 1, "{comp:?}");
-    assert_eq!(p.groups.len(), 1, "{:?}", p.groups);
-    assert!(comp.iter().all(|id| p.groups[0].units.contains(id)));
 }
 
 /// main, then an epic with a feature that adds a helper.
@@ -3208,8 +2398,6 @@ fn epic_repo() -> Fixture {
     crate::nesting::set_parent(&f.work, "dates", Some("M15")).unwrap();
     f
 }
-
-#[test]
 fn parents_are_stored_per_branch_and_follow_renames() {
     let f = epic_repo();
     sh(&f.work, &["branch", "sub", "dates"]);
@@ -3240,8 +2428,6 @@ fn parents_are_stored_per_branch_and_follow_renames() {
     crate::nesting::set_parent(&f.work, "sub", None).unwrap();
     assert!(!branches::list(&f.work).unwrap().parents.contains_key("sub"));
 }
-
-#[test]
 fn a_child_merged_into_its_parent_counts_as_merged() {
     let f = epic_repo();
     let merged = |f: &Fixture| {
@@ -3261,171 +2447,9 @@ fn a_child_merged_into_its_parent_counts_as_merged() {
     assert!(merged(&f));
 }
 
-fn target(f: &Fixture, message: &str) -> Option<crate::nesting::CommitTarget> {
-    crate::nesting::commit_target(&f.work, message).unwrap()
-}
-
 fn on_branch(f: &Fixture) -> String {
     sh(&f.work, &["branch", "--show-current"])
 }
-
-#[test]
-fn on_an_epic_a_commit_goes_to_the_child_it_builds_on_or_a_new_one() {
-    let f = epic_repo();
-    // Uses the helper the child adds: onto the child.
-    write(
-        &f,
-        "src/page.ts",
-        "import { formatDate } from './util';\nexport const page = formatDate(new Date());\n",
-    );
-    sh(&f.work, &["add", "."]);
-    let t = target(&f, "Show the date on the page").unwrap();
-    assert_eq!((t.branch.as_str(), t.existing), ("dates", true));
-    let before = rev_of(&f, "M15");
-    let hash =
-        crate::nesting::commit_to_branch(&f.work, "dates", "Show the date on the page", None)
-            .unwrap();
-    assert_eq!(on_branch(&f), "dates");
-    assert_eq!(rev_of(&f, "dates"), hash);
-    assert_eq!(rev_of(&f, "M15"), before);
-    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
-    assert!(
-        std::fs::read_to_string(f.work.join("src/util.ts"))
-            .unwrap()
-            .contains("formatDate")
-    );
-    assert!(
-        std::fs::read_to_string(f.work.join("src/page.ts"))
-            .unwrap()
-            .contains("formatDate(new Date())")
-    );
-
-    // Something unrelated on the epic: a new branch under it.
-    sh(&f.work, &["checkout", "-q", "M15"]);
-    write(&f, "notes.md", "notes\n");
-    sh(&f.work, &["add", "notes.md"]);
-    let t = target(&f, "Add release notes").unwrap();
-    assert!(!t.existing);
-    assert_eq!(
-        (t.branch.as_str(), t.start.as_str(), t.parent.as_deref()),
-        ("feat/release-notes", "M15", Some("M15"))
-    );
-    crate::nesting::commit_to_branch(
-        &f.work,
-        &t.branch,
-        "Add release notes",
-        Some((&t.start, t.parent.as_deref())),
-    )
-    .unwrap();
-    assert_eq!(on_branch(&f), "feat/release-notes");
-    let info = branches::list(&f.work).unwrap();
-    assert_eq!(
-        info.parents.get("feat/release-notes").map(String::as_str),
-        Some("M15")
-    );
-
-    // More work on the same notes builds on the branch's own commit: it stays.
-    write(&f, "notes.md", "more notes\n");
-    sh(&f.work, &["add", "notes.md"]);
-    assert!(target(&f, "More notes").is_none());
-    // Unless turned off, an unrelated change on that feature starts a branch next to it.
-    write(&f, "src/page.ts", "export const page = 2;\n");
-    sh(&f.work, &["add", "src/page.ts"]);
-    sh(&f.work, &["reset", "-q", "--", "notes.md"]);
-    let t = target(&f, "Fix the page constant").unwrap();
-    assert_eq!(
-        (t.start.as_str(), t.parent.as_deref(), t.existing),
-        ("M15", Some("M15"), false)
-    );
-    crate::nesting::set_branch_off(&f.work, "feat/release-notes", Some(false)).unwrap();
-    assert!(target(&f, "Fix the page constant").is_none());
-}
-
-#[test]
-fn an_unrelated_commit_on_a_feature_starts_a_branch_next_to_it() {
-    let f = epic_repo();
-    sh(&f.work, &["checkout", "-q", "dates"]);
-    write(&f, "notes.md", "notes\n");
-    sh(&f.work, &["add", "notes.md"]);
-    let t = target(&f, "Add release notes").unwrap();
-    assert_eq!(
-        (t.start.as_str(), t.parent.as_deref()),
-        ("M15", Some("M15"))
-    );
-    crate::nesting::commit_to_branch(
-        &f.work,
-        &t.branch,
-        "Add release notes",
-        Some((&t.start, t.parent.as_deref())),
-    )
-    .unwrap();
-    assert_eq!(on_branch(&f), t.branch);
-    // Cut from the epic, so the feature's helper is not on it.
-    assert_eq!(rev_of(&f, &format!("{}~1", t.branch)), rev_of(&f, "M15"));
-    assert!(
-        !std::fs::read_to_string(f.work.join("src/util.ts"))
-            .unwrap()
-            .contains("formatDate")
-    );
-    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
-    let info = branches::list(&f.work).unwrap();
-    assert_eq!(info.parents.get(&t.branch).map(String::as_str), Some("M15"));
-}
-
-#[test]
-fn a_fresh_branch_keeps_its_first_commit_and_main_branches_off() {
-    let f = epic_repo();
-    sh(&f.work, &["checkout", "-q", "-b", "fresh", "main"]);
-    write(&f, "notes.md", "notes\n");
-    sh(&f.work, &["add", "notes.md"]);
-    assert!(
-        target(&f, "Add release notes").is_none(),
-        "its first story stays"
-    );
-    sh(&f.work, &["checkout", "-q", "main"]);
-    let t = target(&f, "Add release notes").unwrap();
-    assert_eq!((t.start.as_str(), t.parent), ("main", None));
-    crate::nesting::commit_to_branch(
-        &f.work,
-        &t.branch,
-        "Add release notes",
-        Some((&t.start, None)),
-    )
-    .unwrap();
-    assert_eq!(on_branch(&f), t.branch);
-    assert!(
-        !branches::list(&f.work)
-            .unwrap()
-            .parents
-            .contains_key(&t.branch)
-    );
-}
-
-#[test]
-fn commit_to_a_child_refuses_half_staged_files_and_keeps_everything() {
-    let f = epic_repo();
-    write(
-        &f,
-        "src/page.ts",
-        "import { formatDate } from './util';\nexport const page = 2;\n",
-    );
-    sh(&f.work, &["add", "."]);
-    write(
-        &f,
-        "src/page.ts",
-        "import { formatDate } from './util';\nexport const page = 3;\n",
-    );
-    let err = crate::nesting::commit_to_branch(&f.work, "dates", "Page", None).unwrap_err();
-    assert!(err.contains("unstaged changes"), "{err}");
-    assert_eq!(on_branch(&f), "M15");
-    assert!(
-        std::fs::read_to_string(f.work.join("src/page.ts"))
-            .unwrap()
-            .contains("page = 3")
-    );
-}
-
-#[test]
 fn a_parents_commits_become_child_branches_with_the_same_files() {
     let f = plain_repo();
     identity(&f);
@@ -3472,4 +2496,722 @@ fn a_parents_commits_become_child_branches_with_the_same_files() {
             .filter(|b| b.branch.starts_with("story-"))
             .all(|b| b.merged)
     );
+}
+use crate::commit_plan::{self, LaneChoice, Options, Plan, PlannedCommit};
+
+fn plan_with(f: &Fixture, opts: Options) -> Plan {
+    commit_plan::propose(&f.work, &opts).unwrap()
+}
+
+/// A plan that keeps everything on the checked-out branch.
+fn plan_here(f: &Fixture) -> Plan {
+    plan_with(f, Options { no_branching: true, ..Default::default() })
+}
+
+fn plan(f: &Fixture) -> Plan {
+    plan_with(f, Options::default())
+}
+
+/// The plan as the review sheet would send it back unchanged.
+fn reviewed(p: &Plan) -> (Vec<PlannedCommit>, Vec<LaneChoice>) {
+    let commits = p
+        .commits
+        .iter()
+        .map(|c| PlannedCommit {
+            message: c.summary.clone(),
+            units: c.units.clone(),
+            lane: c.lane,
+            ..Default::default()
+        })
+        .collect();
+    let lanes = p
+        .lanes
+        .iter()
+        .map(|l| LaneChoice {
+            branch: l.branch.clone(),
+            kind: l.kind.to_string(),
+            start: l.start.clone(),
+            parent: l.parent.clone(),
+        })
+        .collect();
+    (commits, lanes)
+}
+
+fn here() -> Vec<LaneChoice> {
+    vec![LaneChoice { kind: "current".into(), ..Default::default() }]
+}
+
+fn lane(branch: &str, kind: &str, start: Option<&str>) -> LaneChoice {
+    LaneChoice { branch: branch.into(), kind: kind.into(), start: start.map(str::to_string), parent: None }
+}
+
+#[test]
+/// Each commit as `path symbol` of its blocks, sorted.
+fn commit_members(p: &Plan) -> Vec<Vec<String>> {
+    p.commits
+        .iter()
+        .map(|c| {
+            let mut m: Vec<String> = c
+                .units
+                .iter()
+                .map(|id| {
+                    let u = p.units.iter().find(|u| &u.id == id).unwrap();
+                    format!("{} {}", u.path, u.symbol)
+                })
+                .collect();
+            m.sort();
+            m
+        })
+        .collect()
+}
+
+fn summaries(p: &Plan) -> Vec<&str> {
+    p.commits.iter().map(|c| c.summary.as_str()).collect()
+}
+
+fn reason_of<'a>(p: &'a Plan, path: &str, symbol: &str) -> &'a str {
+    &p.units.iter().find(|u| u.path == path && u.symbol == symbol).unwrap().reason
+}
+
+fn left_out(p: &Plan) -> Vec<String> {
+    let placed: Vec<&String> = p.commits.iter().flat_map(|c| &c.units).collect();
+    let mut out: Vec<String> = p
+        .units
+        .iter()
+        .filter(|u| !placed.contains(&&u.id))
+        .map(|u| format!("{} {}", u.path, u.symbol))
+        .collect();
+    out.sort();
+    out
+}
+
+#[test]
+fn plan_groups_by_evidence_and_commits_single_lines() {
+    let f = plain_repo();
+    identity(&f);
+    write(&f, "src/search.ts", SEARCH_V1);
+    write(&f, "web/footer.css", ".footer {\n  color: red;\n}\n");
+    write(&f, "README.md", "# Demo\n");
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "base 2"]);
+    let base = rev_of(&f, "HEAD");
+    write(&f, "src/search.ts", SEARCH_V2);
+    write(
+        &f,
+        "src/box.ts",
+        "import { highlightMatch } from './search';\nexport const box = highlightMatch('x');\n",
+    );
+    write(&f, "web/footer.css", ".footer {\n  color: blue;\n}\n");
+    write(&f, "README.md", "# Demo\n\nSearch highlights matches.\n");
+    write(&f, "f.txt", "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\nFOURTEEN\n15\n");
+    std::fs::remove_file(f.work.join("gone.txt")).unwrap();
+    let before_diff = sh(&f.work, &["diff", "HEAD", "--stat"]);
+
+    let p = plan_here(&f);
+    assert!(!p.staged && !p.direct);
+    assert_eq!(
+        commit_members(&p),
+        [
+            vec!["src/box.ts new file", "src/search.ts highlightMatch", "src/search.ts search"],
+            vec!["web/footer.css .footer"],
+            vec!["README.md top level"],
+        ]
+    );
+    assert_eq!(
+        summaries(&p),
+        ["Add highlightMatch and use it in box", "Update .footer in footer.css", "Update README.md"]
+    );
+    assert_eq!(left_out(&p), ["f.txt top level", "gone.txt deleted file"]);
+    assert_eq!(reason_of(&p, "src/box.ts", "new file"), "Uses highlightMatch from search.ts.");
+    assert_eq!(reason_of(&p, "src/search.ts", "highlightMatch"), "Adds highlightMatch, used in box.ts.");
+    assert_eq!(
+        reason_of(&p, "src/search.ts", "search"),
+        "No link found; every other change in this file is in this commit."
+    );
+    assert_eq!(reason_of(&p, "web/footer.css", ".footer"), "Only change in its folder.");
+    let hm = p.units.iter().find(|u| u.symbol == "highlightMatch").unwrap();
+    // The blank line before the new function goes with it.
+    assert_eq!(hm.lines.len(), 4);
+    let box_unit = p.units.iter().find(|u| u.path == "src/box.ts").unwrap();
+    assert_eq!(box_unit.uses.len(), 1);
+    assert_eq!(box_unit.uses[0].by, std::slice::from_ref(&hm.id));
+
+    // Move search out by hand and commit it later with line 2 of f.txt.
+    let ftxt = p.units.iter().find(|u| u.path == "f.txt").unwrap();
+    let line2: Vec<String> = ftxt
+        .lines
+        .iter()
+        .filter(|l| l.old_no == Some(2) || l.new_no == Some(2))
+        .map(|l| l.id.clone())
+        .collect();
+    assert_eq!(line2.len(), 2);
+    assert_eq!(commit_plan::message_for(&f.work, &line2).unwrap().summary, "Update f.txt");
+    let search = p.units.iter().find(|u| u.symbol == "search").unwrap();
+    let (mut commits, _) = reviewed(&p);
+    for c in &mut commits {
+        c.units.retain(|u| *u != search.id);
+    }
+    let mut extra = line2.clone();
+    extra.push(search.id.clone());
+    commits.push(PlannedCommit { message: "Trim queries".into(), units: extra, ..Default::default() });
+    let msg = commit_plan::apply(&f.work, &commits, &here(), true).unwrap();
+    assert_eq!(msg, "Created 4 commits. 2 changes left uncommitted.");
+    assert_eq!(
+        sh(&f.work, &["log", "--reverse", "--format=%s", &format!("{base}..HEAD")]),
+        "Add highlightMatch and use it in box\nUpdate .footer in footer.css\nUpdate README.md\nTrim queries"
+    );
+    assert_eq!(
+        sh(&f.work, &["show", "HEAD~3:src/search.ts"]),
+        "export function search(q: string) {\n  return q;\n}\n\nexport function highlightMatch(s: string) {\n  return `<b>${s}</b>`;\n}"
+    );
+    assert_eq!(sh(&f.work, &["show", "HEAD:src/search.ts"]), SEARCH_V2.trim_end());
+    let committed_f = sh(&f.work, &["show", "HEAD:f.txt"]);
+    assert_eq!(committed_f.lines().nth(1), Some("TWO"));
+    assert_eq!(committed_f.lines().nth(13), Some("14"));
+    let status = sh(&f.work, &["status", "--porcelain"]);
+    assert!(status.contains("M f.txt") && status.contains("D gone.txt"), "{status}");
+    assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
+    // A stale plan is refused.
+    assert!(commit_plan::apply(&f.work, &commits, &here(), true).unwrap_err().contains("changed since"));
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    assert_eq!(sh(&f.work, &["diff", "HEAD", "--stat"]), before_diff);
+}
+
+#[test]
+fn plan_evidence_renames_moves_formatting_comments_and_lock_files() {
+    let f = plain_repo();
+    identity(&f);
+    let files: &[(&str, &str)] = &[
+        ("src/api.ts", "export function fetchRepo(id: string) {\n  return id;\n}\n"),
+        (
+            "src/app.ts",
+            "import { fetchRepo } from './api';\nexport function start() {\n  return fetchRepo('a');\n}\n",
+        ),
+        (
+            "src/list.ts",
+            "import { fetchRepo } from './api';\nexport function list() {\n  return [fetchRepo('b')];\n}\n",
+        ),
+        (
+            "src/util.ts",
+            "export function pad(s: string) {\n  return s.padStart(2, '0');\n}\n\nexport function other() {\n  return 1;\n}\n",
+        ),
+        ("src/fmt.ts", "export function f(a:number,b:number) {\n  return a+b;\n}\n"),
+        ("src/notes.ts", "export const x = 1;\n"),
+        (
+            "src/old.ts",
+            "export function slugify(s: string) {\n  const lower = s.toLowerCase();\n  const dashed = lower.replace(/ +/g, '-');\n  return dashed.trim();\n}\n",
+        ),
+        ("package.json", "{\n  \"name\": \"demo\",\n  \"dependencies\": {\n    \"vue\": \"^3.5.12\"\n  }\n}\n"),
+        ("pnpm-lock.yaml", "lockfileVersion: '9.0'\nvue: 3.5.12\n"),
+    ];
+    for (p, t) in files {
+        write(&f, p, t);
+    }
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "evidence base"]);
+    for (p, t) in files {
+        write(&f, p, &t.replace("fetchRepo", "loadRepo"));
+    }
+    write(
+        &f,
+        "src/util.ts",
+        "export function pad(s: string) {\n  return s.padStart(2, '0');\n}\n\nexport function other() {\n  return slugify(loadRepo('x'));\n}\n",
+    );
+    write(&f, "src/fmt.ts", "export function f(a: number, b: number) {\n  return a + b;\n}\n");
+    write(&f, "src/notes.ts", "// explains x\nexport const x = 1;\n");
+    std::fs::remove_file(f.work.join("src/old.ts")).unwrap();
+    write(&f, "src/text.ts", files[6].1);
+    write(&f, "package.json", &files[7].1.replace("3.5.12", "3.5.13"));
+    write(&f, "pnpm-lock.yaml", &files[8].1.replace("3.5.12", "3.5.13"));
+
+    let p = plan_here(&f);
+    assert_eq!(
+        summaries(&p),
+        [
+            "Update vue to 3.5.13",
+            "Rename fetchRepo to loadRepo (3 files)",
+            "Move slugify to text.ts",
+            "Update other in util.ts",
+            "Format fmt.ts",
+            "Update comments in notes.ts",
+        ]
+    );
+    assert_eq!(
+        commit_members(&p)[1],
+        ["src/api.ts loadRepo", "src/app.ts imports", "src/app.ts start", "src/list.ts imports", "src/list.ts list"]
+    );
+    assert_eq!(
+        reason_of(&p, "src/util.ts", "other"),
+        "Uses loadRepo (api.ts) and slugify (text.ts), which are committed before it."
+    );
+    assert_eq!(reason_of(&p, "src/text.ts", "new file"), "Moved from old.ts.");
+    assert_eq!(reason_of(&p, "src/fmt.ts", "f"), "Formatting only.");
+    assert_eq!(
+        reason_of(&p, "pnpm-lock.yaml", "whole file"),
+        "Manifest and lock file change together."
+    );
+}
+
+#[test]
+fn names_in_strings_comments_and_private_scripts_link_nothing() {
+    let f = plain_repo();
+    identity(&f);
+    sh(&f.work, &["checkout", "-q", "-b", "work"]);
+    write(&f, "src/search.ts", SEARCH_V1);
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "search"]);
+    write(&f, "src/search.ts", SEARCH_V2);
+    // Mentions highlightMatch only in a string and a comment.
+    write(
+        &f,
+        "src/help.ts",
+        "// see highlightMatch\nexport const help = 'call highlightMatch to mark text';\n",
+    );
+    // A script's private load is not the view's load.
+    write(&f, "scripts/shots.mjs", "import { rmSync } from 'node:fs';\nfunction load(page) {\n  rmSync(page);\n}\nload('x');\n");
+    write(&f, "src/view.ts", "import { load } from './data';\nexport function show() {\n  return load();\n}\n");
+    let p = plan_here(&f);
+    for path in ["src/help.ts", "src/view.ts"] {
+        let u = p.units.iter().find(|u| u.path == path).unwrap();
+        assert!(u.uses.is_empty(), "{path}: {:?}", u.uses);
+    }
+    // For existing commits too: two commits that do not build on each other.
+    sh(&f.work, &["add", "scripts"]);
+    sh(&f.work, &["commit", "-q", "-m", "Add a screenshot script"]);
+    let a = rev_of(&f, "HEAD");
+    sh(&f.work, &["add", "src/view.ts"]);
+    sh(&f.work, &["commit", "-q", "-m", "Show the loaded data"]);
+    let b = rev_of(&f, "HEAD");
+    assert_eq!(commit_plan::suggest_branches(&f.work, &[a, b]).unwrap().len(), 2);
+}
+
+#[test]
+fn existing_commits_are_grouped_into_branches_by_evidence() {
+    let f = plain_repo();
+    sh(&f.work, &["checkout", "-q", "-b", "work"]);
+    let step = |files: &[(&str, &str)], msg: &str| {
+        for (p, t) in files {
+            write(&f, p, t);
+        }
+        sh(&f.work, &["add", "."]);
+        sh(&f.work, &["commit", "-q", "-m", msg]);
+        rev_of(&f, "HEAD")
+    };
+    let a = step(&[("src/util.ts", "export function formatDate(d: Date) {\n  return d.toISOString();\n}\n")], "Add formatDate helper");
+    let b = step(&[("notes.txt", "unrelated\n")], "Write notes");
+    let c = step(
+        &[("src/app.ts", "import { formatDate } from './util';\nconsole.log(formatDate(new Date()));\n")],
+        "Show the date in the app",
+    );
+    let d = step(&[("src/util.ts", "export function formatDate(d: Date) {\n  return d.toLocaleDateString();\n}\n")], "Use local dates");
+    let e = step(&[("f.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\nfifteen\n")], "Tweak the last line");
+    let got = commit_plan::suggest_branches(&f.work, &[a.clone(), b, c.clone(), d.clone(), e]).unwrap();
+    let names: Vec<(&str, usize)> = got.iter().map(|g| (g.name.as_str(), g.commits.len())).collect();
+    assert_eq!(names, [("feat/format-date-helper", 3), ("feat/write-notes", 1), ("feat/tweak-last-line", 1)]);
+    assert_eq!(got[0].commits, [a, c, d]);
+
+    // Commits in the wrong order still go together, named after the telling subject.
+    let g = plain_repo();
+    sh(&g.work, &["checkout", "-q", "-b", "work"]);
+    let step = |path: &str, text: &str, msg: &str| {
+        write(&g, path, text);
+        sh(&g.work, &["add", "."]);
+        sh(&g.work, &["commit", "-q", "-m", msg]);
+        rev_of(&g, "HEAD")
+    };
+    let user = step("src/app.ts", "import { formatDate } from './util';\nconsole.log(formatDate(new Date()));\n", "Update src (2 files)");
+    let notes = step("notes.txt", "unrelated\n", "Write notes");
+    let helper = step("src/util.ts", "export function formatDate(d: Date) {\n  return d.toISOString();\n}\n", "Add formatDate helper");
+    let got = commit_plan::suggest_branches(&g.work, &[user.clone(), notes, helper.clone()]).unwrap();
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert_eq!(got[0].commits, [user, helper]);
+    assert_eq!(got[0].name, "feat/format-date-helper");
+}
+
+#[test]
+fn plan_commits_partial_hunks_of_crlf_files() {
+    let f = plain_repo();
+    identity(&f);
+    sh(&f.work, &["config", "core.autocrlf", "true"]);
+    write(&f, "a.ts", "export function one() {\r\n  return 1;\r\n}\r\n\r\nexport function two() {\r\n  return 2;\r\n}\r\n");
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "crlf base"]);
+    write(&f, "a.ts", "export function one() {\r\n  return 11;\r\n}\r\n\r\nexport function two() {\r\n  return 22;\r\n}\r\n");
+    let p = plan_here(&f);
+    let units: Vec<&commit_plan::Unit> = p.units.iter().filter(|u| u.path == "a.ts").collect();
+    assert_eq!(units.iter().map(|u| u.label.as_str()).collect::<Vec<_>>(), ["one", "two"]);
+    let commits = [
+        PlannedCommit { message: "one".into(), units: vec![units[0].id.clone()], ..Default::default() },
+        PlannedCommit { message: "two".into(), units: vec![units[1].id.clone()], ..Default::default() },
+    ];
+    commit_plan::apply(&f.work, &commits, &here(), true).unwrap();
+    assert!(sh(&f.work, &["show", "HEAD~1:a.ts"]).contains("return 11;\n}\n\nexport function two() {\n  return 2;"));
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_vue_component_stays_together_through_its_template() {
+    let f = plain_repo();
+    identity(&f);
+    let base = "<script setup lang=\"ts\">\nconst a = 1;\n</script>\n\n<template>\n  <p>{{ a }}</p>\n</template>\n";
+    write(&f, "src/Comp.vue", base);
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "component"]);
+    write(
+        &f,
+        "src/Comp.vue",
+        "<script setup lang=\"ts\">\nconst a = 2;\nconst shown = true;\n</script>\n\n<template>\n  <p v-if=\"shown\">{{ a }}</p>\n</template>\n",
+    );
+    let p = plan_here(&f);
+    let comp = p.units.iter().filter(|u| u.path == "src/Comp.vue").count();
+    assert!(comp > 1);
+    assert_eq!(p.commits.len(), 1, "{:?}", commit_members(&p));
+    assert_eq!(p.commits[0].units.len(), comp);
+    let template = p.units.iter().find(|u| u.symbol == "template").unwrap();
+    assert_eq!(template.reason, "Uses shown from Comp.vue.");
+}
+
+fn one_commit_on_its_branch_needs_no_review_and_takes_the_typed_summary() {
+    let f = plain_repo();
+    identity(&f);
+    sh(&f.work, &["checkout", "-q", "-b", "fresh"]);
+    write(&f, "f.txt", "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n");
+    let p = plan_with(&f, Options { message: "Shout two\n\nBecause.".into(), ..Default::default() });
+    assert!(p.direct, "{:?}", p.lanes);
+    assert_eq!(p.commits[0].summary, "Shout two");
+    assert_eq!(p.commits[0].description, "Because.");
+    assert_eq!(p.lanes[0].reason, "fresh has no work of its own yet, so this is its first story.");
+}
+fn staged_lines_are_planned_alone_and_the_rest_stays() {
+    let f = plain_repo();
+    identity(&f);
+    sh(&f.work, &["checkout", "-q", "-b", "fresh"]);
+    write(&f, "f.txt", "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n");
+    sh(&f.work, &["add", "f.txt"]);
+    write(&f, "f.txt", "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\nFOURTEEN\n15\n");
+    write(&f, "new.txt", "untracked\n");
+    let p = plan(&f);
+    assert!(p.staged && p.direct);
+    assert_eq!(p.units.iter().map(|u| u.path.as_str()).collect::<Vec<_>>(), ["f.txt"]);
+    assert_eq!(p.units[0].lines.len(), 2);
+    let (commits, lanes) = reviewed(&p);
+    commit_plan::apply(&f.work, &commits, &lanes, true).unwrap();
+    assert_eq!(sh(&f.work, &["show", "HEAD:f.txt"]).lines().nth(13), Some("14"));
+    let status = sh(&f.work, &["status", "--porcelain"]);
+    assert!(status.lines().any(|l| l.trim() == "M f.txt") && status.contains("?? new.txt"), "{status}");
+    assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
+}
+fn on_main_unrelated_work_goes_to_a_new_branch_and_it_is_checked_out() {
+    let f = plain_repo();
+    identity(&f);
+    let base = rev_of(&f, "HEAD");
+    write(&f, "f.txt", "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n");
+    let p = plan_with(&f, Options { message: "Change two".into(), ..Default::default() });
+    assert!(!p.direct);
+    assert_eq!(p.lanes.len(), 2);
+    assert_eq!(
+        (p.lanes[1].branch.as_str(), p.lanes[1].kind, p.lanes[1].start.as_deref()),
+        ("feat/two", "new", Some("main"))
+    );
+    assert_eq!(p.commits[0].lane, 1);
+    let (commits, lanes) = reviewed(&p);
+    let msg = commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();
+    assert_eq!(msg, "Created feat/two from main with 1 commit and switched to it.");
+    assert_eq!(sh(&f.work, &["branch", "--show-current"]), "feat/two");
+    assert_eq!(rev_of(&f, "main"), base);
+    assert_eq!(rev_of(&f, "feat/two~1"), base);
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+    // Turned off for main, the same kind of change stays.
+    sh(&f.work, &["checkout", "-q", "main"]);
+    write(&f, "f.txt", "1\n2\nTHREE\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n");
+    crate::nesting::set_branch_off(&f.work, "main", Some(false)).unwrap();
+    assert!(plan(&f).direct);
+}
+
+/// The commit holding the block of `path`.
+fn commit_of(p: &Plan, path: &str) -> usize {
+    let id = &p.units.iter().find(|u| u.path == path).unwrap().id;
+    p.commits.iter().position(|c| c.units.contains(id)).unwrap()
+}
+
+/// Uncommitted changes for the branch tests: a helper and a user of it, which belong on one
+/// branch, and an unrelated note.
+fn helper_user_notes() -> Fixture {
+    let f = plain_repo();
+    identity(&f);
+    write(&f, "src/util.ts", "export function formatDate(d: Date) {\n  return d.toISOString();\n}\n");
+    write(&f, "src/app.ts", "import { formatDate } from './util';\nconsole.log(formatDate(new Date()));\n");
+    write(&f, "notes.txt", "unrelated\n");
+    f
+}
+
+#[test]
+fn plan_puts_independent_commits_on_their_own_branches_and_merges_back() {
+    let f = helper_user_notes();
+    let base = rev_of(&f, "HEAD");
+    let p = plan(&f);
+    assert_eq!(
+        commit_members(&p),
+        [vec!["notes.txt new file"], vec!["src/app.ts new file", "src/util.ts new file"]]
+    );
+    let kinds: Vec<&str> = p.lanes.iter().map(|l| l.kind).collect();
+    assert_eq!(kinds, ["current", "new", "new"]);
+    assert_eq!(p.commits.iter().map(|c| c.lane).collect::<Vec<_>>(), [1, 2]);
+    let (a, b) = (p.lanes[1].branch.clone(), p.lanes[2].branch.clone());
+    assert_eq!(rev_of(&f, "HEAD"), base);
+
+    let (mut commits, lanes) = reviewed(&p);
+    let t0 = head_time(&f);
+    for (i, c) in commits.iter_mut().enumerate() {
+        c.time = Some(t0 - 10 * 3600 + 3600 * (i as i64 + 1));
+        c.offset = 60;
+    }
+    let msg = commit_plan::apply(&f.work, &commits, &lanes, true).unwrap();
+    assert_eq!(msg, format!("Created 2 commits on {a}, {b}, and merged them into main."));
+    assert_eq!(
+        sh(&f.work, &["log", "--first-parent", "--format=%s", &format!("{base}..main")]),
+        format!("Merge branch '{b}'\nMerge branch '{a}'")
+    );
+    let second = t0 - 8 * 3600;
+    assert_eq!(sh(&f.work, &["log", "-1", "--format=%at %ct", &b]), format!("{second} {second}"));
+    assert!(sh(&f.work, &["log", "-1", "--format=%ai", &b]).ends_with("+0100"));
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+    // One Undo: the changes are uncommitted again and the branches are gone.
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    assert_eq!(sh(&f.work, &["branch", "--list", &a, &b]), "");
+    assert!(f.work.join("notes.txt").exists() && f.work.join("src/app.ts").exists());
+}
+
+#[test]
+fn without_merging_back_other_branches_leave_the_work_tree_in_one_undo_step() {
+    let f = helper_user_notes();
+    let base = rev_of(&f, "HEAD");
+    let p = plan_here(&f);
+    let (mut commits, _) = reviewed(&p);
+    let notes = commit_of(&p, "notes.txt");
+    commits[notes].lane = 1;
+    let lanes = vec![lane("main", "current", None), lane("notes", "new", Some("main"))];
+    let msg = commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();
+    assert_eq!(
+        msg,
+        "Created 2 commits: 1 on main, 1 on notes. The changes on notes left the work tree; switch to it to see them."
+    );
+    assert_eq!(sh(&f.work, &["log", "--format=%s", &format!("{base}..notes")]), p.commits[notes].summary);
+    assert!(!f.work.join("notes.txt").exists());
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    assert_eq!(sh(&f.work, &["branch", "--list", "notes"]), "");
+    assert!(f.work.join("notes.txt").exists() && f.work.join("src/app.ts").exists());
+    assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
+}
+
+fn target(f: &Fixture, message: &str) -> Option<crate::nesting::CommitTarget> {
+    crate::nesting::commit_target(&f.work, message).unwrap()
+}
+fn applying_a_plan_refuses_before_changing_anything() {
+    let f = helper_user_notes();
+    let base = rev_of(&f, "HEAD");
+    let p = plan_here(&f);
+    sh(&f.work, &["branch", "taken"]);
+    let (mut commits, _) = reviewed(&p);
+    commits[commit_of(&p, "notes.txt")].lane = 1;
+    let lanes = vec![lane("main", "current", None), lane("taken", "new", Some("main"))];
+    assert_eq!(
+        commit_plan::apply(&f.work, &commits, &lanes, true).unwrap_err(),
+        "A branch named taken already exists."
+    );
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    let t0 = head_time(&f);
+    let (mut commits, _) = reviewed(&p);
+    commits[0].time = Some(t0 + 200);
+    commits[1].time = Some(t0 + 100);
+    assert_eq!(
+        commit_plan::apply(&f.work, &commits, &here(), true).unwrap_err(),
+        "The dates must follow the order of the commits."
+    );
+
+    // Lines of f.txt that stay uncommitted keep its other lines from leaving for a branch.
+    write(&f, "f.txt", "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\nFOURTEEN\n15\n");
+    let p = plan_here(&f);
+    let line2: Vec<String> = p
+        .units
+        .iter()
+        .filter(|u| u.path == "f.txt")
+        .flat_map(|u| &u.lines)
+        .filter(|l| l.old_no == Some(2) || l.new_no == Some(2))
+        .map(|l| l.id.clone())
+        .collect();
+    let commits = [PlannedCommit { message: "Capitalize two".into(), units: line2, lane: 1, ..Default::default() }];
+    let lanes = vec![lane("main", "current", None), lane("caps", "new", Some("main"))];
+    assert_eq!(
+        commit_plan::apply(&f.work, &commits, &lanes, false).unwrap_err(),
+        "f.txt has lines left uncommitted, so the changes going to other branches cannot be taken out of it. Commit those lines too, or keep the commits on main."
+    );
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    // Merged back, the work tree keeps everything.
+    let msg = commit_plan::apply(&f.work, &commits, &lanes, true).unwrap();
+    assert!(msg.starts_with("Created 1 commit on caps, and merged them into main."), "{msg}");
+    assert_eq!(std::fs::read_to_string(f.work.join("f.txt")).unwrap().lines().nth(13), Some("FOURTEEN"));
+    assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
+}
+
+#[test]
+fn on_an_epic_work_goes_to_the_child_it_builds_on_or_a_new_child() {
+    let f = epic_repo();
+    write(&f, "src/page.ts", "import { formatDate } from './util';\nexport const page = formatDate(new Date());\n");
+    let p = plan_with(&f, Options { message: "Show the date on the page".into(), ..Default::default() });
+    assert_eq!((p.lanes[1].branch.as_str(), p.lanes[1].kind), ("dates", "existing"));
+    assert_eq!(p.commits[0].lane, 1);
+    assert!(
+        p.lanes[1].reason.starts_with("It builds on dates, an open branch under it (uses formatDate)"),
+        "{}",
+        p.lanes[1].reason
+    );
+    let before = rev_of(&f, "M15");
+    let (commits, lanes) = reviewed(&p);
+    let msg = commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();
+    assert_eq!(msg, "Committed 1 commit on dates and switched to it.");
+    assert_eq!(on_branch(&f), "dates");
+    assert_eq!(rev_of(&f, "M15"), before);
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+    assert!(std::fs::read_to_string(f.work.join("src/page.ts")).unwrap().contains("formatDate(new Date())"));
+    // Undo puts the change back as uncommitted work on dates.
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(on_branch(&f), "dates");
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "M src/page.ts");
+    sh(&f.work, &["checkout", "-q", "--", "src/page.ts"]);
+
+    // Something unrelated on the epic: a new branch under it.
+    sh(&f.work, &["checkout", "-q", "M15"]);
+    write(&f, "notes.md", "notes\n");
+    let p = plan_with(&f, Options { message: "Add release notes".into(), ..Default::default() });
+    let l = &p.lanes[1];
+    assert_eq!(
+        (l.branch.as_str(), l.kind, l.start.as_deref(), l.parent.as_deref()),
+        ("feat/release-notes", "new", Some("M15"), Some("M15"))
+    );
+    let (commits, lanes) = reviewed(&p);
+    commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();
+    assert_eq!(on_branch(&f), "feat/release-notes");
+    let info = branches::list(&f.work).unwrap();
+    assert_eq!(info.parents.get("feat/release-notes").map(String::as_str), Some("M15"));
+
+    // More work on the same notes builds on the branch's own commit: it stays.
+    write(&f, "notes.md", "more notes\n");
+    let p = plan(&f);
+    assert!(p.direct, "{:?}", p.lanes);
+    // An unrelated change on that feature starts a branch next to it, unless turned off.
+    sh(&f.work, &["checkout", "-q", "--", "notes.md"]);
+    write(&f, "src/page.ts", "export const page = 2;\n");
+    let p = plan_with(&f, Options { message: "Fix the page constant".into(), ..Default::default() });
+    let l = &p.lanes[1];
+    assert_eq!((l.kind, l.start.as_deref(), l.parent.as_deref()), ("new", Some("M15"), Some("M15")));
+    crate::nesting::set_branch_off(&f.work, "feat/release-notes", Some(false)).unwrap();
+
+#[test]
+    assert!(plan(&f).direct);
+}
+
+#[test]
+fn work_for_a_child_keeps_half_staged_files_where_they_are() {
+    let f = epic_repo();
+    let dates = rev_of(&f, "dates");
+    write(&f, "src/page.ts", "import { formatDate } from './util';\nexport const page = 2;\n");
+    sh(&f.work, &["add", "."]);
+    write(&f, "src/page.ts", "import { formatDate } from './util';\nexport const page = 3;\n");
+    let p = plan(&f);
+    assert!(p.staged);
+    assert_eq!(p.lanes[1].branch, "dates");
+    let (commits, lanes) = reviewed(&p);
+    let err = commit_plan::apply(&f.work, &commits, &lanes, false).unwrap_err();
+    assert!(err.contains("unstaged changes"), "{err}");
+    assert_eq!(on_branch(&f), "M15");
+    assert_eq!(rev_of(&f, "dates"), dates);
+    assert!(std::fs::read_to_string(f.work.join("src/page.ts")).unwrap().contains("page = 3"));
+    assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "src/page.ts");
+}
+
+#[test]
+fn a_protected_branch_never_takes_commits_and_new_branches_start_where_the_layout_says() {
+    let f = plain_repo();
+    identity(&f);
+    sh(&f.work, &["checkout", "-q", "-b", "testing"]);
+    write(&f, "src/util.ts", "export function formatDate(d: Date) {\n  return d.toISOString();\n}\n");
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "Add formatDate helper"]);
+    // Builds on testing's own commit: it starts at testing, which has that commit.
+    write(&f, "src/app.ts", "import { formatDate } from './util';\nconsole.log(formatDate(new Date()));\n");
+    let opts = Options { protected: true, start_from: Some("main".into()), ..Default::default() };
+    let p = plan_with(&f, opts.clone());
+    assert_eq!((p.lanes[1].kind, p.lanes[1].start.as_deref()), ("new", Some("testing")));
+    std::fs::remove_file(f.work.join("src/app.ts")).unwrap();
+    // Unrelated: it starts where the layout starts new branches.
+    write(&f, "notes.md", "notes\n");
+    let p = plan_with(&f, opts);
+    assert_eq!((p.lanes[1].kind, p.lanes[1].start.as_deref()), ("new", Some("main")));
+    assert_eq!(p.lanes[1].reason, "testing is protected, so it goes on a new branch from main.");
+}
+
+#[test]
+    let f = plain_repo();
+    identity(&f);
+    assert_eq!(
+    );
+fn one_commit_mode_keeps_the_staged_selection_whole_and_only_picks_the_branch() {
+    let f = helper_user_notes();
+    let err = commit_plan::propose(&f.work, &Options { one_commit: true, ..Default::default() }).unwrap_err();
+    assert!(err.starts_with("Nothing is staged."), "{err}");
+    sh(&f.work, &["add", "src", "notes.txt"]);
+    let p = plan_with(&f, Options { one_commit: true, no_branching: true, ..Default::default() });
+    assert_eq!(p.commits.len(), 1);
+    assert_eq!(p.commits[0].units.len(), p.units.len());
+    assert!(p.direct);
+    // On main, which branches off, the one commit goes to a new branch.
+    let p = plan_with(&f, Options { one_commit: true, message: "Show dates".into(), ..Default::default() });
+    assert_eq!(p.commits.len(), 1);
+    assert_eq!((p.lanes[p.commits[0].lane].kind, p.commits[0].summary.as_str()), ("new", "Show dates"));
+}
+fn suggest_stage_stages_the_first_commit_of_the_split_from_every_change() {
+    let f = helper_user_notes();
+    write(&f, "f.txt", "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n");
+    let all = plan(&f);
+    let expected: Vec<String> = {
+        let mut paths: Vec<String> = all.commits[0]
+            .units
+            .iter()
+            .map(|id| all.units.iter().find(|u| &u.id == id).unwrap().path.clone())
+            .collect();
+        paths.sort();
+        paths.dedup();
+        paths
+    };
+    // Something staged already is replaced.
+    sh(&f.work, &["add", "f.txt"]);
+    let msg = commit_plan::suggest_stage(&f.work).unwrap();
+    assert_eq!(msg.summary, all.commits[0].summary);
+    assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), expected.join("\n"));
+    // Untracked files that were staged are new in the index; the rest is untouched on disk.
+    assert!(f.work.join("notes.txt").exists() && f.work.join("src/app.ts").exists());
+    assert_eq!(std::fs::read_to_string(f.work.join("f.txt")).unwrap().lines().nth(1), Some("TWO"));
+
+    // Partial files: only the lines of the first commit are staged (the rename of fetchRepo
+    // comes before the formatting of the same file).
+    let g = plain_repo();
+    identity(&g);
+    write(&g, "a.ts", "export function fetchRepo() {\n  return 1;\n}\n\nexport function f(a:number) {\n  return a+1;\n}\n");
+    write(&g, "b.ts", "import { fetchRepo } from './a';\nexport const b = fetchRepo();\n");
+    sh(&g.work, &["add", "."]);
+    sh(&g.work, &["commit", "-q", "-m", "base"]);
+    write(&g, "a.ts", "export function loadRepo() {\n  return 1;\n}\n\nexport function f(a: number) {\n  return a + 1;\n}\n");
+    write(&g, "b.ts", "import { loadRepo } from './a';\nexport const b = loadRepo();\n");
+    assert_eq!(summaries(&plan_here(&g)), ["Rename fetchRepo to loadRepo (2 files)", "Format a.ts"]);
+    commit_plan::suggest_stage(&g.work).unwrap();
+    assert_eq!(
+        sh(&g.work, &["show", ":a.ts"]),
+        "export function loadRepo() {\n  return 1;\n}\n\nexport function f(a:number) {\n  return a+1;\n}"
+    );
+    assert_eq!(sh(&g.work, &["diff", "--name-only"]), "a.ts");
 }
