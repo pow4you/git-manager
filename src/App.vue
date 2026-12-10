@@ -1816,17 +1816,7 @@ onBeforeUnmount(() => {
   color: var(--text-muted);
 }
 
-.head-branch {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  padding-left: 0.75rem;
-  border-left: 0.0625rem solid var(--border);
-}
 
-.head-branch .muted {
-  font-size: 0.6875rem;
-}
 
 .account {
   display: flex;

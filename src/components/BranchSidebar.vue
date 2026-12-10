@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRightIcon, LockIcon, PlusIcon } from "lucide-vue-next";
+import { ChevronRightIcon, FolderIcon, FolderOpenIcon, LockIcon, PlusIcon } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import type { Branch, BranchInfo, Checks, GithubStatus, Stash } from "../api";
 import { relativeTime } from "../api";
@@ -46,7 +46,10 @@ const remotes = computed(() => {
     if (!groups.has(b.remote)) groups.set(b.remote, []);
     groups.get(b.remote)!.push(b);
   }
-  return [...groups.entries()];
+  return [...groups.entries()].map(([remote, list]) => {
+    const rows = treeOf(list, `remote:${remote}`, false);
+    return { remote, rows, nested: hasFolds(rows) };
+  });
 });
 
 const TITLES: Record<Role, string> = {
@@ -68,16 +71,41 @@ function toggleFold(name: string) {
   folded.value = next;
   localStorage.setItem(FOLDED, JSON.stringify([...next]));
 }
-interface Row {
+interface BranchRow {
+  kind: "branch";
+  key: string;
   b: Branch;
   depth: number;
-  /** How many branches are under it, at any depth. */
+  /** How many branches are under it (parent branches), at any depth. */
   under: number;
+  /** The name inside its folder: `search` for `feat/search`. */
+  label: string;
 }
-/** The branches of one section as a tree: children follow their parent, indented. A parent in
- * another section does not count. */
-function treeOf(list: Branch[]): Row[] {
-  const parents = props.info?.parents ?? {};
+interface FolderRow {
+  kind: "folder";
+  key: string;
+  /** `feat` for `feat/search`. */
+  label: string;
+  /** The full folder path, for the tooltip. */
+  path: string;
+  depth: number;
+  /** Branches inside, at any depth. */
+  count: number;
+  open: boolean;
+}
+type Row = BranchRow | FolderRow;
+
+/** A level of folders: the part of branch names before a `/` makes a folder, as in WebStorm. */
+interface Dir {
+  dirs: Map<string, Dir>;
+  leaves: { b: Branch; label: string }[];
+}
+
+/** The branches of one section as a tree. Children follow their parent branch, indented (local
+ * branches only; a parent in another section does not count). Among the branches of one level,
+ * names with slashes go into folders: `feat/search` shows as `search` in the folder `feat`. */
+function treeOf(list: Branch[], scope: string, nest: boolean): Row[] {
+  const parents = nest ? (props.info?.parents ?? {}) : {};
   const names = new Set(list.map((b) => b.branch));
   const kids = new Map<string, Branch[]>();
   const roots: Branch[] = [];
@@ -90,27 +118,64 @@ function treeOf(list: Branch[]): Row[] {
     (kids.get(name) ?? []).reduce((n, k) => (seen.has(k.branch) ? n : (seen.add(k.branch), n + 1 + count(k.branch, seen))), 0);
   const out: Row[] = [];
   const seen = new Set<string>();
-  const walk = (b: Branch, depth: number) => {
+
+  const level = (siblings: Branch[], depth: number, under: string) => {
+    const root: Dir = { dirs: new Map(), leaves: [] };
+    for (const b of siblings) {
+      if (seen.has(b.branch)) continue;
+      const parts = b.branch.split("/");
+      let d = root;
+      for (const part of parts.slice(0, -1)) {
+        if (!d.dirs.has(part)) d.dirs.set(part, { dirs: new Map(), leaves: [] });
+        d = d.dirs.get(part)!;
+      }
+      d.leaves.push({ b, label: parts[parts.length - 1] });
+    }
+    const inside = (d: Dir): number =>
+      [...d.dirs.values()].reduce((n, x) => n + inside(x), 0) +
+      d.leaves.reduce((n, l) => n + 1 + count(l.b.branch, new Set([l.b.branch])), 0);
+    const show = (d: Dir, depth: number, path: string) => {
+      for (const [name, sub] of [...d.dirs.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+        const full = `${path}${name}`;
+        const key = `dir:${scope}:${under}:${full}`;
+        const open = !folded.value.has(key);
+        out.push({ kind: "folder", key, label: name, path: full, depth, count: inside(sub), open });
+        if (open) show(sub, depth + 1, `${full}/`);
+        else markSeen(sub);
+      }
+      for (const { b, label } of d.leaves) branch(b, label, depth);
+    };
+    const markSeen = (d: Dir) => {
+      d.dirs.forEach(markSeen);
+      for (const l of d.leaves) hideTree(l.b.branch, true);
+    };
+    show(root, depth, "");
+  };
+  const hideTree = (name: string, self: boolean) => {
+    if (self) seen.add(name);
+    for (const k of kids.get(name) ?? []) if (!seen.has(k.branch)) hideTree(k.branch, true);
+  };
+  const branch = (b: Branch, label: string, depth: number) => {
     if (seen.has(b.branch)) return;
     seen.add(b.branch);
-    out.push({ b, depth, under: count(b.branch, new Set([b.branch])) });
-    if (!folded.value.has(b.branch)) for (const k of kids.get(b.branch) ?? []) walk(k, depth + 1);
+    out.push({ kind: "branch", key: b.fullRef, b, depth, under: count(b.branch, new Set([b.branch])), label });
+    if (folded.value.has(b.branch)) hideTree(b.branch, false);
+    else level(kids.get(b.branch) ?? [], depth + 1, b.branch);
   };
-  roots.forEach((r) => walk(r, 0));
-  // Branches under a folded parent stay hidden; a loop in the stored parents shows at the top.
-  const hidden = new Set<string>();
-  const hide = (name: string) => (kids.get(name) ?? []).forEach((k) => hidden.has(k.branch) || (hidden.add(k.branch), hide(k.branch)));
-  folded.value.forEach((f) => seen.has(f) && hide(f));
-  for (const b of list) if (!seen.has(b.branch) && !hidden.has(b.branch)) walk(b, 0);
+  level(roots, 0, "");
+  // A loop in the stored parents: what is left shows at the top.
+  level(list.filter((b) => !seen.has(b.branch)), 0, "");
   return out;
 }
+
+const hasFolds = (rows: Row[]) => rows.some((r) => r.kind === "folder" || r.under > 0);
 
 /** Local branches by role under a layout, else one "Local" list. */
 const sections = computed(() => {
   const r = props.roles;
   const withRows = (s: { role: Role | null; title: string; branches: Branch[] }) => {
-    const rows = treeOf(s.branches);
-    return { ...s, rows, nested: rows.some((x) => x.under > 0) };
+    const rows = treeOf(s.branches, `local:${s.role ?? ""}`, true);
+    return { ...s, rows, nested: hasFolds(rows) };
   };
   if (!r) return [withRows({ role: null, title: "Local", branches: local.value })];
   return ORDER.map((role) => ({ role: role as Role | null, title: TITLES[role], branches: local.value.filter((b) => r.roleOf(b.branch) === role) }))
@@ -192,91 +257,152 @@ function openMenu(b: Branch, e: MouseEvent) {
           <PlusIcon :size="13" aria-hidden="true" />
         </button>
       </h3>
+      <template v-for="row in sec.rows" :key="row.key">
       <div
-        v-for="{ b, depth, under } in sec.rows"
-        :key="b.fullRef"
+        v-if="row.kind === 'folder'"
+        class="branch folder"
+        :style="{ '--depth': row.depth }"
+        :title="`${row.path}/: ${row.count} ${row.count === 1 ? 'branch' : 'branches'}`"
+        @click="toggleFold(row.key)"
+      >
+        <span class="fold" :class="{ open: row.open }" aria-hidden="true"><ChevronRightIcon :size="12" /></span>
+        <component :is="row.open ? FolderOpenIcon : FolderIcon" class="folder-icon" :size="13" aria-hidden="true" />
+        <span class="name">{{ row.label }}</span>
+        <span v-if="!row.open" class="under muted">{{ row.count }}</span>
+      </div>
+      <div
+        v-else
         class="branch"
-        :class="{ head: b.isHead }"
-        :style="{ '--depth': depth }"
-        :title="`${b.name}${info?.parents[b.branch] ? `\nUnder ${info.parents[b.branch]}` : ''}\nLast commit ${relativeTime(b.lastCommit)}${b.upstream ? `\nTracks ${b.upstream}` : ''}`"
+        :class="{ head: row.b.isHead }"
+        :style="{ '--depth': row.depth }"
+        :title="`${row.b.name}${info?.parents[row.b.branch] ? `\nUnder ${info.parents[row.b.branch]}` : ''}\nLast commit ${relativeTime(row.b.lastCommit)}${row.b.upstream ? `\nTracks ${row.b.upstream}` : ''}`"
         data-accept="branch commit"
-        :data-drop-id="b.branch"
-        :data-hint-branch="`Merge into ${b.branch}...`"
-        :data-hint-commit="`Move or copy to ${b.branch}...`"
-        @click="emit('select', b)"
-        @contextmenu.prevent.stop="openMenu(b, $event)"
-        @pointerdown="startDrag($event, { tags: ['branch'], id: b.branch, label: b.branch })"
-        @gm-drop="emit('drop', ($event as CustomEvent<DropDetail>).detail, b.branch)"
+        :data-drop-id="row.b.branch"
+        :data-hint-branch="`Merge into ${row.b.branch}...`"
+        :data-hint-commit="`Move or copy to ${row.b.branch}...`"
+        @click="emit('select', row.b)"
+        @contextmenu.prevent.stop="openMenu(row.b, $event)"
+        @pointerdown="startDrag($event, { tags: ['branch'], id: row.b.branch, label: row.b.branch })"
+        @gm-drop="emit('drop', ($event as CustomEvent<DropDetail>).detail, row.b.branch)"
       >
         <button
-          v-if="under"
+          v-if="row.under"
           class="fold"
-          :class="{ open: !folded.has(b.branch) }"
-          :aria-expanded="!folded.has(b.branch)"
-          :title="folded.has(b.branch) ? `Show the ${under} ${under === 1 ? 'branch' : 'branches'} under ${b.branch}` : `Hide the branches under ${b.branch}`"
-          @click.stop="toggleFold(b.branch)"
+          :class="{ open: !folded.has(row.b.branch) }"
+          :aria-expanded="!folded.has(row.b.branch)"
+          :title="folded.has(row.b.branch) ? `Show the ${row.under} ${row.under === 1 ? 'branch' : 'branches'} under ${row.b.branch}` : `Hide the branches under ${row.b.branch}`"
+          @click.stop="toggleFold(row.b.branch)"
           @pointerdown.stop
         >
           <ChevronRightIcon :size="12" aria-hidden="true" />
         </button>
         <span v-else-if="sec.nested" class="fold-space" />
-        <span class="name">{{ b.branch }}</span>
-        <span v-if="under && folded.has(b.branch)" class="under muted">{{ under }}</span>
+        <span class="name">{{ row.label }}</span>
+        <span v-if="row.under && folded.has(row.b.branch)" class="under muted">{{ row.under }}</span>
         <LockIcon
-          v-if="isProtected(b)"
+          v-if="isProtected(row.b)"
           class="lock"
           :size="11"
           aria-label="Protected"
           :title="`Protected: commits here are offered a new branch instead`"
         />
-        <button class="more" title="Branch actions" @click.stop="openMenu(b, $event)">...</button>
+        <button class="more" title="Branch actions" @click.stop="openMenu(row.b, $event)">...</button>
         <button
-          v-if="isEnded(b)"
+          v-if="isEnded(row.b)"
           class="mini row-action"
-          :title="`This period is over. Merge ${b.branch} into ${roles?.integration} with a merge commit, then start ${roles?.currentPeriod}.`"
-          @click.stop="emit('closePeriod', b.branch)"
+          :title="`This period is over. Merge ${row.b.branch} into ${roles?.integration} with a merge commit, then start ${roles?.currentPeriod}.`"
+          @click.stop="emit('closePeriod', row.b.branch)"
         >
           Close
         </button>
         <button
-          v-if="promoteTarget(b)"
+          v-if="promoteTarget(row.b)"
           class="mini row-action"
-          :title="`Merge ${b.branch} into ${promoteTarget(b)} with a merge commit`"
-          @click.stop="emit('promote', b.branch, promoteTarget(b)!)"
+          :title="`Merge ${row.b.branch} into ${promoteTarget(row.b)} with a merge commit`"
+          @click.stop="emit('promote', row.b.branch, promoteTarget(row.b)!)"
         >
           Promote
         </button>
         <button
-          v-if="groupCounts[b.branch]"
+          v-if="groupCounts[row.b.branch]"
           class="badge groups"
-          :title="`Its commits fall into ${groupCounts[b.branch]} independent changes. Click to put them on separate branches.`"
-          @click.stop="emit('resplit', b.branch)"
+          :title="`Its commits fall into ${groupCounts[row.b.branch]} independent changes. Click to put them on separate branches.`"
+          @click.stop="emit('resplit', row.b.branch)"
         >
-          {{ groupCounts[b.branch] }} changes
+          {{ groupCounts[row.b.branch] }} changes
         </button>
         <a
-          v-if="prOf(b)"
+          v-if="prOf(row.b)"
           class="pr"
-          :class="{ draft: prOf(b)!.draft }"
-          :title="`#${prOf(b)!.number} ${prOf(b)!.title}${prOf(b)!.draft ? ' (draft)' : ''}, by ${prOf(b)!.author}`"
-          @click.stop="emit('openUrl', prOf(b)!.url)"
-          ><AvatarImg :login="prOf(b)!.author" :size="0.75" />#{{ prOf(b)!.number }}</a
+          :class="{ draft: prOf(row.b)!.draft }"
+          :title="`#${prOf(row.b)!.number} ${prOf(row.b)!.title}${prOf(row.b)!.draft ? ' (draft)' : ''}, by ${prOf(row.b)!.author}`"
+          @click.stop="emit('openUrl', prOf(row.b)!.url)"
+          ><AvatarImg :login="prOf(row.b)!.author" :size="0.75" />#{{ prOf(row.b)!.number }}</a
         >
         <span
-          v-if="checksOf(b)"
+          v-if="checksOf(row.b)"
           class="ci"
-          :class="checksOf(b)!.state"
-          :title="checksTitle(checksOf(b)!)"
-          @click.stop="checksOf(b)!.url && emit('openUrl', checksOf(b)!.url!)"
+          :class="checksOf(row.b)!.state"
+          :title="checksTitle(checksOf(row.b)!)"
+          @click.stop="checksOf(row.b)!.url && emit('openUrl', checksOf(row.b)!.url!)"
         />
-        <span v-if="b.ahead" class="count" title="Commits not yet pushed">&uarr;{{ b.ahead }}</span>
-        <span v-if="b.behind" class="count" title="Commits not yet pulled">&darr;{{ b.behind }}</span>
-        <span v-if="b.upstreamGone" class="badge stale" title="Its upstream branch was deleted">gone</span>
-        <span v-else-if="b.merged && !isDefault(b) && !isProtected(b)" class="badge merged">merged</span>
+        <span v-if="row.b.ahead" class="count" title="Commits not yet pushed">&uarr;{{ row.b.ahead }}</span>
+        <span v-if="row.b.behind" class="count" title="Commits not yet pulled">&darr;{{ row.b.behind }}</span>
+        <span v-if="row.b.upstreamGone" class="badge stale" title="Its upstream branch was deleted">gone</span>
+        <span v-else-if="row.b.merged && !isDefault(row.b) && !isProtected(row.b)" class="badge merged">merged</span>
       </div>
+      </template>
       <div v-if="sec.branches.length === 0" class="none muted">
         {{ sec.role === "work" ? "None yet." : sec.role === "feature" ? "No feature branches." : "No local branches." }}
       </div>
+      </template>
+
+      <template v-for="{ remote, rows, nested } in remotes" :key="remote">
+        <h3>{{ remote }}</h3>
+        <template v-for="row in rows" :key="row.key">
+        <div
+          v-if="row.kind === 'folder'"
+          class="branch folder"
+          :style="{ '--depth': row.depth }"
+          :title="`${remote}/${row.path}/: ${row.count} ${row.count === 1 ? 'branch' : 'branches'}`"
+          @click="toggleFold(row.key)"
+        >
+          <span class="fold" :class="{ open: row.open }" aria-hidden="true"><ChevronRightIcon :size="12" /></span>
+          <component :is="row.open ? FolderOpenIcon : FolderIcon" class="folder-icon" :size="13" aria-hidden="true" />
+          <span class="name">{{ row.label }}</span>
+          <span v-if="!row.open" class="under muted">{{ row.count }}</span>
+        </div>
+        <div
+          v-else
+          class="branch"
+          :style="{ '--depth': row.depth }"
+          :title="`${row.b.name}\nLast commit ${relativeTime(row.b.lastCommit)}`"
+          @pointerdown="startDrag($event, { tags: ['branch'], id: row.b.name, label: row.b.name })"
+          @click="emit('select', row.b)"
+          @contextmenu.prevent.stop="openMenu(row.b, $event)"
+        >
+          <span v-if="nested" class="fold-space" />
+          <span class="name">{{ row.label }}</span>
+          <button class="more" title="Branch actions" @click.stop="openMenu(row.b, $event)">...</button>
+          <a
+          v-if="prOf(row.b)"
+          class="pr"
+          :class="{ draft: prOf(row.b)!.draft }"
+          :title="`#${prOf(row.b)!.number} ${prOf(row.b)!.title}${prOf(row.b)!.draft ? ' (draft)' : ''}, by ${prOf(row.b)!.author}`"
+          @click.stop="emit('openUrl', prOf(row.b)!.url)"
+          ><AvatarImg :login="prOf(row.b)!.author" :size="0.75" />#{{ prOf(row.b)!.number }}</a
+        >
+        <span
+          v-if="checksOf(row.b)"
+          class="ci"
+          :class="checksOf(row.b)!.state"
+          :title="checksTitle(checksOf(row.b)!)"
+          @click.stop="checksOf(row.b)!.url && emit('openUrl', checksOf(row.b)!.url!)"
+        />
+          <span v-if="row.b.merged && !isDefault(row.b)" class="badge merged">merged</span>
+          <span v-else-if="isStale(row.b)" class="badge stale">stale</span>
+        </div>
+        </template>
       </template>
 
       <h3 class="with-action">
@@ -304,39 +430,6 @@ ${s.name}${s.branch ? ` on ${s.branch}` : ''}, ${relativeTime(s.time)}`"
         <span class="when muted">{{ s.branch ?? "" }}</span>
       </div>
       <div v-if="stashes.length === 0" class="none muted">No stashes.</div>
-
-      <template v-for="[remote, list] in remotes" :key="remote">
-        <h3>{{ remote }}</h3>
-        <div
-          v-for="b in list"
-          :key="b.fullRef"
-          class="branch"
-          :title="`${b.name}\nLast commit ${relativeTime(b.lastCommit)}`"
-          @pointerdown="startDrag($event, { tags: ['branch'], id: b.name, label: b.name })"
-          @click="emit('select', b)"
-          @contextmenu.prevent.stop="openMenu(b, $event)"
-        >
-          <span class="name">{{ b.branch }}</span>
-          <button class="more" title="Branch actions" @click.stop="openMenu(b, $event)">...</button>
-          <a
-          v-if="prOf(b)"
-          class="pr"
-          :class="{ draft: prOf(b)!.draft }"
-          :title="`#${prOf(b)!.number} ${prOf(b)!.title}${prOf(b)!.draft ? ' (draft)' : ''}, by ${prOf(b)!.author}`"
-          @click.stop="emit('openUrl', prOf(b)!.url)"
-          ><AvatarImg :login="prOf(b)!.author" :size="0.75" />#{{ prOf(b)!.number }}</a
-        >
-        <span
-          v-if="checksOf(b)"
-          class="ci"
-          :class="checksOf(b)!.state"
-          :title="checksTitle(checksOf(b)!)"
-          @click.stop="checksOf(b)!.url && emit('openUrl', checksOf(b)!.url!)"
-        />
-          <span v-if="b.merged && !isDefault(b)" class="badge merged">merged</span>
-          <span v-else-if="isStale(b)" class="badge stale">stale</span>
-        </div>
-      </template>
     </div>
     <div class="actions">
       <p v-if="github?.error" class="gh-error" :title="github.error">{{ github.error }}</p>
@@ -470,6 +563,21 @@ h3 {
 
 .fold.open svg {
   transform: rotate(90deg);
+}
+
+/* A folder of branches (the part of their names before a slash): click anywhere to open it. */
+.branch.folder {
+  cursor: pointer;
+}
+
+.branch.folder .name {
+  color: var(--text-muted);
+}
+
+.folder-icon {
+  flex: none;
+  margin-right: -0.125rem;
+  color: var(--text-muted);
 }
 
 .fold:hover {
