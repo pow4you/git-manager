@@ -4,9 +4,11 @@
 //! drops it. The commit plan (`commit_plan::placement`) picks the branch each commit belongs on,
 //! unless that is turned off for the checked-out branch with `branch.<name>.gm-branch-off false`.
 
-use std::fs;
+use std::collections::BTreeMap;
+use std::path::Path;
 
-
+use crate::git;
+use crate::reshape::rev;
 
 const PARENT: &str = "gm-parent";
 const BRANCH_OFF: &str = "gm-branch-off";

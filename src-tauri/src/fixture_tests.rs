@@ -1939,6 +1939,7 @@ fn resplit_then_merge_each_branch_into_main() {
 
 // ---- M13: message suggestions, automatic split, branch suggestions ----
 
+use crate::suggest;
 
 fn write(f: &Fixture, path: &str, text: &str) {
     let p = f.work.join(path);
@@ -1987,15 +1988,6 @@ fn suggests_a_message_from_staged_symbols() {
     );
 }
 
-#[test]
-
-#[test]
-
-#[test]
-
-#[test]
-
-#[test]
 // ---- M14: queue, drip-feed pushes, spread dates ----
 
 use crate::{queue, redate};
@@ -2246,7 +2238,6 @@ fn default_branch_detection_order() {
 }
 
 #[test]
-#[test]
 fn moves_commits_off_the_checked_out_branch_and_undoes() {
     let f = plain_repo();
     identity(&f);
@@ -2334,6 +2325,8 @@ fn moves_commits_off_the_checked_out_branch_and_undoes() {
     assert!(f.work.join("b.txt").exists());
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "M f.txt");
 }
+
+#[test]
 fn moves_commits_off_a_branch_that_is_not_checked_out() {
     let f = plain_repo();
     identity(&f);
@@ -2367,6 +2360,8 @@ fn head_time(f: &Fixture) -> i64 {
         .parse()
         .unwrap()
 }
+
+#[test]
 fn branch_names_skip_file_counts_and_repeated_words() {
     assert_eq!(
         crate::branching::name_words("Update src-tauri/src (4 files)", 4),
@@ -2398,6 +2393,8 @@ fn epic_repo() -> Fixture {
     crate::nesting::set_parent(&f.work, "dates", Some("M15")).unwrap();
     f
 }
+
+#[test]
 fn parents_are_stored_per_branch_and_follow_renames() {
     let f = epic_repo();
     sh(&f.work, &["branch", "sub", "dates"]);
@@ -2428,6 +2425,8 @@ fn parents_are_stored_per_branch_and_follow_renames() {
     crate::nesting::set_parent(&f.work, "sub", None).unwrap();
     assert!(!branches::list(&f.work).unwrap().parents.contains_key("sub"));
 }
+
+#[test]
 fn a_child_merged_into_its_parent_counts_as_merged() {
     let f = epic_repo();
     let merged = |f: &Fixture| {
@@ -2450,6 +2449,8 @@ fn a_child_merged_into_its_parent_counts_as_merged() {
 fn on_branch(f: &Fixture) -> String {
     sh(&f.work, &["branch", "--show-current"])
 }
+
+#[test]
 fn a_parents_commits_become_child_branches_with_the_same_files() {
     let f = plain_repo();
     identity(&f);
@@ -2497,6 +2498,9 @@ fn a_parents_commits_become_child_branches_with_the_same_files() {
             .all(|b| b.merged)
     );
 }
+
+// ---- M18: one commit button ----
+
 use crate::commit_plan::{self, LaneChoice, Options, Plan, PlannedCommit};
 
 fn plan_with(f: &Fixture, opts: Options) -> Plan {
@@ -2545,7 +2549,6 @@ fn lane(branch: &str, kind: &str, start: Option<&str>) -> LaneChoice {
     LaneChoice { branch: branch.into(), kind: kind.into(), start: start.map(str::to_string), parent: None }
 }
 
-#[test]
 /// Each commit as `path symbol` of its blocks, sorted.
 fn commit_members(p: &Plan) -> Vec<Vec<String>> {
     p.commits
@@ -2872,6 +2875,7 @@ fn a_vue_component_stays_together_through_its_template() {
     assert_eq!(template.reason, "Uses shown from Comp.vue.");
 }
 
+#[test]
 fn one_commit_on_its_branch_needs_no_review_and_takes_the_typed_summary() {
     let f = plain_repo();
     identity(&f);
@@ -2883,6 +2887,8 @@ fn one_commit_on_its_branch_needs_no_review_and_takes_the_typed_summary() {
     assert_eq!(p.commits[0].description, "Because.");
     assert_eq!(p.lanes[0].reason, "fresh has no work of its own yet, so this is its first story.");
 }
+
+#[test]
 fn staged_lines_are_planned_alone_and_the_rest_stays() {
     let f = plain_repo();
     identity(&f);
@@ -2902,6 +2908,8 @@ fn staged_lines_are_planned_alone_and_the_rest_stays() {
     assert!(status.lines().any(|l| l.trim() == "M f.txt") && status.contains("?? new.txt"), "{status}");
     assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
 }
+
+#[test]
 fn on_main_unrelated_work_goes_to_a_new_branch_and_it_is_checked_out() {
     let f = plain_repo();
     identity(&f);
@@ -3008,9 +3016,7 @@ fn without_merging_back_other_branches_leave_the_work_tree_in_one_undo_step() {
     assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
 }
 
-fn target(f: &Fixture, message: &str) -> Option<crate::nesting::CommitTarget> {
-    crate::nesting::commit_target(&f.work, message).unwrap()
-}
+#[test]
 fn applying_a_plan_refuses_before_changing_anything() {
     let f = helper_user_notes();
     let base = rev_of(&f, "HEAD");
@@ -3110,8 +3116,6 @@ fn on_an_epic_work_goes_to_the_child_it_builds_on_or_a_new_child() {
     let l = &p.lanes[1];
     assert_eq!((l.kind, l.start.as_deref(), l.parent.as_deref()), ("new", Some("M15"), Some("M15")));
     crate::nesting::set_branch_off(&f.work, "feat/release-notes", Some(false)).unwrap();
-
-#[test]
     assert!(plan(&f).direct);
 }
 
@@ -3156,10 +3160,21 @@ fn a_protected_branch_never_takes_commits_and_new_branches_start_where_the_layou
 }
 
 #[test]
+fn staging_skips_deletions_that_are_staged_already() {
     let f = plain_repo();
     identity(&f);
+    sh(&f.work, &["rm", "-q", "gone.txt"]);
+    sh(&f.work, &["mv", "f.txt", "g.txt"]);
+    write(&f, "new.txt", "new\n");
+    let paths: Vec<String> = ["gone.txt", "f.txt", "g.txt", "new.txt"].map(String::from).to_vec();
+    crate::changes::stage_files(&f.work, &paths).unwrap();
     assert_eq!(
+        sh(&f.work, &["diff", "--cached", "--name-status", "-M"]),
+        "R100\tf.txt\tg.txt\nD\tgone.txt\nA\tnew.txt"
     );
+}
+
+#[test]
 fn one_commit_mode_keeps_the_staged_selection_whole_and_only_picks_the_branch() {
     let f = helper_user_notes();
     let err = commit_plan::propose(&f.work, &Options { one_commit: true, ..Default::default() }).unwrap_err();
@@ -3174,6 +3189,8 @@ fn one_commit_mode_keeps_the_staged_selection_whole_and_only_picks_the_branch() 
     assert_eq!(p.commits.len(), 1);
     assert_eq!((p.lanes[p.commits[0].lane].kind, p.commits[0].summary.as_str()), ("new", "Show dates"));
 }
+
+#[test]
 fn suggest_stage_stages_the_first_commit_of_the_split_from_every_change() {
     let f = helper_user_notes();
     write(&f, "f.txt", "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n");

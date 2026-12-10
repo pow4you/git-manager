@@ -680,34 +680,6 @@ pub fn unstage_files(repo: &Path, paths: &[String]) -> Result<(), String> {
 }
 
 /// Commit the index. Returns the new commit's hash.
-/// Commit what is staged on a new branch that starts at the current commit, leaving the current
-/// branch where it is. If the commit fails (a hook refuses it), the branch is removed again and
-/// the previous branch checked out, with the staged changes as they were.
-pub fn commit_to_new_branch(repo: &Path, name: &str, message: &str) -> Result<String, String> {
-    if message.trim().is_empty() {
-        return Err("Write a commit message first".into());
-    }
-    crate::reshape::ensure_idle(repo)?;
-    if let Some(p) = crate::commits::branch_name_problem(repo, name, None) {
-        return Err(p);
-    }
-    if git::run_status(repo, &["diff", "--cached", "--quiet"]).is_ok_and(|(code, _)| code == 0) {
-        return Err("Nothing is staged.".into());
-    }
-    let previous = crate::reshape::current_branch(repo).ok();
-    git::run(repo, &["switch", "-q", "-c", name])?;
-    match commit(repo, message) {
-        Ok(hash) => Ok(hash),
-        Err(e) => {
-            if let Some(p) = &previous {
-                let _ = git::run(repo, &["switch", "-q", p]);
-                let _ = git::run(repo, &["branch", "-D", name]);
-            }
-            Err(e)
-        }
-    }
-}
-
 pub fn commit(repo: &Path, message: &str) -> Result<String, String> {
     if message.trim().is_empty() {
         return Err("Write a commit message first".into());
