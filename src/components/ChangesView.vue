@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { SplitIcon, WandSparklesIcon } from "lucide-vue-next";
-import type { FileStatus, SplitInfo, Suggestion } from "../api";
+import type { CommitTarget, FileStatus, SplitInfo, Suggestion } from "../api";
 import { api, errorText } from "../api";
 import DiffView from "./DiffView.vue";
 import FileTree from "./FileTree.vue";
@@ -15,11 +15,14 @@ const props = defineProps<{
   splitting: SplitInfo | null;
   /** The current branch should not get direct commits (its layout protects it). */
   protectedBranch: boolean;
+  /** The auto brancher picks the branch each commit belongs on. */
+  branchOff?: boolean;
 }>();
 const emit = defineEmits<{
   changed: [];
-  /** `newBranch` when the commit went to a new branch instead of the current one. */
-  committed: [hash: string, newBranch?: string];
+  /** `newBranch` when the commit went to another branch than the current one; `picked` when
+   * the auto brancher chose it, a new branch or one that was there. */
+  committed: [hash: string, newBranch?: string, picked?: "new" | "existing"];
   error: [message: string];
   open: [path: string, line?: number];
   split: [];
@@ -235,9 +238,60 @@ watch(
   { immediate: true },
 );
 
+// The auto brancher says where the staged changes belong: here (no target), an open child
+// branch they build on, or a new branch named from the summary.
+const toChild = computed(() => !!props.branchOff && !toNewBranch.value && !props.splitting && !!props.branch);
+const childTarget = ref<CommitTarget | null>(null);
+let targetTimer: ReturnType<typeof setTimeout> | undefined;
+let targetToken = 0;
+watch(
+  () => [toChild.value, summary.value, stagedCount.value, props.version] as const,
+  ([on, text, staged]) => {
+    clearTimeout(targetTimer);
+    const mine = ++targetToken;
+    if (!on || !text.trim() || !staged) {
+      childTarget.value = null;
+      return;
+    }
+    targetTimer = setTimeout(async () => {
+      const t = await api.commitTarget(props.repo, fullMessage()).catch(() => null);
+      if (mine === targetToken) childTarget.value = t;
+    }, 300);
+  },
+  { immediate: true },
+);
+
 function submit() {
   if (toNewBranch.value) void commitToNewBranch();
+  else if (toChild.value && childTarget.value) void commitToChild();
   else void commit();
+}
+
+const childTitle = computed(() => {
+  const t = childTarget.value;
+  if (!t) return "";
+  const where = t.existing
+    ? `The commit goes on ${t.branch}, which is checked out afterwards`
+    : `Create ${t.branch} from ${t.start}${t.parent ? ` under ${t.parent}` : ""}, switch to it and commit there`;
+  return `${t.reason} ${where}; ${props.branch} stays where it is.`;
+});
+
+async function commitToChild() {
+  const t = childTarget.value;
+  if (!canCommit.value || !t) return;
+  busy.value = true;
+  try {
+    const hash = await api.commitToBranch(props.repo, t.branch, fullMessage(), t.existing ? null : t.start, t.parent);
+    summary.value = "";
+    description.value = "";
+    suggestion.value = null;
+    childTarget.value = null;
+    emit("committed", hash, t.branch, t.existing ? "existing" : "new");
+  } catch (e) {
+    emit("error", errorText(e));
+  } finally {
+    busy.value = false;
+  }
 }
 
 async function commitToNewBranch() {
@@ -335,6 +389,15 @@ async function commit() {
           >
             Commit to new branch <span class="mono">{{ newBranchName || "..." }}</span>
           </button>
+          <button
+            v-else-if="toChild && childTarget"
+            class="primary new-branch"
+            type="submit"
+            :disabled="!canCommit"
+            :title="childTitle"
+          >
+            Commit to {{ childTarget.existing ? "" : "new " }}<span class="mono">{{ childTarget.branch }}</span>
+          </button>
           <button v-else class="primary" type="submit" :disabled="!canCommit">
             {{ splitting ? "Commit part with" : "Commit" }} {{ stagedCount }} {{ stagedCount === 1 ? "file" : "files" }}{{
               branch ? ` to ${branch}` : ""
@@ -350,8 +413,9 @@ async function commit() {
             Later...
           </button>
         </div>
+        <p v-if="toChild && childTarget" class="child-reason muted">{{ childTarget.reason }}</p>
         <button
-          v-if="toNewBranch"
+          v-if="toNewBranch || (toChild && childTarget)"
           type="button"
           class="anyway"
           :disabled="!canCommit"
@@ -455,6 +519,11 @@ async function commit() {
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 1.3;
+}
+
+.child-reason {
+  margin: 0;
+  font-size: 0.75rem;
 }
 
 .anyway {

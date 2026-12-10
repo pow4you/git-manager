@@ -92,6 +92,10 @@ pub struct BranchInfo {
     /// Current branch, `None` when detached.
     pub head: Option<String>,
     pub head_hash: Option<String>,
+    /// Local branch to its parent branch, for those that have one that still exists.
+    pub parents: std::collections::BTreeMap<String, String>,
+    /// Local branches whose commits are offered a child branch.
+    pub branch_off: Vec<String>,
 }
 
 fn parse_track(track: &str) -> (u32, u32, bool) {
@@ -219,6 +223,46 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
         b.merged = merged.contains(&b.full_ref);
     }
 
+    // Parent branches: a child counts as merged once its parent has all of it.
+    let nest = crate::nesting::load(repo);
+    let locals: HashSet<String> = branches
+        .iter()
+        .filter(|b| b.kind == "local")
+        .map(|b| b.branch.clone())
+        .collect();
+    let parents: std::collections::BTreeMap<String, String> = nest
+        .parents
+        .iter()
+        .filter(|(c, p)| locals.contains(*c) && locals.contains(*p))
+        .map(|(c, p)| (c.clone(), p.clone()))
+        .collect();
+    let hash_of: std::collections::HashMap<String, String> = branches
+        .iter()
+        .filter(|b| b.kind == "local")
+        .map(|b| (b.branch.clone(), b.hash.clone()))
+        .collect();
+    let mut into_parent: std::collections::HashMap<&str, HashSet<String>> = Default::default();
+    for p in parents.values() {
+        if !into_parent.contains_key(p.as_str()) {
+            into_parent.insert(p, merged_into(repo, &format!("refs/heads/{p}")));
+        }
+    }
+    for b in branches.iter_mut().filter(|b| b.kind == "local") {
+        if let Some(p) = parents.get(&b.branch)
+            && hash_of.get(p) != Some(&b.hash)
+            && into_parent[p.as_str()].contains(&b.full_ref)
+        {
+            b.merged = true;
+        }
+    }
+    let branch_off: Vec<String> = locals
+        .iter()
+        .filter(|b| nest.branches_off(b))
+        .cloned()
+        .collect();
+    let mut branch_off = branch_off;
+    branch_off.sort();
+
     let head = branches
         .iter()
         .find(|b| b.is_head)
@@ -233,5 +277,7 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
         default_remote_branch,
         head,
         head_hash,
+        parents,
+        branch_off,
     })
 }

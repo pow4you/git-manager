@@ -97,8 +97,14 @@ The menu also has Switch to, New branch from here, Push, Push later, Spread comm
 Any local branch can sit under a parent branch, to any depth: an epic with a feature branch per story, and branches under those. The sidebar shows children indented under their parent, like folders; the arrow folds a parent away. The parent is stored in the repository's git config (`branch.<name>.gm-parent`), so renaming a branch keeps it.
 
 1. **Make the structure.** "New child branch..." on a branch, the Parent field in New branch, or "Put under a parent branch..." for one that exists. No commits move.
-2. **Commit on the epic.** A branch with children starts a child branch for each commit; for a new epic, turn it on with "Start a child branch on each commit". The commit button then names the branch the auto brancher picked: an open child the staged changes build on (they use a name it adds, edit what it changed, or touch the lines next to its edits), or a new child named from the summary. The line below says why. Either way the commit goes there and that branch is checked out; "Commit to <epic> anyway" keeps it on the epic.
-3. **Split into commits** on such a branch fills the Branch fields by itself, and the new branches go under it.
+2. **Commit.** For every commit the auto brancher works out which branch it belongs on. A change builds on a commit when it uses a name the commit adds, edits what it changed, or touches the lines next to its edits.
+   - It builds on the branch's own commits (since its parent, or since the default branch; on the default branch, the unpushed ones): it stays, and the button is the usual Commit.
+   - It builds on an open child branch: it goes there.
+   - It builds on nothing, and the branch has no commits or children yet: it stays, as the branch's first story.
+   - Otherwise it starts a new branch named from the summary: under the branch if it has children (an epic), next to it under the same parent if it is a feature with work of its own, or from the default branch.
+
+   When the commit goes elsewhere, the button names the branch and the line below says why; the commit goes there and that branch is checked out. "Commit to <branch> anyway" keeps it where you are, and "Commit here directly" in a branch's menu turns the auto brancher off for that branch. It decides by code, not by meaning: a docs or config change shares no names, so it counts as building on nothing.
+3. **Split into commits** on an epic fills the Branch fields by itself, and the new branches go under it.
 4. **Finish a feature.** "Merge into <parent>..." comes first in its menu. Once the parent has all of it, it shows as merged.
 5. **Commits already on the epic.** "Turn its commits into child branches..." opens the resplit board with "Make them child branches of <epic>" ticked: each column becomes a child, and the epic is rebuilt as one merge commit per child, with exactly the same files. Refused for pushed commits.
 

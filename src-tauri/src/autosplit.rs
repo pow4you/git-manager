@@ -715,6 +715,8 @@ fn commit_to_branches(
         .map(|(c, g)| (c, new_branch(g, Some(branch)).map(str::to_string)))
         .collect();
     let msg = resplit::place(repo, branch, head, &placements, merge_back)?;
+    let names: BTreeSet<String> = placements.iter().filter_map(|(_, b)| b.clone()).collect();
+    crate::nesting::adopt_if_branching_off(repo, branch, &names);
     Ok(format!(
         "{msg}{}",
         left_note(count_left(ch, &atoms, &whole))

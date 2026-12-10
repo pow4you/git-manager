@@ -45,6 +45,10 @@ export interface BranchActions {
   openUrl: (url: string) => void;
   resplit: (branch: string) => void;
   newBranch: (start: string) => void;
+  newChild: (parent: string) => void;
+  setParent: (branch: string) => void;
+  setBranchOff: (branch: string, on: boolean) => void;
+  intoChildren: (branch: string) => void;
   rename: (branch: string) => void;
   remove: (branch: Branch) => void;
   updateFrom: (base: string) => void;
@@ -76,6 +80,12 @@ export function branchItems(
   if (b.kind === "local") {
     if (!b.isHead) items.push({ label: `Switch to ${b.branch}`, command: `git switch ${b.branch}`, run: () => act.switchTo(b.branch) });
     items.push({ label: "New branch from here...", command: `git branch <name> ${b.branch}`, run: () => act.newBranch(b.branch) });
+    items.push({
+      label: "New child branch...",
+      command: `git branch <name> ${b.branch}; git config branch.<name>.gm-parent ${b.branch}`,
+      run: () => act.newChild(b.branch),
+    });
+    const parent = info.parents?.[b.branch] ?? null;
     // The checked-out feature branch can take in what happened on the default branch.
     const base = info.defaultRemoteBranch ?? def;
     if (b.isHead && def && b.branch !== def && base)
@@ -84,6 +94,7 @@ export function branchItems(
         command: `git merge --no-ff ${base}, or git rebase ${base}`,
         run: () => act.updateFrom(base),
       });
+    mergeInto(b.branch, parent);
     mergeInto(b.branch, def);
     mergeInto(b.branch, head);
     items.push("separator");
@@ -122,6 +133,24 @@ export function branchItems(
         label: "Resplit into new branches...",
         command: "git merge-tree + git commit-tree per commit, then git update-ref",
         run: () => act.resplit(b.branch),
+      });
+    items.push("separator");
+    items.push({
+      label: parent ? "Change parent branch..." : "Put under a parent branch...",
+      command: `git config branch.${b.branch}.gm-parent <parent>`,
+      run: () => act.setParent(b.branch),
+    });
+    const auto = !!info.branchOff?.includes(b.branch);
+    items.push({
+      label: auto ? "Commit here directly" : "Let the auto brancher pick branches",
+      command: auto ? `git config branch.${b.branch}.gm-branch-off false` : `git config --unset branch.${b.branch}.gm-branch-off`,
+      run: () => act.setBranchOff(b.branch, !auto),
+    });
+    if (b.branch !== def)
+      items.push({
+        label: "Turn its commits into child branches...",
+        command: "git merge-tree + git commit-tree per commit, then a merge commit per child onto where it started",
+        run: () => act.intoChildren(b.branch),
       });
     items.push("separator");
     items.push({ label: "Rename...", command: `git branch -m ${b.branch} <new name>`, run: () => act.rename(b.branch) });

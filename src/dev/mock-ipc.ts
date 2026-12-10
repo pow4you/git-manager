@@ -143,6 +143,14 @@ export function installMockIpc() {
   // A second repository without any remote, to show Publish.
   const scratch = { path: "C:/demo/scratch", name: "scratch (mock)" };
   let repoList = [repo, scratch];
+  // Parent branches, three levels deep, to show the nested sidebar.
+  let parents: Record<string, string> = { "projects-search": "mixed", "sliding-underline": "mixed", "prideflag-copy": "sliding-underline" };
+  const branchOffSet = new Map<string, boolean>();
+  const branchOff = () =>
+    (fixture.branches.branches as { kind: string; branch: string }[])
+      .filter((b) => b.kind === "local")
+      .map((b) => b.branch)
+      .filter((b) => branchOffSet.get(b) ?? true);
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const avatarSvg = (login: string) => {
     const hue = [...login].reduce((h, c) => h + c.charCodeAt(0) * 37, 0) % 360;
@@ -294,6 +302,8 @@ export function installMockIpc() {
             branches: [...fixture.branches.branches, ...extra],
             defaultBranch: own || fixture.branches.defaultBranch,
             defaultSource: own ? "setting" : "origin/HEAD",
+            parents: { ...parents },
+            branchOff: branchOff(),
           };
         }
         {
@@ -308,6 +318,8 @@ export function installMockIpc() {
             defaultSource: "name",
             head: "mixed",
             headHash: local.find((b) => b.branch === "mixed")?.hash ?? null,
+            parents: {},
+            branchOff: [],
           };
         }
       case "add_github_account":
@@ -424,6 +436,40 @@ export function installMockIpc() {
         console.info(cmd, a);
         return null;
       case "commit":
+        return fixture.graph.rows[0].hash;
+      case "set_branch_parent": {
+        const { branch, parent } = a as { branch: string; parent: string | null };
+        if (parent) parents = { ...parents, [branch]: parent };
+        else {
+          const { [branch]: _gone, ...rest } = parents;
+          parents = rest;
+        }
+        return null;
+      }
+      case "set_branch_off":
+        if (a.on === null) branchOffSet.delete(a.branch as string);
+        else branchOffSet.set(a.branch as string, a.on as boolean);
+        return null;
+      case "commit_target": {
+        const subject = (a.message as string).split("\n")[0];
+        if (!branchOff().includes("main")) return null;
+        // Footer work builds on the unpushed commits on main; search on the open child projects-search.
+        if (/footer/i.test(subject)) return null;
+        if (/search/i.test(subject) && parents["projects-search"] === "main")
+          return { head: "main", branch: "projects-search", existing: true, start: "projects-search", parent: "main", reason: "It builds on what projects-search changes." };
+        return {
+          head: "main",
+          branch: branchName(repo.path, subject),
+          existing: false,
+          start: "main",
+          parent: null,
+          reason: "It does not build on the unpushed work on main, so it starts a new branch.",
+        };
+      }
+      case "commit_to_branch":
+        console.info(cmd, a);
+        if (a.start && a.parent) parents = { ...parents, [a.branch as string]: a.parent as string };
+        op = { ...idle, undo: `Commit on ${a.branch as string}` };
         return fixture.graph.rows[0].hash;
       case "commit_to_new_branch":
         console.info(cmd, a);

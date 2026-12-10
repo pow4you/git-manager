@@ -19,12 +19,21 @@ const props = defineProps<{
   /** Local and remote branch names to start from. */
   branches: string[];
   current: string | null;
+  /** Create: local branch names that can be its parent. */
+  locals?: string[];
+  /** Create: the parent branch to start with. */
+  parent?: string;
 }>();
 const emit = defineEmits<{ close: []; done: [message: string] }>();
 
 const name = ref(props.mode === "rename" ? (props.from ?? "") : "");
 const start = ref(props.start ?? props.current ?? props.branches[0] ?? "HEAD");
 const switchTo = ref(true);
+const parent = ref(props.parent ?? "");
+// A child starts from its parent unless another start was picked.
+watch(parent, (p, old) => {
+  if (p && !isCommit.value && (start.value === old || start.value === props.current)) start.value = p;
+});
 const problem = ref<string | null>(null);
 const checking = ref(false);
 const busy = ref(false);
@@ -87,7 +96,7 @@ async function submit() {
     const msg =
       props.mode === "rename"
         ? await api.renameBranch(props.repo, props.from!, n)
-        : await api.createBranch(props.repo, n, start.value, switchTo.value);
+        : await api.createBranch(props.repo, n, start.value, switchTo.value, parent.value || null);
     emit("done", msg);
   } catch (e) {
     error.value = errorText(e);
@@ -113,6 +122,13 @@ async function submit() {
             <option v-for="b in startOptions" :key="b" :value="b">
               {{ b }}{{ b === current ? " (current branch)" : "" }}
             </option>
+          </select>
+        </label>
+        <label v-if="locals?.length" class="field">
+          <span class="muted">Parent branch</span>
+          <select v-model="parent" :disabled="busy" title="Where it shows in the sidebar and merges into from the branch menu">
+            <option value="">None (top level)</option>
+            <option v-for="b in locals" :key="b" :value="b">{{ b }}</option>
           </select>
         </label>
         <label class="check">

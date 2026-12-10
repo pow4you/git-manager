@@ -49,6 +49,7 @@ import CleanupDialog from "./components/CleanupDialog.vue";
 import ChangesView from "./components/ChangesView.vue";
 import ReshapeDialog from "./components/ReshapeDialog.vue";
 import ResplitDialog from "./components/ResplitDialog.vue";
+import ParentDialog from "./components/ParentDialog.vue";
 import SplitDialog from "./components/SplitDialog.vue";
 import QueueView from "./components/QueueView.vue";
 import ScheduleDialog from "./components/ScheduleDialog.vue";
@@ -100,8 +101,8 @@ const opBusy = ref(false);
 const reshapeBase = ref<string | null | undefined>(undefined);
 const resplitBranch = ref<string | null>(null);
 /** How the resplit board opens: from a base other than the default, with "Move the commits off". */
-const resplitOpts = ref<{ base?: string | null; moveOff?: boolean }>({});
-function openResplit(branch: string, opts: { base?: string | null; moveOff?: boolean } = {}) {
+const resplitOpts = ref<{ base?: string | null; moveOff?: boolean; intoChildren?: boolean }>({});
+function openResplit(branch: string, opts: { base?: string | null; moveOff?: boolean; intoChildren?: boolean } = {}) {
   resplitOpts.value = opts;
   resplitBranch.value = branch;
 }
@@ -143,8 +144,10 @@ const showPublish = ref(false);
 const noticeAction = ref<{ for: string; label: string; run: () => void } | null>(null);
 const ctxMenu = ref<{ x: number; y: number; title: string; items: MenuEntry[] } | null>(null);
 const branchDialog = ref<
-  { mode: "create"; start: string; commitLabel?: string; subject?: string } | { mode: "rename"; from: string } | null
+  { mode: "create"; start: string; commitLabel?: string; subject?: string; parent?: string } | { mode: "rename"; from: string } | null
 >(null);
+/** The branch whose parent branch is being picked. */
+const parentDialog = ref<string | null>(null);
 const targetDialog = ref<{ mode: "move" | "copy"; hash: string; subject: string } | null>(null);
 const confirm = ref<{
   title: string;
@@ -167,6 +170,7 @@ const dialogOpen = computed(
     !!mergeRequest.value ||
     !!prBranch.value ||
     !!branchDialog.value ||
+    !!parentDialog.value ||
     !!targetDialog.value ||
     !!confirm.value ||
     !!syncDialog.value ||
@@ -308,6 +312,26 @@ const roles = computed(() =>
   current.value && branchInfo.value ? resolveRoles(branchingFor(settings.value, current.value.path), branchInfo.value) : null,
 );
 const headProtected = computed(() => !!branchInfo.value?.head && !!roles.value?.protected.has(branchInfo.value.head));
+/** The auto brancher picks the branch for commits on the checked-out branch. */
+const headBranchesOff = computed(() => !!branchInfo.value?.head && !!branchInfo.value.branchOff?.includes(branchInfo.value.head));
+/** The checked-out branch has child branches (an epic): new branches go under it. */
+const headHasChildren = computed(() => {
+  const head = branchInfo.value?.head;
+  return !!head && Object.values(branchInfo.value?.parents ?? {}).includes(head);
+});
+
+async function setBranchOff(branch: string, on: boolean) {
+  if (!current.value) return;
+  try {
+    await api.setBranchOff(current.value.path, branch, on ? null : false);
+    notice.value = on
+      ? `The auto brancher picks the branch for commits on ${branch} again.`
+      : `Commits on ${branch} stay on ${branch}.`;
+    await refresh();
+  } catch (e) {
+    error.value = errorText(e);
+  }
+}
 
 /** Protected local branches with commits their upstream does not have; dismissed per tip. */
 const dismissedBanners = ref(new Set<string>());
@@ -618,10 +642,12 @@ async function fetchAll() {
   }
 }
 
-async function onCommitted(hash: string, newBranch?: string) {
+async function onCommitted(hash: string, newBranch?: string, picked?: "new" | "existing") {
   const from = branchInfo.value?.head;
   await refresh();
-  if (newBranch) notice.value = `Committed on the new branch ${newBranch}; ${from ?? "the previous branch"} is unchanged.`;
+  if (picked === "existing") notice.value = `Committed on ${newBranch} and switched to it; ${from} is unchanged.`;
+  else if (picked === "new") notice.value = `Committed on the new branch ${newBranch} and switched to it; ${from} is unchanged.`;
+  else if (newBranch) notice.value = `Committed on the new branch ${newBranch}; ${from ?? "the previous branch"} is unchanged.`;
   selected.value = null;
   detail.value = null;
   void select(hash);
@@ -808,7 +834,11 @@ function openBranchMenu(b: Branch, x: number, y: number) {
       pushLater: (branch) => (schedule.value = { mode: "push", branch }),
       drip: (branch) => (schedule.value = { mode: "drip", branch }),
       redate: (branch) => (redateBranch.value = branch),
-      newBranch: (start) => (branchDialog.value = { mode: "create", start }),
+      newBranch: (start) => (branchDialog.value = { mode: "create", start, parent: branchInfo.value?.parents[start] }),
+      newChild: (parent) => (branchDialog.value = { mode: "create", start: parent, parent }),
+      setParent: (branch) => (parentDialog.value = branch),
+      setBranchOff: (branch, on) => void setBranchOff(branch, on),
+      intoChildren: (branch) => openResplit(branch, { intoChildren: true }),
       rename: (from) => (branchDialog.value = { mode: "rename", from }),
       remove: askDeleteBranch,
     }),
@@ -1429,7 +1459,13 @@ onBeforeUnmount(() => {
         @cleanup="showCleanup = true"
         @view="view = $event"
         @menu="openBranchMenu"
-        @new-branch="branchDialog = { mode: 'create', start: roles?.startFrom ?? branchInfo?.head ?? 'HEAD' }"
+        @new-branch="
+          branchDialog = {
+            mode: 'create',
+            start: headHasChildren ? branchInfo!.head! : (roles?.startFrom ?? branchInfo?.head ?? 'HEAD'),
+            parent: headHasChildren ? branchInfo!.head! : undefined,
+          }
+        "
         :roles="roles"
         :group-counts="groupCounts"
         @start-period="startPeriod"
@@ -1478,6 +1514,7 @@ onBeforeUnmount(() => {
         :splitting="op?.split ?? null"
         :version="version"
         :protected-branch="headProtected"
+        :branch-off="headBranchesOff"
         @changed="refresh()"
         @committed="onCommitted"
         @split="openSplit"
@@ -1603,8 +1640,26 @@ onBeforeUnmount(() => {
       :suggest-from="branchDialog.mode === 'create' ? branchDialog.subject : undefined"
       :branches="[...localBranches, ...remoteBranchNames]"
       :current="branchInfo?.head ?? null"
+      :locals="localBranches"
+      :parent="branchDialog.mode === 'create' ? branchDialog.parent : undefined"
       @done="onBranchDone"
       @close="branchDialog = null"
+    />
+
+    <ParentDialog
+      v-if="parentDialog && current && branchInfo"
+      :repo="current.path"
+      :branch="parentDialog"
+      :locals="localBranches"
+      :parents="branchInfo.parents"
+      @done="
+        (msg) => {
+          parentDialog = null;
+          notice = msg;
+          void refresh();
+        }
+      "
+      @close="parentDialog = null"
     />
 
     <CommitTargetDialog
@@ -1691,6 +1746,7 @@ onBeforeUnmount(() => {
       :splitting="!!op?.split"
       :branch="branchInfo?.head ?? null"
       :protected-branch="headProtected"
+      :branch-off="headBranchesOff && headHasChildren"
       @done="onSplitDone"
       @close="splitOpen = false"
     />
@@ -1703,6 +1759,7 @@ onBeforeUnmount(() => {
       :move-off="resplitOpts.moveOff"
       :merge-into="roles?.startFrom"
       :protected-branch="!!roles?.protected.has(resplitBranch)"
+      :into-children="resplitOpts.intoChildren"
       @created="onResplit"
       @close="resplitBranch = null"
     />

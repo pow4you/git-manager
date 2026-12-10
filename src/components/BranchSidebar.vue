@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { LockIcon, PlusIcon } from "lucide-vue-next";
-import { computed } from "vue";
+import { ChevronRightIcon, LockIcon, PlusIcon } from "lucide-vue-next";
+import { computed, ref } from "vue";
 import type { Branch, BranchInfo, Checks, GithubStatus, Stash } from "../api";
 import { relativeTime } from "../api";
 import { checksOf as checksFor, prOf as prFor } from "../menus";
@@ -58,14 +58,66 @@ const TITLES: Record<Role, string> = {
 };
 const ORDER: Role[] = ["production", "testing", "integration", "work", "feature"];
 
+// Branches nest under their parent branch, to any depth, like folders; a folded parent hides
+// what is under it.
+const FOLDED = "folded-branches";
+const folded = ref(new Set<string>(JSON.parse(localStorage.getItem(FOLDED) ?? "[]") as string[]));
+function toggleFold(name: string) {
+  const next = new Set(folded.value);
+  if (!next.delete(name)) next.add(name);
+  folded.value = next;
+  localStorage.setItem(FOLDED, JSON.stringify([...next]));
+}
+interface Row {
+  b: Branch;
+  depth: number;
+  /** How many branches are under it, at any depth. */
+  under: number;
+}
+/** The branches of one section as a tree: children follow their parent, indented. A parent in
+ * another section does not count. */
+function treeOf(list: Branch[]): Row[] {
+  const parents = props.info?.parents ?? {};
+  const names = new Set(list.map((b) => b.branch));
+  const kids = new Map<string, Branch[]>();
+  const roots: Branch[] = [];
+  for (const b of list) {
+    const p = parents[b.branch];
+    if (p && names.has(p)) kids.set(p, [...(kids.get(p) ?? []), b]);
+    else roots.push(b);
+  }
+  const count = (name: string, seen: Set<string>): number =>
+    (kids.get(name) ?? []).reduce((n, k) => (seen.has(k.branch) ? n : (seen.add(k.branch), n + 1 + count(k.branch, seen))), 0);
+  const out: Row[] = [];
+  const seen = new Set<string>();
+  const walk = (b: Branch, depth: number) => {
+    if (seen.has(b.branch)) return;
+    seen.add(b.branch);
+    out.push({ b, depth, under: count(b.branch, new Set([b.branch])) });
+    if (!folded.value.has(b.branch)) for (const k of kids.get(b.branch) ?? []) walk(k, depth + 1);
+  };
+  roots.forEach((r) => walk(r, 0));
+  // Branches under a folded parent stay hidden; a loop in the stored parents shows at the top.
+  const hidden = new Set<string>();
+  const hide = (name: string) => (kids.get(name) ?? []).forEach((k) => hidden.has(k.branch) || (hidden.add(k.branch), hide(k.branch)));
+  folded.value.forEach((f) => seen.has(f) && hide(f));
+  for (const b of list) if (!seen.has(b.branch) && !hidden.has(b.branch)) walk(b, 0);
+  return out;
+}
+
 /** Local branches by role under a layout, else one "Local" list. */
 const sections = computed(() => {
   const r = props.roles;
-  if (!r) return [{ role: null as Role | null, title: "Local", branches: local.value }];
-  return ORDER.map((role) => ({ role: role as Role | null, title: TITLES[role], branches: local.value.filter((b) => r.roleOf(b.branch) === role) })).filter(
-    (s) => s.branches.length || (s.role === "work" && r.period) || s.role === "feature",
-  );
+  const withRows = (s: { role: Role | null; title: string; branches: Branch[] }) => {
+    const rows = treeOf(s.branches);
+    return { ...s, rows, nested: rows.some((x) => x.under > 0) };
+  };
+  if (!r) return [withRows({ role: null, title: "Local", branches: local.value })];
+  return ORDER.map((role) => ({ role: role as Role | null, title: TITLES[role], branches: local.value.filter((b) => r.roleOf(b.branch) === role) }))
+    .filter((s) => s.branches.length || (s.role === "work" && r.period) || s.role === "feature")
+    .map(withRows);
 });
+
 
 const periodLabel = computed(() => {
   const p = props.roles?.period;
@@ -141,11 +193,12 @@ function openMenu(b: Branch, e: MouseEvent) {
         </button>
       </h3>
       <div
-        v-for="b in sec.branches"
+        v-for="{ b, depth, under } in sec.rows"
         :key="b.fullRef"
         class="branch"
         :class="{ head: b.isHead }"
-        :title="`${b.name}\nLast commit ${relativeTime(b.lastCommit)}${b.upstream ? `\nTracks ${b.upstream}` : ''}`"
+        :style="{ '--depth': depth }"
+        :title="`${b.name}${info?.parents[b.branch] ? `\nUnder ${info.parents[b.branch]}` : ''}\nLast commit ${relativeTime(b.lastCommit)}${b.upstream ? `\nTracks ${b.upstream}` : ''}`"
         data-accept="branch commit"
         :data-drop-id="b.branch"
         :data-hint-branch="`Merge into ${b.branch}...`"
@@ -155,7 +208,20 @@ function openMenu(b: Branch, e: MouseEvent) {
         @pointerdown="startDrag($event, { tags: ['branch'], id: b.branch, label: b.branch })"
         @gm-drop="emit('drop', ($event as CustomEvent<DropDetail>).detail, b.branch)"
       >
+        <button
+          v-if="under"
+          class="fold"
+          :class="{ open: !folded.has(b.branch) }"
+          :aria-expanded="!folded.has(b.branch)"
+          :title="folded.has(b.branch) ? `Show the ${under} ${under === 1 ? 'branch' : 'branches'} under ${b.branch}` : `Hide the branches under ${b.branch}`"
+          @click.stop="toggleFold(b.branch)"
+          @pointerdown.stop
+        >
+          <ChevronRightIcon :size="12" aria-hidden="true" />
+        </button>
+        <span v-else-if="sec.nested" class="fold-space" />
         <span class="name">{{ b.branch }}</span>
+        <span v-if="under && folded.has(b.branch)" class="under muted">{{ under }}</span>
         <LockIcon
           v-if="isProtected(b)"
           class="lock"
@@ -376,8 +442,43 @@ h3 {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  padding: 0.1875rem 0.875rem 0.1875rem 1.375rem;
+  padding: 0.1875rem 0.875rem 0.1875rem calc(1.375rem + var(--depth, 0) * 0.875rem);
   cursor: default;
+}
+
+.fold,
+.fold-space {
+  flex: none;
+  width: 0.875rem;
+  margin-right: -0.125rem;
+}
+
+.fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 0.875rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+}
+
+.fold svg {
+  transition: transform 0.12s ease;
+}
+
+.fold.open svg {
+  transform: rotate(90deg);
+}
+
+.fold:hover {
+  color: var(--text);
+}
+
+.under {
+  flex: none;
+  font-size: 0.75rem;
 }
 
 .branch:hover {

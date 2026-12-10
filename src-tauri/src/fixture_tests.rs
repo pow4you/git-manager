@@ -791,6 +791,7 @@ fn resplit_moves_commits_onto_new_branches_and_undoes() {
             delete_source: true,
             merge_into: None,
             move_off: false,
+            into_children: false,
         },
     )
     .unwrap();
@@ -836,6 +837,7 @@ fn resplit_keeps_dependent_commits_in_order_on_one_branch() {
             delete_source: false,
             merge_into: None,
             move_off: false,
+            into_children: false,
         },
     )
     .unwrap();
@@ -879,6 +881,7 @@ fn resplit_reports_conflicts_and_bad_names() {
             delete_source: false,
             merge_into: None,
             move_off: false,
+            into_children: false,
         },
     )
     .unwrap_err();
@@ -921,7 +924,8 @@ fn resplit_reports_conflicts_and_bad_names() {
             &resplit::Finish {
                 delete_source: true,
                 merge_into: None,
-                move_off: false
+                move_off: false,
+                into_children: false
             }
         )
         .unwrap_err()
@@ -938,7 +942,8 @@ fn resplit_reports_conflicts_and_bad_names() {
             &resplit::Finish {
                 delete_source: true,
                 merge_into: None,
-                move_off: false
+                move_off: false,
+                into_children: false
             }
         )
         .unwrap_err()
@@ -954,7 +959,8 @@ fn resplit_reports_conflicts_and_bad_names() {
             &resplit::Finish {
                 delete_source: false,
                 merge_into: None,
-                move_off: false
+                move_off: false,
+                into_children: false
             }
         )
         .unwrap_err()
@@ -1066,6 +1072,7 @@ fn undo_refuses_after_later_work_and_reads_old_entries() {
             delete_source: false,
             merge_into: None,
             move_off: false,
+            into_children: false,
         },
     )
     .unwrap();
@@ -1843,6 +1850,7 @@ fn resplit_then_merge_each_branch_into_main() {
             delete_source: false,
             merge_into: Some("main"),
             move_off: false,
+            into_children: false,
         },
     )
     .unwrap();
@@ -1893,6 +1901,7 @@ fn resplit_then_merge_each_branch_into_main() {
             delete_source: false,
             merge_into: Some("main"),
             move_off: false,
+            into_children: false,
         },
     )
     .unwrap();
@@ -1921,6 +1930,7 @@ fn resplit_then_merge_each_branch_into_main() {
             delete_source: false,
             merge_into: Some("mixed"),
             move_off: false,
+            into_children: false,
         },
     )
     .unwrap_err();
@@ -2802,6 +2812,7 @@ fn moves_commits_off_the_checked_out_branch_and_undoes() {
             delete_source: false,
             merge_into: None,
             move_off: true,
+            into_children: false,
         },
     )
     .unwrap_err();
@@ -2819,7 +2830,8 @@ fn moves_commits_off_the_checked_out_branch_and_undoes() {
             &resplit::Finish {
                 delete_source: false,
                 merge_into: None,
-                move_off: true
+                move_off: true,
+                into_children: false
             }
         )
         .unwrap_err()
@@ -2836,6 +2848,7 @@ fn moves_commits_off_the_checked_out_branch_and_undoes() {
             delete_source: false,
             merge_into: None,
             move_off: true,
+            into_children: false,
         },
     )
     .unwrap();
@@ -2875,6 +2888,7 @@ fn moves_commits_off_a_branch_that_is_not_checked_out() {
             delete_source: false,
             merge_into: None,
             move_off: true,
+            into_children: false,
         },
     )
     .unwrap();
@@ -3172,4 +3186,290 @@ fn a_vue_component_is_split_as_one_commit() {
     assert!(comp.len() > 1, "{comp:?}");
     assert_eq!(p.groups.len(), 1, "{:?}", p.groups);
     assert!(comp.iter().all(|id| p.groups[0].units.contains(id)));
+}
+
+/// main, then an epic with a feature that adds a helper.
+fn epic_repo() -> Fixture {
+    let f = plain_repo();
+    identity(&f);
+    write(&f, "src/util.ts", "export const one = 1;\n");
+    write(&f, "src/page.ts", "export const page = 1;\n");
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "app"]);
+    sh(&f.work, &["checkout", "-q", "-b", "M15"]);
+    sh(&f.work, &["checkout", "-q", "-b", "dates"]);
+    write(
+        &f,
+        "src/util.ts",
+        "export const one = 1;\n\nexport function formatDate(d: Date) {\n  return d.toISOString();\n}\n",
+    );
+    sh(&f.work, &["commit", "-q", "-am", "Add formatDate helper"]);
+    sh(&f.work, &["checkout", "-q", "M15"]);
+    crate::nesting::set_parent(&f.work, "dates", Some("M15")).unwrap();
+    f
+}
+
+#[test]
+fn parents_are_stored_per_branch_and_follow_renames() {
+    let f = epic_repo();
+    sh(&f.work, &["branch", "sub", "dates"]);
+    crate::nesting::set_parent(&f.work, "sub", Some("dates")).unwrap();
+    // Any depth, but no loops.
+    let err = crate::nesting::set_parent(&f.work, "M15", Some("sub")).unwrap_err();
+    assert!(err.contains("would make a loop"), "{err}");
+    sh(&f.work, &["branch", "-m", "dates", "feat/dates"]);
+    let info = branches::list(&f.work).unwrap();
+    assert_eq!(
+        info.parents.get("feat/dates").map(String::as_str),
+        Some("M15")
+    );
+    // The child's own record moved with it; the grandchild still names the old name, which is gone.
+    assert!(!info.parents.contains_key("sub"));
+    crate::nesting::set_parent(&f.work, "sub", Some("feat/dates")).unwrap();
+    let info = branches::list(&f.work).unwrap();
+    assert_eq!(
+        info.parents.get("sub").map(String::as_str),
+        Some("feat/dates")
+    );
+    // The auto brancher picks branches everywhere unless turned off for a branch.
+    assert!(info.branch_off.contains(&"main".to_string()));
+    crate::nesting::set_branch_off(&f.work, "M15", Some(false)).unwrap();
+    let info = branches::list(&f.work).unwrap();
+    assert!(!info.branch_off.contains(&"M15".to_string()));
+    assert!(info.branch_off.contains(&"main".to_string()));
+    crate::nesting::set_parent(&f.work, "sub", None).unwrap();
+    assert!(!branches::list(&f.work).unwrap().parents.contains_key("sub"));
+}
+
+#[test]
+fn a_child_merged_into_its_parent_counts_as_merged() {
+    let f = epic_repo();
+    let merged = |f: &Fixture| {
+        branches::list(&f.work)
+            .unwrap()
+            .branches
+            .into_iter()
+            .find(|b| b.branch == "dates")
+            .unwrap()
+            .merged
+    };
+    assert!(!merged(&f));
+    sh(
+        &f.work,
+        &["merge", "-q", "--no-ff", "-m", "Merge dates", "dates"],
+    );
+    assert!(merged(&f));
+}
+
+fn target(f: &Fixture, message: &str) -> Option<crate::nesting::CommitTarget> {
+    crate::nesting::commit_target(&f.work, message).unwrap()
+}
+
+fn on_branch(f: &Fixture) -> String {
+    sh(&f.work, &["branch", "--show-current"])
+}
+
+#[test]
+fn on_an_epic_a_commit_goes_to_the_child_it_builds_on_or_a_new_one() {
+    let f = epic_repo();
+    // Uses the helper the child adds: onto the child.
+    write(
+        &f,
+        "src/page.ts",
+        "import { formatDate } from './util';\nexport const page = formatDate(new Date());\n",
+    );
+    sh(&f.work, &["add", "."]);
+    let t = target(&f, "Show the date on the page").unwrap();
+    assert_eq!((t.branch.as_str(), t.existing), ("dates", true));
+    let before = rev_of(&f, "M15");
+    let hash =
+        crate::nesting::commit_to_branch(&f.work, "dates", "Show the date on the page", None)
+            .unwrap();
+    assert_eq!(on_branch(&f), "dates");
+    assert_eq!(rev_of(&f, "dates"), hash);
+    assert_eq!(rev_of(&f, "M15"), before);
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+    assert!(
+        std::fs::read_to_string(f.work.join("src/util.ts"))
+            .unwrap()
+            .contains("formatDate")
+    );
+    assert!(
+        std::fs::read_to_string(f.work.join("src/page.ts"))
+            .unwrap()
+            .contains("formatDate(new Date())")
+    );
+
+    // Something unrelated on the epic: a new branch under it.
+    sh(&f.work, &["checkout", "-q", "M15"]);
+    write(&f, "notes.md", "notes\n");
+    sh(&f.work, &["add", "notes.md"]);
+    let t = target(&f, "Add release notes").unwrap();
+    assert!(!t.existing);
+    assert_eq!(
+        (t.branch.as_str(), t.start.as_str(), t.parent.as_deref()),
+        ("feat/release-notes", "M15", Some("M15"))
+    );
+    crate::nesting::commit_to_branch(
+        &f.work,
+        &t.branch,
+        "Add release notes",
+        Some((&t.start, t.parent.as_deref())),
+    )
+    .unwrap();
+    assert_eq!(on_branch(&f), "feat/release-notes");
+    let info = branches::list(&f.work).unwrap();
+    assert_eq!(
+        info.parents.get("feat/release-notes").map(String::as_str),
+        Some("M15")
+    );
+
+    // More work on the same notes builds on the branch's own commit: it stays.
+    write(&f, "notes.md", "more notes\n");
+    sh(&f.work, &["add", "notes.md"]);
+    assert!(target(&f, "More notes").is_none());
+    // Unless turned off, an unrelated change on that feature starts a branch next to it.
+    write(&f, "src/page.ts", "export const page = 2;\n");
+    sh(&f.work, &["add", "src/page.ts"]);
+    sh(&f.work, &["reset", "-q", "--", "notes.md"]);
+    let t = target(&f, "Fix the page constant").unwrap();
+    assert_eq!(
+        (t.start.as_str(), t.parent.as_deref(), t.existing),
+        ("M15", Some("M15"), false)
+    );
+    crate::nesting::set_branch_off(&f.work, "feat/release-notes", Some(false)).unwrap();
+    assert!(target(&f, "Fix the page constant").is_none());
+}
+
+#[test]
+fn an_unrelated_commit_on_a_feature_starts_a_branch_next_to_it() {
+    let f = epic_repo();
+    sh(&f.work, &["checkout", "-q", "dates"]);
+    write(&f, "notes.md", "notes\n");
+    sh(&f.work, &["add", "notes.md"]);
+    let t = target(&f, "Add release notes").unwrap();
+    assert_eq!(
+        (t.start.as_str(), t.parent.as_deref()),
+        ("M15", Some("M15"))
+    );
+    crate::nesting::commit_to_branch(
+        &f.work,
+        &t.branch,
+        "Add release notes",
+        Some((&t.start, t.parent.as_deref())),
+    )
+    .unwrap();
+    assert_eq!(on_branch(&f), t.branch);
+    // Cut from the epic, so the feature's helper is not on it.
+    assert_eq!(rev_of(&f, &format!("{}~1", t.branch)), rev_of(&f, "M15"));
+    assert!(
+        !std::fs::read_to_string(f.work.join("src/util.ts"))
+            .unwrap()
+            .contains("formatDate")
+    );
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+    let info = branches::list(&f.work).unwrap();
+    assert_eq!(info.parents.get(&t.branch).map(String::as_str), Some("M15"));
+}
+
+#[test]
+fn a_fresh_branch_keeps_its_first_commit_and_main_branches_off() {
+    let f = epic_repo();
+    sh(&f.work, &["checkout", "-q", "-b", "fresh", "main"]);
+    write(&f, "notes.md", "notes\n");
+    sh(&f.work, &["add", "notes.md"]);
+    assert!(
+        target(&f, "Add release notes").is_none(),
+        "its first story stays"
+    );
+    sh(&f.work, &["checkout", "-q", "main"]);
+    let t = target(&f, "Add release notes").unwrap();
+    assert_eq!((t.start.as_str(), t.parent), ("main", None));
+    crate::nesting::commit_to_branch(
+        &f.work,
+        &t.branch,
+        "Add release notes",
+        Some((&t.start, None)),
+    )
+    .unwrap();
+    assert_eq!(on_branch(&f), t.branch);
+    assert!(
+        !branches::list(&f.work)
+            .unwrap()
+            .parents
+            .contains_key(&t.branch)
+    );
+}
+
+#[test]
+fn commit_to_a_child_refuses_half_staged_files_and_keeps_everything() {
+    let f = epic_repo();
+    write(
+        &f,
+        "src/page.ts",
+        "import { formatDate } from './util';\nexport const page = 2;\n",
+    );
+    sh(&f.work, &["add", "."]);
+    write(
+        &f,
+        "src/page.ts",
+        "import { formatDate } from './util';\nexport const page = 3;\n",
+    );
+    let err = crate::nesting::commit_to_branch(&f.work, "dates", "Page", None).unwrap_err();
+    assert!(err.contains("unstaged changes"), "{err}");
+    assert_eq!(on_branch(&f), "M15");
+    assert!(
+        std::fs::read_to_string(f.work.join("src/page.ts"))
+            .unwrap()
+            .contains("page = 3")
+    );
+}
+
+#[test]
+fn a_parents_commits_become_child_branches_with_the_same_files() {
+    let f = plain_repo();
+    identity(&f);
+    sh(&f.work, &["checkout", "-q", "-b", "M15"]);
+    commit(&f.work, "a.txt", "story a");
+    commit(&f.work, "b.txt", "story b");
+    let tree = rev_of(&f, "M15^{tree}");
+    let source = resplit::load(&f.work, "M15", Some("main")).unwrap();
+    let (a, b) = (
+        source.commits[0].hash.clone(),
+        source.commits[1].hash.clone(),
+    );
+    let msg = resplit::create(
+        &f.work,
+        "M15",
+        "main",
+        &source.base,
+        &[group("story-a", &[&a]), group("story-b", &[&b])],
+        &resplit::Finish {
+            into_children: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        msg,
+        "Created story-a, story-b under M15, which is now a merge of each, with the same files."
+    );
+    assert_eq!(rev_of(&f, "M15^{tree}"), tree);
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+    assert_eq!(
+        sh(
+            &f.work,
+            &["log", "--first-parent", "--format=%s", "main..M15"]
+        ),
+        "Merge branch 'story-b' into M15\nMerge branch 'story-a' into M15"
+    );
+    let info = branches::list(&f.work).unwrap();
+    assert_eq!(info.parents.get("story-a").map(String::as_str), Some("M15"));
+    assert_eq!(info.parents.get("story-b").map(String::as_str), Some("M15"));
+    assert!(
+        info.branches
+            .iter()
+            .filter(|b| b.branch.starts_with("story-"))
+            .all(|b| b.merged)
+    );
 }

@@ -381,6 +381,9 @@ pub struct Finish<'a> {
     pub merge_into: Option<&'a str>,
     /// Move the commits off the source branch: it goes back to where it left the base.
     pub move_off: bool,
+    /// Make the new branches child branches of the source, which is rebuilt from where it left
+    /// the base as one merge commit per new branch, with the same files as before.
+    pub into_children: bool,
 }
 
 pub fn create(
@@ -395,8 +398,14 @@ pub fn create(
         delete_source,
         merge_into,
         move_off,
+        into_children,
     } = *finish;
     ensure_idle(repo)?;
+    if into_children && (move_off || delete_source || merge_into.is_some()) {
+        return Err(format!(
+            "Making child branches of {branch} rebuilds it; it cannot also be deleted, moved or merged elsewhere."
+        ));
+    }
     if move_off && delete_source {
         return Err(format!(
             "Either delete {branch} or move the commits off it, not both."
@@ -451,6 +460,18 @@ pub fn create(
             }
         }
     }
+    if into_children {
+        if assigned < source.commits.len() {
+            return Err(format!(
+                "Some commits of {branch} are not on a new branch; rebuilding {branch} from its children would drop them."
+            ));
+        }
+        if let Some(remote) = pushed_to(repo, &source.commits[0].hash) {
+            return Err(format!(
+                "{remote} already has commits of {branch}; rebuilding it would rewrite pushed history."
+            ));
+        }
+    }
     if delete_source {
         if source.checked_out {
             return Err(format!(
@@ -482,6 +503,9 @@ pub fn create(
         return Err(problems.join("\n"));
     }
     let source_tip = rev(repo, &format!("refs/heads/{branch}")).unwrap_or_default();
+    if into_children {
+        return into_children_of(repo, branch, &fork, &source_tip, &previews);
+    }
     let mut script = String::new();
     let mut changes = Vec::new();
     for p in &previews {
@@ -587,6 +611,80 @@ pub fn create(
         ));
     }
     Ok(msg)
+}
+
+/// Create the new branches as children of `branch` and rebuild `branch` from `fork` as a
+/// merge commit per child, in board order. The result must have exactly the files `branch` had,
+/// so a checked-out `branch` moves without touching the index or work tree.
+fn into_children_of(
+    repo: &Path,
+    branch: &str,
+    fork: &str,
+    source_tip: &str,
+    previews: &[GroupPreview],
+) -> Result<String, String> {
+    let mut tip = fork.to_string();
+    for p in previews {
+        let theirs = p.tip.clone().unwrap_or_default();
+        match merge_trees(repo, &tip, &theirs, None)? {
+            Ok(tree) => {
+                let message = merge::default_message(
+                    repo,
+                    &format!("refs/heads/{}", p.name),
+                    &p.name,
+                    branch,
+                );
+                tip = commit_tree(repo, &tree, &[&tip, &theirs], &format!("{message}\n"), None)?;
+            }
+            Err(files) => {
+                return Err(format!(
+                    "{} conflicts with the branches merged before it ({}).",
+                    p.name,
+                    files.join(", ")
+                ));
+            }
+        }
+    }
+    let tree_of = |c: &str| rev(repo, &format!("{c}^{{tree}}"));
+    if tree_of(&tip) != tree_of(source_tip) {
+        return Err(format!(
+            "Rebuilt from these branches, {branch} would not have the same files as now. Put the commits back in their original order."
+        ));
+    }
+    let names: Vec<&str> = previews.iter().map(|p| p.name.as_str()).collect();
+    let label = format!("Make {} child branches of {branch}", names.join(", "));
+    let mut script = String::new();
+    let mut changes = Vec::new();
+    for p in previews {
+        let t = p.tip.clone().unwrap_or_default();
+        script.push_str(&format!("create refs/heads/{} {t}\n", p.name));
+        changes.push(RefChange::branch(&p.name, None, Some(t)));
+    }
+    script.push_str(&format!("update refs/heads/{branch} {tip} {source_tip}\n"));
+    changes.push(RefChange::branch(
+        branch,
+        Some(source_tip.to_string()),
+        Some(tip.clone()),
+    ));
+    git::run_with_input(
+        repo,
+        &[
+            "update-ref",
+            "-m",
+            &format!("git-manager: {label}"),
+            "--stdin",
+        ],
+        script.as_bytes(),
+    )?;
+    // Same tree, so a checked-out branch needs no reset: the index still matches.
+    undo::record(repo, &label, changes)?;
+    for n in &names {
+        let _ = crate::nesting::set_parent(repo, n, Some(branch));
+    }
+    Ok(format!(
+        "Created {} under {branch}, which is now a merge of each, with the same files.",
+        names.join(", ")
+    ))
 }
 
 /// `pick` that keeps the committer date as well, so a copy of a commit made with a chosen

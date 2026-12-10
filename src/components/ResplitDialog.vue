@@ -17,6 +17,8 @@ const props = defineProps<{
   mergeInto?: string | null;
   /** The branch is protected by its layout, so moving the commits off it is offered. */
   protectedBranch?: boolean;
+  /** Start with "Make them child branches" ticked. */
+  intoChildren?: boolean;
 }>();
 const emit = defineEmits<{ close: []; created: [message: string] }>();
 
@@ -40,6 +42,8 @@ const deleteSource = ref(false);
 const moveOffSource = ref(!!props.moveOff);
 /** Merge each new branch into the default branch afterwards. */
 const mergeAfter = ref(false);
+/** The new branches become child branches of this one, which is rebuilt as a merge of each. */
+const asChildren = ref(!!props.intoChildren);
 const mergeTarget = computed(() => {
   const d = props.mergeInto ?? props.info.defaultBranch;
   return d && d !== props.branch ? d : null;
@@ -213,14 +217,31 @@ watch(
 const problems = computed(() => filled.value.some((c) => previews.value.get(c.id)?.problem || previews.value.get(c.id)?.conflict));
 
 const canDelete = computed(
-  () => !!source.value && !source.value.checkedOut && unassigned.value.length === 0 && !moveOffSource.value,
+  () => !!source.value && !source.value.checkedOut && unassigned.value.length === 0 && !moveOffSource.value && !asChildren.value,
+);
+const canChildren = computed(() => !!source.value && unassigned.value.length === 0);
+watch(canChildren, (ok) => {
+  if (!ok) asChildren.value = false;
+});
+watch(asChildren, (on) => {
+  if (on) {
+    moveOffSource.value = false;
+    mergeAfter.value = false;
+  }
+});
+const childrenTitle = computed(() =>
+  unassigned.value.length
+    ? `Some commits are left out; rebuilding ${props.branch} from its children would drop them.`
+    : `Each column becomes a branch under ${props.branch}, and ${props.branch} is rebuilt from where it left ${
+        baseRef.value ?? "the base"
+      } as one merge commit per child, in board order. Its files stay exactly the same, so nothing in the work tree changes. Refused for commits that are already pushed. Undo puts it back.`,
 );
 watch(canDelete, (ok) => {
   if (!ok) deleteSource.value = false;
 });
 
 const offerMoveOff = computed(() => !!props.protectedBranch || !!props.moveOff);
-const canMoveOff = computed(() => !!source.value && unassigned.value.length === 0 && !deleteSource.value);
+const canMoveOff = computed(() => !!source.value && unassigned.value.length === 0 && !deleteSource.value && !asChildren.value);
 const moveOffTitle = computed(() => {
   if (unassigned.value.length) return `Some commits are left out; moving them off ${props.branch} would drop them.`;
   const back = source.value ? ` (${source.value.base.slice(0, 8)}, ${source.value.baseSubject})` : "";
@@ -229,7 +250,9 @@ const moveOffTitle = computed(() => {
   } Refused for commits that are already pushed. Undo puts them back.`;
 });
 // Merging the branches back into the branch they are moved off would undo the move.
-const canMerge = computed(() => !!mergeTarget.value && !(moveOffSource.value && mergeTarget.value === props.branch));
+const canMerge = computed(
+  () => !!mergeTarget.value && !asChildren.value && !(moveOffSource.value && mergeTarget.value === props.branch),
+);
 watch(canMerge, (ok) => {
   if (!ok) mergeAfter.value = false;
 });
@@ -255,9 +278,10 @@ async function create() {
       baseRef.value,
       source.value.base,
       filled.value.map((c) => ({ name: c.name.trim(), commits: c.commits })),
-      deleteSource.value,
+      deleteSource.value && !asChildren.value,
       mergeAfter.value && canMerge.value ? mergeTarget.value : null,
       moveOffSource.value && canMoveOff.value,
+      asChildren.value && canChildren.value,
     );
     emit("created", msg);
   } catch (e) {
@@ -381,6 +405,10 @@ async function create() {
       <p v-if="error" class="error">{{ error }}</p>
 
       <footer>
+        <label class="delete" :title="childrenTitle">
+          <input v-model="asChildren" type="checkbox" :disabled="!canChildren || busy" />
+          Make them child branches of {{ branch }}
+        </label>
         <label v-if="offerMoveOff" class="delete" :title="moveOffTitle">
           <input v-model="moveOffSource" type="checkbox" :disabled="!canMoveOff || busy" />
           Move the commits off {{ branch }}
@@ -404,7 +432,9 @@ async function create() {
           {{
             busy
               ? "Creating..."
-              : `Create ${filled.length} ${filled.length === 1 ? "branch" : "branches"}${
+              : asChildren && canChildren
+                ? `Create ${filled.length} ${filled.length === 1 ? "branch" : "branches"} under ${branch}`
+                : `Create ${filled.length} ${filled.length === 1 ? "branch" : "branches"}${
                   moveOffSource && canMoveOff ? ` and move them off ${branch}` : mergeAfter && canMerge ? ` and merge into ${mergeTarget}` : ""
                 }`
           }}

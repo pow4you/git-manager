@@ -11,7 +11,14 @@ import SpreadFields from "./SpreadFields.vue";
 
 // `splitting`: a commit of a reshape is being redone in parts; there is no Undo then, the
 // reshape's Abort covers it. `branch`: the checked-out branch, null when detached.
-const props = defineProps<{ repo: string; splitting: boolean; branch: string | null; protectedBranch: boolean }>();
+const props = defineProps<{
+  repo: string;
+  splitting: boolean;
+  branch: string | null;
+  protectedBranch: boolean;
+  /** The branch is an epic the auto brancher picks branches for: it fills the Branch fields. */
+  branchOff?: boolean;
+}>();
 // `onBranches`: some commits went to new branches.
 const emit = defineEmits<{ close: []; done: [message: string, onBranches: boolean] }>();
 
@@ -94,7 +101,7 @@ onMounted(async () => {
     loading.value = false;
   }
   // On a protected branch the commits should go elsewhere, so the branches come pre-filled.
-  if (props.protectedBranch && canBranch.value && groups.value.length) void suggestBranches();
+  if ((props.protectedBranch || props.branchOff) && canBranch.value && groups.value.length) void suggestBranches();
 });
 
 function cardsOf(col: number): Card[] {

@@ -29,6 +29,24 @@ export interface BranchInfo {
   defaultRemoteBranch: string | null;
   head: string | null;
   headHash: string | null;
+  /** Local branch to its parent branch, to any depth. */
+  parents: Record<string, string>;
+  /** Local branches whose commits are offered a child branch. */
+  branchOff: string[];
+}
+
+/** Where the auto brancher would put the staged changes, when not on the checked-out branch. */
+export interface CommitTarget {
+  /** The checked-out branch the commit would otherwise go on. */
+  head: string;
+  branch: string;
+  /** An open child branch the changes build on, rather than a new branch. */
+  existing: boolean;
+  /** A new branch: where it starts. */
+  start: string;
+  /** A new branch: the parent branch it goes under. */
+  parent: string | null;
+  reason: string;
 }
 
 export interface RefLabel {
@@ -621,8 +639,17 @@ export const api = {
   undoLast: (repo: string) => invoke<string>("undo_last", { repo }),
   branchNameProblem: (repo: string, name: string, except: string | null) =>
     invoke<string | null>("branch_name_problem", { repo, name, except }),
-  createBranch: (repo: string, name: string, start: string, switchTo: boolean) =>
-    invoke<string>("create_branch", { repo, name, start, switch: switchTo }),
+  createBranch: (repo: string, name: string, start: string, switchTo: boolean, parent: string | null = null) =>
+    invoke<string>("create_branch", { repo, name, start, switch: switchTo, parent }),
+  setBranchParent: (repo: string, branch: string, parent: string | null) =>
+    invoke<null>("set_branch_parent", { repo, branch, parent }),
+  /** Whether the auto brancher picks the branch for commits on it; null goes back to on. */
+  setBranchOff: (repo: string, branch: string, on: boolean | null) => invoke<null>("set_branch_off", { repo, branch, on }),
+  /** null: the commit belongs on the checked-out branch. */
+  commitTarget: (repo: string, message: string) => invoke<CommitTarget | null>("commit_target", { repo, message }),
+  /** Commit what is staged on `branch` and switch to it; with `start`, a new branch from there. */
+  commitToBranch: (repo: string, branch: string, message: string, start: string | null, parent: string | null) =>
+    invoke<string>("commit_to_branch", { repo, branch, message, start, parent }),
   renameBranch: (repo: string, old: string, name: string) => invoke<string>("rename_branch", { repo, old, new: name }),
   deleteBranch: (repo: string, name: string) => invoke<string>("delete_branch", { repo, name }),
   commitContext: (repo: string, hash: string) => invoke<CommitContext>("commit_context", { repo, hash }),
@@ -685,7 +712,8 @@ export const api = {
     deleteSource: boolean,
     mergeInto: string | null = null,
     moveOff = false,
-  ) => invoke<string>("resplit_create", { repo, branch, baseRef, base, groups, deleteSource, mergeInto, moveOff }),
+    intoChildren = false,
+  ) => invoke<string>("resplit_create", { repo, branch, baseRef, base, groups, deleteSource, mergeInto, moveOff, intoChildren }),
   mergePreview: (repo: string, source: string, target: string) =>
     invoke<MergePreview>("merge_preview", { repo, source, target }),
   mergeBranch: (repo: string, source: string, target: string, message: string) =>

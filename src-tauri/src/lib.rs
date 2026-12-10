@@ -11,6 +11,7 @@ mod graph;
 mod hub;
 mod ide;
 mod merge;
+mod nesting;
 mod numstat;
 mod profiles;
 mod queue;
@@ -121,8 +122,56 @@ async fn create_branch(
     name: String,
     start: String,
     switch: bool,
+    parent: Option<String>,
 ) -> Result<String, String> {
-    blocking(move || commits::create_branch(&PathBuf::from(repo), &name, &start, switch)).await
+    blocking(move || {
+        let repo = PathBuf::from(repo);
+        let msg = commits::create_branch(&repo, &name, &start, switch)?;
+        match parent.filter(|p| !p.is_empty()) {
+            Some(p) => nesting::set_parent(&repo, &name, Some(&p))
+                .map(|_| msg.clone())
+                .or_else(|e| Ok(format!("{msg} It could not be put under {p}: {e}"))),
+            None => Ok(msg),
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+async fn set_branch_parent(
+    repo: String,
+    branch: String,
+    parent: Option<String>,
+) -> Result<(), String> {
+    blocking(move || nesting::set_parent(&PathBuf::from(repo), &branch, parent.as_deref())).await
+}
+
+#[tauri::command]
+async fn set_branch_off(repo: String, branch: String, on: Option<bool>) -> Result<(), String> {
+    blocking(move || nesting::set_branch_off(&PathBuf::from(repo), &branch, on)).await
+}
+
+#[tauri::command]
+async fn commit_target(
+    repo: String,
+    message: String,
+) -> Result<Option<nesting::CommitTarget>, String> {
+    blocking(move || nesting::commit_target(&PathBuf::from(repo), &message)).await
+}
+
+#[tauri::command]
+async fn commit_to_branch(
+    repo: String,
+    branch: String,
+    message: String,
+    start: Option<String>,
+    parent: Option<String>,
+) -> Result<String, String> {
+    blocking(move || {
+        let new = start.as_deref().map(|s| (s, parent.as_deref()));
+        nesting::commit_to_branch(&PathBuf::from(repo), &branch, &message, new)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -665,6 +714,7 @@ async fn resplit_create(
     delete_source: bool,
     merge_into: Option<String>,
     move_off: Option<bool>,
+    into_children: Option<bool>,
 ) -> Result<String, String> {
     blocking(move || {
         resplit::create(
@@ -677,6 +727,7 @@ async fn resplit_create(
                 delete_source,
                 merge_into: merge_into.as_deref(),
                 move_off: move_off.unwrap_or(false),
+                into_children: into_children.unwrap_or(false),
             },
         )
     })
@@ -993,6 +1044,10 @@ pub fn run() {
             stash_restore,
             branch_name_problem,
             create_branch,
+            set_branch_parent,
+            set_branch_off,
+            commit_target,
+            commit_to_branch,
             rename_branch,
             delete_branch,
             commit_context,
