@@ -292,10 +292,20 @@ export function installMockIpc() {
           // With a time-boxed layout, yesterday's period branch is still open (to show Close).
           const layout = branchingFor(settings as unknown as Settings, repo.path).layout;
           const main = fixture.branches.branches[0];
-          const extra =
+          const extra: (typeof main)[] =
             layout.kind === "timeboxed" && layout.period
               ? [{ ...main, branch: periodName(layout.period, layout, yesterday()), upstream: null, ahead: 0, behind: 0, isHead: false, merged: false, hash: "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00" }]
               : [];
+          // `?folders` adds branch names with slashes, to see them grouped into folders.
+          if (new URLSearchParams(location.search).has("folders")) {
+            for (const name of ["feat/search", "feat/ui/underline", "feat/ui/flag", "fix/footer"]) {
+              extra.push({ ...main, branch: name, name, fullRef: `refs/heads/${name}`, upstream: null, ahead: 0, behind: 0, isHead: false, merged: false });
+            }
+            const origin = fixture.branches.branches.find((b) => b.kind === "remote")!;
+            for (const name of ["feat/search", "release/1.0", "release/1.1"]) {
+              extra.push({ ...origin, branch: name, name: `origin/${name}`, fullRef: `refs/remotes/origin/${name}` });
+            }
+          }
           const own = branchingFor(settings as unknown as Settings, repo.path).defaultBranch;
           return {
             ...fixture.branches,
