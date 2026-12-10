@@ -547,7 +547,46 @@ pub fn continue_op(repo: &Path) -> Result<OperationState, String> {
     finish_step(repo, result)
 }
 
+/// Before aborting a rebase: untracked files that the branch's original tip has (a split commit's
+/// new files, left untracked) would block `git rebase --abort`. Those with exactly the content
+/// the abort restores are removed; any that differ stop the abort, so no work is lost.
+fn clear_untracked_for_abort(repo: &Path) -> Result<(), String> {
+    let Ok(orig) = fs::read_to_string(git_path(repo, "rebase-merge/orig-head")?) else {
+        return Ok(());
+    };
+    let orig = orig.trim();
+    let untracked = git::run(repo, &["-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "-z"])?;
+    let mut same = Vec::new();
+    let mut differ = Vec::new();
+    for path in untracked.split('\0').filter(|p| !p.is_empty()) {
+        let Some(committed) = git::try_run(repo, &["rev-parse", "--verify", "-q", &format!("{orig}:{path}")]) else {
+            continue;
+        };
+        let here = git::run(repo, &["hash-object", "--", path])?;
+        if here.trim() == committed.trim() {
+            same.push(path.to_string());
+        } else {
+            differ.push(path.to_string());
+        }
+    }
+    if !differ.is_empty() {
+        return Err(format!(
+            "Aborting would overwrite {}, which {} untracked and different from the branch's version. Move or commit {} first.",
+            differ.join(", "),
+            if differ.len() == 1 { "is" } else { "are" },
+            if differ.len() == 1 { "it" } else { "them" },
+        ));
+    }
+    for path in same {
+        fs::remove_file(repo.join(&path)).map_err(|e| format!("Could not remove {path}: {e}"))?;
+    }
+    Ok(())
+}
+
 pub fn abort_op(repo: &Path) -> Result<OperationState, String> {
+    if kind_in_progress(repo)? == "rebase" {
+        clear_untracked_for_abort(repo)?;
+    }
     let args: &[&str] = match kind_in_progress(repo)? {
         "rebase" => &["rebase", "--abort"],
         "merge" => &["merge", "--abort"],
