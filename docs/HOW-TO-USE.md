@@ -51,6 +51,14 @@ On a branch that a [layout](#working-with-a-layout) protects, the main button co
 5. **Move to...** another column, without dragging.
 6. **Commit all** runs `git commit` (with hooks) for each column, from left to right. Undo takes them all back as uncommitted changes.
 
+The two newest controls are not in the screenshot yet:
+
+- **Branch** (above each column's summary). Empty commits on the checked-out branch. A name puts that commit on a new branch cut from the current commit; columns with the same name share it. **Suggest branches** in the footer is the auto brancher: columns that build on each other share a branch, the rest get one each, named by the naming rule. On a protected branch the names are filled in when the splitter opens. **All on main** clears them.
+  - With "Merge ... into main with merge commits" ticked (the default), the checked-out branch gets its own columns and then a merge commit per new branch, and your files stay as they are. One Undo takes it all back.
+  - Unticked, the changes of the new branches leave your files and live only on those branches. A file that also keeps uncommitted lines is refused. Undo first brings them back as commits on the checked-out branch, a second Undo makes them uncommitted again.
+  - Nothing changes unless every branch applies cleanly.
+- **Stagger dates** spreads the author and commit dates over a window of dates, weekdays and hours, as Spread commit dates does, never before the current commit or in the future. Each column shows its date.
+
 ## Acting on a commit
 
 ![The commit menu](images/commit-menu.png)
