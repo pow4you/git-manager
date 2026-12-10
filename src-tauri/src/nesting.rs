@@ -116,14 +116,3 @@ pub fn set_branch_off(repo: &Path, branch: &str, on: Option<bool>) -> Result<(),
     let value = on.map(|b| if b { "true" } else { "false" });
     config_set(repo, branch, BRANCH_OFF, value)
 }
-
-/// Record each new branch as a child of the checked-out branch, when that one has children
-/// (an epic) and lets the auto brancher pick branches.
-pub fn adopt_if_branching_off(repo: &Path, parent: &str, names: &BTreeSet<String>) {
-    let nest = load(repo);
-    if nest.branches_off(parent) && !nest.children(parent).is_empty() {
-        for n in names.iter().filter(|n| n.as_str() != parent) {
-            let _ = set_parent(repo, n, Some(parent));
-        }
-    }
-}
