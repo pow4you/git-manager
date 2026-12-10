@@ -718,6 +718,12 @@ const canContinue = computed(() => {
   return !s.split || s.trackedChanges === 0;
 });
 
+function openNewBranch() {
+  const head = branchInfo.value?.head ?? null;
+  branchDialog.value = headHasChildren.value && head
+    ? { mode: "create", start: head, parent: head }
+    : { mode: "create", start: roles.value?.startFrom ?? head ?? "HEAD", parent: undefined };
+}
 function switchTo(branch: string) {
   void runOp(async (repo) => {
     await api.switchBranch(repo, branch);
@@ -1300,18 +1306,13 @@ onBeforeUnmount(() => {
         @clone="showClone = true"
         @remove="removeRepo"
       />
-      <div v-if="current" class="head-branch">
-        <span class="muted">Current branch</span>
-        <strong>{{ headLabel }}</strong>
-      </div>
-      <button v-if="current && identity" class="account"
-        data-settings-toggle
-        :title="accountTitle"
-        @click="openSettings('accounts')">
-        <AvatarImg :login="identity.login.value" :label="accountLabel" :size="1.125" />
-        <strong>{{ accountLabel }}</strong>
-        <span v-if="identity.login.value" class="muted">@{{ identity.login.value }}</span>
-      </button>
+      <BranchSwitcher
+        v-if="current"
+        :info="branchInfo"
+        :label="headLabel"
+        @switch="switchTo"
+        @new-branch="openNewBranch"
+      />
       <div class="spacer" />
       <template v-if="current">
         <button :disabled="fetching" title="git fetch --all --prune" @click="fetchAll">
@@ -1370,6 +1371,14 @@ onBeforeUnmount(() => {
         </button>
         <button :title="`Open this repository in ${ideName} (change in Settings, IDE)`" @click="openInIde()">
           Open in {{ ideName }}
+        </button>
+        <button v-if="identity" class="account"
+          data-settings-toggle
+          :title="accountTitle"
+          @click="openSettings('accounts')">
+          <AvatarImg :login="identity.login.value" :label="accountLabel" :size="1.125" />
+          <strong>{{ accountLabel }}</strong>
+          <span v-if="identity.login.value" class="muted">@{{ identity.login.value }}</span>
         </button>
         <button
           class="icon"
@@ -1443,13 +1452,7 @@ onBeforeUnmount(() => {
         @cleanup="showCleanup = true"
         @view="view = $event"
         @menu="openBranchMenu"
-        @new-branch="
-          branchDialog = {
-            mode: 'create',
-            start: headHasChildren ? branchInfo!.head! : (roles?.startFrom ?? branchInfo?.head ?? 'HEAD'),
-            parent: headHasChildren ? branchInfo!.head! : undefined,
-          }
-        "
+        @new-branch="openNewBranch"
         :roles="roles"
         :group-counts="groupCounts"
         @start-period="startPeriod"
