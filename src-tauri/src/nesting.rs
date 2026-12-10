@@ -20,7 +20,6 @@ pub struct Nesting {
 }
 
 impl Nesting {
-
     /// Whether the auto brancher picks the branch for commits made on `branch`; on unless
     /// turned off for it.
     pub fn branches_off(&self, branch: &str) -> bool {
