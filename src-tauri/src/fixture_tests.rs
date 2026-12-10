@@ -3232,3 +3232,48 @@ fn suggest_stage_stages_the_first_commit_of_the_split_from_every_change() {
     );
     assert_eq!(sh(&g.work, &["diff", "--name-only"]), "a.ts");
 }
+
+#[test]
+fn a_staged_new_file_commits_on_the_checked_out_branch() {
+    let f = plain_repo();
+    identity(&f);
+    sh(&f.work, &["checkout", "-q", "-b", "fresh"]);
+    write(&f, "page.html", "<p>new</p>\n");
+    write(&f, "f.txt", "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n");
+    sh(&f.work, &["add", "page.html", "f.txt"]);
+    let p = plan_with(&f, Options { one_commit: true, no_branching: true, ..Default::default() });
+    let (commits, lanes) = reviewed(&p);
+    // A hook that refuses the commit leaves the staging as it was.
+    let hook = f.work.join(".git/hooks/pre-commit");
+    std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+    let err = commit_plan::apply(&f.work, &commits, &lanes, false).unwrap_err();
+    assert!(err.starts_with("The commit failed; what was staged is as before."), "{err}");
+    assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "f.txt\npage.html");
+    std::fs::remove_file(&hook).unwrap();
+    commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();
+    assert_eq!(sh(&f.work, &["show", "--name-status", "--format=", "HEAD"]), "M\tf.txt\nA\tpage.html");
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn aborting_a_split_removes_its_untracked_files_only_when_unchanged() {
+    let (f, [c1, c2, c3]) = mixed_repo();
+    let tip = rev_of(&f, "HEAD");
+    let plan = reshape::load_plan(&f.work, None).unwrap();
+    let steps = [st(&c1, "pick", None), st(&c2, "split", None), st(&c3, "pick", None)];
+    reshape::apply(&f.work, "mixed", &plan.base, &steps, "Split").unwrap();
+    assert!(sh(&f.work, &["status", "--porcelain"]).contains("?? helper.ts"));
+    // Changed by hand: the abort is refused and nothing is lost.
+    let helper = std::fs::read_to_string(f.work.join("helper.ts")).unwrap();
+    write(&f, "helper.ts", "edited\n");
+    let err = reshape::abort_op(&f.work).unwrap_err();
+    assert!(err.starts_with("Aborting would overwrite helper.ts"), "{err}");
+    assert_eq!(std::fs::read_to_string(f.work.join("helper.ts")).unwrap(), "edited\n");
+    // As the split left it: the abort goes through.
+    write(&f, "helper.ts", &helper);
+    let s = reshape::abort_op(&f.work).unwrap();
+    assert_eq!(s.kind, "none");
+    assert_eq!(rev_of(&f, "HEAD"), tip);
+    assert_eq!(on_branch(&f), "mixed");
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+}
