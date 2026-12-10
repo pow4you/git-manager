@@ -647,6 +647,8 @@ pub fn apply_lines(
     result
 }
 
+/// Stage whole files. A path that is in neither the work tree nor the index is a deletion that
+/// is staged already; `git add` would fail on it ("pathspec did not match"), so it is skipped.
 pub fn stage_files(repo: &Path, paths: &[String]) -> Result<(), String> {
     if paths.is_empty() {
         return Ok(());
