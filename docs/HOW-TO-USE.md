@@ -4,7 +4,7 @@ The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); t
 
 - [The main window](#the-main-window)
 - [Committing](#committing)
-- [Splitting work into several commits](#splitting-work-into-several-commits)
+- [Reviewing the commits](#reviewing-the-commits)
 - [Acting on a commit](#acting-on-a-commit)
 - [Acting on a branch](#acting-on-a-branch)
 - [Putting a branch's commits on new branches (resplit)](#putting-a-branchs-commits-on-new-branches-resplit)
@@ -31,33 +31,32 @@ The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); t
 
 ![The Changes view](images/changes.png)
 
-1. **Changed files.** Tick a file or a folder to stage it; the numbers are lines added and removed, the letter is the status.
-2. **Split into commits** cuts all uncommitted changes into several commits. See [the next section](#splitting-work-into-several-commits).
+1. **Changed files.** Tick a file or a folder to stage it; the numbers are lines added and removed, the letter is the status. **Suggest stage** above the list stages only the changes that belong in the next commit (the first commit Suggest split would make, down to single lines) in place of what is staged, and suggests its message. Commit it, then click again for the next one.
+2. **The split button** (below Commit, after "or") says what it would do, for example "Commit as 3 commits on 2 branches..."; hover it for why. It cuts the changes (what is staged, or every uncommitted change when nothing is) into blocks, groups them into commits that each build on the ones before, gives each commit the branch it belongs on (see [Parent branches](#parent-branches-epics-features-and-deeper)), and opens [the review](#reviewing-the-commits). Nothing is written until you confirm.
 3. **Hunk checkbox.** Stages or unstages the whole hunk.
 4. **Line checkbox.** Click a line, or drag over several, to stage only those lines.
-5. **Summary and Suggest.** Suggest reads the staged diff and writes a summary and a description ("Add highlightMatch to search.ts"). It only fills fields that are empty or still hold its last suggestion.
-6. **Commit** commits what is staged to the current branch. **Later...** commits what is staged now at a time you choose (see [Queue](#scheduling-pushes)).
+5. **Summary and Suggest.** The summary is optional: without one, the commit gets a suggested message. Suggest reads the staged diff and writes a summary and a description ("Add highlightMatch to search.ts"). It only fills fields that are empty or still hold its last suggestion.
+6. **Commit** commits what is staged, as you selected it, as one commit with `git commit` (hooks included). Only its branch is picked: when it belongs on another branch (a child it builds on, or a new branch off a protected or busy branch), the button names it, the line below says why, and that branch is checked out afterwards. "Commit to <branch> instead" keeps it where you are. **Later...** commits what is staged now at a time you choose (see [Queue](#scheduling-pushes)).
 
-On a branch that a [layout](#working-with-a-layout) protects, the main button commits to a new branch instead.
+## Reviewing the commits
 
-## Splitting work into several commits
-
-![Split changes into commits](images/split.png)
+![Review the commits](images/review.png)
 
 1. **Left uncommitted.** Blocks with nothing tying them to another change start here, with the reason. The column stays pinned on the left while you scroll.
-2. **One commit per column.** The message is suggested from the blocks; edit it here.
-3. **A block.** One function, method, CSS rule or top-level key, shown as diff lines. Drag a block by its header, or click lines (Shift for a range) and drag only those.
+2. **One lane per branch.** The checked-out branch comes first, then existing branches and new ones. A lane shows where a new branch starts, its parent, and why the commits go there. Edit a new branch's name in place; **Move to main** puts the lane's commits back on the checked-out branch.
+3. **A block.** One function, method, CSS rule or top-level key, shown as diff lines. Drag a block by its header, or click lines (Shift for a range) and drag only those. Each commit's message is suggested from its blocks; edit it at the top of the column.
 4. **Why it is here**, for example "Adds helper, used in search.ts". A wrong link is easy to spot and undo.
-5. **Move to...** another column, without dragging.
-6. **Commit all** runs `git commit` (with hooks) for each column, from left to right. Undo takes them all back as uncommitted changes.
+5. **Branch of a commit.** Move a commit to another lane, or to a new branch named after it.
+6. **Confirm** writes every commit and branch at once. One Undo takes it all back: the changes are uncommitted again and the new branches are gone.
 
-The two newest controls are not in the screenshot yet:
+Below the lanes:
 
-- **Branch** (above each column's summary). Empty commits on the checked-out branch. A name puts that commit on a new branch cut from the current commit; columns with the same name share it. **Suggest branches** in the footer is the auto brancher: columns that build on each other share a branch, the rest get one each, named by the naming rule. On a protected branch the names are filled in when the splitter opens. **All on main** clears them.
-  - With "Merge ... into main with merge commits" ticked (the default), the checked-out branch gets its own columns and then a merge commit per new branch, and your files stay as they are. One Undo takes it all back.
-  - Unticked, the changes of the new branches leave your files and live only on those branches. A file that also keeps uncommitted lines is refused. Undo first brings them back as commits on the checked-out branch, a second Undo makes them uncommitted again.
-  - Nothing changes unless every branch applies cleanly.
-- **Stagger dates** spreads the author and commit dates over a window of dates, weekdays and hours, as Spread commit dates does, never before the current commit or in the future. Each column shows its date.
+- **Merge ... back into main.** Ticked, the new branches are merged into the checked-out branch with merge commits and your files stay as they are. Unticked, the changes on other branches leave your files and live only on those branches; a file that also keeps uncommitted lines is refused. When every commit goes to one other branch, that branch is checked out afterwards with the changes.
+- **Everything on main** turns branching off for this commit.
+- **Stagger dates** spreads the author and commit dates over a window of dates, weekdays and hours, as Spread commit dates does, never before the current commit or in the future. Each commit shows its date.
+- A block that uses a name its commit will not have (added later, left uncommitted, or on another branch) is marked, and Confirm waits until it is moved; **Reorder commits** fixes the order, **Confirm anyway** writes it as it is.
+
+While a commit is split during Reshape, every commit stays on the branch being reshaped.
 
 ## Acting on a commit
 
@@ -97,14 +96,14 @@ The menu also has Switch to, New branch from here, Push, Push later, Spread comm
 Any local branch can sit under a parent branch, to any depth: an epic with a feature branch per story, and branches under those. The sidebar shows children indented under their parent, like folders; the arrow folds a parent away. The parent is stored in the repository's git config (`branch.<name>.gm-parent`), so renaming a branch keeps it.
 
 1. **Make the structure.** "New child branch..." on a branch, the Parent field in New branch, or "Put under a parent branch..." for one that exists. No commits move.
-2. **Commit.** For every commit the auto brancher works out which branch it belongs on. A change builds on a commit when it uses a name the commit adds, edits what it changed, or touches the lines next to its edits.
-   - It builds on the branch's own commits (since its parent, or since the default branch; on the default branch, the unpushed ones): it stays, and the button is the usual Commit.
-   - It builds on an open child branch: it goes there.
+2. **Commit.** Commit and Suggest split work out which branch each commit belongs on. A change builds on a commit when it uses a name the commit adds, edits what it changed, or touches the lines next to its edits. Names come from the code's syntax tree, so a name in a string or a comment links nothing.
+   - It builds on an open child branch (or a sibling under the same parent): it goes there.
+   - It builds on the branch's own commits (since its parent, or since the default branch; on the default branch, the unpushed ones): it stays.
    - It builds on nothing, and the branch has no commits or children yet: it stays, as the branch's first story.
    - Otherwise it starts a new branch named from the summary: under the branch if it has children (an epic), next to it under the same parent if it is a feature with work of its own, or from the default branch.
 
-   When the commit goes elsewhere, the button names the branch and the line below says why; the commit goes there and that branch is checked out. "Commit to <branch> anyway" keeps it where you are, and "Commit here directly" in a branch's menu turns the auto brancher off for that branch. It decides by code, not by meaning: a docs or config change shares no names, so it counts as building on nothing.
-3. **Split into commits** on an epic fills the Branch fields by itself, and the new branches go under it.
+   Commits that build on each other go to the same branch. When a commit goes elsewhere, the Commit button names the branch and the review shows each lane with its reason; "Commit to <branch> instead" and "Everything on <branch>" keep it where you are, and "Commit here directly" in a branch's menu turns branching off for that branch. It decides by code, not by meaning: a docs or config change shares no names, so it counts as building on nothing.
+3. **Several stories at once.** Unrelated changes on an epic each get a new branch under it in the same review.
 4. **Finish a feature.** "Merge into <parent>..." comes first in its menu. Once the parent has all of it, it shows as merged.
 5. **Commits already on the epic.** "Turn its commits into child branches..." opens the resplit board with "Make them child branches of <epic>" ticked: each column becomes a child, and the epic is rebuilt as one merge commit per child, with exactly the same files. Refused for pushed commits.
 
@@ -130,12 +129,10 @@ Settings, Branches. Everything here is per repository; layouts are off until you
 3. **Start today's branch** creates the current period's branch from the integration branch and switches to it.
 4. **Close** appears on a period branch whose period is over and that is not merged yet. It merges the branch into the integration branch with a merge commit, then starts the current period's branch. Nothing happens on its own.
 5. **"2 changes"**: this branch's commits fall into two independent groups. Click to put them on separate branches.
-6. **Commit to new branch** creates a branch named from the summary at the current commit, switches to it and commits there. The protected branch does not move.
-7. **Commit to main anyway** commits directly.
+6. **Commit** never commits on a protected branch: the work goes to a new branch named from the summary, from where the layout starts new branches (or from the protected branch when it builds on commits only that branch has). The protected branch does not move.
+7. **Why** the commit goes there. "Commit to main instead" below it, or "Everything on main" in the review, commits directly.
 
 In an Environments layout, Promote merges the integration branch into testing and testing into production, each with a merge commit. New feature branches start from the current period branch, or from the integration branch.
-
-After "Commit all" in the splitter on a protected branch, the notice offers "Move to branches" for the new commits.
 
 ## Scheduling pushes
 
@@ -150,7 +147,7 @@ Queued items run while the app is open. While it is closed, a Windows scheduled 
 
 ## Undo, drag and drop
 
-- **Undo** (toolbar) reverts the last operation that changed branches: reshape, resplit, merge, move, copy, revert, reset, new, renamed or deleted branches, Commit all, spread dates. It works as long as nothing was committed on top since.
+- **Undo** (toolbar) reverts the last operation that changed branches: reshape, resplit, merge, move, copy, revert, reset, new, renamed or deleted branches, Commit (all its commits and branches at once), spread dates. It works as long as nothing was committed on top since.
 - **Drag a branch** (sidebar row or graph label) onto a local branch to merge it.
 - **Drag a commit** onto a branch for Move here and Copy here, or onto another commit of the checked-out branch to reorder (opens Reshape).
 - **Drop a folder** from Explorer onto the window to add it as a repository.
@@ -163,4 +160,4 @@ pnpm dev
 node scripts/doc-screenshots.mjs
 ```
 
-The script drives the installed Microsoft Edge headless against the dev server and writes `docs/images/*.png` at 2x. Pass scene names (`overview`, `changes`, `split`, `commit-menu`, `branch-menu`, `resplit`, `layout-settings`, `layout-at-work`, `drip-feed`) to take only those. `EDGE` points it at another Chromium browser.
+The script drives the installed Microsoft Edge headless against the dev server and writes `docs/images/*.png` at 2x. Pass scene names (`overview`, `changes`, `review`, `commit-menu`, `branch-menu`, `resplit`, `layout-settings`, `layout-at-work`, `drip-feed`) to take only those. `EDGE` points it at another Chromium browser.
