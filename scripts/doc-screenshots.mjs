@@ -233,7 +233,7 @@ const scenes = {
     await click({ sel: ".changes li.row.file .name", text: "search.ts" }, { wait: 700 });
     await shoot("changes", [
       { n: 1, target: { sel: ".changes ul.tree" }, at: "tl", pad: 2 },
-      { n: 2, target: { sel: ".changes .head-btn", text: "Split into commits...", contains: true }, at: "tr" },
+      { n: 2, target: { sel: "button.split" }, at: "tr" },
       { n: 3, target: { sel: ".diff .hunk-head", nth: 0 }, at: "tl" },
       { n: 4, target: { sel: ".diff .gutter", nth: 1 }, at: "left", pad: 2 },
       { n: 5, target: [{ sel: "input.summary" }, { sel: "button.suggest" }], at: "tl" },
@@ -241,15 +241,15 @@ const scenes = {
     ]);
   },
 
-  async split() {
-    await click(tab("Changes"), { wait: 600 });
-    await click(btn("Split into commits...", { contains: true }), { wait: 900 });
-    await shoot("split", [
+  async review() {
+    await click(tab("Changes"), { wait: 1200 });
+    await click({ sel: "button.split" }, { wait: 900 });
+    await shoot("review", [
       { n: 1, target: { sel: ".dialog section.column.out" }, at: "tl" },
-      { n: 2, target: { sel: ".dialog section.column:not(.out) input.summary", nth: 0 }, at: "tl" },
-      { n: 3, target: { sel: ".dialog section.column:not(.out) article.card", nth: 0 }, at: "l" },
-      { n: 4, target: { sel: ".dialog section.column:not(.out) .reason", nth: 0 }, at: "right", pad: 2 },
-      { n: 5, target: { sel: ".dialog section.column:not(.out) select.move", nth: 0 }, at: "right" },
+      { n: 2, target: { sel: ".dialog .lane-head", nth: 1 }, at: "tl" },
+      { n: 3, target: { sel: ".dialog .lane section.column article.card", nth: 0 }, at: "l" },
+      { n: 4, target: { sel: ".dialog .lane section.column .reason", nth: 0 }, at: "right", pad: 2 },
+      { n: 5, target: { sel: ".dialog .lane .col-head select.move", nth: 1 }, at: "right" },
       { n: 6, target: { sel: ".dialog button.primary" }, at: "tl" },
     ]);
   },
@@ -317,7 +317,7 @@ const scenes = {
       { n: 4, target: btn("Close"), at: "right" },
       { n: 5, target: { sel: ".sidebar .badge.groups" }, at: "right" },
       { n: 6, target: { sel: ".commit-row button.primary" }, at: "tl" },
-      { n: 7, target: { sel: "button.anyway" }, at: "left" },
+      { n: 7, target: { sel: ".commit .child-reason" }, at: "left" },
     ]);
   },
 
