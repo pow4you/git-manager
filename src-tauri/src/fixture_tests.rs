@@ -2024,6 +2024,7 @@ fn splits_by_evidence_and_commits_single_lines() {
         [
             vec![
                 pair("src/box.ts", "new file"),
+                pair("src/search.ts", "search"),
                 pair("src/search.ts", "highlightMatch")
             ],
             vec![pair("web/footer.css", ".footer")],
@@ -2050,11 +2051,7 @@ fn splits_by_evidence_and_commits_single_lines() {
     unsure.sort();
     assert_eq!(
         unsure,
-        [
-            ("f.txt", "top level"),
-            ("gone.txt", "deleted file"),
-            ("src/search.ts", "search")
-        ]
+        [("f.txt", "top level"), ("gone.txt", "deleted file"),]
     );
     let reason = |path: &str, symbol: &str| {
         p.units
@@ -2075,10 +2072,6 @@ fn splits_by_evidence_and_commits_single_lines() {
     assert_eq!(
         reason("web/footer.css", ".footer"),
         "Only change in its folder."
-    );
-    assert_eq!(
-        reason("src/search.ts", "search"),
-        "No link to other changes found. Same file as highlightMatch."
     );
     let box_unit = p.units.iter().find(|u| u.path == "src/box.ts").unwrap();
     // The blank line before the new function goes with it.
@@ -2104,12 +2097,23 @@ fn splits_by_evidence_and_commits_single_lines() {
         .collect();
     assert_eq!(line2.len(), 2);
     let search = p.units.iter().find(|u| u.symbol == "search").unwrap();
+    // search has no link of its own; it joins the only commit touching its file.
+    assert_eq!(
+        search.reason,
+        "No link found; every other change in this file is in this commit."
+    );
+    // Move it out by hand, as on the board, to commit it later with a line of f.txt.
     let mut commit_groups: Vec<autosplit::CommitGroup> = p
         .groups
         .iter()
         .map(|g| autosplit::CommitGroup {
             message: g.summary.clone(),
-            units: g.units.clone(),
+            units: g
+                .units
+                .iter()
+                .filter(|u| **u != search.id)
+                .cloned()
+                .collect(),
             ..Default::default()
         })
         .collect();
@@ -2284,6 +2288,11 @@ fn split_evidence_renames_moves_formatting_comments_and_lock_files() {
                 "Move slugify to text.ts".to_string(),
                 s(&["src/old.ts deleted file", "src/text.ts new file"])
             ),
+            // It uses both of the commits above, so it comes after them.
+            (
+                "Update other in util.ts".to_string(),
+                s(&["src/util.ts other"])
+            ),
             ("Format fmt.ts".to_string(), s(&["src/fmt.ts f"])),
             (
                 "Update comments in notes.ts".to_string(),
@@ -2292,10 +2301,9 @@ fn split_evidence_renames_moves_formatting_comments_and_lock_files() {
         ]
     );
     let other = p.units.iter().find(|u| u.symbol == "other").unwrap();
-    assert!(!p.groups.iter().any(|g| g.units.contains(&other.id)));
     assert_eq!(
         other.reason,
-        "Needs loadRepo (api.ts) and slugify (text.ts), which are in different commits."
+        "Uses loadRepo (api.ts) and slugify (text.ts), which are committed before it."
     );
     let api = p.units.iter().find(|u| u.path == "src/api.ts").unwrap();
     assert_eq!(api.label, "fetchRepo renamed to loadRepo");
@@ -3098,4 +3106,70 @@ fn split_onto_branches_refuses_before_changing_anything() {
     // Line 14 is still an unstaged change.
     assert!(status.lines().any(|l| l == "M f.txt"), "{status}");
     assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
+}
+
+#[test]
+fn suggested_branches_join_commits_in_the_wrong_order() {
+    let f = plain_repo();
+    sh(&f.work, &["checkout", "-q", "-b", "work"]);
+    let step = |path: &str, text: &str, msg: &str| {
+        write(&f, path, text);
+        sh(&f.work, &["add", "."]);
+        sh(&f.work, &["commit", "-q", "-m", msg]);
+        rev_of(&f, "HEAD")
+    };
+    // The user comes first, the helper it calls after it.
+    let user = step(
+        "src/app.ts",
+        "import { formatDate } from './util';\nconsole.log(formatDate(new Date()));\n",
+        "Update src (2 files)",
+    );
+    let notes = step("notes.txt", "unrelated\n", "Write notes");
+    let helper = step(
+        "src/util.ts",
+        "export function formatDate(d: Date) {\n  return d.toISOString();\n}\n",
+        "Add formatDate helper",
+    );
+    let got = autosplit::suggest_branches(&f.work, &[user.clone(), notes, helper.clone()]).unwrap();
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert_eq!(got[0].commits, [user, helper]);
+    // Named after the telling subject, not "Update src (2 files)".
+    assert_eq!(got[0].name, "feat/format-date-helper");
+}
+
+#[test]
+fn branch_names_skip_file_counts_and_repeated_words() {
+    assert_eq!(
+        crate::branching::name_words("Update src-tauri/src (4 files)", 4),
+        "src-tauri"
+    );
+    assert_eq!(
+        crate::branching::name_words("Update vue to 3.5.13", 4),
+        "vue-3-5-13"
+    );
+}
+
+#[test]
+fn a_vue_component_is_split_as_one_commit() {
+    let f = plain_repo();
+    identity(&f);
+    let base = "<script setup lang=\"ts\">\nconst a = 1;\n</script>\n\n<template>\n  <p>{{ a }}</p>\n</template>\n";
+    write(&f, "src/Comp.vue", base);
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "component"]);
+    write(
+        &f,
+        "src/Comp.vue",
+        "<script setup lang=\"ts\">\nconst a = 2;\nconst shown = true;\n</script>\n\n<template>\n  <p v-if=\"shown\">{{ a }}</p>\n</template>\n",
+    );
+    let p = autosplit::propose(&f.work).unwrap();
+    let comp: Vec<&String> = p
+        .units
+        .iter()
+        .filter(|u| u.path == "src/Comp.vue")
+        .map(|u| &u.id)
+        .collect();
+    assert!(comp.len() > 1, "{comp:?}");
+    assert_eq!(p.groups.len(), 1, "{:?}", p.groups);
+    assert!(comp.iter().all(|id| p.groups[0].units.contains(id)));
 }

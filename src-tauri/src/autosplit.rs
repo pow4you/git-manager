@@ -829,6 +829,15 @@ fn stage_file(
 // ---------------------------------------------------------------------------------------------
 // Branch suggestion for the resplit board
 
+/// A subject that only lists files ("Update src (4 files)", "Update a, b and 3 more"), which
+/// makes a poor branch name.
+fn generic_subject(s: &str) -> bool {
+    let s = s.trim();
+    s.ends_with(" files)")
+        || s.contains(" more (")
+        || (s.starts_with("Update ") && s.split_whitespace().count() <= 3)
+}
+
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BranchSuggestion {
@@ -854,24 +863,31 @@ fn ranges_meet(a: (u32, u32), b: (u32, u32), slack: u32) -> bool {
     a0 < b1 && b0 < a1
 }
 
-/// Whether the later commit `b` builds on the earlier `a`.
-fn depends(a: &CommitInfo, b: &CommitInfo) -> bool {
-    for (fb, tb) in b.files.iter().zip(&b.touched) {
-        // `b.uses` leaves out what `b` defines itself.
-        for u in tb.uses.iter().filter(|u| b.uses.contains(*u)) {
-            let found =
-                a.files
-                    .iter()
-                    .zip(&a.touched)
-                    .zip(&a.file_defines)
-                    .any(|((fa, ta), defs)| {
-                        defs.contains(u)
-                            && suggest::reaches(&fb.path, &fa.path, ta.public.contains(u))
-                    });
+/// Whether `user` uses a name that `def` adds or changes, where `user`'s files can reach it.
+fn uses_names(def: &CommitInfo, user: &CommitInfo) -> bool {
+    for (fb, tb) in user.files.iter().zip(&user.touched) {
+        // `user.uses` leaves out what `user` defines itself.
+        for u in tb.uses.iter().filter(|u| user.uses.contains(*u)) {
+            let found = def
+                .files
+                .iter()
+                .zip(&def.touched)
+                .zip(&def.file_defines)
+                .any(|((fa, ta), defs)| {
+                    defs.contains(u) && suggest::reaches(&fb.path, &fa.path, ta.public.contains(u))
+                });
             if found {
                 return true;
             }
         }
+    }
+    false
+}
+
+/// Whether the later commit `b` builds on the earlier `a`.
+fn depends(a: &CommitInfo, b: &CommitInfo) -> bool {
+    if uses_names(a, b) {
+        return true;
     }
     for (fb, tb) in b.files.iter().zip(&b.touched) {
         let b_old = fb.old_path.as_deref().unwrap_or(&fb.path);
@@ -977,16 +993,26 @@ pub fn suggest_branches(repo: &Path, commits: &[String]) -> Result<Vec<BranchSug
     let mut g = Groups::new(infos.len());
     for j in 0..infos.len() {
         for i in 0..j {
-            if depends(&infos[i], &infos[j]) {
+            // Also when the earlier commit uses what the later one adds: commits in the wrong
+            // order still cannot go to different branches.
+            if depends(&infos[i], &infos[j]) || uses_names(&infos[j], &infos[i]) {
                 g.union(i, j);
             }
         }
     }
     Ok(g.sets()
         .into_iter()
-        .map(|set| BranchSuggestion {
-            name: branching::name_for(repo, &infos[set[0]].subject),
-            commits: set.iter().map(|&i| infos[i].hash.clone()).collect(),
+        .map(|set| {
+            // Name the branch after its most telling subject, not a file count.
+            let subject = set
+                .iter()
+                .map(|&i| infos[i].subject.as_str())
+                .find(|s| !generic_subject(s))
+                .unwrap_or(&infos[set[0]].subject);
+            BranchSuggestion {
+                name: branching::name_for(repo, subject),
+                commits: set.iter().map(|&i| infos[i].hash.clone()).collect(),
+            }
         })
         .collect())
 }

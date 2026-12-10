@@ -62,13 +62,17 @@ export function jitter(key: string): number {
   return (n / 0xffffffff) * 2 - 1;
 }
 
+/** Less room per commit than this looks machine-made (31 commits a minute apart). */
+export const MIN_GAP = 10 * 60;
+
 /** One time per key, in order and unevenly spaced across the segments, or why the window is
  * too small. */
 export function spread(keys: string[], segs: [number, number][]): number[] | string {
   const n = keys.length;
   if (!n) return [];
   const total = segs.reduce((s, [a, b]) => s + (b - a), 0);
-  if (total < n * 60) return "The window leaves too little time: widen the dates, days or hours.";
+  if (total < n * MIN_GAP)
+    return `The window leaves less than ${MIN_GAP / 60} minutes per commit: widen the dates, days or hours.`;
   const spacing = total / n;
   const out: number[] = [];
   keys.forEach((key, i) => {

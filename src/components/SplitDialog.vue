@@ -317,6 +317,40 @@ function warning(card: Card, col: number): string | null {
 
 const warnings = computed(() => groups.value.reduce((n, g) => n + g.cards.filter((c) => warning(c, g.id)).length, 0));
 
+/** For each column, the later columns on its branch it needs first: for a name it uses, the
+ * earliest column that defines it, when none at or before it does. */
+const needs = computed(() =>
+  groups.value.map((g, at) => {
+    const here = branchOf(g);
+    const out = new Set<number>();
+    for (const c of g.cards)
+      for (const use of unitOf(c).uses) {
+        const places = use.by
+          .filter((d) => d !== c.unit)
+          .flatMap((d) => placesOf.value.get(d) ?? [])
+          .filter((p) => branchOf(groups.value[p]) === here);
+        if (places.length && !places.some((p) => p <= at)) out.add(Math.min(...places));
+      }
+    return out;
+  }),
+);
+const misordered = computed(() => needs.value.some((n) => n.size > 0));
+
+/** Move columns so each comes after the columns it needs, keeping the order otherwise. */
+function reorder() {
+  const n = groups.value.length;
+  const done = new Array<boolean>(n).fill(false);
+  const order: number[] = [];
+  while (order.length < n) {
+    let next = -1;
+    for (let i = 0; i < n && next < 0; i++) if (!done[i] && [...needs.value[i]].every((d) => done[d])) next = i;
+    if (next < 0) next = done.indexOf(false); // a cycle: keep the earliest
+    done[next] = true;
+    order.push(next);
+  }
+  groups.value = order.map((i) => groups.value[i]);
+}
+
 /** The proposal's reason, while the block is still whole and where it was proposed. */
 function reasonFor(card: Card, col: number): string {
   const u = unitOf(card);
@@ -665,14 +699,32 @@ async function commitAll() {
             splitting ? "Continue the reshape afterwards." : "Undo is available afterwards."
           }}
         </span>
+        <button
+          v-if="misordered"
+          :disabled="busy"
+          title="Move columns so every commit comes after the commits whose names it uses"
+          @click="reorder"
+        >
+          Reorder commits
+        </button>
         <button :disabled="busy" @click="emit('close')">Cancel</button>
         <button
-          class="primary"
+          v-if="warnings"
           :disabled="busy || loading || !filled.length || missingMessage || !!staggerError"
+          title="Commit even though some commits will not build on their own"
+          @click="commitAll"
+        >
+          Commit anyway
+        </button>
+        <button
+          class="primary"
+          :disabled="busy || loading || !filled.length || missingMessage || !!staggerError || warnings > 0"
           :title="
             missingMessage
               ? 'Every commit needs a summary.'
-              : newBranches.length
+              : warnings
+                ? 'Some blocks use something their commit will not have; move them, or Reorder commits.'
+                : newBranches.length
                 ? 'Commit each column, put it on its branch, all at once'
                 : 'Stage and commit each column in turn (git commit)'
           "

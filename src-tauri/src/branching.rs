@@ -326,6 +326,11 @@ fn is_docs_word(w: &str) -> bool {
 /// at most `words` of them. "Add highlightMatch to search.ts" gives `highlight-match-search`.
 pub fn name_words(subject: &str, words: usize) -> String {
     let (_, subject) = conventional(subject);
+    // "(4 files)" and the like say nothing about the change.
+    let subject = match subject.rfind(" (") {
+        Some(i) if subject.trim_end().ends_with(')') => &subject[..i],
+        _ => subject,
+    };
     let subject = without_extensions(subject);
     let mut spaced = String::new();
     let mut prev_lower = false;
@@ -343,13 +348,12 @@ pub fn name_words(subject: &str, words: usize) -> String {
         .map(str::to_string)
         .collect();
     let skip = usize::from(all.first().is_some_and(|w| VERBS.contains(&w.as_str())));
-    let kept: Vec<&str> = all
-        .iter()
-        .skip(skip)
-        .map(String::as_str)
-        .filter(|w| !STOP.contains(w))
-        .take(words.max(1))
-        .collect();
+    let mut kept: Vec<&str> = Vec::new();
+    for w in all.iter().skip(skip).map(String::as_str) {
+        if !STOP.contains(&w) && !kept.contains(&w) && kept.len() < words.max(1) {
+            kept.push(w);
+        }
+    }
     if kept.is_empty() {
         "branch".into()
     } else {

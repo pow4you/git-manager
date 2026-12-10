@@ -1428,6 +1428,8 @@ pub struct Grouping {
     pub torn: HashSet<usize>,
     /// Blocks grouped only because their file is the only change in its folder.
     pub lone: HashSet<usize>,
+    /// Blocks without links that joined the one group their file's other changes are in.
+    pub by_file: HashSet<usize>,
 }
 
 fn rank(kinds: &BTreeSet<Kind>) -> u8 {
@@ -1450,6 +1452,25 @@ pub fn group(ch: &Changes, edges: &[Edge]) -> Grouping {
         .iter()
         .map(|b| matches!(b.kind, Kind::Format | Kind::Comment | Kind::Docs))
         .collect();
+    // A Vue component's code stays in one commit: its template uses script names in ways the
+    // parser does not link, so a component cut across commits rarely builds.
+    for (fi, f) in ch.files.iter().enumerate() {
+        if !f.path.ends_with(".vue") {
+            continue;
+        }
+        let code: Vec<usize> = (0..n)
+            .filter(|&i| {
+                ch.blocks[i].file == fi
+                    && matches!(ch.blocks[i].kind, Kind::Code | Kind::Test | Kind::Config)
+            })
+            .collect();
+        if code.len() > 1 {
+            for &i in &code {
+                g.union(code[0], i);
+                linked[i] = true;
+            }
+        }
+    }
     let mut users: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for e in edges {
         linked[e.from] = true;
@@ -1460,7 +1481,9 @@ pub fn group(ch: &Changes, edges: &[Edge]) -> Grouping {
             g.union(e.from, e.to);
         }
     }
-    // A user joins the group of what it uses, unless that is spread over several groups.
+    // A user joins the group of what it uses. Helpers that are a block on their own come along
+    // ("Add X and use it"), however many. When it uses two or more larger groups, it stays a
+    // commit of its own, ordered after them (below), so each of those keeps its commit.
     let mut placed: HashSet<usize> = HashSet::new();
     loop {
         let mut changed = false;
@@ -1474,20 +1497,20 @@ pub fn group(ch: &Changes, edges: &[Edge]) -> Grouping {
                 .map(|&t| g.find(t))
                 .filter(|&c| c != own)
                 .collect();
-            match comps.len() {
-                0 => {
-                    placed.insert(u);
-                }
-                1 => {
-                    g.union(u, targets[0]);
-                    for &t in targets {
-                        g.union(u, t);
-                    }
-                    placed.insert(u);
-                    changed = true;
-                }
-                _ => {}
+            let mut sizes: HashMap<usize, usize> = HashMap::new();
+            for i in 0..n {
+                *sizes.entry(g.find(i)).or_default() += 1;
             }
+            let big: Vec<usize> = comps.iter().copied().filter(|c| sizes[c] > 1).collect();
+            for c in comps.iter().filter(|c| sizes[*c] == 1) {
+                g.union(u, *c);
+                changed = true;
+            }
+            if let [one] = big[..] {
+                g.union(u, one);
+                changed = true;
+            }
+            placed.insert(u);
         }
         if !changed {
             break;
@@ -1502,6 +1525,36 @@ pub fn group(ch: &Changes, edges: &[Edge]) -> Grouping {
         .copied()
         .filter(|u| !placed.contains(u) && size[&g.find(*u)] == 1)
         .collect();
+    let alone =
+        |g: &mut Groups, i: usize| size[&g.find(i)] == 1 && (!linked[i] || torn.contains(&i));
+
+    // A block without links joins the group its file's other changes are in, when there is
+    // exactly one: a struct field, an import or a constant usually belongs to the code next to
+    // it, and left behind it makes that commit fail to build.
+    let mut by_file: HashSet<usize> = HashSet::new();
+    for i in 0..n {
+        if linked[i]
+            || !alone(&mut g, i)
+            || !matches!(ch.blocks[i].kind, Kind::Code | Kind::Test | Kind::Config)
+        {
+            continue;
+        }
+        let mut homes: BTreeSet<usize> = BTreeSet::new();
+        for j in 0..n {
+            if j != i && ch.blocks[j].file == ch.blocks[i].file && !alone(&mut g, j) {
+                homes.insert(g.find(j));
+            }
+        }
+        if let [home] = homes.iter().copied().collect::<Vec<_>>()[..] {
+            g.union(i, home);
+            by_file.insert(i);
+        }
+    }
+    // Sizes changed; the lone-file rule below looks only at blocks still on their own.
+    let mut size: HashMap<usize, usize> = HashMap::new();
+    for i in 0..n {
+        *size.entry(g.find(i)).or_default() += 1;
+    }
     let alone =
         |g: &mut Groups, i: usize| size[&g.find(i)] == 1 && (!linked[i] || torn.contains(&i));
 
@@ -1534,6 +1587,7 @@ pub fn group(ch: &Changes, edges: &[Edge]) -> Grouping {
         let kinds: BTreeSet<Kind> = s.iter().map(|&i| ch.blocks[i].kind).collect();
         (rank(&kinds), s[0])
     });
+    let sets = after_what_they_use(sets, n, edges);
     let mut place = vec![Place::Unsure; n];
     for (gi, s) in sets.iter().enumerate() {
         for &i in s {
@@ -1545,7 +1599,39 @@ pub fn group(ch: &Changes, edges: &[Edge]) -> Grouping {
         place,
         torn,
         lone,
+        by_file,
     }
+}
+
+/// Order the groups so that a group comes after every group whose names it uses, keeping the
+/// given order otherwise. In a cycle the earliest group goes first.
+fn after_what_they_use(sets: Vec<Vec<usize>>, n: usize, edges: &[Edge]) -> Vec<Vec<usize>> {
+    let mut group_of: Vec<Option<usize>> = vec![None; n];
+    for (gi, s) in sets.iter().enumerate() {
+        for &i in s {
+            group_of[i] = Some(gi);
+        }
+    }
+    let mut needs: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); sets.len()];
+    for e in edges.iter().filter(|e| e.why.directed()) {
+        if let (Some(user), Some(def)) = (group_of[e.from], group_of[e.to])
+            && user != def
+        {
+            needs[user].insert(def);
+        }
+    }
+    let mut done = vec![false; sets.len()];
+    let mut order = Vec::with_capacity(sets.len());
+    while order.len() < sets.len() {
+        let next = (0..sets.len())
+            .find(|&gi| !done[gi] && needs[gi].iter().all(|&d| done[d]))
+            .or_else(|| (0..sets.len()).find(|&gi| !done[gi]))
+            .unwrap_or_default();
+        done[next] = true;
+        order.push(next);
+    }
+    let mut sets: Vec<Option<Vec<usize>>> = sets.into_iter().map(Some).collect();
+    order.into_iter().filter_map(|gi| sets[gi].take()).collect()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1608,6 +1694,9 @@ pub fn reasons(ch: &Changes, edges: &[Edge], grouping: &Grouping) -> Vec<String>
             if grouping.lone.contains(&i) {
                 return "Only change in its folder.".into();
             }
+            if grouping.by_file.contains(&i) {
+                return "No link found; every other change in this file is in this commit.".into();
+            }
             let mut mine: Vec<&Edge> = edges
                 .iter()
                 .filter(|e| {
@@ -1615,6 +1704,31 @@ pub fn reasons(ch: &Changes, edges: &[Edge], grouping: &Grouping) -> Vec<String>
                         || (e.to == i && grouping.place[e.from] == *here)
                 })
                 .collect();
+            // A commit of its own after the groups it uses.
+            let before: Vec<&Edge> = edges
+                .iter()
+                .filter(|e| e.from == i && e.why.directed() && grouping.place[e.to] != *here)
+                .collect();
+            if mine.is_empty() && before.len() > 1 {
+                let mut seen: Vec<Place> = Vec::new();
+                let mut parts: Vec<String> = Vec::new();
+                for e in before {
+                    let p = grouping.place[e.to].clone();
+                    if seen.contains(&p) {
+                        continue;
+                    }
+                    seen.push(p);
+                    let what = match &e.why {
+                        Why::Uses(n) | Why::Calls(n) | Why::Tests(n) => n.clone(),
+                        _ => blocks[e.to].symbol.clone(),
+                    };
+                    parts.push(format!("{what} ({})", short(&blocks[e.to].path)));
+                }
+                if parts.len() > 1 {
+                    parts.truncate(3);
+                    return format!("Uses {}, which are committed before it.", and_list(&parts));
+                }
+            }
             if mine.is_empty() {
                 mine = edges.iter().filter(|e| e.from == i || e.to == i).collect();
             }
