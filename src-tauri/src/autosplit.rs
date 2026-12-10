@@ -6,17 +6,17 @@
 //! is HEAD's text with the lines of that commit and the commits before it applied.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::blocks::{self, Block, Changes, Kind};
 use crate::branching;
 use crate::changes::{DiffLine, Hunk};
-use crate::git;
 use crate::reshape::current_branch;
 use crate::suggest::{self, EMPTY_TREE, FileChange, Groups, Status, Touched};
 use crate::undo::{self, RefChange};
+use crate::{git, queue, redate, resplit};
 
 /// A changed line of a block. `id` is empty for lines of whole-file blocks, which cannot be
 /// moved on their own.
@@ -82,14 +82,26 @@ pub struct ProposedGroup {
 pub struct Proposal {
     pub units: Vec<Unit>,
     pub groups: Vec<ProposedGroup>,
+    /// Commit time of HEAD, the earliest a staggered date may be; None before the first commit.
+    pub head_time: Option<i64>,
 }
 
 /// `units` holds block ids (the whole block) and line ids (single lines).
-#[derive(Deserialize, Debug, Clone)]
+#[derive(Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitGroup {
     pub message: String,
     pub units: Vec<String>,
+    /// A new branch for this commit, cut from the current commit; empty (or the checked-out
+    /// branch) keeps it on the checked-out branch. Groups with the same name share a branch.
+    #[serde(default)]
+    pub branch: String,
+    /// Author and commit date in Unix seconds, to stagger the commits; None is now.
+    #[serde(default)]
+    pub time: Option<i64>,
+    /// Minutes east of UTC for `time`.
+    #[serde(default)]
+    pub offset: i32,
 }
 
 /// A synthetic hunk adding every line of a new file.
@@ -243,7 +255,7 @@ fn load(repo: &Path) -> Result<(String, Changes), String> {
 
 /// How to split the uncommitted changes into commits.
 pub fn propose(repo: &Path) -> Result<Proposal, String> {
-    let (_, ch) = load(repo)?;
+    let (head, ch) = load(repo)?;
     if ch.files.is_empty() {
         return Err("There are no uncommitted changes to split.".into());
     }
@@ -303,7 +315,15 @@ pub fn propose(repo: &Path) -> Result<Proposal, String> {
             unit(&ch, i, uses, reasons[i].clone())
         })
         .collect();
-    Ok(Proposal { units, groups })
+    let head_time = (head != EMPTY_TREE)
+        .then(|| git::try_run(repo, &["show", "-s", "--format=%ct", &head]))
+        .flatten()
+        .and_then(|t| t.trim().parse().ok());
+    Ok(Proposal {
+        units,
+        groups,
+        head_time,
+    })
 }
 
 /// The message suggested for a set of blocks, for a group edited by hand. Line ids count for
@@ -343,7 +363,11 @@ struct Selection {
 
 /// Commit the groups one after another, as one undoable operation. Lines left out stay
 /// uncommitted. Refuses if the changes no longer match the proposal.
-pub fn commit_all(repo: &Path, groups: &[CommitGroup]) -> Result<String, String> {
+///
+/// A group whose `branch` names a branch other than the checked-out one goes to that new
+/// branch instead, cut from the current commit (see `commit_to_branches`). Groups with a `time`
+/// get it as author and commit date: staggered commits.
+pub fn commit_all(repo: &Path, groups: &[CommitGroup], merge_back: bool) -> Result<String, String> {
     let groups: Vec<&CommitGroup> = groups.iter().filter(|g| !g.units.is_empty()).collect();
     if groups.is_empty() {
         return Err("Put some changes into a group first.".into());
@@ -351,10 +375,143 @@ pub fn commit_all(repo: &Path, groups: &[CommitGroup]) -> Result<String, String>
     if groups.iter().any(|g| g.message.trim().is_empty()) {
         return Err("Every group needs a commit message.".into());
     }
+    check_dates(&groups)?;
     if !git::run(repo, &["ls-files", "-u"])?.trim().is_empty() {
         return Err("Resolve the conflicts first.".into());
     }
     let (head, ch) = load(repo)?;
+    let selections = select(&ch, &groups)?;
+    let branch = current_branch(repo).ok();
+    if groups
+        .iter()
+        .any(|g| new_branch(g, branch.as_deref()).is_some())
+    {
+        return commit_to_branches(
+            repo,
+            &head,
+            &ch,
+            &groups,
+            &selections,
+            branch.as_deref(),
+            merge_back,
+        );
+    }
+
+    let before = (head != EMPTY_TREE).then(|| head.clone());
+    // Start from HEAD; what was staged before is replaced by the groups.
+    if before.is_some() {
+        git::run(repo, &["read-tree", "HEAD"])?;
+    } else {
+        git::run(repo, &["read-tree", "--empty"])?;
+    }
+    let mut committed: HashSet<usize> = HashSet::new();
+    let mut committed_whole: HashSet<usize> = HashSet::new();
+    let mut made = 0usize;
+    let mut failure: Option<String> = None;
+    for (g, sel) in groups.iter().zip(&selections) {
+        let result = (|| {
+            stage_selection(repo, &ch, sel, &committed, &[])?;
+            let date = g.time.map(|t| redate::git_date(t, g.offset));
+            let env: Vec<(&str, &str)> = match &date {
+                Some(d) => vec![("GIT_AUTHOR_DATE", d), ("GIT_COMMITTER_DATE", d)],
+                None => Vec::new(),
+            };
+            git::run_with_input_env(
+                repo,
+                &["commit", "-q", "--cleanup=strip", "-F", "-"],
+                g.message.trim().as_bytes(),
+                &env,
+            )
+        })();
+        match result {
+            Ok(_) => {
+                made += 1;
+                committed.extend(sel.atoms.iter().copied());
+                committed_whole.extend(sel.whole.iter().copied());
+            }
+            Err(e) => {
+                failure = Some(e);
+                break;
+            }
+        }
+    }
+    let after = suggest::head_rev(repo);
+    let label = parts_label(made);
+    if made > 0
+        && let Some(b) = &branch
+    {
+        undo::record_reset(repo, &label, RefChange::branch(b, before, Some(after)))?;
+    }
+    match failure {
+        None => Ok(format!(
+            "Created {made} {}.{}",
+            if made == 1 { "commit" } else { "commits" },
+            left_note(count_left(&ch, &committed, &committed_whole))
+        )),
+        Some(e) => Err(format!(
+            "Committed {made} of {} groups; the next one failed: {}",
+            groups.len(),
+            e.trim()
+        )),
+    }
+}
+
+fn parts_label(n: usize) -> String {
+    format!(
+        "Commit changes in {n} {}",
+        if n == 1 { "part" } else { "parts" }
+    )
+}
+
+fn left_note(left: usize) -> String {
+    match left {
+        0 => String::new(),
+        1 => " 1 change left uncommitted.".into(),
+        n => format!(" {n} changes left uncommitted."),
+    }
+}
+
+/// Blocks with something the groups do not commit.
+fn count_left(ch: &Changes, atoms: &HashSet<usize>, whole: &HashSet<usize>) -> usize {
+    ch.blocks
+        .iter()
+        .enumerate()
+        .filter(|(i, b)| {
+            if b.whole {
+                !whole.contains(i)
+            } else {
+                b.atoms.iter().any(|a| !atoms.contains(a))
+            }
+        })
+        .count()
+}
+
+/// The new branch a group goes to: its `branch`, unless empty or the checked-out branch.
+fn new_branch<'a>(g: &'a CommitGroup, current: Option<&str>) -> Option<&'a str> {
+    let b = g.branch.trim();
+    (!b.is_empty() && Some(b) != current).then_some(b)
+}
+
+/// Staggered dates: all groups have one or none does, in commit order, none in the future.
+fn check_dates(groups: &[&CommitGroup]) -> Result<(), String> {
+    let times: Vec<i64> = groups.iter().filter_map(|g| g.time).collect();
+    if times.is_empty() {
+        return Ok(());
+    }
+    if times.len() < groups.len() {
+        return Err("Give every commit a date, or none.".into());
+    }
+    if times.windows(2).any(|w| w[1] < w[0]) {
+        return Err("The dates must follow the order of the commits.".into());
+    }
+    if times.iter().any(|&t| t > queue::now_secs() + 300) {
+        return Err("A commit date is in the future.".into());
+    }
+    Ok(())
+}
+
+/// What each group commits. Refuses ids that no longer exist and changes put in two groups.
+fn select(ch: &Changes, groups: &[&CommitGroup]) -> Result<Vec<Selection>, String> {
     let block_ids: HashMap<&str, usize> = ch
         .blocks
         .iter()
@@ -374,7 +531,7 @@ pub fn commit_all(repo: &Path, groups: &[CommitGroup]) -> Result<String, String>
     let mut used_atoms: HashSet<usize> = HashSet::new();
     let mut used_whole: HashSet<usize> = HashSet::new();
     let mut selections: Vec<Selection> = Vec::new();
-    for g in &groups {
+    for g in groups {
         let mut sel = Selection::default();
         for id in &g.units {
             if let Some(&b) = block_ids.get(id.as_str()) {
@@ -402,123 +559,238 @@ pub fn commit_all(repo: &Path, groups: &[CommitGroup]) -> Result<String, String>
         }
         selections.push(sel);
     }
+    Ok(selections)
+}
 
-    let branch = current_branch(repo).ok();
-    let before = (head != EMPTY_TREE).then(|| head.clone());
-    // Start from HEAD; what was staged before is replaced by the groups.
-    if before.is_some() {
-        git::run(repo, &["read-tree", "HEAD"])?;
-    } else {
-        git::run(repo, &["read-tree", "--empty"])?;
+/// Stage one group on top of the lines the groups before it committed (`committed`). `env`
+/// points git at another index file for draft commits.
+fn stage_selection(
+    repo: &Path,
+    ch: &Changes,
+    sel: &Selection,
+    committed: &HashSet<usize>,
+    env: &[(&str, &str)],
+) -> Result<(), String> {
+    for &b in &sel.whole {
+        stage_whole(repo, ch, b, env)?;
     }
-    let mut committed: HashSet<usize> = HashSet::new();
-    let mut committed_whole: HashSet<usize> = HashSet::new();
-    let mut made = 0usize;
-    let mut failure: Option<String> = None;
-    for (g, sel) in groups.iter().zip(&selections) {
-        let result = (|| {
-            for &b in &sel.whole {
-                stage_whole(repo, &ch, b)?;
-            }
-            let files: BTreeSet<usize> = sel.atoms.iter().map(|&a| ch.atoms[a].file).collect();
-            for f in files {
-                let cumulative: Vec<usize> = (0..ch.atoms.len())
-                    .filter(|&a| {
-                        ch.atoms[a].file == f && (committed.contains(&a) || sel.atoms.contains(&a))
-                    })
-                    .collect();
-                stage_file(repo, &ch, f, &cumulative)?;
-            }
-            git::run_with_input(
+    let files: BTreeSet<usize> = sel.atoms.iter().map(|&a| ch.atoms[a].file).collect();
+    for f in files {
+        let cumulative: Vec<usize> = (0..ch.atoms.len())
+            .filter(|&a| {
+                ch.atoms[a].file == f && (committed.contains(&a) || sel.atoms.contains(&a))
+            })
+            .collect();
+        stage_file(repo, ch, f, &cumulative, env)?;
+    }
+    Ok(())
+}
+
+/// Commit the groups one after another onto `head` without moving a branch or touching the
+/// index or the work tree: each group is staged into a temporary index and written with
+/// `git commit-tree`. Returns the commits, oldest first.
+fn drafts(
+    repo: &Path,
+    head: &str,
+    ch: &Changes,
+    groups: &[&CommitGroup],
+    selections: &[Selection],
+) -> Result<Vec<String>, String> {
+    let git_dir = git::run(repo, &["rev-parse", "--absolute-git-dir"])?;
+    let index = PathBuf::from(git_dir.trim()).join("git-manager-split-index");
+    let index_arg = index.to_string_lossy().into_owned();
+    let env = [("GIT_INDEX_FILE", index_arg.as_str())];
+    let result = (|| {
+        if head == EMPTY_TREE {
+            git::run_env(repo, &["read-tree", "--empty"], &env)?;
+        } else {
+            git::run_env(repo, &["read-tree", head], &env)?;
+        }
+        let mut parent = (head != EMPTY_TREE).then(|| head.to_string());
+        let mut committed: HashSet<usize> = HashSet::new();
+        let mut out = Vec::new();
+        for (g, sel) in groups.iter().zip(selections) {
+            stage_selection(repo, ch, sel, &committed, &env)?;
+            committed.extend(sel.atoms.iter().copied());
+            let tree = git::run_env(repo, &["write-tree"], &env)?
+                .trim()
+                .to_string();
+            // What `git commit --cleanup=strip` does to the message.
+            let message = git::run_with_input(
                 repo,
-                &["commit", "-q", "--cleanup=strip", "-F", "-"],
+                &["stripspace", "--strip-comments"],
                 g.message.trim().as_bytes(),
-            )
-        })();
-        match result {
-            Ok(_) => {
-                made += 1;
-                committed.extend(sel.atoms.iter().copied());
-                committed_whole.extend(sel.whole.iter().copied());
+            )?;
+            let mut args = vec!["commit-tree", tree.as_str()];
+            if let Some(p) = &parent {
+                args.extend(["-p", p.as_str()]);
             }
-            Err(e) => {
-                failure = Some(e);
-                break;
+            args.extend(["-F", "-"]);
+            let date = g.time.map(|t| redate::git_date(t, g.offset));
+            let date_env: Vec<(&str, &str)> = match &date {
+                Some(d) => vec![("GIT_AUTHOR_DATE", d), ("GIT_COMMITTER_DATE", d)],
+                None => Vec::new(),
+            };
+            let commit = git::run_with_input_env(repo, &args, message.as_bytes(), &date_env)?
+                .trim()
+                .to_string();
+            parent = Some(commit.clone());
+            out.push(commit);
+        }
+        Ok(out)
+    })();
+    let _ = std::fs::remove_file(&index);
+    result
+}
+
+/// Commit the groups and put each on its branch, all or nothing: the commits are made as
+/// drafts first, then `resplit::place` copies them onto the new branches and moves the
+/// checked-out branch. Without `merge_back`, the changes of the other branches leave the work
+/// tree, so a file they touch must not keep uncommitted lines.
+fn commit_to_branches(
+    repo: &Path,
+    head: &str,
+    ch: &Changes,
+    groups: &[&CommitGroup],
+    selections: &[Selection],
+    branch: Option<&str>,
+    merge_back: bool,
+) -> Result<String, String> {
+    let branch =
+        branch.ok_or("Switch to a branch first: new branches are cut from the checked-out one.")?;
+    if head == EMPTY_TREE {
+        return Err("Make a first commit before putting commits on new branches.".into());
+    }
+    let atoms: HashSet<usize> = selections
+        .iter()
+        .flat_map(|s| s.atoms.iter().copied())
+        .collect();
+    let whole: HashSet<usize> = selections
+        .iter()
+        .flat_map(|s| s.whole.iter().copied())
+        .collect();
+    if !merge_back {
+        let leaving: BTreeSet<usize> = groups
+            .iter()
+            .zip(selections)
+            .filter(|(g, _)| new_branch(g, Some(branch)).is_some())
+            .flat_map(|(_, s)| {
+                s.whole
+                    .iter()
+                    .map(|&b| ch.blocks[b].file)
+                    .chain(s.atoms.iter().map(|&a| ch.atoms[a].file))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let staying: BTreeSet<usize> = ch
+            .blocks
+            .iter()
+            .enumerate()
+            .filter(|(i, b)| {
+                if b.whole {
+                    !whole.contains(i)
+                } else {
+                    b.atoms.iter().any(|a| !atoms.contains(a))
+                }
+            })
+            .map(|(_, b)| b.file)
+            .collect();
+        let both: Vec<&str> = leaving
+            .intersection(&staying)
+            .map(|&f| ch.files[f].path.as_str())
+            .collect();
+        if !both.is_empty() {
+            return Err(format!(
+                "{} {} lines left uncommitted, so the changes going to new branches cannot be taken out of {}. Commit those lines too, or merge the new branches back.",
+                both.iter().take(5).copied().collect::<Vec<_>>().join(", "),
+                if both.len() == 1 { "has" } else { "have" },
+                if both.len() == 1 { "it" } else { "them" }
+            ));
+        }
+    }
+    let commits = drafts(repo, head, ch, groups, selections)?;
+    let placements: Vec<(String, Option<String>)> = commits
+        .into_iter()
+        .zip(groups)
+        .map(|(c, g)| (c, new_branch(g, Some(branch)).map(str::to_string)))
+        .collect();
+    let msg = resplit::place(repo, branch, head, &placements, merge_back)?;
+    Ok(format!(
+        "{msg}{}",
+        left_note(count_left(ch, &atoms, &whole))
+    ))
+}
+
+/// A new branch name for each group, by the auto brancher: draft commits of the groups are
+/// grouped like a branch's commits on the resplit board (a group that builds on another one
+/// goes on its branch, after it). Groups on one branch share the name; empty groups get "".
+pub fn suggest_split_branches(repo: &Path, groups: &[CommitGroup]) -> Result<Vec<String>, String> {
+    let (head, ch) = load(repo)?;
+    if head == EMPTY_TREE {
+        return Err("Make a first commit before putting commits on new branches.".into());
+    }
+    let filled: Vec<usize> = (0..groups.len())
+        .filter(|&i| !groups[i].units.is_empty())
+        .collect();
+    let refs: Vec<&CommitGroup> = filled.iter().map(|&i| &groups[i]).collect();
+    let selections = select(&ch, &refs)?;
+    let commits = drafts(repo, &head, &ch, &refs, &selections)?;
+    let mut names = vec![String::new(); groups.len()];
+    let mut taken: HashSet<String> = HashSet::new();
+    for s in suggest_branches(repo, &commits)? {
+        let mut name = branching::unique(repo, &s.name);
+        let mut n = 2;
+        while taken.contains(&name.to_lowercase()) {
+            name = branching::unique(repo, &format!("{}-{n}", s.name));
+            n += 1;
+        }
+        taken.insert(name.to_lowercase());
+        for c in &s.commits {
+            if let Some(k) = commits.iter().position(|x| x == c) {
+                names[filled[k]] = name.clone();
             }
         }
     }
-    let after = suggest::head_rev(repo);
-    let label = format!(
-        "Commit changes in {made} {}",
-        if made == 1 { "part" } else { "parts" }
-    );
-    if made > 0
-        && let Some(b) = &branch
-    {
-        undo::record_reset(repo, &label, RefChange::branch(b, before, Some(after)))?;
-    }
-    let left = ch
-        .blocks
-        .iter()
-        .enumerate()
-        .filter(|(i, b)| {
-            if b.whole {
-                !committed_whole.contains(i)
-            } else {
-                b.atoms.iter().any(|a| !committed.contains(a))
-            }
-        })
-        .count();
-    let left_note = if left > 0 && failure.is_none() {
-        format!(
-            " {left} {} left uncommitted.",
-            if left == 1 { "change" } else { "changes" }
-        )
-    } else {
-        String::new()
-    };
-    match failure {
-        None => Ok(format!(
-            "Created {made} {}.{left_note}",
-            if made == 1 { "commit" } else { "commits" }
-        )),
-        Some(e) => Err(format!(
-            "Committed {made} of {} groups; the next one failed: {}",
-            groups.len(),
-            e.trim()
-        )),
-    }
+    Ok(names)
 }
 
-fn stage_whole(repo: &Path, ch: &Changes, b: usize) -> Result<(), String> {
+fn stage_whole(repo: &Path, ch: &Changes, b: usize, env: &[(&str, &str)]) -> Result<(), String> {
     let f = &ch.files[ch.blocks[b].file];
     if f.status == Status::Deleted {
-        git::run(
+        git::run_env(
             repo,
             &["rm", "--cached", "-q", "--ignore-unmatch", "--", &f.path],
+            env,
         )?;
     } else {
-        git::run(repo, &["add", "-f", "--", &f.path])?;
+        git::run_env(repo, &["add", "-f", "--", &f.path], env)?;
     }
     Ok(())
 }
 
 /// Put a file into the index with the given lines (everything committed so far plus the
 /// current group) applied to its HEAD version.
-fn stage_file(repo: &Path, ch: &Changes, f: usize, lines: &[usize]) -> Result<(), String> {
+fn stage_file(
+    repo: &Path,
+    ch: &Changes,
+    f: usize,
+    lines: &[usize],
+    env: &[(&str, &str)],
+) -> Result<(), String> {
     let file = &ch.files[f];
     let all = ch.atoms.iter().filter(|a| a.file == f).count();
     if lines.len() == all {
         match file.status {
             Status::Deleted => {
-                git::run(
+                git::run_env(
                     repo,
                     &["rm", "--cached", "-q", "--ignore-unmatch", "--", &file.path],
+                    env,
                 )?;
                 return Ok(());
             }
             Status::Added => {
-                git::run(repo, &["add", "-f", "--", &file.path])?;
+                git::run_env(repo, &["add", "-f", "--", &file.path], env)?;
                 return Ok(());
             }
             _ => {}
@@ -535,13 +807,13 @@ fn stage_file(repo: &Path, ch: &Changes, f: usize, lines: &[usize]) -> Result<()
         vec!["hash-object", "-w", "--no-filters", "--stdin"]
     };
     let blob = git::run_with_input(repo, &args, text.as_bytes())?;
-    let staged = git::run(repo, &["ls-files", "-s", "--", &file.path])?;
+    let staged = git::run_env(repo, &["ls-files", "-s", "--", &file.path], env)?;
     let mode = staged
         .split_whitespace()
         .next()
         .unwrap_or("100644")
         .to_string();
-    git::run(
+    git::run_env(
         repo,
         &[
             "update-index",
@@ -549,6 +821,7 @@ fn stage_file(repo: &Path, ch: &Changes, f: usize, lines: &[usize]) -> Result<()
             "--cacheinfo",
             &format!("{mode},{},{}", blob.trim(), file.path),
         ],
+        env,
     )?;
     Ok(())
 }

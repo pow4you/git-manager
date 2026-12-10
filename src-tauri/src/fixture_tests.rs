@@ -2110,6 +2110,7 @@ fn splits_by_evidence_and_commits_single_lines() {
         .map(|g| autosplit::CommitGroup {
             message: g.summary.clone(),
             units: g.units.clone(),
+            ..Default::default()
         })
         .collect();
     let mut extra = line2.clone();
@@ -2117,6 +2118,7 @@ fn splits_by_evidence_and_commits_single_lines() {
     commit_groups.push(autosplit::CommitGroup {
         message: "Trim queries".into(),
         units: extra,
+        ..Default::default()
     });
     // Message suggestions take single lines too.
     assert_eq!(
@@ -2125,7 +2127,7 @@ fn splits_by_evidence_and_commits_single_lines() {
             .summary,
         "Update f.txt"
     );
-    let msg = autosplit::commit_all(&f.work, &commit_groups).unwrap();
+    let msg = autosplit::commit_all(&f.work, &commit_groups, true).unwrap();
     assert_eq!(msg, "Created 4 commits. 2 changes left uncommitted.");
     assert_eq!(
         sh(
@@ -2171,7 +2173,7 @@ export function highlightMatch(s: string) {
 
     // A stale proposal is refused.
     assert!(
-        autosplit::commit_all(&f.work, &commit_groups)
+        autosplit::commit_all(&f.work, &commit_groups, true)
             .unwrap_err()
             .contains("changed since")
     );
@@ -2438,13 +2440,15 @@ fn split_commits_partial_hunks_of_crlf_files() {
         autosplit::CommitGroup {
             message: "one".into(),
             units: vec![units[0].id.clone()],
+            ..Default::default()
         },
         autosplit::CommitGroup {
             message: "two".into(),
             units: vec![units[1].id.clone()],
+            ..Default::default()
         },
     ];
-    autosplit::commit_all(&f.work, &groups).unwrap();
+    autosplit::commit_all(&f.work, &groups, true).unwrap();
     assert_eq!(
         sh(&f.work, &["show", "HEAD~1:a.ts"])
             .matches("return")
@@ -2868,4 +2872,230 @@ fn moves_commits_off_a_branch_that_is_not_checked_out() {
     .unwrap();
     assert_eq!(rev_of(&f, "testing"), base);
     assert_eq!(rev_of(&f, "feat/search-box"), tip);
+}
+
+/// Uncommitted changes for the split-to-branches tests: a helper and a user of it, which
+/// belong on one branch, and an unrelated note. One group each, in that order: helper, note,
+/// user.
+fn split_onto_branches_fixture() -> (Fixture, Vec<autosplit::CommitGroup>) {
+    let f = plain_repo();
+    identity(&f);
+    write(
+        &f,
+        "src/util.ts",
+        "export function formatDate(d: Date) {\n  return d.toISOString();\n}\n",
+    );
+    write(
+        &f,
+        "src/app.ts",
+        "import { formatDate } from './util';\nconsole.log(formatDate(new Date()));\n",
+    );
+    write(&f, "notes.txt", "unrelated\n");
+    let p = autosplit::propose(&f.work).unwrap();
+    let units = |path: &str| -> Vec<String> {
+        p.units
+            .iter()
+            .filter(|u| u.path == path)
+            .map(|u| u.id.clone())
+            .collect()
+    };
+    let group = |message: &str, path: &str| autosplit::CommitGroup {
+        message: message.into(),
+        units: units(path),
+        ..Default::default()
+    };
+    let groups = vec![
+        group("Add formatDate helper", "src/util.ts"),
+        group("Write notes", "notes.txt"),
+        group("Show the date in the app", "src/app.ts"),
+    ];
+    (f, groups)
+}
+
+fn head_time(f: &Fixture) -> i64 {
+    sh(&f.work, &["show", "-s", "--format=%ct", "HEAD"])
+        .parse()
+        .unwrap()
+}
+
+#[test]
+fn split_commits_go_to_suggested_branches_and_merge_back() {
+    let (f, mut groups) = split_onto_branches_fixture();
+    let base = rev_of(&f, "HEAD");
+    let names = autosplit::suggest_split_branches(&f.work, &groups).unwrap();
+    assert!(names.iter().all(|n| !n.is_empty()), "{names:?}");
+    assert_eq!(names[0], names[2], "{names:?}");
+    assert_ne!(names[0], names[1], "{names:?}");
+    // The drafts behind the suggestion leave no trace.
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
+
+    let t0 = head_time(&f);
+    for (i, g) in groups.iter_mut().enumerate() {
+        g.branch = names[i].clone();
+        g.time = Some(t0 - 10 * 3600 + 3600 * (i as i64 + 1));
+        g.offset = 60;
+    }
+    let msg = autosplit::commit_all(&f.work, &groups, true).unwrap();
+    assert_eq!(
+        msg,
+        format!(
+            "Created 3 commits on {}, {}, and merged into main.",
+            names[0], names[1]
+        )
+    );
+    let (a, b) = (&names[0], &names[1]);
+    assert_eq!(
+        sh(
+            &f.work,
+            &["log", "--reverse", "--format=%s", &format!("{base}..{a}")]
+        ),
+        "Add formatDate helper\nShow the date in the app"
+    );
+    assert_eq!(
+        sh(&f.work, &["log", "--format=%s", &format!("{base}..{b}")]),
+        "Write notes"
+    );
+    assert_eq!(
+        sh(
+            &f.work,
+            &[
+                "log",
+                "--first-parent",
+                "--format=%s",
+                &format!("{base}..main")
+            ]
+        ),
+        format!("Merge branch '{b}'\nMerge branch '{a}'")
+    );
+    // The staggered dates hold for author and committer, also on the copied commit.
+    let third = t0 - 7 * 3600;
+    assert_eq!(
+        sh(&f.work, &["log", "-1", "--format=%at %ct %ai", a]),
+        format!(
+            "{third} {third} {}",
+            sh(&f.work, &["log", "-1", "--format=%ai", a])
+        )
+    );
+    assert!(sh(&f.work, &["log", "-1", "--format=%ai", a]).ends_with("+0100"));
+    assert_eq!(
+        sh(&f.work, &["log", "-1", "--format=%ct", b]),
+        (t0 - 8 * 3600).to_string()
+    );
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+
+    // One Undo: the changes are uncommitted again and the branches are gone.
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    assert_eq!(sh(&f.work, &["branch", "--list", a, b]), "");
+    assert_eq!(
+        std::fs::read_to_string(f.work.join("notes.txt")).unwrap(),
+        "unrelated\n"
+    );
+}
+
+#[test]
+fn split_commits_move_to_new_branches_without_merging_back() {
+    let (f, mut groups) = split_onto_branches_fixture();
+    let base = rev_of(&f, "HEAD");
+    groups[1].branch = "notes".into();
+    let msg = autosplit::commit_all(&f.work, &groups, false).unwrap();
+    assert_eq!(
+        msg,
+        "Created 3 commits: 2 on main, 1 on notes. The changes on notes left the work tree; switch to it to see them."
+    );
+    assert_eq!(
+        sh(
+            &f.work,
+            &["log", "--reverse", "--format=%s", &format!("{base}..main")]
+        ),
+        "Add formatDate helper\nShow the date in the app"
+    );
+    assert_eq!(
+        sh(&f.work, &["log", "--format=%s", &format!("{base}..notes")]),
+        "Write notes"
+    );
+    assert!(!f.work.join("notes.txt").exists());
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+
+    // The first Undo takes back the move: every commit on main, the note back in the files.
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(
+        sh(&f.work, &["rev-list", "--count", &format!("{base}..main")]),
+        "3"
+    );
+    assert!(f.work.join("notes.txt").exists());
+    assert_eq!(sh(&f.work, &["branch", "--list", "notes"]), "");
+    // The second takes back the commits.
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    assert!(f.work.join("notes.txt").exists());
+}
+
+#[test]
+fn split_onto_branches_refuses_before_changing_anything() {
+    let (f, mut groups) = split_onto_branches_fixture();
+    let base = rev_of(&f, "HEAD");
+    sh(&f.work, &["branch", "taken"]);
+    groups[1].branch = "taken".into();
+    assert_eq!(
+        autosplit::commit_all(&f.work, &groups, true).unwrap_err(),
+        "A branch named taken already exists."
+    );
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
+
+    let t0 = head_time(&f);
+    for (g, t) in groups.iter_mut().zip([200, 100, 300]) {
+        g.branch = String::new();
+        g.time = Some(t0 + t);
+    }
+    assert_eq!(
+        autosplit::commit_all(&f.work, &groups, true).unwrap_err(),
+        "The dates must follow the order of the commits."
+    );
+
+    // Lines of f.txt that stay uncommitted keep its other lines from leaving for a branch.
+    let mut text: Vec<String> = (1..=15).map(|n| n.to_string()).collect();
+    text[1] = "TWO".into();
+    text[13] = "FOURTEEN".into();
+    write(&f, "f.txt", &format!("{}\n", text.join("\n")));
+    let p = autosplit::propose(&f.work).unwrap();
+    let line2: Vec<String> = p
+        .units
+        .iter()
+        .filter(|u| u.path == "f.txt")
+        .flat_map(|u| &u.lines)
+        .filter(|l| l.old_no == Some(2) || l.new_no == Some(2))
+        .map(|l| l.id.clone())
+        .collect();
+    assert_eq!(line2.len(), 2);
+    let groups = [autosplit::CommitGroup {
+        message: "Capitalize two".into(),
+        units: line2,
+        branch: "caps".into(),
+        ..Default::default()
+    }];
+    assert_eq!(
+        autosplit::commit_all(&f.work, &groups, false).unwrap_err(),
+        "f.txt has lines left uncommitted, so the changes going to new branches cannot be taken out of it. Commit those lines too, or merge the new branches back."
+    );
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    // Merged back, the work tree keeps everything, so that is fine.
+    let msg = autosplit::commit_all(&f.work, &groups, true).unwrap();
+    assert!(
+        msg.starts_with("Created 1 commit on caps, and merged into main."),
+        "{msg}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(f.work.join("f.txt"))
+            .unwrap()
+            .lines()
+            .nth(13),
+        Some("FOURTEEN")
+    );
+    let status = sh(&f.work, &["status", "--porcelain"]);
+    // Line 14 is still an unstaged change.
+    assert!(status.lines().any(|l| l == "M f.txt"), "{status}");
+    assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
 }

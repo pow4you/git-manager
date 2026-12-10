@@ -110,6 +110,12 @@ pub fn record_reset(repo: &Path, label: &str, change: RefChange) -> Result<(), S
     record_entry(repo, label, vec![change], true)
 }
 
+/// Record an operation that moved the checked-out branch like `reset --mixed` (the work tree
+/// keeps its changes) along with other refs, such as new branches.
+pub fn record_mixed(repo: &Path, label: &str, changes: Vec<RefChange>) -> Result<(), String> {
+    record_entry(repo, label, changes, true)
+}
+
 fn record_entry(
     repo: &Path,
     label: &str,

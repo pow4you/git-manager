@@ -608,8 +608,23 @@ async fn split_message(repo: String, units: Vec<String>) -> Result<suggest::Sugg
 }
 
 #[tauri::command]
-async fn split_commit(repo: String, groups: Vec<autosplit::CommitGroup>) -> Result<String, String> {
-    blocking(move || autosplit::commit_all(&PathBuf::from(repo), &groups)).await
+async fn split_commit(
+    repo: String,
+    groups: Vec<autosplit::CommitGroup>,
+    merge_back: Option<bool>,
+) -> Result<String, String> {
+    blocking(move || {
+        autosplit::commit_all(&PathBuf::from(repo), &groups, merge_back.unwrap_or(true))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn split_branches(
+    repo: String,
+    groups: Vec<autosplit::CommitGroup>,
+) -> Result<Vec<String>, String> {
+    blocking(move || autosplit::suggest_split_branches(&PathBuf::from(repo), &groups)).await
 }
 
 #[tauri::command]
@@ -1010,6 +1025,7 @@ pub fn run() {
             split_propose,
             split_message,
             split_commit,
+            split_branches,
             suggest_branches,
             resplit_load,
             resplit_preview,
