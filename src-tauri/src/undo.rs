@@ -47,6 +47,11 @@ struct Entry {
     /// still holds the reset commits as changes) is left alone.
     #[serde(default)]
     mixed: bool,
+    /// For a mixed entry: a commit holding every change, which the checked-out branch goes
+    /// through (`reset --keep`) before going back, so changes the operation took out of the work
+    /// tree come back as uncommitted changes.
+    #[serde(default)]
+    via: Option<String>,
 }
 
 /// Entries written by M3, which only knew single-branch changes.
@@ -84,6 +89,7 @@ fn load(repo: &Path) -> Vec<Entry> {
                 refs: vec![RefChange::branch(&l.branch, Some(l.before), Some(l.after))],
                 backup_refs: vec![l.backup_ref],
                 mixed: false,
+                via: None,
             },
         })
         .collect()
@@ -102,18 +108,30 @@ fn drop_backups(repo: &Path, entry: &Entry) {
 /// Record a finished operation. Refs that did not actually change are left out; nothing is
 /// recorded if none changed.
 pub fn record(repo: &Path, label: &str, changes: Vec<RefChange>) -> Result<(), String> {
-    record_entry(repo, label, changes, false)
+    record_entry(repo, label, changes, false, None)
 }
 
 /// Record a `reset --mixed` of the checked-out branch.
 pub fn record_reset(repo: &Path, label: &str, change: RefChange) -> Result<(), String> {
-    record_entry(repo, label, vec![change], true)
+    record_entry(repo, label, vec![change], true, None)
 }
 
 /// Record an operation that moved the checked-out branch like `reset --mixed` (the work tree
 /// keeps its changes) along with other refs, such as new branches.
 pub fn record_mixed(repo: &Path, label: &str, changes: Vec<RefChange>) -> Result<(), String> {
-    record_entry(repo, label, changes, true)
+    record_entry(repo, label, changes, true, None)
+}
+
+/// Record an operation that took some committed changes out of the work tree: undoing it brings
+/// the checked-out branch back through `via` (which holds every change) and then to where it was,
+/// so all of the changes are uncommitted again.
+pub fn record_via(
+    repo: &Path,
+    label: &str,
+    changes: Vec<RefChange>,
+    via: &str,
+) -> Result<(), String> {
+    record_entry(repo, label, changes, true, Some(via.to_string()))
 }
 
 fn record_entry(
@@ -121,6 +139,7 @@ fn record_entry(
     label: &str,
     changes: Vec<RefChange>,
     mixed: bool,
+    via: Option<String>,
 ) -> Result<(), String> {
     let refs: Vec<RefChange> = changes
         .into_iter()
@@ -141,6 +160,11 @@ fn record_entry(
             backup_refs.push(name);
         }
     }
+    if let Some(v) = &via {
+        let name = format!("refs/git-manager/undo/{time}-via-{}", &v[..v.len().min(12)]);
+        git::run(repo, &["update-ref", &name, v])?;
+        backup_refs.push(name);
+    }
     let mut log = load(repo);
     log.push(Entry {
         label: label.to_string(),
@@ -148,6 +172,7 @@ fn record_entry(
         refs,
         backup_refs,
         mixed,
+        via,
     });
     while log.len() > MAX_ENTRIES {
         let old = log.remove(0);
@@ -205,6 +230,9 @@ pub fn undo_last(repo: &Path) -> Result<String, String> {
         .find(|c| head.as_deref() == Some(c.name.as_str()))
         && let Some(before) = &c.before
     {
+        if let Some(v) = &entry.via {
+            git::run(repo, &["reset", "--keep", "-q", v])?;
+        }
         let mode = if entry.mixed { "--mixed" } else { "--keep" };
         git::run(repo, &["reset", mode, "-q", before])?;
     }

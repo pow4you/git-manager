@@ -263,7 +263,7 @@ pub fn load(repo: &Path, branch: &str, base: Option<&str>) -> Result<Source, Str
     })
 }
 
-fn name_problem(repo: &Path, name: &str, seen: &HashSet<String>) -> Option<String> {
+pub(crate) fn name_problem(repo: &Path, name: &str, seen: &HashSet<String>) -> Option<String> {
     if name.trim().is_empty() {
         return Some("Give the branch a name.".into());
     }
@@ -689,7 +689,7 @@ fn into_children_of(
 
 /// `pick` that keeps the committer date as well, so a copy of a commit made with a chosen
 /// (staggered) date keeps that date throughout.
-fn pick_dated(repo: &Path, hash: &str, onto: &str) -> Result<Result<String, Vec<String>>, String> {
+pub(crate) fn pick_dated(repo: &Path, hash: &str, onto: &str) -> Result<Result<String, Vec<String>>, String> {
     let c = read_commit(repo, hash)?;
     let parent = c
         .parents
@@ -716,175 +716,6 @@ fn pick_dated(repo: &Path, hash: &str, onto: &str) -> Result<Result<String, Vec<
         &env,
     )?;
     Ok(Ok(new.trim().to_string()))
-}
-
-/// Put a chain of new commits on branches. The chain sits on `base`, the commit of the
-/// checked-out `branch`, which has not moved onto it yet; `placements` lists each commit,
-/// oldest first, with the new branch it goes to, or None to stay on `branch`. Each new branch
-/// is cut from `base` and gets copies of its commits.
-///
-/// With `merge_back`, `branch` gets its own commits and then a merge commit per new branch, in
-/// order; the work tree already holds every change, so only the branch and the index move.
-/// Without, `branch` gets only its own commits and the changes of the others leave the work
-/// tree (`reset --keep`, which refuses rather than overwrite anything). Everything is worked
-/// out in memory first; nothing changes unless all of it applies.
-pub fn place(
-    repo: &Path,
-    branch: &str,
-    base: &str,
-    placements: &[(String, Option<String>)],
-    merge_back: bool,
-) -> Result<String, String> {
-    ensure_idle(repo)?;
-    if current_branch(repo).ok().as_deref() != Some(branch) {
-        return Err(format!("{branch} is no longer checked out."));
-    }
-    if rev(repo, "HEAD").as_deref() != Some(base) {
-        return Err(format!(
-            "{branch} moved in the meantime. Close the split and open it again."
-        ));
-    }
-    let all = placements
-        .last()
-        .map(|p| p.0.clone())
-        .ok_or("Nothing to commit.")?;
-    let mut names: Vec<String> = Vec::new();
-    for (_, b) in placements {
-        if let Some(b) = b
-            && !names.contains(b)
-        {
-            names.push(b.clone());
-        }
-    }
-    let mut seen = HashSet::new();
-    for n in &names {
-        if let Some(p) = name_problem(repo, n, &seen) {
-            return Err(p);
-        }
-        seen.insert(n.clone());
-    }
-    let subject = |h: &str| {
-        read_commit(repo, h)
-            .map(|c| c.message.lines().next().unwrap_or_default().to_string())
-            .unwrap_or_default()
-    };
-    let mut tips: Vec<(String, String)> = Vec::new();
-    for n in &names {
-        let mut tip = base.to_string();
-        for (c, _) in placements
-            .iter()
-            .filter(|(_, b)| b.as_deref() == Some(n.as_str()))
-        {
-            tip = pick_dated(repo, c, &tip)?.map_err(|files| {
-                format!(
-                    "On {n}, \"{}\" does not apply without commits that go elsewhere ({}). Put them on the same branch.",
-                    subject(c),
-                    files.join(", ")
-                )
-            })?;
-        }
-        tips.push((n.clone(), tip));
-    }
-    let mut tip = base.to_string();
-    for (c, _) in placements.iter().filter(|(_, b)| b.is_none()) {
-        tip = pick_dated(repo, c, &tip)?.map_err(|files| {
-            format!(
-                "On {branch}, \"{}\" does not apply without commits that go to new branches ({}). Put it on one of them.",
-                subject(c),
-                files.join(", ")
-            )
-        })?;
-    }
-    if merge_back {
-        for (n, t) in &tips {
-            let tree = merge_trees(repo, &tip, t, None)?.map_err(|files| {
-                format!(
-                    "Merging {n} back into {branch} conflicts in {}. Put the commits that touch them on one branch, or do not merge back.",
-                    files.join(", ")
-                )
-            })?;
-            let message = merge::default_message(repo, &format!("refs/heads/{n}"), n, branch);
-            tip = commit_tree(repo, &tree, &[&tip, t], &format!("{message}\n"), None)?;
-        }
-    }
-
-    let total = placements.len();
-    let kept = placements.iter().filter(|p| p.1.is_none()).count();
-    let list = names.join(", ");
-    let made = format!(
-        "Commit changes in {total} {}",
-        if total == 1 { "part" } else { "parts" }
-    );
-    let mut create = String::new();
-    let mut delete = String::new();
-    let mut changes = Vec::new();
-    for (n, t) in &tips {
-        create.push_str(&format!("create refs/heads/{n} {t}\n"));
-        delete.push_str(&format!("delete refs/heads/{n} {t}\n"));
-        changes.push(RefChange::branch(n, None, Some(t.clone())));
-    }
-    // New branches first: they do not touch the work tree, and are easy to take back.
-    git::run_with_input(
-        repo,
-        &[
-            "update-ref",
-            "-m",
-            &format!("git-manager: {made} on {list}"),
-            "--stdin",
-        ],
-        create.as_bytes(),
-    )?;
-    let delete_new = || {
-        let _ = git::run_with_input(repo, &["update-ref", "--stdin"], delete.as_bytes());
-    };
-    if merge_back {
-        // The work tree holds every change already: move the branch and the index only.
-        if let Err(e) = git::run(repo, &["reset", "-q", &tip]) {
-            delete_new();
-            return Err(e);
-        }
-        changes.insert(
-            0,
-            RefChange::branch(branch, Some(base.to_string()), Some(tip.clone())),
-        );
-        undo::record_mixed(
-            repo,
-            &format!("{made} on {list} and merge into {branch}"),
-            changes,
-        )?;
-    } else {
-        // First as if every commit stayed here, then the others' changes leave the work tree.
-        if let Err(e) = git::run(repo, &["reset", "-q", &all]) {
-            delete_new();
-            return Err(e);
-        }
-        if let Err(e) = git::run(repo, &["reset", "--keep", "-q", &tip]) {
-            let _ = git::run(repo, &["reset", "-q", base]);
-            delete_new();
-            return Err(e);
-        }
-        undo::record_reset(
-            repo,
-            &made,
-            RefChange::branch(branch, Some(base.to_string()), Some(all.clone())),
-        )?;
-        changes.insert(0, RefChange::branch(branch, Some(all), Some(tip.clone())));
-        undo::record(repo, &format!("Move commits to {list}"), changes)?;
-    }
-    let commits = if total == 1 { "commit" } else { "commits" };
-    let spread = if kept > 0 {
-        format!(": {kept} on {branch}, {} on {list}", total - kept)
-    } else {
-        format!(" on {list}")
-    };
-    Ok(if merge_back {
-        format!("Created {total} {commits}{spread}, and merged into {branch}.")
-    } else {
-        format!(
-            "Created {total} {commits}{spread}. The changes on {list} left the work tree; switch to {} to see them.",
-            if names.len() == 1 { "it" } else { "one" }
-        )
-    })
 }
 
 struct Merges {

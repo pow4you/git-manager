@@ -1,0 +1,420 @@
+//! The commit plan (M18): what one click on Commit does with the uncommitted changes.
+//!
+//! The changes (what is staged, or everything when nothing is) are cut into blocks (`units`),
+//! linked by evidence (`evidence`), grouped into commits that each build on the ones before
+//! (`split`), given messages (`messages`) and a branch each (`placement`). The review sheet shows
+//! the plan; `execute` writes it as one undoable step.
+
+mod evidence;
+mod execute;
+mod messages;
+mod placement;
+mod split;
+mod units;
+
+use std::collections::HashSet;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+pub use execute::{LaneChoice, PlannedCommit};
+pub use placement::{BranchSuggestion, Lane};
+pub use units::Kind;
+
+use crate::changes::{DiffLine, Hunk};
+use crate::suggest::{self, EMPTY_TREE, FileChange, Status, Suggestion};
+use crate::git;
+use units::Changes;
+
+/// A changed line of a block. `id` is empty for lines of whole-file blocks, which cannot be
+/// moved on their own.
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockLine {
+    pub id: String,
+    pub kind: char,
+    pub text: String,
+    pub old_no: Option<u32>,
+    pub new_no: Option<u32>,
+}
+
+/// A name a block uses and the blocks that define it in a file it can reach.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NameUse {
+    pub name: String,
+    /// Block ids.
+    pub by: Vec<String>,
+}
+
+/// One block of the changes.
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Unit {
+    pub id: String,
+    pub path: String,
+    /// `added`, `deleted` or `modified`.
+    pub status: &'static str,
+    /// Only movable as a whole (binary, mode change, lock file, very large).
+    pub whole: bool,
+    /// Header: "highlightMatch", "imports", "top level", "new file".
+    pub symbol: String,
+    /// What happened: "highlightMatch (new)", "lines 12-18".
+    pub label: String,
+    pub kind: Kind,
+    pub lines: Vec<BlockLine>,
+    /// Lines left out of `lines` (whole blocks only).
+    pub more_lines: usize,
+    pub added: usize,
+    pub removed: usize,
+    pub defines: Vec<String>,
+    /// Names this block uses that other blocks define.
+    pub uses: Vec<NameUse>,
+    /// Why it is in its commit, or why it was left uncommitted.
+    pub reason: String,
+}
+
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ProposedCommit {
+    pub summary: String,
+    pub description: String,
+    pub units: Vec<String>,
+    /// Index into the plan's lanes.
+    pub lane: usize,
+}
+
+/// What clicking Commit would do.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Plan {
+    /// Made from what is staged (otherwise from all uncommitted changes).
+    pub staged: bool,
+    pub units: Vec<Unit>,
+    pub commits: Vec<ProposedCommit>,
+    /// The checked-out branch first.
+    pub lanes: Vec<Lane>,
+    /// One commit on the checked-out branch with nothing left out: no review needed.
+    pub direct: bool,
+    /// Commit time of HEAD, the earliest a staggered date may be; None before the first commit.
+    pub head_time: Option<i64>,
+}
+
+/// How to plan.
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Options {
+    /// The summary typed in the commit box; it goes to the largest commit.
+    #[serde(default)]
+    pub message: String,
+    /// The layout protects the checked-out branch.
+    #[serde(default)]
+    pub protected: bool,
+    /// Where the layout starts new branches.
+    #[serde(default)]
+    pub start_from: Option<String>,
+    /// Keep everything on the checked-out branch (while splitting a commit, or turned off on the
+    /// review sheet).
+    #[serde(default)]
+    pub no_branching: bool,
+    /// Everything staged as one commit, as the user selected it: no split, only the branch is
+    /// picked. Nothing staged is an error then.
+    #[serde(default)]
+    pub one_commit: bool,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reading the changes
+
+/// A synthetic hunk adding every line of a new file.
+fn whole_add_hunk(text: &str) -> Hunk {
+    let lines: Vec<DiffLine> = text
+        .lines()
+        .enumerate()
+        .map(|(i, t)| DiffLine {
+            kind: '+',
+            text: t.to_string(),
+            old_no: None,
+            new_no: Some(i as u32 + 1),
+            no_newline: false,
+        })
+        .collect();
+    let n = lines.len() as u32;
+    Hunk {
+        id: String::new(),
+        header: format!("@@ -0,0 +1,{n} @@"),
+        old_start: 0,
+        old_count: 0,
+        new_start: 1,
+        new_count: n,
+        lines,
+    }
+}
+
+fn staged_anything(repo: &Path) -> bool {
+    git::run_status(repo, &["diff", "--cached", "--quiet"]).is_ok_and(|(code, _)| code == 1)
+}
+
+/// The changes against HEAD: what is staged when anything is, otherwise everything uncommitted,
+/// untracked files included.
+fn read_changes(repo: &Path, everything: bool) -> Result<(String, bool, Vec<FileChange>), String> {
+    let head = suggest::head_rev(repo);
+    let staged = !everything && staged_anything(repo);
+    let mut args = vec!["-c", "core.quotepath=off", "diff"];
+    if staged {
+        args.push("--cached");
+    }
+    args.extend([head.as_str(), "-U0", "--no-renames", "--no-color", "--no-ext-diff"]);
+    let patch = git::run(repo, &args)?;
+    let mut files = suggest::read_patch(repo, &patch, &head)?;
+    if !staged {
+        let untracked = git::run(
+            repo,
+            &["-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "-z"],
+        )?;
+        for path in untracked.split('\0').filter(|p| !p.is_empty()) {
+            let bytes = std::fs::read(repo.join(path)).unwrap_or_default();
+            let (whole, text) = match String::from_utf8(bytes) {
+                Ok(t) if !t.contains('\0') => (false, t),
+                _ => (true, String::new()),
+            };
+            let mut hunk = whole_add_hunk(&text);
+            if let Some(l) = hunk.lines.last_mut() {
+                l.no_newline = !text.ends_with('\n');
+            }
+            files.push(FileChange {
+                path: path.to_string(),
+                old_path: None,
+                status: Status::Added,
+                whole,
+                hunks: if whole || text.is_empty() { Vec::new() } else { vec![hunk] },
+                old_text: String::new(),
+                new_text: text,
+            });
+        }
+    }
+    // Mode changes and empty new files have no lines.
+    for f in &mut files {
+        if f.hunks.is_empty() {
+            f.whole = true;
+        }
+    }
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok((head, staged, files))
+}
+
+fn load(repo: &Path) -> Result<(String, Changes), String> {
+    load_from(repo, false)
+}
+
+/// The changes to plan: what is staged, or everything when nothing is (or `everything`).
+fn load_from(repo: &Path, everything: bool) -> Result<(String, Changes), String> {
+    let (head, staged, files) = read_changes(repo, everything)?;
+    let mut ch = units::read(repo, files);
+    ch.staged = staged;
+    Ok((head, ch))
+}
+
+fn status_word(b: &units::Block, files: &[FileChange]) -> &'static str {
+    if !b.file_block {
+        return "modified";
+    }
+    match files[b.file].status {
+        Status::Added => "added",
+        Status::Deleted => "deleted",
+        _ => "modified",
+    }
+}
+
+fn unit(ch: &Changes, i: usize, uses: Vec<NameUse>, reason: String) -> Unit {
+    let b = &ch.blocks[i];
+    let lines = if b.whole {
+        b.preview
+            .iter()
+            .map(|l| BlockLine {
+                id: String::new(),
+                kind: l.kind,
+                text: l.text.clone(),
+                old_no: l.old_no,
+                new_no: l.new_no,
+            })
+            .collect()
+    } else {
+        b.atoms
+            .iter()
+            .map(|&a| {
+                let a = &ch.atoms[a];
+                BlockLine {
+                    id: a.id.clone(),
+                    kind: if a.removal { '-' } else { '+' },
+                    text: a.text.clone(),
+                    old_no: a.old_no,
+                    new_no: a.new_no,
+                }
+            })
+            .collect()
+    };
+    Unit {
+        id: b.id.clone(),
+        path: b.path.clone(),
+        status: status_word(b, &ch.files),
+        whole: b.whole,
+        symbol: b.symbol.clone(),
+        label: b.label.clone(),
+        kind: b.kind,
+        lines,
+        more_lines: b.more_lines,
+        added: b.added,
+        removed: b.removed,
+        defines: b.defines.clone(),
+        uses,
+        reason,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The API
+
+/// What clicking Commit would do with the changes.
+pub fn propose(repo: &Path, opts: &Options) -> Result<Plan, String> {
+    let (head, ch) = load(repo)?;
+    if ch.files.is_empty() {
+        return Err("There is nothing to commit.".into());
+    }
+    let edges = evidence::edges(&ch);
+    let split = if opts.one_commit {
+        if !ch.staged {
+            return Err("Nothing is staged. Stage the changes to commit, or use Suggest split.".into());
+        }
+        let n = ch.blocks.len();
+        split::Split {
+            commits: vec![(0..n).collect()],
+            place: vec![Some(0); n],
+            reasons: vec!["Staged.".to_string(); n],
+        }
+    } else {
+        split::split(&ch, &edges)
+    };
+    let mut messages: Vec<Suggestion> = split.commits.iter().map(|set| messages::message(&ch, set)).collect();
+    // The typed summary goes to the commit with the most changed lines.
+    let typed = opts.message.trim();
+    if !typed.is_empty()
+        && let Some(big) = (0..split.commits.len()).max_by_key(|&c| {
+            let lines: usize = split.commits[c].iter().map(|&b| ch.blocks[b].added + ch.blocks[b].removed).sum();
+            (lines, std::cmp::Reverse(c))
+        })
+    {
+        let (summary, description) = typed.split_once('\n').unwrap_or((typed, ""));
+        messages[big] = Suggestion {
+            summary: summary.trim().to_string(),
+            description: description.trim().to_string(),
+        };
+    }
+    let feet: Vec<evidence::Footprint> = split.commits.iter().map(|set| evidence::of_blocks(&ch, set)).collect();
+    let subjects: Vec<String> = messages.iter().map(|m| m.summary.clone()).collect();
+    let needs = split::commit_needs(&split, &edges);
+    let (lanes, lane_of) = if opts.no_branching {
+        let ctx = placement::context(repo, false, None)?;
+        let lane = Lane {
+            branch: ctx.head.clone().unwrap_or_else(|| "HEAD".into()),
+            kind: "current",
+            start: None,
+            parent: None,
+            reason: String::new(),
+        };
+        (vec![lane], vec![0; split.commits.len()])
+    } else {
+        let ctx = placement::context(repo, opts.protected, opts.start_from.clone())?;
+        placement::place(repo, &ctx, &feet, &subjects, &needs)
+    };
+    let uses = split::name_uses(&ch);
+    let units: Vec<Unit> = (0..ch.blocks.len())
+        .map(|i| {
+            let named = uses[i]
+                .iter()
+                .map(|(name, by)| NameUse {
+                    name: name.clone(),
+                    by: by.iter().map(|&j| ch.blocks[j].id.clone()).collect(),
+                })
+                .collect();
+            unit(&ch, i, named, split.reasons[i].clone())
+        })
+        .collect();
+    let commits: Vec<ProposedCommit> = split
+        .commits
+        .iter()
+        .zip(messages)
+        .zip(&lane_of)
+        .map(|((set, m), &lane)| ProposedCommit {
+            summary: m.summary,
+            description: m.description,
+            units: set.iter().map(|&i| ch.blocks[i].id.clone()).collect(),
+            lane,
+        })
+        .collect();
+    let everything_placed = split.place.iter().all(Option::is_some);
+    let direct = commits.len() == 1 && everything_placed && lane_of.iter().all(|&l| l == 0);
+    let head_time = (head != EMPTY_TREE)
+        .then(|| git::try_run(repo, &["show", "-s", "--format=%ct", &head]))
+        .flatten()
+        .and_then(|t| t.trim().parse().ok());
+    Ok(Plan {
+        staged: ch.staged,
+        units,
+        commits,
+        lanes,
+        direct,
+        head_time,
+    })
+}
+
+/// The message suggested for some blocks and lines, for a commit edited by hand. Line ids count
+/// for the block they belong to.
+pub fn message_for(repo: &Path, ids: &[String]) -> Result<Suggestion, String> {
+    let (_, ch) = load(repo)?;
+    let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
+    let mut members: Vec<usize> = Vec::new();
+    for (i, b) in ch.blocks.iter().enumerate() {
+        let hit = wanted.contains(b.id.as_str()) || b.atoms.iter().any(|&a| wanted.contains(ch.atoms[a].id.as_str()));
+        if hit {
+            members.push(i);
+        }
+    }
+    Ok(messages::message(&ch, &members))
+}
+
+/// Stage the first commit the split would make, from every uncommitted change, replacing what is
+/// staged. Returns its suggested message. A change with no link to any other is a commit on its
+/// own.
+pub fn suggest_stage(repo: &Path) -> Result<Suggestion, String> {
+    let (head, ch) = load_from(repo, true)?;
+    if ch.files.is_empty() {
+        return Err("There is nothing to stage.".into());
+    }
+    let edges = evidence::edges(&ch);
+    let split = split::split(&ch, &edges);
+    let first: Vec<usize> = match split.commits.first() {
+        Some(set) => set.clone(),
+        None => vec![0],
+    };
+    let ids: Vec<String> = first.iter().map(|&b| ch.blocks[b].id.clone()).collect();
+    execute::stage_only(repo, &ch, &head, &ids)?;
+    Ok(messages::message(&ch, &first))
+}
+
+/// Commit the reviewed plan as one undoable step.
+pub fn apply(
+    repo: &Path,
+    commits: &[PlannedCommit],
+    lanes: &[LaneChoice],
+    merge_back: bool,
+) -> Result<String, String> {
+    let (_, ch) = load(repo)?;
+    execute::apply(repo, &ch, commits, lanes, merge_back)
+}
+
+/// Branches for existing commits (oldest first), by evidence: for the resplit board and the
+/// sidebar hint.
+pub fn suggest_branches(repo: &Path, commits: &[String]) -> Result<Vec<BranchSuggestion>, String> {
+    placement::suggest_branches(repo, commits)
+}

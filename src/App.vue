@@ -27,7 +27,7 @@ import type {
   StepAction,
 } from "./api";
 import { api, errorText, WORK_TREE } from "./api";
-import type { QueueOutcome, QueueState } from "./api";
+import type { CommitPlan, QueueOutcome, QueueState } from "./api";
 import ContextMenu from "./components/ContextMenu.vue";
 import BranchDialog from "./components/BranchDialog.vue";
 import CommitTargetDialog from "./components/CommitTargetDialog.vue";
@@ -50,7 +50,7 @@ import ChangesView from "./components/ChangesView.vue";
 import ReshapeDialog from "./components/ReshapeDialog.vue";
 import ResplitDialog from "./components/ResplitDialog.vue";
 import ParentDialog from "./components/ParentDialog.vue";
-import SplitDialog from "./components/SplitDialog.vue";
+import ReviewSheet from "./components/ReviewSheet.vue";
 import QueueView from "./components/QueueView.vue";
 import ScheduleDialog from "./components/ScheduleDialog.vue";
 import RedateDialog from "./components/RedateDialog.vue";
@@ -107,8 +107,8 @@ function openResplit(branch: string, opts: { base?: string | null; moveOff?: boo
   resplitBranch.value = branch;
 }
 /** HEAD when the splitter opened, so its commits can be moved to branches afterwards. */
-let splitBase: string | null = null;
-const splitOpen = ref(false);
+/** The plan the Commit button made, while it is being reviewed. */
+const reviewPlan = ref<CommitPlan | null>(null);
 const schedule = ref<{ mode: "push" | "drip" | "commit"; branch: string; message?: string } | null>(null);
 const redateBranch = ref<string | null>(null);
 const queue = ref<QueueState | null>(null);
@@ -164,7 +164,7 @@ const dialogOpen = computed(
     showCleanup.value ||
     reshapeBase.value !== undefined ||
     !!resplitBranch.value ||
-    splitOpen.value ||
+    !!reviewPlan.value ||
     !!schedule.value ||
     !!redateBranch.value ||
     !!mergeRequest.value ||
@@ -313,7 +313,6 @@ const roles = computed(() =>
 );
 const headProtected = computed(() => !!branchInfo.value?.head && !!roles.value?.protected.has(branchInfo.value.head));
 /** The auto brancher picks the branch for commits on the checked-out branch. */
-const headBranchesOff = computed(() => !!branchInfo.value?.head && !!branchInfo.value.branchOff?.includes(branchInfo.value.head));
 /** The checked-out branch has child branches (an epic): new branches go under it. */
 const headHasChildren = computed(() => {
   const head = branchInfo.value?.head;
@@ -642,15 +641,17 @@ async function fetchAll() {
   }
 }
 
-async function onCommitted(hash: string, newBranch?: string, picked?: "new" | "existing") {
-  const from = branchInfo.value?.head;
+/** Commit wrote its plan: show what it made (a plain single commit needs no notice) and select
+ * the new tip. */
+async function onCommitted(message: string) {
+  reviewPlan.value = null;
+  changesView.value?.clearMessage();
   await refresh();
-  if (picked === "existing") notice.value = `Committed on ${newBranch} and switched to it; ${from} is unchanged.`;
-  else if (picked === "new") notice.value = `Committed on the new branch ${newBranch} and switched to it; ${from} is unchanged.`;
-  else if (newBranch) notice.value = `Committed on the new branch ${newBranch}; ${from ?? "the previous branch"} is unchanged.`;
+  if (message !== "Created 1 commit.") notice.value = message;
   selected.value = null;
   detail.value = null;
-  void select(hash);
+  const head = branchInfo.value?.headHash;
+  if (head) void select(head);
 }
 
 async function openInIde(file?: string, line?: number) {
@@ -764,23 +765,6 @@ async function onQueueRan(outcomes: QueueOutcome[]) {
 async function onRedated(message: string) {
   redateBranch.value = null;
   notice.value = message;
-  await refresh();
-}
-
-function openSplit() {
-  splitBase = branchInfo.value?.headHash ?? null;
-  splitOpen.value = true;
-}
-
-async function onSplitDone(message: string, onBranches: boolean) {
-  splitOpen.value = false;
-  notice.value = message;
-  const branch = branchInfo.value?.head;
-  const base = splitBase;
-  // Commits that landed on a protected branch can go to branches of their own right away.
-  if (headProtected.value && !onBranches && branch && base && message.startsWith("Created")) {
-    noticeAction.value = { for: message, label: "Move to branches", run: () => openResplit(branch, { base, moveOff: true }) };
-  }
   await refresh();
 }
 
@@ -1514,10 +1498,10 @@ onBeforeUnmount(() => {
         :splitting="op?.split ?? null"
         :version="version"
         :protected-branch="headProtected"
-        :branch-off="headBranchesOff"
+        :start-from="roles?.startFrom ?? null"
         @changed="refresh()"
         @committed="onCommitted"
-        @split="openSplit"
+        @review="reviewPlan = $event"
         @commit-later="(message) => (schedule = { mode: 'commit', branch: branchInfo?.head ?? '', message })"
         @error="error = $event"
         @open="openInIde"
@@ -1740,15 +1724,14 @@ onBeforeUnmount(() => {
       @done="onRedated"
       @close="redateBranch = null"
     />
-    <SplitDialog
-      v-if="splitOpen && current"
+    <ReviewSheet
+      v-if="reviewPlan && current"
       :repo="current.path"
+      :plan="reviewPlan"
       :splitting="!!op?.split"
-      :branch="branchInfo?.head ?? null"
-      :protected-branch="headProtected"
-      :branch-off="headBranchesOff && headHasChildren"
-      @done="onSplitDone"
-      @close="splitOpen = false"
+      :branch="branchInfo?.head ?? op?.branch ?? null"
+      @done="onCommitted"
+      @close="reviewPlan = null"
     />
     <ResplitDialog
       v-if="resplitBranch && current && branchInfo"
