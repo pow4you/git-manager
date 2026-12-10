@@ -253,6 +253,18 @@ export interface SplitUnit {
 export interface SplitProposal {
   units: SplitUnit[];
   groups: { summary: string; description: string; units: string[] }[];
+  /** Commit time of HEAD, the earliest a staggered date may be; null before the first commit. */
+  headTime: number | null;
+}
+
+/** One commit of a split. `branch`: a new branch for it (empty: the checked-out branch).
+ * `time` and `offset`: a staggered author and commit date (Unix seconds, minutes east of UTC). */
+export interface SplitCommitGroup {
+  message: string;
+  units: string[];
+  branch?: string;
+  time?: number;
+  offset?: number;
 }
 
 export interface BranchSuggestion {
@@ -655,8 +667,10 @@ export const api = {
   splitPropose: (repo: string) => invoke<SplitProposal>("split_propose", { repo }),
   splitMessage: (repo: string, units: string[]) => invoke<Suggestion>("split_message", { repo, units }),
   /** `units`: block ids (whole blocks) and line ids (single lines). */
-  splitCommit: (repo: string, groups: { message: string; units: string[] }[]) =>
-    invoke<string>("split_commit", { repo, groups }),
+  splitCommit: (repo: string, groups: SplitCommitGroup[], mergeBack = true) =>
+    invoke<string>("split_commit", { repo, groups, mergeBack }),
+  /** A new branch name per group by the auto brancher ("" for empty groups). */
+  splitBranches: (repo: string, groups: SplitCommitGroup[]) => invoke<string[]>("split_branches", { repo, groups }),
   suggestBranches: (repo: string, commits: string[]) => invoke<BranchSuggestion[]>("suggest_branches", { repo, commits }),
   resplitLoad: (repo: string, branch: string, base: string | null) =>
     invoke<ResplitSource>("resplit_load", { repo, branch, base }),

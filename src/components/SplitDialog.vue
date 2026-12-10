@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-vue-next";
-import type { SplitKind, SplitLine, SplitUnit } from "../api";
+import { ChevronLeftIcon, ChevronRightIcon, GitBranchIcon } from "lucide-vue-next";
+import type { SplitCommitGroup, SplitKind, SplitLine, SplitUnit } from "../api";
 import { api, errorText } from "../api";
 import { useEscapeLayer } from "../layers";
 import { startDrag, type DropDetail } from "../drag";
+import { defaultWindow, segments, spread } from "../spread";
+import { formatWhen, offsetAt, toDateInput } from "../when";
+import SpreadFields from "./SpreadFields.vue";
 
 // `splitting`: a commit of a reshape is being redone in parts; there is no Undo then, the
-// reshape's Abort covers it.
-const props = defineProps<{ repo: string; splitting: boolean }>();
-const emit = defineEmits<{ close: []; done: [message: string] }>();
+// reshape's Abort covers it. `branch`: the checked-out branch, null when detached.
+const props = defineProps<{ repo: string; splitting: boolean; branch: string | null; protectedBranch: boolean }>();
+// `onBranches`: some commits went to new branches.
+const emit = defineEmits<{ close: []; done: [message: string, onBranches: boolean] }>();
 
 /** Some or all lines of one block, in one column. Whole blocks have no line ids. */
 interface Card {
@@ -25,6 +29,8 @@ interface Group {
   cards: Card[];
   /** The message is still the suggested one, so it follows the group's changes. */
   auto: boolean;
+  /** A new branch for this commit; empty keeps it on the checked-out branch. */
+  branch: string;
 }
 
 /** The column of uncommitted changes. */
@@ -75,15 +81,20 @@ onMounted(async () => {
         description: g.description,
         cards: g.units.map((u) => fullCard(p.units.find((x) => x.id === u)!)),
         auto: true,
+        branch: "",
       };
     });
     outCards.value = p.units.filter((u) => !used.has(u.id)).map(fullCard);
     for (const c of outCards.value) proposedIn.set(c.unit, OUT);
+    headTime.value = p.headTime;
+    if (p.headTime) win.value.fromDate = toDateInput(p.headTime);
   } catch (e) {
     error.value = errorText(e);
   } finally {
     loading.value = false;
   }
+  // On a protected branch the commits should go elsewhere, so the branches come pre-filled.
+  if (props.protectedBranch && canBranch.value && groups.value.length) void suggestBranches();
 });
 
 function cardsOf(col: number): Card[] {
@@ -123,7 +134,7 @@ function move(key: number, target: Target, lines?: string[]) {
   let col: number;
   if (target === "new") {
     col = nextId++;
-    groups.value.push({ id: col, summary: "", description: "", cards: [], auto: true });
+    groups.value.push({ id: col, summary: "", description: "", cards: [], auto: true, branch: "" });
   } else col = target;
   if (col === from.col) return;
   const moving = u.whole || !lines ? from.card.lines : lines.filter((l) => from.card.lines.includes(l));
@@ -213,7 +224,7 @@ function shift(i: number, by: number) {
 }
 
 function addGroup() {
-  groups.value.push({ id: nextId++, summary: "", description: "", cards: [], auto: true });
+  groups.value.push({ id: nextId++, summary: "", description: "", cards: [], auto: true, branch: "" });
 }
 
 function removeGroup(id: number) {
@@ -270,22 +281,33 @@ const KIND_LABEL: Partial<Record<SplitKind, string>> = {
 };
 
 /** Index of the earliest group holding lines of each block; blocks only left out are absent. */
-const firstPlace = computed(() => {
-  const m = new Map<string, number>();
-  groups.value.forEach((g, i) => g.cards.forEach((c) => !m.has(c.unit) && m.set(c.unit, i)));
+/** The columns (by index) that hold some of each block. */
+const placesOf = computed(() => {
+  const m = new Map<string, number[]>();
+  groups.value.forEach((g, i) =>
+    g.cards.forEach((c) => {
+      const list = m.get(c.unit) ?? [];
+      if (!list.includes(i)) list.push(i);
+      m.set(c.unit, list);
+    }),
+  );
   return m;
 });
 
-/** Why a card would not work in its column: it uses a name that comes later or not at all.
- * A name defined by several blocks is fine once any of them is committed at or before it. */
+/** Why a card would not work in its column: it uses a name that comes later, on another
+ * branch, or not at all. A name defined by several blocks is fine once any of them is
+ * committed at or before it on the same branch. */
 function warning(card: Card, col: number): string | null {
   if (col === OUT) return null;
   const at = colIndex(col);
+  const here = branchOf(groups.value[at]);
   for (const use of unitOf(card).uses) {
     const others = use.by.filter((d) => d !== card.unit);
     if (!others.length) continue;
-    const places = others.map((d) => firstPlace.value.get(d)).filter((p): p is number => p !== undefined);
-    if (places.some((p) => p <= at)) continue;
+    const places = others.flatMap((d) => placesOf.value.get(d) ?? []);
+    if (places.some((p) => p <= at && branchOf(groups.value[p]) === here)) continue;
+    const before = places.find((p) => p <= at);
+    if (before !== undefined) return `Uses ${use.name}, which goes to ${branchOf(groups.value[before])}, not ${here}.`;
     return places.length
       ? `Uses ${use.name}, which is added in a later commit.`
       : `Uses ${use.name}, which is left uncommitted.`;
@@ -359,18 +381,92 @@ function resetMessage(g: Group) {
 const filled = computed(() => groups.value.filter((g) => g.cards.length));
 const missingMessage = computed(() => filled.value.some((g) => !g.summary.trim()));
 
+// Branches: a column can go to a new branch cut from the current commit. Not during a reshape
+// (it redoes one commit in place), when detached, or before the first commit.
+const headTime = ref<number | null>(null);
+const canBranch = computed(() => !props.splitting && !!props.branch && headTime.value !== null);
+const suggesting = ref(false);
+/** Merge the new branches back into the checked-out one, so the files keep every change. */
+const mergeBack = ref(true);
+
+/** The branch a column's commit lands on. */
+function branchOf(g: Group): string {
+  const b = g.branch.trim();
+  return canBranch.value && b ? b : (props.branch ?? "");
+}
+const isElsewhere = (g: Group) => branchOf(g) !== (props.branch ?? "");
+/** New branches in board order. */
+const newBranches = computed(() => [...new Set(filled.value.filter(isElsewhere).map(branchOf))]);
+
+/** The auto brancher: columns that build on each other share a new branch, the rest get one
+ * each, named by the repository's naming rule. */
+async function suggestBranches() {
+  suggesting.value = true;
+  error.value = null;
+  try {
+    const names = await api.splitBranches(
+      props.repo,
+      groups.value.map((g) => ({ message: g.summary.trim() || "Update files", units: idsOf(g) })),
+    );
+    groups.value.forEach((g, i) => (g.branch = names[i] ?? ""));
+  } catch (e) {
+    error.value = errorText(e);
+  } finally {
+    suggesting.value = false;
+  }
+}
+
+function allHere() {
+  for (const g of groups.value) g.branch = "";
+}
+
+// Staggered dates: the commits get dates spread over a window instead of all being made now.
+const stagger = ref(false);
+const win = ref(defaultWindow());
+const staggerPlan = computed<number[] | string>(() =>
+  stagger.value
+    ? spread(
+        filled.value.map((g) => `split-${g.id}`),
+        segments(win.value, (headTime.value ?? 0) + 60),
+      )
+    : [],
+);
+const staggerError = computed(() => (typeof staggerPlan.value === "string" ? staggerPlan.value : null));
+
+function timeOf(g: Group): number | null {
+  const plan = staggerPlan.value;
+  if (typeof plan === "string") return null;
+  return plan[filled.value.indexOf(g)] ?? null;
+}
+
+const staggerSummary = computed(() => {
+  const plan = staggerPlan.value;
+  if (typeof plan === "string" || !plan.length) return "";
+  const what = plan.length === 1 ? "The commit is dated" : `${plan.length} commits between`;
+  return plan.length === 1
+    ? `${what} ${formatWhen(plan[0])}.`
+    : `${what} ${formatWhen(plan[0])} and ${formatWhen(plan[plan.length - 1])}, after the current commit.`;
+});
+
 async function commitAll() {
   busy.value = true;
   error.value = null;
   try {
+    const onBranches = newBranches.value.length > 0;
     const msg = await api.splitCommit(
       props.repo,
-      filled.value.map((g) => ({
-        message: g.description.trim() ? `${g.summary.trim()}\n\n${g.description.trim()}` : g.summary.trim(),
-        units: idsOf(g),
-      })),
+      filled.value.map((g): SplitCommitGroup => {
+        const time = timeOf(g);
+        return {
+          message: g.description.trim() ? `${g.summary.trim()}\n\n${g.description.trim()}` : g.summary.trim(),
+          units: idsOf(g),
+          branch: canBranch.value ? g.branch.trim() : "",
+          ...(time ? { time, offset: offsetAt(time) } : {}),
+        };
+      }),
+      mergeBack.value,
     );
-    emit("done", msg);
+    emit("done", msg, onBranches);
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -388,7 +484,9 @@ async function commitAll() {
           Covers every uncommitted change, staged or not, cut into one block per function, rule or key. Blocks are
           grouped only where something ties them together; the rest starts under Left uncommitted with the reason.
           Each column becomes one commit, from left to right. Drag a block by its header; click lines (Shift for a
-          range) to move only those. Your files are not touched.
+          range) to move only those. Give a column a branch to commit it on a new branch instead; Suggest branches
+          fills them in. Stagger dates spreads the commit dates over a window. Your files are not touched unless
+          new branches keep their changes to themselves.
         </p>
       </header>
 
@@ -421,6 +519,7 @@ async function commitAll() {
                 <button class="icon" :disabled="i === groups.length - 1 || busy" title="Commit later" @click="shift(i, 1)">
                   <ChevronRightIcon :size="14" />
                 </button>
+                <span v-if="timeOf(g)" class="when" title="Author and commit date">{{ formatWhen(timeOf(g)!) }}</span>
                 <span class="spacer" />
                 <button
                   v-if="!g.auto"
@@ -432,6 +531,22 @@ async function commitAll() {
                 </button>
                 <button v-if="!g.cards.length" class="mini" title="Remove this column" @click="removeGroup(g.id)">Remove</button>
               </div>
+              <label
+                v-if="canBranch"
+                class="branch-field"
+                :class="{ elsewhere: isElsewhere(g) }"
+                :title="`Empty commits on ${branch}. A name puts this commit on that new branch, cut from the current commit; columns with the same name share it.`"
+              >
+                <GitBranchIcon :size="12" />
+                <input
+                  v-model="g.branch"
+                  :placeholder="branch ?? ''"
+                  list="split-branch-names"
+                  spellcheck="false"
+                  :disabled="busy"
+                  aria-label="Branch for this commit"
+                />
+              </label>
               <input
                 v-model="g.summary"
                 class="summary"
@@ -505,13 +620,47 @@ async function commitAll() {
         </section>
 
         <button class="add-col" :disabled="busy" @click="addGroup">Add commit</button>
+        <datalist id="split-branch-names">
+          <option v-for="n in newBranches" :key="n" :value="n" />
+        </datalist>
+      </div>
+
+      <div v-if="newBranches.length" class="options">
+        <label class="check">
+          <input v-model="mergeBack" type="checkbox" :disabled="busy" />
+          Merge {{ newBranches.length === 1 ? newBranches[0] : "the new branches" }} into {{ branch }} with merge commits
+        </label>
+        <span class="muted small">{{
+          mergeBack
+            ? "Your files stay as they are."
+            : `Their changes leave your files and stay only on ${newBranches.join(", ")}.`
+        }}</span>
+      </div>
+      <div v-if="stagger" class="options">
+        <SpreadFields v-model="win" :disabled="busy" />
+        <span class="small" :class="staggerError ? 'bad' : 'muted'">{{ staggerError ?? staggerSummary }}</span>
       </div>
 
       <p v-if="error" class="error">{{ error }}</p>
 
       <footer>
+        <button
+          v-if="canBranch"
+          :disabled="busy || loading || suggesting || !filled.length"
+          title="The auto brancher: columns that build on each other share a new branch, the others get one each"
+          @click="suggestBranches"
+        >
+          {{ suggesting ? "Suggesting..." : "Suggest branches" }}
+        </button>
+        <button v-if="canBranch && newBranches.length" :disabled="busy" :title="`Commit every column on ${branch}`" @click="allHere">
+          All on {{ branch }}
+        </button>
+        <label class="check" title="Spread the commit dates over a window instead of committing them all now">
+          <input v-model="stagger" type="checkbox" :disabled="busy || loading" />
+          Stagger dates
+        </label>
         <span class="spacer muted small">
-          <template v-if="warnings">{{ warnings }} {{ warnings === 1 ? "block uses" : "blocks use" }} something committed later. </template>
+          <template v-if="warnings">{{ warnings }} {{ warnings === 1 ? "block uses" : "blocks use" }} something its commit will not have. </template>
           {{ outCards.length ? `${outCards.length} left uncommitted. ` : "" }}{{
             splitting ? "Continue the reshape afterwards." : "Undo is available afterwards."
           }}
@@ -519,11 +668,23 @@ async function commitAll() {
         <button :disabled="busy" @click="emit('close')">Cancel</button>
         <button
           class="primary"
-          :disabled="busy || loading || !filled.length || missingMessage"
-          :title="missingMessage ? 'Every commit needs a summary.' : 'Stage and commit each column in turn (git commit)'"
+          :disabled="busy || loading || !filled.length || missingMessage || !!staggerError"
+          :title="
+            missingMessage
+              ? 'Every commit needs a summary.'
+              : newBranches.length
+                ? 'Commit each column, put it on its branch, all at once'
+                : 'Stage and commit each column in turn (git commit)'
+          "
           @click="commitAll"
         >
-          {{ busy ? "Committing..." : `Commit all (${filled.length} ${filled.length === 1 ? "commit" : "commits"})` }}
+          {{
+            busy
+              ? "Committing..."
+              : `Commit all (${filled.length} ${filled.length === 1 ? "commit" : "commits"}${
+                  newBranches.length ? `, ${newBranches.length} new ${newBranches.length === 1 ? "branch" : "branches"}` : ""
+                })`
+          }}
         </button>
       </footer>
     </div>
@@ -830,6 +991,63 @@ footer {
   gap: 0.5rem;
   padding: 0.75rem 1.25rem;
   border-top: 0.0625rem solid var(--border);
+}
+
+/* Settings for the whole split: merging new branches back, the stagger window. */
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 1rem;
+  padding: 0.5rem 1.25rem;
+  border-top: 0.0625rem solid var(--border);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+}
+
+.bad {
+  color: var(--danger);
+}
+
+.when {
+  margin-left: 0.25rem;
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* The column's branch: muted while it is the checked-out one, accented for a new branch. */
+.branch-field {
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+  color: var(--text-muted);
+}
+
+.branch-field input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.75rem;
+  font-family: var(--mono);
+  color: inherit;
+  background: var(--bg);
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.125rem 0.375rem;
+}
+
+.branch-field.elsewhere {
+  color: var(--accent);
+}
+
+.branch-field.elsewhere input {
+  border-color: var(--accent);
+  color: var(--text);
 }
 
 .small {

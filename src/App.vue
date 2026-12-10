@@ -746,13 +746,13 @@ function openSplit() {
   splitOpen.value = true;
 }
 
-async function onSplitDone(message: string) {
+async function onSplitDone(message: string, onBranches: boolean) {
   splitOpen.value = false;
   notice.value = message;
   const branch = branchInfo.value?.head;
   const base = splitBase;
   // Commits that landed on a protected branch can go to branches of their own right away.
-  if (headProtected.value && branch && base && message.startsWith("Created")) {
+  if (headProtected.value && !onBranches && branch && base && message.startsWith("Created")) {
     noticeAction.value = { for: message, label: "Move to branches", run: () => openResplit(branch, { base, moveOff: true }) };
   }
   await refresh();
@@ -1689,6 +1689,8 @@ onBeforeUnmount(() => {
       v-if="splitOpen && current"
       :repo="current.path"
       :splitting="!!op?.split"
+      :branch="branchInfo?.head ?? null"
+      :protected-branch="headProtected"
       @done="onSplitDone"
       @close="splitOpen = false"
     />

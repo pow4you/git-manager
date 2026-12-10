@@ -549,6 +549,7 @@ export function installMockIpc() {
             { summary: "Format footer.css", description: "", units: ["u-fmt"] },
             { summary: "Remove readme.md", description: "", units: ["u-readme"] },
           ],
+          headTime: Math.floor(Date.now() / 1000) - 3 * 86_400,
         };
       case "split_message": {
         const ids = a.units as string[];
@@ -561,9 +562,20 @@ export function installMockIpc() {
       }
       case "split_commit": {
         console.info(cmd, a);
-        const n = (a.groups as unknown[]).length;
-        op = { ...idle, undo: `Commit changes in ${n} parts` };
-        return `Created ${n} ${n === 1 ? "commit" : "commits"} (mock).`;
+        const groups = a.groups as { branch?: string }[];
+        const n = groups.length;
+        const names = [...new Set(groups.map((g) => g.branch ?? "").filter((b) => b && b !== "main"))];
+        op = { ...idle, undo: `Commit changes in ${n} parts${names.length ? ` on ${names.join(", ")}` : ""}` };
+        const commits = `${n} ${n === 1 ? "commit" : "commits"}`;
+        if (!names.length) return `Created ${commits} (mock).`;
+        return a.mergeBack === false
+          ? `Created ${commits} on ${names.join(", ")}. The changes on ${names.join(", ")} left the work tree (mock).`
+          : `Created ${commits} on ${names.join(", ")}, and merged into main (mock).`;
+      }
+      case "split_branches": {
+        // The first column builds on nothing else here; each gets its own branch.
+        const groups = a.groups as { message: string; units: string[] }[];
+        return groups.map((g) => (g.units.length ? branchName(a.repo as string, g.message) : ""));
       }
       case "suggest_branches": {
         const [c1, c2, c3] = a.commits as string[];
