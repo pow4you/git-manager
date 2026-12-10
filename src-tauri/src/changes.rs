@@ -647,12 +647,26 @@ pub fn apply_lines(
     result
 }
 
+/// Stage whole files. A path that is in neither the work tree nor the index is a deletion that
+/// is staged already; `git add` would fail on it ("pathspec did not match"), so it is skipped.
 pub fn stage_files(repo: &Path, paths: &[String]) -> Result<(), String> {
     if paths.is_empty() {
         return Ok(());
     }
+    let mut ls = vec!["ls-files", "-z", "--"];
+    ls.extend(paths.iter().map(String::as_str));
+    let listed = git::run(repo, &ls)?;
+    let in_index: std::collections::HashSet<&str> = listed.split('\0').filter(|p| !p.is_empty()).collect();
+    let paths: Vec<&str> = paths
+        .iter()
+        .map(String::as_str)
+        .filter(|p| in_index.contains(p) || repo.join(p).symlink_metadata().is_ok())
+        .collect();
+    if paths.is_empty() {
+        return Ok(());
+    }
     let mut args = vec!["add", "-A", "--"];
-    args.extend(paths.iter().map(String::as_str));
+    args.extend(paths);
     git::run(repo, &args).map(|_| ())
 }
 
@@ -666,34 +680,6 @@ pub fn unstage_files(repo: &Path, paths: &[String]) -> Result<(), String> {
 }
 
 /// Commit the index. Returns the new commit's hash.
-/// Commit what is staged on a new branch that starts at the current commit, leaving the current
-/// branch where it is. If the commit fails (a hook refuses it), the branch is removed again and
-/// the previous branch checked out, with the staged changes as they were.
-pub fn commit_to_new_branch(repo: &Path, name: &str, message: &str) -> Result<String, String> {
-    if message.trim().is_empty() {
-        return Err("Write a commit message first".into());
-    }
-    crate::reshape::ensure_idle(repo)?;
-    if let Some(p) = crate::commits::branch_name_problem(repo, name, None) {
-        return Err(p);
-    }
-    if git::run_status(repo, &["diff", "--cached", "--quiet"]).is_ok_and(|(code, _)| code == 0) {
-        return Err("Nothing is staged.".into());
-    }
-    let previous = crate::reshape::current_branch(repo).ok();
-    git::run(repo, &["switch", "-q", "-c", name])?;
-    match commit(repo, message) {
-        Ok(hash) => Ok(hash),
-        Err(e) => {
-            if let Some(p) = &previous {
-                let _ = git::run(repo, &["switch", "-q", p]);
-                let _ = git::run(repo, &["branch", "-D", name]);
-            }
-            Err(e)
-        }
-    }
-}
-
 pub fn commit(repo: &Path, message: &str) -> Result<String, String> {
     if message.trim().is_empty() {
         return Err("Write a commit message first".into());

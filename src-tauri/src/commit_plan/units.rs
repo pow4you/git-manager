@@ -1,10 +1,10 @@
-//! The splitter's view of uncommitted changes (M15): blocks cut at symbol boundaries, the
-//! evidence that links blocks, grouping by that evidence, and messages per group.
+//! Units: the uncommitted changes cut into blocks at symbol boundaries.
 //!
 //! Every changed line is an atom that can be committed on its own. A block is the atoms of one
 //! symbol (function, method, class, Vue block, CSS rule, top-level JSON key), the imports that
-//! serve the same blocks, or the rest of a file's top level. Blocks only go into a group when a
-//! strong link ties them together; blocks without one are left for the user to place.
+//! serve the same blocks, or the rest of a file's top level. Each atom carries the names its
+//! line refers to, read by the file's grammar (see `symbols::references`), which is what the
+//! evidence between blocks is built from.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
@@ -12,19 +12,15 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::changes::{DiffLine, Hunk};
-use crate::suggest::{
-    self, FileChange, FileSummary, Groups, Status, Suggestion, Touched, and_list, dir_of,
-    file_name, is_docs, is_test, tested_stem, topic,
-};
+use crate::suggest::{self, FileChange, Status, Touched, and_list, dir_of, file_name, is_docs, is_test};
 use crate::symbols;
 
 /// Blocks of files with more changed lines than this move only as a whole.
 const MAX_LINES: usize = 2000;
+/// Files larger than this are not read for names (the same limit as for symbols).
+const MAX_PARSE: usize = 512 * 1024;
 /// Lines of a whole-file block sent for display.
 const PREVIEW_LINES: usize = 60;
-const SUMMARY_MAX: usize = 72;
-/// Lines listed in a group's description.
-const DESCRIBE_MAX: usize = 25;
 
 /// What kind of change a block is, decided before grouping.
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -54,6 +50,8 @@ pub struct Atom {
     pub no_newline: bool,
     pub old_no: Option<u32>,
     pub new_no: Option<u32>,
+    /// Names the line refers to.
+    pub names: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -94,6 +92,8 @@ pub struct Changes {
     pub files: Vec<FileChange>,
     pub atoms: Vec<Atom>,
     pub blocks: Vec<Block>,
+    /// Read from what is staged rather than from all uncommitted changes.
+    pub staged: bool,
 }
 
 pub fn hash_id(parts: &[&str]) -> String {
@@ -113,7 +113,7 @@ fn hunk_text(h: &Hunk) -> String {
     s
 }
 
-fn last_part(name: &str) -> &str {
+pub(super) fn last_part(name: &str) -> &str {
     name.rsplit(['.', ':']).next().unwrap_or(name)
 }
 
@@ -220,6 +220,7 @@ const KEYWORDS: &[&str] = &[
     "setup",
 ];
 
+/// Identifiers of a line in a file without a grammar here, keywords left out.
 fn idents(text: &str, out: &mut BTreeSet<String>) {
     let mut found = BTreeSet::new();
     suggest::identifiers(text, &mut found);
@@ -228,20 +229,6 @@ fn idents(text: &str, out: &mut BTreeSet<String>) {
             .into_iter()
             .filter(|w| !KEYWORDS.contains(&w.as_str())),
     );
-}
-
-fn without_strings(line: &str) -> String {
-    let mut out = String::new();
-    let mut quote: Option<char> = None;
-    for c in line.chars() {
-        match quote {
-            Some(q) if c == q => quote = None,
-            Some(_) => {}
-            None if matches!(c, '"' | '\'' | '`') => quote = Some(c),
-            None => out.push(c),
-        }
-    }
-    out
 }
 
 fn is_import_line(path: &str, text: &str) -> bool {
@@ -307,14 +294,14 @@ pub fn is_lockfile(path: &str) -> bool {
     LOCKFILES.iter().any(|(_, locks)| locks.contains(&name))
 }
 
-fn is_manifest(path: &str) -> bool {
+pub(super) fn is_manifest(path: &str) -> bool {
     let name = file_name(path);
     LOCKFILES.iter().any(|(m, _)| *m == name)
 }
 
 /// Whether `lock` is the lock file of the manifest at `manifest`: same folder or a parent
 /// (workspaces keep one lock file at the root).
-fn locks(manifest: &str, lock: &str) -> bool {
+pub(super) fn locks(manifest: &str, lock: &str) -> bool {
     let (m, l) = (file_name(manifest), file_name(lock));
     let pair = LOCKFILES.iter().any(|(mm, ls)| *mm == m && ls.contains(&l));
     let (md, ld) = (dir_of(manifest), dir_of(lock));
@@ -454,6 +441,13 @@ pub fn build(repo: &Path, files: Vec<FileChange>) -> Changes {
             continue;
         }
         let hunks = realigned(f, &parsed);
+        let old_path = f.old_path.as_deref().unwrap_or(&f.path);
+        let old_refs = (f.old_text.len() <= MAX_PARSE)
+            .then(|| symbols::references(old_path, &f.old_text))
+            .flatten();
+        let new_refs = (f.new_text.len() <= MAX_PARSE)
+            .then(|| symbols::references(&f.path, &f.new_text))
+            .flatten();
         let first = atoms.len();
         let mut hunk_of: Vec<usize> = Vec::new();
         for (hi, h) in hunks.iter().enumerate() {
@@ -468,6 +462,12 @@ pub fn build(repo: &Path, files: Vec<FileChange>) -> Changes {
                     continue;
                 }
                 let removal = l.kind == '-';
+                let (refs, no) = if removal {
+                    (&old_refs, l.old_no)
+                } else {
+                    (&new_refs, l.new_no)
+                };
+                let names = line_names(refs.as_deref(), no, &l.text);
                 atoms.push(Atom {
                     id: hash_id(&[&f.path, "line", &text, &li.to_string()]),
                     file: fi,
@@ -482,6 +482,7 @@ pub fn build(repo: &Path, files: Vec<FileChange>) -> Changes {
                     no_newline: l.no_newline,
                     old_no: l.old_no,
                     new_no: l.new_no,
+                    names,
                 });
                 hunk_of.push(hi);
             }
@@ -542,6 +543,20 @@ pub fn build(repo: &Path, files: Vec<FileChange>) -> Changes {
         files,
         atoms,
         blocks,
+        staged: false,
+    }
+}
+
+/// Names a line refers to: from the grammar when the file has one, otherwise every identifier
+/// that is not a keyword.
+fn line_names(refs: Option<&[Vec<String>]>, no: Option<u32>, text: &str) -> Vec<String> {
+    match (refs, no) {
+        (Some(r), Some(n)) => r.get(n as usize - 1).cloned().unwrap_or_default(),
+        _ => {
+            let mut set = BTreeSet::new();
+            idents(text, &mut set);
+            set.into_iter().collect()
+        }
     }
 }
 
@@ -549,7 +564,7 @@ fn fill_idents(b: &mut Block, atoms: &[Atom]) {
     for &i in &b.atoms {
         let a = &atoms[i];
         let set = if a.removal { &mut b.minus } else { &mut b.plus };
-        idents(&a.text, set);
+        set.extend(a.names.iter().cloned());
     }
 }
 
@@ -762,14 +777,13 @@ fn symbol_blocks(
     let mut by_targets: BTreeMap<Vec<usize>, Vec<usize>> = BTreeMap::new();
     for &i in &import_atoms {
         let a = &atoms[i];
-        let mut names = BTreeSet::new();
-        idents(&without_strings(&a.text), &mut names);
+        let names: BTreeSet<&String> = a.names.iter().collect();
         let targets: Vec<usize> = out
             .iter()
             .enumerate()
             .filter(|(_, b)| {
                 let side = if a.removal { &b.minus } else { &b.plus };
-                names.iter().any(|n| side.contains(n))
+                names.iter().any(|n| side.contains(*n))
             })
             .map(|(j, _)| j)
             .collect();
@@ -1203,866 +1217,6 @@ fn realigned(f: &FileChange, parsed: &suggest::Parsed) -> Vec<Hunk> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Evidence
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum Why {
-    /// `from` uses a name `to` adds.
-    Uses(String),
-    /// `from` updates calls to a symbol whose signature `to` changes.
-    Calls(String),
-    /// `from` is a test calling a symbol `to` adds or changes.
-    Tests(String),
-    /// `from` holds imports that `to` uses.
-    ImportsFor,
-    Rename(String, String),
-    /// Lines removed in `from` reappear in `to`.
-    Moved,
-    Lockfile,
-    Kind(Kind),
-}
-
-impl Why {
-    /// Directed links pull the user into the group of what it uses; the others are mutual.
-    fn directed(&self) -> bool {
-        matches!(
-            self,
-            Why::Uses(_) | Why::Calls(_) | Why::Tests(_) | Why::ImportsFor
-        )
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct Edge {
-    pub from: usize,
-    pub to: usize,
-    pub why: Why,
-}
-
-fn significant(text: &str) -> Option<&str> {
-    let t = text.trim();
-    (t.len() >= 8 && t.chars().any(|c| c.is_alphanumeric())).then_some(t)
-}
-
-/// The strong links between blocks.
-pub fn edges(ch: &Changes) -> Vec<Edge> {
-    let blocks = &ch.blocks;
-    let mut out: Vec<Edge> = Vec::new();
-    let mut seen: HashSet<(usize, usize)> = HashSet::new();
-    let codeish = |b: &Block| matches!(b.kind, Kind::Code | Kind::Test | Kind::Config);
-    let mut definers: HashMap<&str, Vec<usize>> = HashMap::new();
-    for (i, b) in blocks.iter().enumerate() {
-        if codeish(b) {
-            for d in &b.defines {
-                definers.entry(d.as_str()).or_default().push(i);
-            }
-        }
-    }
-    for (u, b) in blocks.iter().enumerate() {
-        if !codeish(b) || b.import_for.is_some() {
-            continue;
-        }
-        let test = b.kind == Kind::Test;
-        // Names this block uses that another adds.
-        for name in &b.plus {
-            for &d in definers.get(name.as_str()).into_iter().flatten() {
-                let def = &blocks[d];
-                if d == u
-                    || !suggest::reaches(&b.path, &def.path, def.touched.public.contains(name))
-                    || !seen.insert((u, d))
-                {
-                    continue;
-                }
-                let why = if test && blocks[d].kind != Kind::Test {
-                    Why::Tests(name.clone())
-                } else {
-                    Why::Uses(name.clone())
-                };
-                out.push(Edge {
-                    from: u,
-                    to: d,
-                    why,
-                });
-            }
-        }
-        for (d, other) in blocks.iter().enumerate() {
-            if d == u || !codeish(other) || seen.contains(&(u, d)) {
-                continue;
-            }
-            // Call sites of a symbol whose signature changed.
-            let reach =
-                |n: &str| suggest::reaches(&b.path, &other.path, other.touched.public.contains(n));
-            if let Some(n) = other
-                .signature
-                .iter()
-                .find(|n| b.plus.contains(*n) && b.minus.contains(*n) && reach(n))
-            {
-                seen.insert((u, d));
-                out.push(Edge {
-                    from: u,
-                    to: d,
-                    why: Why::Calls(n.clone()),
-                });
-                continue;
-            }
-            // Tests of a symbol that changed.
-            if test && other.kind != Kind::Test {
-                let changed = other.touched.changed.iter().map(|(_, n)| last_part(n));
-                if let Some(n) = changed
-                    .into_iter()
-                    .find(|n| b.plus.contains(*n) && reach(n))
-                {
-                    seen.insert((u, d));
-                    out.push(Edge {
-                        from: u,
-                        to: d,
-                        why: Why::Tests(n.to_string()),
-                    });
-                }
-            }
-        }
-    }
-    for (i, b) in blocks.iter().enumerate() {
-        for &t in b.import_for.iter().flatten() {
-            out.push(Edge {
-                from: i,
-                to: t,
-                why: Why::ImportsFor,
-            });
-        }
-    }
-    // The same rename in several blocks.
-    let mut renames: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
-    for (i, b) in blocks.iter().enumerate() {
-        if let Some(r) = &b.rename {
-            renames.entry(r.clone()).or_default().push(i);
-        }
-    }
-    for ((r, a), list) in renames {
-        for w in list.windows(2) {
-            out.push(Edge {
-                from: w[0],
-                to: w[1],
-                why: Why::Rename(r.clone(), a.clone()),
-            });
-        }
-    }
-    // Moves: removed lines that reappear elsewhere.
-    for (i, a) in blocks.iter().enumerate() {
-        if a.kind == Kind::Format {
-            continue;
-        }
-        let gone: HashSet<&str> = a
-            .atoms
-            .iter()
-            .filter(|&&x| ch.atoms[x].removal)
-            .filter_map(|&x| significant(&ch.atoms[x].text))
-            .collect();
-        if gone.is_empty() {
-            continue;
-        }
-        for (j, b) in blocks.iter().enumerate() {
-            if i == j || b.kind == Kind::Format {
-                continue;
-            }
-            let hits = b
-                .atoms
-                .iter()
-                .filter(|&&x| !ch.atoms[x].removal)
-                .filter_map(|&x| significant(&ch.atoms[x].text))
-                .filter(|t| gone.contains(t))
-                .count();
-            if hits >= 3 || (hits >= 2 && hits * 2 >= gone.len()) {
-                out.push(Edge {
-                    from: i,
-                    to: j,
-                    why: Why::Moved,
-                });
-            }
-        }
-    }
-    // Manifests and their lock files.
-    for (i, m) in blocks.iter().enumerate() {
-        if m.kind != Kind::Dependency || !is_manifest(&m.path) {
-            continue;
-        }
-        for (j, l) in blocks.iter().enumerate() {
-            if is_lockfile(&l.path) && locks(&m.path, &l.path) {
-                out.push(Edge {
-                    from: i,
-                    to: j,
-                    why: Why::Lockfile,
-                });
-            }
-        }
-    }
-    // Formatting, comments and docs gather in their own groups.
-    for kind in [Kind::Format, Kind::Comment, Kind::Docs] {
-        let list: Vec<usize> = (0..blocks.len())
-            .filter(|&i| blocks[i].kind == kind)
-            .collect();
-        for w in list.windows(2) {
-            out.push(Edge {
-                from: w[0],
-                to: w[1],
-                why: Why::Kind(kind),
-            });
-        }
-    }
-    out
-}
-
-// ---------------------------------------------------------------------------------------------
-// Grouping
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum Place {
-    Group(usize),
-    Unsure,
-}
-
-pub struct Grouping {
-    pub groups: Vec<Vec<usize>>,
-    pub place: Vec<Place>,
-    /// Blocks whose links point into more than one group.
-    pub torn: HashSet<usize>,
-    /// Blocks grouped only because their file is the only change in its folder.
-    pub lone: HashSet<usize>,
-    /// Blocks without links that joined the one group their file's other changes are in.
-    pub by_file: HashSet<usize>,
-}
-
-fn rank(kinds: &BTreeSet<Kind>) -> u8 {
-    match kinds.iter().collect::<Vec<_>>().as_slice() {
-        [Kind::Dependency] => 0,
-        [Kind::Test] => 2,
-        [Kind::Format] => 3,
-        [Kind::Comment] => 4,
-        [Kind::Docs] => 5,
-        _ => 1,
-    }
-}
-
-pub fn group(ch: &Changes, edges: &[Edge]) -> Grouping {
-    let n = ch.blocks.len();
-    let mut g = Groups::new(n);
-    // Formatting, comments and docs form their own group even when alone.
-    let mut linked: Vec<bool> = ch
-        .blocks
-        .iter()
-        .map(|b| matches!(b.kind, Kind::Format | Kind::Comment | Kind::Docs))
-        .collect();
-    // A Vue component's code stays in one commit: its template uses script names in ways the
-    // parser does not link, so a component cut across commits rarely builds.
-    for (fi, f) in ch.files.iter().enumerate() {
-        if !f.path.ends_with(".vue") {
-            continue;
-        }
-        let code: Vec<usize> = (0..n)
-            .filter(|&i| {
-                ch.blocks[i].file == fi
-                    && matches!(ch.blocks[i].kind, Kind::Code | Kind::Test | Kind::Config)
-            })
-            .collect();
-        if code.len() > 1 {
-            for &i in &code {
-                g.union(code[0], i);
-                linked[i] = true;
-            }
-        }
-    }
-    let mut users: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    for e in edges {
-        linked[e.from] = true;
-        linked[e.to] = true;
-        if e.why.directed() {
-            users.entry(e.from).or_default().push(e.to);
-        } else {
-            g.union(e.from, e.to);
-        }
-    }
-    // A user joins the group of what it uses. Helpers that are a block on their own come along
-    // ("Add X and use it"), however many. When it uses two or more larger groups, it stays a
-    // commit of its own, ordered after them (below), so each of those keeps its commit.
-    let mut placed: HashSet<usize> = HashSet::new();
-    loop {
-        let mut changed = false;
-        for (&u, targets) in &users {
-            if placed.contains(&u) {
-                continue;
-            }
-            let own = g.find(u);
-            let comps: BTreeSet<usize> = targets
-                .iter()
-                .map(|&t| g.find(t))
-                .filter(|&c| c != own)
-                .collect();
-            let mut sizes: HashMap<usize, usize> = HashMap::new();
-            for i in 0..n {
-                *sizes.entry(g.find(i)).or_default() += 1;
-            }
-            let big: Vec<usize> = comps.iter().copied().filter(|c| sizes[c] > 1).collect();
-            for c in comps.iter().filter(|c| sizes[*c] == 1) {
-                g.union(u, *c);
-                changed = true;
-            }
-            if let [one] = big[..] {
-                g.union(u, one);
-                changed = true;
-            }
-            placed.insert(u);
-        }
-        if !changed {
-            break;
-        }
-    }
-    let mut size: HashMap<usize, usize> = HashMap::new();
-    for i in 0..n {
-        *size.entry(g.find(i)).or_default() += 1;
-    }
-    let torn: HashSet<usize> = users
-        .keys()
-        .copied()
-        .filter(|u| !placed.contains(u) && size[&g.find(*u)] == 1)
-        .collect();
-    let alone =
-        |g: &mut Groups, i: usize| size[&g.find(i)] == 1 && (!linked[i] || torn.contains(&i));
-
-    // A block without links joins the group its file's other changes are in, when there is
-    // exactly one: a struct field, an import or a constant usually belongs to the code next to
-    // it, and left behind it makes that commit fail to build.
-    let mut by_file: HashSet<usize> = HashSet::new();
-    for i in 0..n {
-        if linked[i]
-            || !alone(&mut g, i)
-            || !matches!(ch.blocks[i].kind, Kind::Code | Kind::Test | Kind::Config)
-        {
-            continue;
-        }
-        let mut homes: BTreeSet<usize> = BTreeSet::new();
-        for j in 0..n {
-            if j != i && ch.blocks[j].file == ch.blocks[i].file && !alone(&mut g, j) {
-                homes.insert(g.find(j));
-            }
-        }
-        if let [home] = homes.iter().copied().collect::<Vec<_>>()[..] {
-            g.union(i, home);
-            by_file.insert(i);
-        }
-    }
-    // Sizes changed; the lone-file rule below looks only at blocks still on their own.
-    let mut size: HashMap<usize, usize> = HashMap::new();
-    for i in 0..n {
-        *size.entry(g.find(i)).or_default() += 1;
-    }
-    let alone =
-        |g: &mut Groups, i: usize| size[&g.find(i)] == 1 && (!linked[i] || torn.contains(&i));
-
-    // A file with no links at all that is the only change in its folder forms its own group.
-    let mut lone: HashSet<usize> = HashSet::new();
-    let mut dirs: HashMap<&str, usize> = HashMap::new();
-    for f in &ch.files {
-        *dirs.entry(dir_of(&f.path)).or_default() += 1;
-    }
-    for (fi, f) in ch.files.iter().enumerate() {
-        let of_file: Vec<usize> = (0..n).filter(|&i| ch.blocks[i].file == fi).collect();
-        if of_file.is_empty() || dirs[dir_of(&f.path)] != 1 {
-            continue;
-        }
-        if of_file.iter().all(|&i| !linked[i] && alone(&mut g, i)) {
-            for w in of_file.windows(2) {
-                g.union(w[0], w[1]);
-            }
-            lone.extend(of_file);
-        }
-    }
-    let mut sets: Vec<Vec<usize>> = g
-        .sets()
-        .into_iter()
-        .filter(|s| {
-            !(s.len() == 1 && !lone.contains(&s[0]) && (!linked[s[0]] || torn.contains(&s[0])))
-        })
-        .collect();
-    sets.sort_by_key(|s| {
-        let kinds: BTreeSet<Kind> = s.iter().map(|&i| ch.blocks[i].kind).collect();
-        (rank(&kinds), s[0])
-    });
-    let sets = after_what_they_use(sets, n, edges);
-    let mut place = vec![Place::Unsure; n];
-    for (gi, s) in sets.iter().enumerate() {
-        for &i in s {
-            place[i] = Place::Group(gi);
-        }
-    }
-    Grouping {
-        groups: sets,
-        place,
-        torn,
-        lone,
-        by_file,
-    }
-}
-
-/// Order the groups so that a group comes after every group whose names it uses, keeping the
-/// given order otherwise. In a cycle the earliest group goes first.
-fn after_what_they_use(sets: Vec<Vec<usize>>, n: usize, edges: &[Edge]) -> Vec<Vec<usize>> {
-    let mut group_of: Vec<Option<usize>> = vec![None; n];
-    for (gi, s) in sets.iter().enumerate() {
-        for &i in s {
-            group_of[i] = Some(gi);
-        }
-    }
-    let mut needs: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); sets.len()];
-    for e in edges.iter().filter(|e| e.why.directed()) {
-        if let (Some(user), Some(def)) = (group_of[e.from], group_of[e.to])
-            && user != def
-        {
-            needs[user].insert(def);
-        }
-    }
-    let mut done = vec![false; sets.len()];
-    let mut order = Vec::with_capacity(sets.len());
-    while order.len() < sets.len() {
-        let next = (0..sets.len())
-            .find(|&gi| !done[gi] && needs[gi].iter().all(|&d| done[d]))
-            .or_else(|| (0..sets.len()).find(|&gi| !done[gi]))
-            .unwrap_or_default();
-        done[next] = true;
-        order.push(next);
-    }
-    let mut sets: Vec<Option<Vec<usize>>> = sets.into_iter().map(Some).collect();
-    order.into_iter().filter_map(|gi| sets[gi].take()).collect()
-}
-
-// ---------------------------------------------------------------------------------------------
-// Reasons
-
-fn short(path: &str) -> &str {
-    file_name(path)
-}
-
-/// Why each block is where it is.
-pub fn reasons(ch: &Changes, edges: &[Edge], grouping: &Grouping) -> Vec<String> {
-    let blocks = &ch.blocks;
-    (0..blocks.len())
-        .map(|i| {
-            let here = &grouping.place[i];
-            if *here == Place::Unsure {
-                if grouping.torn.contains(&i) {
-                    let mut seen: Vec<Place> = Vec::new();
-                    let mut parts: Vec<String> = Vec::new();
-                    for e in edges.iter().filter(|e| e.from == i && e.why.directed()) {
-                        let p = grouping.place[e.to].clone();
-                        if seen.contains(&p) {
-                            continue;
-                        }
-                        seen.push(p);
-                        let what = match &e.why {
-                            Why::Uses(n) | Why::Calls(n) | Why::Tests(n) => n.clone(),
-                            _ => blocks[e.to].symbol.clone(),
-                        };
-                        parts.push(format!("{what} ({})", short(&blocks[e.to].path)));
-                    }
-                    parts.truncate(3);
-                    return format!(
-                        "Needs {}, which are in different commits.",
-                        and_list(&parts)
-                    );
-                }
-                let mut text = "No link to other changes found.".to_string();
-                let grouped = |j: usize| j != i && grouping.place[j] != Place::Unsure;
-                let path = &blocks[i].path;
-                let tested = is_test(path).then(|| tested_stem(path));
-                if let Some(j) =
-                    (0..blocks.len()).find(|&j| grouped(j) && blocks[j].file == blocks[i].file)
-                {
-                    text.push_str(&format!(" Same file as {}.", blocks[j].symbol));
-                } else if let Some(j) = (0..blocks.len()).find(|&j| {
-                    grouped(j)
-                        && tested
-                            .as_deref()
-                            .is_some_and(|t| symbols::stem(&blocks[j].path).eq_ignore_ascii_case(t))
-                }) {
-                    text.push_str(&format!(" Its name matches {}.", short(&blocks[j].path)));
-                } else if let Some(j) = (0..blocks.len())
-                    .find(|&j| grouped(j) && dir_of(&blocks[j].path) == dir_of(path))
-                {
-                    text.push_str(&format!(" Same folder as {}.", short(&blocks[j].path)));
-                }
-                return text;
-            }
-            if grouping.lone.contains(&i) {
-                return "Only change in its folder.".into();
-            }
-            if grouping.by_file.contains(&i) {
-                return "No link found; every other change in this file is in this commit.".into();
-            }
-            let mut mine: Vec<&Edge> = edges
-                .iter()
-                .filter(|e| {
-                    (e.from == i && grouping.place[e.to] == *here)
-                        || (e.to == i && grouping.place[e.from] == *here)
-                })
-                .collect();
-            // A commit of its own after the groups it uses.
-            let before: Vec<&Edge> = edges
-                .iter()
-                .filter(|e| e.from == i && e.why.directed() && grouping.place[e.to] != *here)
-                .collect();
-            if mine.is_empty() && before.len() > 1 {
-                let mut seen: Vec<Place> = Vec::new();
-                let mut parts: Vec<String> = Vec::new();
-                for e in before {
-                    let p = grouping.place[e.to].clone();
-                    if seen.contains(&p) {
-                        continue;
-                    }
-                    seen.push(p);
-                    let what = match &e.why {
-                        Why::Uses(n) | Why::Calls(n) | Why::Tests(n) => n.clone(),
-                        _ => blocks[e.to].symbol.clone(),
-                    };
-                    parts.push(format!("{what} ({})", short(&blocks[e.to].path)));
-                }
-                if parts.len() > 1 {
-                    parts.truncate(3);
-                    return format!("Uses {}, which are committed before it.", and_list(&parts));
-                }
-            }
-            if mine.is_empty() {
-                mine = edges.iter().filter(|e| e.from == i || e.to == i).collect();
-            }
-            if mine.is_empty() {
-                return match blocks[i].kind {
-                    Kind::Format => "Formatting only.".into(),
-                    Kind::Comment => "Comments only.".into(),
-                    Kind::Docs => "Documentation.".into(),
-                    _ => String::new(),
-                };
-            }
-            mine.sort_by_key(|e| (matches!(e.why, Why::Kind(_)), e.to == i));
-            let Some(e) = mine.first() else {
-                return String::new();
-            };
-            let other = if e.from == i { e.to } else { e.from };
-            let op = short(&blocks[other].path);
-            let outgoing = e.from == i;
-            match (&e.why, outgoing) {
-                (Why::Uses(n), true) => format!("Uses {n} from {op}."),
-                (Why::Uses(n), false) => format!("Adds {n}, used in {op}."),
-                (Why::Calls(n), true) => format!("Updates calls to {n}."),
-                (Why::Calls(n), false) => format!("Changes {n}, called in {op}."),
-                (Why::Tests(n), true) => format!("Tests {n}."),
-                (Why::Tests(_), false) => format!("Tested in {op}."),
-                (Why::ImportsFor, true) => format!("Imports for {}.", blocks[other].symbol),
-                (Why::ImportsFor, false) => "Its imports come with it.".into(),
-                (Why::Rename(r, a), _) => format!("Same rename: {r} to {a}."),
-                (Why::Moved, true) => format!("Moved to {op}."),
-                (Why::Moved, false) => format!("Moved from {op}."),
-                (Why::Lockfile, _) => "Manifest and lock file change together.".into(),
-                (Why::Kind(Kind::Format), _) => "Formatting only.".into(),
-                (Why::Kind(Kind::Comment), _) => "Comments only.".into(),
-                (Why::Kind(_), _) => "Documentation.".into(),
-            }
-        })
-        .collect()
-}
-
-// ---------------------------------------------------------------------------------------------
-// Messages
-
-fn fits(s: String) -> Option<String> {
-    (s.len() <= SUMMARY_MAX).then_some(s)
-}
-
-fn files_phrase(paths: &[&str]) -> String {
-    let names: Vec<String> = dedup(paths.iter().map(|p| file_name(p).to_string()));
-    if names.len() > 3 {
-        format!("{} files", names.len())
-    } else {
-        and_list(&names)
-    }
-}
-
-fn dedup(items: impl Iterator<Item = String>) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for i in items {
-        if !out.contains(&i) {
-            out.push(i);
-        }
-    }
-    out
-}
-
-fn clean_version(v: &str) -> &str {
-    v.trim_start_matches(['^', '~', '=', '>', '<', ' ', 'v'])
-}
-
-/// `"vue": "^3.5.13"` or `vue = "3.5"` or `vue = { version = "3.5" }`.
-fn dependency_line(text: &str) -> Option<(String, String)> {
-    let t = text.trim().trim_end_matches(',');
-    let looks_like_version = |v: &str| {
-        v.chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_digit() || "^~=<>*".contains(c))
-            || v.starts_with("workspace:")
-    };
-    if let Some(rest) = t.strip_prefix('"') {
-        let (name, rest) = rest.split_once('"')?;
-        let v = rest.trim_start().strip_prefix(':')?.trim();
-        let v = v.strip_prefix('"')?.split('"').next()?;
-        return looks_like_version(v).then(|| (name.to_string(), v.to_string()));
-    }
-    let (name, rest) = t.split_once('=')?;
-    let name = name.trim();
-    if name.is_empty() || name.contains(' ') || name.starts_with('[') {
-        return None;
-    }
-    let rest = rest.trim();
-    let v = if let Some(inner) = rest.strip_prefix('{') {
-        let at = inner.find("version")?;
-        inner[at..].split('"').nth(1)?
-    } else {
-        rest.strip_prefix('"')?.split('"').next()?
-    };
-    looks_like_version(v).then(|| (name.to_string(), v.to_string()))
-}
-
-fn dependency_summary(ch: &Changes, blocks: &[&Block]) -> Option<String> {
-    let mut plus: BTreeMap<String, String> = BTreeMap::new();
-    let mut minus: BTreeMap<String, String> = BTreeMap::new();
-    for b in blocks.iter().filter(|b| is_manifest(&b.path)) {
-        for &a in &b.atoms {
-            let atom = &ch.atoms[a];
-            if let Some((n, v)) = dependency_line(&atom.text) {
-                if atom.removal {
-                    minus.insert(n, v);
-                } else {
-                    plus.insert(n, v);
-                }
-            }
-        }
-    }
-    let mut updated: Vec<(String, String)> = Vec::new();
-    let mut added: Vec<String> = Vec::new();
-    for (n, v) in &plus {
-        match minus.get(n) {
-            Some(old) if old != v => updated.push((n.clone(), clean_version(v).to_string())),
-            Some(_) => {}
-            None => added.push(n.clone()),
-        }
-    }
-    let removed: Vec<String> = minus
-        .keys()
-        .filter(|n| !plus.contains_key(*n))
-        .cloned()
-        .collect();
-    let total = updated.len() + added.len() + removed.len();
-    let names: Vec<String> = updated
-        .iter()
-        .map(|(n, _)| n.clone())
-        .chain(added.iter().cloned())
-        .chain(removed.iter().cloned())
-        .collect();
-    let s = match (updated.as_slice(), added.as_slice(), removed.as_slice()) {
-        (_, _, _) if total == 0 => return None,
-        ([(n, v)], [], []) => format!("Update {n} to {v}"),
-        ([], [n], []) => format!("Add dependency {n}"),
-        ([], [], [n]) => format!("Remove dependency {n}"),
-        (_, [], []) if total <= 3 => format!("Update {}", and_list(&names)),
-        ([], _, []) if total <= 3 => format!("Add dependencies {}", and_list(&names)),
-        ([], [], _) if total <= 3 => format!("Remove dependencies {}", and_list(&names)),
-        _ if total <= 3 => format!("Update dependencies ({})", names.join(", ")),
-        _ => format!("Update {total} dependencies"),
-    };
-    fits(s)
-}
-
-/// The message for a set of blocks.
-pub fn message(ch: &Changes, members: &[usize]) -> Suggestion {
-    let blocks: Vec<&Block> = members.iter().map(|&i| &ch.blocks[i]).collect();
-    if blocks.is_empty() {
-        return Suggestion {
-            summary: String::new(),
-            description: String::new(),
-        };
-    }
-    let paths: Vec<&str> = blocks.iter().map(|b| b.path.as_str()).collect();
-    let kinds: BTreeSet<Kind> = blocks.iter().map(|b| b.kind).collect();
-    let only = |k: Kind| kinds.len() == 1 && kinds.contains(&k);
-    let summary = if only(Kind::Format) {
-        fits(format!("Format {}", files_phrase(&paths)))
-    } else if only(Kind::Comment) {
-        fits(format!("Update comments in {}", files_phrase(&paths)))
-    } else if kinds.iter().all(|k| *k == Kind::Dependency) {
-        dependency_summary(ch, &blocks)
-    } else {
-        None
-    };
-    let summary = summary
-        .or_else(|| move_summary(&blocks))
-        .or_else(|| rename_summary(&blocks))
-        .or_else(|| definer_summary(&blocks));
-    let summary = summary.unwrap_or_else(|| suggest::message(&file_summaries(ch, &blocks)).summary);
-    let description = if blocks.len() == 1 {
-        String::new()
-    } else {
-        let mut lines: Vec<String> = blocks
-            .iter()
-            .map(|b| {
-                if b.file_block || b.symbol == b.label || b.label.contains(&b.symbol) {
-                    format!("- {}: {}", b.path, b.label)
-                } else {
-                    format!("- {}, {}: {}", b.path, b.symbol, b.label)
-                }
-            })
-            .collect();
-        lines = dedup(lines.into_iter());
-        if lines.len() > DESCRIBE_MAX {
-            let more = lines.len() - DESCRIBE_MAX + 1;
-            lines.truncate(DESCRIBE_MAX - 1);
-            lines.push(format!("- and {more} more"));
-        }
-        lines.join("\n")
-    };
-    Suggestion {
-        summary,
-        description,
-    }
-}
-
-/// "Move slugify to text.ts": definitions removed in some blocks and added in others.
-fn move_summary(blocks: &[&Block]) -> Option<String> {
-    let names = |list: &[(&'static str, String)]| -> BTreeSet<String> {
-        list.iter().map(|(_, n)| last_part(n).to_string()).collect()
-    };
-    let gone: BTreeSet<String> = blocks
-        .iter()
-        .flat_map(|b| names(&b.touched.removed))
-        .collect();
-    let new: BTreeSet<String> = blocks
-        .iter()
-        .flat_map(|b| names(&b.touched.added))
-        .collect();
-    let moved: Vec<String> = gone.intersection(&new).cloned().collect();
-    if moved.is_empty() {
-        return None;
-    }
-    let part = |b: &Block| {
-        names(&b.touched.removed)
-            .iter()
-            .chain(&names(&b.touched.added))
-            .any(|n| moved.contains(n))
-    };
-    if !blocks.iter().all(|b| b.import_for.is_some() || part(b)) {
-        return None;
-    }
-    let targets: Vec<String> = dedup(
-        blocks
-            .iter()
-            .filter(|b| names(&b.touched.added).iter().any(|n| moved.contains(n)))
-            .map(|b| file_name(&b.path).to_string()),
-    );
-    let mut shown = moved.clone();
-    shown.truncate(2);
-    let what = if moved.len() > 2 {
-        format!("{} and {} more", shown.join(", "), moved.len() - 2)
-    } else {
-        and_list(&shown)
-    };
-    fits(format!("Move {what} to {}", and_list(&targets))).or_else(|| fits(format!("Move {what}")))
-}
-
-fn rename_summary(blocks: &[&Block]) -> Option<String> {
-    let code: Vec<&&Block> = blocks
-        .iter()
-        .filter(|b| matches!(b.kind, Kind::Code | Kind::Test) && b.import_for.is_none())
-        .collect();
-    let pairs: Vec<&(String, String)> = code.iter().filter_map(|b| b.rename.as_ref()).collect();
-    let first = pairs.first()?;
-    if pairs.len() < 2 || pairs.iter().any(|p| p != first) || pairs.len() * 2 < code.len() {
-        return None;
-    }
-    let files = dedup(blocks.iter().map(|b| b.path.clone())).len();
-    let base = format!("Rename {} to {}", first.0, first.1);
-    fits(if files > 1 {
-        format!("{base} ({files} files)")
-    } else {
-        base
-    })
-}
-
-/// Whether block `user` uses the name `n` that block `def` adds.
-fn uses_from(user: &Block, def: &Block, n: &str) -> bool {
-    user.plus.contains(n) && suggest::reaches(&user.path, &def.path, def.touched.public.contains(n))
-}
-
-/// "Add highlightMatch and use it in search and results": one block adds names that the
-/// others use.
-fn definer_summary(blocks: &[&Block]) -> Option<String> {
-    let defining: Vec<(usize, Vec<String>)> = blocks
-        .iter()
-        .enumerate()
-        .filter_map(|(i, d)| {
-            let used: Vec<String> = d
-                .defines
-                .iter()
-                .filter(|n| {
-                    blocks
-                        .iter()
-                        .enumerate()
-                        .any(|(j, u)| j != i && uses_from(u, d, n))
-                })
-                .cloned()
-                .collect();
-            (!used.is_empty()).then_some((i, used))
-        })
-        .collect();
-    let [(d, names)] = defining.as_slice() else {
-        return None;
-    };
-    let users: Vec<String> = dedup(
-        blocks
-            .iter()
-            .enumerate()
-            .filter(|(j, u)| *j != *d && names.iter().any(|n| uses_from(u, blocks[*d], n)))
-            .map(|(_, u)| topic(&u.path)),
-    );
-    let mut names = names.clone();
-    names.truncate(2);
-    let what = and_list(&names);
-    let it = if names.len() == 1 { "it" } else { "them" };
-    fits(format!("Add {what} and use {it} in {}", and_list(&users)))
-        .or_else(|| fits(format!("Add {what} and use {it} in {} files", users.len())))
-}
-
-fn file_summaries(ch: &Changes, blocks: &[&Block]) -> Vec<FileSummary> {
-    let mut by_file: Vec<(usize, Touched, bool)> = Vec::new();
-    for b in blocks {
-        match by_file.iter_mut().find(|(f, _, _)| *f == b.file) {
-            Some((_, t, whole)) => {
-                t.merge(&b.touched);
-                *whole |= b.file_block;
-            }
-            None => by_file.push((b.file, b.touched.clone(), b.file_block)),
-        }
-    }
-    by_file.sort_by_key(|(f, _, _)| *f);
-    by_file
-        .into_iter()
-        .map(|(f, touched, whole)| {
-            let file = &ch.files[f];
-            FileSummary {
-                path: file.path.clone(),
-                old_path: file.old_path.clone(),
-                status: if whole { file.status } else { Status::Modified },
-                touched,
-            }
-        })
-        .collect()
-}
-
-// ---------------------------------------------------------------------------------------------
 // Applying atoms
 
 /// The old text with the given atoms (all of one file) applied. Any subset can be applied.
@@ -2105,27 +1259,6 @@ pub fn apply(old: &str, atoms: &[&Atom]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn dependency_lines_from_json_and_toml() {
-        assert_eq!(
-            dependency_line(r#"    "vue": "^3.5.13","#),
-            Some(("vue".into(), "^3.5.13".into()))
-        );
-        assert_eq!(dependency_line(r#"  "name": "card","#), None);
-        assert_eq!(
-            dependency_line(r#"serde = { version = "1.0", features = ["derive"] }"#),
-            Some(("serde".into(), "1.0".into()))
-        );
-        assert_eq!(
-            dependency_line(r#"notify-rust = "4.19.0""#),
-            Some(("notify-rust".into(), "4.19.0".into()))
-        );
-        assert_eq!(
-            dependency_line("edition = \"2024\""),
-            Some(("edition".into(), "2024".into()))
-        );
-    }
 
     #[test]
     fn lock_files_pair_with_their_manifests() {
@@ -2226,6 +1359,7 @@ export function highlightMatch(s: string) {
             no_newline: false,
             old_no: None,
             new_no: None,
+            names: Vec::new(),
         };
         // Replace line 2 ("b") with "B1", "B2"; insert "x" after line 3.
         let atoms = [

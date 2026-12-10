@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { SplitIcon, WandSparklesIcon } from "lucide-vue-next";
-import type { CommitTarget, FileStatus, SplitInfo, Suggestion } from "../api";
+import { ListChecksIcon, SplitIcon, WandSparklesIcon } from "lucide-vue-next";
+import type { CommitPlan, FileStatus, PlanOptions, SplitInfo, Suggestion } from "../api";
 import { api, errorText } from "../api";
 import DiffView from "./DiffView.vue";
 import FileTree from "./FileTree.vue";
@@ -15,17 +15,17 @@ const props = defineProps<{
   splitting: SplitInfo | null;
   /** The current branch should not get direct commits (its layout protects it). */
   protectedBranch: boolean;
-  /** The auto brancher picks the branch each commit belongs on. */
-  branchOff?: boolean;
+  /** Where the layout starts new branches. */
+  startFrom?: string | null;
 }>();
 const emit = defineEmits<{
   changed: [];
-  /** `newBranch` when the commit went to another branch than the current one; `picked` when
-   * the auto brancher chose it, a new branch or one that was there. */
-  committed: [hash: string, newBranch?: string, picked?: "new" | "existing"];
+  /** The plan was written; `message` says what was made. */
+  committed: [message: string];
+  /** The plan needs a look before it is written. */
+  review: [plan: CommitPlan];
   error: [message: string];
   open: [path: string, line?: number];
-  split: [];
   commitLater: [message: string];
 }>();
 
@@ -76,7 +76,7 @@ watch([summary, description, suggestion], () => {
 });
 
 // A suggestion describes what was staged when it was made. Once nothing is staged (committed here,
-// by Split, in a terminal or another app, or unstaged), fields that still hold it are cleared, so it
+// from the review sheet, in a terminal or another app, or unstaged), fields that still hold it are cleared, so it
 // cannot end up on other changes. Edited fields stay.
 watch(
   () => props.version,
@@ -201,6 +201,17 @@ async function suggest() {
   }
 }
 
+/** Stage the changes that belong in the next commit, as Suggest split would cut them, in place of
+ * what is staged, and fill the message fields that are free. */
+function suggestStage() {
+  void run(async () => {
+    const s = await api.commitPlanStage(props.repo);
+    if (summaryFree.value) summary.value = s.summary;
+    if (descriptionFree.value) description.value = s.description;
+    suggestion.value = s;
+  });
+}
+
 function fullMessage() {
   return description.value.trim() ? `${summary.value.trim()}\n\n${description.value.trim()}` : summary.value.trim();
 }
@@ -213,116 +224,132 @@ function clearMessage() {
 }
 defineExpose({ clearMessage });
 
-const canCommit = computed(() => !busy.value && stagedCount.value > 0 && summary.value.trim().length > 0);
-
-// On a protected branch the commit goes to a new branch named from the summary, unless "Commit
-// here anyway" is used.
-const toNewBranch = computed(() => props.protectedBranch && !props.splitting && !!props.branch);
-const newBranchName = ref("");
-let nameTimer: ReturnType<typeof setTimeout> | undefined;
-let nameToken = 0;
+// Commit writes what is staged as one commit. Only its branch is picked: the checked-out one,
+// or the branch it belongs on (a child it builds on, a new branch off a protected or busy one),
+// which the button names. Suggest split cuts the changes into several commits on their branches
+// and opens the review sheet.
+const canCommit = computed(() => !busy.value && stagedCount.value > 0);
+const canSplit = computed(() => !busy.value && props.files.length > 0);
+const planOptions = (oneCommit: boolean, noBranching = false): PlanOptions => ({
+  message: fullMessage(),
+  protected: props.protectedBranch,
+  startFrom: props.startFrom ?? null,
+  noBranching: noBranching || !!props.splitting || !props.branch,
+  oneCommit,
+});
+const preview = ref<CommitPlan | null>(null);
+let previewTimer: ReturnType<typeof setTimeout> | undefined;
+let previewToken = 0;
 watch(
-  () => [toNewBranch.value, summary.value, props.version] as const,
-  ([on, text]) => {
-    clearTimeout(nameTimer);
-    if (!on || !text.trim()) {
-      newBranchName.value = "";
+  () => [summary.value, description.value, stagedCount.value, props.version, props.protectedBranch] as const,
+  () => {
+    clearTimeout(previewTimer);
+    const mine = ++previewToken;
+    if (!stagedCount.value) {
+      preview.value = null;
       return;
     }
-    const mine = ++nameToken;
-    nameTimer = setTimeout(async () => {
-      const name = await api.branchNameFor(props.repo, text.trim()).catch(() => "");
-      if (mine === nameToken) newBranchName.value = name;
-    }, 200);
-  },
-  { immediate: true },
-);
-
-// The auto brancher says where the staged changes belong: here (no target), an open child
-// branch they build on, or a new branch named from the summary.
-const toChild = computed(() => !!props.branchOff && !toNewBranch.value && !props.splitting && !!props.branch);
-const childTarget = ref<CommitTarget | null>(null);
-let targetTimer: ReturnType<typeof setTimeout> | undefined;
-let targetToken = 0;
-watch(
-  () => [toChild.value, summary.value, stagedCount.value, props.version] as const,
-  ([on, text, staged]) => {
-    clearTimeout(targetTimer);
-    const mine = ++targetToken;
-    if (!on || !text.trim() || !staged) {
-      childTarget.value = null;
-      return;
-    }
-    targetTimer = setTimeout(async () => {
-      const t = await api.commitTarget(props.repo, fullMessage()).catch(() => null);
-      if (mine === targetToken) childTarget.value = t;
+    previewTimer = setTimeout(async () => {
+      const p = await api.commitPlan(props.repo, planOptions(true)).catch(() => null);
+      if (mine === previewToken) preview.value = p;
     }, 300);
   },
   { immediate: true },
 );
 
-function submit() {
-  if (toNewBranch.value) void commitToNewBranch();
-  else if (toChild.value && childTarget.value) void commitToChild();
-  else void commit();
-}
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-const childTitle = computed(() => {
-  const t = childTarget.value;
-  if (!t) return "";
-  const where = t.existing
-    ? `The commit goes on ${t.branch}, which is checked out afterwards`
-    : `Create ${t.branch} from ${t.start}${t.parent ? ` under ${t.parent}` : ""}, switch to it and commit there`;
-  return `${t.reason} ${where}; ${props.branch} stays where it is.`;
+/** The branch the commit goes to when it is not the checked-out one. */
+const elsewhere = computed(() => {
+  const p = preview.value;
+  return p && !p.direct && p.commits.length === 1 ? p.lanes[p.commits[0].lane] : null;
 });
 
-async function commitToChild() {
-  const t = childTarget.value;
-  if (!canCommit.value || !t) return;
-  busy.value = true;
-  try {
-    const hash = await api.commitToBranch(props.repo, t.branch, fullMessage(), t.existing ? null : t.start, t.parent);
-    summary.value = "";
-    description.value = "";
-    suggestion.value = null;
-    childTarget.value = null;
-    emit("committed", hash, t.branch, t.existing ? "existing" : "new");
-  } catch (e) {
-    emit("error", errorText(e));
-  } finally {
-    busy.value = false;
-  }
-}
+const buttonText = computed(() => {
+  const l = elsewhere.value;
+  if (l) return l.kind === "new" ? `Commit to new branch ${l.branch}` : `Commit to ${l.branch}`;
+  const files = stagedCount.value;
+  return `${props.splitting ? "Commit part with" : "Commit"} ${plural(files, "file", "files")}${props.branch ? ` to ${props.branch}` : ""}`;
+});
 
-async function commitToNewBranch() {
-  if (!canCommit.value || !newBranchName.value) return;
-  busy.value = true;
-  try {
-    const name = newBranchName.value;
-    const hash = await api.commitToNewBranch(props.repo, name, fullMessage());
-    summary.value = "";
-    description.value = "";
-    suggestion.value = null;
-    emit("committed", hash, name);
-  } catch (e) {
-    emit("error", errorText(e));
-  } finally {
-    busy.value = false;
-  }
-}
-
-async function commit() {
+/** One commit from what is staged: where the plan puts it, or on the checked-out branch with
+ * `here`. A commit for another branch switches to it. */
+async function commit(here = false) {
   if (!canCommit.value) return;
   busy.value = true;
   try {
-    const message = description.value.trim()
-      ? `${summary.value.trim()}\n\n${description.value.trim()}`
-      : summary.value.trim();
-    const hash = await api.commit(props.repo, message);
-    summary.value = "";
-    description.value = "";
-    suggestion.value = null;
-    emit("committed", hash);
+    const plan = await api.commitPlan(props.repo, planOptions(true, here));
+    const c = plan.commits[0];
+    const message = summary.value.trim() ? fullMessage() : c.description ? `${c.summary}\n\n${c.description}` : c.summary;
+    const choice = (i: number) => {
+      const l = plan.lanes[i];
+      return { branch: l.branch, kind: l.kind, start: l.start, parent: l.parent };
+    };
+    const lanes = c.lane === 0 ? [choice(0)] : [choice(0), choice(c.lane)];
+    const done = await api.commitPlanApply(props.repo, [{ message, units: c.units, lane: c.lane === 0 ? 0 : 1 }], lanes, false);
+    clearMessage();
+    emit("committed", done);
+  } catch (e) {
+    emit("error", errorText(e));
+  } finally {
+    busy.value = false;
+  }
+}
+
+// The split, worked out in the background so its button can say what it would do.
+const splitPreview = ref<CommitPlan | null>(null);
+let splitTimer: ReturnType<typeof setTimeout> | undefined;
+let splitToken = 0;
+watch(
+  () => [summary.value, description.value, stagedCount.value, props.files.length, props.version, props.protectedBranch] as const,
+  () => {
+    clearTimeout(splitTimer);
+    const mine = ++splitToken;
+    if (!props.files.length) {
+      splitPreview.value = null;
+      return;
+    }
+    splitTimer = setTimeout(async () => {
+      const p = await api.commitPlan(props.repo, planOptions(false)).catch(() => null);
+      if (mine === splitToken) splitPreview.value = p;
+    }, 500);
+  },
+  { immediate: true },
+);
+
+const splitText = computed(() => {
+  const p = splitPreview.value;
+  if (!p) return "Suggest split...";
+  if (!p.commits.length) return "Review changes...";
+  const lanes = new Set(p.commits.map((c) => c.lane));
+  if (p.commits.length === 1 && !lanes.has(0)) {
+    const l = p.lanes[p.commits[0].lane];
+    return l.kind === "new" ? `Commit to new branch ${l.branch}...` : `Commit to ${l.branch}...`;
+  }
+  if (lanes.size === 1) return `Commit as ${plural(p.commits.length, "commit", "commits")}...`;
+  return `Commit as ${plural(p.commits.length, "commit", "commits")} on ${lanes.size} branches...`;
+});
+
+/** Why the split puts commits where it does, each reason once, and what it leaves out. */
+const splitTitle = computed(() => {
+  const what = `Cut ${stagedCount.value ? "what is staged" : "every change"} into commits that each build on the ones before, put each on the branch it belongs on, and review them before anything is written.`;
+  const p = splitPreview.value;
+  if (!p) return what;
+  const used = new Set(p.commits.map((c) => c.lane));
+  const reasons = [...new Set(p.lanes.filter((_, i) => used.has(i) && i > 0).map((l) => `${l.branch}: ${l.reason}`))];
+  const placed = new Set(p.commits.flatMap((c) => c.units));
+  const left = p.units.filter((u) => !placed.has(u.id)).length;
+  if (left) reasons.push(`${plural(left, "change has", "changes have")} no link to the rest and would stay uncommitted.`);
+  return [what, ...reasons].join("\n");
+});
+
+/** Cut the changes (what is staged, or everything when nothing is) into commits on their
+ * branches, and open the review sheet. */
+async function suggestSplit() {
+  if (!canSplit.value) return;
+  busy.value = true;
+  try {
+    emit("review", await api.commitPlan(props.repo, planOptions(false)));
   } catch (e) {
     emit("error", errorText(e));
   } finally {
@@ -347,10 +374,10 @@ async function commit() {
         <button
           class="head-btn"
           :disabled="busy || !files.length"
-          title="Propose how to split the changes into several commits, each with a message"
-          @click="emit('split')"
+          title="Stage only the changes that belong in the next commit (the first commit Suggest split would make), in place of what is staged, and suggest its message"
+          @click="suggestStage"
         >
-          <SplitIcon :size="14" /> Split into commits...
+          <ListChecksIcon :size="14" /> Suggest stage
         </button>
       </header>
       <FileTree
@@ -365,9 +392,9 @@ async function commit() {
       />
       <div v-if="!files.length" class="clean muted">No local changes.</div>
 
-      <form class="commit" @submit.prevent="submit">
+      <form class="commit" @submit.prevent="commit()">
         <div class="summary-row">
-          <input v-model="summary" class="summary" placeholder="Summary (required)" :disabled="busy" />
+          <input v-model="summary" class="summary" placeholder="Summary (optional)" :disabled="busy" />
           <button
             type="button"
             class="suggest"
@@ -381,48 +408,39 @@ async function commit() {
         <textarea v-model="description" placeholder="Description" rows="4" :disabled="busy" />
         <div class="commit-row">
           <button
-            v-if="toNewBranch"
-            class="primary new-branch"
-            type="submit"
-            :disabled="!canCommit || !newBranchName"
-            :title="`${branch} is protected. Create ${newBranchName || 'a branch named from the summary'} at the current commit, switch to it and commit there; ${branch} stays where it is.`"
-          >
-            Commit to new branch <span class="mono">{{ newBranchName || "..." }}</span>
-          </button>
-          <button
-            v-else-if="toChild && childTarget"
-            class="primary new-branch"
+            class="primary"
+            :class="{ 'new-branch': elsewhere }"
             type="submit"
             :disabled="!canCommit"
-            :title="childTitle"
+            :title="stagedCount ? 'Commit what is staged as one commit' : 'Stage changes to commit them, or use Suggest split'"
           >
-            Commit to {{ childTarget.existing ? "" : "new " }}<span class="mono">{{ childTarget.branch }}</span>
-          </button>
-          <button v-else class="primary" type="submit" :disabled="!canCommit">
-            {{ splitting ? "Commit part with" : "Commit" }} {{ stagedCount }} {{ stagedCount === 1 ? "file" : "files" }}{{
-              branch ? ` to ${branch}` : ""
-            }}
+            {{ buttonText }}
           </button>
           <button
             v-if="!splitting"
             type="button"
-            :disabled="!canCommit || !branch"
+            :disabled="!canCommit || !branch || !summary.trim()"
             title="Commit what is staged now at a later time"
             @click="emit('commitLater', fullMessage())"
           >
             Later...
           </button>
         </div>
-        <p v-if="toChild && childTarget" class="child-reason muted">{{ childTarget.reason }}</p>
-        <button
-          v-if="toNewBranch || (toChild && childTarget)"
-          type="button"
-          class="anyway"
-          :disabled="!canCommit"
-          :title="`Commit ${stagedCount} ${stagedCount === 1 ? 'file' : 'files'} directly to ${branch}`"
-          @click="commit"
-        >
-          Commit to {{ branch }} anyway
+        <p v-if="elsewhere" class="child-reason muted">{{ elsewhere.reason }}</p>
+        <div v-if="elsewhere" class="split-row">
+          <button
+            type="button"
+            class="anyway"
+            :disabled="!canCommit"
+            :title="`Commit what is staged directly to ${branch}`"
+            @click="commit(true)"
+          >
+            Commit to {{ branch }} instead
+          </button>
+        </div>
+        <div class="or" aria-hidden="true">or</div>
+        <button type="button" class="split" :disabled="!canSplit" :title="splitTitle" @click="suggestSplit">
+          <SplitIcon :size="14" /> {{ splitText }}
         </button>
       </form>
     </div>
@@ -462,6 +480,17 @@ async function commit() {
   padding: 0.5rem 0.75rem;
   border-bottom: 0.0625rem solid var(--border);
   font-weight: 600;
+}
+
+.head-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+  padding: 0.0625rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 .files {
@@ -526,8 +555,40 @@ async function commit() {
   font-size: 0.75rem;
 }
 
+.split-row {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+/* "or" between Commit and the split, with a rule on each side. */
+.or {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.125rem 0;
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+}
+
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  border-top: 0.0625rem solid color-mix(in srgb, var(--text-muted) 55%, transparent);
+}
+
+/* A plain button, as wide as the row above it; the name of a new branch may wrap. */
+.split {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
 .anyway {
-  align-self: flex-start;
   padding: 0.125rem 0.5rem;
   font-size: 0.75rem;
   border-color: transparent;
@@ -545,19 +606,11 @@ async function commit() {
   gap: 0.375rem;
 }
 
-.suggest,
-.head-btn {
+.suggest {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
   white-space: nowrap;
-}
-
-.head-btn {
-  margin-left: auto;
-  padding: 0.0625rem 0.5rem;
-  font-size: 0.75rem;
-  font-weight: 400;
 }
 
 .nothing {

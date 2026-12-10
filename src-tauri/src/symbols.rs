@@ -400,17 +400,21 @@ fn definition(
     }
 }
 
-/// A Vue single-file component: the component spans the file; the script block is parsed as
-/// TypeScript or JavaScript and style blocks as CSS, at their line offsets.
-fn vue_symbols(path: &str, text: &str) -> Vec<Symbol> {
-    let lines = text.lines().count().max(1) as u32;
-    let mut out = vec![Symbol {
-        kind: "component",
-        name: stem(path).to_string(),
-        start: 1,
-        end: lines,
-        public: true,
-    }];
+/// One `<script>`, `<style>` or `<template>` block of a Vue single-file component.
+struct VueBlock<'a> {
+    tag: &'static str,
+    /// The opening tag, for `lang="ts"`.
+    head: &'a str,
+    body: &'a str,
+    /// Lines before the body, for symbols found in it.
+    off: u32,
+    /// The block's first and last line, tags included (1-based).
+    start: u32,
+    end: u32,
+}
+
+fn vue_blocks(text: &str) -> Vec<VueBlock<'_>> {
+    let mut out = Vec::new();
     let mut rest = text;
     let mut consumed = 0usize;
     while let Some(open) = rest.find('<') {
@@ -429,7 +433,6 @@ fn vue_symbols(path: &str, text: &str) -> Vec<Symbol> {
         let Some(head_end) = tail.find('>') else {
             break;
         };
-        let head = &tail[..head_end];
         let body_start = open + head_end + 1;
         let close = format!("</{tag}>");
         // Templates nest <template> tags; the block ends at the last closing tag.
@@ -441,44 +444,151 @@ fn vue_symbols(path: &str, text: &str) -> Vec<Symbol> {
         let Some(body_end) = found.filter(|&e| e >= body_start) else {
             break;
         };
-        let body = &rest[body_start..body_end];
-        let off = text[..consumed + body_start].matches('\n').count() as u32;
-        match tag {
-            "script" => {
-                let l = if head.contains("lang=\"tsx\"") {
-                    Lang::Tsx
-                } else if head.contains("lang=\"ts\"") {
-                    Lang::TypeScript
-                } else {
-                    Lang::JavaScript
-                };
-                out.extend(parse(l, body, off, false).into_iter().map(|mut s| {
-                    s.start = s.start.max(1);
-                    s.public = false;
-                    s
-                }));
-            }
-            "style" => out.extend(parse(Lang::Css, body, off, false).into_iter().map(|mut s| {
-                s.public = false;
-                s
-            })),
-            _ => {
-                let start = text[..consumed + open].matches('\n').count() as u32 + 1;
-                let end = text[..consumed + body_end].matches('\n').count() as u32 + 1;
-                out.push(Symbol {
-                    kind: "template",
-                    name: "template".into(),
-                    start,
-                    end,
-                    public: false,
-                });
-            }
-        }
+        out.push(VueBlock {
+            tag,
+            head: &tail[..head_end],
+            body: &rest[body_start..body_end],
+            off: text[..consumed + body_start].matches('\n').count() as u32,
+            start: text[..consumed + open].matches('\n').count() as u32 + 1,
+            end: text[..consumed + body_end].matches('\n').count() as u32 + 1,
+        });
         let skip = body_end + close.len();
         rest = &rest[skip..];
         consumed += skip;
     }
     out
+}
+
+fn script_lang(head: &str) -> Lang {
+    if head.contains("lang=\"tsx\"") {
+        Lang::Tsx
+    } else if head.contains("lang=\"ts\"") {
+        Lang::TypeScript
+    } else {
+        Lang::JavaScript
+    }
+}
+
+/// A Vue single-file component: the component spans the file; the script block is parsed as
+/// TypeScript or JavaScript and style blocks as CSS, at their line offsets.
+fn vue_symbols(path: &str, text: &str) -> Vec<Symbol> {
+    let lines = text.lines().count().max(1) as u32;
+    let mut out = vec![Symbol {
+        kind: "component",
+        name: stem(path).to_string(),
+        start: 1,
+        end: lines,
+        public: true,
+    }];
+    for b in vue_blocks(text) {
+        match b.tag {
+            "script" => {
+                out.extend(parse(script_lang(b.head), b.body, b.off, false).into_iter().map(
+                    |mut s| {
+                        s.start = s.start.max(1);
+                        s.public = false;
+                        s
+                    },
+                ));
+            }
+            "style" => out.extend(parse(Lang::Css, b.body, b.off, false).into_iter().map(
+                |mut s| {
+                    s.public = false;
+                    s
+                },
+            )),
+            _ => out.push(Symbol {
+                kind: "template",
+                name: "template".into(),
+                start: b.start,
+                end: b.end,
+                public: false,
+            }),
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// References
+
+/// Leaf node kinds that name something.
+fn is_name_node(kind: &str) -> bool {
+    matches!(
+        kind,
+        "identifier"
+            | "property_identifier"
+            | "type_identifier"
+            | "field_identifier"
+            | "shorthand_property_identifier"
+            | "shorthand_property_identifier_pattern"
+            | "private_property_identifier"
+    )
+}
+
+fn collect_refs(node: Node, src: &[u8], off: u32, out: &mut [Vec<String>]) {
+    if node.child_count() == 0 {
+        if is_name_node(node.kind())
+            && let Ok(name) = node.utf8_text(src)
+            && crate::suggest::is_identifier(name)
+        {
+            let row = (node.start_position().row as u32 + off) as usize;
+            if let Some(line) = out.get_mut(row)
+                && !line.iter().any(|n| n == name)
+            {
+                line.push(name.to_string());
+            }
+        }
+        return;
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        collect_refs(child, src, off, out);
+    }
+}
+
+fn refs_into(l: Lang, text: &str, off: u32, out: &mut [Vec<String>]) {
+    // CSS and JSON have no names that code elsewhere refers to.
+    if matches!(l, Lang::Css | Lang::Json) {
+        return;
+    }
+    let mut parser = Parser::new();
+    if parser.set_language(&grammar(l)).is_err() {
+        return;
+    }
+    if let Some(tree) = parser.parse(text, None) {
+        collect_refs(tree.root_node(), text.as_bytes(), off, out);
+    }
+}
+
+/// The names each line refers to (index 0 is line 1), read by the grammar, so strings,
+/// comments and keywords are left out. In a Vue component the template is read as plain text,
+/// since it refers to script names in attributes and interpolations. None when there is no
+/// grammar for the file.
+pub fn references(path: &str, text: &str) -> Option<Vec<Vec<String>>> {
+    let n = text.lines().count().max(1);
+    let mut out: Vec<Vec<String>> = vec![Vec::new(); n];
+    if path.to_ascii_lowercase().ends_with(".vue") {
+        for b in vue_blocks(text) {
+            match b.tag {
+                "script" => refs_into(script_lang(b.head), b.body, b.off, &mut out),
+                "template" => {
+                    for (i, line) in text.lines().enumerate() {
+                        let no = i as u32 + 1;
+                        if no > b.start && no < b.end {
+                            let mut found = std::collections::BTreeSet::new();
+                            crate::suggest::identifiers(line, &mut found);
+                            out[i].extend(found);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        return Some(out);
+    }
+    refs_into(lang_for(path)?, text, 0, &mut out);
+    Some(out)
 }
 
 #[cfg(test)]

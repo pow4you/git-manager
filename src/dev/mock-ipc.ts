@@ -450,31 +450,6 @@ export function installMockIpc() {
         if (a.on === null) branchOffSet.delete(a.branch as string);
         else branchOffSet.set(a.branch as string, a.on as boolean);
         return null;
-      case "commit_target": {
-        const subject = (a.message as string).split("\n")[0];
-        if (!branchOff().includes("main")) return null;
-        // Footer work builds on the unpushed commits on main; search on the open child projects-search.
-        if (/footer/i.test(subject)) return null;
-        if (/search/i.test(subject) && parents["projects-search"] === "main")
-          return { head: "main", branch: "projects-search", existing: true, start: "projects-search", parent: "main", reason: "It builds on what projects-search changes." };
-        return {
-          head: "main",
-          branch: branchName(repo.path, subject),
-          existing: false,
-          start: "main",
-          parent: null,
-          reason: "It does not build on the unpushed work on main, so it starts a new branch.",
-        };
-      }
-      case "commit_to_branch":
-        console.info(cmd, a);
-        if (a.start && a.parent) parents = { ...parents, [a.branch as string]: a.parent as string };
-        op = { ...idle, undo: `Commit on ${a.branch as string}` };
-        return fixture.graph.rows[0].hash;
-      case "commit_to_new_branch":
-        console.info(cmd, a);
-        op = { ...idle, undo: `Commit to new branch ${a.name as string}` };
-        return fixture.graph.rows[0].hash;
       case "branch_name_for":
         return branchName(a.repo as string, a.subject as string);
       case "branch_name_preview":
@@ -583,21 +558,63 @@ export function installMockIpc() {
         if (![...stagedNow.values()].includes("all") && !fixture.status.some((f) => f.staged !== "none"))
           throw "Stage some changes first.";
         return { summary: "Remove readme.md", description: "" };
-      case "split_propose":
+      case "commit_plan": {
+        // Footer formatting builds on the unpushed work on main, the search helper on the open
+        // child projects-search; removing the readme goes to a branch of its own.
+        const o = a.options as { message?: string; noBranching?: boolean; protected?: boolean; startFrom?: string | null; oneCommit?: boolean };
+        if (o.oneCommit) {
+          // What is staged, as one commit: the readme removal in the demo data.
+          const typed = (o.message ?? "").split("\n")[0].trim();
+          const elsewhere = o.protected && !o.noBranching;
+          const name = branchName(a.repo as string, typed || "Remove readme.md");
+          const lanes = [{ branch: "main", kind: "current", start: null as string | null, parent: null, reason: "" }];
+          if (elsewhere) lanes.push({ branch: name, kind: "new", start: o.startFrom ?? "main", parent: null, reason: `main is protected, so it goes on a new branch from ${o.startFrom ?? "main"}.` });
+          return {
+            staged: true,
+            units: splitUnits.filter((u) => u.id === "u-readme"),
+            commits: [{ summary: typed || "Remove readme.md", description: "", units: ["u-readme"], lane: elsewhere ? 1 : 0 }],
+            lanes,
+            direct: !elsewhere,
+            headTime: Math.floor(Date.now() / 1000) - 3 * 86_400,
+          };
+        }
+        const branching = !o.noBranching && branchOff().includes("main");
+        const lanes: { branch: string; kind: string; start: string | null; parent: string | null; reason: string }[] = [
+          { branch: "main", kind: "current", start: null, parent: null, reason: "" },
+        ];
+        if (branching)
+          lanes.push(
+            { branch: "projects-search", kind: "existing", start: null, parent: null, reason: "It builds on projects-search, an open branch under it (uses search)." },
+            { branch: branchName(a.repo as string, "Remove readme.md"), kind: "new", start: "main", parent: "main", reason: "It does not build on the work on main, so it starts a new branch under it." },
+          );
+        const commits = [
+          { summary: "Format footer.css", description: "", units: ["u-fmt"], lane: 0 },
+          {
+            summary: "Add helper and use it in search",
+            description: "- src/helper.ts: helper (new)\n- src/search.ts, imports: imports for search\n- src/search.ts: search",
+            units: ["u-helper", "u-search-imports", "u-search"],
+            lane: branching ? 1 : 0,
+          },
+          { summary: "Remove readme.md", description: "", units: ["u-readme"], lane: branching ? 2 : 0 },
+        ];
+        // A protected main takes no commits: the footer work goes to a branch of its own.
+        if (o.protected && !o.noBranching) {
+          const start = o.startFrom ?? "main";
+          lanes.push({ branch: branchName(a.repo as string, "Format footer.css"), kind: "new", start, parent: null, reason: `main is protected, so it goes on a new branch from ${start}.` });
+          commits[0].lane = lanes.length - 1;
+        }
+        const typed = (o.message ?? "").split("\n")[0].trim();
+        if (typed) commits[1].summary = typed;
+        return { staged: false, units: splitUnits, commits, lanes, direct: false, headTime: Math.floor(Date.now() / 1000) - 3 * 86_400 };
+      }
+      case "commit_plan_stage":
+        // The first suggested commit: the helper and its use in search.
+        for (const f of fixture.status) stagedNow.set(f.path, /helper\.ts$|search\.ts$/.test(f.path) ? "all" : "none");
         return {
-          units: splitUnits,
-          groups: [
-            {
-              summary: "Add helper and use it in search",
-              description: "- src/helper.ts: helper (new)\n- src/search.ts, imports: imports for search\n- src/search.ts: search",
-              units: ["u-helper", "u-search-imports", "u-search"],
-            },
-            { summary: "Format footer.css", description: "", units: ["u-fmt"] },
-            { summary: "Remove readme.md", description: "", units: ["u-readme"] },
-          ],
-          headTime: Math.floor(Date.now() / 1000) - 3 * 86_400,
+          summary: "Add helper and use it in search",
+          description: "- src/helper.ts: helper (new)\n- src/search.ts, imports: imports for search\n- src/search.ts: search",
         };
-      case "split_message": {
+      case "commit_plan_message": {
         const ids = a.units as string[];
         const touched = splitUnits.filter((u) => ids.includes(u.id) || u.lines.some((l) => ids.includes(l.id)));
         const paths = [...new Set(touched.map((u) => u.path.split("/").pop()))];
@@ -606,22 +623,19 @@ export function installMockIpc() {
           description: touched.length > 1 ? touched.map((u) => `- ${u.path}: ${u.label}`).join("\n") : "",
         };
       }
-      case "split_commit": {
+      case "commit_plan_apply": {
         console.info(cmd, a);
-        const groups = a.groups as { branch?: string }[];
-        const n = groups.length;
-        const names = [...new Set(groups.map((g) => g.branch ?? "").filter((b) => b && b !== "main"))];
-        op = { ...idle, undo: `Commit changes in ${n} parts${names.length ? ` on ${names.join(", ")}` : ""}` };
-        const commits = `${n} ${n === 1 ? "commit" : "commits"}`;
-        if (!names.length) return `Created ${commits} (mock).`;
-        return a.mergeBack === false
-          ? `Created ${commits} on ${names.join(", ")}. The changes on ${names.join(", ")} left the work tree (mock).`
-          : `Created ${commits} on ${names.join(", ")}, and merged into main (mock).`;
-      }
-      case "split_branches": {
-        // The first column builds on nothing else here; each gets its own branch.
-        const groups = a.groups as { message: string; units: string[] }[];
-        return groups.map((g) => (g.units.length ? branchName(a.repo as string, g.message) : ""));
+        const commits = a.commits as { lane: number }[];
+        const lanes = a.lanes as { branch: string; kind: string; parent: string | null }[];
+        const n = commits.length;
+        const others = [...new Set(commits.filter((c) => c.lane > 0).map((c) => lanes[c.lane].branch))];
+        for (const l of lanes) if (l.kind === "new" && l.parent) parents = { ...parents, [l.branch]: l.parent };
+        op = { ...idle, undo: `Commit changes in ${n} parts${others.length ? ` on ${others.join(", ")}` : ""}` };
+        const what = `${n} ${n === 1 ? "commit" : "commits"}`;
+        if (!others.length) return n === 1 ? "Created 1 commit." : `Created ${what} (mock).`;
+        return a.mergeBack
+          ? `Created ${what} on ${others.join(", ")}, and merged them into main (mock).`
+          : `Created ${what}: the changes on ${others.join(", ")} left the work tree (mock).`;
       }
       case "suggest_branches": {
         const [c1, c2, c3] = a.commits as string[];
