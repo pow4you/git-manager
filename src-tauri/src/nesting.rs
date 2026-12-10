@@ -116,16 +116,6 @@ pub fn set_branch_off(repo: &Path, branch: &str, on: Option<bool>) -> Result<(),
     let value = on.map(|b| if b { "true" } else { "false" });
     config_set(repo, branch, BRANCH_OFF, value)
 }
-/// A commit of what is staged, on HEAD, without touching the index or any ref.
-fn draft_of_index(repo: &Path, message: &str) -> Result<String, String> {
-    let git_dir = PathBuf::from(git::run(repo, &["rev-parse", "--absolute-git-dir"])?.trim());
-    let copy = git_dir.join("git-manager-suggest-index");
-    fs::copy(git_dir.join("index"), &copy).map_err(|e| e.to_string())?;
-    let arg = copy.to_string_lossy().into_owned();
-    let tree = git::run_env(repo, &["write-tree"], &[("GIT_INDEX_FILE", arg.as_str())]);
-    let _ = fs::remove_file(&copy);
-    commit_tree(repo, tree?.trim(), &["HEAD"], message, None)
-}
 
 /// Record each new branch as a child of the checked-out branch, when that one has children
 /// (an epic) and lets the auto brancher pick branches.
