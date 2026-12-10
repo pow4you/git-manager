@@ -17,9 +17,9 @@ The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); t
 
 ![The main window with the History view](images/overview.png)
 
-1. **Repository switcher.** Switch between repositories, add one (or drop a folder from Explorer onto the window), create a new repository or clone one.
+1. **Repository switcher.** Switch between repositories, add one (or drop a folder from Explorer onto the window), create a new repository or clone one. Next to it, **Current branch** switches branches the same way: type to filter, Enter or click to switch (a remote branch becomes a local branch that tracks it), or New branch... at the bottom.
 2. **Views.** Changes shows uncommitted work (the badge counts changed files), History shows the graph, Queue shows scheduled commits and pushes.
-3. **Branch sidebar.** Local branches, stashes and remote branches, with commits to push (↑) and pull (↓) and `merged` and `stale` badges. Right-click a branch, or use its `...` button, for the [branch menu](#acting-on-a-branch).
+3. **Branch sidebar.** Local branches, remote branches and stashes, in that order. Names with a slash are grouped into folders, as in WebStorm: `feat/search` shows as `search` in the folder `feat`; click a folder to fold it. Branches show commits to push (↑) and pull (↓) and `merged` and `stale` badges. Right-click a branch, or use its `...` button, for the [branch menu](#acting-on-a-branch).
 4. **Pull request and checks.** The PR number opens the pull request; the dot is the CI state (green passed, amber running, red failed) and opens the run.
 5. **Uncommitted changes.** A row on top of the graph on the checked-out branch's lane. Select it to see the changed files; "Open Changes" goes to the Changes view.
 6. **A commit.** Click to see its details, right-click for the [commit menu](#acting-on-a-commit).
