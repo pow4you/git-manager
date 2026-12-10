@@ -1,5 +1,7 @@
 # Git manager: plan
 
+Status (2026-12-10): M18 is built on the branch `M18` (not merged). One engine (`src-tauri/src/commit_plan/`) behind the Commit and Suggest split buttons replaces the M15 splitter and the M16 auto brancher; the old code is kept on `legacy/splitter-v1` (at `b5848d5`).
+
 Status (2026-12-09): M1 to M5 are done. The roadmap M6 to M15 below was approved on 2026-12-09, after being regrouped into three phases with Settings and the IDE choice added as M6. M6 is built except the shakedown on real repositories (step 3), which needs the real app on this machine. M7 is built: the Slate direction was chosen from three mockups (Slate, Ink, Sand), and the name stays "Git Manager".
 
 ## Problem
@@ -37,7 +39,9 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M14 | Timed and staggered commits and pushes | built | M10 |
 | M15 | Splitter rework: symbol blocks, line view, evidence-based groups | built | M13 |
 | M16 | Branching rework: default branch, naming, layouts, auto brancher | built | M15 |
-| M17 | Local model for commit messages | planned | M15 |
+| M17 | Local model for commit messages | planned | M18 |
+| **Phase 5: one commit button** | | | |
+| M18 | Commit splits and branches in one step | built on `M18`, not merged | M16 |
 
 Why this order:
 - Phase 1 makes the app usable every day without WebStorm's git window: seeing changes in full, acting on commits, staying in sync. Phase 2 adds what you need once per repository. Phase 3 speeds up work the app can already do.
@@ -205,6 +209,94 @@ Still open from M15:
 ### M17: local model for commit messages
 
 After M13's rule-based messages have been in use: an optional small local model (embedded llama.cpp with a 0.5B to 1.5B code model, downloaded once on first use, CPU only, offline). It rewrites the rule-based summary of the staged changes into a commit message. Off by default; the rule-based suggestion stays the fallback.
+
+## Phase 5: one commit button (proposed 2026-12-10)
+
+### M18: commit splits and branches in one step
+
+Why: splitting and branching currently live in different places, each with its own rules. "Split into commits..." opens the split dialog, which has its own Branch fields and Suggest branches. The commit box asks `nesting::commit_target` where a single commit goes. A protected branch swaps in "Commit to new branch". The resplit board and the sidebar hint group commits with `autosplit::depends`. "Does A build on B" is worked out twice (`blocks::edges` for blocks, `autosplit::depends` for commits), and there are three ways to write commits and move refs (`commit_all` then `place`, `commit_to_branch`, `resplit::create`). After this milestone there is one engine and one entry point: the Commit button.
+
+Decided 2026-12-10:
+- One click on Commit both splits and branches. When the result is one commit on the checked-out branch with nothing left out, it commits straight away. Otherwise a review sheet opens and one Confirm does everything as one undoable step.
+- Parent branches, layouts with protected branches, staggered dates and merge-back are kept, as inputs to the engine and as options on the review sheet.
+- The old splitter and auto brancher are not rewritten in place. They stay on `legacy/splitter-v1`, and on the M18 branch they are deleted once the new engine replaces them.
+
+Assumed until confirmed: Commit works from what is staged, or from all uncommitted changes when nothing is staged.
+
+#### The flow
+
+```
+[ Commit ] --> engine: units --> evidence graph --> commits --> branch per commit
+                                                                   |
+               one commit, current branch, nothing left out? --yes--> commit now
+                                                                   |no
+                                                     review sheet --Confirm--> executor (one undo step)
+```
+
+1. **Commit button.** The summary field becomes optional: if it is empty, each commit gets a generated message. A typed summary goes to the commit with the most changed lines. The button text says what will happen: "Commit 3 files", "Commit as 3 commits", "Commit to new branch feat/search" or "Commit as 3 commits on 2 branches". The reason is shown under it on hover. "Commit later" (M14) stays and queues the reviewed plan.
+2. **Review sheet** (replaces the split dialog and the commit target dialog). There is one lane per target branch. The checked-out branch comes first, then new branches and existing child branches. Each lane shows its commits in order, and each commit shows:
+   - its message (editable);
+   - its blocks in the line view, where lines and blocks can be dragged between commits;
+   - why it is there ("uses highlightMatch from commit 1", "builds on feat/search's last commit").
+   A lane's branch field shows the name from the naming rule, plus where the branch starts and its parent; it can be edited, or the lane folded into the current branch. "Left uncommitted" is a column for blocks without evidence. Options at the bottom: "Merge new branches back into <branch>", "Stagger dates" (the M14 spread fields), and "Everything on <branch>" to turn branching off for this commit. Confirm is blocked while a commit uses something its lane does not have yet, with the reason shown. "Confirm anyway" overrides.
+3. **Reshape split.** When Changes is splitting a commit during reshape, the same engine and sheet are used with branching off: every commit stays on the branch being reshaped.
+
+#### The engine (new Rust module `commit_plan/`)
+
+4. **Units** (`units.rs`). Changes are cut into blocks at symbol boundaries with tree-sitter (`symbols.rs` is kept), and each changed line is an atom that can move on its own. This starts from `blocks::build`. The diff realigner (`alternatives`, `realign_ops`) is only brought back if the fixture tests show a need for it.
+5. **One evidence graph** (`evidence.rs`). Nodes are units, plus the recent commits of the candidate branches (the checked-out branch's own commits, open child branches, and siblings under the same parent). The "needs" check is the same for both kinds of node, so "this block uses that block" and "this block builds on that branch's commit" give the same answer:
+   - a unit uses a name another node defines or changes (definitions and references from tree-sitter nodes, not word matching against a keyword list);
+   - it edits lines another node added, or lines right next to them;
+   - it is a manifest and its lockfile, a move (removed lines reappearing), or the same rename.
+   Weak hints (same file, same folder, a test named after a file) only order commits and break ties.
+6. **Commits** (`split.rs`). This is one rule instead of the special cases added in `ea5cf46`: cut as finely as possible such that every commit builds on the commits before it. Then:
+   - a unit used by only one other unit joins it (helpers go with their caller);
+   - a unit with no links joins the commit that already has other changes in its file;
+   - commits are ordered so that what a commit needs comes earlier.
+   Formatting-only and comment-only units still gather into their own commits. Messages come from `suggest.rs` as now.
+7. **Placement** (`placement.rs`) is the only place that picks branches. For each commit, in order:
+   - it needs a commit or unit already placed on a lane: same lane;
+   - it builds on the checked-out branch's own commits, and the branch is not protected: current branch;
+   - it builds on an open child or sibling branch: that branch;
+   - otherwise a new branch from the naming rule. It goes under the checked-out branch when that branch has children (an epic), next to it under its parent when it is a feature with work of its own, or from the integration branch of the layout or the default branch.
+   - When the checked-out branch is protected by the layout, rule 2 never applies. When `gm-branch-off` is false, everything stays on the current branch. A fresh branch with no commits or children keeps its first story, as now.
+8. **Executor** (`execute.rs`) is the only writer. It writes each commit from a temporary index with `commit-tree`, copies commits onto their branch starts with `merge-tree`, then creates all branches, records parents and moves the checked-out branch in one `update-ref` transaction and one undo entry. It handles merge-back and staggered dates. Without merge-back, it takes the changes of other branches out of the work tree (`reset --keep`, refused rather than overwriting). It replaces `autosplit::commit_all`, `drafts`, `resplit::place`, `nesting::commit_to_branch` and `commit_to_new_branch`.
+
+#### Other places that use the engine
+
+9. **Resplit board** (commits that already exist) keeps its screen, but "Suggest branches" and the grouping it opens with come from `evidence.rs` and `placement.rs`. "Move to branches" on a protected branch and "Turn its commits into child branches" are kept and go through the executor.
+10. **Sidebar hint** ("3 independent changes") uses the same grouping.
+
+#### What goes away
+
+- The "Split into commits..." button, `SplitDialog.vue`, the commit box's `toNewBranch` and `toChild` paths, and "Commit to <branch> anyway" (now "Everything on <branch>" on the sheet).
+- `autosplit.rs`; the grouping and edge code of `blocks.rs` (what survives moves into `commit_plan/`); `nesting::commit_target` and `commit_to_branch`. The parent storage in `nesting.rs` stays.
+- Commands `split_propose`, `split_message`, `split_commit`, `split_branches`, `suggest_branches`, `commit_target`, `commit_to_branch` and `commit_to_new_branch` become `commit_plan` (propose), `commit_plan_message` and `commit_plan_apply`.
+- Kept as they are: `symbols.rs`, `suggest.rs` messages, `branching.rs` (naming, default branch, layouts), and resplit's in-memory pick and merge helpers.
+
+#### Where it stands (2026-12-10)
+
+Done: steps 1 to 5, and the resplit board's "Suggest branches" and the sidebar hint now group with `commit_plan::suggest_branches`. `autosplit.rs`, `blocks.rs`, `nesting::commit_target`/`commit_to_branch`, `changes::commit_to_new_branch`, `resplit::place` and their commands are gone. 15 fixture tests cover grouping, references, placement, the executor and undo. HOW-TO-USE, README and the `changes`, `review` and `layout-at-work` screenshots are updated.
+
+Changed after trying it (2026-12-10): splitting moved off the Commit button. Commit writes the staged selection as one commit and only picks its branch (`Options::one_commit`), with "Commit to <branch> instead" below it when it goes elsewhere. Below it, after an "or" rule, a plain full-width button runs the full split and opens the review sheet; its text says what the split would do ("Commit as 3 commits on 2 branches..."). "Suggest stage" above the file list stages only the first commit of the split, from every change (`commit_plan::suggest_stage`), and fills its message. Also fixed: Stage all failed on deletions that were already staged (`git add` gave "pathspec did not match").
+
+Kept as it was:
+- `CommitTargetDialog.vue` is the Move/Copy to branch dialog for one commit, not the auto brancher.
+- Commits on the checked-out branch alone go through `git commit`, so hooks run. Commits to other branches are written with `commit-tree`, which runs no hooks (as the old splitter did).
+
+Still open:
+- "Commit later" queues what is staged with the typed message, not the reviewed plan.
+- The resplit board writes through `resplit::create`, not the executor.
+- Not tried in the desktop app against a real repository yet; only tests and the browser build with demo data.
+
+#### Order of work, on branch `M18`
+
+1. Engine types and `units.rs`. Port the behaviour tests from `fixture_tests.rs` (what a split or a placement should be), not the ones that test old internals.
+2. `evidence.rs` with tree-sitter references, then `split.rs`. Tests: the Card case, helpers with their caller, Vue component kept whole, manifest and lockfile, rename across files.
+3. `placement.rs`. Tests: protected main, epic with children, fresh branch, feature with work, branch-off off.
+4. `execute.rs` with undo. Tests: one commit, several commits on one branch, branches without merge-back (work tree check), merge-back, staggered dates.
+5. Commit button and review sheet in the UI, mock IPC for the dev fixture. Delete the old UI.
+6. Resplit board and sidebar hint on the engine. Delete the old modules. Update `HOW-TO-USE.md`, README and the screenshots (`split` becomes `review`).
 
 ## Not scheduled
 
