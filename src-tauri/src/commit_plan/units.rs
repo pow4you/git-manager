@@ -94,6 +94,9 @@ pub struct Changes {
     pub blocks: Vec<Block>,
     /// Read from what is staged rather than from all uncommitted changes.
     pub staged: bool,
+    /// The real index as it was when the changes were read (`mode,blob,path` by path), for whole
+    /// files taken from what is staged. Committing replaces the index, so it is read up front.
+    pub index: std::collections::HashMap<String, String>,
 }
 
 pub fn hash_id(parts: &[&str]) -> String {
@@ -544,6 +547,7 @@ pub fn build(repo: &Path, files: Vec<FileChange>) -> Changes {
         atoms,
         blocks,
         staged: false,
+        index: Default::default(),
     }
 }
 

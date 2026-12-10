@@ -212,6 +212,17 @@ fn load_from(repo: &Path, everything: bool) -> Result<(String, Changes), String>
     let (head, staged, files) = read_changes(repo, everything)?;
     let mut ch = units::read(repo, files);
     ch.staged = staged;
+    if staged {
+        let listed = git::run(repo, &["-c", "core.quotepath=off", "ls-files", "-s", "-z"])?;
+        for rec in listed.split('\0') {
+            if let Some((meta, path)) = rec.split_once('\t') {
+                let mut parts = meta.split_whitespace();
+                if let (Some(mode), Some(blob)) = (parts.next(), parts.next()) {
+                    ch.index.insert(path.to_string(), format!("{mode},{blob},{path}"));
+                }
+            }
+        }
+    }
     Ok((head, ch))
 }
 

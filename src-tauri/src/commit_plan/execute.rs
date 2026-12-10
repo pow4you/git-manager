@@ -180,17 +180,6 @@ fn files_with_leftovers(ch: &Changes, sels: &[Selection]) -> BTreeSet<usize> {
 // ---------------------------------------------------------------------------------------------
 // Staging into a temporary index
 
-/// The index entry of `path` in the real index, as `mode,blob,path`.
-fn real_entry(repo: &Path, path: &str) -> Result<Option<String>, String> {
-    let out = git::run(repo, &["-c", "core.quotepath=off", "ls-files", "-s", "--", path])?;
-    Ok(out.lines().next().and_then(|l| {
-        let (meta, p) = l.split_once('\t')?;
-        let mut parts = meta.split_whitespace();
-        let (mode, blob) = (parts.next()?, parts.next()?);
-        Some(format!("{mode},{blob},{p}"))
-    }))
-}
-
 /// Put a whole file into the temporary index as it is in the changes: from the real index when
 /// the plan works from what is staged, from the work tree otherwise.
 fn stage_whole_file(repo: &Path, ch: &Changes, f: usize, env: &[(&str, &str)]) -> Result<(), String> {
@@ -200,8 +189,8 @@ fn stage_whole_file(repo: &Path, ch: &Changes, f: usize, env: &[(&str, &str)]) -
         return Ok(());
     }
     if ch.staged {
-        let entry = real_entry(repo, &file.path)?.ok_or(format!("{} is no longer staged.", file.path))?;
-        git::run_env(repo, &["update-index", "--add", "--cacheinfo", &entry], env)?;
+        let entry = ch.index.get(&file.path).ok_or(format!("{} is no longer staged.", file.path))?;
+        git::run_env(repo, &["update-index", "--add", "--cacheinfo", entry], env)?;
     } else {
         git::run_env(repo, &["add", "-f", "--", &file.path], env)?;
     }
@@ -363,7 +352,12 @@ fn commit_here(
     sels: &[Selection],
 ) -> Result<String, String> {
     let before = (head != EMPTY_TREE).then(|| head.to_string());
-    // Start from HEAD: what was staged before is replaced by the commits.
+    // Start from HEAD: what was staged before is replaced by the commits. A copy of the index
+    // puts the staging back if not even the first commit can be made.
+    let git_dir = git::run(repo, &["rev-parse", "--absolute-git-dir"])?;
+    let index = PathBuf::from(git_dir.trim()).join("index");
+    let saved = index.with_file_name("git-manager-index-before-commit");
+    std::fs::copy(&index, &saved).map_err(|e| format!("Could not keep a copy of the index: {e}"))?;
     if before.is_some() {
         git::run(repo, &["read-tree", "HEAD"])?;
     } else {
@@ -393,6 +387,10 @@ fn commit_here(
             }
         }
     }
+    if made == 0 && failure.is_some() {
+        let _ = std::fs::copy(&saved, &index);
+    }
+    let _ = std::fs::remove_file(&saved);
     if made > 0
         && let Some(b) = branch
     {
@@ -400,6 +398,7 @@ fn commit_here(
         undo::record_reset(repo, &parts_label(made), RefChange::branch(b, before, Some(after)))?;
     }
     match failure {
+        Some(e) if made == 0 => Err(format!("The commit failed; what was staged is as before. {}", e.trim())),
         None => Ok(format!(
             "Created {made} {}.{}",
             commits_word(made),
