@@ -338,13 +338,13 @@ async function loadGithub() {
 }
 
 const accountLabel = computed(() => {
-  const id = identity.value;
+  const id = github.identity;
   if (!id) return "";
   return id.name.value ?? "No name set";
 });
 
 const accountTitle = computed(() => {
-  const id = identity.value;
+  const id = github.identity;
   if (!id) return "";
   const who = `${id.name.value ?? "?"} <${id.email.value ?? "?"}>`;
   return `Commits as ${who}. GitHub account: ${id.login.value ?? "none"}. Click to manage accounts in Settings.`;
