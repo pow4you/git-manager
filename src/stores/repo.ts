@@ -25,8 +25,11 @@ export const useRepoStore = defineStore("repo", () => {
 
   let loadToken = 0;
 
-  /** Reloads everything; false when it failed or a newer refresh took over. */
   async function refresh(): Promise<boolean> {
+  /**
+   * Reloads everything; false when it failed or a newer refresh took over. A successful reload
+   * clears the error bar, unless `keepError` (the error is from the action that just ran).
+   */
     const repo = repos.current;
     if (!repo) return false;
     const token = ++loadToken;
