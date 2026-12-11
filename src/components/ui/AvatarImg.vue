@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // A GitHub profile picture, cached on disk by the backend; initials while it loads or without one.
 import { computed, ref, watch } from "vue";
-import { api } from "../api";
+import { api } from "@/api";
 
 /** `size` is in rem. */
 const props = withDefaults(defineProps<{ login: string | null | undefined; size?: number; label?: string }>(), {

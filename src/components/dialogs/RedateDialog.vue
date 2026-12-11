@@ -1,20 +1,30 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import type { RedateSource } from "../api";
-import { api, errorText } from "../api";
-import { useEscapeLayer } from "../layers";
-import { defaultWindow, segments, spread } from "../spread";
-import { formatWhen, offsetAt, toDateInput } from "../when";
-import SpreadFields from "./SpreadFields.vue";
+import type { RedateSource } from "@/api";
+import { api, errorText } from "@/api";
+import { useT } from "@/i18n";
+import type { DialogRequest } from "@/stores/dialogs";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useNoticesStore } from "@/stores/notices";
+import { useRepoStore } from "@/stores/repo";
+import { useReposStore } from "@/stores/repos";
+import { useEscapeLayer } from "@/layers";
+import { defaultWindow, segments, spread } from "@/spread";
+import { formatWhen, offsetAt, toDateInput } from "@/when";
+import SpreadFields from "@/components/ui/SpreadFields.vue";
 
-const props = defineProps<{ repo: string; branch: string }>();
-const emit = defineEmits<{ close: []; done: [message: string] }>();
+const props = defineProps<{ request: DialogRequest<"redate"> }>();
+const t = useT();
+const dialogs = useDialogsStore();
+const repoPath = useReposStore().current?.path ?? "";
+const branch = props.request.branch;
+const close = () => dialogs.close(props.request);
 
 const source = ref<RedateSource | null>(null);
 const loading = ref(true);
 const busy = ref(false);
 const error = ref<string | null>(null);
-useEscapeLayer(() => !busy.value && emit("close"));
+useEscapeLayer(() => !busy.value && close());
 
 /** Index of the oldest commit that gets a new date; every later one does too. */
 const startIndex = ref(0);
@@ -22,11 +32,11 @@ const win = ref(defaultWindow());
 
 onMounted(async () => {
   try {
-    const s = await api.redateLoad(props.repo, props.branch);
+    const s = await api.redateLoad(repoPath, branch);
     source.value = s;
     const first = s.baseTime ?? s.commits[0]?.authorTime;
     if (first) win.value.fromDate = toDateInput(first);
-    if (!s.commits.length) error.value = `Every commit of ${props.branch} is on a remote already; pushed commits keep their dates.`;
+    if (!s.commits.length) error.value = t("dialogs.redate.allPushed", { branch });
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -63,11 +73,13 @@ async function apply() {
   error.value = null;
   try {
     const msg = await api.redateApply(
-      props.repo,
-      props.branch,
+      repoPath,
+      branch,
       range.value.map((c, i) => ({ hash: c.hash, time: times.value[i], offset: offsetAt(times.value[i]) })),
     );
-    emit("done", msg);
+    close();
+    useNoticesStore().say(msg);
+    await useRepoStore().refresh();
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -77,50 +89,48 @@ async function apply() {
 </script>
 
 <template>
-  <div class="backdrop" @mousedown.self="!busy && emit('close')">
-    <div class="dialog" role="dialog" aria-label="Spread commit dates">
+  <div class="backdrop" @mousedown.self="!busy && close()">
+    <div class="dialog" role="dialog" :aria-label="t('dialogs.redate.aria')">
       <header>
-        <h2>Spread the dates of {{ branch }}</h2>
+        <h2>{{ t("dialogs.redate.title", { branch }) }}</h2>
         <p class="muted">
-          Gives the commits no remote has new author and commit dates inside the window, in their order. Files, authors
-          and messages stay the same; the commits get new hashes{{ source?.checkedOut ? " (your files are not touched)" : "" }}.
-          Undo is available afterwards.
+          {{ t(source?.checkedOut ? "dialogs.redate.explainedCheckedOut" : "dialogs.redate.explained") }}
         </p>
       </header>
 
       <SpreadFields v-model="win" class="window" :disabled="busy" />
 
-      <div v-if="loading" class="body muted">Reading the commits...</div>
+      <div v-if="loading" class="body muted">{{ t("dialogs.redate.reading") }}</div>
       <div v-else-if="source?.commits.length" class="table">
         <table>
           <thead>
             <tr>
-              <th title="The oldest commit to redate; later ones are included">From</th>
-              <th>Commit</th>
-              <th>Date now</th>
-              <th>New date</th>
+              <th :title="t('dialogs.redate.fromTitle')">{{ t("dialogs.redate.from") }}</th>
+              <th>{{ t("dialogs.redate.commit") }}</th>
+              <th>{{ t("dialogs.redate.dateNow") }}</th>
+              <th>{{ t("dialogs.redate.newDate") }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="(c, i) in source.commits" :key="c.hash" :class="{ kept: i < startIndex }">
-              <td><input v-model="startIndex" type="radio" :value="i" :disabled="busy" :aria-label="`Start at ${c.subject}`" /></td>
-              <td class="subject"><span class="mono muted">{{ c.hash.slice(0, 7) }}</span> {{ c.subject }}<span v-if="c.merge" class="bad"> (merge)</span></td>
+              <td><input v-model="startIndex" type="radio" :value="i" :disabled="busy" :aria-label="t('dialogs.redate.startAt', { subject: c.subject })" /></td>
+              <td class="subject"><span class="mono muted">{{ c.hash.slice(0, 7) }}</span> {{ c.subject }}<span v-if="c.merge" class="bad"> {{ t("dialogs.redate.merge") }}</span></td>
               <td class="when muted">{{ formatWhen(c.authorTime) }}</td>
-              <td class="when">{{ i < startIndex ? "unchanged" : times[i - startIndex] ? formatWhen(times[i - startIndex], true) : "" }}</td>
+              <td class="when">{{ i < startIndex ? t("dialogs.redate.unchanged") : times[i - startIndex] ? formatWhen(times[i - startIndex], true) : "" }}</td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <p v-if="hasMerge" class="error">The range contains a merge commit; start after it.</p>
+      <p v-if="hasMerge" class="error">{{ t("dialogs.redate.hasMerge") }}</p>
       <p v-else-if="planError" class="error">{{ planError }}</p>
       <p v-if="error" class="error">{{ error }}</p>
 
       <footer>
-        <span class="spacer muted small">Commits that are already pushed are not listed and keep their dates.</span>
-        <button :disabled="busy" @click="emit('close')">Cancel</button>
+        <span class="spacer muted small">{{ t("dialogs.redate.note") }}</span>
+        <button :disabled="busy" @click="close">{{ t("common.cancel") }}</button>
         <button class="primary" :disabled="!canApply" @click="apply">
-          {{ busy ? "Rewriting..." : `Apply to ${range.length} ${range.length === 1 ? "commit" : "commits"}` }}
+          {{ busy ? t("dialogs.redate.rewriting") : t("dialogs.redate.apply", range.length) }}
         </button>
       </footer>
     </div>

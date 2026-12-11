@@ -1,28 +1,45 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import type { Candidate, Outcome, Target } from "../api";
-import { useEscapeLayer } from "../layers";
-import { api, describeDeletion, errorText, relativeTime } from "../api";
+import type { Candidate, Outcome, Target } from "@/api";
+import { useEscapeLayer } from "@/layers";
+import { api, describeDeletion, errorText, relativeTime } from "@/api";
+import { useT } from "@/i18n";
+import type { DialogRequest } from "@/stores/dialogs";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useRepoStore } from "@/stores/repo";
+import { useReposStore } from "@/stores/repos";
+import { useSettingsStore } from "@/stores/settings";
+import { useUiStore } from "@/stores/ui";
 
-const props = defineProps<{ repo: string; staleDays: number }>();
-const emit = defineEmits<{ close: []; changed: []; settings: [] }>();
+const props = defineProps<{ request: DialogRequest<"cleanup"> }>();
+const t = useT();
+const dialogs = useDialogsStore();
+const repo = useRepoStore();
+const repoPath = useReposStore().current?.path ?? "";
+const staleDays = useSettingsStore().staleDays;
+const close = () => dialogs.close(props.request);
+
+function openSettings() {
+  close();
+  useUiStore().openSettings("general");
+}
 
 const loading = ref(true);
 const busy = ref(false);
-useEscapeLayer(() => !busy.value && emit("close"));
+useEscapeLayer(() => !busy.value && close());
 const error = ref<string | null>(null);
 const candidates = ref<Candidate[]>([]);
 const mergedInto = ref<string | null>(null);
 const selected = ref(new Set<string>());
 const outcomes = ref<(Outcome & { restored?: string; restoreError?: string })[] | null>(null);
 
-const key = (t: Target) => `${t.kind}:${t.remote ?? ""}:${t.branch}`;
+const key = (x: Target) => `${x.kind}:${x.remote ?? ""}:${x.branch}`;
 
 async function load() {
   loading.value = true;
   error.value = null;
   try {
-    const result = await api.cleanupCandidates(props.repo, props.staleDays);
+    const result = await api.cleanupCandidates(repoPath, staleDays);
     candidates.value = result.candidates;
     mergedInto.value = result.mergedInto;
     selected.value = new Set(result.candidates.filter((c) => c.preselect).map((c) => key(c.target)));
@@ -63,10 +80,10 @@ async function run() {
   error.value = null;
   try {
     outcomes.value = await api.deleteBranches(
-      props.repo,
+      repoPath,
       chosen.value.map((c) => c.target),
     );
-    emit("changed");
+    void repo.refresh();
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -77,9 +94,9 @@ async function run() {
 async function restore(o: NonNullable<typeof outcomes.value>[number]) {
   busy.value = true;
   try {
-    o.restored = await api.restoreBranch(props.repo, o.target);
+    o.restored = await api.restoreBranch(repoPath, o.target);
     o.restoreError = undefined;
-    emit("changed");
+    void repo.refresh();
   } catch (e) {
     o.restoreError = errorText(e);
   } finally {
@@ -87,78 +104,73 @@ async function restore(o: NonNullable<typeof outcomes.value>[number]) {
   }
 }
 
-const label = (t: Target) => (t.kind === "remote" ? `${t.remote}/${t.branch}` : t.branch);
+const label = (x: Target) => (x.kind === "remote" ? `${x.remote}/${x.branch}` : x.branch);
 </script>
 
 <template>
-  <div class="backdrop" @mousedown.self="!busy && emit('close')">
-    <div class="dialog" role="dialog" aria-label="Clean up branches">
+  <div class="backdrop" @mousedown.self="!busy && close()">
+    <div class="dialog" role="dialog" :aria-label="t('dialogs.cleanup.title')">
       <header>
-        <h2>Clean up branches</h2>
-        <p class="muted">
-          Merged means fully contained in <strong>{{ mergedInto ?? "the default branch" }}</strong>.
-          Stale remote branches have had no commits for
-          {{ staleDays }} days and are not selected by default
-          (<button class="link" :disabled="busy" @click="emit('settings')">change in Settings</button>).
-        </p>
+        <h2>{{ t("dialogs.cleanup.title") }}</h2>
+        <i18n-t keypath="dialogs.cleanup.explained" tag="p" class="muted">
+          <template #base><strong>{{ mergedInto ?? t("dialogs.cleanup.defaultBranch") }}</strong></template>
+          <template #days>{{ staleDays }}</template>
+          <template #settings>
+            <button class="link" :disabled="busy" @click="openSettings">{{ t("dialogs.cleanup.changeInSettings") }}</button>
+          </template>
+        </i18n-t>
       </header>
 
       <div v-if="outcomes" class="body">
-        <h3>Result</h3>
+        <h3>{{ t("dialogs.cleanup.result") }}</h3>
         <ul class="list">
           <li v-for="o in outcomes" :key="key(o.target)" :class="{ failed: !o.ok }">
             <span class="name">{{ label(o.target) }}</span>
             <span class="msg" :class="o.ok ? 'muted' : 'error'">{{ o.restored ?? o.restoreError ?? o.message }}</span>
-            <button v-if="o.ok && !o.restored" :disabled="busy" @click="restore(o)">Restore</button>
+            <button v-if="o.ok && !o.restored" :disabled="busy" @click="restore(o)">{{ t("dialogs.cleanup.restore") }}</button>
           </li>
         </ul>
-        <p class="muted small">
-          Restore recreates the branch at the commit it pointed to. It works as long as git has not
-          garbage-collected that commit, which takes weeks for unreachable commits.
-        </p>
+        <p class="muted small">{{ t("dialogs.cleanup.restoreExplained") }}</p>
       </div>
 
       <div v-else class="body">
-        <div v-if="loading" class="muted">Looking for branches...</div>
+        <div v-if="loading" class="muted">{{ t("dialogs.cleanup.looking") }}</div>
         <template v-else>
-          <div v-if="candidates.length === 0" class="muted">Nothing to clean up.</div>
+          <div v-if="candidates.length === 0" class="muted">{{ t("dialogs.cleanup.nothing") }}</div>
           <section v-if="local.length">
             <h3>
-              Local branches
-              <button class="link" @click="setAll(local, true)">all</button>
-              <button class="link" @click="setAll(local, false)">none</button>
+              {{ t("dialogs.cleanup.local") }}
+              <button class="link" @click="setAll(local, true)">{{ t("dialogs.cleanup.all") }}</button>
+              <button class="link" @click="setAll(local, false)">{{ t("dialogs.cleanup.none") }}</button>
             </h3>
             <ul class="list">
               <li v-for="c in local" :key="key(c.target)" @click="toggle(c)">
                 <input type="checkbox" :checked="selected.has(key(c.target))" @click.stop="toggle(c)" />
                 <span class="name">{{ c.name }}</span>
-                <span class="badge" :class="c.reason">{{ c.reason }}</span>
+                <span class="badge" :class="c.reason">{{ t(`dialogs.cleanup.reason.${c.reason}`) }}</span>
                 <span class="muted when">{{ relativeTime(c.lastCommit) }}</span>
               </li>
             </ul>
           </section>
           <section v-if="remote.length">
             <h3>
-              Remote branches
-              <button class="link" @click="setAll(remote, true)">all</button>
-              <button class="link" @click="setAll(remote, false)">none</button>
+              {{ t("dialogs.cleanup.remote") }}
+              <button class="link" @click="setAll(remote, true)">{{ t("dialogs.cleanup.all") }}</button>
+              <button class="link" @click="setAll(remote, false)">{{ t("dialogs.cleanup.none") }}</button>
             </h3>
             <ul class="list">
               <li v-for="c in remote" :key="key(c.target)" @click="toggle(c)">
                 <input type="checkbox" :checked="selected.has(key(c.target))" @click.stop="toggle(c)" />
                 <span class="name">{{ c.name }}</span>
-                <span class="badge" :class="c.reason">{{ c.reason }}</span>
+                <span class="badge" :class="c.reason">{{ t(`dialogs.cleanup.reason.${c.reason}`) }}</span>
                 <span class="muted when">{{ relativeTime(c.lastCommit) }}</span>
               </li>
             </ul>
           </section>
           <section v-if="commands.length" class="commands">
-            <h3>Will run</h3>
+            <h3>{{ t("dialogs.cleanup.willRun") }}</h3>
             <pre class="mono">{{ commands.join("\n") }}</pre>
-            <p v-if="remoteCount" class="muted small">
-              Remote deletions change the remote for everyone. Each push is refused if the branch moved since it was
-              last fetched.
-            </p>
+            <p v-if="remoteCount" class="muted small">{{ t("dialogs.cleanup.remoteWarning") }}</p>
           </section>
         </template>
       </div>
@@ -167,12 +179,12 @@ const label = (t: Target) => (t.kind === "remote" ? `${t.remote}/${t.branch}` : 
 
       <footer>
         <template v-if="outcomes">
-          <button class="primary" :disabled="busy" @click="emit('close')">Done</button>
+          <button class="primary" :disabled="busy" @click="close">{{ t("common.done") }}</button>
         </template>
         <template v-else>
-          <button :disabled="busy" @click="emit('close')">Cancel</button>
+          <button :disabled="busy" @click="close">{{ t("common.cancel") }}</button>
           <button class="danger" :disabled="busy || chosen.length === 0" @click="run">
-            {{ busy ? "Deleting..." : `Delete ${chosen.length} ${chosen.length === 1 ? "branch" : "branches"}` }}
+            {{ busy ? t("dialogs.cleanup.deleting") : t("dialogs.cleanup.delete", chosen.length) }}
           </button>
         </template>
       </footer>

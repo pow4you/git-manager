@@ -1,34 +1,44 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type { MergePreview, OperationState } from "../api";
-import { useEscapeLayer } from "../layers";
-import { api, errorText } from "../api";
-import { storeToRefs } from "pinia";
-import { useSettingsStore } from "../stores/settings";
+import type { MergePreview, OperationState } from "@/api";
+import { useEscapeLayer } from "@/layers";
+import { api, errorText } from "@/api";
+import { useT } from "@/i18n";
+import type { DialogRequest } from "@/stores/dialogs";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useOperationsStore } from "@/stores/operations";
+import { useRepoStore } from "@/stores/repo";
+import { useReposStore } from "@/stores/repos";
+import { useSettingsStore } from "@/stores/settings";
 
-const { ideName } = storeToRefs(useSettingsStore());
+const props = defineProps<{ request: DialogRequest<"merge"> }>();
+const t = useT();
+const dialogs = useDialogsStore();
+const repo = useRepoStore();
+const settings = useSettingsStore();
+const repoPath = useReposStore().current?.path ?? "";
+const source = props.request.source;
+const targets = computed(() => repo.localBranches.filter((b) => b !== source));
+const close = () => dialogs.close(props.request);
 
-const props = defineProps<{ repo: string; source: string; target: string; targets: string[] }>();
-const emit = defineEmits<{ close: []; merged: [state: OperationState] }>();
-
-const target = ref(props.target);
+const target = ref(props.request.target);
 const preview = ref<MergePreview | null>(null);
 const message = ref("");
 const touched = ref(false);
 const loading = ref(false);
 const busy = ref(false);
-useEscapeLayer(() => !busy.value && emit("close"));
+useEscapeLayer(() => !busy.value && close());
 const error = ref<string | null>(null);
 
 let token = 0;
 watch(
   target,
-  async (t) => {
+  async (into) => {
     const mine = ++token;
     loading.value = true;
     error.value = null;
     try {
-      const p = await api.mergePreview(props.repo, props.source, t);
+      const p = await api.mergePreview(repoPath, source, into);
       if (mine !== token) return;
       preview.value = p;
       if (!touched.value) message.value = p.message;
@@ -47,23 +57,27 @@ watch(
 const command = computed(() => {
   const msg = message.value.split("\n")[0].replace(/"/g, '\\"');
   return preview.value?.targetCheckedOut
-    ? `git merge --no-ff -m "${msg}" ${props.source}`
-    : `git merge-tree ${target.value} ${props.source}, git commit-tree, git update-ref refs/heads/${target.value}`;
+    ? `git merge --no-ff -m "${msg}" ${source}`
+    : `git merge-tree ${target.value} ${source}, git commit-tree, git update-ref refs/heads/${target.value}`;
 });
 
 // Conflicts on a branch that is not checked out can only be resolved after switching to it.
 const needsSwitch = computed(() => !!preview.value && preview.value.conflicts.length > 0 && !preview.value.targetCheckedOut);
 
+function merged(state: OperationState) {
+  close();
+  void useOperationsStore().merged(state, source, target.value);
+}
+
 async function merge(switchFirst = false) {
   busy.value = true;
   error.value = null;
   try {
-    if (switchFirst) await api.switchBranch(props.repo, target.value);
-    const state = await api.mergeBranch(props.repo, props.source, target.value, message.value);
-    emit("merged", state);
+    if (switchFirst) await api.switchBranch(repoPath, target.value);
+    merged(await api.mergeBranch(repoPath, source, target.value, message.value));
   } catch (e) {
     error.value = errorText(e);
-    if (switchFirst) emit("merged", await api.operationState(props.repo));
+    if (switchFirst) merged(await api.operationState(repoPath));
   } finally {
     busy.value = false;
   }
@@ -71,46 +85,38 @@ async function merge(switchFirst = false) {
 </script>
 
 <template>
-  <div class="backdrop" @mousedown.self="!busy && emit('close')">
-    <div class="dialog" role="dialog" aria-label="Merge branch">
+  <div class="backdrop" @mousedown.self="!busy && close()">
+    <div class="dialog" role="dialog" :aria-label="t('dialogs.merge.aria')">
       <header>
-        <h2>Merge {{ source }}</h2>
-        <label class="target">
-          into
-          <select v-model="target" :disabled="busy">
-            <option v-for="t in targets" :key="t" :value="t">{{ t }}</option>
-          </select>
-          with a merge commit
-        </label>
+        <h2>{{ t("dialogs.merge.title", { source }) }}</h2>
+        <i18n-t keypath="dialogs.merge.into" tag="label" class="target">
+          <template #target>
+            <select v-model="target" :disabled="busy">
+              <option v-for="b in targets" :key="b" :value="b">{{ b }}</option>
+            </select>
+          </template>
+        </i18n-t>
       </header>
 
       <div class="body">
-        <p v-if="loading" class="muted">Checking...</p>
+        <p v-if="loading" class="muted">{{ t("dialogs.merge.checking") }}</p>
         <template v-else-if="preview">
-          <p v-if="preview.alreadyMerged">{{ target }} already contains everything on {{ source }}.</p>
+          <p v-if="preview.alreadyMerged">{{ t("dialogs.merge.alreadyMerged", { target, source }) }}</p>
           <p v-else>
-            Brings {{ preview.commits }} {{ preview.commits === 1 ? "commit" : "commits" }} from {{ source }} into
-            {{ target }}.
-            <span v-if="!preview.targetCheckedOut" class="muted">
-              {{ target }} is not checked out; the merge is made without touching your files.
-            </span>
+            {{ t("dialogs.merge.brings", { source, target }, preview.commits) }}
+            <span v-if="!preview.targetCheckedOut" class="muted">{{ t("dialogs.merge.notCheckedOut", { target }) }}</span>
           </p>
           <div v-if="preview.conflicts.length" class="conflicts">
             <p v-if="preview.targetCheckedOut">
-              Conflicts expected in {{ preview.conflicts.length }}
-              {{ preview.conflicts.length === 1 ? "file" : "files" }}. The merge will stop so you can resolve them in
-              {{ ideName }}, then Continue.
+              {{ t("dialogs.merge.conflictsHere", { ide: settings.ideName }, preview.conflicts.length) }}
             </p>
-            <p v-else>
-              Conflicts in {{ preview.conflicts.length }} {{ preview.conflicts.length === 1 ? "file" : "files" }}. To
-              resolve them, switch to {{ target }} and merge there.
-            </p>
+            <p v-else>{{ t("dialogs.merge.conflictsElsewhere", { target }, preview.conflicts.length) }}</p>
             <ul>
               <li v-for="f in preview.conflicts" :key="f" class="mono">{{ f }}</li>
             </ul>
           </div>
           <label v-if="!preview.alreadyMerged" class="message">
-            <span class="muted">Merge commit message</span>
+            <span class="muted">{{ t("dialogs.merge.message") }}</span>
             <textarea v-model="message" rows="3" :disabled="busy" @input="touched = true" />
           </label>
           <p v-if="!preview.alreadyMerged" class="command mono muted" :title="command">{{ command }}</p>
@@ -120,8 +126,8 @@ async function merge(switchFirst = false) {
       <p v-if="error" class="error">{{ error }}</p>
 
       <footer>
-        <span class="spacer muted small">Undo is available afterwards.</span>
-        <button :disabled="busy" @click="emit('close')">Cancel</button>
+        <span class="spacer muted small">{{ t("common.undoNote") }}</span>
+        <button :disabled="busy" @click="close">{{ t("common.cancel") }}</button>
         <button
           v-if="needsSwitch"
           class="primary"
@@ -129,7 +135,7 @@ async function merge(switchFirst = false) {
           :title="`git switch ${target}, then git merge --no-ff ${source}`"
           @click="merge(true)"
         >
-          Switch to {{ target }} and merge
+          {{ t("dialogs.merge.switchAndMerge", { target }) }}
         </button>
         <button
           v-else
@@ -137,7 +143,7 @@ async function merge(switchFirst = false) {
           :disabled="busy || loading || !preview || preview.alreadyMerged || !message.trim()"
           @click="merge()"
         >
-          {{ busy ? "Merging..." : `Merge into ${target}` }}
+          {{ busy ? t("dialogs.merge.merging") : t("dialogs.merge.mergeInto", { target }) }}
         </button>
       </footer>
     </div>

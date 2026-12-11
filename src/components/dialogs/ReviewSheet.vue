@@ -1,26 +1,35 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { ChevronLeftIcon, ChevronRightIcon, GitBranchIcon } from "lucide-vue-next";
-import type { Block, BlockKind, BlockLine, CommitPlan, LaneChoice, PlannedCommit } from "../api";
-import { api, errorText } from "../api";
-import { useEscapeLayer } from "../layers";
-import { startDrag, type DropDetail } from "../drag";
-import { defaultWindow, segments, spread } from "../spread";
-import { formatWhen, offsetAt, toDateInput } from "../when";
-import SpreadFields from "./SpreadFields.vue";
+import type { Block, BlockKind, BlockLine, CommitPlan, LaneChoice, PlannedCommit } from "@/api";
+import { api, errorText } from "@/api";
+import { useEscapeLayer } from "@/layers";
+import { startDrag, type DropDetail } from "@/drag";
+import { defaultWindow, segments, spread } from "@/spread";
+import { formatWhen, offsetAt, toDateInput } from "@/when";
+import SpreadFields from "@/components/ui/SpreadFields.vue";
+import type { DialogRequest } from "@/stores/dialogs";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useOperationsStore } from "@/stores/operations";
+import { useRepoStore } from "@/stores/repo";
+import { useReposStore } from "@/stores/repos";
 
 // What one click on Commit would do, laid out to check before anything is written: one lane per
 // branch, its commits from left to right, and the blocks of each commit. Confirm writes it all
 // as one undoable step. `splitting`: a commit of a reshape is being redone in parts; every
 // commit stays on the branch then, and the reshape's Abort covers it.
-const props = defineProps<{
-  repo: string;
-  plan: CommitPlan;
+const { request } = defineProps<{ request: DialogRequest<"review"> }>();
+const repoStore = useRepoStore();
+const props = {
+  repo: useReposStore().current?.path ?? "",
+  plan: request.plan as CommitPlan,
   /** The checked-out branch, null when detached. */
-  branch: string | null;
-  splitting: boolean;
-}>();
-const emit = defineEmits<{ close: []; done: [message: string] }>();
+  branch: repoStore.branchInfo?.head ?? repoStore.op?.branch ?? null,
+  splitting: !!repoStore.op?.split,
+};
+const { plan, branch, splitting } = props;
+const dialogs = useDialogsStore();
+const close = () => dialogs.close(request);
 
 /** Some or all lines of one block, in one commit. Whole blocks have no line ids. */
 interface Card {
@@ -67,7 +76,7 @@ const selected = ref<Map<number, Set<string>>>(new Map());
 let anchor: { card: number; line: string } | null = null;
 /** Where the plan put each block, so its reason is shown only there. */
 const proposedIn = new Map<string, number>();
-useEscapeLayer(() => !busy.value && emit("close"));
+useEscapeLayer(() => !busy.value && close());
 let nextId = 1;
 let nextKey = 1;
 const COLLAPSED_LINES = 12;
@@ -535,7 +544,9 @@ async function confirm() {
         ...(time ? { time, offset: offsetAt(time) } : {}),
       };
     });
-    emit("done", await api.commitPlanApply(props.repo, commits, laneChoices, mergeBack.value));
+    const message = await api.commitPlanApply(props.repo, commits, laneChoices, mergeBack.value);
+    close();
+    await useOperationsStore().committed(message);
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -545,7 +556,7 @@ async function confirm() {
 </script>
 
 <template>
-  <div class="backdrop" @mousedown.self="!busy && emit('close')">
+  <div class="backdrop" @mousedown.self="!busy && close()">
     <div class="dialog" role="dialog" aria-label="Review the commits">
       <header>
         <h2>Review the commits</h2>
@@ -796,7 +807,7 @@ async function confirm() {
         >
           Reorder commits
         </button>
-        <button :disabled="busy" @click="emit('close')">Cancel</button>
+        <button :disabled="busy" @click="close">Cancel</button>
         <button
           v-if="warnings"
           :disabled="busy || !filled.length || missingMessage || !!staggerError || !!badName"

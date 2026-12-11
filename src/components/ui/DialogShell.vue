@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Backdrop, frame, header and footer shared by the smaller dialogs. Escape and a click on the
 // backdrop close it unless it is busy.
-import { useEscapeLayer } from "../layers";
+import { useEscapeLayer } from "@/layers";
 
 /** `width` is in rem; the dialog never gets wider than 94vw. */
 const props = defineProps<{ title: string; busy?: boolean; error?: string | null; width?: number }>();

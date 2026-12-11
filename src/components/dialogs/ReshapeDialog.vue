@@ -1,18 +1,27 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import type { OperationState, Plan, PlanCommit, Step, StepAction } from "../api";
-import { useEscapeLayer } from "../layers";
-import { api, errorText, relativeTime } from "../api";
-import { startDrag, type DropDetail } from "../drag";
+import type { OperationState, Plan, PlanCommit, Step, StepAction } from "@/api";
+import { useEscapeLayer } from "@/layers";
+import { api, errorText, relativeTime } from "@/api";
+import { startDrag, type DropDetail } from "@/drag";
+import type { DialogRequest } from "@/stores/dialogs";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useOperationsStore } from "@/stores/operations";
+import { useRepoStore } from "@/stores/repo";
+import { useReposStore } from "@/stores/repos";
 
 // `preset` comes from the commit menu's shortcuts (Reword, Squash into previous, Drop) or from
 // dragging a commit in the graph (a new order, oldest first).
-const props = defineProps<{
-  repo: string;
-  base: string | null;
-  preset?: { hash?: string; action?: StepAction; order?: string[] } | null;
-}>();
-const emit = defineEmits<{ close: []; applied: [state: OperationState] }>();
+const { request } = defineProps<{ request: DialogRequest<"reshape"> }>();
+const props = { repo: useReposStore().current?.path ?? "", base: request.base, preset: request.preset };
+const dialogs = useDialogsStore();
+const close = () => dialogs.close(request);
+/** A split stops the rebase so the commit can be redone in parts in Changes. */
+async function applied(state: OperationState) {
+  close();
+  useOperationsStore().afterOperation(state);
+  await useRepoStore().refresh();
+}
 
 interface Row extends PlanCommit {
   action: StepAction;
@@ -26,7 +35,7 @@ const plan = ref<Plan | null>(null);
 const rows = ref<Row[]>([]);
 const loading = ref(true);
 const busy = ref(false);
-useEscapeLayer(() => !busy.value && emit("close"));
+useEscapeLayer(() => !busy.value && close());
 const error = ref<string | null>(null);
 
 onMounted(async () => {
@@ -169,7 +178,7 @@ async function apply() {
       steps(),
       `Reshape ${plan.value.branch}`,
     );
-    emit("applied", state);
+    await applied(state);
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -179,7 +188,7 @@ async function apply() {
 </script>
 
 <template>
-  <div class="backdrop" @mousedown.self="!busy && emit('close')">
+  <div class="backdrop" @mousedown.self="!busy && close()">
     <div class="dialog" role="dialog" aria-label="Reshape branch">
       <header>
         <h2>Reshape {{ plan?.branch ?? "branch" }}</h2>
@@ -240,7 +249,7 @@ async function apply() {
 
       <footer>
         <span class="muted small">{{ plan ? summary : "" }} Undo is available afterwards.</span>
-        <button :disabled="busy" @click="emit('close')">Cancel</button>
+        <button :disabled="busy" @click="close">Cancel</button>
         <button class="primary" :disabled="busy || !plan || !changed || problems.length > 0" @click="apply">
           {{ busy ? "Applying..." : "Apply" }}
         </button>

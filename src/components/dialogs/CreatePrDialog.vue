@@ -1,13 +1,28 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import type { PrDraft, PullRequest } from "../api";
-import { useEscapeLayer } from "../layers";
-import { api, errorText } from "../api";
+import type { PrDraft } from "@/api";
+import { useEscapeLayer } from "@/layers";
+import { api, errorText } from "@/api";
+import { useT } from "@/i18n";
+import type { DialogRequest } from "@/stores/dialogs";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useGithubStore } from "@/stores/github";
+import { useNoticesStore } from "@/stores/notices";
+import { useRepoStore } from "@/stores/repo";
+import { useReposStore } from "@/stores/repos";
 
-const props = defineProps<{ repo: string; branch: string; base: string; bases: string[]; repoUrl: string }>();
-const emit = defineEmits<{ close: []; created: [pr: PullRequest]; pushed: [] }>();
+const props = defineProps<{ request: DialogRequest<"createPr"> }>();
+const t = useT();
+const dialogs = useDialogsStore();
+const github = useGithubStore();
+const repo = useRepoStore();
+const repoPath = useReposStore().current?.path ?? "";
+const branch = props.request.branch;
+const bases = github.prBases(branch);
+const repoName = (github.status?.repo?.webUrl ?? "").replace("https://github.com/", "");
+const close = () => dialogs.close(props.request);
 
-const base = ref(props.base);
+const base = ref(bases[0] ?? "main");
 const draft = ref<PrDraft | null>(null);
 const title = ref("");
 const body = ref("");
@@ -15,7 +30,7 @@ const asDraft = ref(false);
 const touched = ref(false);
 const loading = ref(false);
 const busy = ref(false);
-useEscapeLayer(() => !busy.value && emit("close"));
+useEscapeLayer(() => !busy.value && close());
 const step = ref("");
 const error = ref<string | null>(null);
 
@@ -27,7 +42,7 @@ watch(
     loading.value = true;
     error.value = null;
     try {
-      const d = await api.prDraft(props.repo, props.branch, b);
+      const d = await api.prDraft(repoPath, branch, b);
       if (mine !== token) return;
       draft.value = d;
       if (!touched.value) {
@@ -49,13 +64,16 @@ async function create() {
   error.value = null;
   try {
     if (draft.value.unpushed > 0 || !draft.value.onRemote) {
-      step.value = `Pushing ${props.branch}...`;
-      await api.pushBranch(props.repo, props.branch);
-      emit("pushed");
+      step.value = t("dialogs.createPr.pushing", { branch });
+      await api.pushBranch(repoPath, branch);
+      void repo.refresh();
     }
-    step.value = "Opening the pull request...";
-    const pr = await api.createPr(props.repo, props.branch, base.value, title.value, body.value, asDraft.value);
-    emit("created", pr);
+    step.value = t("dialogs.createPr.opening");
+    const pr = await api.createPr(repoPath, branch, base.value, title.value, body.value, asDraft.value);
+    close();
+    useNoticesStore().say(t("operations.prOpened", { number: pr.number, title: pr.title }), { url: pr.url });
+    await repo.refresh();
+    await github.load();
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -66,45 +84,46 @@ async function create() {
 </script>
 
 <template>
-  <div class="backdrop" @mousedown.self="!busy && emit('close')">
-    <div class="dialog" role="dialog" aria-label="Create pull request">
+  <div class="backdrop" @mousedown.self="!busy && close()">
+    <div class="dialog" role="dialog" :aria-label="t('dialogs.createPr.aria')">
       <header>
-        <h2>Pull request for {{ branch }}</h2>
-        <label class="base">
-          into
-          <select v-model="base" :disabled="busy">
-            <option v-for="b in bases" :key="b" :value="b">{{ b }}</option>
-          </select>
-          on <span class="mono">{{ repoUrl.replace("https://github.com/", "") }}</span>
-        </label>
+        <h2>{{ t("dialogs.createPr.title", { branch }) }}</h2>
+        <i18n-t keypath="dialogs.createPr.into" tag="label" class="base">
+          <template #base>
+            <select v-model="base" :disabled="busy">
+              <option v-for="b in bases" :key="b" :value="b">{{ b }}</option>
+            </select>
+          </template>
+          <template #repo><span class="mono">{{ repoName }}</span></template>
+        </i18n-t>
       </header>
 
       <div class="body">
-        <p v-if="loading" class="muted">Checking...</p>
+        <p v-if="loading" class="muted">{{ t("dialogs.createPr.checking") }}</p>
         <template v-else-if="draft">
-          <p v-if="draft.commits === 0" class="warn">{{ base }} already has every commit of {{ branch }}.</p>
+          <p v-if="draft.commits === 0" class="warn">{{ t("dialogs.createPr.noCommits", { base, branch }) }}</p>
           <p v-else class="muted">
-            {{ draft.commits }} {{ draft.commits === 1 ? "commit" : "commits" }}.
-            <template v-if="!draft.onRemote">
-              {{ branch }} is not on {{ draft.remote }} yet; it is pushed first
-              (<span class="mono">git push --set-upstream {{ draft.remote }} {{ branch }}</span>).
-            </template>
+            {{ t("dialogs.createPr.commits", draft.commits) }}
+            <i18n-t v-if="!draft.onRemote" keypath="dialogs.createPr.notOnRemote" tag="span">
+              <template #branch>{{ branch }}</template>
+              <template #remote>{{ draft.remote }}</template>
+              <template #command><span class="mono">git push --set-upstream {{ draft.remote }} {{ branch }}</span></template>
+            </i18n-t>
             <template v-else-if="draft.unpushed">
-              {{ draft.unpushed }} {{ draft.unpushed === 1 ? "commit is" : "commits are" }} not on {{ draft.remote }} yet;
-              they are pushed first.
+              {{ t("dialogs.createPr.unpushed", { remote: draft.remote }, draft.unpushed) }}
             </template>
           </p>
           <label class="field">
-            <span class="muted">Title</span>
+            <span class="muted">{{ t("dialogs.createPr.titleField") }}</span>
             <input v-model="title" :disabled="busy" @input="touched = true" />
           </label>
           <label class="field">
-            <span class="muted">Description</span>
+            <span class="muted">{{ t("dialogs.createPr.description") }}</span>
             <textarea v-model="body" rows="6" :disabled="busy" @input="touched = true" />
           </label>
           <label class="check">
             <input v-model="asDraft" type="checkbox" :disabled="busy" />
-            Open as draft
+            {{ t("dialogs.createPr.asDraft") }}
           </label>
         </template>
       </div>
@@ -113,13 +132,13 @@ async function create() {
 
       <footer>
         <span class="spacer muted small">{{ step }}</span>
-        <button :disabled="busy" @click="emit('close')">Cancel</button>
+        <button :disabled="busy" @click="close">{{ t("common.cancel") }}</button>
         <button
           class="primary"
           :disabled="busy || loading || !draft || draft.commits === 0 || !title.trim()"
           @click="create"
         >
-          {{ draft && (draft.unpushed || !draft.onRemote) ? "Push and create pull request" : "Create pull request" }}
+          {{ draft && (draft.unpushed || !draft.onRemote) ? t("dialogs.createPr.pushAndCreate") : t("dialogs.createPr.create") }}
         </button>
       </footer>
     </div>

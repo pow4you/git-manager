@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The dates, weekdays and hours of a spread window (see spread.ts).
-import { DAY_ORDER, DAYS, type SpreadWindow } from "../spread";
+import { DAY_ORDER, DAYS, type SpreadWindow } from "@/spread";
 
 defineProps<{ disabled?: boolean }>();
 const win = defineModel<SpreadWindow>({ required: true });

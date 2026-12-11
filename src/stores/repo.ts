@@ -25,11 +25,11 @@ export const useRepoStore = defineStore("repo", () => {
 
   let loadToken = 0;
 
-  async function refresh(): Promise<boolean> {
   /**
    * Reloads everything; false when it failed or a newer refresh took over. A successful reload
    * clears the error bar, unless `keepError` (the error is from the action that just ran).
    */
+  async function refresh(opts: { keepError?: boolean } = {}): Promise<boolean> {
     const repo = repos.current;
     if (!repo) return false;
     const token = ++loadToken;
@@ -50,7 +50,7 @@ export const useRepoStore = defineStore("repo", () => {
       files.value = st;
       version.value++;
       void loadGroupCounts();
-      notices.clearError();
+      if (!opts.keepError) notices.clearError();
       return true;
     } catch (e) {
       if (token === loadToken) notices.fail(e);

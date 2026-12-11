@@ -28,6 +28,10 @@ const emit = defineEmits<{
   open: [path: string, line?: number];
   commitLater: [message: string];
 }>();
+const dialogs = useDialogsStore();
+const notices = useNoticesStore();
+const operations = useOperationsStore();
+const repoStore = useRepoStore();
 
 const selectedPath = ref<string | null>(null);
 const busy = ref(false);
@@ -123,9 +127,9 @@ async function run(action: () => Promise<unknown>) {
   busy.value = true;
   try {
     await action();
-    emit("changed");
+    void repoStore.refresh();
   } catch (e) {
-    emit("error", errorText(e));
+    notices.fail(e);
   } finally {
     busy.value = false;
   }
@@ -195,7 +199,7 @@ async function suggest() {
     if (descriptionFree.value) description.value = s.description;
     suggestion.value = s;
   } catch (e) {
-    emit("error", errorText(e));
+    notices.fail(e);
   } finally {
     suggesting.value = false;
   }
@@ -287,10 +291,9 @@ async function commit(here = false) {
     };
     const lanes = c.lane === 0 ? [choice(0)] : [choice(0), choice(c.lane)];
     const done = await api.commitPlanApply(props.repo, [{ message, units: c.units, lane: c.lane === 0 ? 0 : 1 }], lanes, false);
-    clearMessage();
-    emit("committed", done);
+    await operations.committed(done);
   } catch (e) {
-    emit("error", errorText(e));
+    notices.fail(e);
   } finally {
     busy.value = false;
   }
@@ -349,9 +352,9 @@ async function suggestSplit() {
   if (!canSplit.value) return;
   busy.value = true;
   try {
-    emit("review", await api.commitPlan(props.repo, planOptions(false)));
+    dialogs.open("review", { plan: await api.commitPlan(props.repo, planOptions(false)) });
   } catch (e) {
-    emit("error", errorText(e));
+    notices.fail(e);
   } finally {
     busy.value = false;
   }
@@ -421,7 +424,7 @@ async function suggestSplit() {
             type="button"
             :disabled="!canCommit || !branch || !summary.trim()"
             title="Commit what is staged now at a later time"
-            @click="emit('commitLater', fullMessage())"
+            @click="dialogs.open('schedule', { mode: 'commit', branch: repoStore.branchInfo?.head ?? '', message: fullMessage() })"
           >
             Later...
           </button>
@@ -450,9 +453,9 @@ async function suggestSplit() {
       :repo="repo"
       :file="selected"
       :version="version"
-      @changed="emit('changed')"
-      @error="emit('error', $event)"
-      @open="(path, line) => emit('open', path, line)"
+      @changed="repoStore.refresh()"
+      @error="notices.fail"
+      @open="operations.openInIde"
     />
     <div v-else class="nothing muted">Nothing to commit. Changes made in your IDE show up here.</div>
   </div>

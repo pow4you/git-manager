@@ -3,17 +3,24 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { LockIcon, GitForkIcon } from "lucide-vue-next";
-import type { AddedRepo, CloneProgress, Profile, RemoteRepo } from "../api";
-import { api, errorText } from "../api";
-import DialogShell from "./DialogShell.vue";
-import FolderField from "./FolderField.vue";
-import AvatarImg from "./AvatarImg.vue";
+import type { CloneProgress, Profile, RemoteRepo } from "@/api";
+import { api, errorText } from "@/api";
+import { useT } from "@/i18n";
+import type { DialogRequest } from "@/stores/dialogs";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useReposStore } from "@/stores/repos";
+import DialogShell from "@/components/ui/DialogShell.vue";
+import FolderField from "@/components/ui/FolderField.vue";
+import AvatarImg from "@/components/ui/AvatarImg.vue";
 
-const props = defineProps<{ defaultParent: string }>();
-const emit = defineEmits<{ close: []; done: [added: AddedRepo] }>();
+const props = defineProps<{ request: DialogRequest<"clone"> }>();
+const t = useT();
+const dialogs = useDialogsStore();
+const repoList = useReposStore();
+const close = () => dialogs.close(props.request);
 
 const tab = ref<"github" | "url">("github");
-const parent = ref(props.defaultParent);
+const parent = ref(repoList.defaultParent);
 const folder = ref("");
 const url = ref("");
 const login = ref("");
@@ -97,10 +104,12 @@ async function submit() {
   if (busy.value || !s) return;
   busy.value = true;
   error.value = null;
-  progress.value = { phase: "Connecting", percent: 0, overall: 0 };
+  progress.value = { phase: t("dialogs.clone.connecting"), percent: 0, overall: 0 };
   try {
     unlisten ??= await listen<CloneProgress>("clone-progress", (e) => (progress.value = e.payload));
-    emit("done", await api.cloneRepo(s.url, parent.value, folder.value, s.login));
+    const added = await api.cloneRepo(s.url, parent.value, folder.value, s.login);
+    close();
+    await repoList.created(added, "cloned");
   } catch (e) {
     error.value = errorText(e);
     progress.value = null;
@@ -112,12 +121,15 @@ async function submit() {
 const age = (iso: string) => {
   if (!iso) return "";
   const days = Math.floor((Date.now() - Date.parse(iso)) / 86400000);
-  return days < 1 ? "today" : days < 30 ? `${days}d ago` : days < 365 ? `${Math.floor(days / 30)}mo ago` : `${Math.floor(days / 365)}y ago`;
+  if (days < 1) return t("dialogs.clone.age.today");
+  if (days < 30) return t("dialogs.clone.age.days", { n: days });
+  if (days < 365) return t("dialogs.clone.age.months", { n: Math.floor(days / 30) });
+  return t("dialogs.clone.age.years", { n: Math.floor(days / 365) });
 };
 </script>
 
 <template>
-  <DialogShell title="Clone a repository" :busy="busy" :error="error" :width="37.5" @close="emit('close')">
+  <DialogShell :title="t('dialogs.clone.title')" :busy="busy" :error="error" :width="37.5" @close="close">
     <form id="clone-form" @submit.prevent="submit">
       <div class="tabs" role="tablist">
         <button
@@ -125,18 +137,18 @@ const age = (iso: string) => {
           role="tab"
           :class="{ active: tab === 'github' }"
           :disabled="busy || !accounts.length"
-          :title="accounts.length ? '' : 'Add a GitHub account in Settings > Accounts to list its repositories'"
+          :title="accounts.length ? '' : t('dialogs.clone.noAccount')"
           @click="tab = 'github'"
         >
-          From GitHub
+          {{ t("dialogs.clone.fromGithub") }}
         </button>
-        <button type="button" role="tab" :class="{ active: tab === 'url' }" :disabled="busy" @click="tab = 'url'">URL</button>
+        <button type="button" role="tab" :class="{ active: tab === 'url' }" :disabled="busy" @click="tab = 'url'">{{ t("dialogs.clone.url") }}</button>
       </div>
 
       <template v-if="tab === 'github'">
-        <input v-model="query" type="text" class="search" placeholder="Search repositories" :disabled="busy" spellcheck="false" />
+        <input v-model="query" type="text" class="search" :placeholder="t('dialogs.clone.search')" :disabled="busy" spellcheck="false" />
         <div class="list" role="listbox">
-          <div v-if="loading" class="none muted">Loading repositories of {{ accounts.join(", ") }}...</div>
+          <div v-if="loading" class="none muted">{{ t("dialogs.clone.loading", { accounts: accounts.join(", ") }) }}</div>
           <template v-else>
             <div
               v-for="r in filtered"
@@ -150,14 +162,14 @@ const age = (iso: string) => {
             >
               <span class="repo-name">
                 {{ r.fullName }}
-                <LockIcon v-if="r.private" :size="12" class="muted" aria-label="Private" />
-                <GitForkIcon v-if="r.fork" :size="12" class="muted" aria-label="Fork" />
+                <LockIcon v-if="r.private" :size="12" class="muted" :aria-label="t('dialogs.clone.private')" />
+                <GitForkIcon v-if="r.fork" :size="12" class="muted" :aria-label="t('dialogs.clone.fork')" />
               </span>
               <span class="when muted">{{ age(r.pushedAt) }}</span>
               <span v-if="r.description" class="desc muted">{{ r.description }}</span>
               <span v-if="accounts.length > 1" class="via muted"><AvatarImg :login="r.account" :size="0.75" /> {{ r.account }}</span>
             </div>
-            <div v-if="!filtered.length" class="none muted">{{ query ? "No repository matches." : "No repositories." }}</div>
+            <div v-if="!filtered.length" class="none muted">{{ query ? t("dialogs.clone.noMatch") : t("dialogs.clone.noRepos") }}</div>
           </template>
         </div>
         <p v-for="e in listErrors" :key="e" class="problem">{{ e }}</p>
@@ -165,21 +177,26 @@ const age = (iso: string) => {
 
       <template v-else>
         <label class="field">
-          <span class="muted">Repository URL</span>
+          <span class="muted">{{ t("dialogs.clone.repoUrl") }}</span>
           <input v-model="url" type="text" placeholder="https://github.com/owner/name.git" spellcheck="false" :disabled="busy" />
         </label>
         <label class="field">
-          <span class="muted">Sign in as</span>
+          <span class="muted">{{ t("dialogs.clone.signInAs") }}</span>
           <select v-model="login" :disabled="busy">
-            <option value="">Whatever Git Credential Manager picks</option>
+            <option value="">{{ t("dialogs.clone.anyAccount") }}</option>
             <option v-for="a in accounts" :key="a" :value="a">{{ a }}</option>
           </select>
         </label>
       </template>
 
-      <FolderField v-model="parent" label="Clone into" picker-title="Folder to clone into" :disabled="busy" />
+      <FolderField
+        v-model="parent"
+        :label="t('dialogs.clone.cloneInto')"
+        :picker-title="t('dialogs.clone.pickerTitle')"
+        :disabled="busy"
+      />
       <label class="field">
-        <span class="muted">Folder name</span>
+        <span class="muted">{{ t("dialogs.clone.folderName") }}</span>
         <input v-model="folder" type="text" spellcheck="false" :disabled="busy" />
         <span v-if="folder.trim()" class="hint muted mono">{{ target }}</span>
       </label>
@@ -190,11 +207,11 @@ const age = (iso: string) => {
       </div>
       <p v-else-if="source" class="command">git clone --progress {{ source.url }} {{ folder.trim() }}</p>
     </form>
-    <template #note>The profile of the account used is applied to the clone.</template>
+    <template #note>{{ t("dialogs.clone.note") }}</template>
     <template #footer>
-      <button type="button" :disabled="busy" @click="emit('close')">Cancel</button>
+      <button type="button" :disabled="busy" @click="close">{{ t("common.cancel") }}</button>
       <button class="primary" type="submit" form="clone-form" :disabled="busy || !source || !folder.trim()">
-        {{ busy ? "Cloning..." : "Clone" }}
+        {{ busy ? t("dialogs.clone.cloning") : t("dialogs.clone.clone") }}
       </button>
     </template>
   </DialogShell>

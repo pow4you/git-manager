@@ -1,26 +1,41 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
-import type { BranchInfo, GroupPreview, PlanCommit, ResplitSource } from "../api";
-import { useEscapeLayer } from "../layers";
-import { api, errorText } from "../api";
-import { startDrag, type DropDetail } from "../drag";
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import type { GroupPreview, PlanCommit, ResplitSource } from "@/api";
+import { useEscapeLayer } from "@/layers";
+import { api, errorText } from "@/api";
+import { startDrag, type DropDetail } from "@/drag";
+import type { DialogRequest } from "@/stores/dialogs";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useNoticesStore } from "@/stores/notices";
+import { useRepoStore } from "@/stores/repo";
+import { useReposStore } from "@/stores/repos";
 
-const props = defineProps<{
-  repo: string;
-  branch: string;
-  info: BranchInfo;
+const { request } = defineProps<{ request: DialogRequest<"resplit"> }>();
+const repoStore = useRepoStore();
+const props = reactive({
+  repo: useReposStore().current?.path ?? "",
+  branch: request.branch,
+  // The host only opens this dialog while the branches are loaded.
+  info: computed(() => repoStore.branchInfo!),
   /** Where the new branches start; the default branch when not given. */
-  base?: string | null;
+  base: request.base,
   /** Start with "Move the commits off" ticked (commits that landed on a protected branch). */
-  moveOff?: boolean;
+  moveOff: request.moveOff,
   /** Where "Merge each new branch" merges: the layout's start branch, else the default branch. */
-  mergeInto?: string | null;
+  mergeInto: computed(() => repoStore.roles?.startFrom ?? null),
   /** The branch is protected by its layout, so moving the commits off it is offered. */
-  protectedBranch?: boolean;
+  protectedBranch: computed(() => !!repoStore.roles?.protected.has(request.branch)),
   /** Start with "Make them child branches" ticked. */
-  intoChildren?: boolean;
-}>();
-const emit = defineEmits<{ close: []; created: [message: string] }>();
+  intoChildren: request.intoChildren,
+});
+const branch = request.branch;
+const dialogs = useDialogsStore();
+const close = () => dialogs.close(request);
+async function created(message: string) {
+  close();
+  useNoticesStore().say(message);
+  await repoStore.refresh();
+}
 
 interface Column {
   id: number;
@@ -35,7 +50,7 @@ const previews = ref<Map<number, GroupPreview>>(new Map());
 const checking = ref(false);
 const loading = ref(true);
 const busy = ref(false);
-useEscapeLayer(() => !busy.value && emit("close"));
+useEscapeLayer(() => !busy.value && close());
 const error = ref<string | null>(null);
 const deleteSource = ref(false);
 /** Move the commits off the source branch: it goes back to where it left the base. */
@@ -283,7 +298,7 @@ async function create() {
       moveOffSource.value && canMoveOff.value,
       asChildren.value && canChildren.value,
     );
-    emit("created", msg);
+    await created(msg);
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -293,7 +308,7 @@ async function create() {
 </script>
 
 <template>
-  <div class="backdrop" @mousedown.self="!busy && emit('close')">
+  <div class="backdrop" @mousedown.self="!busy && close()">
     <div class="dialog" role="dialog" aria-label="Resplit branch">
       <header>
         <h2>Resplit {{ branch }} into new branches</h2>
@@ -422,7 +437,7 @@ async function create() {
           Merge each new branch into {{ mergeTarget ?? "main" }} with a merge commit
         </label>
         <span class="spacer muted small">{{ checking ? "Checking..." : "Undo is available afterwards." }}</span>
-        <button :disabled="busy" @click="emit('close')">Cancel</button>
+        <button :disabled="busy" @click="close">Cancel</button>
         <button
           class="primary"
           :disabled="busy || loading || checking || !filled.length || problems"

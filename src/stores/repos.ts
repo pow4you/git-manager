@@ -1,10 +1,15 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import type { RepoEntry } from "../api";
-import { api, errorText } from "../api";
-import { t } from "../i18n";
-import { text, usePersisted } from "../persisted";
+import type { AddedRepo, RepoEntry } from "@/api";
+import { api, errorText } from "@/api";
+import { t } from "@/i18n";
+import { text, usePersisted } from "@/persisted";
+import { useGithubStore } from "./github";
+import { useHistoryStore } from "./history";
+import { useNoticesStore } from "./notices";
+import { useRepoStore } from "./repo";
+import { useSettingsStore } from "./settings";
 
 /** The repositories the app knows and the one that is open. */
 export const useReposStore = defineStore("repos", () => {
@@ -56,9 +61,54 @@ export const useReposStore = defineStore("repos", () => {
     return { added, problems };
   }
 
-  async function remove(repo: RepoEntry) {
-    list.value = await api.removeRepo(repo.path);
+  /** Opens a repository (or none) and loads it. Other stores are reached here, not at setup,
+   * because they read this one. */
+  async function open(repo: RepoEntry | null) {
+    const repoStore = useRepoStore();
+    const github = useGithubStore();
+    const history = useHistoryStore();
+    setCurrent(repo);
+    repoStore.reset();
+    github.reset();
+    history.reset();
+    useNoticesStore().clear();
+    await repoStore.refresh();
+    history.scrollTop++;
+    void github.load();
+    void useSettingsStore().loadIdeName();
   }
 
-  return { list, current, defaultParent, load, setCurrent, pickFolder, addFolders, remove };
+  /** Adds folders and opens the last one that is a repository. */
+  async function addAndOpen(folders: string[]) {
+    const { added, problems } = await addFolders(folders);
+    if (added) await open(added);
+    const notices = useNoticesStore();
+    if (problems.length) notices.fail(problems.join("\n"));
+    else notices.clearError();
+  }
+
+  /** "Add existing...": pick a folder and open it. */
+  async function addExisting() {
+    const folder = await pickFolder();
+    if (folder) await addAndOpen([folder]);
+  }
+
+  async function remove(repo: RepoEntry) {
+    try {
+      list.value = await api.removeRepo(repo.path);
+      if (current.value?.path === repo.path) await open(list.value[0] ?? null);
+    } catch (e) {
+      useNoticesStore().fail(e);
+    }
+  }
+
+  /** The new repository or clone dialog made one: open it. */
+  async function created(added: AddedRepo, how: "created" | "cloned") {
+    list.value = added.repos;
+    await open(added.entry);
+    const key = how === "created" ? "operations.repoCreated" : "operations.repoCloned";
+    useNoticesStore().say(t(key, { name: added.entry.name, path: added.entry.path }));
+  }
+
+  return { list, current, defaultParent, load, setCurrent, pickFolder, addFolders, open, addAndOpen, addExisting, remove, created };
 });

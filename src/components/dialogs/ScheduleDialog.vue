@@ -1,30 +1,36 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import type { DripSource, QueueState } from "../api";
-import { api, errorText } from "../api";
-import { useEscapeLayer } from "../layers";
-import { formatWhen, fromLocalInput, nextHour, nowSecs, toLocalInput } from "../when";
+import type { DripSource, QueueState } from "@/api";
+import { api, errorText } from "@/api";
+import { useT } from "@/i18n";
+import type { DialogRequest } from "@/stores/dialogs";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useChangesStore } from "@/stores/changes";
+import { useNoticesStore } from "@/stores/notices";
+import { useQueueStore } from "@/stores/queue";
+import { useReposStore } from "@/stores/repos";
+import { useEscapeLayer } from "@/layers";
+import { formatWhen, fromLocalInput, nextHour, nowSecs, toLocalInput } from "@/when";
 
 // push: the whole branch at one time. drip: its unpushed commits one at a time.
 // commit: what is staged now, committed later with `message`.
-const props = defineProps<{
-  repo: string;
-  mode: "push" | "drip" | "commit";
-  branch: string;
-  message?: string;
-}>();
-const emit = defineEmits<{ close: []; queued: [state: QueueState, text: string] }>();
+const props = defineProps<{ request: DialogRequest<"schedule"> }>();
+const t = useT();
+const dialogs = useDialogsStore();
+const repoPath = useReposStore().current?.path ?? "";
+const { mode, branch, message } = props.request;
+const close = () => dialogs.close(props.request);
 
 const busy = ref(false);
 const error = ref<string | null>(null);
-useEscapeLayer(() => !busy.value && emit("close"));
+useEscapeLayer(() => !busy.value && close());
 
 const start = ref(toLocalInput(nextHour()));
 const startSecs = computed(() => fromLocalInput(start.value));
 
 // Drip-feed spacing.
 const source = ref<DripSource | null>(null);
-const loading = ref(props.mode === "drip");
+const loading = ref(mode === "drip");
 const spacing = ref<"interval" | "daily">("interval");
 const every = ref(2);
 const unit = ref<"minutes" | "hours">("hours");
@@ -32,10 +38,10 @@ const dailyAt = ref("10:00");
 const skipWeekends = ref(true);
 
 onMounted(async () => {
-  if (props.mode !== "drip") return;
+  if (mode !== "drip") return;
   try {
-    source.value = await api.dripSource(props.repo, props.branch);
-    if (!source.value.commits.length) error.value = `${source.value.remote} already has every commit of ${props.branch}.`;
+    source.value = await api.dripSource(repoPath, branch);
+    if (!source.value.commits.length) error.value = t("dialogs.schedule.allPushed", { remote: source.value.remote, branch });
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -68,22 +74,16 @@ const dues = computed<number[]>(() => {
 
 const tooEarly = computed(() => startSecs.value !== null && startSecs.value < nowSecs() - 60);
 
-const title = computed(
-  () =>
-    ({
-      push: `Push ${props.branch} later`,
-      drip: `Drip-feed ${props.branch}`,
-      commit: `Commit on ${props.branch} later`,
-    })[props.mode],
-);
+const titles = { push: "dialogs.schedule.titlePush", drip: "dialogs.schedule.titleDrip", commit: "dialogs.schedule.titleCommit" } as const;
+const title = t(titles[mode], { branch });
 
 const canQueue = computed(
   () =>
     !busy.value &&
     startSecs.value !== null &&
     !tooEarly.value &&
-    (props.mode !== "drip" || dues.value.length > 0) &&
-    (props.mode !== "commit" || !!props.message?.trim()),
+    (mode !== "drip" || dues.value.length > 0) &&
+    (mode !== "commit" || !!message?.trim()),
 );
 
 async function queue() {
@@ -93,17 +93,21 @@ async function queue() {
   try {
     let state: QueueState;
     let text: string;
-    if (props.mode === "push") {
-      state = await api.queuePush(props.repo, props.branch, startSecs.value);
-      text = `Queued: push ${props.branch} at ${formatWhen(startSecs.value)}.`;
-    } else if (props.mode === "drip") {
-      state = await api.queueDrip(props.repo, props.branch, dues.value);
-      text = `Queued ${dues.value.length} pushes of ${props.branch}, the first at ${formatWhen(dues.value[0])}.`;
+    if (mode === "push") {
+      state = await api.queuePush(repoPath, branch, startSecs.value);
+      text = t("dialogs.schedule.queuedPush", { branch, when: formatWhen(startSecs.value) });
+    } else if (mode === "drip") {
+      state = await api.queueDrip(repoPath, branch, dues.value);
+      text = t("dialogs.schedule.queuedDrip", { branch, when: formatWhen(dues.value[0]) }, dues.value.length);
     } else {
-      state = await api.queueCommit(props.repo, props.message ?? "", startSecs.value);
-      text = `Queued: commit on ${props.branch} at ${formatWhen(startSecs.value)}.`;
+      state = await api.queueCommit(repoPath, message ?? "", startSecs.value);
+      text = t("dialogs.schedule.queuedCommit", { branch, when: formatWhen(startSecs.value) });
+      // The message went with it.
+      useChangesStore().clearMessage();
     }
-    emit("queued", state, text);
+    close();
+    useQueueStore().state = state;
+    useNoticesStore().say(text);
   } catch (e) {
     error.value = errorText(e);
   } finally {
@@ -113,53 +117,46 @@ async function queue() {
 </script>
 
 <template>
-  <div class="backdrop" @mousedown.self="!busy && emit('close')">
+  <div class="backdrop" @mousedown.self="!busy && close()">
     <form class="dialog" :class="mode" role="dialog" :aria-label="title" @submit.prevent="queue">
       <h2>{{ title }}</h2>
 
-      <p v-if="mode === 'push'" class="muted">
-        Pushes {{ branch }} to its remote at the chosen time. It only runs if {{ branch }} still points at the same commit
-        then; nothing is forced.
-      </p>
-      <p v-else-if="mode === 'drip'" class="muted">
-        Pushes the commits the remote does not have one at a time, oldest first
-        (<span class="mono">git push &lt;remote&gt; &lt;commit&gt;:{{ branch }}</span>). Commits keep their dates. A step
-        only runs if {{ branch }} is unchanged; if one fails, the later ones wait.
-      </p>
+      <p v-if="mode === 'push'" class="muted">{{ t("dialogs.schedule.pushExplained", { branch }) }}</p>
+      <i18n-t v-else-if="mode === 'drip'" keypath="dialogs.schedule.dripExplained" tag="p" class="muted">
+        <template #command><span class="mono">git push &lt;remote&gt; &lt;commit&gt;:{{ branch }}</span></template>
+        <template #branch>{{ branch }}</template>
+      </i18n-t>
       <template v-else>
-        <p class="muted">
-          What is staged now is committed on {{ branch }} at the chosen time, even if you keep working; changes staged
-          later are not part of it. It only runs if {{ branch }} has not moved by then. Git hooks do not run.
-        </p>
+        <p class="muted">{{ t("dialogs.schedule.commitExplained", { branch }) }}</p>
         <blockquote class="message">{{ message }}</blockquote>
       </template>
 
       <label class="row">
-        <span>{{ mode === "drip" ? "Start" : "At" }}</span>
+        <span>{{ mode === "drip" ? t("dialogs.schedule.start") : t("dialogs.schedule.at") }}</span>
         <input v-model="start" type="datetime-local" :disabled="busy" required />
       </label>
-      <p v-if="tooEarly" class="error">Pick a time from now on.</p>
+      <p v-if="tooEarly" class="error">{{ t("dialogs.schedule.tooEarly") }}</p>
 
       <template v-if="mode === 'drip'">
         <div class="row">
-          <label class="choice"><input v-model="spacing" type="radio" value="interval" /> Every</label>
+          <label class="choice"><input v-model="spacing" type="radio" value="interval" /> {{ t("dialogs.schedule.every") }}</label>
           <input v-model.number="every" type="number" min="1" class="num" :disabled="spacing !== 'interval'" />
           <select v-model="unit" :disabled="spacing !== 'interval'">
-            <option value="minutes">minutes</option>
-            <option value="hours">hours</option>
+            <option value="minutes">{{ t("dialogs.schedule.minutes") }}</option>
+            <option value="hours">{{ t("dialogs.schedule.hours") }}</option>
           </select>
         </div>
         <div class="row">
-          <label class="choice"><input v-model="spacing" type="radio" value="daily" /> Once a day at</label>
+          <label class="choice"><input v-model="spacing" type="radio" value="daily" /> {{ t("dialogs.schedule.daily") }}</label>
           <input v-model="dailyAt" type="time" :disabled="spacing !== 'daily'" />
-          <label class="choice"><input v-model="skipWeekends" type="checkbox" :disabled="spacing !== 'daily'" /> Skip weekends</label>
+          <label class="choice"><input v-model="skipWeekends" type="checkbox" :disabled="spacing !== 'daily'" /> {{ t("dialogs.schedule.skipWeekends") }}</label>
         </div>
 
-        <p v-if="loading" class="muted">Reading the commits...</p>
+        <p v-if="loading" class="muted">{{ t("dialogs.schedule.reading") }}</p>
         <div v-else-if="source?.commits.length" class="plan">
           <table>
             <thead>
-              <tr><th>#</th><th>Commit</th><th>Push at</th></tr>
+              <tr><th>#</th><th>{{ t("dialogs.schedule.commit") }}</th><th>{{ t("dialogs.schedule.pushAt") }}</th></tr>
             </thead>
             <tbody>
               <tr v-for="(c, i) in source.commits" :key="c.hash">
@@ -175,14 +172,14 @@ async function queue() {
       <p v-if="error" class="error">{{ error }}</p>
 
       <footer>
-        <button type="button" :disabled="busy" @click="emit('close')">Cancel</button>
+        <button type="button" :disabled="busy" @click="close">{{ t("common.cancel") }}</button>
         <button class="primary" type="submit" :disabled="!canQueue">
           {{
             busy
-              ? "Queuing..."
+              ? t("dialogs.schedule.queuing")
               : mode === "drip"
-                ? `Queue ${dues.length} ${dues.length === 1 ? "push" : "pushes"}`
-                : "Queue"
+                ? t("dialogs.schedule.queueDrip", dues.length)
+                : t("dialogs.schedule.queue")
           }}
         </button>
       </footer>
