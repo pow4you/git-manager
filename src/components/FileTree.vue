@@ -6,7 +6,10 @@ import { ChevronRightIcon, FolderIcon, FolderOpenIcon, SquareArrowOutUpRightIcon
 import { computed, nextTick, ref, watch } from "vue";
 import type { LineCount } from "../api";
 import { fileIcon } from "../fileIcons";
-import { ideName } from "../ide";
+import { storeToRefs } from "pinia";
+import { useSettingsStore } from "../stores/settings";
+
+const { ideName } = storeToRefs(useSettingsStore());
 
 export type Check = "none" | "partial" | "all";
 

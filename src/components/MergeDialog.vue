@@ -3,7 +3,10 @@ import { computed, ref, watch } from "vue";
 import type { MergePreview, OperationState } from "../api";
 import { useEscapeLayer } from "../layers";
 import { api, errorText } from "../api";
-import { ideName } from "../ide";
+import { storeToRefs } from "pinia";
+import { useSettingsStore } from "../stores/settings";
+
+const { ideName } = storeToRefs(useSettingsStore());
 
 const props = defineProps<{ repo: string; source: string; target: string; targets: string[] }>();
 const emit = defineEmits<{ close: []; merged: [state: OperationState] }>();

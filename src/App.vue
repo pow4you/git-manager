@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { listen } from "@tauri-apps/api/event";
@@ -8,11 +7,9 @@ import type { DropDetail } from "./drag";
 import DragGhost from "./components/DragGhost.vue";
 import type {
   Branch,
-  BranchInfo,
   CommitDetail as Detail,
   FileStatus,
   GithubStatus,
-  Graph,
   Identity,
   OperationState,
   PullRequest,
@@ -23,7 +20,6 @@ import type {
   RepoEntry,
   Stash,
   Row,
-  Settings,
   StepAction,
 } from "./api";
 import { api, errorText, WORK_TREE } from "./api";
@@ -61,42 +57,52 @@ import SettingsView from "./components/SettingsView.vue";
 import DiffView from "./components/DiffView.vue";
 import type { CommitFileRef } from "./components/DiffView.vue";
 import type { SettingsSection } from "./components/SettingsView.vue";
-import { ideName } from "./ide";
-import { setTheme } from "./theme";
 import { useEscapeLayer } from "./layers";
 import CreatePrDialog from "./components/CreatePrDialog.vue";
-import { branchingFor, resolveRoles } from "./layout";
+import { storeToRefs } from "pinia";
+import { useNoticesStore } from "./stores/notices";
+import { useReposStore } from "./stores/repos";
+import { useRepoStore } from "./stores/repo";
+import { useSettingsStore } from "./stores/settings";
 
-const repos = ref<RepoEntry[]>([]);
-const current = ref<RepoEntry | null>(null);
-const branchInfo = ref<BranchInfo | null>(null);
-const graph = ref<Graph | null>(null);
+const notices = useNoticesStore();
+const reposStore = useReposStore();
+const repoStore = useRepoStore();
+const settingsStore = useSettingsStore();
+const { error, notice, url: noticeUrl, action: noticeAction } = storeToRefs(notices);
+const { list: repos, current } = storeToRefs(reposStore);
+const {
+  branchInfo,
+  graph,
+  files,
+  stashes,
+  op,
+  version,
+  loading,
+  fetching,
+  localBranches,
+  remoteBranchNames,
+  headBranch,
+  hasRemote,
+  trackedChanges,
+  opBlocked,
+  roles,
+  headProtected,
+  headHasChildren,
+  strayCommits,
+  groupCounts,
+  ownCommits,
+} = storeToRefs(repoStore);
+const { values: settings, staleDays, ideName } = storeToRefs(settingsStore);
 const selected = ref<string | null>(null);
 const detail = ref<Detail | null>(null);
 const detailLoading = ref(false);
-const loading = ref(false);
-const fetching = ref(false);
-const error = ref<string | null>(null);
 const showCleanup = ref(false);
-const settings = ref<Settings>({
-  staleDays: 90,
-  refreshOnFocus: true,
-  githubOnFocus: true,
-  theme: (localStorage.getItem("theme") as Settings["theme"] | null) ?? "system",
-  ide: null,
-  repoIde: {},
-  repoBranching: {},
-});
-const staleDays = computed(() => settings.value.staleDays);
 const settingsSection = ref<SettingsSection>("general");
 const graphView = ref<InstanceType<typeof GraphView> | null>(null);
-const files = ref<FileStatus[]>([]);
 type View = "changes" | "history" | "queue" | "settings";
 const savedView = localStorage.getItem("view");
 const view = ref<View>(savedView === "changes" || savedView === "queue" ? savedView : "history");
-// Bumped on every refresh so the open diff reloads too.
-const version = ref(0);
-const op = ref<OperationState | null>(null);
 const opBusy = ref(false);
 // `undefined` = closed; `null` = branch since it left the default branch; a revision = from there.
 const reshapeBase = ref<string | null | undefined>(undefined);
@@ -117,8 +123,6 @@ const queueCount = computed(() => queue.value?.items.filter((i) => i.state !== "
 const changesView = ref<{ clearMessage: () => void } | null>(null);
 let unlistenQueue: (() => void) | null = null;
 const mergeRequest = ref<{ source: string; target: string } | null>(null);
-const notice = ref<string | null>(null);
-const noticeUrl = ref<string | null>(null);
 const identity = ref<Identity | null>(null);
 const github = ref<GithubStatus | null>(null);
 const githubLoading = ref(false);
@@ -135,14 +139,11 @@ const reshapePreset = ref<ReshapePreset | null>(null);
 /** A folder from Explorer is being dragged over the window. */
 const folderDrop = ref(false);
 let unlistenDragDrop: (() => void) | null = null;
-const stashes = ref<Stash[]>([]);
 const syncDialog = ref<{ mode: "pull" | "update"; info: Divergence; bases?: string[] } | null>(null);
 const showStash = ref(false);
 const showNewRepo = ref(false);
 const showClone = ref(false);
 const showPublish = ref(false);
-/** A button next to the notice; shown only while that notice is. */
-const noticeAction = ref<{ for: string; label: string; run: () => void } | null>(null);
 const ctxMenu = ref<{ x: number; y: number; title: string; items: MenuEntry[] } | null>(null);
 const branchDialog = ref<
   { mode: "create"; start: string; commitLabel?: string; subject?: string; parent?: string } | { mode: "rename"; from: string } | null
@@ -180,35 +181,8 @@ const dialogOpen = computed(
     showClone.value ||
     showPublish.value,
 );
-const localBranches = computed(
-  () => branchInfo.value?.branches.filter((b) => b.kind === "local").map((b) => b.branch) ?? [],
-);
-
-watch(() => settings.value.theme, setTheme);
-
 // Settings is not restored on start; the app opens on the last of Changes or History.
 watch(view, (v) => v !== "settings" && localStorage.setItem("view", v));
-
-async function saveSettings(next: Settings) {
-  try {
-    settings.value = await api.saveSettings(next);
-    void loadIdeName();
-  } catch (e) {
-    error.value = errorText(e);
-  }
-}
-
-/** Label for every "Open in ..." button: the IDE this repo opens in. */
-async function loadIdeName() {
-  const repo = current.value;
-  if (!repo) return;
-  try {
-    const r = await api.resolveIde(repo.path);
-    if (current.value?.path === repo.path) ideName.value = r.choice?.name ?? "IDE";
-  } catch {
-    ideName.value = "IDE";
-  }
-}
 
 // Settings opens in place of the main panes and closes again from the toolbar button, Escape,
 // or a click anywhere outside it. Unsaved edits block closing until saved or discarded.
@@ -272,53 +246,17 @@ const headLabel = computed(() => {
   return info.head ?? (info.headHash ? `detached at ${info.headHash.slice(0, 8)}` : "no commits");
 });
 
-let loadToken = 0;
-
+/** Reloads the repository, keeping the selected commit when it is still there. */
 async function refresh(opts: { resetView?: boolean } = {}) {
-  const repo = current.value;
-  if (!repo) return;
-  const token = ++loadToken;
-  loading.value = true;
-  try {
-    const [info, g, st, state, stashList] = await Promise.all([
-      api.listBranches(repo.path),
-      api.loadGraph(repo.path),
-      api.workingStatus(repo.path),
-      api.operationState(repo.path),
-      api.stashList(repo.path).catch(() => [] as Stash[]),
-    ]);
-    if (token !== loadToken) return;
-    stashes.value = stashList;
-    op.value = state;
-    branchInfo.value = info;
-    graph.value = g;
-    files.value = st;
-    version.value++;
-    void loadGroupCounts();
-    error.value = null;
-    if (opts.resetView) graphView.value?.scrollToTop();
-    const keep = selected.value && g.rows.some((r) => r.hash === selected.value);
-    if (!keep) select(info.headHash && g.rows.some((r) => r.hash === info.headHash) ? info.headHash : g.rows[0]?.hash ?? null);
-  } catch (e) {
-    if (token === loadToken) error.value = errorText(e);
-  } finally {
-    if (token === loadToken) loading.value = false;
-  }
+  if (!(await repoStore.refresh())) return;
+  const info = branchInfo.value!;
+  const rows = graph.value!.rows;
+  if (opts.resetView) graphView.value?.scrollToTop();
+  const keep = selected.value && rows.some((r) => r.hash === selected.value);
+  if (!keep) select(info.headHash && rows.some((r) => r.hash === info.headHash) ? info.headHash : rows[0]?.hash ?? null);
 }
 
 // ----- Branch layout (M16) -----
-
-/** Roles of the branches under this repository's layout; null without a layout. */
-const roles = computed(() =>
-  current.value && branchInfo.value ? resolveRoles(branchingFor(settings.value, current.value.path), branchInfo.value) : null,
-);
-const headProtected = computed(() => !!branchInfo.value?.head && !!roles.value?.protected.has(branchInfo.value.head));
-/** The auto brancher picks the branch for commits on the checked-out branch. */
-/** The checked-out branch has child branches (an epic): new branches go under it. */
-const headHasChildren = computed(() => {
-  const head = branchInfo.value?.head;
-  return !!head && Object.values(branchInfo.value?.parents ?? {}).includes(head);
-});
 
 async function setBranchOff(branch: string, on: boolean) {
   if (!current.value) return;
@@ -329,61 +267,13 @@ async function setBranchOff(branch: string, on: boolean) {
       : `Commits on ${branch} stay on ${branch}.`;
     await refresh();
   } catch (e) {
-    error.value = errorText(e);
+    notices.fail(e);
   }
 }
-
-/** Protected local branches with commits their upstream does not have; dismissed per tip. */
-const dismissedBanners = ref(new Set<string>());
-const strayCommits = computed(() => {
-  const r = roles.value;
-  if (!r || !branchInfo.value) return null;
-  const list = branchInfo.value.branches.filter(
-    (b) => b.kind === "local" && r.protected.has(b.branch) && b.upstream && b.ahead > 0 && !dismissedBanners.value.has(`${b.branch}@${b.hash}`),
-  );
-  return list.find((b) => b.isHead) ?? list[0] ?? null;
-});
 
 function moveStrayCommits() {
   const b = strayCommits.value;
   if (b?.upstream) openResplit(b.branch, { base: b.upstream, moveOff: true });
-}
-
-function dismissStray() {
-  const b = strayCommits.value;
-  if (b) dismissedBanners.value = new Set([...dismissedBanners.value, `${b.branch}@${b.hash}`]);
-}
-
-/** Branches whose commits fall into independent groups ("3 changes" in the sidebar), by tip. */
-const groupCounts = ref<Record<string, number>>({});
-const groupCache = new Map<string, number>();
-let groupToken = 0;
-async function loadGroupCounts() {
-  const repo = current.value;
-  const info = branchInfo.value;
-  if (!repo || !info) return;
-  const r = roles.value;
-  const candidates = info.branches.filter(
-    (b) => b.kind === "local" && !b.merged && b.branch !== info.defaultBranch && !r?.protected.has(b.branch),
-  );
-  const key = (b: { branch: string; hash: string }) => `${repo.path}|${b.branch}@${b.hash}`;
-  const todo = candidates.filter((b) => !groupCache.has(key(b))).map((b) => b.branch);
-  const mine = ++groupToken;
-  if (todo.length) {
-    try {
-      const found = new Map(await api.branchGroups(repo.path, todo));
-      for (const b of candidates) if (todo.includes(b.branch)) groupCache.set(key(b), found.get(b.branch) ?? 0);
-    } catch {
-      return;
-    }
-  }
-  if (mine !== groupToken) return;
-  const out: Record<string, number> = {};
-  for (const b of candidates) {
-    const n = groupCache.get(key(b)) ?? 0;
-    if (n > 1) out[b.branch] = n;
-  }
-  groupCounts.value = out;
 }
 
 /** Create this period's work branch from the integration branch and switch to it. */
@@ -441,7 +331,7 @@ async function loadGithub() {
       if (mine === githubToken) branchInfo.value = fresh;
     }
   } catch (e) {
-    if (mine === githubToken) error.value = errorText(e);
+    if (mine === githubToken) notices.fail(e);
   } finally {
     if (mine === githubToken) githubLoading.value = false;
   }
@@ -467,7 +357,7 @@ const prBases = computed(() => {
 });
 
 function openLink(url: string) {
-  openUrl(url).catch((e) => (error.value = errorText(e)));
+  openUrl(url).catch((e) => notices.fail(e));
 }
 
 function pushBranch(branch: string) {
@@ -556,7 +446,7 @@ async function select(hash: string | null) {
   } catch (e) {
     if (token === detailToken) {
       detail.value = null;
-      error.value = errorText(e);
+      notices.fail(e);
     }
   } finally {
     if (token === detailToken) detailLoading.value = false;
@@ -578,68 +468,37 @@ async function switchRepo(repo: RepoEntry | null) {
   preview.value = null;
   workTreePreview.value = null;
   ctxMenu.value = null;
-  current.value = repo;
-  branchInfo.value = null;
-  graph.value = null;
-  files.value = [];
-  op.value = null;
-  notice.value = null;
+  reposStore.setCurrent(repo);
+  repoStore.reset();
+  notices.clear();
   identity.value = null;
   github.value = null;
   selected.value = null;
   detail.value = null;
-  error.value = null;
-  if (repo) localStorage.setItem("currentRepo", repo.path);
-  else localStorage.removeItem("currentRepo");
   await refresh({ resetView: true });
   void loadGithub();
-  void loadIdeName();
+  void settingsStore.loadIdeName();
 }
 
 async function addRepo() {
-  const folder = await openDialog({ directory: true, title: "Add a repository" });
-  if (typeof folder !== "string") return;
-  await addRepoFolders([folder]);
+  const folder = await reposStore.pickFolder();
+  if (folder) await addRepoFolders([folder]);
 }
 
 /** Add folders (picked, or dropped from Explorer) and open the last one that is a repository. */
 async function addRepoFolders(folders: string[]) {
-  const problems: string[] = [];
-  let added: RepoEntry | undefined;
-  for (const folder of folders) {
-    try {
-      repos.value = await api.addRepo(folder);
-      // The folder may be inside the repo; the longest matching repo path is the one added.
-      const picked = folder.replace(/\\/g, "/").toLowerCase();
-      added =
-        repos.value
-          .filter((r) => picked.startsWith(r.path.toLowerCase()))
-          .sort((a, b) => b.path.length - a.path.length)[0] ?? added;
-    } catch (e) {
-      problems.push(errorText(e));
-    }
-  }
+  const { added, problems } = await reposStore.addFolders(folders);
   if (added) await switchRepo(added);
   error.value = problems.length ? problems.join("\n") : null;
 }
 
 async function removeRepo(repo: RepoEntry) {
-  repos.value = await api.removeRepo(repo.path);
+  await reposStore.remove(repo);
   if (current.value?.path === repo.path) await switchRepo(repos.value[0] ?? null);
 }
 
 async function fetchAll() {
-  if (!current.value) return;
-  fetching.value = true;
-  try {
-    await api.fetchAll(current.value.path);
-    await refresh();
-    void loadGithub();
-  } catch (e) {
-    error.value = errorText(e);
-  } finally {
-    fetching.value = false;
-  }
+  if (await repoStore.fetch()) void loadGithub();
 }
 
 /** Commit wrote its plan: show what it made (a plain single commit needs no notice) and select
@@ -660,7 +519,7 @@ async function openInIde(file?: string, line?: number) {
   try {
     await api.openInIde(current.value.path, file, line);
   } catch (e) {
-    error.value = errorText(e);
+    notices.fail(e);
   }
 }
 
@@ -751,7 +610,7 @@ async function loadQueue() {
   try {
     queue.value = await api.queueList();
   } catch (e) {
-    error.value = errorText(e);
+    notices.fail(e);
   }
 }
 
@@ -794,10 +653,6 @@ function onFocus() {
 
 // ----- Menus and the actions behind them (M9) -----
 
-const remoteBranchNames = computed(
-  () => branchInfo.value?.branches.filter((b) => b.kind === "remote").map((b) => b.name) ?? [],
-);
-const opBlocked = computed(() => !!op.value && op.value.kind !== "none");
 
 const workTreeLabel = computed(() => {
   if (opBlocked.value) return opMessage.value.split(":")[0].replace(/\.$/, "");
@@ -889,7 +744,7 @@ async function openRowMenu(row: Row, x: number, y: number) {
       }),
     };
   } catch (e) {
-    if (mine === menuToken) error.value = errorText(e);
+    if (mine === menuToken) notices.fail(e);
   }
 }
 
@@ -899,7 +754,7 @@ async function copyText(text: string, what: string) {
     notice.value = `Copied the ${what}.`;
     noticeUrl.value = null;
   } catch (e) {
-    error.value = errorText(e);
+    notices.fail(e);
   }
 }
 
@@ -989,14 +844,11 @@ function previewWorkTreeFile(f: FileStatus) {
 
 // ----- Pull, push, update from main, stash (M10) -----
 
-const headBranch = computed(() => branchInfo.value?.branches.find((b) => b.kind === "local" && b.isHead) ?? null);
 const pushRemote = computed(() => github.value?.repo?.remote ?? headBranch.value?.upstream?.split("/")[0] ?? "origin");
-const hasRemote = computed(() => branchInfo.value?.branches.some((b) => b.kind === "remote") ?? false);
 const canPush = computed(() => {
   const b = headBranch.value;
   return !!b && (hasRemote.value || !!github.value?.repo) && (!b.upstream || b.ahead > 0);
 });
-const trackedChanges = computed(() => files.value.some((f) => !f.untracked));
 
 function say(message: string, action?: { label: string; run: () => void }) {
   notice.value = message;
@@ -1033,7 +885,7 @@ function offerStash(what: string, retry: () => Promise<unknown> | void) {
         say(`${done}Your changes are stashed as "${s.message}".`, restoreAction(s));
         await refresh();
       } catch (e) {
-        error.value = errorText(e);
+        notices.fail(e);
         await refresh();
       }
     },
@@ -1070,7 +922,7 @@ async function pullFlow() {
       syncDialog.value = { mode: "pull", info: d };
     }
   } catch (e) {
-    error.value = errorText(e);
+    notices.fail(e);
   } finally {
     opBusy.value = false;
   }
@@ -1085,7 +937,7 @@ async function openUpdate(base: string) {
     const bases = [branchInfo.value?.defaultRemoteBranch, def].filter((b): b is string => !!b);
     syncDialog.value = { mode: "update", info, bases };
   } catch (e) {
-    error.value = errorText(e);
+    notices.fail(e);
   }
 }
 
@@ -1146,8 +998,7 @@ function askDropStash(s: Stash) {
 
 // ----- New, clone, publish (M11) -----
 
-/** New repositories and clones go next to the current one by default, e.g. WebstormProjects. */
-const defaultParent = computed(() => current.value?.path.replace(/[\\/][^\\/]+[\\/]?$/, "") ?? "");
+const defaultParent = computed(() => reposStore.defaultParent);
 const canPublish = computed(() => !github.value?.repo && !hasRemote.value);
 
 async function onRepoAdded(added: AddedRepo, verb: string) {
@@ -1197,45 +1048,9 @@ async function onDropOnBranch(d: DropDetail, target: string) {
       }),
     };
   } catch (e) {
-    error.value = errorText(e);
+    notices.fail(e);
   }
 }
-
-/**
- * Commits of the checked-out branch that are not on the default branch, newest first, up to
- * the first merge: the ones a drag in the graph can reorder.
- */
-const ownCommits = computed<string[]>(() => {
-  const info = branchInfo.value;
-  const rows = graph.value?.rows;
-  if (!info?.head || !info.headHash || !rows || info.head === info.defaultBranch || opBlocked.value) return [];
-  const byHash = new Map(rows.map((r) => [r.hash, r]));
-  const tips = info.branches
-    .filter(
-      (b) =>
-        (b.kind === "local" && b.branch === info.defaultBranch) ||
-        (b.kind === "remote" && b.name === info.defaultRemoteBranch),
-    )
-    .map((b) => b.hash);
-  const onDefault = new Set<string>();
-  const stack = [...tips];
-  while (stack.length) {
-    const h = stack.pop()!;
-    const r = byHash.get(h);
-    if (onDefault.has(h) || !r) continue;
-    onDefault.add(h);
-    stack.push(...r.parents);
-  }
-  const out: string[] = [];
-  let h: string | undefined = info.headHash;
-  while (h && !onDefault.has(h)) {
-    const r = byHash.get(h);
-    if (!r || r.parents.length !== 1) break;
-    out.push(h);
-    h = r.parents[0];
-  }
-  return out;
-});
 
 /** The dragged commit takes the place of the one it was dropped on; Reshape opens with that order. */
 function onReorder(dragged: string, onto: string) {
@@ -1280,14 +1095,14 @@ onMounted(async () => {
     // Not running in Tauri.
   }
   void loadQueue();
+  let first: RepoEntry | null = null;
   try {
-    settings.value = await api.getSettings();
-    repos.value = await api.listRepos();
+    await settingsStore.load();
+    first = await reposStore.load();
   } catch (e) {
-    error.value = errorText(e);
+    notices.fail(e);
   }
-  const last = localStorage.getItem("currentRepo");
-  await switchRepo(repos.value.find((r) => r.path === last) ?? repos.value[0] ?? null);
+  await switchRepo(first);
 });
 onBeforeUnmount(() => {
   window.removeEventListener("focus", onFocus);
@@ -1423,7 +1238,7 @@ onBeforeUnmount(() => {
         <button class="primary" title="Open the resplit board with these commits grouped into branches" @click="moveStrayCommits">
           Move to branches
         </button>
-        <button class="link" @click="dismissStray">Dismiss</button>
+        <button class="link" @click="repoStore.dismissStray">Dismiss</button>
       </span>
     </div>
 
@@ -1479,7 +1294,7 @@ onBeforeUnmount(() => {
         :branch-info="branchInfo"
         :section="settingsSection"
         :blocked="settingsBlocked"
-        @save="saveSettings"
+        @save="settingsStore.save"
         @dirty="(d) => { settingsDirty = d; if (!d) settingsBlocked = false; }"
         @leave="leaveSettings"
         @stay="settingsBlocked = false"

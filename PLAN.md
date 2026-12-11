@@ -1,5 +1,7 @@
 # Git manager: plan
 
+Status (2026-12-11): M19 (UI overhaul) started on the branch `M19`. The UI before it is kept on `legacy/ui-v1` (at `3524079`). M18 is merged into main.
+
 Status (2026-12-10): M18 is built on the branch `M18` (not merged). One engine (`src-tauri/src/commit_plan/`) behind the Commit and Suggest split buttons replaces the M15 splitter and the M16 auto brancher; the old code is kept on `legacy/splitter-v1` (at `b5848d5`).
 
 Status (2026-12-09): M1 to M5 are done. The roadmap M6 to M15 below was approved on 2026-12-09, after being regrouped into three phases with Settings and the IDE choice added as M6. M6 is built except the shakedown on real repositories (step 3), which needs the real app on this machine. M7 is built: the Slate direction was chosen from three mockups (Slate, Ink, Sand), and the name stays "Git Manager".
@@ -41,7 +43,9 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M16 | Branching rework: default branch, naming, layouts, auto brancher | built | M15 |
 | M17 | Local model for commit messages | planned | M18 |
 | **Phase 5: one commit button** | | | |
-| M18 | Commit splits and branches in one step | built on `M18`, not merged | M16 |
+| M18 | Commit splits and branches in one step | merged | M16 |
+| **Phase 6: UI overhaul** | | | |
+| M19 | Components, Pinia stores, strings in i18n | in progress on `M19` | M18 |
 
 Why this order:
 - Phase 1 makes the app usable every day without WebStorm's git window: seeing changes in full, acting on commits, staying in sync. Phase 2 adds what you need once per repository. Phase 3 speeds up work the app can already do.
@@ -297,6 +301,39 @@ Still open:
 4. `execute.rs` with undo. Tests: one commit, several commits on one branch, branches without merge-back (work tree check), merge-back, staggered dates.
 5. Commit button and review sheet in the UI, mock IPC for the dev fixture. Delete the old UI.
 6. Resplit board and sidebar hint on the engine. Delete the old modules. Update `HOW-TO-USE.md`, README and the screenshots (`split` becomes `review`).
+
+## Phase 6: UI overhaul (proposed 2026-12-11)
+
+### M19: components, Pinia stores, strings in i18n
+
+App.vue had grown to about 2,000 lines with about 60 refs, 17 dialog flags and every action handler; data went down as props and back up as emits. M19 reworks the UI without changing what it does or how it looks. The old UI stays on `legacy/ui-v1`.
+
+Rules:
+- Stores own the state and the actions. Components read stores and call their actions; a feature component takes a prop only to say which item it shows (`BranchRow :branch="b"`).
+- Emits only on generic `ui/` primitives (`v-model`, `close`, `select`). Feature components and dialogs never emit `done`, `error` or `changed`; they call `repo.refresh()` and `notices.say()` themselves.
+- Anything with its own handler or derived state (computed disabled, tooltip, store call) is a component. Pure layout stays markup.
+- No user-facing string literals in `.vue` or `.ts`. Git commands shown on hover stay literal.
+
+Stores (`src/stores/`, setup style): `repos`, `repo`, `github`, `settings`, `history`, `changes`, `operations`, `queue`, `ui`, `dialogs` (one typed request in place of the dialog flags; `confirm()` returns a promise), `notices`. A `usePersisted` helper replaces the scattered localStorage calls.
+
+Folders (`src/components/`): `ui/`, `app/`, `toolbar/`, `banners/`, `sidebar/`, `history/`, `changes/`, `diff/`, `queue/`, `settings/`, `dialogs/` (one subfolder per dialog, the large ones split up), and `src/menus/` reading the stores.
+
+i18n: `vue-i18n` (composition mode), English only for now, `src/locales/en/<namespace>.json` per folder, type-checked keys, vue-i18n plurals. Strings move with their component, so each file is touched once. Messages that come back from the Rust side stay English for now (follow-up: codes and parameters).
+
+#### Order of work, on branch `M19`
+
+Each step leaves the app working; checked with `pnpm build`, the dev preview on mock IPC and `scripts/doc-screenshots.mjs` (class names used there stay).
+
+1. Foundations: Pinia, vue-i18n, `usePersisted`; `settings`, `notices`, `repos`, `repo` stores; App.vue reads from them.
+2. `dialogs` store and `DialogHost`; dialogs move one at a time; confirm becomes `await dialogs.confirm()`.
+3. `operations` store (run, stash offer, sync, merge, periods); menus to `src/menus/` on the stores.
+4. App shell: toolbar and its buttons, banners, welcome.
+5. Sidebar.
+6. History and the `history` store.
+7. Changes and diff, `changes` store (drafts; no `defineExpose`).
+8. Settings and queue.
+9. Large dialogs: review sheet, resplit, reshape.
+10. Last pass: no raw strings left, old files deleted, docs and screenshots if anything visible changed.
 
 ## Not scheduled
 

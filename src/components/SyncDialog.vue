@@ -4,8 +4,11 @@
 import { computed, ref, watch } from "vue";
 import type { Divergence } from "../api";
 import { api, errorText } from "../api";
-import { ideName } from "../ide";
+import { storeToRefs } from "pinia";
+import { useSettingsStore } from "../stores/settings";
 import DialogShell from "./DialogShell.vue";
+
+const { ideName } = storeToRefs(useSettingsStore());
 
 const props = defineProps<{
   repo: string;
