@@ -39,94 +39,6 @@ const dialogs = useDialogsStore();
 const github = useGithubStore();
 const history = useHistoryStore();
 const notices = useNoticesStore();
-const reposStore = useReposStore();
-const repoStore = useRepoStore();
-const settingsStore = useSettingsStore();
-const { error, notice, url: noticeUrl, action: noticeAction } = storeToRefs(notices);
-const { list: repos, current } = storeToRefs(reposStore);
-const {
-  branchInfo,
-  graph,
-  files,
-  stashes,
-  op,
-  version,
-  loading,
-  fetching,
-  localBranches,
-  remoteBranchNames,
-  headBranch,
-  hasRemote,
-  trackedChanges,
-  opBlocked,
-  roles,
-  headProtected,
-  headHasChildren,
-  strayCommits,
-  groupCounts,
-  ownCommits,
-} = storeToRefs(repoStore);
-const { values: settings, staleDays, ideName } = storeToRefs(settingsStore);
-const selected = ref<string | null>(null);
-const detail = ref<Detail | null>(null);
-const detailLoading = ref(false);
-const showCleanup = ref(false);
-const settingsSection = ref<SettingsSection>("general");
-type View = "changes" | "history" | "queue" | "settings";
-const savedView = localStorage.getItem("view");
-const view = ref<View>(savedView === "changes" || savedView === "queue" ? savedView : "history");
-const opBusy = ref(false);
-const reshapeBase = ref<string | null | undefined>(undefined);
-const resplitBranch = ref<string | null>(null);
-const resplitOpts = ref<{ base?: string | null; moveOff?: boolean; intoChildren?: boolean }>({});
-function openResplit(branch: string, opts: { base?: string | null; moveOff?: boolean; intoChildren?: boolean } = {}) {
-  resplitOpts.value = opts;
-  resplitBranch.value = branch;
-}
-const reviewPlan = ref<CommitPlan | null>(null);
-const schedule = ref<{ mode: "push" | "drip" | "commit"; branch: string; message?: string } | null>(null);
-const redateBranch = ref<string | null>(null);
-const queueCount = computed(() => queue.value?.items.filter((i) => i.state !== "done").length ?? 0);
-const changesView = ref<{ clearMessage: () => void } | null>(null);
-const mergeRequest = ref<{ source: string; target: string } | null>(null);
-const identity = ref<Identity | null>(null);
-const githubLoading = ref(false);
-const prBranch = ref<string | null>(null);
-let githubLoadedAt = 0;
-const reshapePreset = ref<ReshapePreset | null>(null);
-const syncDialog = ref<{ mode: "pull" | "update"; info: Divergence; bases?: string[] } | null>(null);
-const showStash = ref(false);
-const showNewRepo = ref(false);
-const showClone = ref(false);
-const showPublish = ref(false);
-const branchDialog = ref<
-  { mode: "create"; start: string; commitLabel?: string; subject?: string; parent?: string } | { mode: "rename"; from: string } | null
->(null);
-const parentDialog = ref<string | null>(null);
-const targetDialog = ref<{ mode: "move" | "copy"; hash: string; subject: string } | null>(null);
-const dialogOpen = computed(
-  () =>
-    showCleanup.value ||
-    reshapeBase.value !== undefined ||
-    !!resplitBranch.value ||
-    !!reviewPlan.value ||
-    !!schedule.value ||
-    !!redateBranch.value ||
-    !!mergeRequest.value ||
-    !!prBranch.value ||
-    !!branchDialog.value ||
-    !!parentDialog.value ||
-    !!targetDialog.value ||
-    !!confirm.value ||
-    !!syncDialog.value ||
-    showStash.value ||
-    showNewRepo.value ||
-    showClone.value ||
-    showPublish.value,
-);
-const previousView = ref<"changes" | "history" | "queue">("history");
-const settingsDirty = ref(false);
-const settingsBlocked = ref(false);
 const operations = useOperationsStore();
 const queue = useQueueStore();
 const repo = useRepoStore();
@@ -155,39 +67,8 @@ function onClickOutside(e: MouseEvent) {
   e.preventDefault();
   e.stopPropagation();
 }
-const headLabel = computed(() => {
-  const info = branchInfo.value;
-  if (!info) return "";
-  if (op.value?.kind === "rebase" && op.value.branch) return `${op.value.branch} (rebasing)`;
-  return info.head ?? (info.headHash ? `detached at ${info.headHash.slice(0, 8)}` : "no commits");
-});
 useEscapeLayer(ui.closeSettings, () => ui.view === "settings");
 
-async function refresh(opts: { resetView?: boolean } = {}) {
-  if (!(await repoStore.refresh())) return;
-  const info = branchInfo.value!;
-  const rows = graph.value!.rows;
-  if (opts.resetView) graphView.value?.scrollToTop();
-  const keep = selected.value && rows.some((r) => r.hash === selected.value);
-  if (!keep) select(info.headHash && rows.some((r) => r.hash === info.headHash) ? info.headHash : rows[0]?.hash ?? null);
-}
-function moveStrayCommits() {
-  const b = strayCommits.value;
-  if (b?.upstream) openResplit(b.branch, { base: b.upstream, moveOff: true });
-}
-let startPeriodAfterMerge = false;
-function promote(source: string, target: string) {
-  const exists = branchInfo.value?.branches.some((b) => b.kind === "local" && b.branch === target);
-  if (exists) {
-    mergeRequest.value = { source, target };
-    return;
-  }
-  void runOp(async (repo) => {
-    await api.createBranch(repo, target, source, false);
-    return `Created ${target} from ${source}.`;
-  }, `creating ${target}`);
-}
-let githubToken = 0;
 // ----- Toolbar -----
 
 const accountLabel = computed(() => {
@@ -203,23 +84,8 @@ const accountTitle = computed(() => {
   return `Commits as ${who}. GitHub account: ${id.login.value ?? "none"}. Click to manage accounts in Settings.`;
 });
 
-const prBases = computed(() => {
-  const list = localBranches.value.filter((b) => b !== prBranch.value);
-  const def = branchInfo.value?.defaultBranch;
-  return def ? [def, ...list.filter((b) => b !== def)] : list;
-});
-function openLink(url: string) {
-  openUrl(url).catch((e) => notices.fail(e));
-}
 // ----- Graph: scrolling asked for by the history store -----
 
-function pushBranch(branch: string) {
-  void runOp(async (repo) => {
-    const msg = await api.pushBranch(repo, branch);
-    void loadGithub();
-    return msg;
-  });
-}
 const graphView = ref<InstanceType<typeof GraphView> | null>(null);
 watch(
   () => history.reveal,
@@ -230,13 +96,6 @@ watch(
   () => graphView.value?.scrollToTop(),
 );
 
-async function onPrCreated(pr: PullRequest) {
-  prBranch.value = null;
-  notice.value = `Opened pull request #${pr.number}: ${pr.title}`;
-  noticeUrl.value = pr.url;
-  await refresh();
-  await loadGithub();
-}
 const workTreeLabel = computed(() => {
   if (repo.opBlocked) return operations.title;
   let added = 0;
@@ -264,6 +123,8 @@ function previewFile(f: FileChange) {
   preview.value = { hash: history.detail.hash, path: f.path, oldPath: f.oldPath, status: f.status };
 }
 
+function previewWorkTreeFile(f: FileStatus) {
+  workTreePreview.value = f.path;
 }
 
 // Another commit keeps the preview on the same file if it has it, else its first file.
@@ -308,82 +169,6 @@ function startResize(e: PointerEvent) {
   target.addEventListener("pointerup", up);
 }
 
-let detailToken = 0;
-function onBranch(b: Branch) {
-  view.value = "history";
-  if (graph.value?.rows.some((r) => r.hash === b.hash)) selectAndReveal(b.hash);
-  else error.value = `${b.name} points to a commit older than the loaded history.`;
-}
-async function addRepo() {
-  const folder = await reposStore.pickFolder();
-  if (folder) await addRepoFolders([folder]);
-}
-async function addRepoFolders(folders: string[]) {
-  const { added, problems } = await reposStore.addFolders(folders);
-  if (added) await switchRepo(added);
-  error.value = problems.length ? problems.join("\n") : null;
-}
-async function removeRepo(repo: RepoEntry) {
-  await reposStore.remove(repo);
-  if (current.value?.path === repo.path) await switchRepo(repos.value[0] ?? null);
-}
-async function fetchAll() {
-  if (await repoStore.fetch()) void loadGithub();
-}
-async function onReshaped(state: OperationState) {
-  reshapeBase.value = undefined;
-  op.value = state;
-  // A split stops the rebase so the commit can be redone in parts in Changes.
-  if (state.split || state.conflicted.length) view.value = "changes";
-  await refresh();
-}
-function openNewBranch() {
-  const head = branchInfo.value?.head ?? null;
-  branchDialog.value = headHasChildren.value && head
-    ? { mode: "create", start: head, parent: head }
-    : { mode: "create", start: roles.value?.startFrom ?? head ?? "HEAD", parent: undefined };
-}
-function switchTo(branch: string) {
-  void runOp(async (repo) => {
-    await api.switchBranch(repo, branch);
-    return `Switched to ${branch}.`;
-  }, `switching to ${branch}`);
-}
-async function onMerged(state: OperationState) {
-  const req = mergeRequest.value;
-  mergeRequest.value = null;
-  op.value = state;
-  const startNext = startPeriodAfterMerge;
-  startPeriodAfterMerge = false;
-  if (state.conflicted.length) view.value = "changes";
-  else if (req && state.kind === "none") notice.value = `Merged ${req.source} into ${req.target}.`;
-  await refresh();
-  if (startNext && state.kind === "none" && !state.conflicted.length && roles.value && !roles.value.hasCurrentPeriod) startPeriod();
-}
-function onQueued(state: QueueState, text: string) {
-  if (schedule.value?.mode === "commit") changesView.value?.clearMessage();
-  schedule.value = null;
-  queue.value = state;
-  notice.value = text;
-}
-async function onQueueRan(outcomes: QueueOutcome[]) {
-  await loadQueue();
-  if (!outcomes.length) return;
-  const failed = outcomes.filter((o) => !o.ok);
-  if (failed.length) error.value = `Could not run "${failed[0].label}": ${failed[0].message}`;
-  else notice.value = outcomes.length === 1 ? `${outcomes[0].label}: ${outcomes[0].message}` : `Ran ${outcomes.length} queued items.`;
-  if (current.value && outcomes.some((o) => o.repo === current.value!.path.replace(/\\/g, "/"))) await refresh();
-}
-async function onRedated(message: string) {
-  redateBranch.value = null;
-  notice.value = message;
-  await refresh();
-}
-async function onResplit(message: string) {
-  resplitBranch.value = null;
-  notice.value = message;
-  await refresh();
-}
 // ----- Context menus -----
 
 const ctxMenu = ref<{ x: number; y: number; title: string; items: MenuEntry[] } | null>(null);
@@ -479,81 +264,6 @@ async function openRowMenu(row: Row, x: number, y: number) {
   }
 }
 
-function askRevert(row: Row) {
-  const merge = row.parents.length > 1;
-  confirm.value = {
-    title: "Revert this commit?",
-    message: `A new commit on ${branchInfo.value?.head ?? "the current branch"} undoes "${row.subject}"${merge ? ", compared with its first parent" : ""}. History is not rewritten.`,
-    command: `git revert --no-edit ${merge ? "-m 1 " : ""}${row.hash.slice(0, 7)}`,
-    confirmLabel: "Revert",
-    note: "Conflicts stop for your IDE, then Continue.",
-    run: () =>
-      void runOp(async (repo) => {
-        const state = await api.revertCommit(repo, row.hash);
-        return state.conflicted.length ? "" : `Reverted "${row.subject}".`;
-      }, "reverting"),
-  };
-}
-function askCheckout(row: Row) {
-  confirm.value = {
-    title: `Check out ${row.hash.slice(0, 7)}?`,
-    message: `Your files switch to "${row.subject}" without being on a branch (detached HEAD).`,
-    warning:
-      "Commits made there belong to no branch and are easy to lose. Create a branch from it to keep them, or switch back to a branch when done.",
-    command: `git switch --detach ${row.hash.slice(0, 7)}`,
-    confirmLabel: "Check out",
-    run: () => void runOp((repo) => api.checkoutCommit(repo, row.hash), "checking out the commit"),
-  };
-}
-function onConfirm() {
-  const c = confirm.value;
-  confirm.value = null;
-  c?.run();
-}
-async function onBranchDone(message: string) {
-  branchDialog.value = null;
-  notice.value = message;
-  noticeUrl.value = null;
-  await refresh();
-}
-async function onTargetDone(message: string, state: OperationState | null) {
-  targetDialog.value = null;
-  if (state) op.value = state;
-  if (state?.conflicted.length) view.value = "changes";
-  notice.value = message || null;
-  noticeUrl.value = null;
-  await refresh();
-}
-function previewWorkTreeFile(f: FileStatus) {
-  workTreePreview.value = f.path;
-}
-const pushRemote = computed(() => github.value?.repo?.remote ?? headBranch.value?.upstream?.split("/")[0] ?? "origin");
-const canPush = computed(() => {
-  const b = headBranch.value;
-  return !!b && (hasRemote.value || !!github.value?.repo) && (!b.upstream || b.ahead > 0);
-});
-function say(message: string, action?: { label: string; run: () => void }) {
-  notice.value = message;
-  noticeUrl.value = null;
-  noticeAction.value = action ? { for: message, ...action } : null;
-}
-function withCleanTree(what: string, open: () => void) {
-  if (!trackedChanges.value) return open();
-  offerStash(what, open);
-}
-function openReshape(base: string | null, preset: ReshapePreset | null = null) {
-  withCleanTree("reshaping", () => {
-    reshapePreset.value = preset;
-    reshapeBase.value = base;
-  });
-}
-function chooseSync(how: "merge" | "rebase", other: string) {
-  const d = syncDialog.value;
-  syncDialog.value = null;
-  if (!d) return;
-  if (d.mode === "pull") void runOp((repo) => api.pull(repo, how), "pulling");
-  else void runOp((repo) => api.updateFrom(repo, other, how), `updating from ${other}`);
-}
 function openStashMenu(s: Stash, x: number, y: number) {
   const blocked = repo.opBlocked ? "An operation is in progress." : false;
   ctxMenu.value = {
@@ -579,28 +289,6 @@ function openStashMenu(s: Stash, x: number, y: number) {
   };
 }
 
-const defaultParent = computed(() => reposStore.defaultParent);
-const canPublish = computed(() => !github.value?.repo && !hasRemote.value);
-async function onRepoAdded(added: AddedRepo, verb: string) {
-  showNewRepo.value = false;
-  showClone.value = false;
-  repos.value = added.repos;
-  await switchRepo(added.entry);
-  say(`${verb} ${added.entry.name} in ${added.entry.path}.`);
-}
-async function onPublished(result: { message: string; url: string }) {
-  showPublish.value = false;
-  say(result.message);
-  noticeUrl.value = result.url;
-  await refresh();
-  await loadGithub();
-}
-function requestMerge(source: string, target: string) {
-  const open = () => (mergeRequest.value = { source, target });
-  // Merging into the checked-out branch runs in the work tree.
-  if (target === branchInfo.value?.head) withCleanTree(`merging into ${target}`, open);
-  else open();
-}
 /** A branch dropped on a branch merges; a commit opens Move here / Copy here. */
 async function onDropOnBranch(d: DropDetail, target: string) {
   const current = repos.current;
@@ -625,10 +313,6 @@ async function onDropOnBranch(d: DropDetail, target: string) {
 
 // ----- Window -----
 
-async function onStashed(s: Stash) {
-  showStash.value = false;
-  say(`Stashed your changes as "${s.message}".`, restoreAction(s));
-  await refresh();
 // Pick up changes made in the IDE or the terminal when the window regains focus.
 function onFocus() {
   if (dialogs.isOpen || repo.loading || !settings.values.refreshOnFocus) return;
