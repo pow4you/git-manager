@@ -24,16 +24,6 @@ const props = defineProps<{
   /** Where the layout starts new branches. */
   startFrom?: string | null;
 }>();
-const emit = defineEmits<{
-  changed: [];
-  /** The plan was written; `message` says what was made. */
-  committed: [message: string];
-  /** The plan needs a look before it is written. */
-  review: [plan: CommitPlan];
-  error: [message: string];
-  open: [path: string, line?: number];
-  commitLater: [message: string];
-}>();
 const changes = useChangesStore();
 const dialogs = useDialogsStore();
 const notices = useNoticesStore();
@@ -44,9 +34,6 @@ const { fullMessage } = changes;
 
 const selectedPath = ref<string | null>(null);
 const busy = ref(false);
-const summary = ref("");
-const description = ref("");
-const suggestion = ref<Suggestion | null>(null);
 
 const selected = computed(() => props.files.find((f) => f.path === selectedPath.value) ?? null);
 const stagedCount = computed(() => props.files.filter((f) => f.staged !== "none").length);
@@ -64,8 +51,6 @@ watch(
   { immediate: true },
 );
 
-type Draft = { summary?: string; description?: string; suggested?: Suggestion | null };
-const draftKey = computed(() => `draft:${props.repo}`);
 // A suggestion describes what was staged when it was made. Once nothing is staged (committed here,
 // from the review sheet, in a terminal or another app, or unstaged), fields that still hold it are cleared, so it
 // cannot end up on other changes. Edited fields stay.

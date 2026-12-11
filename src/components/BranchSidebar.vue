@@ -4,7 +4,7 @@ import { computed, ref } from "vue";
 import type { Branch, BranchInfo, Checks, GithubStatus, Stash } from "../api";
 import { relativeTime } from "../api";
 import { checksOf as checksFor, prOf as prFor } from "../menus";
-import AvatarImg from "./AvatarImg.vue";
+import AvatarImg from "@/components/ui/AvatarImg.vue";
 import { startDrag, type DropDetail } from "../drag";
 import type { Role, Roles } from "../layout";
 
