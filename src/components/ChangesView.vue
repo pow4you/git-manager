@@ -34,10 +34,13 @@ const emit = defineEmits<{
   open: [path: string, line?: number];
   commitLater: [message: string];
 }>();
+const changes = useChangesStore();
 const dialogs = useDialogsStore();
 const notices = useNoticesStore();
 const operations = useOperationsStore();
 const repoStore = useRepoStore();
+const { summary, description, suggestion } = storeToRefs(changes);
+const { fullMessage } = changes;
 
 const selectedPath = ref<string | null>(null);
 const busy = ref(false);
