@@ -1,5 +1,7 @@
 # Git manager: plan
 
+Status (2026-12-11, later): Phase 7 (M20 to M26) approved: execution compared with Git Revenge, GitVolt, Fork and GitKraken, plus forge sections, worktrees, tags, clone options, and keyboard and search. The graph look follows Fork. Approved 2026-12-11; work starts after M19.
+
 Status (2026-12-11): M19 (UI overhaul) started on the branch `M19`. The UI before it is kept on `legacy/ui-v1` (at `3524079`). M18 is merged into main.
 
 Status (2026-12-10): M18 is built on the branch `M18` (not merged). One engine (`src-tauri/src/commit_plan/`) behind the Commit and Suggest split buttons replaces the M15 splitter and the M16 auto brancher; the old code is kept on `legacy/splitter-v1` (at `b5848d5`).
@@ -13,7 +15,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 ## Decisions
 
 - Stack: Tauri 2 with a Vue 3 + TypeScript UI, and a Rust backend that calls the git CLI (details under "Stack" in the appendix).
-- GitHub auth: HTTPS through Git Credential Manager. Each repo is pinned to an account with `credential.https://github.com.username`; the API token is read with `git credential fill` and kept in memory only. No keychain storage, no OAuth app (decided 2026-12-09).
+- GitHub auth (GitLab the same way from M24): HTTPS through Git Credential Manager. Each repo is pinned to an account with `credential.https://github.com.username`; the API token is read with `git credential fill` and kept in memory only. No keychain storage, no OAuth app (decided 2026-12-09).
 - Diffs are shown read-only in the app; editing and conflict resolution happen in your IDE (WebStorm by default, selectable globally and per repo from M6).
 - Every operation that moves or deletes refs goes through the undo log (one click back, as long as nothing was committed on top since).
 - Plain-language labels ("Update from main", "Merge into main", "Delete merged branches"), with the git command shown on hover.
@@ -46,6 +48,14 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M18 | Commit splits and branches in one step | merged | M16 |
 | **Phase 6: UI overhaul** | | | |
 | M19 | Components, Pinia stores, strings in i18n | in progress on `M19` | M18 |
+| **Phase 7: execution** | | | |
+| M20 | Graph look: Fork-style rows, metro colours, square bends | planned | M19 |
+| M21 | Sidebar sections, worktrees, tags | planned | M19 |
+| M22 | Palette, search, shortcuts, git log | planned | M19 |
+| M23 | Speed on big repositories | planned | M19 |
+| M24 | Forge layer: GitHub and GitLab | planned | M19 |
+| M25 | Pull and merge requests, pipelines, releases | planned | M21, M24 |
+| M26 | Clone dialog with big-repository options | planned | M23, M24 |
 
 Why this order:
 - Phase 1 makes the app usable every day without WebStorm's git window: seeing changes in full, acting on commits, staying in sync. Phase 2 adds what you need once per repository. Phase 3 speeds up work the app can already do.
@@ -103,7 +113,7 @@ Why this order:
 |        |  |/                      | v src/  +12 -3  |
 |        |===========================|   a.vue +10 -1  |
 |        | src/a.vue  +10 -1  [WS] x |   b.ts   +2 -2  |
-|        | @@ -10,6 +10,8 @@         | README  binary  |
+|        | M -10,6 +10,8 M         | README  binary  |
 |        | + const foo = ...         |                 |
 +--------+---------------------------+-----------------+
 ```
@@ -335,17 +345,163 @@ Each step leaves the app working; checked with `pnpm build`, the dev preview on 
 9. Large dialogs: review sheet, resplit, reshape.
 10. Last pass: no raw strings left, old files deleted, docs and screenshots if anything visible changed.
 
+## Phase 7: execution (approved 2026-12-11)
+
+The feature set is complete for daily work. Phase 7 is about how the app does what it already does, compared with four clients: Git Revenge (big repositories, clone options), GitVolt (forge integration, worktrees, refresh), Fork (the graph look, the keyboard) and GitKraken (sidebar, integrations). The new things are few: forge sections in the sidebar (pull and merge requests, pipelines, releases), worktrees, tags, clone options, and a command palette with search. No tabs, repository groups or workspaces: one repository per window, and account profiles stay the only grouping (decided 2026-12-11).
+
+Findings (2026-12-11, from gitrevenge.com/docs/guide and GitVolt's README and ARCHITECTURE.md):
+
+| | Git Manager now | Git Revenge | GitVolt |
+|---|---|---|---|
+| Graph load | one `git log` of 5,000 commits, laid out in full | loads just ahead of the scroll position; first 2,000 rows of a partial kernel clone in 0.21 s | 2,000 by default, "Load older commits" adds more; last walk cached per repo, keyed by tips |
+| Outside changes | refresh on window focus | file watcher, shown within about a second | watcher on the open repo only: `.git`, refs, tracked folders; 150 ms debounce, at most 1 s; degrades past 20,000 folders |
+| Background fetch | none | none | every 60 s (`fetchIntervalSecs`), only while no write runs |
+| Forge | GitHub; open PRs plus one check-runs call per PR, at most every 2 min on focus | none: web links only | GitHub, GitLab, Forgejo; ETags, fail fast until the rate-limit reset, disk cache; running pipelines polled every 20 s, backing off to 2 min |
+| Avatars | toolbar and PR authors | initials | forge avatars or Gravatar, cached on disk |
+| Lanes | topological order, S-curves, no fixed trunk column | trunk keeps the left column, idle lines packed to the right | trunk pinned to lane 0 |
+| Partial clones | not handled: a read can download blobs one by one | reads run with `GIT_NO_LAZY_FETCH`; many missing files are fetched in one batch after asking | (not covered) |
+| Reads | git CLI | git CLI | gitoxide in process; git CLI for writes; reads with `GIT_OPTIONAL_LOCKS=0` |
+
+Fork and GitKraken (2026-12-11, from git-fork.com release notes and blog, help.gitkraken.com; Fork Mac 2.72, Windows 2.24, GitKraken 12.7.1):
+
+| | Fork | GitKraken |
+|---|---|---|
+| Stack | native per platform: WPF/.NET on Windows, Swift/Cocoa on Mac | Electron |
+| Git | bundled git CLI (2.56.0), picked per install; an Activity Manager lists every git command it ran with its output | all operations through a git executable since 12.7.0 (bundled 2.56.1); before that partly a built-in library |
+| Graph load | not documented | "Initial commits in graph" (at least 500) plus lazy loading, or "Show all commits" (warned as slow) |
+| Graph look | branch labels in their lane colours; merges fold by click or ←/→, "collapse all" in the menu, folded state kept per repo | Branch/Tag column left of the graph; hovering a branch highlights its commits; one WIP row per worktree with changes |
+| Refresh | on focus (no watcher documented) | not documented |
+| Background fetch | every 10 minutes; skipped while another fetch runs | 0 to 60 minutes, 0 off |
+| Avatars | GitHub by default (also for noreply addresses), Gravatar otherwise | the connected forge's, else Gravatar; initials as an option |
+| Forge auth | OAuth app per forge (GitHub, Bitbucket, GitLab and GitHub Enterprise self-hosted, Gitea) | OAuth through their own service, tokens refreshed automatically; self-hosted with a token |
+| Undo | reflog recovery, temporary backup branches during rebase | Undo/Redo of the last action only (checkout, commit, discard, delete branch, reset, rebase) |
+| Finding things | Quick Launch (Ctrl+P) with fuzzy search over commands, branches and files; quick checkout; commit search by message, author, path and diff; "filter by active branch"; hide and pin branches | Command palette (Ctrl+P); left-panel filter that takes `origin/main`; sections collapse, resize, hide, and maximize on double-click |
+| Safety | rebase, cherry-pick and revert say beforehand whether they will conflict | — |
+| Heavy work | stage, unstage, discard and worktree removal on a background thread; large untracked files not diffed until asked | `git maintenance run` from the palette |
+
+What this changes in the plan:
+- Both moved to, or stayed on, the git CLI; GitKraken dropped its library for the CLI in December 2026. The CLI decision stands, and gitoxide is less likely than the M23 note suggests.
+- Background fetch defaults to 10 minutes as in Fork (M23).
+- Graph details from both go into M20 (hover highlight, ←/→ folding, double-click a label to check out).
+- Sidebar details go into M21 (hide and pin branches, maximize a section on double-click).
+- What this app lacks and both Fork and GitKraken make central: a command palette, graph search, keyboard shortcuts and a log of the git commands run. That is M22.
+
+### M20: graph look: Fork-style rows, metro colours, square bends
+
+The model is Fork's history list (decided 2026-12-11): thin lines, small dots, coloured branch bubbles, merges that fold away, pictures in the author column and not in the graph. Two changes from Fork: 90° bends with rounded corners in place of its curves, and the Vienna metro colours.
+
+1. Lane colours, in this order: red, purple, orange, green, turquoise, brown, pink, light green, blue. Lane 0 (the trunk) is red, like U1. Starting values, tuned for contrast in both themes (dark theme one step lighter): red `#e3000f`, purple `#a762a3`, orange `#ee7d00`, green `#009540`, turquoise `#00a3a8`, brown `#9d6930`, pink `#e5007d`, light green `#8dc63f`, blue `#0072bc`. They replace `--lane-0` to `--lane-7` in `style.css`, and `LANE_COLORS` becomes 9.
+2. Lines change column with a 90° bend: a line leaves a node along the node's row, then turns into its lane with a rounded corner (about a third of the row height). Pass-through lines stay vertical. The Rust layout already gives `[from, to]` per half row; `segmentPath` and the draw order (horizontal runs under the nodes) change.
+3. Line width and nodes as in Fork: lines about 2 px, a commit is a small filled dot (about 3 px radius), a merge is a ring in its lane colour with a chevron for folding (step 5). The uncommitted-changes row keeps its dashed ring.
+4. The default branch (M16 setting, else `origin/HEAD`) keeps column 0. The lane layout reserves it before placing other tips.
+5. Folding merges: the chevron on a merge folds the commits that came in only through its second parent (`git rev-list <parent1>..<parent2>`); the lane disappears and the merge row shows "+N". Branch labels inside a folded range move onto the merge row, greyed. The Rust layout takes the set of folded merges and lays out without those commits, so lanes close up. Folded merges are kept per repo; the graph menu has Fold all merges and Unfold all. On a selected merge, ← folds and → unfolds (Fork).
+6. Hovering a branch bubble or a sidebar branch highlights that branch's commits and dims the rest (GitKraken). Double-clicking a bubble checks the branch out (Fork).
+7. Branch bubbles before the message: a rounded label with the lane colour as border and a light tint as fill. The checked-out branch gets a ✓ and bold text. A remote branch on the same commit as its local one is a small host icon (GitHub, GitLab) in front of the local bubble, not a second label; a remote-only branch is a bubble with the icon inside. Tags get a neutral bubble with a tag icon.
+8. The message starts right after the last lane used in its row, as in Fork, so short rows are not pushed right by lanes further down. A small ↩ after the subject means the message has a body.
+9. Columns: graph and message, author (picture and name), short SHA, date and time in the locale's format. Column widths can be dragged and are kept.
+10. Pictures in the author column only (16 px, round), with initials in a grey circle while loading or when there is none; the detail pane shows a larger one. Finding them without a request per commit:
+   - `<id>+<login>@users.noreply.github.com` gives `avatars.githubusercontent.com/u/<id>` with no API call.
+   - Other emails: `GET /repos/{owner}/{repo}/commits?sha=<tip>&per_page=100` for the rows in view returns each commit's `author.login` and `avatar_url`. The email-to-login map is saved per repo on disk, so only new emails cost a request. GitLab (after M24): `GET /avatar?email=`.
+   - Images go through the M11 avatar cache, for the rows in view only.
+   - A setting turns pictures off (initials only). No Gravatar.
+
+Checked against Fork side by side on this repo (the M18 and M19 merges are a good test), with the demo repo, and `scripts/doc-screenshots.mjs` (overview screenshot updated).
+
+### M21: sidebar sections, worktrees, tags
+
+The sidebar becomes a stack of sections: Local, Remote, Worktrees, Stashes, Pull requests (Merge requests on GitLab), Pipelines, Tags, Releases. Pull requests shows the open GitHub PRs the app already loads (M5) until M25 fills it in full; Pipelines and Releases appear with M25.
+- Header: chevron, name, count, and the section's actions on the right (+, refresh, sort).
+- Each open section scrolls on its own, with a drag handle between sections; a collapsed one is a single line. Open/closed and heights are kept per repo (`usePersisted`).
+- One filter box at the top filters every section; the counts show matches. `origin/x` finds remote branches.
+- Double-clicking a header gives that section the whole height; again restores (GitKraken). Sections can be hidden from the sidebar's menu.
+- Branches can be pinned (to the top of Local) and hidden (from the graph, with a "N hidden" note at the top of the graph to show them again), as in Fork. "Only this branch" shows the checked-out branch and what it was made from (Fork's filter by active branch).
+- Forge sections are hidden for remotes without a forge.
+
+Worktrees:
+1. Listed from `git worktree list --porcelain`: folder, branch, number of changes, locked or missing.
+2. New worktree from a branch or a commit (also in the branch and commit menus); the folder defaults to a sibling `<repo>-<branch>`; a new branch is optional.
+3. Opening one switches this window to it; the repository switcher lists worktrees under their repository. No tabs.
+4. In the graph, every other worktree with changes gets its own dashed row at its checked-out commit, with its folder name and change count (GitVolt does this).
+5. A branch checked out in another worktree is marked, and checking it out here says so before git refuses.
+6. Remove with `git worktree remove`; one with changes lists them and asks first. Missing folders are pruned.
+7. Commit drafts and the undo log are per worktree.
+
+Tags:
+1. Local tags sorted by version (`--sort=-v:refname`); remote tags from `git ls-remote --tags` on each fetch, cached; marks for local-only and remote-only.
+2. Create on a commit (commit menu, + in the section): annotated by default with a prefilled message; push one tag; delete locally and on the remote through the undo log.
+
+### M22: palette, search, shortcuts, git log
+
+Fork and GitKraken both lean on the keyboard; this app can only be clicked. No new operations: this makes the existing ones reachable and shows what they ran.
+
+1. Quick launch (Ctrl+P): one fuzzy list over actions (every menu item, with its shortcut), branches (Enter checks out), commits by SHA or message, recent repositories, and files in HEAD (Enter opens in the IDE). Recently used first. Built from the `src/menus/` definitions of M19, so each action is named once.
+2. Graph search (Ctrl+F): message, author, SHA, and `path:` for files. Matches are marked in the graph; Enter and Shift+Enter go to the next and previous. Matches older than the loaded page are found with `git log --grep / --author / -- <path>` and the graph loads up to them (a larger limit until M23, then its pages). Searching inside diffs (`-G`, as Fork does) is a slower option, off by default.
+3. Shortcuts: fetch, pull, push, commit, stash, new branch, quick checkout (Ctrl+B), select HEAD (Ctrl+0), switch Changes and History, open in the IDE, show or hide the detail pane. Settings lists them; no rebinding.
+4. Git log: a panel listing the git commands the app ran this session (the last 1,000, as GitVolt keeps) with time, duration, exit code and output, like Fork's Activity Manager. A failed operation's notice links to its entry. Credentials and tokens in URLs are masked.
+5. Conflict check before acting (Fork): reshape, move and copy commits, cherry-pick and revert first run their steps in memory with `git merge-tree --write-tree` and mark the ones that would stop on a conflict, as "Update from main" already does.
+
+### M23: speed on big repositories
+
+Measured on this repo, a mid-size public repo (about 50,000 commits) and a partial clone of the Linux kernel. Targets: graph on screen within 300 ms of opening, an outside commit visible within 1 s, the sidebar's forge data from cache within 100 ms.
+
+1. Measure first: `scripts/bench` times each IPC call (log, layout, status, branches, numstat) on the three repos. Whether to read through gitoxide (GitVolt) is decided from these numbers; the default is to stay on the git CLI.
+2. Paged graph: first page of 2,000 commits, the next when scrolling near the end, searching, or jumping to a commit. The lane layout carries on from its saved lane vector instead of starting over. The last walk is cached per repo, keyed by the ref tips; a refresh that moved no ref reloads only the uncommitted-changes row.
+3. File watcher (`notify` crate) on the open repo: `.git` (HEAD, index, refs, packed-refs, operation files) and the work tree, without `.git/objects` and ignored folders. 150 ms debounce, at most 1 s while events keep coming. A ref change reloads graph and sidebar; a work-tree change reloads status only. Past 20,000 folders it falls back to refresh on focus, as now.
+4. Reads run with `GIT_OPTIONAL_LOCKS=0`, so they never fight the IDE or a terminal over `index.lock`.
+5. Background fetch: every 10 minutes by default, as in Fork (setting, 0 turns it off), only while the window has focus, no operation runs and no other fetch is running, with `--prune`.
+6. Shallow and partial clones (also needed by M26): reads run with `GIT_NO_LAZY_FETCH=1`. A missing file shows "Not downloaded" with Download in the preview; when many are missing (a large commit preview, the commit engine's symbol reads), they are fetched in one batch after asking. The shallow edge from `.git/shallow` is drawn as a dashed "history stops here" row.
+
+### M24: forge layer: GitHub and GitLab
+
+1. A `forge/` module with one interface (pull or merge requests, checks or pipelines, releases, create request, create release, user, repositories, avatars) and two providers: GitHub (REST, plus one GraphQL query for open PRs with `statusCheckRollup`, which replaces the check-runs call per PR) and GitLab (REST v4, gitlab.com and self-hosted).
+2. The host type comes from a rule in Settings (host to `github` or `gitlab`); github.com and gitlab.com are built in, and names are never guessed. GitHub Enterprise uses the same rule.
+3. Auth stays as decided: the token comes from Git Credential Manager through `git credential fill` and is kept in memory only. GCM signs in to gitlab.com with OAuth and takes a personal access token for self-hosted GitLab. Profiles get GitLab accounts the way they get GitHub ones (`/api/v4/user`).
+4. HTTP: one client per account; every GET sends `If-None-Match` (GitHub does not count 304s against the rate limit). When rate-limited, no requests until the reset time; the data stays on screen with its age. A cache per repo on disk shows the last-known state the moment a repo opens.
+5. When it asks (open repo only): on open, on focus (at most every 2 minutes, as now), after each fetch and after each forge action; while a pipeline in view runs, every 20 s, backing off to 2 minutes.
+6. Labels follow the host: "Create merge request" on GitLab.
+
+### M25: pull and merge requests, pipelines, releases
+
+1. Pull or merge requests: all open ones for the repository, not only those of local branches. A row shows the author's picture, number, title, draft, checks and review state. Clicking selects its head in the graph (fetching `pull/<n>/head` or `merge-requests/<n>/head` if it is not local). Menu: Check out, Open in browser, Copy link.
+2. Pipelines: recent runs on the current and the default branch (GitHub Actions runs, GitLab pipelines) with state, name, branch, duration and age; a spinner while running. Open in browser; Run again on failed ones, after asking.
+3. Releases: tag, draft or pre-release, date. New release from a tag: notes drafted from the commits since the previous tag (the PR description builder), saved as a draft; publishing asks first, since it is public.
+
+### M26: clone dialog with big-repository options
+
+Git Revenge's layout on the M11 dialog:
+1. One dialog: the source (a URL, or a searchable list of the repositories of every signed-in GitHub and GitLab account), the folder (default as now), and a folded Options part with a one-line summary ("Everything", the same as plain `git clone`).
+2. Options: History (all, last N commits `--depth`, since a date `--shallow-since`), File contents (all now, or when needed `--filter=blob:none`), Branches (all, or one picked from `git ls-remote --heads`), Folders (all, or picked next `--no-checkout --sparse`), Submodules.
+3. Folders step: top-level folders with file counts from `git ls-tree`, and how many files the checkout will write. Check out, or Every folder.
+4. Progress in the dialog by phase (receiving, resolving, checking out). Cancel stops git and removes the half-made folder.
+5. After the clone the profile is applied, as now. A clone that holds less than the whole repository gets a "This clone" part in the sidebar: Fetch more history (a year, 1,000 commits, all), Download all files (with a size estimate), Change folders, Fetch every branch.
+
+Checked by cloning a large public repo with each option, and by browsing a partial clone without triggering downloads (M23 step 6).
+
+Why this order:
+- UI first (decided 2026-12-11): M20 to M22 change what you see and touch, and need nothing but M19. The plumbing (M23 speed, M24 forge layer) follows, then the two UI milestones that need it (M25, M26).
+- M20 first: the graph is what you look at most, it is modelled on Fork, and it is built on the M19 graph component. Folding merges touches the Rust layout, which M23 then pages.
+- M21 builds the sidebar sections on the refresh the app has now; M23's watcher later only changes when they reload.
+- M22 after M21, so quick launch finds the worktree and tag actions. Graph search works on the loaded commits plus `git log` until M23 pages the graph.
+- M25 needs the forge layer (M24) and the section layout (M21).
+- M26 needs GitLab repo lists (M24) and safe reads in partial clones (M23).
+
 ## Not scheduled
 
 - Installer builds (`tauri build`) and first checks on macOS and Linux.
+- Reads through gitoxide, if the M23 measurements show process start-up is the cost.
+- Forgejo and Gitea as a third forge provider.
+- `git maintenance` (Git Revenge suggests it past `gc.auto` 6,700 loose objects or 50 packs).
+- A trust prompt before opening a repo the app did not clone or create, listing hooks and risky config (Git Revenge).
+- From Fork and GitKraken: Redo next to Undo; co-author autocomplete in the commit box; a "lost commits" list from the reflog.
 
 ## Out of scope
 
 - Side-by-side or word-level diffs, diff settings, blame. Use the IDE.
 - Merge-conflict editing. On conflict the app pauses the operation, lists conflicted files with "Open in <IDE>", and offers Continue / Abort.
 - Editing in diffs. The commit preview (M8) is read-only.
-- File history, submodules, LFS, worktrees, tags beyond display.
-- Hosts other than GitHub. The git side works with any remote; only the GitHub layer is GitHub-specific.
+- File history, submodules beyond the clone option, LFS.
+- Tabs, repository groups, workspaces, dashboards across repositories (decided 2026-12-11).
+- Forge hosts other than GitHub and GitLab (Bitbucket, Azure DevOps). The git side works with any remote.
 
 ## Open questions
 
@@ -400,10 +556,10 @@ Changes (also the split-commit editor):
 ```
 +--------------------------+-----------------------------------------------+
 | [x] src/a.vue            | src/a.vue                        [WebStorm]   |
-| [-] src/b.ts             | [x] @@ -10,6 +10,8 @@                         |
+| [-] src/b.ts             | [x] M -10,6 +10,8 M                         |
 | [ ] README.md            |     [x] + const foo = ...                     |
 |                          |     [ ] + console.log(foo)                    |
-| Message: [............]  | [ ] @@ -40,3 +40,4 @@                         |
+| Message: [............]  | [ ] M -40,3 +40,4 M                         |
 | [Commit to feature/x]    |     ...                                       |
 +--------------------------+-----------------------------------------------+
   When splitting a commit: "Commit part 1 of N", repeated until nothing is left.
