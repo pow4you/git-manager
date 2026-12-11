@@ -99,7 +99,6 @@ const detail = ref<Detail | null>(null);
 const detailLoading = ref(false);
 const showCleanup = ref(false);
 const settingsSection = ref<SettingsSection>("general");
-const graphView = ref<InstanceType<typeof GraphView> | null>(null);
 type View = "changes" | "history" | "queue" | "settings";
 const savedView = localStorage.getItem("view");
 const view = ref<View>(savedView === "changes" || savedView === "queue" ? savedView : "history");
@@ -121,7 +120,6 @@ const redateBranch = ref<string | null>(null);
 const queue = ref<QueueState | null>(null);
 const queueCount = computed(() => queue.value?.items.filter((i) => i.state !== "done").length ?? 0);
 const changesView = ref<{ clearMessage: () => void } | null>(null);
-let unlistenQueue: (() => void) | null = null;
 const mergeRequest = ref<{ source: string; target: string } | null>(null);
 const identity = ref<Identity | null>(null);
 const github = ref<GithubStatus | null>(null);
@@ -137,14 +135,11 @@ interface ReshapePreset {
 }
 const reshapePreset = ref<ReshapePreset | null>(null);
 /** A folder from Explorer is being dragged over the window. */
-const folderDrop = ref(false);
-let unlistenDragDrop: (() => void) | null = null;
 const syncDialog = ref<{ mode: "pull" | "update"; info: Divergence; bases?: string[] } | null>(null);
 const showStash = ref(false);
 const showNewRepo = ref(false);
 const showClone = ref(false);
 const showPublish = ref(false);
-const ctxMenu = ref<{ x: number; y: number; title: string; items: MenuEntry[] } | null>(null);
 const branchDialog = ref<
   { mode: "create"; start: string; commitLabel?: string; subject?: string; parent?: string } | { mode: "rename"; from: string } | null
 >(null);
@@ -367,6 +362,7 @@ function pushBranch(branch: string) {
     return msg;
   });
 }
+const graphView = ref<InstanceType<typeof GraphView> | null>(null);
 
 async function onPrCreated(pr: PullRequest) {
   prBranch.value = null;
@@ -653,6 +649,7 @@ function onFocus() {
 
 // ----- Menus and the actions behind them (M9) -----
 
+const ctxMenu = ref<{ x: number; y: number; title: string; items: MenuEntry[] } | null>(null);
 
 const workTreeLabel = computed(() => {
   if (opBlocked.value) return opMessage.value.split(":")[0].replace(/\.$/, "");
@@ -1071,6 +1068,9 @@ async function onStashed(s: Stash) {
   await refresh();
 }
 
+const folderDrop = ref(false);
+let unlistenDragDrop: (() => void) | null = null;
+let unlistenQueue: (() => void) | null = null;
 onMounted(async () => {
   window.addEventListener("focus", onFocus);
   document.addEventListener("mousedown", onMouseDownOutside, true);
