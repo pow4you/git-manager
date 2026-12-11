@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { ListChecksIcon, SplitIcon, WandSparklesIcon } from "lucide-vue-next";
-import type { CommitPlan, FileStatus, PlanOptions, SplitInfo, Suggestion } from "../api";
-import { api, errorText } from "../api";
-import DiffView from "./DiffView.vue";
-import FileTree from "./FileTree.vue";
-import type { TreeFile } from "./FileTree.vue";
+import { storeToRefs } from "pinia";
+import type { CommitPlan, FileStatus, PlanOptions, SplitInfo } from "@/api";
+import { api } from "@/api";
+import { useChangesStore } from "@/stores/changes";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useNoticesStore } from "@/stores/notices";
+import { useOperationsStore } from "@/stores/operations";
+import { useRepoStore } from "@/stores/repo";
+import DiffView from "@/components/DiffView.vue";
+import FileTree from "@/components/FileTree.vue";
+import type { TreeFile } from "@/components/FileTree.vue";
 
 const props = defineProps<{
   repo: string;
@@ -37,7 +43,6 @@ const selectedPath = ref<string | null>(null);
 const busy = ref(false);
 const summary = ref("");
 const description = ref("");
-/** The last suggestion, to tell untouched fields from edited ones. */
 const suggestion = ref<Suggestion | null>(null);
 
 const selected = computed(() => props.files.find((f) => f.path === selectedPath.value) ?? null);
@@ -56,29 +61,8 @@ watch(
   { immediate: true },
 );
 
-// Commit message drafts survive switching repos and restarting the app. The suggestion is saved
-// with them, so it is still known afterwards which fields hold it untouched.
 type Draft = { summary?: string; description?: string; suggested?: Suggestion | null };
 const draftKey = computed(() => `draft:${props.repo}`);
-watch(
-  draftKey,
-  (key) => {
-    const saved = JSON.parse(localStorage.getItem(key) ?? "{}") as Draft;
-    summary.value = saved.summary ?? "";
-    description.value = saved.description ?? "";
-    suggestion.value = saved.suggested ?? null;
-  },
-  { immediate: true },
-);
-watch([summary, description, suggestion], () => {
-  if (summary.value || description.value) {
-    const draft: Draft = { summary: summary.value, description: description.value, suggested: suggestion.value };
-    localStorage.setItem(draftKey.value, JSON.stringify(draft));
-  } else {
-    localStorage.removeItem(draftKey.value);
-  }
-});
-
 // A suggestion describes what was staged when it was made. Once nothing is staged (committed here,
 // from the review sheet, in a terminal or another app, or unstaged), fields that still hold it are cleared, so it
 // cannot end up on other changes. Edited fields stay.
@@ -216,17 +200,6 @@ function suggestStage() {
   });
 }
 
-function fullMessage() {
-  return description.value.trim() ? `${summary.value.trim()}\n\n${description.value.trim()}` : summary.value.trim();
-}
-
-/** Called once a "Commit later" is queued: the message went with it. */
-function clearMessage() {
-  summary.value = "";
-  description.value = "";
-  suggestion.value = null;
-}
-defineExpose({ clearMessage });
 
 // Commit writes what is staged as one commit. Only its branch is picked: the checked-out one,
 // or the branch it belongs on (a child it builds on, a new branch off a protected or busy one),
