@@ -1,0 +1,8 @@
+{
+  "title": "Parent branch of {branch}",
+  "parent": "Parent",
+  "none": "None (top level)",
+  "explained": "Only the grouping changes: {branch} shows under its parent, merges into it from the branch menu, and counts as merged once the parent has all of it. No commits move.",
+  "nowUnder": "{branch} is now under {parent}.",
+  "backAtTop": "{branch} is back at the top."
+}

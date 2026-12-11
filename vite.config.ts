@@ -60,6 +60,7 @@ function fileIcons(): Plugin {
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [vue(), fileIcons()],
+  resolve: { alias: { "@": path.resolve("src") } },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

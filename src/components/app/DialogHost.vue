@@ -1,0 +1,70 @@
+<script setup lang="ts">
+// Renders the open dialogs, newest on top. Each dialog gets its request and reads the rest from
+// the stores; it closes itself through the dialogs store.
+import type { Component } from "vue";
+import { watch } from "vue";
+import type { DialogKind } from "@/stores/dialogs";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useRepoStore } from "@/stores/repo";
+import { useReposStore } from "@/stores/repos";
+import BranchDialog from "@/components/dialogs/BranchDialog.vue";
+import CleanupDialog from "@/components/dialogs/CleanupDialog.vue";
+import CloneDialog from "@/components/dialogs/CloneDialog.vue";
+import CommitTargetDialog from "@/components/dialogs/CommitTargetDialog.vue";
+import ConfirmDialog from "@/components/dialogs/ConfirmDialog.vue";
+import CreatePrDialog from "@/components/dialogs/CreatePrDialog.vue";
+import MergeDialog from "@/components/dialogs/MergeDialog.vue";
+import NewRepoDialog from "@/components/dialogs/NewRepoDialog.vue";
+import ParentDialog from "@/components/dialogs/ParentDialog.vue";
+import PublishDialog from "@/components/dialogs/PublishDialog.vue";
+import RedateDialog from "@/components/dialogs/RedateDialog.vue";
+import ReshapeDialog from "@/components/dialogs/ReshapeDialog.vue";
+import ResplitDialog from "@/components/dialogs/ResplitDialog.vue";
+import ReviewSheet from "@/components/dialogs/ReviewSheet.vue";
+import ScheduleDialog from "@/components/dialogs/ScheduleDialog.vue";
+import StashDialog from "@/components/dialogs/StashDialog.vue";
+import SyncDialog from "@/components/dialogs/SyncDialog.vue";
+
+const dialogs = useDialogsStore();
+const repo = useRepoStore();
+const repos = useReposStore();
+
+const components: Record<DialogKind, Component> = {
+  branch: BranchDialog,
+  cleanup: CleanupDialog,
+  clone: CloneDialog,
+  commitTarget: CommitTargetDialog,
+  confirm: ConfirmDialog,
+  createPr: CreatePrDialog,
+  merge: MergeDialog,
+  newRepo: NewRepoDialog,
+  parent: ParentDialog,
+  publish: PublishDialog,
+  redate: RedateDialog,
+  reshape: ReshapeDialog,
+  resplit: ResplitDialog,
+  review: ReviewSheet,
+  schedule: ScheduleDialog,
+  stash: StashDialog,
+  sync: SyncDialog,
+};
+
+/** Dialogs that also work without an open repository; the others wait for its branches. */
+const standalone = new Set<DialogKind>(["newRepo", "clone", "confirm"]);
+const ready = (kind: DialogKind) => standalone.has(kind) || (!!repos.current && !!repo.branchInfo);
+
+// Dialogs belong to the repository they were opened in. Questions are answered "no".
+watch(
+  () => repos.current?.path,
+  () => {
+    for (const r of dialogs.stack) if (r.kind === "confirm") r.resolve(false);
+    dialogs.stack = [];
+  },
+);
+</script>
+
+<template>
+  <template v-for="r in dialogs.stack" :key="r.id">
+    <component :is="components[r.kind]" v-if="ready(r.kind)" :request="r" />
+  </template>
+</template>

@@ -1,0 +1,83 @@
+import { defineStore } from "pinia";
+import { computed, ref } from "vue";
+import type { CommitPlan, Divergence, StepAction } from "@/api";
+
+/** Reshape opened from a shortcut: one commit's action, or a new order from dragging in the graph. */
+export interface ReshapePreset {
+  hash?: string;
+  action?: StepAction;
+  /** Commits oldest first. */
+  order?: string[];
+}
+
+export interface ConfirmOptions {
+  title: string;
+  message: string;
+  warning?: string;
+  /** The git command it runs, shown in the dialog. */
+  command?: string;
+  confirmLabel: string;
+  danger?: boolean;
+  note?: string;
+}
+
+/** What each dialog opens with. The dialog reads everything else from the stores. */
+export interface DialogPayloads {
+  cleanup: {};
+  /** `base` null: since the branch left the default branch; a revision: from there. */
+  reshape: { base: string | null; preset: ReshapePreset | null };
+  resplit: { branch: string; base?: string | null; moveOff?: boolean; intoChildren?: boolean };
+  review: { plan: CommitPlan };
+  schedule: { mode: "push" | "drip" | "commit"; branch: string; message?: string };
+  redate: { branch: string };
+  merge: { source: string; target: string };
+  createPr: { branch: string };
+  branch:
+    | { mode: "create"; start: string; commitLabel?: string; subject?: string; parent?: string }
+    | { mode: "rename"; from: string };
+  parent: { branch: string };
+  commitTarget: { mode: "move" | "copy"; hash: string; subject: string };
+  sync: { mode: "pull" | "update"; info: Divergence; bases?: string[] };
+  stash: {};
+  newRepo: {};
+  clone: {};
+  publish: {};
+  confirm: ConfirmOptions & { resolve: (ok: boolean) => void };
+}
+export type DialogKind = keyof DialogPayloads;
+export type DialogRequest<K extends DialogKind = DialogKind> = K extends DialogKind
+  ? { id: number; kind: K } & DialogPayloads[K]
+  : never;
+
+/** The open dialogs, the newest on top. Every dialog is opened and closed here. */
+export const useDialogsStore = defineStore("dialogs", () => {
+  const stack = ref<DialogRequest[]>([]);
+  let nextId = 0;
+
+  const isOpen = computed(() => stack.value.length > 0);
+
+  function open<K extends DialogKind>(kind: K, ...payload: {} extends DialogPayloads[K] ? [DialogPayloads[K]?] : [DialogPayloads[K]]) {
+    const request = { id: ++nextId, kind, ...(payload[0] ?? {}) } as DialogRequest<K>;
+    stack.value.push(request);
+    return request;
+  }
+
+  function close(request: { id: number }) {
+    stack.value = stack.value.filter((r) => r.id !== request.id);
+  }
+
+  /** Asks; resolves true on the confirm button, false on cancel, Escape or the backdrop. */
+  function confirm(options: ConfirmOptions): Promise<boolean> {
+    return new Promise((resolve) => {
+      const request = open("confirm", {
+        ...options,
+        resolve: (ok: boolean) => {
+          close(request);
+          resolve(ok);
+        },
+      });
+    });
+  }
+
+  return { stack, isOpen, open, close, confirm };
+});

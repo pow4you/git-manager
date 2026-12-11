@@ -1,0 +1,28 @@
+{
+  "title": "Clone a repository",
+  "fromGithub": "From GitHub",
+  "noAccount": "Add a GitHub account in Settings > Accounts to list its repositories",
+  "url": "URL",
+  "search": "Search repositories",
+  "loading": "Loading repositories of {accounts}...",
+  "private": "Private",
+  "fork": "Fork",
+  "noMatch": "No repository matches.",
+  "noRepos": "No repositories.",
+  "repoUrl": "Repository URL",
+  "signInAs": "Sign in as",
+  "anyAccount": "Whatever Git Credential Manager picks",
+  "cloneInto": "Clone into",
+  "pickerTitle": "Folder to clone into",
+  "folderName": "Folder name",
+  "connecting": "Connecting",
+  "note": "The profile of the account used is applied to the clone.",
+  "cloning": "Cloning...",
+  "clone": "Clone",
+  "age": {
+    "today": "today",
+    "days": "{n}d ago",
+    "months": "{n}mo ago",
+    "years": "{n}y ago"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "title": "New repository",
+  "createIn": "Create in",
+  "pickerTitle": "Folder for the new repository",
+  "name": "Name",
+  "badName": "\"{name}\" cannot be a folder name.",
+  "gitignore": ".gitignore",
+  "none": "None",
+  "templatesFailed": "GitHub's templates could not be loaded: {error}",
+  "readme": "Add a README",
+  "commitAs": "Commit as",
+  "globalIdentity": "The global git identity",
+  "note": "It is added to the repository list.",
+  "creating": "Creating...",
+  "create": "Create"
+}

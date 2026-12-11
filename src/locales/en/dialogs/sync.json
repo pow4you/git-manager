@@ -1,0 +1,15 @@
+{
+  "titlePull": "Pull {other} into {branch}",
+  "titleUpdate": "Update {branch}",
+  "from": "From",
+  "comparing": "Comparing...",
+  "upToDate": "{branch} already has everything from {other}.",
+  "theirs": "{other} has {n} commit that {branch} does not | {other} has {n} commits that {branch} does not",
+  "theirsOnly": "{theirs}.",
+  "both": "{theirs}, and {branch} has {n} commit of its own. | {theirs}, and {branch} has {n} commits of its own.",
+  "conflicts": "Expected conflicts in {n} file. Either way stops so you can resolve them in {ide}, then Continue (or Abort). | Expected conflicts in {n} files. Either way stops so you can resolve them in {ide}, then Continue (or Abort).",
+  "merge": "Merge",
+  "mergeExplained": "Adds a merge commit that brings in {other}. Nothing is rewritten.",
+  "rebase": "Rebase",
+  "rebaseExplained": "Replays the {n} commit of {branch} on top of {other}, as new commits. If they were pushed already, pushing again would need a force push, which this app never does. | Replays the {n} commits of {branch} on top of {other}, as new commits. If they were pushed already, pushing again would need a force push, which this app never does."
+}

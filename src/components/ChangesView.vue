@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { ListChecksIcon, SplitIcon, WandSparklesIcon } from "lucide-vue-next";
-import type { CommitPlan, FileStatus, PlanOptions, SplitInfo, Suggestion } from "../api";
-import { api, errorText } from "../api";
-import DiffView from "./DiffView.vue";
-import FileTree from "./FileTree.vue";
-import type { TreeFile } from "./FileTree.vue";
+import { storeToRefs } from "pinia";
+import type { CommitPlan, FileStatus, PlanOptions, SplitInfo } from "@/api";
+import { api } from "@/api";
+import { useChangesStore } from "@/stores/changes";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useNoticesStore } from "@/stores/notices";
+import { useOperationsStore } from "@/stores/operations";
+import { useRepoStore } from "@/stores/repo";
+import DiffView from "@/components/DiffView.vue";
+import FileTree from "@/components/FileTree.vue";
+import type { TreeFile } from "@/components/FileTree.vue";
 
 const props = defineProps<{
   repo: string;
@@ -18,23 +24,16 @@ const props = defineProps<{
   /** Where the layout starts new branches. */
   startFrom?: string | null;
 }>();
-const emit = defineEmits<{
-  changed: [];
-  /** The plan was written; `message` says what was made. */
-  committed: [message: string];
-  /** The plan needs a look before it is written. */
-  review: [plan: CommitPlan];
-  error: [message: string];
-  open: [path: string, line?: number];
-  commitLater: [message: string];
-}>();
+const changes = useChangesStore();
+const dialogs = useDialogsStore();
+const notices = useNoticesStore();
+const operations = useOperationsStore();
+const repoStore = useRepoStore();
+const { summary, description, suggestion } = storeToRefs(changes);
+const { fullMessage } = changes;
 
 const selectedPath = ref<string | null>(null);
 const busy = ref(false);
-const summary = ref("");
-const description = ref("");
-/** The last suggestion, to tell untouched fields from edited ones. */
-const suggestion = ref<Suggestion | null>(null);
 
 const selected = computed(() => props.files.find((f) => f.path === selectedPath.value) ?? null);
 const stagedCount = computed(() => props.files.filter((f) => f.staged !== "none").length);
@@ -51,29 +50,6 @@ watch(
   },
   { immediate: true },
 );
-
-// Commit message drafts survive switching repos and restarting the app. The suggestion is saved
-// with them, so it is still known afterwards which fields hold it untouched.
-type Draft = { summary?: string; description?: string; suggested?: Suggestion | null };
-const draftKey = computed(() => `draft:${props.repo}`);
-watch(
-  draftKey,
-  (key) => {
-    const saved = JSON.parse(localStorage.getItem(key) ?? "{}") as Draft;
-    summary.value = saved.summary ?? "";
-    description.value = saved.description ?? "";
-    suggestion.value = saved.suggested ?? null;
-  },
-  { immediate: true },
-);
-watch([summary, description, suggestion], () => {
-  if (summary.value || description.value) {
-    const draft: Draft = { summary: summary.value, description: description.value, suggested: suggestion.value };
-    localStorage.setItem(draftKey.value, JSON.stringify(draft));
-  } else {
-    localStorage.removeItem(draftKey.value);
-  }
-});
 
 // A suggestion describes what was staged when it was made. Once nothing is staged (committed here,
 // from the review sheet, in a terminal or another app, or unstaged), fields that still hold it are cleared, so it
@@ -123,9 +99,9 @@ async function run(action: () => Promise<unknown>) {
   busy.value = true;
   try {
     await action();
-    emit("changed");
+    void repoStore.refresh();
   } catch (e) {
-    emit("error", errorText(e));
+    notices.fail(e);
   } finally {
     busy.value = false;
   }
@@ -195,7 +171,7 @@ async function suggest() {
     if (descriptionFree.value) description.value = s.description;
     suggestion.value = s;
   } catch (e) {
-    emit("error", errorText(e));
+    notices.fail(e);
   } finally {
     suggesting.value = false;
   }
@@ -212,17 +188,6 @@ function suggestStage() {
   });
 }
 
-function fullMessage() {
-  return description.value.trim() ? `${summary.value.trim()}\n\n${description.value.trim()}` : summary.value.trim();
-}
-
-/** Called once a "Commit later" is queued: the message went with it. */
-function clearMessage() {
-  summary.value = "";
-  description.value = "";
-  suggestion.value = null;
-}
-defineExpose({ clearMessage });
 
 // Commit writes what is staged as one commit. Only its branch is picked: the checked-out one,
 // or the branch it belongs on (a child it builds on, a new branch off a protected or busy one),
@@ -287,10 +252,9 @@ async function commit(here = false) {
     };
     const lanes = c.lane === 0 ? [choice(0)] : [choice(0), choice(c.lane)];
     const done = await api.commitPlanApply(props.repo, [{ message, units: c.units, lane: c.lane === 0 ? 0 : 1 }], lanes, false);
-    clearMessage();
-    emit("committed", done);
+    await operations.committed(done);
   } catch (e) {
-    emit("error", errorText(e));
+    notices.fail(e);
   } finally {
     busy.value = false;
   }
@@ -349,9 +313,9 @@ async function suggestSplit() {
   if (!canSplit.value) return;
   busy.value = true;
   try {
-    emit("review", await api.commitPlan(props.repo, planOptions(false)));
+    dialogs.open("review", { plan: await api.commitPlan(props.repo, planOptions(false)) });
   } catch (e) {
-    emit("error", errorText(e));
+    notices.fail(e);
   } finally {
     busy.value = false;
   }
@@ -421,7 +385,7 @@ async function suggestSplit() {
             type="button"
             :disabled="!canCommit || !branch || !summary.trim()"
             title="Commit what is staged now at a later time"
-            @click="emit('commitLater', fullMessage())"
+            @click="dialogs.open('schedule', { mode: 'commit', branch: repoStore.branchInfo?.head ?? '', message: fullMessage() })"
           >
             Later...
           </button>
@@ -450,9 +414,9 @@ async function suggestSplit() {
       :repo="repo"
       :file="selected"
       :version="version"
-      @changed="emit('changed')"
-      @error="emit('error', $event)"
-      @open="(path, line) => emit('open', path, line)"
+      @changed="repoStore.refresh()"
+      @error="notices.fail"
+      @open="operations.openInIde"
     />
     <div v-else class="nothing muted">Nothing to commit. Changes made in your IDE show up here.</div>
   </div>

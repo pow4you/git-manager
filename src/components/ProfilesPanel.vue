@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import type { Identity, Profile } from "../api";
 import { api, errorText } from "../api";
-import AvatarImg from "./AvatarImg.vue";
+import AvatarImg from "@/components/ui/AvatarImg.vue";
 
 const props = defineProps<{ repo: string; repoName: string; identity: Identity | null }>();
 const emit = defineEmits<{ changed: [identity: Identity]; dirty: [dirty: boolean] }>();

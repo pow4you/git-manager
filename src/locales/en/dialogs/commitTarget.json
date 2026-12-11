@@ -1,0 +1,12 @@
+{
+  "titleMove": "Move {hash} to a branch",
+  "titleCopy": "Copy {hash} to a branch",
+  "branch": "Branch",
+  "currentBranch": "{branch} (current branch)",
+  "noOtherBranch": "There is no other local branch. Create one first.",
+  "moveExplained": "\"{subject}\" is copied onto {target} and taken out of {current}; the commits after it on {current} are rewritten. Both happen together or not at all, without touching other files.",
+  "cherryPickExplained": "{target} is checked out, so this runs git cherry-pick. On conflicts it stops so you can resolve them in your IDE, then Continue.",
+  "copyExplained": "A copy of \"{subject}\" is added on top of {target}. {target} is not checked out, so your files are not touched.",
+  "moveTo": "Move to {target}",
+  "copyTo": "Copy to {target}"
+}

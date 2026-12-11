@@ -1,0 +1,15 @@
+{
+  "aria": "Merge branch",
+  "title": "Merge {source}",
+  "into": "into {target} with a merge commit",
+  "checking": "Checking...",
+  "alreadyMerged": "{target} already contains everything on {source}.",
+  "brings": "Brings {n} commit from {source} into {target}. | Brings {n} commits from {source} into {target}.",
+  "notCheckedOut": "{target} is not checked out; the merge is made without touching your files.",
+  "conflictsHere": "Conflicts expected in {n} file. The merge will stop so you can resolve them in {ide}, then Continue. | Conflicts expected in {n} files. The merge will stop so you can resolve them in {ide}, then Continue.",
+  "conflictsElsewhere": "Conflicts in {n} file. To resolve them, switch to {target} and merge there. | Conflicts in {n} files. To resolve them, switch to {target} and merge there.",
+  "message": "Merge commit message",
+  "switchAndMerge": "Switch to {target} and merge",
+  "merging": "Merging...",
+  "mergeInto": "Merge into {target}"
+}

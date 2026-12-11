@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { XIcon } from "lucide-vue-next";
-import { ideName } from "../ide";
+import { storeToRefs } from "pinia";
+import { useSettingsStore } from "../stores/settings";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { FileDiff, FileStatus, Hunk, Selection } from "../api";
 import { api, errorText } from "../api";
 import type { Token } from "../highlight";
 import { languageFor, tokenize } from "../highlight";
+
+const { ideName } = storeToRefs(useSettingsStore());
 
 type SectionName = "staged" | "unstaged";
 

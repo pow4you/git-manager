@@ -1,0 +1,56 @@
+import { defineStore } from "pinia";
+import { computed, ref, watch } from "vue";
+import type { Settings } from "@/api";
+import { api } from "@/api";
+import { t } from "@/i18n";
+import { setTheme } from "@/theme";
+import { useNoticesStore } from "./notices";
+import { useReposStore } from "./repos";
+
+/** App settings, and the IDE files open in for the current repository. */
+export const useSettingsStore = defineStore("settings", () => {
+  const notices = useNoticesStore();
+  const repos = useReposStore();
+
+  const values = ref<Settings>({
+    staleDays: 90,
+    refreshOnFocus: true,
+    githubOnFocus: true,
+    theme: (localStorage.getItem("theme") as Settings["theme"] | null) ?? "system",
+    ide: null,
+    repoIde: {},
+    repoBranching: {},
+  });
+  const staleDays = computed(() => values.value.staleDays);
+  /** Label for every "Open in ..." button. */
+  const ideName = ref(t("settings.ideFallback"));
+
+  watch(() => values.value.theme, setTheme);
+
+  /** Throws, so the caller can report it together with the repository list. */
+  async function load() {
+    values.value = await api.getSettings();
+  }
+
+  async function save(next: Settings) {
+    try {
+      values.value = await api.saveSettings(next);
+      void loadIdeName();
+    } catch (e) {
+      notices.fail(e);
+    }
+  }
+
+  async function loadIdeName() {
+    const repo = repos.current;
+    if (!repo) return;
+    try {
+      const r = await api.resolveIde(repo.path);
+      if (repos.current?.path === repo.path) ideName.value = r.choice?.name ?? t("settings.ideFallback");
+    } catch {
+      ideName.value = t("settings.ideFallback");
+    }
+  }
+
+  return { values, staleDays, ideName, load, save, loadIdeName };
+});

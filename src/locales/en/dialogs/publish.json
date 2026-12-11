@@ -1,0 +1,21 @@
+{
+  "title": "Publish to GitHub",
+  "noAccount": "Add a GitHub account in Settings > Accounts first.",
+  "badName": "Use letters, digits, '-', '_' and '.'.",
+  "account": "Account",
+  "owner": "Owner",
+  "you": "{owner} (you)",
+  "name": "Repository name",
+  "description": "Description (optional)",
+  "private": "Private: only you and the people you invite can see it",
+  "confirmPrivate": "Create the {visibility} repository {name}. Only you and the people you invite can see it.",
+  "confirmPublic": "Create the {visibility} repository {name}. Anyone on the internet can see its code and its whole history, including every commit's author name and email.",
+  "visibilityPrivate": "private",
+  "visibilityPublic": "public",
+  "then": "Then add it as the remote {remote} and push {branch}.",
+  "back": "Back",
+  "publishing": "Publishing...",
+  "createPrivate": "Create private repository",
+  "createPublic": "Create public repository",
+  "continue": "Continue"
+}
