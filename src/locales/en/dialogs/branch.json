@@ -1,0 +1,16 @@
+{
+  "titleNew": "New branch",
+  "titleRename": "Rename {branch}",
+  "name": "Name",
+  "startFrom": "Start from",
+  "commit": "Commit {label}",
+  "currentBranch": "{branch} (current branch)",
+  "parent": "Parent branch",
+  "parentTitle": "Where it shows in the sidebar and merges into from the branch menu",
+  "noParent": "None (top level)",
+  "switchTo": "Switch to it",
+  "switchHint": "(uncommitted changes come along)",
+  "rename": "Rename",
+  "createAndSwitch": "Create and switch",
+  "create": "Create branch"
+}

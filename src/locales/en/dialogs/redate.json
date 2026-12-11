@@ -1,0 +1,20 @@
+{
+  "aria": "Spread commit dates",
+  "title": "Spread the dates of {branch}",
+  "explained": "Gives the commits no remote has new author and commit dates inside the window, in their order. Files, authors and messages stay the same; the commits get new hashes. Undo is available afterwards.",
+  "explainedCheckedOut": "Gives the commits no remote has new author and commit dates inside the window, in their order. Files, authors and messages stay the same; the commits get new hashes (your files are not touched). Undo is available afterwards.",
+  "allPushed": "Every commit of {branch} is on a remote already; pushed commits keep their dates.",
+  "reading": "Reading the commits...",
+  "from": "From",
+  "fromTitle": "The oldest commit to redate; later ones are included",
+  "commit": "Commit",
+  "dateNow": "Date now",
+  "newDate": "New date",
+  "startAt": "Start at {subject}",
+  "merge": "(merge)",
+  "unchanged": "unchanged",
+  "hasMerge": "The range contains a merge commit; start after it.",
+  "note": "Commits that are already pushed are not listed and keep their dates.",
+  "rewriting": "Rewriting...",
+  "apply": "Apply to {n} commit | Apply to {n} commits"
+}

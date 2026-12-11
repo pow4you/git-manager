@@ -1,0 +1,4 @@
+{
+  "olderThanLoaded": "{branch} points to a commit older than the loaded history.",
+  "workTree": "Uncommitted changes ({n} file, +{added} -{deleted}) | Uncommitted changes ({n} files, +{added} -{deleted})"
+}

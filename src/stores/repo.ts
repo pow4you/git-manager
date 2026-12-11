@@ -1,8 +1,8 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import type { BranchInfo, FileStatus, Graph, OperationState, Stash } from "../api";
-import { api } from "../api";
-import { branchingFor, resolveRoles } from "../layout";
+import type { BranchInfo, FileStatus, Graph, OperationState, Stash } from "@/api";
+import { api } from "@/api";
+import { branchingFor, resolveRoles } from "@/layout";
 import { useNoticesStore } from "./notices";
 import { useReposStore } from "./repos";
 import { useSettingsStore } from "./settings";

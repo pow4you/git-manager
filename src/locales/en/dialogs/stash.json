@@ -1,0 +1,9 @@
+{
+  "title": "Stash changes",
+  "explained": "Your uncommitted changes are put aside and the work tree goes back to the last commit.",
+  "message": "Message",
+  "placeholderBranch": "WIP on {branch}",
+  "placeholder": "Work in progress",
+  "untracked": "Include new (untracked) files",
+  "submit": "Stash"
+}

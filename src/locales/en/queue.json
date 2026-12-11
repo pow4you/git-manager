@@ -1,0 +1,5 @@
+{
+  "ranFailed": "Could not run \"{label}\": {message}",
+  "ranOne": "{label}: {message}",
+  "ranMany": "Ran {n} queued items."
+}

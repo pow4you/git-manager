@@ -1,0 +1,17 @@
+{
+  "aria": "Create pull request",
+  "title": "Pull request for {branch}",
+  "into": "into {base} on {repo}",
+  "checking": "Checking...",
+  "noCommits": "{base} already has every commit of {branch}.",
+  "commits": "{n} commit. | {n} commits.",
+  "notOnRemote": "{branch} is not on {remote} yet; it is pushed first ({command}).",
+  "unpushed": "{n} commit is not on {remote} yet; it is pushed first. | {n} commits are not on {remote} yet; they are pushed first.",
+  "titleField": "Title",
+  "description": "Description",
+  "asDraft": "Open as draft",
+  "pushing": "Pushing {branch}...",
+  "opening": "Opening the pull request...",
+  "pushAndCreate": "Push and create pull request",
+  "create": "Create pull request"
+}

@@ -1,0 +1,104 @@
+{
+  "kind": {
+    "rebase": "Rebase",
+    "merge": "Merge",
+    "cherry-pick": "Cherry-pick",
+    "revert": "Revert"
+  },
+  "withStep": "{what} (step {done} of {total})",
+  "quoted": "\"{text}\"",
+  "bar": {
+    "conflicts": "{what} paused: {n} file has conflicts. Resolve them in {ide}, tick them in Changes, then Continue. | {what} paused: {n} files have conflicts. Resolve them in {ide}, tick them in Changes, then Continue.",
+    "split": "Splitting {what}. Stage part of the changes and commit; repeat until nothing is left, then Continue.",
+    "splitLeft": "Splitting {what}. Stage part of the changes and commit; repeat until nothing is left ({n} file left), then Continue. | Splitting {what}. Stage part of the changes and commit; repeat until nothing is left ({n} files left), then Continue.",
+    "inProgress": "{what} in progress."
+  },
+  "title": {
+    "conflicts": "{what} paused",
+    "split": "Splitting {what}",
+    "inProgress": "{what} in progress"
+  },
+  "headLabel": {
+    "rebasing": "{branch} (rebasing)",
+    "detached": "detached at {hash}",
+    "noCommits": "no commits"
+  },
+  "branchOff": {
+    "on": "The auto brancher picks the branch for commits on {branch} again.",
+    "off": "Commits on {branch} stay on {branch}."
+  },
+  "started": "Started {name} from {from}.",
+  "created": "Created {target} from {source}.",
+  "switched": "Switched to {branch}.",
+  "merged": "Merged {source} into {target}.",
+  "prOpened": "Opened pull request #{number}: {title}",
+  "upToDate": "{branch} is up to date with {other}.",
+  "upToDateAhead": "{branch} is up to date with {other} ({ahead} to push).",
+  "copied": "Copied the {what}.",
+  "reverted": "Reverted \"{subject}\".",
+  "copiedTo": "Copied the commit to {target}.",
+  "stashed": "Stashed your changes as \"{message}\".",
+  "stashedAfter": "{done} Your changes are stashed as \"{message}\".",
+  "restoreStashed": "Restore stashed changes",
+  "dropped": "Dropped the stash \"{message}\".",
+  "restoreDropped": "Restore it",
+  "repoCreated": "Created {name} in {path}.",
+  "repoCloned": "Cloned {name} in {path}.",
+  "undoNote": "Undo is available afterwards.",
+  "what": {
+    "switching": "switching to {branch}",
+    "starting": "starting {name}",
+    "creating": "creating {target}",
+    "pulling": "pulling",
+    "updating": "updating from {other}",
+    "merging": "merging into {target}",
+    "reshaping": "reshaping",
+    "moving": "moving the commit",
+    "copying": "copying the commit to {target}",
+    "reverting": "reverting",
+    "checkingOut": "checking out the commit"
+  },
+  "dirty": {
+    "title": "Uncommitted changes are in the way",
+    "message": "Your uncommitted changes block {what}. Stash them, continue, and restore them afterwards when you are ready.",
+    "stashMessage": "Before {what}",
+    "confirm": "Stash and continue",
+    "note": "The stash shows in the sidebar."
+  },
+  "deleteBranch": {
+    "title": "Delete {branch}?",
+    "merged": "{branch} is merged into {base}; nothing is lost.",
+    "unmerged": "{branch} has commits that are not on {base}.",
+    "warning": "Its commits stay recoverable with Undo until the undo log moves on.",
+    "confirm": "Delete {branch}",
+    "defaultBranch": "the default branch"
+  },
+  "revert": {
+    "title": "Revert this commit?",
+    "message": "A new commit on {branch} undoes \"{subject}\". History is not rewritten.",
+    "messageMerge": "A new commit on {branch} undoes \"{subject}\", compared with its first parent. History is not rewritten.",
+    "currentBranch": "the current branch",
+    "confirm": "Revert",
+    "note": "Conflicts stop for your IDE, then Continue."
+  },
+  "reset": {
+    "title": "Reset {branch} to {hash}?",
+    "message": "{branch} moves back to \"{subject}\". The commits after it are taken off the branch and their changes come back as uncommitted changes, so nothing in your files is lost.",
+    "warning": "If those commits were already pushed, pushing again would need a force push, which this app never does.",
+    "theBranch": "the branch",
+    "confirm": "Reset {branch}"
+  },
+  "checkout": {
+    "title": "Check out {hash}?",
+    "message": "Your files switch to \"{subject}\" without being on a branch (detached HEAD).",
+    "warning": "Commits made there belong to no branch and are easy to lose. Create a branch from it to keep them, or switch back to a branch when done.",
+    "confirm": "Check out"
+  },
+  "dropStash": {
+    "title": "Drop this stash?",
+    "message": "\"{message}\" is removed from the list.",
+    "messageBranch": "\"{message}\" (made on {branch}) is removed from the list.",
+    "confirm": "Drop",
+    "note": "It can be restored right afterwards."
+  }
+}

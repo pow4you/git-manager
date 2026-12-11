@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import { errorText } from "../api";
+import { errorText } from "@/api";
 
 /** A button shown next to one notice, and only while that notice is. */
 export interface NoticeAction {

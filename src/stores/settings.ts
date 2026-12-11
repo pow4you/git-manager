@@ -1,9 +1,9 @@
 import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
-import type { Settings } from "../api";
-import { api } from "../api";
-import { t } from "../i18n";
-import { setTheme } from "../theme";
+import type { Settings } from "@/api";
+import { api } from "@/api";
+import { t } from "@/i18n";
+import { setTheme } from "@/theme";
 import { useNoticesStore } from "./notices";
 import { useReposStore } from "./repos";
 
