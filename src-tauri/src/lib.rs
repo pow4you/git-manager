@@ -89,8 +89,17 @@ async fn list_files(repo: String) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
-async fn load_graph(repo: String, limit: Option<usize>) -> Result<graph::Graph, String> {
-    blocking(move || graph::load(&PathBuf::from(repo), limit.unwrap_or(5000))).await
+async fn load_graph(
+    repo: String,
+    limit: Option<usize>,
+    folded: Option<Vec<String>>,
+    stashes: Option<bool>,
+) -> Result<graph::Graph, String> {
+    let opts = graph::Options {
+        folded: folded.unwrap_or_default().into_iter().collect(),
+        stashes: stashes.unwrap_or(false),
+    };
+    blocking(move || graph::load_with(&PathBuf::from(repo), limit.unwrap_or(5000), &opts)).await
 }
 
 #[tauri::command]

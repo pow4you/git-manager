@@ -6,6 +6,7 @@
 //! lines are always vertical.
 
 use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use serde::Serialize;
@@ -22,6 +23,12 @@ pub struct RefLabel {
     /// `head` (checked-out branch or detached HEAD), `local`, `remote` or `tag`.
     pub kind: String,
 }
+pub struct StashRow {
+    /// `stash@{0}`.
+    pub name: String,
+    /// The branch it was made on, when the message says.
+    pub branch: Option<String>,
+}
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -29,12 +36,21 @@ pub struct Row {
     pub hash: String,
     pub parents: Vec<String>,
     pub author: String,
+    pub email: String,
     pub time: i64,
     pub subject: String,
+    /// The message has more than its subject line.
+    pub has_body: bool,
     pub col: usize,
     pub top: Vec<[usize; 2]>,
     pub bottom: Vec<[usize; 2]>,
+    /// Columns whose line in the top or bottom half is dotted (a stash's line to its base).
+    pub dotted_top: Vec<usize>,
+    pub dotted_bottom: Vec<usize>,
     pub refs: Vec<RefLabel>,
+    /// A folded merge: how many commits it hides.
+    pub folded: Option<usize>,
+    pub stash: Option<StashRow>,
 }
 
 #[derive(Serialize, Debug)]
@@ -48,18 +64,44 @@ pub struct Graph {
 
 /// Lane assignment for commits given in topological order (children before parents).
 pub struct Layout {
-    lanes: Vec<Option<String>>,
+    lanes: Vec<Option<Lane>>,
+    /// The default branch's tip while it is not placed yet: column 0 waits for it.
+    trunk: Option<String>,
+}
+struct Lane {
+    hash: String,
+    dotted: bool,
 }
 
 pub struct Placement {
     pub col: usize,
     pub top: Vec<[usize; 2]>,
     pub bottom: Vec<[usize; 2]>,
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Layout {
     pub fn new() -> Self {
-        Layout { lanes: Vec::new() }
+        Layout {
+            lanes: Vec::new(),
+            trunk: None,
+        }
+    }
+
+    /// A layout that keeps column 0 free for the commit `tip` and its first parents.
+    pub fn with_trunk(tip: Option<String>) -> Self {
+        Layout {
+            lanes: Vec::new(),
+            trunk: tip,
+        }
+    }
+
+    fn waits_for(&self, i: usize, hash: &str) -> bool {
+        self.lanes[i].as_ref().is_some_and(|l| l.hash == hash)
     }
 
     fn free_lane(&mut self, except: usize) -> usize {
@@ -77,61 +119,96 @@ impl Layout {
         }
     }
 
+    #[cfg(test)]
     pub fn place(&mut self, hash: &str, parents: &[String]) -> Placement {
-        let targets: Vec<usize> = self
-            .lanes
-            .iter()
-            .enumerate()
-            .filter(|(_, l)| l.as_deref() == Some(hash))
-            .map(|(i, _)| i)
+        self.place_row(hash, parents, false)
+    }
+
+    /// Place one row. A stash (`dotted`) gets a lane of its own and a dotted line to its base.
+    pub fn place_row(&mut self, hash: &str, parents: &[String], dotted: bool) -> Placement {
+        let targets: Vec<usize> = (0..self.lanes.len())
+            .filter(|&i| self.waits_for(i, hash))
             .collect();
-        let col = match targets.first() {
-            Some(&c) => c,
-            None => self.free_lane(usize::MAX),
+        // The trunk's tip takes column 0, and so does the uncommitted-changes row on top of it.
+        let trunk_free = self.lanes.first().is_none_or(|l| l.is_none());
+        let takes_trunk = self.trunk.as_deref() == Some(hash)
+            || (hash == WORK_TREE
+                && trunk_free
+                && parents.first().map(String::as_str) == self.trunk.as_deref());
+        if self.trunk.as_deref() == Some(hash) {
+            self.trunk = None;
+        }
+        let col = if takes_trunk {
+            if self.lanes.is_empty() {
+                self.lanes.push(None);
+            }
+            0
+        } else {
+            match targets.first() {
+                Some(&c) => c,
+                None => self.free_lane(usize::MAX),
+            }
         };
 
         let mut top = Vec::new();
+        let mut dotted_top = Vec::new();
         for (i, lane) in self.lanes.iter().enumerate() {
-            match lane.as_deref() {
-                Some(h) if h == hash => top.push([i, col]),
-                Some(_) => top.push([i, i]),
-                None => {}
+            let Some(lane) = lane else { continue };
+            top.push(if lane.hash == hash { [i, col] } else { [i, i] });
+            if lane.dotted {
+                dotted_top.push(i);
             }
         }
 
         for &t in &targets {
             self.lanes[t] = None;
         }
-        let passing: Vec<usize> = self
-            .lanes
-            .iter()
-            .enumerate()
-            .filter(|(_, l)| l.is_some())
-            .map(|(i, _)| i)
-            .collect();
-
-        let mut bottom: Vec<[usize; 2]> = passing.iter().map(|&i| [i, i]).collect();
+        let mut bottom = Vec::new();
+        let mut dotted_bottom = Vec::new();
+        for (i, lane) in self.lanes.iter().enumerate() {
+            let Some(lane) = lane else { continue };
+            bottom.push([i, i]);
+            if lane.dotted {
+                dotted_bottom.push(i);
+            }
+        }
         for (n, parent) in parents.iter().enumerate() {
+            let waiting = (0..self.lanes.len()).find(|&j| self.waits_for(j, parent));
             let lane = if n == 0 {
                 // The first parent continues straight down in the node's column.
-                self.lanes[col] = Some(parent.clone());
+                self.lanes[col] = Some(Lane {
+                    hash: parent.clone(),
+                    dotted,
+                });
                 col
-            } else if let Some(j) = self.lanes.iter().position(|l| l.as_deref() == Some(parent)) {
+            } else if let Some(j) = waiting {
                 j
             } else {
                 let j = self.free_lane(col);
-                self.lanes[j] = Some(parent.clone());
+                self.lanes[j] = Some(Lane {
+                    hash: parent.clone(),
+                    dotted: false,
+                });
                 j
             };
             if !bottom.contains(&[col, lane]) {
                 bottom.push([col, lane]);
+            }
+            if dotted && !dotted_bottom.contains(&lane) {
+                dotted_bottom.push(lane);
             }
         }
 
         while matches!(self.lanes.last(), Some(None)) {
             self.lanes.pop();
         }
-        Placement { col, top, bottom }
+        Placement {
+            col,
+            top,
+            bottom,
+            dotted_top,
+            dotted_bottom,
+        }
     }
 }
 
@@ -193,7 +270,151 @@ fn ref_labels(repo: &Path) -> HashMap<String, Vec<RefLabel>> {
     map
 }
 
+pub struct Options {
+    /// Merges whose second-parent commits are folded away.
+    pub folded: HashSet<String>,
+    /// Stashes as rows of their own.
+    pub stashes: bool,
+}
 pub fn load(repo: &Path, limit: usize) -> Result<Graph, String> {
+    load_with(repo, limit, &Options::default())
+}
+
+/// One commit from the log, before layout.
+struct Commit {
+    hash: String,
+    parents: Vec<String>,
+    author: String,
+    email: String,
+    time: i64,
+    subject: String,
+    has_body: bool,
+    stash: Option<StashRow>,
+}
+
+/// For each folded merge, the commits that came in only through its other parents, as indexes
+/// into `commits` (topological order). A commit that something still shown needs (a branch built
+/// on it, another merge) stays shown.
+fn fold(commits: &[Commit], folded: &HashSet<String>) -> HashMap<usize, Vec<usize>> {
+    let index: HashMap<&str, usize> = commits
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (c.hash.as_str(), i))
+        .collect();
+    // Ancestors of `from` within the loaded commits.
+    let ancestors = |from: &[&str]| {
+        let mut seen = vec![false; commits.len()];
+        let mut stack: Vec<usize> = from.iter().filter_map(|h| index.get(h).copied()).collect();
+        while let Some(i) = stack.pop() {
+            if std::mem::replace(&mut seen[i], true) {
+                continue;
+            }
+            stack.extend(
+                commits[i]
+                    .parents
+                    .iter()
+                    .filter_map(|p| index.get(p.as_str()).copied()),
+            );
+        }
+        seen
+    };
+    // Which folded merge hides each commit (the first, from the top).
+    let mut hidden_by: Vec<Option<usize>> = vec![None; commits.len()];
+    for (m, c) in commits.iter().enumerate() {
+        if c.parents.len() < 2 || !folded.contains(&c.hash) || hidden_by[m].is_some() {
+            continue;
+        }
+        let base = ancestors(&[c.parents[0].as_str()]);
+        let others: Vec<&str> = c.parents[1..].iter().map(String::as_str).collect();
+        for (i, inside) in ancestors(&others).into_iter().enumerate() {
+            if inside && !base[i] && hidden_by[i].is_none() {
+                hidden_by[i] = Some(m);
+            }
+        }
+    }
+    // Topological order: a shown commit's parents come after it, so one pass finds every hidden
+    // commit that a shown one still needs.
+    for i in 0..commits.len() {
+        if hidden_by[i].is_some() {
+            continue;
+        }
+        let own_fold = folded.contains(&commits[i].hash);
+        for (n, p) in commits[i].parents.iter().enumerate() {
+            if own_fold && n > 0 {
+                continue;
+            }
+            if let Some(&j) = index.get(p.as_str()) {
+                hidden_by[j] = None;
+            }
+        }
+    }
+    let mut out: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (i, m) in hidden_by.into_iter().enumerate() {
+        if let Some(m) = m {
+            out.entry(m).or_default().push(i);
+        }
+    }
+    out
+}
+
+/// Stashes with their base commit, newest first.
+fn stash_commits(repo: &Path) -> Vec<(Commit, String)> {
+    let out = git::try_run(
+        repo,
+        &["stash", "list", "--format=%H%x1f%P%x1f%ct%x1f%gd%x1f%gs"],
+    )
+    .unwrap_or_default();
+    out.lines()
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split('\x1f').collect();
+            if f.len() < 5 {
+                return None;
+            }
+            let base = f[1].split_whitespace().next()?.to_string();
+            // "On main: message" or "WIP on main: abc1234 subject"
+            let (branch, message) = match f[4].split_once(": ") {
+                Some((head, rest)) => (
+                    head.strip_prefix("WIP on ")
+                        .or_else(|| head.strip_prefix("On "))
+                        .map(str::to_string),
+                    rest.to_string(),
+                ),
+                None => (None, f[4].to_string()),
+            };
+            let commit = Commit {
+                hash: f[0].to_string(),
+                parents: vec![base.clone()],
+                author: String::new(),
+                email: String::new(),
+                time: f[2].parse().unwrap_or(0),
+                subject: message,
+                has_body: false,
+                stash: Some(StashRow {
+                    name: f[3].to_string(),
+                    branch,
+                }),
+            };
+            Some((commit, base))
+        })
+        .collect()
+}
+
+/// Put each stash above its base commit, by date among the rows above it. Stashes whose base
+/// is not shown are left out.
+fn insert_stashes(commits: &mut Vec<Commit>, stashes: Vec<(Commit, String)>) {
+    for (stash, base) in stashes {
+        let Some(b) = commits.iter().position(|c| c.hash == base) else {
+            continue;
+        };
+        let mut at = b;
+        while at > 0 && commits[at - 1].time < stash.time && commits[at - 1].hash != WORK_TREE {
+            at -= 1;
+        }
+        commits.insert(at, stash);
+    }
+}
+
+pub fn load_with(repo: &Path, limit: usize, opts: &Options) -> Result<Graph, String> {
     let has_commits = git::try_run(repo, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_some()
         || git::try_run(
             repo,
@@ -220,14 +441,53 @@ pub fn load(repo: &Path, limit: usize) -> Result<Graph, String> {
             "HEAD",
             "--topo-order",
             &n,
-            "--format=%H%x1f%P%x1f%an%x1f%at%x1f%s%x1e",
+            "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1f%b%x1e",
         ],
     )?;
+    let mut commits: Vec<Commit> = git::records(&out, '\x1e')
+        .filter_map(|rec| {
+            let f: Vec<&str> = rec.splitn(7, '\x1f').collect();
+            (f.len() == 7).then(|| Commit {
+                hash: f[0].to_string(),
+                parents: f[1].split_whitespace().map(str::to_string).collect(),
+                author: f[2].to_string(),
+                email: f[3].to_string(),
+                time: f[4].parse().unwrap_or(0),
+                subject: f[5].trim_end().to_string(),
+                has_body: !f[6].trim().is_empty(),
+                stash: None,
+            })
+        })
+        .collect();
+    let truncated = commits.len() > limit;
+    commits.truncate(limit);
+
     let mut labels = ref_labels(repo);
-    let mut layout = Layout::new();
-    let mut rows = Vec::new();
-    let mut max_cols = 0;
-    let mut truncated = false;
+
+    // Folded merges: drop the commits they hide; their branch labels go onto the merge, greyed.
+    let hidden = fold(&commits, &opts.folded);
+    let mut folded_count: HashMap<String, usize> = HashMap::new();
+    // A hidden commit -> the merge that folds it, so a stash made on it sits above the merge.
+    let mut folded_into: HashMap<String, String> = HashMap::new();
+    let mut drop = vec![false; commits.len()];
+    for (&m, inside) in &hidden {
+        folded_count.insert(commits[m].hash.clone(), inside.len());
+        let mut moved = Vec::new();
+        for &i in inside {
+            drop[i] = true;
+            folded_into.insert(commits[i].hash.clone(), commits[m].hash.clone());
+            for mut l in labels.remove(&commits[i].hash).unwrap_or_default() {
+                l.folded = true;
+                moved.push(l);
+            }
+        }
+        labels
+            .entry(commits[m].hash.clone())
+            .or_default()
+            .extend(moved);
+    }
+    let mut keep = drop.iter().map(|d| !d);
+    commits.retain(|_| keep.next().unwrap_or(true));
 
     // Uncommitted changes (or a rebase or merge in progress) as a row above HEAD, laid out like
     // a child commit so it gets HEAD's lane.
@@ -237,33 +497,44 @@ pub fn load(repo: &Path, limit: usize) -> Result<Graph, String> {
         .is_some_and(|s| !s.trim().is_empty())
         || crate::reshape::kind_in_progress(repo).is_ok_and(|k| k != "none");
     if let (true, Some(h)) = (dirty, head) {
-        let parents = vec![h];
-        let p = layout.place(WORK_TREE, &parents);
-        max_cols = max_cols.max(p.col + 1);
-        rows.push(Row {
-            hash: WORK_TREE.into(),
-            parents,
-            author: String::new(),
-            time: crate::reshape::now(),
-            subject: "Uncommitted changes".into(),
-            col: p.col,
-            top: p.top,
-            bottom: p.bottom,
-            refs: Vec::new(),
-        });
+        commits.insert(
+            0,
+            Commit {
+                hash: WORK_TREE.into(),
+                parents: vec![h],
+                author: String::new(),
+                email: String::new(),
+                time: crate::reshape::now(),
+                subject: "Uncommitted changes".into(),
+                has_body: false,
+                stash: None,
+            },
+        );
     }
-    for rec in git::records(&out, '\x1e') {
-        if rows.iter().filter(|r| r.hash != WORK_TREE).count() == limit {
-            truncated = true;
-            break;
-        }
-        let f: Vec<&str> = rec.splitn(5, '\x1f').collect();
-        if f.len() < 5 {
-            continue;
-        }
-        let hash = f[0].to_string();
-        let parents: Vec<String> = f[1].split_whitespace().map(str::to_string).collect();
-        let p = layout.place(&hash, &parents);
+    if opts.stashes {
+        let stashes = stash_commits(repo)
+            .into_iter()
+            .map(|(mut s, base)| {
+                let shown = folded_into.get(&base).cloned().unwrap_or(base);
+                s.parents = vec![shown.clone()];
+                (s, shown)
+            })
+            .collect();
+        insert_stashes(&mut commits, stashes);
+    }
+
+    let mut layout = Layout::with_trunk(crate::branches::default_tip(repo));
+    let mut rows = Vec::with_capacity(commits.len());
+    let mut max_cols = 0;
+    for c in commits {
+        let folded = folded_count.get(&c.hash).copied();
+        // A folded merge is laid out with its first parent only, so the folded lane closes up.
+        let layout_parents = if folded.is_some() {
+            &c.parents[..1]
+        } else {
+            &c.parents[..]
+        };
+        let p = layout.place_row(&c.hash, layout_parents, c.stash.is_some());
         let width = p
             .top
             .iter()
@@ -274,15 +545,21 @@ pub fn load(repo: &Path, limit: usize) -> Result<Graph, String> {
             .max(p.col + 1);
         max_cols = max_cols.max(width);
         rows.push(Row {
-            refs: labels.remove(&hash).unwrap_or_default(),
-            hash,
-            parents,
-            author: f[2].to_string(),
-            time: f[3].parse().unwrap_or(0),
-            subject: f[4].trim_end().to_string(),
+            refs: labels.remove(&c.hash).unwrap_or_default(),
+            hash: c.hash,
+            parents: c.parents,
+            author: c.author,
+            email: c.email,
+            time: c.time,
+            subject: c.subject,
+            has_body: c.has_body,
             col: p.col,
             top: p.top,
             bottom: p.bottom,
+            dotted_top: p.dotted_top,
+            dotted_bottom: p.dotted_bottom,
+            folded,
+            stash: c.stash,
         });
     }
     Ok(Graph {
@@ -342,6 +619,12 @@ fn parse_name_status(out: &str) -> Vec<FileChange> {
     files
 }
 
+/// Whether `hash` is one of the repository's stashes.
+pub fn is_stash(repo: &Path, hash: &str) -> bool {
+    git::try_run(repo, &["stash", "list", "--format=%H"])
+        .is_some_and(|out| out.lines().any(|l| l.trim() == hash))
+}
+
 pub fn detail(repo: &Path, hash: &str) -> Result<CommitDetail, String> {
     let out = git::run(
         repo,
@@ -379,6 +662,28 @@ pub fn detail(repo: &Path, hash: &str) -> Result<CommitDetail, String> {
     let mut files = parse_name_status(&files_out);
     for f in &mut files {
         f.lines = counts.get(&f.path).copied();
+    }
+    // A stash's untracked files are in its third parent: they are added files.
+    if parents.len() == 3 && is_stash(repo, hash) {
+        let list = |what: &str| {
+            git::run(
+                repo,
+                &[
+                    "diff-tree",
+                    "--root",
+                    "-r",
+                    what,
+                    "--no-commit-id",
+                    "-z",
+                    &parents[2],
+                ],
+            )
+        };
+        let counts = crate::numstat::parse(&list("--numstat").unwrap_or_default());
+        for mut f in parse_name_status(&list("--name-status").unwrap_or_default()) {
+            f.lines = counts.get(&f.path).copied();
+            files.push(f);
+        }
     }
     Ok(CommitDetail {
         hash: f[0].to_string(),
@@ -442,6 +747,73 @@ mod tests {
         assert_eq!(base.top, vec![[0, 0], [1, 0]]);
     }
 
+    fn trunk_keeps_column_zero() {
+        // A feature tip f (on top of main's tip m) comes first in the walk; main still gets 0.
+        let mut l = Layout::with_trunk(Some("m".into()));
+        let f = l.place("f", &p(&["m"]));
+        assert_eq!(f.col, 1);
+        assert_eq!(f.top, Vec::<[usize; 2]>::new(), "no line above the trunk's tip");
+        let m = l.place("m", &p(&["a"]));
+        assert_eq!(m.col, 0);
+        assert_eq!(m.top, vec![[1, 0]]);
+        let a = l.place("a", &[]);
+        assert_eq!(a.col, 0);
+    }
+    fn work_tree_row_sits_on_the_trunk() {
+        let mut l = Layout::with_trunk(Some("m".into()));
+        let w = l.place(WORK_TREE, &p(&["m"]));
+        assert_eq!(w.col, 0);
+        let m = l.place("m", &[]);
+        assert_eq!((m.col, m.top.clone()), (0, vec![[0, 0]]));
+    }
+    fn commit(hash: &str, parents: &[&str]) -> Commit {
+        Commit {
+            hash: hash.into(),
+            parents: p(parents),
+            author: String::new(),
+            email: String::new(),
+            time: 0,
+            subject: String::new(),
+            has_body: false,
+            stash: None,
+        }
+    }
+    fn folding_a_merge_hides_what_came_in_through_it() {
+        // m = merge(a2, f2); f2 -> f1 -> a1; a2 -> a1
+        let commits = vec![
+            commit("m", &["a2", "f2"]),
+            commit("a2", &["a1"]),
+            commit("f2", &["f1"]),
+            commit("f1", &["a1"]),
+            commit("a1", &[]),
+        ];
+        let folded: HashSet<String> = ["m".to_string()].into();
+        let hidden = fold(&commits, &folded);
+        assert_eq!(hidden.get(&0), Some(&vec![2, 3]));
+    }
+    fn folding_keeps_commits_a_shown_branch_builds_on() {
+        // g builds on f1, so f1 stays; only f2 is folded away.
+        let commits = vec![
+            commit("g", &["f1"]),
+            commit("m", &["a2", "f2"]),
+            commit("a2", &["a1"]),
+            commit("f2", &["f1"]),
+            commit("f1", &["a1"]),
+            commit("a1", &[]),
+        ];
+        let folded: HashSet<String> = ["m".to_string()].into();
+        assert_eq!(fold(&commits, &folded).get(&1), Some(&vec![3]));
+    }
+    fn stash_line_is_dotted_down_to_its_base() {
+        let mut l = Layout::new();
+        let s = l.place_row("s", &p(&["b"]), true);
+        assert_eq!(s.dotted_bottom, vec![0]);
+        let c = l.place("c", &p(&["b"]));
+        assert_eq!((c.col, c.dotted_top.clone(), c.dotted_bottom.clone()), (1, vec![0], vec![0]));
+        let b = l.place("b", &[]);
+        assert_eq!(b.dotted_top, vec![0]);
+        assert_eq!(b.top, vec![[0, 0], [1, 0]]);
+    }
     #[test]
     fn name_status_parses_renames() {
         let files = parse_name_status("M\0a.txt\0R100\0old.rs\0new.rs\0D\0gone\0");
