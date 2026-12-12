@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Element: cuts the changes into commits on their branches and opens the review sheet. Says what
-// it would do; the tooltip says why commits go where they do and what would be left out.
+// it would do; the tooltip says why commits go where they do and what would be left out. With no
+// plan it says the sheet lets you split them yourself.
 import { SplitIcon } from "lucide-vue-next";
 import { computed } from "vue";
 import { t } from "@/i18n";
@@ -12,8 +13,7 @@ const plan = useCommitPlanStore();
 
 const text = computed(() => {
   const p = plan.splitPreview;
-  if (!p) return t("changes.split.suggest");
-  if (!p.commits.length) return t("changes.split.review");
+  if (!p || !p.commits.length) return t("changes.split.suggest");
   const lanes = new Set(p.commits.map((c) => c.lane));
   if (p.commits.length === 1 && !lanes.has(0)) {
     const l = p.lanes[p.commits[0].lane];
@@ -26,7 +26,7 @@ const text = computed(() => {
 const title = computed(() => {
   const what = changes.stagedCount ? t("changes.split.whatStaged") : t("changes.split.whatAll");
   const p = plan.splitPreview;
-  if (!p) return what;
+  if (!p || !p.commits.length) return t("changes.split.noPlan");
   const used = new Set(p.commits.map((c) => c.lane));
   const reasons = [...new Set(p.lanes.filter((_, i) => used.has(i) && i > 0).map((l) => `${l.branch}: ${l.reason}`))];
   const placed = new Set(p.commits.flatMap((c) => c.units));

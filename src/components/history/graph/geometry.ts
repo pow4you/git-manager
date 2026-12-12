@@ -1,6 +1,6 @@
 // Sizes of the graph. Row height and lane geometry follow the root font size like the rem values
 // in the CSS (--row-height is 1.625rem). Scrolling and the SVG work in pixels, so they are measured.
-import type { Segment } from "@/api";
+import type { Row, Segment } from "@/api";
 
 const REM = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 export const ROW = 1.625 * REM;
@@ -10,6 +10,17 @@ const LANE_COLORS = 8;
 
 /** Very wide graphs are cut off rather than squeezing the subject column. */
 export const graphWidth = (maxCols: number) => Math.min(Math.max(maxCols, 1), 16) * LANE + PAD;
+
+/** Past this many lanes the subjects no longer share one column: each starts right after the
+ * lanes of its own row, so a few wide stretches do not push every subject far to the right. */
+export const STAGGER_AFTER = 5;
+
+/** The lanes a row draws in: its dot and the lines through it. */
+export const rowCols = (row: Row) => Math.max(row.col, ...row.top.flat(), ...row.bottom.flat()) + 1;
+
+/** How wide a row's lanes are: the whole graph's, or the row's own in a wide graph. */
+export const lanesWidth = (row: Row, maxCols: number) =>
+  graphWidth(maxCols > STAGGER_AFTER ? rowCols(row) : maxCols);
 
 export const laneX = (col: number) => PAD / 2 + col * LANE + LANE / 2;
 export const laneColor = (col: number) => `var(--lane-${col % LANE_COLORS})`;

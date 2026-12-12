@@ -5,6 +5,8 @@ import { api } from "@/api";
 import type { Token } from "@/highlight";
 import { languageFor, tokenize } from "@/highlight";
 import { t } from "@/i18n";
+import type { Ranges } from "@/inlineDiff";
+import { changedWords } from "@/inlineDiff";
 import { useNoticesStore } from "@/stores/notices";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
@@ -191,6 +193,17 @@ function createDiff(source: () => DiffSource) {
 
   const lineStaging = computed(() => !!diff.value?.lineStaging);
 
+  /** The changed words of lines that were changed rather than added or removed, by
+   * `section:hunk:line`. */
+  const words = computed(() => {
+    const map = new Map<string, Ranges>();
+    for (const s of sections.value)
+      s.hunks.forEach((hunk, h) => {
+        for (const [i, r] of changedWords(hunk.lines)) map.set(`${s.name}:${h}:${i}`, r);
+      });
+    return map;
+  });
+
   function section(name: SectionName) {
     return sections.value.find((s) => s.name === name) ?? null;
   }
@@ -278,6 +291,7 @@ function createDiff(source: () => DiffSource) {
     diff,
     busy,
     tokens,
+    words,
     sections,
     emptyMessage,
     lineStaging,
