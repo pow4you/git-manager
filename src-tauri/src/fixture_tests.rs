@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use crate::{branches, cleanup, github, graph, merge, profiles, resplit, undo};
+use crate::{branches, cleanup, find, github, graph, merge, profiles, resplit, undo};
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -150,6 +150,41 @@ fn branches_report_merged_and_default() {
             .iter()
             .all(|b| b.name != "origin/HEAD" && b.name != "origin")
     );
+}
+
+#[test]
+fn branches_report_recent_checkouts_and_tags() {
+    let f = fixture();
+    sh(&f.work, &["branch", "-m", "wip", "wip-renamed"]);
+    sh(&f.work, &["checkout", "-q", "wip-renamed"]);
+    sh(&f.work, &["checkout", "-q", "main"]);
+    sh(&f.work, &["tag", "v1.0", "main~1"]);
+    sh(&f.work, &["tag", "-a", "v1.1", "-m", "release", "main"]);
+    let info = branches::list(&f.work).unwrap();
+    // The deleted snyk branch and the old name of the renamed one are gone.
+    assert_eq!(info.recent, ["main", "wip-renamed", "feature/footer", "feature/search"]);
+    let main = sh(&f.work, &["rev-parse", "main"]);
+    let tag = info.tags.iter().find(|t| t.name == "v1.1").unwrap();
+    assert!(tag.annotated);
+    assert_eq!(tag.hash, main);
+    assert!(info.tags.iter().any(|t| t.name == "v1.0" && !t.annotated));
+}
+
+#[test]
+fn search_commits_by_message_author_and_sha() {
+    let f = fixture();
+    let hits = find::search_commits(&f.work, "FOOTER", 50);
+    assert_eq!(hits.iter().map(|h| h.subject.as_str()).collect::<Vec<_>>(), ["Merge feature/footer", "feature/footer"]);
+    assert!(find::search_commits(&f.work, "test", 50).len() >= 5, "author matches");
+    // The deleted local branch's commit is still on origin.
+    assert_eq!(find::search_commits(&f.work, "upgrade dep", 50).len(), 1);
+    let wip = sh(&f.work, &["rev-parse", "wip"]);
+    let hits = find::search_commits(&f.work, &wip[..7], 50);
+    assert_eq!(hits[0].hash, wip);
+    assert!(find::search_commits(&f.work, "  ", 50).is_empty());
+    assert!(find::search_commits(&f.work, "a.*b[", 50).is_empty(), "taken literally");
+    let files = find::list_files(&f.work).unwrap();
+    assert!(files.contains(&"feature-search.txt".to_string()));
 }
 
 #[test]
