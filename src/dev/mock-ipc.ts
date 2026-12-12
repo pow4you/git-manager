@@ -79,7 +79,9 @@ function detailWithLines(hash: string) {
   return { ...d, files: d.files.map((f) => ({ ...f, lines: fakeLines(hash, f) })) };
 }
 function fakeCommitDiff(hash: string, path: string) {
-  const d = detailWithLines(hash) as unknown as { parents: string[]; files: { status: string; path: string; lines: { added: number; deleted: number } }[] };
+  type Detail = { parents: string[]; files: { status: string; path: string; lines: { added: number; deleted: number } }[] };
+  // A stash (not in the fixture): a few added lines.
+  const d = (detailWithLines(hash) as unknown as Detail | undefined) ?? { parents: [], files: [{ status: "A", path, lines: { added: 4, deleted: 0 } }] };
   const f = d.files.find((x) => x.path === path);
   const lines: { kind: string; text: string; oldNo: number | null; newNo: number | null; noNewline: boolean }[] = [];
   const del = f?.lines.deleted ?? 0;
