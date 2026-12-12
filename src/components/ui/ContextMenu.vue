@@ -2,8 +2,9 @@
 // One context menu for branches and commits. Each item shows the git command it runs on hover;
 // a disabled item says why in its tooltip.
 import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-import type { MenuEntry } from "../menus";
-import { useEscapeLayer } from "../layers";
+import type { MenuEntry } from "@/menus/types";
+import { t } from "@/i18n";
+import { useEscapeLayer } from "@/layers";
 
 const props = defineProps<{ x: number; y: number; title?: string; items: MenuEntry[] }>();
 const emit = defineEmits<{ close: [] }>();
@@ -79,7 +80,7 @@ function onKey(e: KeyboardEvent) {
         </button>
       </li>
     </template>
-    <li v-if="!items.length" class="muted empty">Nothing to do here.</li>
+    <li v-if="!items.length" class="muted empty">{{ t("menus.empty") }}</li>
   </ul>
 </template>
 
