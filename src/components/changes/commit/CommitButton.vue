@@ -33,4 +33,8 @@ const text = computed(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+button:hover:not(:disabled) {
+  background-color: var(--accent) !important;
+}
 </style>
