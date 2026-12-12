@@ -3,7 +3,8 @@ import { computed, ref, watch } from "vue";
 import type { Settings } from "@/api";
 import { api } from "@/api";
 import { t } from "@/i18n";
-import { setTheme } from "@/theme";
+import { readStored } from "@/persisted";
+import { THEME_KEY, setTheme, themeCodec } from "@/theme";
 import { useNoticesStore } from "./notices";
 import { useReposStore } from "./repos";
 
@@ -16,7 +17,7 @@ export const useSettingsStore = defineStore("settings", () => {
     staleDays: 90,
     refreshOnFocus: true,
     githubOnFocus: true,
-    theme: (localStorage.getItem("theme") as Settings["theme"] | null) ?? "system",
+    theme: readStored(THEME_KEY, "system", themeCodec),
     ide: null,
     repoIde: {},
     repoBranching: {},

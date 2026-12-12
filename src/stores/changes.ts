@@ -2,11 +2,18 @@ import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
 import type { FileStatus, Suggestion } from "@/api";
 import { api } from "@/api";
+import { json, readStored, writeStored } from "@/persisted";
 import { useNoticesStore } from "./notices";
 import { useRepoStore } from "./repo";
 import { useReposStore } from "./repos";
 
 type Draft = { summary?: string; description?: string; suggested?: Suggestion | null };
+
+/** JSON; an empty draft removes the key. */
+const draftCodec = {
+  read: json<Draft>().read,
+  write: (d: Draft) => (d.summary || d.description ? JSON.stringify(d) : null),
+};
 
 /** The Changes view: the file selected, staging, and the commit message being written (kept per
  * repository). */
@@ -26,12 +33,7 @@ export const useChangesStore = defineStore("changes", () => {
   watch(
     () => repos.current?.path,
     () => {
-      let saved: Draft = {};
-      try {
-        saved = JSON.parse(localStorage.getItem(key()) ?? "{}") as Draft;
-      } catch {
-        /* A broken draft starts empty. */
-      }
+      const saved = readStored<Draft>(key(), {}, draftCodec);
       summary.value = saved.summary ?? "";
       description.value = saved.description ?? "";
       suggestion.value = saved.suggested ?? null;
@@ -39,12 +41,8 @@ export const useChangesStore = defineStore("changes", () => {
     { immediate: true },
   );
   watch([summary, description, suggestion], () => {
-    if (summary.value || description.value) {
-      const draft: Draft = { summary: summary.value, description: description.value, suggested: suggestion.value };
-      localStorage.setItem(key(), JSON.stringify(draft));
-    } else {
-      localStorage.removeItem(key());
-    }
+    const draft: Draft = { summary: summary.value, description: description.value, suggested: suggestion.value };
+    writeStored(key(), draft, draftCodec);
   });
 
   /** The message as git takes it: summary, blank line, description. */
