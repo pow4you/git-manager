@@ -39,6 +39,8 @@ interface Dir {
  * The branches of one section as rows. `parents` nests children under their parent branch
  * (a parent in another section does not count); pass `{}` for no nesting. `folded` holds the
  * folded branch names and folder keys; `scope` keeps folder keys apart between sections.
+ * With `compare`, branches of a level are in that order and each folder sits where its first
+ * branch would; without it, folders come first by name and branches keep the order of `list`.
  */
 export function branchTree(
   list: Branch[],
