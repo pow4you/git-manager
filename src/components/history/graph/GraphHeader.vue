@@ -6,7 +6,6 @@ import type { GraphColumn } from "@/stores/graphColumns";
 import { useGraphColumnsStore } from "@/stores/graphColumns";
 import ColumnHandle from "./ColumnHandle.vue";
 
-const right: GraphColumn[] = ["author", "sha", "date"];
 const store = useGraphColumnsStore();
 const columns: GraphColumn[] = ["author", "sha", "date"];
 </script>
@@ -25,9 +24,8 @@ const columns: GraphColumn[] = ["author", "sha", "date"];
 .header {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
   height: 1.375rem;
-  padding: 0 0.75rem 0 0.5rem;
+  padding: 0 calc(0.75rem + var(--scrollbar, 0px)) 0 0.5rem;
   border-bottom: 1px solid var(--border);
   font-size: 0.6875rem;
   user-select: none;
@@ -36,16 +34,23 @@ const columns: GraphColumn[] = ["author", "sha", "date"];
 /* The same least width as a row's message, so the titles stay over their columns however narrow. */
 .message {
   flex: 1;
+  min-width: var(--min-message);
+  padding-right: 0.5rem;
+  overflow: hidden;
 }
 
 /* A column runs from its line to the next one, like its cells in the rows (same padding). */
 .col {
   position: relative;
   flex: none;
+  padding: 0 0.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .date {
+  padding-right: 0;
   text-align: right;
 }
 </style>
