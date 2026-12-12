@@ -1,11 +1,12 @@
-// The app's keyboard shortcuts, in one place. M20 has the branch picker and search everything;
-// graph search follows, and M23 adds the rest. A shortcut with Ctrl (Cmd on a Mac) works in text
+// The app's keyboard shortcuts, in one place. M20 has the branch picker, search everything and
+// graph search; M23 adds the rest. A shortcut with Ctrl (Cmd on a Mac) works in text
 // fields too, since it types nothing there.
 import { onBeforeUnmount, onMounted } from "vue";
 
 const KEYMAP = {
   branchPicker: "b",
   search: "p",
+  graphSearch: "f",
 } as const;
 
 export type ShortcutId = keyof typeof KEYMAP;
