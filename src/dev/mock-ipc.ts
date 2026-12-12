@@ -278,6 +278,15 @@ export function installMockIpc() {
     pending,
     url: "https://github.com/demo-user/demo/actions",
   });
+  /** Two tags on the oldest commits of the demo history. */
+  const mockTags = () => {
+    const rows = fixture.graph.rows;
+    const at = (i: number) => rows[Math.max(0, rows.length - i)];
+    return [
+      { name: "v0.2.0", hash: at(3).hash, date: at(3).time, annotated: true },
+      { name: "v0.1.0", hash: at(1).hash, date: at(1).time, annotated: false },
+    ];
+  };
   mockIPC(async (cmd: string, args?: unknown) => {
     const a = (args ?? {}) as Args;
     switch (cmd) {
@@ -314,6 +323,8 @@ export function installMockIpc() {
             defaultSource: own ? "setting" : "origin/HEAD",
             parents: { ...parents },
             branchOff: branchOff(),
+            recent: ["main", "sliding-underline", "mixed", "projects-search"],
+            tags: mockTags(),
           };
         }
         {
@@ -330,6 +341,8 @@ export function installMockIpc() {
             headHash: local.find((b) => b.branch === "mixed")?.hash ?? null,
             parents: {},
             branchOff: [],
+            recent: ["mixed", "main"],
+            tags: [],
           };
         }
       case "add_github_account":
@@ -386,6 +399,16 @@ export function installMockIpc() {
         };
       case "load_graph":
         return graphWithWorkTree();
+      case "search_commits": {
+        const q = String(a.query ?? "").trim().toLowerCase();
+        if (!q) return [];
+        return fixture.graph.rows
+          .filter((r) => r.hash.startsWith(q) || r.subject.toLowerCase().includes(q) || r.author.toLowerCase().includes(q))
+          .slice(0, Number(a.limit ?? 50))
+          .map((r) => ({ hash: r.hash, subject: r.subject, author: r.author, date: r.time }));
+      }
+      case "list_files":
+        return [...new Set(Object.values(fixture.details).flatMap((d) => d.files.map((f: { path: string }) => f.path)))].sort();
       case "commit_context": {
         const hash = a.hash as string;
         const head = fixture.branches.headHash as string;
