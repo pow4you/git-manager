@@ -1,3 +1,4 @@
+mod authors;
 mod branches;
 mod branching;
 mod changes;
@@ -229,6 +230,15 @@ struct AddedRepo {
 #[tauri::command]
 async fn add_github_account(login: String) -> Result<hub::NewAccount, String> {
     blocking(move || hub::add_account(&login)).await
+}
+
+async fn author_logins(
+    app: AppHandle,
+    repo: String,
+    rows: Vec<[String; 2]>,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    blocking(move || Ok(authors::logins(&dir, &PathBuf::from(repo), &rows))).await
 }
 
 #[tauri::command]
@@ -1024,6 +1034,7 @@ pub fn run() {
             commit_file_diff,
             add_github_account,
             github_avatar,
+            author_logins,
             gitignore_templates,
             create_repo,
             remote_repos,
