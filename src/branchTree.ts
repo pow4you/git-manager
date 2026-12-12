@@ -74,16 +74,32 @@ export function branchTree(
     const inside = (d: Dir): number =>
       [...d.dirs.values()].reduce((n, x) => n + inside(x), 0) +
       d.leaves.reduce((n, l) => n + 1 + count(l.b.branch, new Set([l.b.branch])), 0);
+    const first = (d: Dir): Branch | undefined =>
+      [d.leaves[0]?.b, ...[...d.dirs.values()].map(first)]
+        .filter((b): b is Branch => !!b)
+        .sort(compare)[0];
     const show = (d: Dir, depth: number, path: string) => {
-      for (const [name, sub] of [...d.dirs.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+      const folder = (name: string, sub: Dir) => {
         const full = `${path}${name}`;
         const key = `dir:${scope}:${under}:${full}`;
         const open = !folded.has(key);
         out.push({ kind: "folder", key, label: name, path: full, depth, count: inside(sub), open });
         if (open) show(sub, depth + 1, `${full}/`);
         else markSeen(sub);
+      };
+      const dirs = [...d.dirs.entries()].sort(([a], [b]) => a.localeCompare(b));
+      if (!compare) {
+        for (const [name, sub] of dirs) folder(name, sub);
+        for (const { b, label } of d.leaves) branch(b, label, depth);
+        return;
       }
-      for (const { b, label } of d.leaves) branch(b, label, depth);
+      type Entry = { at: Branch; show: () => void };
+      const entries: Entry[] = [
+        ...dirs.map(([name, sub]) => ({ at: first(sub)!, show: () => folder(name, sub) })),
+        ...d.leaves.map(({ b, label }) => ({ at: b, show: () => branch(b, label, depth) })),
+      ];
+      entries.sort((x, y) => compare(x.at, y.at));
+      for (const e of entries) e.show();
     };
     const markSeen = (d: Dir) => {
       d.dirs.forEach(markSeen);

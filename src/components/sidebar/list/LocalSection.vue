@@ -10,9 +10,11 @@ import LocalBranchRow from "../rows/LocalBranchRow.vue";
 import EmptyNote from "./EmptyNote.vue";
 import NewBranchButton from "./NewBranchButton.vue";
 import SectionHeader from "./SectionHeader.vue";
+import SortButton from "./SortButton.vue";
 import StartPeriodButton from "./StartPeriodButton.vue";
 
-const props = defineProps<{ section: LocalSectionData }>();
+/** `first`: the top section, which holds the sort button. */
+const props = defineProps<{ section: LocalSectionData; first: boolean }>();
 
 const TITLES: Record<Role, MessageKey> = {
   production: "sidebar.sections.production",
@@ -30,8 +32,11 @@ const empty = computed(() =>
 
 <template>
   <SectionHeader :title="title">
-    <StartPeriodButton v-if="section.role === 'work'" />
-    <NewBranchButton v-if="section.role === null || section.role === 'feature'" />
+    <span class="actions">
+      <SortButton v-if="first" />
+      <StartPeriodButton v-if="section.role === 'work'" />
+      <NewBranchButton v-if="section.role === null || section.role === 'feature'" />
+    </span>
   </SectionHeader>
   <template v-for="row in section.rows" :key="row.key">
     <FolderRow v-if="row.kind === 'folder'" :row="row" />
@@ -39,3 +44,11 @@ const empty = computed(() =>
   </template>
   <EmptyNote v-if="section.branches.length === 0">{{ empty }}</EmptyNote>
 </template>
+
+<style scoped>
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+</style>
