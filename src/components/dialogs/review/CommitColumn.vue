@@ -54,5 +54,9 @@ textarea {
 
 textarea {
   font-size: 0.75rem;
+  field-sizing: content;
+  min-height: 3lh;
+  max-height: 11lh;
+  overflow-y: auto;
 }
 </style>

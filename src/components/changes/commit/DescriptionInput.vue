@@ -17,7 +17,7 @@ textarea {
 
   field-sizing: content;
   min-height: 5lh;
-  max-height: 11lh;
+  max-height: 9lh;
   overflow-y: auto;
 
   background: var(--bg);

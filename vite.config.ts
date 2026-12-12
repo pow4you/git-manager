@@ -7,7 +7,73 @@ import process from "node:process";
 import fs from "node:fs";
 // @ts-expect-error type error without @types/node package
 import path from "node:path";
+// @ts-expect-error type error without @types/node package
+import { execFileSync } from "node:child_process";
 const host = process.env.TAURI_DEV_HOST;
+
+/**
+ * In development the app often manages its own repository, and its dev server builds from that
+ * same work tree. A merge, rebase or cherry-pick that stops on conflicts leaves conflict markers
+ * in the sources; compiling them broke the running UI just when its Continue and Abort buttons
+ * were needed. So file changes are held back while git is busy (a lock or an operation in
+ * progress) or while a file still has conflict markers, and passed on once git is done.
+ */
+function holdDuringGitOperations(): Plugin {
+  let gitDir: string | null = null;
+  try {
+    gitDir = path.resolve(execFileSync("git", ["rev-parse", "--git-dir"], { encoding: "utf8" }).trim());
+  } catch {
+    /* Not a repository: nothing to hold. */
+  }
+  const STATE = ["index.lock", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"];
+  const busy = () => gitDir !== null && STATE.some((name) => fs.existsSync(path.join(gitDir as string, name)));
+  const hasMarkers = (file: string) => {
+    try {
+      const text: string = fs.readFileSync(file, "utf8");
+      return /^<{7} /m.test(text) && /^>{7} /m.test(text);
+    } catch {
+      return false;
+    }
+  };
+
+  return {
+    name: "hold-during-git-operations",
+    apply: "serve",
+    configureServer(server) {
+      // The watcher is an EventEmitter; its type here does not show emit (no @types/node).
+      const watcher = server.watcher as unknown as { emit: (event: string, ...args: unknown[]) => boolean };
+      const log = server.config.logger;
+      const emit = watcher.emit.bind(watcher);
+      /** Held files and the event to pass on for each ("add" stays "add" when changed again). */
+      const held = new Map<string, string>();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+
+      const release = () => {
+        timer = undefined;
+        if (!busy()) {
+          for (const [file, event] of held) {
+            if (event !== "unlink" && hasMarkers(file)) continue;
+            held.delete(file);
+            emit(event, file);
+          }
+          if (!held.size) log.info("git is done: passing on the held file changes.", { timestamp: true });
+        }
+        if (held.size) timer = setTimeout(release, 300);
+      };
+
+      watcher.emit = (event: string, file: unknown, ...rest: unknown[]) => {
+        const watched = event === "change" || event === "add" || event === "unlink";
+        if (watched && typeof file === "string" && (held.has(file) || busy() || hasMarkers(file))) {
+          if (!held.size) log.warn("git is busy or a file has conflict markers: holding file changes until it is done.", { timestamp: true });
+          held.set(file, held.get(file) === "add" && event === "change" ? "add" : event);
+          timer ??= setTimeout(release, 300);
+          return true;
+        }
+        return emit(event, file, ...rest);
+      };
+    },
+  };
+}
 
 /**
  * File type icons from material-icon-theme. The manifest becomes a compact lookup
@@ -59,7 +125,7 @@ function fileIcons(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [vue(), fileIcons()],
+  plugins: [vue(), fileIcons(), holdDuringGitOperations()],
   resolve: { alias: { "@": path.resolve("src") } },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

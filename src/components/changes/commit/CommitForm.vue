@@ -1,10 +1,8 @@
 <script setup lang="ts">
-// Box: the message and the ways to commit: Commit (Enter in the summary), Later, Commit here
-// instead when the commit would go elsewhere, and Suggest split.
+// Box: the message and the two ways to commit: Commit to the checked-out branch (Enter in the
+// summary, Ctrl+Enter in either field) or Later, and Split into commits on their branches.
 import { useCommitPlanStore } from "@/stores/commitPlan";
-import ChildReason from "./ChildReason.vue";
 import CommitButton from "./CommitButton.vue";
-import CommitHereButton from "./CommitHereButton.vue";
 import CommitLaterButton from "./CommitLaterButton.vue";
 import DescriptionInput from "./DescriptionInput.vue";
 import OrRule from "./OrRule.vue";
@@ -16,7 +14,7 @@ const plan = useCommitPlanStore();
 </script>
 
 <template>
-  <form class="commit" @submit.prevent="plan.commit()">
+  <form class="commit" @submit.prevent="plan.commit(true)" @keydown.enter.ctrl.prevent="plan.commit(true)">
     <div class="summary-row">
       <SummaryInput class="grow" />
       <SuggestButton />
@@ -25,10 +23,6 @@ const plan = useCommitPlanStore();
     <div class="commit-row">
       <CommitButton class="grow" />
       <CommitLaterButton />
-    </div>
-    <ChildReason />
-    <div v-if="plan.elsewhere" class="split-row">
-      <CommitHereButton />
     </div>
     <OrRule />
     <SuggestSplitButton />
@@ -46,14 +40,9 @@ const plan = useCommitPlanStore();
 }
 
 .summary-row,
-.commit-row,
-.split-row {
+.commit-row {
   display: flex;
   gap: 0.375rem;
-}
-
-.split-row {
-  align-items: center;
 }
 
 .grow {

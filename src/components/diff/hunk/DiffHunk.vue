@@ -27,6 +27,7 @@ const diff = useDiff();
   margin: 0.5rem 0.75rem 0;
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 </style>

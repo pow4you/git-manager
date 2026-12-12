@@ -27,6 +27,8 @@
   --lane-7: #cf222e;
   --diff-add: #e6ffec;
   --diff-del: #ffebe9;
+  --diff-add-word: #9be9a8;
+  --diff-del-word: #ffb3b0;
   /* Surfaces and effects. */
   --surface-toolbar: #e9eef5;
   --surface-sidebar: #eff3f8;
@@ -96,6 +98,8 @@
   --lane-7: #f85149;
   --diff-add: rgb(46 160 67 / 0.15);
   --diff-del: rgb(248 81 73 / 0.15);
+  --diff-add-word: rgb(46 160 67 / 0.5);
+  --diff-del-word: rgb(248 81 73 / 0.5);
   --surface-toolbar: #131a24;
   --surface-sidebar: #10161f;
   --sidebar-hover: #1a2331;
@@ -106,6 +110,28 @@
 
 * {
   box-sizing: border-box;
+}
+
+/* The app's tooltip (see tooltip.ts): dark in both themes, left-aligned, first line as heading. */
+.app-tooltip {
+  position: fixed;
+  z-index: 10000;
+  max-width: min(32rem, calc(100vw - 1rem));
+  padding: 0.3125rem 0.5rem;
+  border: 0.0625rem solid rgb(255 255 255 / 0.1);
+  border-radius: 0.375rem;
+  background: #24292f;
+  color: #f6f8fa;
+  box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 0.3);
+  font: 0.75rem/1.4 var(--font);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.app-tooltip-rest {
+  margin-top: 0.125rem;
+  color: #b1bac4;
 }
 
 html,

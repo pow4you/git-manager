@@ -11,11 +11,10 @@ import { useReposStore } from "./repos";
 import { useUiStore } from "./ui";
 
 /**
- * Committing from the Changes view. Commit writes what is staged as one commit; only its branch is
- * picked: the checked-out one, or the branch it belongs on (a child it builds on, a new branch off
- * a protected or busy one). Suggest split cuts the changes into several commits on their branches
- * and opens the review sheet. Both are worked out in the background while Changes is open, so their
- * buttons can say what they would do.
+ * Committing from the Changes view. Commit writes what is staged as one commit to the checked-out
+ * branch. Split cuts the changes into several commits on their branches and opens the review
+ * sheet; it is worked out in the background while Changes is open, so its button can say what it
+ * would do.
  */
 export const useCommitPlanStore = defineStore("commitPlan", () => {
   const changes = useChangesStore();
@@ -74,14 +73,6 @@ export const useCommitPlanStore = defineStore("commitPlan", () => {
     return result;
   }
 
-  /** What Commit would do with what is staged. */
-  const preview = background(
-    () => [active.value, changes.summary, changes.description, changes.stagedCount, repo.version, repo.headProtected],
-    () => !changes.stagedCount,
-    300,
-    (path) => api.commitPlan(path, planOptions(true)),
-  );
-
   /** What Suggest split would do. */
   const splitPreview = background(
     () => [active.value, changes.summary, changes.description, changes.stagedCount, repo.files.length, repo.version, repo.headProtected],
@@ -89,12 +80,6 @@ export const useCommitPlanStore = defineStore("commitPlan", () => {
     500,
     (path) => api.commitPlan(path, planOptions(false)),
   );
-
-  /** The branch the commit goes to when it is not the checked-out one. */
-  const elsewhere = computed(() => {
-    const p = preview.value;
-    return p && !p.direct && p.commits.length === 1 ? p.lanes[p.commits[0].lane] : null;
-  });
 
   /** One commit from what is staged: where the plan puts it, or on the checked-out branch with
    * `here`. A commit for another branch switches to it. */
@@ -139,5 +124,5 @@ export const useCommitPlanStore = defineStore("commitPlan", () => {
     }
   }
 
-  return { branch, splitting, canCommit, canSplit, preview, splitPreview, elsewhere, commit, suggestSplit };
+  return { branch, splitting, canCommit, canSplit, splitPreview, commit, suggestSplit };
 });
