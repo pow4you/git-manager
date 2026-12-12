@@ -4,6 +4,7 @@ import { i18n } from "./i18n";
 import App from "./App.vue";
 import "./style.css";
 import "./theme";
+import "./tooltip";
 
 async function boot() {
   // In a plain browser during development there is no Tauri backend; use recorded data.
