@@ -1,4 +1,34 @@
 {
   "olderThanLoaded": "{branch} points to a commit older than the loaded history.",
-  "workTree": "Uncommitted changes ({n} file, +{added} -{deleted}) | Uncommitted changes ({n} files, +{added} -{deleted})"
+  "workTree": "Uncommitted changes ({n} file, +{added} -{deleted}) | Uncommitted changes ({n} files, +{added} -{deleted})",
+  "detail": {
+    "loading": "Loading...",
+    "empty": "Select a commit.",
+    "author": "Author",
+    "date": "Date",
+    "committer": "Committer",
+    "commit": "Commit",
+    "parent": "Parent | Parents",
+    "noParent": "none (first commit)",
+    "copyHash": "Copy full hash",
+    "goToParent": "Go to parent",
+    "reshapeFromHere": "Reshape from here...",
+    "reshapeTitle": "Reorder, reword, squash, split or drop this commit and the ones after it on the current branch",
+    "files": "{n} file | {n} files",
+    "firstParent": "(compared with the first parent)"
+  },
+  "previewHint": "Click a file to preview it",
+  "graph": {
+    "empty": "No commits yet.",
+    "truncated": "Older history not shown ({n} most recent commits).",
+    "refTitle": "{name} (right-click for branch actions, drag onto a branch to merge)",
+    "reorderHint": "Reorder here in Reshape..."
+  },
+  "workTreeDetail": {
+    "title": "Uncommitted changes",
+    "files": "{n} file | {n} files",
+    "staged": ", {n} staged",
+    "openChanges": "Open Changes"
+  },
+  "resize": "Drag to resize"
 }

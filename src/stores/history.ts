@@ -1,11 +1,12 @@
 import { defineStore } from "pinia";
-import { ref, watch } from "vue";
-import type { Branch, CommitDetail } from "@/api";
+import { computed, ref, watch } from "vue";
+import type { Branch, CommitDetail, FileChange, FileStatus } from "@/api";
 import { api, WORK_TREE } from "@/api";
 import { t } from "@/i18n";
 import { useNoticesStore } from "./notices";
 import { useRepoStore } from "./repo";
 import { useReposStore } from "./repos";
+import type { CommitFileRef } from "@/composables/useDiff";
 import { useUiStore } from "./ui";
 
 /** The commit selected in the graph and its details. */
@@ -21,6 +22,39 @@ export const useHistoryStore = defineStore("history", () => {
   const reveal = ref<{ hash: string } | null>(null);
   /** Asks the graph to scroll back to the top; bumped on every request. */
   const scrollTop = ref(0);
+
+  // ----- Preview: a file of the selected commit, or an uncommitted file, shown below the graph -----
+
+  const preview = ref<CommitFileRef | null>(null);
+  /** Path of the uncommitted file previewed while the work tree row is selected. */
+  const workTreePreview = ref<string | null>(null);
+  const workTreeFile = computed(() => repo.files.find((f) => f.path === workTreePreview.value) ?? null);
+  const previewOpen = computed(() => !!preview.value || !!workTreeFile.value);
+
+  function previewFile(f: FileChange) {
+    if (!detail.value) return;
+    preview.value = { hash: detail.value.hash, path: f.path, oldPath: f.oldPath, status: f.status };
+  }
+
+  function previewWorkTreeFile(f: FileStatus) {
+    workTreePreview.value = f.path;
+  }
+
+  function closePreview() {
+    preview.value = null;
+    workTreePreview.value = null;
+  }
+
+  // Another commit keeps the preview on the same file if it has it, else its first file.
+  watch(detail, (d) => {
+    if (!preview.value) return;
+    if (!d || !d.files.length) {
+      preview.value = null;
+      return;
+    }
+    previewFile(d.files.find((f) => f.path === preview.value!.path) ?? d.files[0]);
+  });
+  watch(selected, (hash) => hash !== WORK_TREE && (workTreePreview.value = null));
 
   let token = 0;
   async function select(hash: string | null, opts: { reload?: boolean } = {}) {
@@ -71,6 +105,7 @@ export const useHistoryStore = defineStore("history", () => {
     selected.value = null;
     detail.value = null;
     loading.value = false;
+    closePreview();
   }
 
   // After every reload, keep the selection while its commit is still there; else the checked-out
@@ -85,5 +120,23 @@ export const useHistoryStore = defineStore("history", () => {
     },
   );
 
-  return { selected, detail, loading, reveal, scrollTop, select, selectAndReveal, showBranch, selectHead, reset };
+  return {
+    selected,
+    detail,
+    loading,
+    reveal,
+    scrollTop,
+    preview,
+    workTreePreview,
+    workTreeFile,
+    previewOpen,
+    select,
+    selectAndReveal,
+    showBranch,
+    selectHead,
+    reset,
+    previewFile,
+    previewWorkTreeFile,
+    closePreview,
+  };
 });
