@@ -4,7 +4,7 @@ import { json, usePersisted } from "@/persisted";
 export type GraphColumn = "author" | "sha" | "date";
 
 /** Widths in pixels, inner padding included; the message column takes the rest. */
-const DEFAULTS: Record<GraphColumn, number> = { author: 160, sha: 80, date: 136 };
+const DEFAULTS: Record<GraphColumn, number> = { author: 128, sha: 92, date: 136 };
 const MIN = 40;
 const MAX = 480;
 
