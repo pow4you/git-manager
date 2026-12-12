@@ -1674,7 +1674,7 @@ fn revert_reset_and_check_out_a_commit() {
 
     // Reset back to `one`: two commits plus the revert come back as uncommitted changes.
     let one = tip(&f, "topic~3");
-    let msg = commits::reset_to(&f.work, &one).unwrap();
+    let msg = commits::reset_to(&f.work, &one, "mixed").unwrap();
     assert!(msg.contains("3 commits"), "{msg}");
     assert_eq!(tip(&f, "topic"), one);
     assert!(f.work.join("three.txt").exists());
@@ -1683,6 +1683,26 @@ fn revert_reset_and_check_out_a_commit() {
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
     assert_ne!(tip(&f, "topic"), before);
     assert_eq!(tip(&f, "topic~1"), before);
+
+    // Hard: refused with uncommitted changes; on a clean tree it drops the commits, and Undo
+    // brings back both the branch and the files.
+    let now = tip(&f, "topic");
+    std::fs::write(f.work.join("one.txt"), "changed").unwrap();
+    assert!(commits::reset_to(&f.work, &one, "hard").is_err());
+    sh(&f.work, &["checkout", "--", "one.txt"]);
+    commits::reset_to(&f.work, &one, "hard").unwrap();
+    assert_eq!(tip(&f, "topic"), one);
+    assert!(!f.work.join("three.txt").exists());
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(tip(&f, "topic"), now);
+    assert!(f.work.join("three.txt").exists());
+
+    // Soft: the changes come back staged.
+    commits::reset_to(&f.work, &one, "soft").unwrap();
+    assert!(sh(&f.work, &["diff", "--cached", "--name-only"]).contains("three.txt"));
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(tip(&f, "topic"), now);
 
     commits::checkout_commit(&f.work, &two).unwrap();
     assert_eq!(sh(&f.work, &["branch", "--show-current"]), "");
