@@ -2,9 +2,12 @@
 // branch picker (the first few) and search everything (all). Each runs through the stores, like
 // menu items.
 import { t } from "@/i18n";
+import { shortcutLabel } from "@/shortcuts";
+import { useDialogsStore } from "@/stores/dialogs";
 import { useGithubStore } from "@/stores/github";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
+import { useSettingsStore } from "@/stores/settings";
 import { useUiStore } from "@/stores/ui";
 
 /** The actions the branch picker shows on top. */
@@ -27,6 +30,8 @@ export function appActions(): AppAction[] {
   const repo = useRepoStore();
   const github = useGithubStore();
   const ui = useUiStore();
+  const dialogs = useDialogsStore();
+  const settings = useSettingsStore();
   const head = repo.headBranch;
   const blocked = ops.busy || repo.opBlocked ? t("menus.blocked") : false;
 
@@ -58,6 +63,35 @@ export function appActions(): AppAction[] {
   out.push(
     { id: "commit", label: t("menus.app.commit"), run: () => ui.startCommit() },
     { id: "newBranch", label: t("menus.app.newBranch"), command: "git switch -c <name>", run: () => ops.newBranch() },
+    {
+      id: "stash",
+      label: t("menus.app.stash"),
+      command: "git stash push",
+      disabled: repo.files.length ? false : t("sidebar.noChangesToStash"),
+    },
+    {
+      id: "reshape",
+      label: t("menus.app.reshape"),
+      command: t("toolbar.reshapeTitle"),
+      disabled: !repo.branchInfo?.head ? t("menus.detached") : repo.op?.kind !== "none" ? t("menus.blocked") : false,
+    },
+  );
+  if (repo.op?.undo)
+    out.push({
+      id: "undo",
+      label: t("menus.app.undo", { what: repo.op.undo }),
+      disabled: ops.busy ? t("menus.blocked") : false,
+    });
+  out.push(
+    {
+      id: "openInIde",
+      label: t("toolbar.openInIde", { ide: settings.ideName }),
+    },
+    {
+      id: "branchPicker",
+      label: t("menus.app.branchPicker"),
+      shortcut: shortcutLabel("branchPicker"),
+    },
   );
   return out;
 }
