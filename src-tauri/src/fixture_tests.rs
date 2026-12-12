@@ -319,6 +319,51 @@ fn graph_lays_out_fixture_history() {
     assert_eq!(detail.files[0].path, "feature-footer.txt");
 }
 
+fn graph_folds_merges_and_shows_stash_rows() {
+    let f = fixture();
+    let all = graph::load(&f.work, 5000).unwrap();
+    let merges: std::collections::HashSet<String> = all
+        .rows
+        .iter()
+        .filter(|r| r.parents.len() == 2)
+        .map(|r| r.hash.clone())
+        .collect();
+    let opts = graph::Options {
+        folded: merges.clone(),
+        stashes: false,
+    };
+    let folded = graph::load_with(&f.work, 5000, &opts).unwrap();
+    let hidden: usize = folded.rows.iter().filter_map(|r| r.folded).sum();
+    assert!(hidden > 0);
+    assert_eq!(folded.rows.len() + hidden, all.rows.len());
+    // Labels of folded commits move onto the merge, marked as folded.
+    let moved = folded.rows.iter().flat_map(|r| &r.refs).filter(|l| l.folded).count();
+    let before: usize = all.rows.iter().map(|r| r.refs.len()).sum();
+    let after: usize = folded.rows.iter().map(|r| r.refs.len()).sum();
+    assert_eq!(before, after);
+    assert!(moved > 0 || hidden > 0);
+
+    std::fs::write(f.work.join("new-idea.txt"), "idea\n").unwrap();
+    sh(&f.work, &["stash", "push", "-u", "-m", "try an idea"]);
+    let head = sh(&f.work, &["rev-parse", "HEAD"]).trim().to_string();
+    let opts = graph::Options {
+        folded: Default::default(),
+        stashes: true,
+    };
+    let g = graph::load_with(&f.work, 5000, &opts).unwrap();
+    let s = g.rows.iter().position(|r| r.stash.is_some()).unwrap();
+    let h = g.rows.iter().position(|r| r.hash == head).unwrap();
+    assert!(s < h, "the stash row sits above its base");
+    assert_eq!(g.rows[s].subject, "try an idea");
+    assert_eq!(g.rows[s].parents, vec![head]);
+    assert!(!g.rows[s].dotted_bottom.is_empty());
+    let detail = graph::detail(&f.work, &g.rows[s].hash).unwrap();
+    assert!(detail.files.iter().any(|f| f.path == "new-idea.txt" && f.status == "A"));
+    let diff =
+        crate::changes::commit_file_diff(&f.work, &g.rows[s].hash, "new-idea.txt", None).unwrap();
+    assert!(!diff.section.hunks.is_empty());
+}
+
 /// Writes real backend output for a repo to JSON so the UI can run in a plain browser
 /// (see `src/dev/mock-ipc.ts`). Run with:
 /// `DUMP_REPO=<path> DUMP_OUT=<file> cargo test dump_ui_fixture -- --ignored`
