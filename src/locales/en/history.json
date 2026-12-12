@@ -21,8 +21,16 @@
   "graph": {
     "empty": "No commits yet.",
     "truncated": "Older history not shown ({n} most recent commits). Click to load more.",
-    "refTitle": "{name} (right-click for branch actions, drag onto a branch to merge)",
-    "reorderHint": "Reorder here in Reshape..."
+    "refTitle": "{name} (double-click to check out, right-click for branch actions, drag onto a branch to merge)",
+    "reorderHint": "Reorder here in Reshape...",
+    "remoteTitle": "Also on {remote}, at the same commit",
+    "remoteOnlyTitle": "{name}: only on the remote (double-click to check out as a local branch)",
+    "checkedOut": "Checked out",
+    "hasBody": "The message has more than this line",
+    "fold": "Fold this merge: hide the commits it brought in (←)",
+    "unfold": "Show the {n} commits this merge brought in (→)",
+    "foldedRef": "{name}: inside the folded merge",
+    "stashOn": "on {branch}"
   },
   "workTreeDetail": {
     "title": "Uncommitted changes",
@@ -44,5 +52,12 @@
     "next": "Next match (Enter)",
     "close": "Close search (Escape)",
     "many": "Showing the first {n} matches."
+  },
+  "columns": {
+    "message": "Message",
+    "author": "Author",
+    "sha": "Commit",
+    "date": "Date",
+    "resize": "Drag to change the width"
   }
 }
