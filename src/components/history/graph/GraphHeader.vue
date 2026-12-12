@@ -32,10 +32,12 @@ const right: GraphColumn[] = ["author", "sha", "date"];
   user-select: none;
 }
 
+/* The same least width as a row's message, so the titles stay over their columns however narrow. */
 .message {
   flex: 1;
 }
 
+/* A column runs from its line to the next one, like its cells in the rows (same padding). */
 .col {
   position: relative;
   flex: none;
