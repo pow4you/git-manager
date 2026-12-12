@@ -5,7 +5,7 @@ import { computed } from "vue";
 import type { FolderTreeRow } from "@/branchTree";
 import { t } from "@/i18n";
 import { useSidebarStore } from "@/stores/sidebar";
-import FoldChevron from "./FoldChevron.vue";
+import FoldChevron from "@/components/ui/FoldChevron.vue";
 import RowName from "./RowName.vue";
 import SidebarRow from "./SidebarRow.vue";
 import UnderCount from "./UnderCount.vue";

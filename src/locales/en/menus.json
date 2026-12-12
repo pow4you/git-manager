@@ -81,5 +81,23 @@
     "title": "Uncommitted changes",
     "openChanges": "Open Changes"
   },
-  "empty": "Nothing to do here."
+  "empty": "Nothing to do here.",
+  "app": {
+    "fetch": "Fetch",
+    "pull": "Pull",
+    "push": "Push",
+    "commit": "Commit...",
+    "newBranch": "New branch...",
+    "stash": "Stash changes...",
+    "reshape": "Reshape the current branch...",
+    "undo": "Undo {what}",
+    "cleanup": "Clean up branches...",
+    "refresh": "Refresh",
+    "branchPicker": "Switch branch...",
+    "showChanges": "Show Changes",
+    "showHistory": "Show History",
+    "showQueue": "Show scheduled pushes and commits",
+    "settings": "Open Settings",
+    "graphSearch": "Search the graph..."
+  }
 }

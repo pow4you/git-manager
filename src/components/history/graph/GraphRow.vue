@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Box: one commit of the graph: lanes, branch labels, subject, author and date. Click selects it,
 // right-click opens its menu; it can be dragged onto a branch, or onto another commit of the
-// branch to reorder.
+// branch to reorder. While a graph search shows, rows that do not match are dimmed.
 import { computed } from "vue";
 import type { Row } from "@/api";
 import { WORK_TREE } from "@/api";
@@ -9,6 +9,7 @@ import type { DropDetail } from "@/drag";
 import { startDrag } from "@/drag";
 import { t } from "@/i18n";
 import { openRowMenu } from "@/menus";
+import { useGraphSearchStore } from "@/stores/graphSearch";
 import { useHistoryStore } from "@/stores/history";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
@@ -20,6 +21,7 @@ import RowText from "./RowText.vue";
 
 const props = defineProps<{ row: Row }>();
 const history = useHistoryStore();
+const search = useGraphSearchStore();
 const operations = useOperationsStore();
 const repo = useRepoStore();
 
@@ -46,7 +48,12 @@ function drag(e: PointerEvent) {
 <template>
   <div
     class="row"
-    :class="{ selected: row.hash === history.selected, worktree: isWorkTree }"
+    :class="{
+      selected: row.hash === history.selected,
+      worktree: isWorkTree,
+      unmatched: search.active && !search.isMatch(row.hash),
+      match: search.active && search.isMatch(row.hash),
+    }"
     :data-accept="reorderable ? 'chain' : undefined"
     :data-drop-id="row.hash"
     :data-hint-commit="t('history.graph.reorderHint')"
@@ -77,6 +84,14 @@ function drag(e: PointerEvent) {
 
 .row:hover {
   background: var(--bg-hover);
+}
+
+.row.unmatched > * {
+  opacity: 0.35;
+}
+
+.row.match .text {
+  font-weight: 600;
 }
 
 .row.selected {

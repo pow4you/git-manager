@@ -9,6 +9,10 @@ import { useNoticesStore } from "./stores/notices";
 import { useQueueStore } from "./stores/queue";
 import { useReposStore } from "./stores/repos";
 import { useSettingsStore } from "./stores/settings";
+import { usePickerStore } from "./stores/picker";
+import { useSearchStore } from "./stores/search";
+import { useGraphSearchStore } from "./stores/graphSearch";
+import { useShortcuts } from "./shortcuts";
 import DialogHost from "@/components/app/DialogHost.vue";
 import FolderDropOverlay from "@/components/app/FolderDropOverlay.vue";
 import MenuHost from "@/components/app/MenuHost.vue";
@@ -17,6 +21,7 @@ import Welcome from "@/components/app/Welcome.vue";
 import Banners from "@/components/banners/Banners.vue";
 import DragGhost from "@/components/app/DragGhost.vue";
 import Toolbar from "@/components/toolbar/Toolbar.vue";
+import SearchPalette from "@/components/search/SearchPalette.vue";
 
 const notices = useNoticesStore();
 const queue = useQueueStore();
@@ -24,6 +29,12 @@ const repos = useReposStore();
 const settings = useSettingsStore();
 
 useRefreshOnFocus();
+const search = useSearchStore();
+useShortcuts({
+  branchPicker: () => repos.current && usePickerStore().toggle(),
+  search: () => repos.current && search.toggle(),
+  graphSearch: () => repos.current && useGraphSearchStore().show(),
+});
 useSettingsDismiss();
 
 let unlistenQueue: (() => void) | null = null;
@@ -52,6 +63,7 @@ onBeforeUnmount(() => unlistenQueue?.());
     <Welcome v-else />
     <DragGhost />
     <FolderDropOverlay />
+    <SearchPalette v-if="search.open" />
     <MenuHost />
     <DialogHost />
   </div>

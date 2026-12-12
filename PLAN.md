@@ -2,7 +2,9 @@
 
 Status (2026-12-11, later): Phase 7 (M20 to M27) approved: execution compared with Git Revenge, GitVolt, Fork and GitKraken, plus forge sections, worktrees, tags, clone options, and keyboard and search. The graph look follows Fork. Approved 2026-12-11. On 2026-12-12 M20 (find anything: branch picker, search, favourites) was put first and the rest moved up one; it can start now that M19 is done.
 
-Status (2026-12-12, later): M19 is merged into main. M20 is in progress on the branch `M20`: steps 1 to 3 built (recent checkouts, tags, commit search and file list from Rust; fuzzysort matching; favourites and sort order in the sidebar and picker).
+Status (2026-12-12, evening): M20 is done on the branch `M20`, not merged into main yet: recent checkouts, tags, commit search, graph search and the file list from Rust; fuzzysort matching; favourites and one sort order for sidebar and picker; the branch picker (Ctrl+B), search everything (Ctrl+P) and graph search (Ctrl+F); README, HOW-TO-USE and screenshots (`branch-picker`, `search`, `graph-search`, the others retaken). Checked in the browser build with mock data; not yet in the desktop app. M21 is next.
+
+Status (2026-12-12, later): M19 is merged into main. M20 started on the branch `M20`.
 
 Status (2026-12-12): M19 (UI overhaul) is done on the branch `M19`, not merged yet. The UI before it is kept on `legacy/ui-v1` (at `3524079`). M18 is merged into main.
 
@@ -51,7 +53,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | **Phase 6: UI overhaul** | | | |
 | M19 | Components, Pinia stores, strings in i18n | done on `M19`, not merged yet | M18 |
 | **Phase 7: execution** | | | |
-| M20 | Find anything: branch picker, search, favourites | in progress on `M20` | M19 |
+| M20 | Find anything: branch picker, search, favourites | done on `M20`, not merged yet | M19 |
 | M21 | Graph and menus: Fork-style rows, square bends, stash rows, context menus | planned | M19 |
 | M22 | Sidebar sections, worktrees, tags | planned | M19 |
 | M23 | Shortcuts, git log, conflict check | planned | M19 |

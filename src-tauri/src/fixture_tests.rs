@@ -188,6 +188,31 @@ fn search_commits_by_message_author_and_sha() {
 }
 
 #[test]
+fn graph_search_by_message_path_and_diff() {
+    let f = fixture();
+    let subjects = |q: &str, diffs: bool| -> Vec<String> {
+        let mut s: Vec<String> = find::graph_search(&f.work, q, diffs, 100)
+            .hashes
+            .iter()
+            .map(|h| sh(&f.work, &["log", "-1", "--format=%s", h]))
+            .collect();
+        s.sort();
+        s
+    };
+    assert_eq!(subjects("FOOTER", false), ["Merge feature/footer", "feature/footer"]);
+    assert_eq!(subjects("path:wip.txt", false), ["unmerged work"]);
+    assert_eq!(subjects("path:feature-search.txt search", false), ["feature/search"]);
+    // "old" is only in dep.txt's contents, on the stale remote branch.
+    assert!(subjects("old", false).is_empty());
+    assert_eq!(subjects("old", true), ["upgrade dep"]);
+    let wip = sh(&f.work, &["rev-parse", "wip"]);
+    assert_eq!(find::graph_search(&f.work, &wip[..8], false, 100).hashes, [wip]);
+    let all = find::graph_search(&f.work, "test", false, 2);
+    assert_eq!((all.hashes.len(), all.truncated), (2, true));
+    assert!(find::graph_search(&f.work, " path: ", false, 100).hashes.is_empty());
+}
+
+#[test]
 fn cleanup_lists_merged_preselected_and_stale_unselected() {
     let f = fixture();
     let c = cleanup::candidates(&f.work, 90, now()).unwrap();

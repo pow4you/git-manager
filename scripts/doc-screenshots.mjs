@@ -186,6 +186,14 @@ async function type(spec, text) {
   await sleep(600);
 }
 
+/** A key on the focused element (or `spec`), as the app's handlers see it. */
+async function key(name, { spec = null, ctrl = false, shift = false, times = 1, wait = 250 } = {}) {
+  const target = spec ? `__doc.find(${JSON.stringify(spec)})` : "(document.activeElement ?? document.body)";
+  for (let i = 0; i < times; i++)
+    await js(`${target}.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(name)}, ctrlKey: ${ctrl}, shiftKey: ${shift}, bubbles: true, cancelable: true }))`);
+  await sleep(wait);
+}
+
 async function choose(spec, value) {
   await js(`(() => { const el = __doc.find(${JSON.stringify(spec)}); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await sleep(500);
@@ -317,7 +325,53 @@ const scenes = {
       { n: 4, target: btn("Close"), at: "right" },
       { n: 5, target: { sel: ".sidebar .badge.groups" }, at: "right" },
       { n: 6, target: { sel: ".commit-row button.primary" }, at: "tl" },
-      { n: 7, target: { sel: ".commit .child-reason" }, at: "left" },
+    ]);
+  },
+
+  async "branch-picker"() {
+    await click(tab("History"));
+    await key("b", { ctrl: true, wait: 500 });
+    // Past the five actions to the first branch, so its › shows.
+    await key("ArrowDown", { times: 5 });
+    await shoot("branch-picker", [
+      { n: 1, target: ".switcher .menu .head input", at: "tl" },
+      { n: 2, target: [{ sel: ".switcher .row", text: "Fetch" }, { sel: ".switcher .row", text: "New branch..." }], at: "right" },
+      { n: 3, target: { sel: ".switcher .group", text: "Recent", contains: true }, at: "right" },
+      { n: 4, target: { sel: ".switcher .row .star.on", nth: 0 }, at: "left", pad: 3 },
+      { n: 5, target: [{ sel: ".switcher .row .count", nth: 0 }, { sel: ".switcher .row .upstream", nth: 0 }], at: "bl" },
+      { n: 6, target: ".switcher .row.active .arrow", at: "right", pad: 3 },
+      { n: 7, target: ".switcher .gear", at: "tr", pad: 2 },
+    ]);
+  },
+
+  async search() {
+    await click(tab("History"));
+    await key("p", { ctrl: true, wait: 500 });
+    await type(".palette input", "search");
+    await sleep(500);
+    await shoot("search", [
+      { n: 1, target: ".palette input", at: "tl" },
+      { n: 2, target: { sel: ".palette .group", nth: 1 }, at: "left" },
+      { n: 3, target: { sel: ".palette .result .hit", nth: 1 }, at: "tr", pad: 3 },
+      { n: 4, target: { sel: ".palette .group", nth: 3 }, at: "left" },
+      { n: 5, target: { sel: ".palette .result .detail", nth: 3 }, at: "tr", pad: 3 },
+      { n: 6, target: { sel: ".palette .group", nth: 4 }, at: "left" },
+    ]);
+  },
+
+  async "graph-search"() {
+    await click(tab("History"));
+    await key("f", { ctrl: true, wait: 400 });
+    await type(".bar[role=search] input", "upgrade");
+    await sleep(400);
+    await key("Enter", { spec: ".bar[role=search] input", wait: 400 });
+    await shoot("graph-search", [
+      { n: 1, target: ".bar[role=search] input", at: "tl" },
+      { n: 2, target: ".bar[role=search] .count", at: "bl", pad: 1 },
+      { n: 3, target: [{ sel: ".bar[role=search] .icon-button", nth: 0 }, { sel: ".bar[role=search] .icon-button", nth: 1 }], at: "b", pad: 1 },
+      { n: 4, target: ".bar[role=search] .diffs", at: "br", pad: 2 },
+      { n: 5, target: ".graph .row.selected", at: "l" },
+      { n: 6, target: { sel: ".graph .row.unmatched", nth: 6 }, at: "l" },
     ]);
   },
 

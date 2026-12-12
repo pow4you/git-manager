@@ -186,6 +186,111 @@ pub fn search_commits(repo: &Path, query: &str, limit: usize) -> Vec<CommitHit> 
     hits
 }
 
+/// Commits found by graph search, among those the graph shows.
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphSearch {
+    pub hashes: Vec<String>,
+    /// More commits matched than `limit`.
+    pub truncated: bool,
+}
+
+/// `text` with every regex character escaped, for `git log -G`.
+fn regex_literal(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if "\\.^$|?*+()[]{}".contains(c) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Graph search: commits of the graph's branches and tags whose message or author contains the
+/// text (case ignored), or whose SHA starts with it; with `diffs`, also those whose changes add
+/// or remove a line containing it. Words starting with `path:` limit the search to those paths;
+/// with only paths, every commit that touched them matches.
+pub fn graph_search(repo: &Path, query: &str, diffs: bool, limit: usize) -> GraphSearch {
+    let mut paths = Vec::new();
+    let mut words = Vec::new();
+    for word in query.split_whitespace() {
+        match word.strip_prefix("path:") {
+            Some(p) if !p.is_empty() => paths.push(p.to_string()),
+            Some(_) => {}
+            None => words.push(word),
+        }
+    }
+    let text = words.join(" ");
+    if text.is_empty() && paths.is_empty() {
+        return GraphSearch {
+            hashes: Vec::new(),
+            truncated: false,
+        };
+    }
+    let n = (limit + 1).to_string();
+    let base = [
+        "log",
+        "--branches",
+        "--remotes",
+        "--tags",
+        "HEAD",
+        "-i",
+        "-n",
+        &n,
+        "--format=%H",
+    ];
+    let run = |filter: Option<&str>, fixed: bool| -> Vec<String> {
+        let mut args: Vec<&str> = base.to_vec();
+        if fixed {
+            args.push("-F");
+        }
+        if let Some(f) = filter {
+            args.push(f);
+        }
+        args.push("--");
+        args.extend(paths.iter().map(String::as_str));
+        git::try_run(repo, &args)
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    };
+
+    let mut found: Vec<String> = Vec::new();
+    if text.is_empty() {
+        found = run(None, false);
+    } else {
+        if text.len() >= 4 && text.chars().all(|c| c.is_ascii_hexdigit()) {
+            let lower = text.to_ascii_lowercase();
+            found.extend(
+                run(None, false)
+                    .into_iter()
+                    .filter(|h| h.starts_with(&lower)),
+            );
+            if paths.is_empty() {
+                let spec = format!("{text}^{{commit}}");
+                if let Some(h) = git::try_run(repo, &["rev-parse", "--verify", "--quiet", &spec]) {
+                    found.push(h.trim().to_string());
+                }
+            }
+        }
+        found.extend(run(Some(&format!("--grep={text}")), true));
+        found.extend(run(Some(&format!("--author={text}")), true));
+        if diffs {
+            found.extend(run(Some(&format!("-G{}", regex_literal(&text))), false));
+        }
+    }
+    let mut seen = HashSet::new();
+    found.retain(|h| seen.insert(h.clone()));
+    let truncated = found.len() > limit;
+    found.truncate(limit);
+    GraphSearch {
+        hashes: found,
+        truncated,
+    }
+}
+
 /// Files tracked in the index, as repository-relative paths with forward slashes.
 pub fn list_files(repo: &Path) -> Result<Vec<String>, String> {
     let out = git::run_raw(repo, &["ls-files", "-z"])?;

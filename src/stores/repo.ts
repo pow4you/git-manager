@@ -8,6 +8,9 @@ import { useReposStore } from "./repos";
 import { useSettingsStore } from "./settings";
 
 /** What git says about the open repository: branches, history, uncommitted files, stashes. */
+/** Commits the graph loads at first. */
+const GRAPH_LIMIT = 5000;
+
 export const useRepoStore = defineStore("repo", () => {
   const notices = useNoticesStore();
   const repos = useReposStore();
@@ -15,6 +18,8 @@ export const useRepoStore = defineStore("repo", () => {
 
   const branchInfo = ref<BranchInfo | null>(null);
   const graph = ref<Graph | null>(null);
+  /** How many commits the graph loads; grows when older history is asked for (until M24 pages it). */
+  const graphLimit = ref(GRAPH_LIMIT);
   const files = ref<FileStatus[]>([]);
   const stashes = ref<Stash[]>([]);
   const op = ref<OperationState | null>(null);
@@ -37,7 +42,7 @@ export const useRepoStore = defineStore("repo", () => {
     try {
       const [info, g, st, state, stashList] = await Promise.all([
         api.listBranches(repo.path),
-        api.loadGraph(repo.path),
+        api.loadGraph(repo.path, graphLimit.value),
         api.workingStatus(repo.path),
         api.operationState(repo.path),
         api.stashList(repo.path).catch(() => [] as Stash[]),
@@ -60,8 +65,26 @@ export const useRepoStore = defineStore("repo", () => {
     }
   }
 
+  /** Loads four times as much history (the "older history not shown" row, graph search). */
+  async function loadMoreHistory() {
+    const repo = repos.current;
+    if (!repo || !graph.value?.truncated) return;
+    graphLimit.value *= 4;
+    const token = ++loadToken;
+    loading.value = true;
+    try {
+      const g = await api.loadGraph(repo.path, graphLimit.value);
+      if (token === loadToken) graph.value = g;
+    } catch (e) {
+      if (token === loadToken) notices.fail(e);
+    } finally {
+      if (token === loadToken) loading.value = false;
+    }
+  }
+
   /** Forgets the previous repository's data. */
   function reset() {
+    graphLimit.value = GRAPH_LIMIT;
     loadToken++;
     loading.value = false;
     branchInfo.value = null;
@@ -207,6 +230,7 @@ export const useRepoStore = defineStore("repo", () => {
   return {
     branchInfo,
     graph,
+    loadMoreHistory,
     files,
     stashes,
     op,
