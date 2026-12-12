@@ -11,6 +11,7 @@ import { useReposStore } from "./stores/repos";
 import { useSettingsStore } from "./stores/settings";
 import { usePickerStore } from "./stores/picker";
 import { useSearchStore } from "./stores/search";
+import { useGraphSearchStore } from "./stores/graphSearch";
 import { useShortcuts } from "./shortcuts";
 import DialogHost from "@/components/app/DialogHost.vue";
 import FolderDropOverlay from "@/components/app/FolderDropOverlay.vue";
@@ -32,6 +33,7 @@ const search = useSearchStore();
 useShortcuts({
   branchPicker: () => repos.current && usePickerStore().toggle(),
   search: () => repos.current && search.toggle(),
+  graphSearch: () => repos.current && useGraphSearchStore().show(),
 });
 useSettingsDismiss();
 
