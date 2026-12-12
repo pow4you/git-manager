@@ -1,0 +1,22 @@
+{
+  "title": "Search everything",
+  "placeholder": "Search actions, branches, commits, files...",
+  "nothing": "Nothing matches.",
+  "searchingCommits": "Searching commits...",
+  "more": "{n} more | {n} more",
+  "checkedOut": "checked out",
+  "openAlready": "Already open",
+  "settingsSection": "Settings: {section}",
+  "olderThanLoaded": "This commit is older than the loaded history; its details are shown on the right.",
+  "groups": {
+    "recent": "Recently picked",
+    "action": "Actions",
+    "branch": "Branches",
+    "tag": "Tags",
+    "stash": "Stashes",
+    "commit": "Commits",
+    "file": "Files",
+    "repo": "Repositories",
+    "setting": "Settings"
+  }
+}

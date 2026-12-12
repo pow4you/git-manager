@@ -87,6 +87,16 @@
     "pull": "Pull",
     "push": "Push",
     "commit": "Commit...",
-    "newBranch": "New branch..."
+    "newBranch": "New branch...",
+    "stash": "Stash changes...",
+    "reshape": "Reshape the current branch...",
+    "undo": "Undo {what}",
+    "cleanup": "Clean up branches...",
+    "refresh": "Refresh",
+    "branchPicker": "Switch branch...",
+    "showChanges": "Show Changes",
+    "showHistory": "Show History",
+    "showQueue": "Show scheduled pushes and commits",
+    "settings": "Open Settings"
   }
 }

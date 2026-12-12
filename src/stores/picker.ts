@@ -7,7 +7,7 @@ import type { MessageKey } from "@/i18n";
 import { t } from "@/i18n";
 import { branchItems } from "@/menus/branch";
 import type { AppAction } from "@/menus/app";
-import { appActions } from "@/menus/app";
+import { PICKER_ACTIONS, appActions } from "@/menus/app";
 import { usePersisted } from "@/persisted";
 import { useBranchesStore } from "./branches";
 import { useMenuStore } from "./menu";
@@ -69,7 +69,7 @@ export const usePickerStore = defineStore("picker", () => {
     const q = query.value.trim();
     const out: PickerRow[] = [];
 
-    for (const m of fuzzyFind(q, appActions(), { text: (a) => a.label }))
+    for (const m of fuzzyFind(q, appActions().filter((a) => PICKER_ACTIONS.includes(a.id)), { text: (a) => a.label }))
       out.push({ kind: "action", key: `action:${m.item.id}`, action: m.item, positions: m.positions });
     if (SHA.test(q))
       out.push({
