@@ -831,6 +831,11 @@ export function relativeTime(unix: number): string {
   return "";
 }
 
+/** Date and time in the locale's short form, for the graph's date column. */
+export function shortDateTime(unix: number): string {
+  return new Date(unix * 1000).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+}
+
 export function formatDate(unix: number): string {
   return new Date(unix * 1000).toLocaleString(undefined, {
     year: "numeric",

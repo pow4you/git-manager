@@ -1,19 +1,22 @@
 <script setup lang="ts">
-// Element: the date column of a graph row, relative ("2 days ago").
-import { relativeTime } from "@/api";
+// Element: the date column of a graph row: date and time in the locale's short form; how long
+// ago as its tooltip.
+import { relativeTime, shortDateTime } from "@/api";
 
 defineProps<{ time: number }>();
 </script>
 
 <template>
-  <div class="date muted">{{ relativeTime(time) }}</div>
+  <div class="date muted" :title="relativeTime(time)">{{ shortDateTime(time) }}</div>
 </template>
 
 <style scoped>
 .date {
   flex: none;
-  width: 6.25rem;
+  width: var(--col-date);
   text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 </style>
