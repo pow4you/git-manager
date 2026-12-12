@@ -5,7 +5,6 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import fixture from "./fixture.json";
-import type { Settings } from "../api";
 import type { RefLabel, Settings } from "../api";
 import type { MockCommit } from "./mockLayout";
 import { fold, layout } from "./mockLayout";
@@ -101,8 +100,6 @@ function fakeCommitDiff(hash: string, path: string) {
   return { path, section: { hunks, binary: false }, tooLarge: false, text: true, firstParent: d.parents.length > 1 ? d.parents[0] : null };
 }
 
-/** The graph with the "Uncommitted changes" row on top, as the backend adds it when the work tree is dirty. */
-function graphWithWorkTree() {
 type MockStash = { hash: string; name: string; message: string; branch: string | null; time: number };
 
 /** The commit a mock stash was made on: its branch's tip, else HEAD. */
@@ -117,14 +114,6 @@ function stashBase(s: MockStash): string {
  */
 function mockGraph(folded: string[], stashes: MockStash[] | null) {
   const head = fixture.branches.headHash as string;
-  const rows = fixture.graph.rows.map((r) => ({ ...r, top: [...r.top] }));
-  const i = rows.findIndex((r) => r.hash === head);
-  if (i < 0 || !fixture.status.length) return fixture.graph;
-  const col = rows[i].col;
-  // Rows above HEAD get a pass-through line in HEAD's column; HEAD's row a line in from the top.
-  for (let j = 0; j < i; j++) {
-    rows[j].top.push([col, col]);
-    rows[j] = { ...rows[j], bottom: [...rows[j].bottom, [col, col]] };
   let commits: MockCommit[] = fixture.graph.rows.map((r) => ({
     hash: r.hash,
     parents: r.parents,
@@ -148,9 +137,6 @@ function mockGraph(folded: string[], stashes: MockStash[] | null) {
       commits[m].refs.push(...commits[i].refs.map((l) => ({ ...l, folded: true })));
     }
   }
-  if (!rows[i].top.some((t) => t[1] === col)) rows[i].top.push([col, col]);
-  const wip = { hash: "worktree", parents: [head], author: "", time: Math.floor(Date.now() / 1000), subject: "Uncommitted changes", col, top: [], bottom: [[col, col]], refs: [] };
-  return { ...fixture.graph, rows: [wip, ...rows] };
   commits = commits.filter((_, i) => !drop.has(i));
   if (fixture.status.length)
     commits.unshift({ hash: "worktree", parents: [head], author: "", email: "", time: Math.floor(Date.now() / 1000), subject: "Uncommitted changes", hasBody: false, refs: [], stash: null });

@@ -27,8 +27,13 @@ const viewHeight = ref(600);
 
 const visible = computed(() => {
   const start = Math.max(0, Math.floor(scrollTop.value / ROW) - OVERSCAN);
-  const end = Math.min(rows.value.length, Math.ceil((scrollTop.value + viewHeight.value) / ROW) + OVERSCAN);
-  return rows.value.slice(start, end).map((row, i) => ({ row, index: start + i }));
+  const end = Math.min(
+    rows.value.length,
+    Math.ceil((scrollTop.value + viewHeight.value) / ROW) + OVERSCAN,
+  );
+  return rows.value
+    .slice(start, end)
+    .map((row, i) => ({ row, index: start + i }));
 });
 
 watch(visible, (v) => authors.want(v.map((x) => x.row)), { immediate: true });
@@ -133,11 +138,18 @@ function onKey(e: KeyboardEvent) {
 </template>
 
 <style scoped>
+.graph-box {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
 
 .graph {
   position: relative;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
-  height: 100%;
   outline: none;
 }
 

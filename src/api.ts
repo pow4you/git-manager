@@ -68,6 +68,8 @@ export interface CommitHit {
 export interface RefLabel {
   name: string;
   kind: "head" | "local" | "remote" | "tag";
+  /** On a commit inside a folded merge; shown on the merge row, greyed. */
+  folded?: boolean;
 }
 
 export type Segment = [number, number];
@@ -616,6 +618,10 @@ export interface Settings {
   repoIde: Record<string, IdeChoice>;
   /** Default branch, naming and layout per repository, keyed by its path. */
   repoBranching: Record<string, RepoBranching>;
+  /** Authors' GitHub pictures in the graph; initials only when off. */
+  authorPictures: boolean;
+  /** Stashes as rows of their own in the graph. */
+  graphStashes: boolean;
 }
 
 export type LayoutKind = "" | "simple" | "environments" | "timeboxed" | "custom";
