@@ -2,6 +2,8 @@
 
 Status (2026-12-11, later): Phase 7 (M20 to M27) approved: execution compared with Git Revenge, GitVolt, Fork and GitKraken, plus forge sections, worktrees, tags, clone options, and keyboard and search. The graph look follows Fork. Approved 2026-12-11. On 2026-12-12 M20 (find anything: branch picker, search, favourites) was put first and the rest moved up one; it can start now that M19 is done.
 
+Status (2026-12-12, later): M19 is merged into main. M20 started on the branch `M20`: research and design written below, building next.
+
 Status (2026-12-12): M19 (UI overhaul) is done on the branch `M19`, not merged yet. The UI before it is kept on `legacy/ui-v1` (at `3524079`). M18 is merged into main.
 
 Status (2026-12-10): M18 is built on the branch `M18` (not merged). One engine (`src-tauri/src/commit_plan/`) behind the Commit and Suggest split buttons replaces the M15 splitter and the M16 auto brancher; the old code is kept on `legacy/splitter-v1` (at `b5848d5`).
@@ -49,7 +51,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | **Phase 6: UI overhaul** | | | |
 | M19 | Components, Pinia stores, strings in i18n | done on `M19`, not merged yet | M18 |
 | **Phase 7: execution** | | | |
-| M20 | Find anything: branch picker, search, favourites | planned | M19 |
+| M20 | Find anything: branch picker, search, favourites | in progress on `M20` | M19 |
 | M21 | Graph and menus: Fork-style rows, square bends, stash rows, context menus | planned | M19 |
 | M22 | Sidebar sections, worktrees, tags | planned | M19 |
 | M23 | Shortcuts, git log, conflict check | planned | M19 |
@@ -405,13 +407,47 @@ Branch picker (the toolbar branch button, Ctrl+B):
 
 Search everything (Ctrl+P):
 7. One field over actions (every menu item; each variant its own entry), branches, tags, stashes, commits (message, SHA, author), files in HEAD (Enter opens in the IDE), recent repositories and settings. Results come in groups with a header per kind, the best 5 of each and "N more". Recently picked results rank first.
-8. Matching: fuzzy over names in the UI, where a prefix beats the start of a word beats letters in order (`fsrc` finds `feat/src`). One small scorer is shared by the picker, the palette and the sidebar filter. Commits are searched in Rust: 7 or more hex digits are tried as a SHA (`git rev-parse --verify`), and the text goes to two `git log --all -i -n 50` calls, `--grep` and `--author`, merged. The search runs 150 ms after the last key and cancels the one before.
+8. Matching: fuzzysort over names in the UI (`fsrc` finds `feat/src`), shared by the picker, the palette and the sidebar filter. Commits are searched in Rust: 7 or more hex digits are tried as a SHA (`git rev-parse --verify`), and the text goes to two `git log --all -i -n 50` calls, `--grep` and `--author`, merged. The search runs 150 ms after the last key and cancels the one before.
 9. Picking a commit selects it in the graph (loading up to it), a stash selects it in the sidebar (its graph row once M21 is in), a file opens in the IDE, an action runs.
 
 Graph search (Ctrl+F, in History):
 10. Message, author, SHA, and `path:` for files. Matches are marked in the graph; Enter and Shift+Enter go to the next and previous. Matches older than the loaded commits load the graph up to them (a larger limit until M24, then its pages). Searching inside diffs (`-G`, as Fork does) is a slower option, off by default.
 
 Components follow the M19 box rule: a search field, a result group, a result row, a branch row, a favourite star and an ahead/behind badge, each its own small component; a `search` store (query, results, recent picks), with favourites and sorting in the branch data's store.
+
+#### How others build it (research 2026-12-12)
+
+- WebStorm (help pages; the source has moved in the repository and was not read): Recent holds up to 5 recently checked-out branches; groups Recent, Local, Remote, Tags; favourites always on top, the main branch starred from the start, the star toggled by hover-click or Space; the gear offers Group by prefix, Show recent branches, Show tags; Ctrl+F returns to the field; incoming and outgoing commits as arrows.
+- GitHub Desktop (`app/src/lib/git/reflog.ts`, `app/src/ui/branches/`): recent branches come from `git log -g --no-abbrev-commit --pretty=oneline HEAD -n 2500 --`, each line matched for `checkout: moving from A to B` and `renamed`, a renamed branch's old name dropped, newest first without duplicates. Groups Default branch, Recent, Other; a group with no match hides with its header. Filtering uses fuzzaldrin-plus, each score divided by the query's score against itself (0 to 1), sorted by score within each group, highlights from the match positions; when the selected row is filtered out, the first row is selected.
+- VS Code's `fuzzyScorer.ts` (the scorer behind quick open): +1 per matched letter, +1 same case, a consecutive run adds `min(n,3)×6 + max(0,n−3)×3`, +8 at the start, +5 after `/` or `\`, +4 after `-`, `_`, `.`, space or `:`, +2 for a camel-case capital. A prefix match on the label beats any other label match. Words separated by spaces must all match; a quoted query must match as one piece. Ties go to the shorter label, then the shorter matched span.
+- fzf: the same idea with gap penalties (−3 to open a gap, −1 per letter) and a doubled bonus on the first letter.
+- Libraries: fuzzysort (about 6 KB, positions, ranking undocumented), uFuzzy (about 7.5 KB, words in any order), microfuzz (2 KB). All are far faster than needed for a few thousand names; ranking is what differs.
+- Not read: VS Code's checkout picker and `git.branchSortOrder` (GitHub rate-limited the files), and the WebStorm source.
+
+#### How it fits this app
+
+- Branch data: `branches::list` already gives each branch its last commit time, ahead and behind, upstream and whether it is checked out, and `BranchInfo` has the default branch (M16) and `origin/HEAD`'s target. Missing: when each branch was last checked out, and tags as a list (tags reach the UI only as graph labels).
+- The sidebar already folds `/` folders and nests branches under parents (`src/branchTree.ts`, WebStorm-style), with folded state kept in `folded-branches` (one key for all repositories). The picker reuses `branchTree` without parent nesting; sorting becomes a comparator passed into it, so the sidebar gets the same order.
+- Matching: fuzzysort as a dependency (decided 2026-12-12: matching and ranking are hard to get right, and an existing module beats our own; the same goes for later milestones). A thin `src/fuzzy.ts` wraps it: prepared targets cached per list, highlight positions, and a small boost for favourites and recent use. The same wrapper serves picker, palette, graph search and the sidebar.
+- Storage: favourites and the sort choice are UI state, kept with `usePersisted` (M19): `favourites:<repo path>` holds only what differs from the defaults (stars added, default branches unstarred), so a renamed default branch is starred without a migration.
+- Actions: the menus in `src/menus/` are per item (branch, commit, stash). Global actions (fetch, pull, push, commit, stash, new branch, reshape, clean up, open in the IDE, settings, switch view) get one list in `src/menus/app.ts` with label, git command, shortcut and run; the picker and the palette read it. Icons and variants come with M21.
+- Checkout of a tag or commit: `commits.rs` already has `git switch --detach`; the picker reuses it.
+- Keys: the app has no global shortcuts yet. `src/shortcuts.ts` holds the keymap in one place (Ctrl+B, Ctrl+P, Ctrl+F now; M23 adds the rest) and ignores keys typed in text fields.
+- Refresh: `repo.refresh()` reloads branches on every refresh, so the reflog read (bounded to 2,500 entries) runs there too; commit search and the file list are only read while the palette is open.
+- Tests: Rust parsing gets fixture tests as usual. The matching wrapper and the sort order are TypeScript, which has no tests yet: add vitest as a dev dependency with `pnpm test`.
+- Strings go to `src/locales/en/toolbar.json` (picker) and a new `search.json`.
+
+#### Order of work, on branch `M20`
+
+Each step leaves the app working; checked with `pnpm build`, `cargo test`, the dev preview on mock IPC, and on this repository.
+
+1. Rust: `last_checkout` per branch from the HEAD reflog (GitHub Desktop's parsing, renames dropped); `tags` in `BranchInfo` (`for-each-ref refs/tags --sort=-creatordate`, peeled to commits); `search_commits` (a SHA via `rev-parse --verify`, else `git log --branches --remotes --tags -i -F -n 50` once with `--grep` and once with `--author`, merged by date; stashes stay out); `list_files` (`git ls-files -z`). Fixture tests; mock IPC and fixture updated.
+2. `src/fuzzy.ts` over fuzzysort, with vitest tests on real branch names from this repo (`fsrc` → `feat/src`, `m19` → `M19` before `m12-docs`, `readme how` → `docs/readme-how-use-5`).
+3. Favourites and order: default branches, stars, the sort setting (Recently used, Recently committed, Name), Recent (5 by last checkout, the checked-out branch first), in the store that serves the sidebar; `branchTree` takes the comparator; sidebar Local and Remote follow it.
+4. Branch picker rebuilt from boxes: actions on top, Recent, Local, Remote, Tags; star, ahead/behind, upstream, › to the branch menu; while searching one ranked list with the folder shown muted and letters highlighted; gear with Group by folder, Show recent, Show tags; Ctrl+B.
+5. Search everything (Ctrl+P): `src/menus/app.ts`, the `search` store, result groups (actions, branches, tags, stashes, commits, files, repositories, settings), best 5 each with "N more", recent picks first, commit search 150 ms after the last key with stale answers dropped.
+6. Graph search (Ctrl+F in History): matches marked, Enter and Shift+Enter, older matches load the graph with a larger limit, `path:` via `git log -- <path>`.
+7. `HOW-TO-USE.md`, README and screenshots (`branch-picker`, `search`).
 
 ### M21: graph and menus: Fork-style rows, metro colours, square bends, stash rows, context menus
 

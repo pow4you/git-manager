@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::{branching, git};
+use crate::{branching, find, git};
 
 /// Branch names taken as the default branch when nothing else tells.
 const NAMES: &[&str] = &["main", "master", "trunk", "develop"];
@@ -96,6 +96,10 @@ pub struct BranchInfo {
     pub parents: std::collections::BTreeMap<String, String>,
     /// Local branches whose commits are offered a child branch.
     pub branch_off: Vec<String>,
+    /// Local branches in the order they were last checked out, newest first.
+    pub recent: Vec<String>,
+    /// Tags, newest first.
+    pub tags: Vec<find::Tag>,
 }
 
 fn parse_track(track: &str) -> (u32, u32, bool) {
@@ -262,6 +266,7 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
         .collect();
     let mut branch_off = branch_off;
     branch_off.sort();
+    let recent = find::recent_branches(repo, &locals);
 
     let head = branches
         .iter()
@@ -279,5 +284,7 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
         head_hash,
         parents,
         branch_off,
+        recent,
+        tags: find::tags(repo),
     })
 }
