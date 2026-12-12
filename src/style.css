@@ -17,14 +17,22 @@
   --badge-head-text: #ffffff;
   --badge-tag: #fff8c5;
   --badge-tag-text: #7d4e00;
-  --lane-0: #2f6fdb;
-  --lane-1: #8250df;
-  --lane-2: #1a7f37;
-  --lane-3: #bf3989;
-  --lane-4: #bc4c00;
-  --lane-5: #0598bc;
-  --lane-6: #9a6700;
-  --lane-7: #cf222e;
+  /* Graph lanes: the Vienna metro line colours from Wiener Linien's network map (CMYK, converted
+     with the SWOP profile): U1 to U6, then the pink, light-green and blue lines. Each keeps its
+     OKLab hue; the lightness range is halved around 0.60 (0.74 in the dark theme), chroma is 15 %
+     higher where sRGB allows, and any lane under 3:1 (4.5:1 in the dark theme) is moved until it
+     reaches it. */
+  --lane-0: #e50012;
+  --lane-1: #a35a9b;
+  --lane-2: #d56600;
+  --lane-3: #008e58;
+  --lane-4: #008784;
+  --lane-5: #98662f;
+  --lane-6: #d86885;
+  --lane-7: #8c9c00;
+  --lane-8: #0087ba;
+  --status-modified: #9a6700;
+  --status-renamed: #8250df;
   --diff-add: #e6ffec;
   --diff-del: #ffebe9;
   --diff-add-word: #9be9a8;
@@ -88,14 +96,17 @@
   --badge-head-text: #ffffff;
   --badge-tag: #3a2e05;
   --badge-tag-text: #e3b341;
-  --lane-0: #5b9cf6;
-  --lane-1: #a371f7;
-  --lane-2: #3fb950;
-  --lane-3: #db61a2;
-  --lane-4: #f0883e;
-  --lane-5: #39c5cf;
-  --lane-6: #d29922;
-  --lane-7: #f85149;
+  --lane-0: #ff7164;
+  --lane-1: #d084c8;
+  --lane-2: #ff9655;
+  --lane-3: #2abd7c;
+  --lane-4: #2bb5b1;
+  --lane-5: #c5905a;
+  --lane-6: #ff9bb2;
+  --lane-7: #bfd500;
+  --lane-8: #17b4f5;
+  --status-modified: #d29922;
+  --status-renamed: #a371f7;
   --diff-add: rgb(46 160 67 / 0.15);
   --diff-del: rgb(248 81 73 / 0.15);
   --diff-add-word: rgb(46 160 67 / 0.5);
