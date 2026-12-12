@@ -7,6 +7,9 @@ import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useUiStore } from "@/stores/ui";
 
+/** The actions the branch picker shows on top. */
+export const PICKER_ACTIONS: readonly string[] = ["fetch", "pull", "push", "commit", "newBranch"];
+
 export interface AppAction {
   id: string;
   label: string;
