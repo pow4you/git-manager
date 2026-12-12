@@ -369,9 +369,17 @@ pub fn revert_commit(repo: &Path, hash: &str) -> Result<OperationState, String> 
     finish_step(repo, result)
 }
 
-/// `git reset --mixed`: the commits after `hash` come back as uncommitted changes.
-pub fn reset_to(repo: &Path, hash: &str) -> Result<String, String> {
+/// `git reset --soft|--mixed|--hard` of the checked-out branch to one of its own commits. Soft
+/// keeps the commits' changes staged, mixed as uncommitted changes; hard drops them, and refuses
+/// while tracked files have uncommitted changes, so Undo can bring everything back.
+pub fn reset_to(repo: &Path, hash: &str, mode: &str) -> Result<String, String> {
     ensure_idle(repo)?;
+    let flag = match mode {
+        "soft" => "--soft",
+        "mixed" => "--mixed",
+        "hard" => "--hard",
+        _ => return Err(format!("Unknown reset mode: {mode}")),
+    };
     let branch = current_branch(repo)?;
     let hash = commit_id(repo, hash)?;
     let before = rev(repo, "HEAD").ok_or("No commits yet.")?;
@@ -381,24 +389,41 @@ pub fn reset_to(repo: &Path, hash: &str) -> Result<String, String> {
     if !is_ancestor(repo, &hash, &before)? {
         return Err(format!("The commit is not part of {branch}."));
     }
+    if mode == "hard"
+        && !git::run(repo, &["status", "--porcelain", "--untracked-files=no"])?
+            .trim()
+            .is_empty()
+    {
+        return Err(
+            "Commit or stash the uncommitted changes first: a hard reset would throw them away."
+                .into(),
+        );
+    }
     let count = git::run(repo, &["rev-list", "--count", &format!("{hash}..{before}")])?
         .trim()
         .parse::<usize>()
         .unwrap_or(0);
-    git::run(repo, &["reset", "--mixed", "-q", &hash])?;
-    undo::record_reset(
-        repo,
-        &format!("Reset {branch} to {}", &hash[..7]),
-        RefChange::branch(&branch, Some(before), Some(hash)),
-    )?;
-    Ok(format!(
-        "Reset {branch}: {count} {} back as uncommitted changes.",
-        if count == 1 {
-            "commit is"
-        } else {
-            "commits are"
-        }
-    ))
+    git::run(repo, &["reset", flag, "-q", &hash])?;
+    let label = format!("Reset {branch} to {}", &hash[..7]);
+    let change = RefChange::branch(&branch, Some(before), Some(hash));
+    if mode == "hard" {
+        undo::record(repo, &label, vec![change])?;
+    } else {
+        undo::record_reset(repo, &label, change)?;
+    }
+    let commits = if count == 1 { "commit" } else { "commits" };
+    Ok(match mode {
+        "soft" => format!("Reset {branch}: the changes of {count} {commits} are staged."),
+        "hard" => format!("Reset {branch}: {count} {commits} removed (Undo brings them back)."),
+        _ => format!(
+            "Reset {branch}: {count} {} back as uncommitted changes.",
+            if count == 1 {
+                "commit is"
+            } else {
+                "commits are"
+            }
+        ),
+    })
 }
 
 /// `git switch --detach`; git refuses if uncommitted changes would be overwritten.

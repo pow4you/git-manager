@@ -210,8 +210,9 @@ async fn revert_commit(repo: String, hash: String) -> Result<reshape::OperationS
 }
 
 #[tauri::command]
-async fn reset_to(repo: String, hash: String) -> Result<String, String> {
-    blocking(move || commits::reset_to(&PathBuf::from(repo), &hash)).await
+async fn reset_to(repo: String, hash: String, mode: Option<String>) -> Result<String, String> {
+    let mode = mode.unwrap_or_else(|| "mixed".into());
+    blocking(move || commits::reset_to(&PathBuf::from(repo), &hash, &mode)).await
 }
 
 #[tauri::command]
