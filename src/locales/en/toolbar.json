@@ -37,14 +37,22 @@
   },
   "branch": {
     "label": "Current branch",
-    "title": "Current branch: {branch}. Click to switch.",
-    "filter": "Switch to branch...",
+    "title": "Current branch: {branch}. Click to switch ({shortcut}).",
+    "filter": "Search branches and actions",
     "local": "Local",
     "remote": "Remote",
     "checkedOut": "{branch} is checked out",
     "trackTitle": "git switch {branch}: a new local branch that tracks {remote}",
-    "noMatch": "No branch matches.",
-    "new": "New branch...",
-    "newTitle": "Create a branch and switch to it"
+    "noMatch": "Nothing matches.",
+    "recent": "Recent",
+    "tags": "Tags",
+    "menu": "Branch actions",
+    "checkoutRev": "Check out commit {rev}",
+    "options": {
+      "title": "Picker options",
+      "folders": "Group by folder",
+      "recent": "Show recent branches",
+      "tags": "Show tags"
+    }
   }
 }

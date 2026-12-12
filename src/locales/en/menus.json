@@ -81,5 +81,12 @@
     "title": "Uncommitted changes",
     "openChanges": "Open Changes"
   },
-  "empty": "Nothing to do here."
+  "empty": "Nothing to do here.",
+  "app": {
+    "fetch": "Fetch",
+    "pull": "Pull",
+    "push": "Push",
+    "commit": "Commit...",
+    "newBranch": "New branch..."
+  }
 }
