@@ -1,5 +1,6 @@
 // Actions that belong to the whole repository rather than to one branch or commit: the top of the
-// branch picker, and (step 5) search everything. Each runs through the stores, like menu items.
+// branch picker (the first few) and search everything (all). Each runs through the stores, like
+// menu items.
 import { t } from "@/i18n";
 import { useGithubStore } from "@/stores/github";
 import { useOperationsStore } from "@/stores/operations";
