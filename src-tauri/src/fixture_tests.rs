@@ -174,7 +174,10 @@ fn branches_report_recent_checkouts_and_tags() {
 fn search_commits_by_message_author_and_sha() {
     let f = fixture();
     let hits = find::search_commits(&f.work, "FOOTER", 50);
-    assert_eq!(hits.iter().map(|h| h.subject.as_str()).collect::<Vec<_>>(), ["Merge feature/footer", "feature/footer"]);
+    // Both are made in the same second, so their order is not defined.
+    let mut subjects: Vec<&str> = hits.iter().map(|h| h.subject.as_str()).collect();
+    subjects.sort();
+    assert_eq!(subjects, ["Merge feature/footer", "feature/footer"]);
     assert!(find::search_commits(&f.work, "test", 50).len() >= 5, "author matches");
     // The deleted local branch's commit is still on origin.
     assert_eq!(find::search_commits(&f.work, "upgrade dep", 50).len(), 1);
@@ -319,6 +322,7 @@ fn graph_lays_out_fixture_history() {
     assert_eq!(detail.files[0].path, "feature-footer.txt");
 }
 
+#[test]
 fn graph_folds_merges_and_shows_stash_rows() {
     let f = fixture();
     let all = graph::load(&f.work, 5000).unwrap();

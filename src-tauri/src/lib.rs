@@ -242,6 +242,7 @@ async fn add_github_account(login: String) -> Result<hub::NewAccount, String> {
     blocking(move || hub::add_account(&login)).await
 }
 
+#[tauri::command]
 async fn author_logins(
     app: AppHandle,
     repo: String,

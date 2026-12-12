@@ -3,9 +3,8 @@
 //! Each row carries the node column plus the line segments for its top half (from the row's
 //! top edge to the node's centre line) and bottom half (centre line to bottom edge). Segments
 //! are `[from_column, to_column]`. Lanes keep their column until they end, so pass-through
-//! lines are always vertical.
+//! lines are always vertical. The default branch's line keeps column 0 (Fork's trunk).
 
-use std::collections::HashMap;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -22,7 +21,14 @@ pub struct RefLabel {
     pub name: String,
     /// `head` (checked-out branch or detached HEAD), `local`, `remote` or `tag`.
     pub kind: String,
+    /// On a commit inside a folded merge; shown on the merge row, greyed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub folded: bool,
 }
+
+/// A stash shown as a row of its own above the commit it was made on.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct StashRow {
     /// `stash@{0}`.
     pub name: String,
@@ -68,6 +74,9 @@ pub struct Layout {
     /// The default branch's tip while it is not placed yet: column 0 waits for it.
     trunk: Option<String>,
 }
+
+/// A lane waiting for a commit; dotted while it is a stash's line to its base.
+#[derive(Clone)]
 struct Lane {
     hash: String,
     dotted: bool,
@@ -77,6 +86,9 @@ pub struct Placement {
     pub col: usize,
     pub top: Vec<[usize; 2]>,
     pub bottom: Vec<[usize; 2]>,
+    pub dotted_top: Vec<usize>,
+    pub dotted_bottom: Vec<usize>,
+}
 
 impl Default for Layout {
     fn default() -> Self {
@@ -105,11 +117,15 @@ impl Layout {
     }
 
     fn free_lane(&mut self, except: usize) -> usize {
+        let reserved = self.trunk.is_some();
+        if reserved && self.lanes.is_empty() {
+            self.lanes.push(None);
+        }
         match self
             .lanes
             .iter()
             .enumerate()
-            .position(|(i, l)| l.is_none() && i != except)
+            .position(|(i, l)| l.is_none() && i != except && !(reserved && i == 0))
         {
             Some(i) => i,
             None => {
@@ -245,6 +261,7 @@ fn ref_labels(repo: &Path) -> HashMap<String, Vec<RefLabel>> {
         map.entry(target.to_string()).or_default().push(RefLabel {
             name: f[3].to_string(),
             kind: kind.into(),
+            folded: false,
         });
     }
     let detached = git::try_run(repo, &["symbolic-ref", "--quiet", "HEAD"]).is_none();
@@ -255,6 +272,7 @@ fn ref_labels(repo: &Path) -> HashMap<String, Vec<RefLabel>> {
             RefLabel {
                 name: "HEAD".into(),
                 kind: "head".into(),
+                folded: false,
             },
         );
     }
@@ -270,12 +288,16 @@ fn ref_labels(repo: &Path) -> HashMap<String, Vec<RefLabel>> {
     map
 }
 
+/// What the graph shows besides the commits.
+#[derive(Default)]
 pub struct Options {
     /// Merges whose second-parent commits are folded away.
     pub folded: HashSet<String>,
     /// Stashes as rows of their own.
     pub stashes: bool,
 }
+
+#[cfg(test)]
 pub fn load(repo: &Path, limit: usize) -> Result<Graph, String> {
     load_with(repo, limit, &Options::default())
 }
@@ -747,6 +769,7 @@ mod tests {
         assert_eq!(base.top, vec![[0, 0], [1, 0]]);
     }
 
+    #[test]
     fn trunk_keeps_column_zero() {
         // A feature tip f (on top of main's tip m) comes first in the walk; main still gets 0.
         let mut l = Layout::with_trunk(Some("m".into()));
@@ -759,6 +782,8 @@ mod tests {
         let a = l.place("a", &[]);
         assert_eq!(a.col, 0);
     }
+
+    #[test]
     fn work_tree_row_sits_on_the_trunk() {
         let mut l = Layout::with_trunk(Some("m".into()));
         let w = l.place(WORK_TREE, &p(&["m"]));
@@ -766,6 +791,7 @@ mod tests {
         let m = l.place("m", &[]);
         assert_eq!((m.col, m.top.clone()), (0, vec![[0, 0]]));
     }
+
     fn commit(hash: &str, parents: &[&str]) -> Commit {
         Commit {
             hash: hash.into(),
@@ -778,6 +804,8 @@ mod tests {
             stash: None,
         }
     }
+
+    #[test]
     fn folding_a_merge_hides_what_came_in_through_it() {
         // m = merge(a2, f2); f2 -> f1 -> a1; a2 -> a1
         let commits = vec![
@@ -791,6 +819,8 @@ mod tests {
         let hidden = fold(&commits, &folded);
         assert_eq!(hidden.get(&0), Some(&vec![2, 3]));
     }
+
+    #[test]
     fn folding_keeps_commits_a_shown_branch_builds_on() {
         // g builds on f1, so f1 stays; only f2 is folded away.
         let commits = vec![
@@ -804,6 +834,8 @@ mod tests {
         let folded: HashSet<String> = ["m".to_string()].into();
         assert_eq!(fold(&commits, &folded).get(&1), Some(&vec![3]));
     }
+
+    #[test]
     fn stash_line_is_dotted_down_to_its_base() {
         let mut l = Layout::new();
         let s = l.place_row("s", &p(&["b"]), true);
@@ -814,6 +846,7 @@ mod tests {
         assert_eq!(b.dotted_top, vec![0]);
         assert_eq!(b.top, vec![[0, 0], [1, 0]]);
     }
+
     #[test]
     fn name_status_parses_renames() {
         let files = parse_name_status("M\0a.txt\0R100\0old.rs\0new.rs\0D\0gone\0");
