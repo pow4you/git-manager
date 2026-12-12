@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The label that follows the pointer during a drag, with what dropping here would do.
-import { drag } from "../drag";
+import { drag } from "@/drag";
 </script>
 
 <template>

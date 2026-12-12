@@ -1,0 +1,7 @@
+{
+  "welcome": {
+    "title": "No repository selected",
+    "text": "Add a folder that contains a git repository, start a new one, or clone one from GitHub."
+  },
+  "folderDrop": "Drop a folder to add it as a repository"
+}

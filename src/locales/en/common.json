@@ -3,5 +3,18 @@
   "save": "Save",
   "done": "Done",
   "working": "Working...",
-  "undoNote": "Undo is available afterwards."
+  "undoNote": "Undo is available afterwards.",
+  "fileStatus": {
+    "A": "Added",
+    "M": "Modified",
+    "D": "Deleted",
+    "R": "Renamed",
+    "C": "Copied",
+    "T": "Type changed",
+    "U": "Conflict",
+    "?": "New"
+  },
+  "dropBranch": "Merge into {branch}...",
+  "dropCommit": "Move or copy to {branch}...",
+  "browse": "Browse..."
 }

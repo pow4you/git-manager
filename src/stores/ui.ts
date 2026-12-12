@@ -1,9 +1,9 @@
 import { defineStore } from "pinia";
 import { ref, watch } from "vue";
-import type { SettingsSection } from "@/components/SettingsView.vue";
 
 export type MainView = "changes" | "history" | "queue";
 export type View = MainView | "settings";
+export type SettingsSection = "general" | "branches" | "ide" | "accounts" | "about";
 
 /** Which view fills the main area, and Settings opening in its place. */
 export const useUiStore = defineStore("ui", () => {

@@ -1,11 +1,19 @@
 // English messages, one namespace per area of the UI. English is the source language: every
 // other locale is checked against this shape.
+import app from "./app.json";
+import banners from "./banners.json";
+import changes from "./changes.json";
 import common from "./common.json";
+import diff from "./diff.json";
 import dialogs from "./dialogs";
+import files from "./files.json";
 import history from "./history.json";
+import menus from "./menus.json";
 import operations from "./operations.json";
 import queue from "./queue.json";
 import repos from "./repos.json";
 import settings from "./settings.json";
+import sidebar from "./sidebar.json";
+import toolbar from "./toolbar.json";
 
-export default { common, dialogs, history, operations, queue, repos, settings };
+export default { app, banners, changes, common, diff, dialogs, files, history, menus, operations, queue, repos, settings, sidebar, toolbar };
