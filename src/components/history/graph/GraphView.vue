@@ -84,7 +84,12 @@ function onKey(e: KeyboardEvent) {
         :row="row"
         :style="{ transform: `translateY(${index * ROW}px)` }"
       />
-      <div v-if="truncated" class="placed more muted" :style="{ transform: `translateY(${rows.length * ROW}px)` }">
+      <div
+        v-if="truncated"
+        class="placed more muted"
+        :style="{ transform: `translateY(${rows.length * ROW}px)` }"
+        @click="repo.loadMoreHistory()"
+      >
         {{ t("history.graph.truncated", { n: rows.length }) }}
       </div>
     </div>

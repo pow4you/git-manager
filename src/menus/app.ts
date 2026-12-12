@@ -8,6 +8,7 @@ import { useGithubStore } from "@/stores/github";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useSettingsStore } from "@/stores/settings";
+import { useGraphSearchStore } from "@/stores/graphSearch";
 import { usePickerStore } from "@/stores/picker";
 import { useUiStore } from "@/stores/ui";
 
@@ -99,6 +100,12 @@ export function appActions(): AppAction[] {
       label: t("menus.app.branchPicker"),
       shortcut: shortcutLabel("branchPicker"),
       run: () => usePickerStore().show(),
+    },
+    {
+      id: "graphSearch",
+      label: t("menus.app.graphSearch"),
+      shortcut: shortcutLabel("graphSearch"),
+      run: () => useGraphSearchStore().show(),
     },
     { id: "showChanges", label: t("menus.app.showChanges"), run: () => ui.show("changes") },
     { id: "showHistory", label: t("menus.app.showHistory"), run: () => ui.show("history") },

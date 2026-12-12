@@ -50,6 +50,13 @@ export interface Tag {
 }
 
 /** A commit found by `searchCommits`. */
+/** Graph search: the matching commits, in no order. */
+export interface GraphSearch {
+  hashes: string[];
+  /** More commits matched than were asked for. */
+  truncated: boolean;
+}
+
 export interface CommitHit {
   hash: string;
   subject: string;
@@ -647,6 +654,8 @@ export const api = {
     invoke<CommitHit[]>("search_commits", { repo, query, limit }),
   /** Files tracked in the index, repository-relative. */
   listFiles: (repo: string) => invoke<string[]>("list_files", { repo }),
+  graphSearch: (repo: string, query: string, diffs: boolean, limit?: number) =>
+    invoke<GraphSearch>("graph_search", { repo, query, diffs, limit }),
   commitDetail: (repo: string, hash: string) =>
     invoke<CommitDetail>("commit_detail", { repo, hash }),
   cleanupCandidates: (repo: string, staleDays: number) =>
