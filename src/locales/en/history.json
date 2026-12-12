@@ -20,7 +20,7 @@
   "previewHint": "Click a file to preview it",
   "graph": {
     "empty": "No commits yet.",
-    "truncated": "Older history not shown ({n} most recent commits).",
+    "truncated": "Older history not shown ({n} most recent commits). Click to load more.",
     "refTitle": "{name} (right-click for branch actions, drag onto a branch to merge)",
     "reorderHint": "Reorder here in Reshape..."
   },
@@ -30,5 +30,19 @@
     "staged": ", {n} staged",
     "openChanges": "Open Changes"
   },
-  "resize": "Drag to resize"
+  "resize": "Drag to resize",
+  "search": {
+    "placeholder": "Search message, author, SHA, path:file",
+    "count": "{i} of {n}",
+    "none": "No matches",
+    "searching": "Searching...",
+    "older": "{n} older | {n} older",
+    "olderTitle": "Matches older than the loaded history: load more of it",
+    "inDiffs": "In changes",
+    "inDiffsTitle": "Also find commits whose changes add or remove a line with the text (git log -G; slower)",
+    "prev": "Previous match (Shift+Enter)",
+    "next": "Next match (Enter)",
+    "close": "Close search (Escape)",
+    "many": "Showing the first {n} matches."
+  }
 }

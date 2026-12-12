@@ -97,6 +97,7 @@
     "showChanges": "Show Changes",
     "showHistory": "Show History",
     "showQueue": "Show scheduled pushes and commits",
-    "settings": "Open Settings"
+    "settings": "Open Settings",
+    "graphSearch": "Search the graph..."
   }
 }
