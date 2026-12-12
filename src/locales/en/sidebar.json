@@ -65,5 +65,16 @@
   "stale": "stale",
   "stashTitle": "{message}\n{name}, {when}",
   "stashTitleOn": "{message}\n{name} on {branch}, {when}",
-  "cleanup": "Clean up branches..."
+  "cleanup": "Clean up branches...",
+  "star": {
+    "add": "Add to favourites",
+    "remove": "Remove from favourites"
+  },
+  "sort": {
+    "button": "Sort branches",
+    "title": "Sort branches",
+    "recent": "Recently used",
+    "committed": "Recently committed",
+    "name": "By name"
+  }
 }

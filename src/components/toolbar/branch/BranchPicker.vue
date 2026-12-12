@@ -1,9 +1,10 @@
 <script setup lang="ts">
-// Box: a filter field, local branches (most recent first, the checked-out one on top), remote
+// Box: a filter field, local branches (favourites first, then in the chosen order), remote
 // branches that have no local branch yet, and New branch. Up, Down and Enter pick from the list.
 import { computed, nextTick, ref } from "vue";
 import type { Branch } from "@/api";
 import { t } from "@/i18n";
+import { useBranchesStore } from "@/stores/branches";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useDropdown } from "@/components/ui/dropdown";
@@ -12,6 +13,7 @@ import BranchPickerItem from "./BranchPickerItem.vue";
 import NewBranchMenuButton from "./NewBranchMenuButton.vue";
 
 const operations = useOperationsStore();
+const order = useBranchesStore();
 const repo = useRepoStore();
 const dropdown = useDropdown();
 
@@ -24,7 +26,7 @@ const matches = (name: string) => name.toLowerCase().includes(filter.value.trim(
 const local = computed(() =>
   (repo.branchInfo?.branches ?? [])
     .filter((b) => b.kind === "local" && matches(b.branch))
-    .sort((a, b) => Number(b.isHead) - Number(a.isHead) || b.lastCommit - a.lastCommit),
+    .sort(order.compare),
 );
 /** Switching to one of these creates a local branch that tracks it. */
 const remote = computed(() => {
@@ -32,7 +34,7 @@ const remote = computed(() => {
   const locals = new Set(all.filter((b) => b.kind === "local").map((b) => b.branch));
   return all
     .filter((b) => b.kind === "remote" && b.branch !== "HEAD" && !locals.has(b.branch) && matches(b.name))
-    .sort((a, b) => b.lastCommit - a.lastCommit);
+    .sort(order.compare);
 });
 const items = computed<Branch[]>(() => [...local.value, ...remote.value]);
 

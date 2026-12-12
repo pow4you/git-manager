@@ -6,6 +6,8 @@ export interface MenuItem {
   danger?: boolean;
   /** Disabled, with the reason as tooltip. */
   disabled?: string | false;
+  /** One choice of several: shown with a check when true. */
+  checked?: boolean;
 }
 export type MenuEntry = MenuItem | "separator";
 
