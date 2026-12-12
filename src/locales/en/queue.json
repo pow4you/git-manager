@@ -1,5 +1,31 @@
 {
   "ranFailed": "Could not run \"{label}\": {message}",
   "ranOne": "{label}: {message}",
-  "ranMany": "Ran {n} queued items."
+  "ranMany": "Ran {n} queued items.",
+  "title": "Queue",
+  "scheduler": {
+    "unsupported": "Queued items run while the app is open.",
+    "error": "Queued items run while the app is open. The scheduled task for when it is closed could not be set up: {error}",
+    "active": "Queued items run while the app is open. While it is closed, Windows Task Scheduler starts it in the background every 5 minutes (task \"Git Manager queue\") until the queue is empty.",
+    "inactive": "Queued items run while the app is open, and through Windows Task Scheduler while it is closed."
+  },
+  "empty": "Nothing queued. Use \"Push later...\" or \"Drip-feed push...\" in a branch's menu, or \"Commit later...\" under the commit box.",
+  "needsAttention": "Needs attention",
+  "scheduled": "Scheduled",
+  "finished": "Finished",
+  "clear": "Clear",
+  "wasDue": "{repo} · was due {when}",
+  "laterWait": "{n} later step waits for this one. | {n} later steps wait for this one.",
+  "retry": "Retry",
+  "retryTitle": "Try again now",
+  "cancel": "Cancel",
+  "cancelRest": "Cancel the rest",
+  "cancelRestTitle": "Cancel this step and the later ones",
+  "runningNow": "running now",
+  "waitsFor": "waits for step {step}",
+  "runNow": "Run now",
+  "runNowTitle": "Run it now instead of at the scheduled time",
+  "runsFirst": "Step {step} runs first",
+  "cancelAll": "Cancel all {n}",
+  "cancelAllTitle": "Cancel every remaining step of this drip-feed"
 }

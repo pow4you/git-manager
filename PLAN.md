@@ -321,7 +321,10 @@ App.vue had grown to about 2,000 lines with about 60 refs, 17 dialog flags and e
 Rules:
 - Stores own the state and the actions. Components read stores and call their actions; a feature component takes a prop only to say which item it shows (`BranchRow :branch="b"`).
 - Emits only on generic `ui/` primitives (`v-model`, `close`, `select`). Feature components and dialogs never emit `done`, `error` or `changed`; they call `repo.refresh()` and `notices.say()` themselves.
-- Anything with its own handler or derived state (computed disabled, tooltip, store call) is a component. Pure layout stays markup.
+- Boxes in boxes (decided 2026-12-12; a rule of thumb, not a law). A component is either a box, which holds only other components and text, or one computed element. Every element that does or shows something of its own (button, badge, dot, tag, link, field, row) is its own component, even when it is used once: it can be reused elsewhere, in this project or another, and a later pass deduplicates. Pure layout wrappers stay markup inside the box. Styles move with their component.
+  - Example: the commit header (subject, body, author, date, hash, parents, Reshape from here) is the box `CommitHeader`, holding `CommitSubject`, `CommitBody`, `CommitMeta` with `CopyHashButton` and `ParentLinks`, and `ReshapeFromHereButton`.
+  - Example: the branch list in the sidebar is the box `BranchList`, holding `LocalSection`, `RemoteSection` (one per remote) and `StashSection`; each section holds a `SectionHeader` (with its `+` button) and rows; a `BranchRow` holds its name, indent and fold toggle, `PrBadge`, `ChecksDot`, `AheadBehind` and `StatusTag` (merged, stale).
+- This applies to the whole UI, dialogs included. Only the structure changes: what the app does and how it looks stay the same.
 - No user-facing string literals in `.vue` or `.ts`. Git commands shown on hover stay literal.
 
 Stores (`src/stores/`, setup style): `repos`, `repo`, `github`, `settings`, `history`, `changes`, `operations`, `queue`, `ui`, `dialogs` (one typed request in place of the dialog flags; `confirm()` returns a promise), `notices`. A `usePersisted` helper replaces the scattered localStorage calls.
@@ -334,16 +337,17 @@ i18n: `vue-i18n` (composition mode), English only for now, `src/locales/en/<name
 
 Each step leaves the app working; checked with `pnpm build`, the dev preview on mock IPC and `scripts/doc-screenshots.mjs` (class names used there stay).
 
-1. Foundations: Pinia, vue-i18n, `usePersisted`; `settings`, `notices`, `repos`, `repo` stores; App.vue reads from them.
-2. `dialogs` store and `DialogHost`; dialogs move one at a time; confirm becomes `await dialogs.confirm()`.
-3. `operations` store (run, stash offer, sync, merge, periods); menus to `src/menus/` on the stores.
-4. App shell: toolbar and its buttons, banners, welcome.
-5. Sidebar.
-6. History and the `history` store.
-7. Changes and diff, `changes` store (drafts; no `defineExpose`).
-8. Settings and queue.
-9. Large dialogs: review sheet, resplit, reshape.
-10. Last pass: no raw strings left, old files deleted, docs and screenshots if anything visible changed.
+1. Done: foundations: Pinia, vue-i18n, `usePersisted`; `settings`, `notices`, `repos`, `repo` stores; App.vue reads from them.
+2. Done: `dialogs` store and `DialogHost`; every dialog opens and finishes through the stores; confirm is `await dialogs.confirm()`. Also the `operations`, `ui`, `github`, `queue`, `history` and `changes` stores. The dialogs are still one file each: they get their boxes in step 9.
+3. Done: menus to `src/menus/` on the stores, opened through the `menu` store and `MenuHost`.
+4. Done: sidebar and commit detail in boxes, the first example of the box rule; checked by the maintainer before the rest.
+5. Done: rest of history: graph, work tree detail, preview (state in the `history` store).
+6. Done: app shell: toolbar and its buttons, repo and branch switchers (`ui/Dropdown`), banners, welcome, folder drop; App.vue is a box.
+7. Done: changes and diff (no `defineExpose`). Staging and the commit plan are in the `changes` and `commitPlan` stores; a diff shares its state with its parts through `useDiff`, the file tree through its own context.
+8. Done: settings and queue, with the `settingsForm`, `profiles` and `queue` stores.
+9. Done: dialogs in boxes, one folder each. A dialog provides its state to its parts through a small context (`dialogContext`: `create(request)` returns a reactive object, the parts call `useX()`); `dialogTask` gives busy, error and run. Every dialog is built from `ui/dialog/`: `DialogFrame` (backdrop, size, Escape), `DialogHeader`, `DialogFooter` (start, note and buttons) and `DialogError`; `DialogShell` puts them together for the plain ones. Shared fields and lines are in `dialogs/shared/`.
+   - Spacing rule: a shared part puts its own margins and padding in `:where(...)`, so they have no specificity and the box that places it can change them with a plain class.
+10. Done: last pass. No raw strings left (dates and relative times in `time.json`, the context menu, the branch-name examples in Settings); old files deleted; `DragGhost` in `app/`. Type check, build and `scripts/doc-screenshots.mjs` pass with every selector; the screenshots differ from `docs/images` only by newer mock data and features (branch tree, toolbar order, the children option in Resplit), so they were not replaced.
 
 ## Phase 7: execution (approved 2026-12-11)
 

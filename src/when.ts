@@ -1,4 +1,5 @@
 // Local date and time helpers for the queue and the redate dialog. Times are Unix seconds.
+import { t } from "@/i18n";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -33,8 +34,9 @@ export function nextHour(): number {
   return Math.floor(d.getTime() / 1000);
 }
 
-const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** Names of the days in the messages, indexed like Date.getDay(). */
+export const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"] as const;
 
 /** "Today 14:30", "Tomorrow 09:00", "Tue 10 Dec 09:00", "10 Dec 2025 09:00". */
 export function formatWhen(secs: number, withSeconds = false): string {
@@ -46,21 +48,28 @@ export function formatWhen(secs: number, withSeconds = false): string {
       new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) /
       86_400_000,
   );
-  if (days === 0) return `Today ${time}`;
-  if (days === 1) return `Tomorrow ${time}`;
-  if (days === -1) return `Yesterday ${time}`;
-  const date = `${d.getDate()} ${MONTH[d.getMonth()]}`;
-  if (d.getFullYear() !== today.getFullYear()) return `${date} ${d.getFullYear()} ${time}`;
-  return `${DAY[d.getDay()]} ${date} ${time}`;
+  if (days === 0) return t("time.today", { time });
+  if (days === 1) return t("time.tomorrow", { time });
+  if (days === -1) return t("time.yesterday", { time });
+  const date = t("time.date", { day: d.getDate(), month: t(`time.monthNames.${MONTHS[d.getMonth()]}`) });
+  if (d.getFullYear() !== today.getFullYear()) return t("time.yearDate", { date, year: d.getFullYear(), time });
+  return t("time.weekdayDate", { weekday: t(`time.dayNames.${DAYS[d.getDay()]}`), date, time });
 }
 
 /** "in 5 min", "in 3 h", "2 days ago". */
 export function relative(secs: number): string {
   const diff = secs - nowSecs();
   const abs = Math.abs(diff);
+  const days = Math.round(abs / 86_400);
   const text =
-    abs < 60 ? "less than a minute" : abs < 3600 ? `${Math.round(abs / 60)} min` : abs < 86_400 ? `${Math.round(abs / 3600)} h` : `${Math.round(abs / 86_400)} ${Math.round(abs / 86_400) === 1 ? "day" : "days"}`;
-  return diff >= 0 ? `in ${text}` : `${text} ago`;
+    abs < 60
+      ? t("time.lessThanMinute")
+      : abs < 3600
+        ? t("time.minutes", { n: Math.round(abs / 60) })
+        : abs < 86_400
+          ? t("time.hours", { n: Math.round(abs / 3600) })
+          : t("time.days", days);
+  return diff >= 0 ? t("time.in", { text }) : t("time.ago", { text });
 }
 
 /** Minutes east of UTC at that moment (daylight saving included). */

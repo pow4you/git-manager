@@ -1,0 +1,30 @@
+{
+  "mergeTitle": "Merge commit, compared with its first parent {hash}",
+  "notStaged": "Not staged",
+  "staged": "Staged",
+  "loading": "Loading...",
+  "empty": {
+    "tooLargeCommit": "This diff is too large to show here. Open the file in {ide}.",
+    "binaryCommit": "Binary file.",
+    "notUtf8Commit": "This file is not UTF-8 text.",
+    "noContentCommit": "No content changes (rename, mode change or empty file).",
+    "tooLarge": "This diff is too large to show here. Stage the whole file, or open it in your IDE.",
+    "binary": "Binary file. Stage or unstage it as a whole from the file list.",
+    "notUtf8": "This file is not UTF-8 text. Stage or unstage it as a whole from the file list.",
+    "noContent": "No content changes (mode change or empty file)."
+  },
+  "conflictTag": "conflict",
+  "mergeTag": "merge",
+  "mergeTagTitle": "Compared with the merge's first parent",
+  "open": "Open in {ide}",
+  "openTitle": "Double-click a line to open the file at that line",
+  "close": "Close the preview (Esc)",
+  "closeLabel": "Close the preview",
+  "conflictNotice": "This file has merge conflicts. Resolve them in {ide}, then tick the file to mark it resolved.",
+  "hintStage": "Click lines to stage them",
+  "hintUnstage": "Click lines to unstage them",
+  "stageHunk": "Stage this hunk",
+  "unstageHunk": "Unstage this hunk",
+  "noNewline": "(no newline)",
+  "noNewlineTitle": "No newline at end of file"
+}

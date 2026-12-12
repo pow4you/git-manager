@@ -1,0 +1,7 @@
+{
+  "from": "From",
+  "to": "to",
+  "between": "between",
+  "and": "and",
+  "tooSmall": "The window leaves less than {minutes} minutes per commit: widen the dates, days or hours."
+}

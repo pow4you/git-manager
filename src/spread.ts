@@ -1,5 +1,6 @@
 // The window that spread (staggered) commit dates fall in: dates, weekdays and hours. Used by
 // Spread commit dates and by Stagger dates in the splitter. Times are Unix seconds.
+import { t } from "@/i18n";
 import { fromLocalInput, nowSecs, toDateInput } from "./when";
 
 export interface SpreadWindow {
@@ -11,7 +12,7 @@ export interface SpreadWindow {
   hourTo: number;
 }
 
-export const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export { DAYS } from "./when";
 /** Monday first, for the checkboxes. */
 export const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
@@ -72,7 +73,7 @@ export function spread(keys: string[], segs: [number, number][]): number[] | str
   if (!n) return [];
   const total = segs.reduce((s, [a, b]) => s + (b - a), 0);
   if (total < n * MIN_GAP)
-    return `The window leaves less than ${MIN_GAP / 60} minutes per commit: widen the dates, days or hours.`;
+    return t("dialogs.spread.tooSmall", { minutes: MIN_GAP / 60 });
   const spacing = total / n;
   const out: number[] = [];
   keys.forEach((key, i) => {

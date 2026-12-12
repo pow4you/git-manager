@@ -9,8 +9,12 @@ import newRepo from "./newRepo.json";
 import parent from "./parent.json";
 import publish from "./publish.json";
 import redate from "./redate.json";
+import reshape from "./reshape.json";
+import resplit from "./resplit.json";
+import review from "./review.json";
 import schedule from "./schedule.json";
+import spread from "./spread.json";
 import stash from "./stash.json";
 import sync from "./sync.json";
 
-export default { branch, cleanup, clone, commitTarget, createPr, merge, newRepo, parent, publish, redate, schedule, stash, sync };
+export default { branch, cleanup, clone, commitTarget, createPr, merge, newRepo, parent, publish, redate, reshape, resplit, review, schedule, spread, stash, sync };

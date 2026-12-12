@@ -1,0 +1,8 @@
+{
+  "stageFolder": "Stage everything in this folder",
+  "unstageFolder": "Unstage everything in this folder",
+  "binary": "binary",
+  "deleted": "The file was deleted",
+  "openTitle": "Open the current version in {ide}",
+  "openLabel": "Open {path} in {ide}"
+}

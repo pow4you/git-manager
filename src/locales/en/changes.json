@@ -1,0 +1,42 @@
+{
+  "stageAll": "Stage all",
+  "unstageAll": "Unstage all",
+  "changedFiles": "{n} changed file | {n} changed files",
+  "suggestStage": "Suggest stage",
+  "suggestStageTitle": "Stage only the changes that belong in the next commit (the first commit Suggest split would make), in place of what is staged, and suggest its message",
+  "clean": "No local changes.",
+  "nothing": "Nothing to commit. Changes made in your IDE show up here.",
+  "summary": "Summary (optional)",
+  "description": "Description",
+  "suggest": "Suggest",
+  "suggesting": "...",
+  "suggestTitle": "Write a message from the staged changes: which functions, components and selectors they add, change or remove",
+  "suggestNothingStaged": "Stage changes to get a suggested message.",
+  "suggestNotFree": "Suggest fills only empty fields; clear the summary or the description to get a suggestion.",
+  "commit": {
+    "files": "Commit {n} file | Commit {n} files",
+    "filesTo": "Commit {n} file to {branch} | Commit {n} files to {branch}",
+    "part": "Commit part with {n} file | Commit part with {n} files",
+    "partTo": "Commit part with {n} file to {branch} | Commit part with {n} files to {branch}",
+    "toNewBranch": "Commit to new branch {branch}",
+    "to": "Commit to {branch}",
+    "title": "Commit what is staged as one commit",
+    "nothingStaged": "Stage changes to commit them, or use Suggest split",
+    "later": "Later...",
+    "laterTitle": "Commit what is staged now at a later time",
+    "here": "Commit to {branch} instead",
+    "hereTitle": "Commit what is staged directly to {branch}"
+  },
+  "or": "or",
+  "split": {
+    "suggest": "Suggest split...",
+    "review": "Review changes...",
+    "toNewBranch": "Commit to new branch {branch}...",
+    "to": "Commit to {branch}...",
+    "as": "Commit as {n} commit... | Commit as {n} commits...",
+    "asOn": "Commit as {n} commit on {lanes} branches... | Commit as {n} commits on {lanes} branches...",
+    "whatStaged": "Cut what is staged into commits that each build on the ones before, put each on the branch it belongs on, and review them before anything is written.",
+    "whatAll": "Cut every change into commits that each build on the ones before, put each on the branch it belongs on, and review them before anything is written.",
+    "left": "{n} change has no link to the rest and would stay uncommitted. | {n} changes have no link to the rest and would stay uncommitted."
+  }
+}

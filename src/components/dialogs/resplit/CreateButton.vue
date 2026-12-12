@@ -1,0 +1,28 @@
+<script setup lang="ts">
+// Element: creates the new branches (under the branch, moving the commits off it, or merging
+// them), once the board applies.
+import { computed } from "vue";
+import { t } from "@/i18n";
+import { useResplit } from "./resplit";
+
+const r = useResplit();
+const n = computed(() => r.filled.length);
+const label = computed(() => {
+  if (r.busy) return t("dialogs.resplit.creating");
+  if (r.asChildren && r.canChildren) return t("dialogs.resplit.createUnder", { n: n.value, branch: r.branch }, n.value);
+  if (r.moveOffSource && r.canMoveOff) return t("dialogs.resplit.createMoveOff", { n: n.value, branch: r.branch }, n.value);
+  if (r.mergeAfter && r.canMerge) return t("dialogs.resplit.createMerge", { n: n.value, target: r.mergeTarget ?? "" }, n.value);
+  return t("dialogs.resplit.create", n.value);
+});
+</script>
+
+<template>
+  <button
+    class="primary"
+    :disabled="r.busy || r.loading || r.checking || !r.filled.length || r.problems"
+    :title="t('dialogs.resplit.createTitle', { names: r.filled.map((c) => c.name).join(', ') })"
+    @click="r.submit"
+  >
+    {{ label }}
+  </button>
+</template>
