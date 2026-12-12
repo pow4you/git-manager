@@ -10,7 +10,7 @@ const sidebar = useSidebarStore();
 
 <template>
   <div class="scroll">
-    <LocalSection v-for="sec in sidebar.localSections" :key="sec.role ?? 'local'" :section="sec" />
+    <LocalSection v-for="(sec, i) in sidebar.localSections" :key="sec.role ?? 'local'" :section="sec" :first="i === 0" />
     <RemoteSection v-for="sec in sidebar.remoteSections" :key="sec.remote" :section="sec" />
     <StashSection />
   </div>

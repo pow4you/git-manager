@@ -8,9 +8,11 @@ import type { DropDetail } from "@/drag";
 import { startDrag } from "@/drag";
 import { t } from "@/i18n";
 import { dropOnBranch, openBranchMenu } from "@/menus";
+import { useBranchesStore } from "@/stores/branches";
 import { useHistoryStore } from "@/stores/history";
 import { useRepoStore } from "@/stores/repo";
 import { useSidebarStore } from "@/stores/sidebar";
+import StarButton from "@/components/ui/StarButton.vue";
 import BranchMoreButton from "../branch/BranchMoreButton.vue";
 import ChecksDot from "../branch/ChecksDot.vue";
 import ClosePeriodButton from "../branch/ClosePeriodButton.vue";
@@ -27,6 +29,7 @@ import UnderCount from "./UnderCount.vue";
 
 const props = defineProps<{ row: BranchTreeRow; nested: boolean }>();
 const history = useHistoryStore();
+const branches = useBranchesStore();
 const repo = useRepoStore();
 const sidebar = useSidebarStore();
 
@@ -61,6 +64,12 @@ const title = computed(() => {
     <FoldToggle v-if="row.under" :branch="b.branch" :under="row.under" />
     <span v-else-if="nested" class="fold-space" />
     <RowName>{{ row.label }}</RowName>
+    <StarButton
+      :on="branches.isFavourite(b)"
+      :title="t(branches.isFavourite(b) ? 'sidebar.star.remove' : 'sidebar.star.add')"
+      @click.stop="branches.toggleFavourite(b)"
+      @pointerdown.stop
+    />
     <UnderCount v-if="row.under && sidebar.folded.has(b.branch)" :count="row.under" />
     <ProtectedLock :branch="b" />
     <BranchMoreButton :branch="b" />
@@ -99,5 +108,9 @@ const title = computed(() => {
 .branch:hover .more {
   display: inline-flex;
   align-items: center;
+}
+
+.branch:hover .star {
+  visibility: visible;
 }
 </style>

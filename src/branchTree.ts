@@ -39,12 +39,15 @@ interface Dir {
  * The branches of one section as rows. `parents` nests children under their parent branch
  * (a parent in another section does not count); pass `{}` for no nesting. `folded` holds the
  * folded branch names and folder keys; `scope` keeps folder keys apart between sections.
+ * With `compare`, branches of a level are in that order and each folder sits where its first
+ * branch would; without it, folders come first by name and branches keep the order of `list`.
  */
 export function branchTree(
   list: Branch[],
   scope: string,
   parents: Record<string, string>,
   folded: ReadonlySet<string>,
+  compare?: (a: Branch, b: Branch) => number,
 ): TreeRow[] {
   const names = new Set(list.map((b) => b.branch));
   const kids = new Map<string, Branch[]>();
@@ -61,7 +64,7 @@ export function branchTree(
 
   const level = (siblings: Branch[], depth: number, under: string) => {
     const root: Dir = { dirs: new Map(), leaves: [] };
-    for (const b of siblings) {
+    for (const b of compare ? [...siblings].sort(compare) : siblings) {
       if (seen.has(b.branch)) continue;
       const parts = b.branch.split("/");
       let d = root;
@@ -74,16 +77,33 @@ export function branchTree(
     const inside = (d: Dir): number =>
       [...d.dirs.values()].reduce((n, x) => n + inside(x), 0) +
       d.leaves.reduce((n, l) => n + 1 + count(l.b.branch, new Set([l.b.branch])), 0);
+    /** The branch a folder sorts by: the first in `compare` order, at any depth. */
+    const first = (d: Dir): Branch | undefined =>
+      [d.leaves[0]?.b, ...[...d.dirs.values()].map(first)]
+        .filter((b): b is Branch => !!b)
+        .sort(compare)[0];
     const show = (d: Dir, depth: number, path: string) => {
-      for (const [name, sub] of [...d.dirs.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+      const folder = (name: string, sub: Dir) => {
         const full = `${path}${name}`;
         const key = `dir:${scope}:${under}:${full}`;
         const open = !folded.has(key);
         out.push({ kind: "folder", key, label: name, path: full, depth, count: inside(sub), open });
         if (open) show(sub, depth + 1, `${full}/`);
         else markSeen(sub);
+      };
+      const dirs = [...d.dirs.entries()].sort(([a], [b]) => a.localeCompare(b));
+      if (!compare) {
+        for (const [name, sub] of dirs) folder(name, sub);
+        for (const { b, label } of d.leaves) branch(b, label, depth);
+        return;
       }
-      for (const { b, label } of d.leaves) branch(b, label, depth);
+      type Entry = { at: Branch; show: () => void };
+      const entries: Entry[] = [
+        ...dirs.map(([name, sub]) => ({ at: first(sub)!, show: () => folder(name, sub) })),
+        ...d.leaves.map(({ b, label }) => ({ at: b, show: () => branch(b, label, depth) })),
+      ];
+      entries.sort((x, y) => compare(x.at, y.at));
+      for (const e of entries) e.show();
     };
     const markSeen = (d: Dir) => {
       d.dirs.forEach(markSeen);

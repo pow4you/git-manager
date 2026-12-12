@@ -7,7 +7,9 @@ import type { BranchTreeRow } from "@/branchTree";
 import { startDrag } from "@/drag";
 import { t } from "@/i18n";
 import { openBranchMenu } from "@/menus";
+import { useBranchesStore } from "@/stores/branches";
 import { useHistoryStore } from "@/stores/history";
+import StarButton from "@/components/ui/StarButton.vue";
 import BranchMoreButton from "../branch/BranchMoreButton.vue";
 import ChecksDot from "../branch/ChecksDot.vue";
 import PrBadge from "../branch/PrBadge.vue";
@@ -17,6 +19,7 @@ import SidebarRow from "./SidebarRow.vue";
 
 const props = defineProps<{ row: BranchTreeRow; nested: boolean }>();
 const history = useHistoryStore();
+const branches = useBranchesStore();
 
 const b = computed(() => props.row.b);
 const title = computed(() => `${b.value.name}\n${t("sidebar.lastCommit", { when: relativeTime(b.value.lastCommit) })}`);
@@ -32,6 +35,12 @@ const title = computed(() => `${b.value.name}\n${t("sidebar.lastCommit", { when:
   >
     <span v-if="nested" class="fold-space" />
     <RowName>{{ row.label }}</RowName>
+    <StarButton
+      :on="branches.isFavourite(b)"
+      :title="t(branches.isFavourite(b) ? 'sidebar.star.remove' : 'sidebar.star.add')"
+      @click.stop="branches.toggleFavourite(b)"
+      @pointerdown.stop
+    />
     <BranchMoreButton :branch="b" />
     <PrBadge :branch="b" />
     <ChecksDot :branch="b" />
@@ -49,5 +58,9 @@ const title = computed(() => `${b.value.name}\n${t("sidebar.lastCommit", { when:
 .branch:hover .more {
   display: inline-flex;
   align-items: center;
+}
+
+.branch:hover .star {
+  visibility: visible;
 }
 </style>

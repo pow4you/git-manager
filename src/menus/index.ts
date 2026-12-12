@@ -3,5 +3,6 @@
 export * from "./types";
 export * from "./github";
 export * from "./branch";
+export * from "./branchSort";
 export * from "./commit";
 export * from "./stash";

@@ -29,7 +29,9 @@
     "intoChildrenCmd": "git merge-tree + git commit-tree per commit, then a merge commit per child onto where it started",
     "rename": "Rename...",
     "delete": "Delete...",
-    "checkedOut": "{branch} is checked out. Switch to another branch first."
+    "checkedOut": "{branch} is checked out. Switch to another branch first.",
+    "favourite": "Add to favourites",
+    "unfavourite": "Remove from favourites"
   },
   "commit": {
     "createBranch": "Create branch here...",
