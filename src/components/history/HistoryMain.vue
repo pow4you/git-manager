@@ -39,6 +39,7 @@ const rows = computed(() => {
 .middle {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
 }
