@@ -27,6 +27,8 @@
   --lane-7: #cf222e;
   --diff-add: #e6ffec;
   --diff-del: #ffebe9;
+  --diff-add-word: #9be9a8;
+  --diff-del-word: #ffb3b0;
   /* Surfaces and effects. */
   --surface-toolbar: #e9eef5;
   --surface-sidebar: #eff3f8;
@@ -96,6 +98,8 @@
   --lane-7: #f85149;
   --diff-add: rgb(46 160 67 / 0.15);
   --diff-del: rgb(248 81 73 / 0.15);
+  --diff-add-word: rgb(46 160 67 / 0.5);
+  --diff-del-word: rgb(248 81 73 / 0.5);
   --surface-toolbar: #131a24;
   --surface-sidebar: #10161f;
   --sidebar-hover: #1a2331;

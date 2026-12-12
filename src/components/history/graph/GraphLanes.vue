@@ -1,17 +1,18 @@
 <script setup lang="ts">
 // Element: the lanes of one graph row: lines in from above, out below, and the commit's dot.
-// The work tree row is dashed with a hollow dot; a merge commit has a hollow dot.
+// The work tree row is dashed with a hollow dot; a merge commit has a hollow dot. In a wide graph
+// the row is only as wide as its own lanes, so its subject follows right after them.
 import type { Row } from "@/api";
 import { WORK_TREE } from "@/api";
 import { useRepoStore } from "@/stores/repo";
-import { graphWidth, laneColor, laneX, ROW, segmentPath } from "./geometry";
+import { laneColor, lanesWidth, laneX, ROW, segmentPath } from "./geometry";
 
 defineProps<{ row: Row }>();
 const repo = useRepoStore();
 </script>
 
 <template>
-  <svg class="lanes" :width="graphWidth(repo.graph?.maxCols ?? 1)" :height="ROW">
+  <svg class="lanes" :width="lanesWidth(row, repo.graph?.maxCols ?? 1)" :height="ROW">
     <path v-for="(s, i) in row.top" :key="'t' + i" :d="segmentPath(s, 0, ROW / 2)" :stroke="laneColor(s[0])" />
     <path
       v-for="(s, i) in row.bottom"

@@ -18,19 +18,15 @@
     "filesTo": "Commit {n} file to {branch} | Commit {n} files to {branch}",
     "part": "Commit part with {n} file | Commit part with {n} files",
     "partTo": "Commit part with {n} file to {branch} | Commit part with {n} files to {branch}",
-    "toNewBranch": "Commit to new branch {branch}",
-    "to": "Commit to {branch}",
     "title": "Commit what is staged as one commit",
     "nothingStaged": "Stage changes to commit them, or use Suggest split",
     "later": "Later...",
-    "laterTitle": "Commit what is staged now at a later time",
-    "here": "Commit to {branch} instead",
-    "hereTitle": "Commit what is staged directly to {branch}"
+    "laterTitle": "Commit what is staged now at a later time"
   },
   "or": "or",
   "split": {
-    "suggest": "Suggest split...",
-    "review": "Review changes...",
+    "suggest": "Split into commits yourself...",
+    "noPlan": "No split could be worked out. Opens the review sheet, where you cut the changes into commits and pick the branch for each yourself.",
     "toNewBranch": "Commit to new branch {branch}...",
     "to": "Commit to {branch}...",
     "as": "Commit as {n} commit... | Commit as {n} commits...",
