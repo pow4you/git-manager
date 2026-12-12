@@ -30,22 +30,23 @@ const r = useReview();
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-subtle);
+  transition: box-shadow 333ms;
 }
 
 /* Pinned at the left so it stays in view however many commits there are. The first shadow
    covers the board's padding strip, where scrolled columns would show. */
 .column.out {
+
   position: sticky;
-  left: 1.25rem;
+  left: 0;
   z-index: 1;
   flex-basis: 21.25rem;
   border-style: dashed;
-  box-shadow: -1.3125rem 0 0 var(--bg);
+
+  box-shadow: 0.25rem 0 0.75rem -0.25rem rgb(0 0 0 / 0.2);
 }
 
 .column.out.pinned {
-  box-shadow:
-    -1.3125rem 0 0 var(--bg),
-    0.5rem 0 0.75rem -0.375rem rgb(0 0 0 / 0.2);
+  box-shadow: 0.25rem 0 0.75rem -0.25rem rgb(0 0 0 / 0.3);
 }
 </style>

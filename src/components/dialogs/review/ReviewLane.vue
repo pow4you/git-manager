@@ -42,6 +42,7 @@ const r = useReview();
   flex: 1;
   min-height: 0;
   display: flex;
+
   gap: 0.5rem;
   align-items: stretch;
 }
