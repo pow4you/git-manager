@@ -165,8 +165,24 @@ pub fn commit_file_diff(
         Some(p) => vec!["diff", "--no-ext-diff", "--no-color", "-U3", "-M", p, hash],
     };
     args.push("--");
-    args.extend(paths);
-    let raw = git::run_raw(repo, &args)?;
+    args.extend(paths.iter().copied());
+    let mut raw = git::run_raw(repo, &args)?;
+    // A stash keeps its untracked files in a third parent, which has no parent of its own.
+    if raw.is_empty() && parents.len() == 3 && crate::graph::is_stash(repo, hash) {
+        let mut untracked = vec![
+            "diff-tree",
+            "-p",
+            "--root",
+            "--no-commit-id",
+            "--no-ext-diff",
+            "--no-color",
+            "-U3",
+            parents[2],
+            "--",
+        ];
+        untracked.extend(paths.iter().copied());
+        raw = git::run_raw(repo, &untracked)?;
+    }
     let (section, text) = match String::from_utf8(raw) {
         Ok(t) => (parse_diff(&t), true),
         Err(_) => (Section::default(), false),

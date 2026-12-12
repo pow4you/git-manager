@@ -619,6 +619,12 @@ fn parse_name_status(out: &str) -> Vec<FileChange> {
     files
 }
 
+/// Whether `hash` is one of the repository's stashes.
+pub fn is_stash(repo: &Path, hash: &str) -> bool {
+    git::try_run(repo, &["stash", "list", "--format=%H"])
+        .is_some_and(|out| out.lines().any(|l| l.trim() == hash))
+}
+
 pub fn detail(repo: &Path, hash: &str) -> Result<CommitDetail, String> {
     let out = git::run(
         repo,
@@ -656,6 +662,28 @@ pub fn detail(repo: &Path, hash: &str) -> Result<CommitDetail, String> {
     let mut files = parse_name_status(&files_out);
     for f in &mut files {
         f.lines = counts.get(&f.path).copied();
+    }
+    // A stash's untracked files are in its third parent: they are added files.
+    if parents.len() == 3 && is_stash(repo, hash) {
+        let list = |what: &str| {
+            git::run(
+                repo,
+                &[
+                    "diff-tree",
+                    "--root",
+                    "-r",
+                    what,
+                    "--no-commit-id",
+                    "-z",
+                    &parents[2],
+                ],
+            )
+        };
+        let counts = crate::numstat::parse(&list("--numstat").unwrap_or_default());
+        for mut f in parse_name_status(&list("--name-status").unwrap_or_default()) {
+            f.lines = counts.get(&f.path).copied();
+            files.push(f);
+        }
     }
     Ok(CommitDetail {
         hash: f[0].to_string(),
