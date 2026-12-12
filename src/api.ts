@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "@/i18n";
 
 export interface RepoEntry {
   path: string;
@@ -751,15 +752,14 @@ export const api = {
 };
 
 /** The git command a deletion runs, shown before the user confirms. */
-export function describeDeletion(t: Target): string {
-  return t.kind === "remote"
-    ? `git push ${t.remote} --delete ${t.branch}`
-    : `git branch -D ${t.branch}`;
+export function describeDeletion(x: Target): string {
+  return x.kind === "remote" ? `git push ${x.remote} --delete ${x.branch}` : `git branch -D ${x.branch}`;
 }
 
+/** "just now", "5 minutes ago", "2 years ago". */
 export function relativeTime(unix: number): string {
   const s = Math.max(0, Date.now() / 1000 - unix);
-  const steps: [number, string][] = [
+  const steps: [number, "second" | "minute" | "hour" | "day" | "month" | "year"][] = [
     [60, "second"],
     [60, "minute"],
     [24, "hour"],
@@ -771,8 +771,8 @@ export function relativeTime(unix: number): string {
   for (const [size, unit] of steps) {
     if (value < size) {
       const n = Math.floor(value);
-      if (unit === "second") return "just now";
-      return `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+      if (unit === "second") return t("time.justNow");
+      return t(`time.unitsAgo.${unit}`, n);
     }
     value /= size;
   }

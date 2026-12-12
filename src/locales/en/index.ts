@@ -14,6 +14,7 @@ import queue from "./queue.json";
 import repos from "./repos.json";
 import settings from "./settings.json";
 import sidebar from "./sidebar.json";
+import time from "./time.json";
 import toolbar from "./toolbar.json";
 
-export default { app, banners, changes, common, diff, dialogs, files, history, menus, operations, queue, repos, settings, sidebar, toolbar };
+export default { app, banners, changes, common, diff, dialogs, files, history, menus, operations, queue, repos, settings, sidebar, time, toolbar };

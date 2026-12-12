@@ -1,0 +1,45 @@
+{
+  "dayNames": {
+    "sun": "Sun",
+    "mon": "Mon",
+    "tue": "Tue",
+    "wed": "Wed",
+    "thu": "Thu",
+    "fri": "Fri",
+    "sat": "Sat"
+  },
+  "monthNames": {
+    "jan": "Jan",
+    "feb": "Feb",
+    "mar": "Mar",
+    "apr": "Apr",
+    "may": "May",
+    "jun": "Jun",
+    "jul": "Jul",
+    "aug": "Aug",
+    "sep": "Sep",
+    "oct": "Oct",
+    "nov": "Nov",
+    "dec": "Dec"
+  },
+  "today": "Today {time}",
+  "tomorrow": "Tomorrow {time}",
+  "yesterday": "Yesterday {time}",
+  "date": "{day} {month}",
+  "weekdayDate": "{weekday} {date} {time}",
+  "yearDate": "{date} {year} {time}",
+  "lessThanMinute": "less than a minute",
+  "minutes": "{n} min",
+  "hours": "{n} h",
+  "days": "{n} day | {n} days",
+  "in": "in {text}",
+  "ago": "{text} ago",
+  "justNow": "just now",
+  "unitsAgo": {
+    "minute": "{n} minute ago | {n} minutes ago",
+    "hour": "{n} hour ago | {n} hours ago",
+    "day": "{n} day ago | {n} days ago",
+    "month": "{n} month ago | {n} months ago",
+    "year": "{n} year ago | {n} years ago"
+  }
+}
