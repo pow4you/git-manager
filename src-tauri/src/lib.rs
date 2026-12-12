@@ -73,6 +73,16 @@ async fn search_commits(
 }
 
 #[tauri::command]
+async fn graph_search(
+    repo: String,
+    query: String,
+    diffs: bool,
+    limit: Option<usize>,
+) -> Result<find::GraphSearch, String> {
+    blocking(move || Ok(find::graph_search(&PathBuf::from(repo), &query, diffs, limit.unwrap_or(5000)))).await
+}
+
+#[tauri::command]
 async fn list_files(repo: String) -> Result<Vec<String>, String> {
     blocking(move || find::list_files(&PathBuf::from(repo))).await
 }
@@ -1004,6 +1014,7 @@ pub fn run() {
             list_branches,
             search_commits,
             list_files,
+            graph_search,
             load_graph,
             commit_detail,
             cleanup_candidates,
