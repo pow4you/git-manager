@@ -47,6 +47,7 @@ export function branchTree(
   scope: string,
   parents: Record<string, string>,
   folded: ReadonlySet<string>,
+  compare?: (a: Branch, b: Branch) => number,
 ): TreeRow[] {
   const names = new Set(list.map((b) => b.branch));
   const kids = new Map<string, Branch[]>();
@@ -63,7 +64,7 @@ export function branchTree(
 
   const level = (siblings: Branch[], depth: number, under: string) => {
     const root: Dir = { dirs: new Map(), leaves: [] };
-    for (const b of siblings) {
+    for (const b of compare ? [...siblings].sort(compare) : siblings) {
       if (seen.has(b.branch)) continue;
       const parts = b.branch.split("/");
       let d = root;
@@ -76,6 +77,7 @@ export function branchTree(
     const inside = (d: Dir): number =>
       [...d.dirs.values()].reduce((n, x) => n + inside(x), 0) +
       d.leaves.reduce((n, l) => n + 1 + count(l.b.branch, new Set([l.b.branch])), 0);
+    /** The branch a folder sorts by: the first in `compare` order, at any depth. */
     const first = (d: Dir): Branch | undefined =>
       [d.leaves[0]?.b, ...[...d.dirs.values()].map(first)]
         .filter((b): b is Branch => !!b)
