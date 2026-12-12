@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // One context menu for branches and commits. Each item shows the git command it runs on hover;
 // a disabled item says why in its tooltip.
-import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { CheckIcon } from "lucide-vue-next";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import type { MenuEntry } from "@/menus/types";
 import { t } from "@/i18n";
 import { useEscapeLayer } from "@/layers";
@@ -10,6 +11,8 @@ const props = defineProps<{ x: number; y: number; title?: string; items: MenuEnt
 const emit = defineEmits<{ close: [] }>();
 
 const el = ref<HTMLElement | null>(null);
+/** Some item is a choice, so every item keeps room for the check. */
+const choices = computed(() => props.items.some((i) => i !== "separator" && i.checked !== undefined));
 const pos = ref({ left: props.x, top: props.y });
 
 onMounted(async () => {
@@ -70,12 +73,14 @@ function onKey(e: KeyboardEvent) {
       <li v-if="item === 'separator'" class="separator" role="separator" />
       <li v-else class="item">
         <button
-          role="menuitem"
+          :role="item.checked === undefined ? 'menuitem' : 'menuitemradio'"
+          :aria-checked="item.checked"
           :class="{ destructive: item.danger }"
           :disabled="!!item.disabled"
           :title="typeof item.disabled === 'string' ? item.disabled : item.command"
           @click="pick(item.run)"
         >
+          <span v-if="choices" class="check"><CheckIcon v-if="item.checked" :size="13" aria-hidden="true" /></span>
           {{ item.label }}
         </button>
       </li>
@@ -125,6 +130,13 @@ button:focus-visible {
 
 button.destructive:not(:disabled) {
   color: var(--danger);
+}
+
+.check {
+  display: inline-flex;
+  width: 1rem;
+  vertical-align: -0.125rem;
+  color: var(--accent);
 }
 
 .separator {
