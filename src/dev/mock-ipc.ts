@@ -407,6 +407,20 @@ export function installMockIpc() {
           .slice(0, Number(a.limit ?? 50))
           .map((r) => ({ hash: r.hash, subject: r.subject, author: r.author, date: r.time }));
       }
+      case "graph_search": {
+        // Message, author or SHA prefix; `path:` words match the files a commit changed.
+        const words = String(a.query ?? "").trim().split(/\s+/).filter(Boolean);
+        const paths = words.filter((w) => w.startsWith("path:")).map((w) => w.slice(5)).filter(Boolean);
+        const q = words.filter((w) => !w.startsWith("path:")).join(" ").toLowerCase();
+        if (!q && !paths.length) return { hashes: [], truncated: false };
+        const details = fixture.details as Record<string, { files: { path: string }[] }>;
+        const hashes = fixture.graph.rows
+          .filter((r) => r.hash !== "worktree")
+          .filter((r) => !paths.length || details[r.hash]?.files.some((f) => paths.some((p) => f.path.startsWith(p))))
+          .filter((r) => !q || r.hash.startsWith(q) || r.subject.toLowerCase().includes(q) || r.author.toLowerCase().includes(q))
+          .map((r) => r.hash);
+        return { hashes, truncated: false };
+      }
       case "list_files":
         return [...new Set(Object.values(fixture.details).flatMap((d) => d.files.map((f: { path: string }) => f.path)))].sort();
       case "commit_context": {
