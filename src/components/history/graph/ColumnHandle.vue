@@ -30,17 +30,18 @@ function start(e: PointerEvent) {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -0.25rem;
+  left: 0;
   width: 0.5rem;
   cursor: col-resize;
 }
 
+/* The line is the column's left edge, where its cells start in every row. */
 .handle::after {
   content: "";
   position: absolute;
   top: 0.25rem;
   bottom: 0.25rem;
-  left: 0.25rem;
+  left: 0;
   border-left: 1px solid var(--border);
 }
 </style>

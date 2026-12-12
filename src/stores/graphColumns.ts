@@ -3,10 +3,15 @@ import { json, usePersisted } from "@/persisted";
 
 export type GraphColumn = "author" | "sha" | "date";
 
-/** Widths in pixels; the message column takes the rest. */
-const DEFAULTS: Record<GraphColumn, number> = { author: 150, sha: 64, date: 128 };
+/** Widths in pixels, inner padding included; the message column takes the rest. */
+const DEFAULTS: Record<GraphColumn, number> = { author: 160, sha: 80, date: 136 };
 const MIN = 40;
 const MAX = 480;
+
+const COLUMNS: GraphColumn[] = ["author", "sha", "date"];
+/** Widths as CSS variables for the header and the rows. */
+export const widthStyle = (widths: Record<GraphColumn, number>) =>
+  Object.fromEntries(COLUMNS.map((c) => [`--col-${c}`, `${widths[c]}px`]));
 
 /** Widths of the graph's columns, dragged in its header and kept. */
 export const useGraphColumnsStore = defineStore("graphColumns", () => {
@@ -16,11 +21,9 @@ export const useGraphColumnsStore = defineStore("graphColumns", () => {
     widths.value = { ...widths.value, [col]: Math.round(Math.min(MAX, Math.max(MIN, width))) };
   }
 
-  /** The widths as CSS variables for the header and the rows. */
-  const style = () =>
-    Object.fromEntries(
-      (Object.keys(DEFAULTS) as GraphColumn[]).map((c) => [`--col-${c}`, `${widths.value[c] ?? DEFAULTS[c]}px`]),
-    );
+  /** The kept widths, with a default for any column a kept value lacks. */
+  const current = () =>
+    Object.fromEntries(COLUMNS.map((c) => [c, widths.value[c] ?? DEFAULTS[c]])) as Record<GraphColumn, number>;
 
-  return { widths, resize, style };
+  return { widths, resize, current };
 });
