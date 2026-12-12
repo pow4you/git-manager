@@ -5,6 +5,7 @@ import { branchTree, hasFolds } from "@/branchTree";
 import type { TreeRow } from "@/branchTree";
 import type { Role } from "@/layout";
 import { usePersisted } from "@/persisted";
+import { useBranchesStore } from "./branches";
 import { useRepoStore } from "./repo";
 
 export interface LocalSectionData {
@@ -27,6 +28,7 @@ const ORDER: Role[] = ["production", "testing", "integration", "work", "feature"
 /** The branch tree of the sidebar: its sections, rows and folded parents and folders. */
 export const useSidebarStore = defineStore("sidebar", () => {
   const repo = useRepoStore();
+  const order = useBranchesStore();
 
   /** Folded parent branches and folder keys. */
   const foldedList = usePersisted<string[]>("folded-branches", []);
@@ -43,7 +45,7 @@ export const useSidebarStore = defineStore("sidebar", () => {
   const localSections = computed<LocalSectionData[]>(() => {
     const parents = repo.branchInfo?.parents ?? {};
     const withRows = (role: Role | null, branches: Branch[]): LocalSectionData => {
-      const rows = branchTree(branches, `local:${role ?? ""}`, parents, folded.value);
+      const rows = branchTree(branches, `local:${role ?? ""}`, parents, folded.value, order.compare);
       return { role, branches, rows, nested: hasFolds(rows) };
     };
     const r = repo.roles;
@@ -62,7 +64,7 @@ export const useSidebarStore = defineStore("sidebar", () => {
       groups.get(b.remote)!.push(b);
     }
     return [...groups.entries()].map(([remote, list]) => {
-      const rows = branchTree(list, `remote:${remote}`, {}, folded.value);
+      const rows = branchTree(list, `remote:${remote}`, {}, folded.value, order.compare);
       return { remote, rows, nested: hasFolds(rows) };
     });
   });

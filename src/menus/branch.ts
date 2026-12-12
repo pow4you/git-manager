@@ -1,6 +1,7 @@
 // The branch menu, opened from the sidebar and from branch labels on graph rows.
 import type { Branch, RefLabel } from "@/api";
 import { t } from "@/i18n";
+import { useBranchesStore } from "@/stores/branches";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useGithubStore } from "@/stores/github";
 import { useMenuStore } from "@/stores/menu";
@@ -51,7 +52,8 @@ export function branchItems(b: Branch): MenuEntry[] {
     mergeInto(b.name, head);
     mergeInto(b.name, def);
     openPr();
-    return items;
+    items.push("separator", favouriteItem(b));
+    return tidy(items);
   }
 
   const name = b.branch;
@@ -139,6 +141,7 @@ export function branchItems(b: Branch): MenuEntry[] {
     });
 
   items.push("separator");
+  items.push(favouriteItem(b));
   items.push({
     label: t("menus.branch.rename"),
     command: `git branch -m ${name} <new name>`,
@@ -152,6 +155,12 @@ export function branchItems(b: Branch): MenuEntry[] {
     run: () => void ops.deleteBranch(b),
   });
   return tidy(items);
+}
+
+function favouriteItem(b: Branch): MenuEntry {
+  const branches = useBranchesStore();
+  const on = branches.isFavourite(b);
+  return { label: t(on ? "menus.branch.unfavourite" : "menus.branch.favourite"), run: () => branches.toggleFavourite(b) };
 }
 
 export function openBranchMenu(b: Branch, x: number, y: number) {
