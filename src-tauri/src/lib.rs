@@ -4,6 +4,7 @@ mod changes;
 mod cleanup;
 mod commit_plan;
 mod commits;
+mod find;
 mod git;
 mod github;
 mod graph;
@@ -60,6 +61,20 @@ fn remove_repo(app: AppHandle, path: String) -> Result<Vec<repos::RepoEntry>, St
 #[tauri::command]
 async fn list_branches(repo: String) -> Result<branches::BranchInfo, String> {
     blocking(move || branches::list(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn search_commits(
+    repo: String,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<find::CommitHit>, String> {
+    blocking(move || Ok(find::search_commits(&PathBuf::from(repo), &query, limit.unwrap_or(50)))).await
+}
+
+#[tauri::command]
+async fn list_files(repo: String) -> Result<Vec<String>, String> {
+    blocking(move || find::list_files(&PathBuf::from(repo))).await
 }
 
 #[tauri::command]
@@ -987,6 +1002,8 @@ pub fn run() {
             add_repo,
             remove_repo,
             list_branches,
+            search_commits,
+            list_files,
             load_graph,
             commit_detail,
             cleanup_candidates,
