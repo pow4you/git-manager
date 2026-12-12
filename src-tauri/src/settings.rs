@@ -46,6 +46,12 @@ pub struct Settings {
     /// Per-repo default branch, branch naming and layout, keyed by repo path.
     #[serde(default)]
     pub repo_branching: BTreeMap<String, RepoBranching>,
+    /// Authors' GitHub pictures in the graph; initials only when off.
+    #[serde(default = "yes")]
+    pub author_pictures: bool,
+    /// Stashes as rows of their own in the graph (they stay in the sidebar either way).
+    #[serde(default = "yes")]
+    pub graph_stashes: bool,
 }
 
 impl Default for Settings {
@@ -58,6 +64,8 @@ impl Default for Settings {
             ide: None,
             repo_ide: BTreeMap::new(),
             repo_branching: BTreeMap::new(),
+            author_pictures: true,
+            graph_stashes: true,
         }
     }
 }

@@ -29,11 +29,11 @@ defineProps<{ status: string; title?: string }>();
 
 .s-M,
 .s-T {
-  color: var(--lane-6);
+  color: var(--status-modified);
 }
 
 .s-R,
 .s-C {
-  color: var(--lane-1);
+  color: var(--status-renamed);
 }
 </style>

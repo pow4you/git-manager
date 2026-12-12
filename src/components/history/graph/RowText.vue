@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// Element: a commit's subject; on the work tree row, the operation in progress or the size of the
-// uncommitted changes.
+// Element: a commit's subject, with a small ↩ when the message has a body; on the work tree row,
+// the operation in progress or the size of the uncommitted changes.
 import { computed } from "vue";
+import { CornerDownLeft } from "lucide-vue-next";
 import type { Row } from "@/api";
 import { WORK_TREE } from "@/api";
 import { t } from "@/i18n";
@@ -27,13 +28,28 @@ const text = computed(() => (props.row.hash === WORK_TREE ? workTreeLabel.value 
 </script>
 
 <template>
-  <span class="text">{{ text }}</span>
+  <span class="text-wrap">
+    <span class="text">{{ text }}</span>
+    <CornerDownLeft v-if="row.hasBody" class="body-mark" :size="11" :title="t('history.graph.hasBody')" />
+  </span>
 </template>
 
 <style scoped>
+.text-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
 .text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.body-mark {
+  flex: none;
+  color: var(--text-muted);
 }
 </style>

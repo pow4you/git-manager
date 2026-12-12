@@ -212,6 +212,14 @@ pub(crate) struct Client {
 }
 
 impl Client {
+    /// A client for the repo's login only when its token is already known this session, so a
+    /// background lookup never brings up a sign-in.
+    pub(crate) fn if_signed_in(repo: &Path) -> Option<Client> {
+        let login = login_of(repo)?;
+        let token = tokens().lock().unwrap().get(&login).cloned()?;
+        Some(Client::with_token(repo, &login, Some(token)))
+    }
+
     fn new(repo: &Path) -> Result<Client, String> {
         let login = login_of(repo).ok_or(
             "Choose a profile with a GitHub login for this repo to see pull requests and checks.",

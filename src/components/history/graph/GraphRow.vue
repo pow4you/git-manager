@@ -8,15 +8,19 @@ import { WORK_TREE } from "@/api";
 import type { DropDetail } from "@/drag";
 import { startDrag } from "@/drag";
 import { t } from "@/i18n";
-import { openRowMenu } from "@/menus";
+import { openRowMenu, openStashMenu } from "@/menus";
 import { useGraphSearchStore } from "@/stores/graphSearch";
 import { useHistoryStore } from "@/stores/history";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import GraphLanes from "./GraphLanes.vue";
-import RefBadge from "./RefBadge.vue";
+import { bubbles } from "@/graphRefs";
+import { laneColor } from "./geometry";
+import RefBubble from "./RefBubble.vue";
 import RowAuthor from "./RowAuthor.vue";
 import RowDate from "./RowDate.vue";
+import MergeFold from "./MergeFold.vue";
+import RowSha from "./RowSha.vue";
 import RowText from "./RowText.vue";
 
 const props = defineProps<{ row: Row }>();
@@ -35,11 +39,21 @@ function select() {
 
 function menu(e: MouseEvent) {
   select();
-  openRowMenu(props.row, e.clientX, e.clientY);
+  const stash = props.row.stash && repo.stashes.find((s) => s.hash === props.row.hash);
+  if (stash) openStashMenu(stash, e.clientX, e.clientY);
+  else if (!props.row.stash) openRowMenu(props.row, e.clientX, e.clientY);
 }
 
+const isMerge = computed(() => props.row.parents.length > 1 && !props.row.stash);
+/** Dimmed while a search shows and it does not match, or while another branch is hovered. */
+const dimmed = computed(
+  () =>
+    (search.active && !search.isMatch(props.row.hash)) ||
+    (!!history.highlighted && !history.highlighted.has(props.row.hash)),
+);
+
 function drag(e: PointerEvent) {
-  if (isWorkTree.value) return;
+  if (isWorkTree.value || props.row.stash) return;
   const tags = reorderable.value ? ["commit", "chain"] : ["commit"];
   startDrag(e, { tags, id: props.row.hash, label: `${props.row.hash.slice(0, 7)} ${props.row.subject}` });
 }
@@ -51,7 +65,8 @@ function drag(e: PointerEvent) {
     :class="{
       selected: row.hash === history.selected,
       worktree: isWorkTree,
-      unmatched: search.active && !search.isMatch(row.hash),
+      unmatched: dimmed,
+      stash: !!row.stash,
       match: search.active && search.isMatch(row.hash),
     }"
     :data-accept="reorderable ? 'chain' : undefined"
@@ -64,10 +79,21 @@ function drag(e: PointerEvent) {
   >
     <GraphLanes :row="row" />
     <div class="subject">
-      <RefBadge v-for="r in row.refs" :key="r.kind + r.name" class="ref" :label="r" />
+      <MergeFold v-if="isMerge" :row="row" />
+      <RefBubble
+        v-for="b in bubbles(row.refs)"
+        :key="b.kind + b.text"
+        class="ref"
+        :bubble="b"
+        :color="laneColor(row.col)"
+        @hover="history.hover"
+      />
       <RowText class="text" :row="row" />
+      <span v-if="row.stash?.branch" class="stash-branch muted">{{ t("history.graph.stashOn", { branch: row.stash.branch }) }}</span>
     </div>
-    <RowAuthor :author="row.author" />
+    <RowAuthor :author="row.author" :email="row.email" />
+    <RowSha v-if="!isWorkTree && !row.stash" :hash="row.hash" />
+    <span v-else class="sha-space" />
     <RowDate v-if="!isWorkTree" :time="row.time" />
     <span v-else class="date-space" />
   </div>
@@ -120,6 +146,16 @@ function drag(e: PointerEvent) {
   flex: 1 0 7.5rem;
 }
 
+.stash-branch {
+  flex: none;
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
+.stash .text {
+  font-style: italic;
+}
+
 .worktree .text {
   font-style: italic;
   color: var(--text-muted);
@@ -129,8 +165,13 @@ function drag(e: PointerEvent) {
   color: var(--text);
 }
 
+.sha-space {
+  flex: none;
+  width: var(--col-sha);
+}
+
 .date-space {
   flex: none;
-  width: 6.25rem;
+  width: var(--col-date);
 }
 </style>

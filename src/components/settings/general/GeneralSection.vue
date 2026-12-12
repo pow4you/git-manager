@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Box: General: theme, when remote branches count as stale, and reloading on focus.
+// Box: General: theme, when remote branches count as stale, reloading on focus, and what the
+// history graph shows.
 import { t } from "@/i18n";
 import CheckRow from "../fields/CheckRow.vue";
 import DraftInput from "../fields/DraftInput.vue";
@@ -38,6 +39,16 @@ const settings = useSettingsStore();
       :disabled="!settings.values.refreshOnFocus"
       @update:model-value="form.update({ githubOnFocus: $event })"
       >{{ t("settings.general.githubOnFocus") }}</CheckRow
+    >
+    <CheckRow
+      :model-value="settings.values.authorPictures"
+      @update:model-value="form.update({ authorPictures: $event })"
+      >{{ t("settings.general.authorPictures") }}</CheckRow
+    >
+    <CheckRow
+      :model-value="settings.values.graphStashes"
+      @update:model-value="form.update({ graphStashes: $event })"
+      >{{ t("settings.general.graphStashes") }}</CheckRow
     >
   </section>
 </template>

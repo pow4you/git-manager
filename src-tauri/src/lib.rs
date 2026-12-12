@@ -1,3 +1,4 @@
+mod authors;
 mod branches;
 mod branching;
 mod changes;
@@ -88,8 +89,17 @@ async fn list_files(repo: String) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
-async fn load_graph(repo: String, limit: Option<usize>) -> Result<graph::Graph, String> {
-    blocking(move || graph::load(&PathBuf::from(repo), limit.unwrap_or(5000))).await
+async fn load_graph(
+    repo: String,
+    limit: Option<usize>,
+    folded: Option<Vec<String>>,
+    stashes: Option<bool>,
+) -> Result<graph::Graph, String> {
+    let opts = graph::Options {
+        folded: folded.unwrap_or_default().into_iter().collect(),
+        stashes: stashes.unwrap_or(false),
+    };
+    blocking(move || graph::load_with(&PathBuf::from(repo), limit.unwrap_or(5000), &opts)).await
 }
 
 #[tauri::command]
@@ -210,8 +220,9 @@ async fn revert_commit(repo: String, hash: String) -> Result<reshape::OperationS
 }
 
 #[tauri::command]
-async fn reset_to(repo: String, hash: String) -> Result<String, String> {
-    blocking(move || commits::reset_to(&PathBuf::from(repo), &hash)).await
+async fn reset_to(repo: String, hash: String, mode: Option<String>) -> Result<String, String> {
+    let mode = mode.unwrap_or_else(|| "mixed".into());
+    blocking(move || commits::reset_to(&PathBuf::from(repo), &hash, &mode)).await
 }
 
 #[tauri::command]
@@ -229,6 +240,16 @@ struct AddedRepo {
 #[tauri::command]
 async fn add_github_account(login: String) -> Result<hub::NewAccount, String> {
     blocking(move || hub::add_account(&login)).await
+}
+
+#[tauri::command]
+async fn author_logins(
+    app: AppHandle,
+    repo: String,
+    rows: Vec<[String; 2]>,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    blocking(move || Ok(authors::logins(&dir, &PathBuf::from(repo), &rows))).await
 }
 
 #[tauri::command]
@@ -1024,6 +1045,7 @@ pub fn run() {
             commit_file_diff,
             add_github_account,
             github_avatar,
+            author_logins,
             gitignore_templates,
             create_repo,
             remote_repos,

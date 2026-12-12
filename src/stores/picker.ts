@@ -6,6 +6,7 @@ import { fuzzyFind } from "@/fuzzy";
 import type { MessageKey } from "@/i18n";
 import { t } from "@/i18n";
 import { branchItems } from "@/menus/branch";
+import { wrapRuns } from "@/menus/types";
 import type { AppAction } from "@/menus/app";
 import { PICKER_ACTIONS, appActions } from "@/menus/app";
 import { usePersisted } from "@/persisted";
@@ -201,7 +202,7 @@ export const usePickerStore = defineStore("picker", () => {
 
   /** The branch menu, from › or →. Picking one of its items closes the picker. */
   function openBranchMenu(b: Branch, x: number, y: number) {
-    const items = branchItems(b).map((i) => (i === "separator" ? i : { ...i, run: () => (close(), i.run()) }));
+    const items = wrapRuns(branchItems(b), (run) => () => (close(), run()));
     useMenuStore().open(x, y, b.name, items);
   }
 

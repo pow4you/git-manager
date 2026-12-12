@@ -71,7 +71,10 @@
     "unmerged": "{branch} has commits that are not on {base}.",
     "warning": "Its commits stay recoverable with Undo until the undo log moves on.",
     "confirm": "Delete {branch}",
-    "defaultBranch": "the default branch"
+    "defaultBranch": "the default branch",
+    "titleBoth": "Delete {local} and {branch}?",
+    "remote": "{branch} is deleted on the remote, for everyone who works with it.",
+    "remoteWarning": "Undo cannot bring back a remote branch; push it again to restore it."
   },
   "revert": {
     "title": "Revert this commit?",
@@ -86,7 +89,9 @@
     "message": "{branch} moves back to \"{subject}\". The commits after it are taken off the branch and their changes come back as uncommitted changes, so nothing in your files is lost.",
     "warning": "If those commits were already pushed, pushing again would need a force push, which this app never does.",
     "theBranch": "the branch",
-    "confirm": "Reset {branch}"
+    "confirm": "Reset {branch}",
+    "soft": "{branch} moves back to \"{subject}\". The commits after it are taken off the branch and their changes stay staged, ready to commit again.",
+    "hard": "{branch} moves back to \"{subject}\". The commits after it are taken off the branch and their changes are thrown away; Undo brings them back."
   },
   "checkout": {
     "title": "Check out {hash}?",

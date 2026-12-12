@@ -1,8 +1,9 @@
 import { defineStore } from "pinia";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import type { BranchInfo, FileStatus, Graph, OperationState, Stash } from "@/api";
 import { api } from "@/api";
 import { branchingFor, resolveRoles } from "@/layout";
+import { json, usePersisted } from "@/persisted";
 import { useNoticesStore } from "./notices";
 import { useReposStore } from "./repos";
 import { useSettingsStore } from "./settings";
@@ -20,6 +21,9 @@ export const useRepoStore = defineStore("repo", () => {
   const graph = ref<Graph | null>(null);
   /** How many commits the graph loads; grows when older history is asked for (until M24 pages it). */
   const graphLimit = ref(GRAPH_LIMIT);
+  /** Folded merges per repository path. */
+  const foldedByRepo = usePersisted<Record<string, string[]>>("folded-merges", {}, json());
+  const folded = computed(() => new Set(foldedByRepo.value[repos.current?.path ?? ""] ?? []));
   const files = ref<FileStatus[]>([]);
   const stashes = ref<Stash[]>([]);
   const op = ref<OperationState | null>(null);
@@ -42,7 +46,7 @@ export const useRepoStore = defineStore("repo", () => {
     try {
       const [info, g, st, state, stashList] = await Promise.all([
         api.listBranches(repo.path),
-        api.loadGraph(repo.path, graphLimit.value),
+        loadGraph(repo.path),
         api.workingStatus(repo.path),
         api.operationState(repo.path),
         api.stashList(repo.path).catch(() => [] as Stash[]),
@@ -65,15 +69,25 @@ export const useRepoStore = defineStore("repo", () => {
     }
   }
 
+  function loadGraph(path: string) {
+    return api.loadGraph(path, graphLimit.value, [...folded.value], settings.values.graphStashes);
+  }
+
   /** Loads four times as much history (the "older history not shown" row, graph search). */
   async function loadMoreHistory() {
-    const repo = repos.current;
-    if (!repo || !graph.value?.truncated) return;
+    if (!graph.value?.truncated) return;
     graphLimit.value *= 4;
+    await reloadGraph();
+  }
+
+  /** Lays the graph out again: after folding, or showing or hiding stash rows. */
+  async function reloadGraph() {
+    const repo = repos.current;
+    if (!repo) return;
     const token = ++loadToken;
     loading.value = true;
     try {
-      const g = await api.loadGraph(repo.path, graphLimit.value);
+      const g = await loadGraph(repo.path);
       if (token === loadToken) graph.value = g;
     } catch (e) {
       if (token === loadToken) notices.fail(e);
@@ -81,6 +95,30 @@ export const useRepoStore = defineStore("repo", () => {
       if (token === loadToken) loading.value = false;
     }
   }
+
+  /** Folds or unfolds merges (the chevron on a merge row, ← and →, the graph menu). */
+  function setFolded(hashes: Iterable<string>, fold: boolean) {
+    const path = repos.current?.path;
+    if (!path) return;
+    const next = new Set(folded.value);
+    for (const h of hashes) {
+      if (fold) next.add(h);
+      else next.delete(h);
+    }
+    foldedByRepo.value = { ...foldedByRepo.value, [path]: [...next] };
+    void reloadGraph();
+  }
+
+  /** Fold every merge in the loaded history, or unfold all. */
+  function foldAll(fold: boolean) {
+    if (fold) setFolded((graph.value?.rows ?? []).filter((r) => r.parents.length > 1 && !r.stash).map((r) => r.hash), true);
+    else setFolded(folded.value, false);
+  }
+
+  watch(
+    () => settings.values.graphStashes,
+    () => void reloadGraph(),
+  );
 
   /** Forgets the previous repository's data. */
   function reset() {
@@ -231,6 +269,10 @@ export const useRepoStore = defineStore("repo", () => {
     branchInfo,
     graph,
     loadMoreHistory,
+    reloadGraph,
+    folded,
+    setFolded,
+    foldAll,
     files,
     stashes,
     op,

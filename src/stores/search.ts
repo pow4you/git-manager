@@ -6,7 +6,10 @@ import { fuzzyFind } from "@/fuzzy";
 import type { MessageKey } from "@/i18n";
 import { t } from "@/i18n";
 import { appActions } from "@/menus/app";
+import { branchItems } from "@/menus/branch";
+import { foldItems } from "@/menus/commit";
 import { openStashMenu } from "@/menus/stash";
+import { flatten } from "@/menus/types";
 import { usePersisted } from "@/persisted";
 import { useBranchesStore } from "./branches";
 import { useHistoryStore } from "./history";
@@ -140,6 +143,20 @@ export const useSearchStore = defineStore("search", () => {
         label: a.label,
         detail: a.shortcut,
         disabled: a.disabled,
+        run: () => a.run(),
+      })),
+      // The checked-out branch's menu and the graph's, each variant its own entry ("Pull: Rebase").
+      ...(repo.headBranch ? flatten(branchItems(repo.headBranch)) : []).map((a) => ({
+        key: `branchAction:${a.label}`,
+        kind: "action" as const,
+        label: a.label,
+        detail: repo.headBranch?.branch,
+        run: () => a.run(),
+      })),
+      ...flatten(foldItems()).map((a) => ({
+        key: `graphAction:${a.label}`,
+        kind: "action" as const,
+        label: a.label,
         run: () => a.run(),
       })),
       branch: branches.map((b) => ({

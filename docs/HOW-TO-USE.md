@@ -3,6 +3,7 @@
 The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); the desktop app looks the same. Numbers in the text match the numbered callouts. To take them again after a UI change, see [Updating the screenshots](#updating-the-screenshots).
 
 - [The main window](#the-main-window)
+- [Reading the graph](#reading-the-graph)
 - [Switching branches](#switching-branches)
 - [Search everything](#search-everything)
 - [Searching the graph](#searching-the-graph)
@@ -32,6 +33,22 @@ The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); t
 7. **Commit detail.** Author, date, parent and the changed files. Click a file to show its diff under the graph; Up and Down move between files, Escape closes it. "Open in WebStorm" (or your IDE) is on every file.
 8. **Toolbar.** Fetch; Pull and Push with the number of commits; Undo after an undoable operation; Reshape the current branch; Refresh; open the repository in your IDE.
 9. **Settings.** Theme, IDE, accounts and the branch rules per repository.
+
+## Reading the graph
+
+![The graph with branch bubbles, a stash row and a folded merge](images/graph.png)
+
+The graph follows Fork: thin lines that turn at right angles with a rounded corner, a small dot for a commit and a ring for a merge, in the colours of the Vienna metro lines. The default branch always keeps the first column (red). Each message starts right after the lanes of its own row.
+
+1. **Branch bubbles.** A branch's name sits before the message, outlined in its lane's colour. The checked-out branch has a check and bold text. Double-click a bubble to check the branch out; right-click it for the [branch menu](#acting-on-a-branch). Hover a bubble, or a branch in the sidebar, to dim everything that is not on that branch.
+2. **Remote at the same commit.** When the remote branch is where the local one is, it is not a second label but a small mark in front (GitHub's logo for the GitHub remote).
+3. **Remote-only branch.** A branch that exists only on the remote is a bubble with the mark inside; double-click it to check it out as a local branch.
+4. **Stash.** Each stash is a row above the commit it was made on, with a box and a dotted line down to that commit, and the branch it was made on. Select it to see its files and diff, right-click for Apply, Pop, Delete and Copy. Clicking a stash in the sidebar selects its row.
+5. **Folded merge.** The chevron on a merge folds away the commits that came in through it; the row then shows how many (+2), and the branch labels from inside move onto it, greyed. With a merge selected, ← folds it and → unfolds it. Fold all merges and Unfold all merges are in the commit menu. Folded merges are kept per repository.
+6. **Longer message.** ↩ after the subject means the message has more lines; they show in the commit detail.
+7. **Columns.** Author (with the GitHub picture), short commit id, and date and time in your system's format (hover it for how long ago). Drag a column title's left edge to make it wider or narrower; the widths are kept.
+
+Pictures come from GitHub: `...@users.noreply.github.com` addresses need no request; other addresses are looked up once per repository for the commits in view, while you are signed in to GitHub for it. Settings > General turns pictures off (initials only) and can hide stash rows from the graph.
 
 ## Switching branches
 
@@ -114,12 +131,15 @@ While a commit is split during Reshape, every commit stays on the branch being r
 
 ![The commit menu](images/commit-menu.png)
 
-1. **Commit menu.** Right-click a commit. Every item shows its git command on hover, and greyed-out items say why they are unavailable.
-2. **Create branch here...** starts a branch at this commit; the name is suggested from its message.
-3. **Move to branch...** takes the commit off the current branch and puts it on another. Only for commits of the current branch that the default branch does not have yet, so it is greyed out here.
-4. **Copy to branch...** cherry-picks it onto another branch, in memory when that branch is not checked out.
+1. **Commit menu.** Right-click a commit. Every item has an icon; hover it for what it does in plain words and the git command it runs. Greyed-out items say why they are unavailable.
+2. **Chips.** Some items come in variants, shown on the right. Clicking the item runs the highlighted one; clicking a chip runs that one and makes it the default for next time (kept per repository). Reset: **Soft** keeps the later commits' changes staged, **Mixed** brings them back as uncommitted changes, **Hard** throws them away (only when nothing is uncommitted; Undo brings them back).
+3. **Check out ›** lists the branches at this commit and the commit itself (detached).
+4. **Create branch here...** starts a branch at this commit; the name is suggested from its message.
+5. **Move to branch...** takes the commit off the current branch and puts it on another. Only for commits of the current branch that the default branch does not have yet.
+6. **Copy to branch...** cherry-picks it onto another branch, in memory when that branch is not checked out.
+7. **Copy SHA**: the short or the full id.
 
-Below these: Reshape from here (reorder, reword, squash, split, drop), Revert, Reset the current branch to here (the commits come back as uncommitted changes), Check out this commit, Copy hash or message, Open on GitHub.
+The groups always come in the same order: reset and check out; reshape (reorder, reword, squash, drop) and revert; branches; delete; copy; links (copy or open the commit on GitHub); folding. In the menu, Up and Down move between items, Left and Right between chips, Right opens a submenu and Left closes it, Enter runs, Escape closes.
 
 ## Acting on a branch
 
@@ -128,8 +148,9 @@ Below these: Reshape from here (reorder, reword, squash, split, drop), Revert, R
 1. **Merge into main...** merges with a merge commit. The dialog first shows the incoming commits and which files would conflict.
 2. **Resplit into new branches...** opens the [resplit board](#putting-a-branchs-commits-on-new-branches-resplit).
 3. **Drip-feed push...** pushes the branch's unpushed commits one at a time. See [Scheduling pushes](#scheduling-pushes).
+4. **Delete**: **Local**, **Remote** or **Both**. A chip that does not apply is greyed with the reason (Local on the checked-out branch, Remote on a branch without one). Deleting on the remote asks first and cannot be undone here.
 
-The menu also has Switch to, New branch from here, Push, Push later, Spread commit dates, Create pull request, Rename and Delete.
+The menu also has Switch to, Pull (fast-forward, rebase or merge, on the checked-out branch), Update from the default branch, Push, Push later, Spread commit dates, New branch from here, Create pull request, Rename, Copy branch name (local or remote), the branch's link on GitHub and favourites. The variants of the checked-out branch's menu are also in [search everything](#search-everything) ("Pull: Rebase").
 
 ## Putting a branch's commits on new branches (resplit)
 
@@ -209,6 +230,8 @@ Queued items run while the app is open. While it is closed, a Windows scheduled 
 - **Ctrl+B** opens the [branch picker](#switching-branches).
 - **Ctrl+P** opens [search everything](#search-everything).
 - **Ctrl+F** opens [graph search](#searching-the-graph).
+- In the graph, **Up** and **Down** move the selection; on a merge, **Left** folds it and **Right** unfolds it.
+- In a menu, **Up** and **Down** move between items, **Left** and **Right** between chips and into or out of a submenu.
 
 On a Mac, Cmd takes the place of Ctrl. These work in text fields too.
 
@@ -219,4 +242,4 @@ pnpm dev
 node scripts/doc-screenshots.mjs
 ```
 
-The script drives the installed Microsoft Edge headless against the dev server and writes `docs/images/*.png` at 2x. Pass scene names (`overview`, `changes`, `review`, `commit-menu`, `branch-menu`, `resplit`, `layout-settings`, `layout-at-work`, `branch-picker`, `search`, `graph-search`, `drip-feed`) to take only those. `EDGE` points it at another Chromium browser.
+The script drives the installed Microsoft Edge headless against the dev server and writes `docs/images/*.png` at 2x. Pass scene names (`overview`, `graph`, `changes`, `review`, `commit-menu`, `branch-menu`, `resplit`, `layout-settings`, `layout-at-work`, `branch-picker`, `search`, `graph-search`, `drip-feed`) to take only those. `EDGE` points it at another Chromium browser.

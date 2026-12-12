@@ -12,7 +12,9 @@ import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useUiStore } from "@/stores/ui";
+import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
+import { tidy } from "./types";
 
 /** Why a commit cannot be moved or copied to another branch, or false when it can. */
 export function moveCopyBlockers(ctx: CommitContext, busy: boolean): { move: string | false; copy: string | false } {
@@ -25,6 +27,86 @@ export function moveCopyBlockers(ctx: CommitContext, busy: boolean): { move: str
     move: rewrite || notShared || (ctx.merge || ctx.root ? t("menus.commit.cantMove") : false),
     copy: blocked || (ctx.merge ? t("menus.commit.cantCopy") : false),
   };
+}
+
+/** Copy a commit's id: the short one or the full one. */
+export function copyShaItem(hash: string): MenuEntry {
+  const ops = useOperationsStore();
+  return {
+    id: "copySha",
+    icon: ICONS.copySha,
+    label: t("menus.commit.copySha"),
+    variants: [
+      { label: t("menus.common.short"), hint: t("menus.common.shortHint"), command: hash.slice(0, 7), run: () => ops.copyText(hash.slice(0, 7), t("menus.commit.hash")) },
+      { label: t("menus.common.full"), hint: t("menus.common.fullHint"), command: hash, run: () => ops.copyText(hash, t("menus.commit.hash")) },
+    ],
+  };
+}
+
+/** A GitHub address: copy it or open it. */
+export function linkItem(label: string, url: string, hints: { copy: string; open: string }): MenuEntry {
+  const ops = useOperationsStore();
+  const github = useGithubStore();
+  return {
+    id: "link",
+    icon: ICONS.link,
+    label,
+    variants: [
+      { label: t("menus.common.copyLink"), hint: hints.copy, command: url, run: () => ops.copyText(url, t("menus.common.copied")) },
+      { label: t("menus.common.open"), hint: hints.open, command: url, run: () => github.open(url), preferred: true },
+    ],
+  };
+}
+
+/** Fold every merge of the graph, or unfold them all. */
+export function foldItems(): MenuEntry[] {
+  const repo = useRepoStore();
+  const rows = repo.graph?.rows ?? [];
+  const items: MenuEntry[] = [];
+  if (rows.some((r) => r.parents.length > 1 && !r.stash && r.folded === null))
+    items.push({ icon: ICONS.foldAll, label: t("menus.commit.foldAll"), hint: t("menus.commit.foldAllHint"), run: () => repo.foldAll(true) });
+  if (repo.folded.size)
+    items.push({ icon: ICONS.unfoldAll, label: t("menus.commit.unfoldAll"), hint: t("menus.commit.unfoldAllHint"), run: () => repo.foldAll(false) });
+  return items;
+}
+
+/** Check out ›: the branches at this commit, then the commit itself. */
+function checkoutItems(row: Row, ctx: CommitContext, blocked: string | false): MenuEntry[] {
+  const ops = useOperationsStore();
+  const short = row.hash.slice(0, 7);
+  const locals = row.refs.filter((r) => r.kind === "local").map((r) => r.name);
+  const remotes = row.refs
+    .filter((r) => r.kind === "remote" && !r.name.endsWith("/HEAD"))
+    .map((r) => r.name)
+    .filter((r) => !locals.includes(r.slice(r.indexOf("/") + 1)));
+  const items: MenuEntry[] = [
+    ...locals.map((name) => ({
+      icon: ICONS.checkout,
+      label: t("menus.branch.switchTo", { branch: name }),
+      command: `git switch ${name}`,
+      disabled: blocked,
+      run: () => ops.switchTo(name),
+    })),
+    ...remotes.map((name) => {
+      const local = name.slice(name.indexOf("/") + 1);
+      return {
+        icon: ICONS.checkout,
+        label: t("menus.branch.checkOutAsLocal", { branch: local }),
+        command: `git switch ${local}`,
+        disabled: blocked,
+        run: () => ops.switchTo(local),
+      };
+    }),
+  ];
+  items.push({
+    icon: ICONS.checkout,
+    label: t("menus.commit.checkoutDetached"),
+    hint: t("menus.commit.checkoutDetachedHint"),
+    command: `git switch --detach ${short}`,
+    disabled: blocked || (ctx.isHead && !ctx.branch ? t("menus.commit.alreadyCheckedOut") : false),
+    run: () => void ops.checkout(row),
+  });
+  return items;
 }
 
 export function commitItems(row: Row, ctx: CommitContext, message: string): MenuEntry[] {
@@ -41,83 +123,122 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
   const reshape = rewrite || (ctx.root ? t("menus.commit.firstCommit") : false);
   const why = moveCopyBlockers(ctx, busy);
   const target = { hash: row.hash, subject: row.subject };
+  const resetBlocked = rewrite || (ctx.isHead ? t("menus.commit.alreadyHere", { branch: branch ?? "" }) : false);
+  const dirty = repo.files.some((f) => !f.untracked);
+  const on = { branch: branch ?? "" };
   const items: MenuEntry[] = [
+    // reset
     {
-      label: t("menus.commit.createBranch"),
-      command: `git branch <name> ${short}`,
-      run: () => dialogs.open("branch", { mode: "create", start: row.hash, commitLabel: `${short} ${row.subject}`, subject: row.subject }),
+      id: "reset",
+      icon: ICONS.reset,
+      label: branch ? t("menus.commit.resetTo", { branch }) : t("menus.commit.resetToHere"),
+      danger: true,
+      disabled: resetBlocked,
+      variants: (["soft", "mixed", "hard"] as const).map((mode) => ({
+        label: t(`menus.commit.${mode}`),
+        hint: t(`menus.commit.${mode}Hint`, on),
+        command: `git reset --${mode} ${short}`,
+        disabled: mode === "hard" && dirty ? t("menus.commit.hardDirty") : false,
+        preferred: mode === "mixed",
+        run: () => void ops.resetTo(row, mode),
+      })),
     },
-    {
-      label: t("menus.commit.moveToBranch"),
-      command: t("menus.commit.moveToBranchCmd"),
-      disabled: why.move,
-      run: () => dialogs.open("commitTarget", { mode: "move", ...target }),
-    },
-    {
-      label: t("menus.commit.copyToBranch"),
-      command: t("menus.commit.copyToBranchCmd", { short }),
-      disabled: why.copy,
-      run: () => dialogs.open("commitTarget", { mode: "copy", ...target }),
-    },
+    { icon: ICONS.checkout, label: t("menus.commit.checkoutMenu"), submenu: checkoutItems(row, ctx, blocked) },
     "separator",
+    // merge and rebase
     {
+      icon: ICONS.reshape,
       label: t("menus.commit.reshapeFrom"),
+      hint: t("menus.commit.reshapeHint"),
       command: `git rebase -i ${short}^`,
       disabled: reshape,
       run: () => ops.reshape(`${row.hash}^`),
     },
     {
+      icon: ICONS.reword,
       label: t("menus.commit.reword"),
+      hint: t("menus.commit.rewordHint"),
       command: `git rebase -i ${short}^ (reword)`,
       disabled: reshape,
       run: () => ops.reshape(`${row.hash}^`, { hash: row.hash, action: "reword" }),
     },
     {
+      icon: ICONS.squash,
       label: t("menus.commit.squash"),
+      hint: t("menus.commit.squashHint"),
       command: `git rebase -i ${short}~2 (fixup)`,
       disabled: rewrite || (ctx.root || ctx.merge ? t("menus.commit.needsPrevious") : false),
       run: () => ops.reshape(`${row.hash}~2`, { hash: row.hash, action: "squash" }),
     },
     {
+      icon: ICONS.revert,
+      label: t("menus.commit.revert"),
+      hint: t("menus.commit.revertHint"),
+      command: `git revert ${ctx.merge ? "-m 1 " : ""}${short}`,
+      disabled: blocked || (!branch ? t("menus.detached") : false),
+      run: () => void ops.revert(row),
+    },
+    "separator",
+    // branch
+    {
+      icon: ICONS.createBranch,
+      label: t("menus.commit.createBranch"),
+      hint: t("menus.commit.createBranchHint"),
+      command: `git branch <name> ${short}`,
+      run: () => dialogs.open("branch", { mode: "create", start: row.hash, commitLabel: `${short} ${row.subject}`, subject: row.subject }),
+    },
+    {
+      icon: ICONS.move,
+      label: t("menus.commit.moveToBranch"),
+      hint: t("menus.commit.moveHint"),
+      command: t("menus.commit.moveToBranchCmd"),
+      disabled: why.move,
+      run: () => dialogs.open("commitTarget", { mode: "move", ...target }),
+    },
+    // cherry-pick
+    {
+      icon: ICONS.copyTo,
+      label: t("menus.commit.copyToBranch"),
+      hint: t("menus.commit.copyHint"),
+      command: t("menus.commit.copyToBranchCmd", { short }),
+      disabled: why.copy,
+      run: () => dialogs.open("commitTarget", { mode: "copy", ...target }),
+    },
+    "separator",
+    // delete
+    {
+      icon: ICONS.delete,
       label: t("menus.commit.drop"),
+      hint: t("menus.commit.dropHint"),
       command: `git rebase -i ${short}^ (drop)`,
       danger: true,
       disabled: reshape,
       run: () => ops.reshape(`${row.hash}^`, { hash: row.hash, action: "drop" }),
     },
     "separator",
+    // copy
+    copyShaItem(row.hash),
     {
-      label: t("menus.commit.revert"),
-      command: `git revert ${ctx.merge ? "-m 1 " : ""}${short}`,
-      disabled: blocked || (!branch ? t("menus.detached") : false),
-      run: () => void ops.revert(row),
-    },
-    {
-      label: branch ? t("menus.commit.resetBranch", { branch }) : t("menus.commit.reset"),
-      command: `git reset --mixed ${short}`,
-      disabled: rewrite || (ctx.isHead ? t("menus.commit.alreadyHere", { branch: branch ?? "" }) : false),
-      run: () => void ops.resetTo(row),
-    },
-    {
-      label: t("menus.commit.checkout"),
-      command: `git switch --detach ${short}`,
-      disabled: blocked || (ctx.isHead && !branch ? t("menus.commit.alreadyCheckedOut") : false),
-      run: () => void ops.checkout(row),
-    },
-    "separator",
-    { label: t("menus.commit.copyHash"), command: row.hash, run: () => ops.copyText(row.hash, t("menus.commit.hash")) },
-    {
+      icon: ICONS.copyMessage,
       label: t("menus.commit.copyMessage"),
+      hint: t("menus.commit.copyMessageHint"),
       command: message.split("\n")[0],
       run: () => ops.copyText(message, t("menus.commit.message")),
     },
   ];
+  // links
   const gh = github.status?.repo;
-  if (gh) {
-    const url = `${gh.webUrl}/commit/${row.hash}`;
-    items.push({ label: t("menus.commit.openOnGithub"), command: url, run: () => github.open(url) });
-  }
-  return items;
+  if (gh)
+    items.push(
+      "separator",
+      linkItem(t("menus.commit.link"), `${gh.webUrl}/commit/${row.hash}`, {
+        copy: t("menus.commit.copyLinkHint"),
+        open: t("menus.commit.openHint"),
+      }),
+    );
+  // visibility
+  items.push("separator", ...foldItems());
+  return tidy(items);
 }
 
 /** The menu of a graph row: the work tree row has its own, a commit loads what it needs first. */
@@ -127,7 +248,10 @@ export function openRowMenu(row: Row, x: number, y: number) {
   if (!path) return;
   if (row.hash === WORK_TREE) {
     const ui = useUiStore();
-    menu.open(x, y, t("menus.workTree.title"), [{ label: t("menus.workTree.openChanges"), run: () => ui.show("changes") }]);
+    menu.open(x, y, t("menus.workTree.title"), [
+      { icon: ICONS.openChanges, label: t("menus.workTree.openChanges"), hint: t("menus.workTree.openChangesHint"), run: () => ui.show("changes") },
+      ...tidy(["separator", ...foldItems()]),
+    ]);
     return;
   }
   const history = useHistoryStore();

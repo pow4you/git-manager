@@ -3,8 +3,11 @@
 // selection. Scrolls when the history store asks (reveal a commit, back to the top).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { t } from "@/i18n";
+import { useAuthorsStore } from "@/stores/authors";
+import { useGraphColumnsStore } from "@/stores/graphColumns";
 import { useHistoryStore } from "@/stores/history";
 import { useRepoStore } from "@/stores/repo";
+import GraphHeader from "./GraphHeader.vue";
 import GraphRow from "./GraphRow.vue";
 import { ROW } from "./geometry";
 
@@ -12,6 +15,8 @@ const OVERSCAN = 10;
 
 const history = useHistoryStore();
 const repo = useRepoStore();
+const authors = useAuthorsStore();
+const columns = useGraphColumnsStore();
 
 const rows = computed(() => repo.graph?.rows ?? []);
 const truncated = computed(() => repo.graph?.truncated ?? false);
@@ -22,9 +27,16 @@ const viewHeight = ref(600);
 
 const visible = computed(() => {
   const start = Math.max(0, Math.floor(scrollTop.value / ROW) - OVERSCAN);
-  const end = Math.min(rows.value.length, Math.ceil((scrollTop.value + viewHeight.value) / ROW) + OVERSCAN);
-  return rows.value.slice(start, end).map((row, i) => ({ row, index: start + i }));
+  const end = Math.min(
+    rows.value.length,
+    Math.ceil((scrollTop.value + viewHeight.value) / ROW) + OVERSCAN,
+  );
+  return rows.value
+    .slice(start, end)
+    .map((row, i) => ({ row, index: start + i }));
 });
+
+watch(visible, (v) => authors.want(v.map((x) => x.row)), { immediate: true });
 
 function onScroll() {
   if (scroller.value) scrollTop.value = scroller.value.scrollTop;
@@ -45,7 +57,8 @@ function scrollToIndex(index: number) {
   if (!el || index < 0) return;
   const top = index * ROW;
   if (top < el.scrollTop) el.scrollTop = top;
-  else if (top + ROW > el.scrollTop + el.clientHeight) el.scrollTop = top - el.clientHeight + ROW * 3;
+  else if (top + ROW > el.scrollTop + el.clientHeight)
+    el.scrollTop = top - el.clientHeight + ROW * 3;
 }
 
 watch(
@@ -61,10 +74,24 @@ watch(
 );
 
 function onKey(e: KeyboardEvent) {
+  // On a selected merge, ← folds it and → unfolds it (Fork).
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    const row = rows.value.find((r) => r.hash === history.selected);
+    if (!row || row.parents.length < 2 || row.stash) return;
+    const fold = e.key === "ArrowLeft";
+    if (fold === (row.folded === null)) {
+      e.preventDefault();
+      repo.setFolded([row.hash], fold);
+    }
+    return;
+  }
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
   e.preventDefault();
   const current = rows.value.findIndex((r) => r.hash === history.selected);
-  const next = Math.min(rows.value.length - 1, Math.max(0, current + (e.key === "ArrowDown" ? 1 : -1)));
+  const next = Math.min(
+    rows.value.length - 1,
+    Math.max(0, current + (e.key === "ArrowDown" ? 1 : -1)),
+  );
   const row = rows.value[next];
   if (row) {
     void history.select(row.hash);
@@ -74,33 +101,55 @@ function onKey(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div ref="scroller" class="graph" tabindex="0" @scroll="onScroll" @keydown="onKey">
-    <div v-if="rows.length === 0" class="empty muted">{{ t("history.graph.empty") }}</div>
-    <div class="spacer" :style="{ height: rows.length * ROW + (truncated ? ROW : 0) + 'px' }">
-      <GraphRow
-        v-for="{ row, index } in visible"
-        :key="row.hash"
-        class="placed"
-        :row="row"
-        :style="{ transform: `translateY(${index * ROW}px)` }"
-      />
+  <div class="graph-box" :style="columns.style()">
+    <GraphHeader />
+    <div
+      ref="scroller"
+      class="graph"
+      tabindex="0"
+      @scroll="onScroll"
+      @keydown="onKey"
+    >
+      <div v-if="rows.length === 0" class="empty muted">
+        {{ t("history.graph.empty") }}
+      </div>
       <div
-        v-if="truncated"
-        class="placed more muted"
-        :style="{ transform: `translateY(${rows.length * ROW}px)` }"
-        @click="repo.loadMoreHistory()"
+        class="spacer"
+        :style="{ height: rows.length * ROW + (truncated ? ROW : 0) + 'px' }"
       >
-        {{ t("history.graph.truncated", { n: rows.length }) }}
+        <GraphRow
+          v-for="{ row, index } in visible"
+          :key="row.hash"
+          class="placed"
+          :row="row"
+          :style="{ transform: `translateY(${index * ROW}px)` }"
+        />
+        <div
+          v-if="truncated"
+          class="placed more muted"
+          :style="{ transform: `translateY(${rows.length * ROW}px)` }"
+          @click="repo.loadMoreHistory()"
+        >
+          {{ t("history.graph.truncated", { n: rows.length }) }}
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
+.graph-box {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
 .graph {
   position: relative;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
-  height: 100%;
   outline: none;
 }
 
