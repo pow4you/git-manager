@@ -9,6 +9,8 @@ import { useNoticesStore } from "./stores/notices";
 import { useQueueStore } from "./stores/queue";
 import { useReposStore } from "./stores/repos";
 import { useSettingsStore } from "./stores/settings";
+import { usePickerStore } from "./stores/picker";
+import { useShortcuts } from "./shortcuts";
 import DialogHost from "@/components/app/DialogHost.vue";
 import FolderDropOverlay from "@/components/app/FolderDropOverlay.vue";
 import MenuHost from "@/components/app/MenuHost.vue";
@@ -24,6 +26,7 @@ const repos = useReposStore();
 const settings = useSettingsStore();
 
 useRefreshOnFocus();
+useShortcuts({ branchPicker: () => repos.current && usePickerStore().toggle() });
 useSettingsDismiss();
 
 let unlistenQueue: (() => void) | null = null;

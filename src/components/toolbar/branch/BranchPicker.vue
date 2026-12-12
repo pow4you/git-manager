@@ -1,91 +1,108 @@
 <script setup lang="ts">
-// Box: a filter field, local branches (favourites first, then in the chosen order), remote
-// branches that have no local branch yet, and New branch. Up, Down and Enter pick from the list.
-import { computed, nextTick, ref } from "vue";
-import type { Branch } from "@/api";
+// Box: the branch picker (Ctrl+B): a search field and the gear, then the picker store's rows.
+// Up and Down move, Enter picks, → opens the branch menu (or a folder), ← folds a folder.
+import { nextTick, ref, watch } from "vue";
 import { t } from "@/i18n";
-import { useBranchesStore } from "@/stores/branches";
-import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
-import { useDropdown } from "@/components/ui/dropdown";
+import { useMenuStore } from "@/stores/menu";
+import { usePickerStore } from "@/stores/picker";
 import FilterInput from "@/components/ui/FilterInput.vue";
-import BranchPickerItem from "./BranchPickerItem.vue";
-import NewBranchMenuButton from "./NewBranchMenuButton.vue";
+import PickerOptionsButton from "./PickerOptionsButton.vue";
+import PickerActionRow from "./rows/PickerActionRow.vue";
+import PickerBranchRow from "./rows/PickerBranchRow.vue";
+import PickerFolderRow from "./rows/PickerFolderRow.vue";
+import PickerGroupRow from "./rows/PickerGroupRow.vue";
+import PickerTagRow from "./rows/PickerTagRow.vue";
 
-const operations = useOperationsStore();
-const order = useBranchesStore();
-const repo = useRepoStore();
-const dropdown = useDropdown();
-
-const filter = ref("");
-const active = ref(0);
+const picker = usePickerStore();
+const menu = useMenuStore();
+const root = ref<HTMLElement | null>(null);
 const list = ref<HTMLElement | null>(null);
 
-const matches = (name: string) => name.toLowerCase().includes(filter.value.trim().toLowerCase());
-
-const local = computed(() =>
-  (repo.branchInfo?.branches ?? [])
-    .filter((b) => b.kind === "local" && matches(b.branch))
-    .sort(order.compare),
+// A menu opened from here (› or the gear) takes the keyboard; when it closes, typing goes on.
+watch(
+  () => menu.current,
+  (m) => m || void nextTick(() => root.value?.querySelector("input")?.focus()),
 );
-/** Switching to one of these creates a local branch that tracks it. */
-const remote = computed(() => {
-  const all = repo.branchInfo?.branches ?? [];
-  const locals = new Set(all.filter((b) => b.kind === "local").map((b) => b.branch));
-  return all
-    .filter((b) => b.kind === "remote" && b.branch !== "HEAD" && !locals.has(b.branch) && matches(b.name))
-    .sort(order.compare);
-});
-const items = computed<Branch[]>(() => [...local.value, ...remote.value]);
 
-function pick(b: Branch) {
-  dropdown?.close();
-  if (!b.isHead) operations.switchTo(b.branch);
-}
+// Keep the highlighted row in view.
+watch(
+  () => picker.active?.key,
+  () => void nextTick(() => list.value?.querySelector(".row.active")?.scrollIntoView({ block: "nearest" })),
+);
 
 function onKey(e: KeyboardEvent) {
-  const n = items.value.length;
-  if (e.key === "ArrowDown" && n) active.value = (active.value + 1) % n;
-  else if (e.key === "ArrowUp" && n) active.value = (active.value - 1 + n) % n;
-  else if (e.key === "Enter" && items.value[active.value]) pick(items.value[active.value]);
-  else return;
+  const input = e.target as HTMLInputElement;
+  const row = picker.active;
+  const atEnd = input.selectionStart === input.value.length;
+  if (e.key === "ArrowDown") picker.move(1);
+  else if (e.key === "ArrowUp") picker.move(-1);
+  else if (e.key === "Enter" && row) picker.pick(row);
+  else if (e.key === "ArrowRight" && atEnd && row?.kind === "folder" && !row.open) picker.toggleFold(row.key);
+  else if (e.key === "ArrowLeft" && input.selectionStart === 0 && row?.kind === "folder" && row.open) picker.toggleFold(row.key);
+  else if (e.key === "ArrowRight" && atEnd && row?.kind === "branch") {
+    const box = list.value?.querySelector(".row.active")?.getBoundingClientRect();
+    if (box) picker.openBranchMenu(row.b, box.right + 4, box.top);
+  } else return;
   e.preventDefault();
-  void nextTick(() => list.value?.querySelector(".item.focus")?.scrollIntoView({ block: "nearest" }));
 }
 </script>
 
 <template>
-  <div class="menu">
-    <FilterInput
-      v-model="filter"
-      class="filter"
-      :placeholder="t('toolbar.branch.filter')"
-      @input="active = 0"
-      @keydown="onKey"
-    />
-    <div ref="list" class="list">
-      <h4 v-if="local.length">{{ t("toolbar.branch.local") }}</h4>
-      <BranchPickerItem
-        v-for="(b, i) in local"
-        :key="b.fullRef"
-        :branch="b"
-        :focused="i === active"
-        @click="pick(b)"
-        @mousemove="active = i"
+  <div ref="root" class="menu">
+    <div class="head">
+      <FilterInput
+        :model-value="picker.query"
+        class="filter"
+        :placeholder="t('toolbar.branch.filter')"
+        @update:model-value="picker.setQuery"
+        @keydown="onKey"
       />
-      <h4 v-if="remote.length">{{ t("toolbar.branch.remote") }}</h4>
-      <BranchPickerItem
-        v-for="(b, i) in remote"
-        :key="b.fullRef"
-        :branch="b"
-        :focused="local.length + i === active"
-        @click="pick(b)"
-        @mousemove="active = local.length + i"
-      />
-      <div v-if="!items.length" class="none muted">{{ t("toolbar.branch.noMatch") }}</div>
+      <PickerOptionsButton />
     </div>
-    <div class="footer">
-      <NewBranchMenuButton />
+    <div ref="list" class="list" role="listbox">
+      <template v-for="row in picker.rows" :key="row.key">
+        <PickerGroupRow
+          v-if="row.kind === 'group'"
+          :label="row.label"
+          :count="row.count"
+          :open="row.open"
+          @click="picker.toggleFold(row.key)" />
+        <PickerActionRow
+          v-else-if="row.kind === 'action'"
+          :action="row.action"
+          :positions="row.positions"
+          :active="row === picker.active"
+          @click="picker.pick(row)"
+        />
+        <PickerFolderRow
+          v-else-if="row.kind === 'folder'"
+          :label="row.label"
+          :path="row.path"
+          :count="row.count"
+          :depth="row.depth"
+          :open="row.open"
+          :active="row === picker.active"
+          @click="picker.pick(row)"
+        />
+        <PickerBranchRow
+          v-else-if="row.kind === 'branch'"
+          :b="row.b"
+          :text="row.text"
+          :dim="row.dim"
+          :depth="row.depth"
+          :positions="row.positions"
+          :active="row === picker.active"
+          @click="picker.pick(row)"
+        />
+        <PickerTagRow
+          v-else
+          :tag="row.tag"
+          :positions="row.positions"
+          :active="row === picker.active"
+          @click="picker.pick(row)"
+        />
+      </template>
+      <div v-if="!picker.rows.length" class="none">{{ t("toolbar.branch.noMatch") }}</div>
     </div>
   </div>
 </template>
@@ -98,8 +115,8 @@ function onKey(e: KeyboardEvent) {
   z-index: 20;
   display: flex;
   flex-direction: column;
-  width: min(22rem, 96vw);
-  max-height: 60vh;
+  width: min(28rem, 96vw);
+  max-height: 70vh;
   background: var(--bg);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
@@ -107,8 +124,15 @@ function onKey(e: KeyboardEvent) {
   padding: 0.25rem;
 }
 
-.filter {
+.head {
+  display: flex;
+  gap: 0.25rem;
   margin: 0.125rem 0.125rem 0.25rem;
+}
+
+.filter {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .list {
@@ -116,24 +140,8 @@ function onKey(e: KeyboardEvent) {
   overflow: auto;
 }
 
-h4 {
-  margin: 0.375rem 0.5rem 0.125rem;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-}
-
 .none {
   padding: 0.375rem 0.5rem;
-}
-
-.footer {
-  display: flex;
-  gap: 0.375rem;
-  border-top: 0.0625rem solid var(--border);
-  margin-top: 0.25rem;
-  padding: 0.375rem 0.25rem 0.125rem;
+  color: var(--text-muted);
 }
 </style>

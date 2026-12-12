@@ -61,8 +61,19 @@ export const useUiStore = defineStore("ui", () => {
     if (!dirty) settingsBlocked.value = false;
   }
 
+  /** Bumped to put the cursor in the commit summary (the Commit action); the field watches it. */
+  const commitFocus = ref(0);
+
+  /** Shows Changes with the cursor in the commit summary. */
+  function startCommit() {
+    show("changes");
+    if (view.value === "changes") commitFocus.value++;
+  }
+
   return {
     view,
+    commitFocus,
+    startCommit,
     previousView,
     settingsSection,
     settingsDirty,

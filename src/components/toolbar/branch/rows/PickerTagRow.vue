@@ -1,0 +1,34 @@
+<script setup lang="ts">
+// Box: a tag in the branch picker: its name and age. Picking it checks it out without a branch.
+import { TagIcon } from "lucide-vue-next";
+import type { Tag } from "@/api";
+import { relativeTime } from "@/api";
+import MatchText from "@/components/ui/MatchText.vue";
+import PickerRow from "./PickerRow.vue";
+
+defineProps<{ tag: Tag; positions: readonly number[]; active: boolean }>();
+</script>
+
+<template>
+  <PickerRow :active="active" :title="`git switch --detach ${tag.name}`">
+    <TagIcon class="lead" :size="13" aria-hidden="true" />
+    <MatchText :text="tag.name" :positions="positions" />
+    <span class="when">{{ relativeTime(tag.date) }}</span>
+  </PickerRow>
+</template>
+
+<style scoped>
+.lead {
+  flex: none;
+  width: 1rem;
+  color: var(--text-muted);
+}
+
+.when {
+  margin-left: auto;
+  padding-left: 0.75rem;
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+</style>

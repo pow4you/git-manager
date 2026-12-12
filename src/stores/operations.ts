@@ -398,16 +398,20 @@ export const useOperationsStore = defineStore("operations", () => {
     if (ok) void run((r) => api.resetTo(r, row.hash));
   }
 
-  async function checkout(row: Row) {
-    const hash = row.hash.slice(0, 7);
+  function checkout(row: Row) {
+    return checkoutRevision(row.hash, row.hash.slice(0, 7), row.subject);
+  }
+
+  /** Checks out a commit, a tag or a SHA prefix without a branch (detached), after asking. */
+  async function checkoutRevision(rev: string, shown: string, subject: string) {
     const ok = await dialogs.confirm({
-      title: t("operations.checkout.title", { hash }),
-      message: t("operations.checkout.message", { subject: row.subject }),
+      title: t("operations.checkout.title", { hash: shown }),
+      message: t("operations.checkout.message", { subject }),
       warning: t("operations.checkout.warning"),
-      command: `git switch --detach ${hash}`,
+      command: `git switch --detach ${shown}`,
       confirmLabel: t("operations.checkout.confirm"),
     });
-    if (ok) void run((r) => api.checkoutCommit(r, row.hash), t("operations.what.checkingOut"));
+    if (ok) void run((r) => api.checkoutCommit(r, rev), t("operations.what.checkingOut"));
   }
 
   function moveCommit(hash: string, target: string) {
@@ -521,6 +525,7 @@ export const useOperationsStore = defineStore("operations", () => {
     revert,
     resetTo,
     checkout,
+    checkoutRevision,
     moveCommit,
     copyCommit,
     committed,
