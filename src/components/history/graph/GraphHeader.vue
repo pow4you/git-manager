@@ -6,15 +6,16 @@ import type { GraphColumn } from "@/stores/graphColumns";
 import { useGraphColumnsStore } from "@/stores/graphColumns";
 import ColumnHandle from "./ColumnHandle.vue";
 
-const columns = useGraphColumnsStore();
 const right: GraphColumn[] = ["author", "sha", "date"];
+const store = useGraphColumnsStore();
+const columns: GraphColumn[] = ["author", "sha", "date"];
 </script>
 
 <template>
   <div class="header muted">
     <span class="message">{{ t("history.columns.message") }}</span>
-    <span v-for="c in right" :key="c" class="col" :class="c" :style="{ width: `var(--col-${c})` }">
-      <ColumnHandle :width="columns.widths[c]" @resize="columns.resize(c, $event)" />
+    <span v-for="c in columns" :key="c" class="col" :class="c" :style="{ width: `var(--col-${c})` }">
+      <ColumnHandle :width="store.current()[c]" @resize="store.resize(c, $event)" />
       {{ t(`history.columns.${c}`) }}
     </span>
   </div>
