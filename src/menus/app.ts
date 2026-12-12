@@ -8,6 +8,7 @@ import { useGithubStore } from "@/stores/github";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useSettingsStore } from "@/stores/settings";
+import { usePickerStore } from "@/stores/picker";
 import { useUiStore } from "@/stores/ui";
 
 /** The actions the branch picker shows on top. */
@@ -68,12 +69,14 @@ export function appActions(): AppAction[] {
       label: t("menus.app.stash"),
       command: "git stash push",
       disabled: repo.files.length ? false : t("sidebar.noChangesToStash"),
+      run: () => dialogs.open("stash"),
     },
     {
       id: "reshape",
       label: t("menus.app.reshape"),
       command: t("toolbar.reshapeTitle"),
       disabled: !repo.branchInfo?.head ? t("menus.detached") : repo.op?.kind !== "none" ? t("menus.blocked") : false,
+      run: () => void ops.reshape(null),
     },
   );
   if (repo.op?.undo)
@@ -81,17 +84,26 @@ export function appActions(): AppAction[] {
       id: "undo",
       label: t("menus.app.undo", { what: repo.op.undo }),
       disabled: ops.busy ? t("menus.blocked") : false,
+      run: () => void ops.undo(),
     });
   out.push(
+    { id: "cleanup", label: t("menus.app.cleanup"), run: () => dialogs.open("cleanup") },
+    { id: "refresh", label: t("menus.app.refresh"), command: t("toolbar.refreshTitle"), run: () => ops.reload() },
     {
       id: "openInIde",
       label: t("toolbar.openInIde", { ide: settings.ideName }),
+      run: () => void ops.openInIde(),
     },
     {
       id: "branchPicker",
       label: t("menus.app.branchPicker"),
       shortcut: shortcutLabel("branchPicker"),
+      run: () => usePickerStore().show(),
     },
+    { id: "showChanges", label: t("menus.app.showChanges"), run: () => ui.show("changes") },
+    { id: "showHistory", label: t("menus.app.showHistory"), run: () => ui.show("history") },
+    { id: "showQueue", label: t("menus.app.showQueue"), run: () => ui.show("queue") },
+    { id: "settings", label: t("menus.app.settings"), run: () => ui.openSettings() },
   );
   return out;
 }
