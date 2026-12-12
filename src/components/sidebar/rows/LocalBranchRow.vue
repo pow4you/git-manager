@@ -21,7 +21,7 @@ import PrBadge from "../branch/PrBadge.vue";
 import PromoteButton from "../branch/PromoteButton.vue";
 import ProtectedLock from "../branch/ProtectedLock.vue";
 import StatusTag from "../branch/StatusTag.vue";
-import UpstreamCount from "../branch/UpstreamCount.vue";
+import UpstreamCount from "@/components/ui/UpstreamCount.vue";
 import FoldToggle from "./FoldToggle.vue";
 import RowName from "./RowName.vue";
 import SidebarRow from "./SidebarRow.vue";
