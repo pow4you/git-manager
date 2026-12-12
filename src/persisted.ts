@@ -37,18 +37,22 @@ export function oneOf<T extends string>(values: readonly T[]): Codec<T> {
   return { read: (raw) => (values.includes(raw as T) ? (raw as T) : undefined), write: (value) => value };
 }
 
+/** Reads a stored value; missing or unreadable gives the fallback. */
+export function readStored<T>(key: string, fallback: T, codec: Codec<T> = json<T>()): T {
+  const raw = localStorage.getItem(key);
+  return raw === null ? fallback : codec.read(raw) ?? fallback;
+}
+
+/** Stores a value; a codec that writes null removes the key. */
+export function writeStored<T>(key: string, value: T, codec: Codec<T> = json<T>()) {
+  const out = codec.write(value);
+  if (out === null) localStorage.removeItem(key);
+  else localStorage.setItem(key, out);
+}
+
 /** Reads `key` once, then writes every change back. Call it in a store's setup. */
 export function usePersisted<T>(key: string, fallback: T, codec: Codec<T> = json<T>()): Ref<T> {
-  const raw = localStorage.getItem(key);
-  const value = ref(raw === null ? fallback : codec.read(raw) ?? fallback) as Ref<T>;
-  watch(
-    value,
-    (v) => {
-      const out = codec.write(v);
-      if (out === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, out);
-    },
-    { deep: true },
-  );
+  const value = ref(readStored(key, fallback, codec)) as Ref<T>;
+  watch(value, (v) => writeStored(key, v, codec), { deep: true });
   return value;
 }

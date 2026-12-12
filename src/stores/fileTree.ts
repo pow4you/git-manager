@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
+import { readStored, writeStored } from "@/persisted";
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -10,13 +11,8 @@ export const useFileTreeStore = defineStore("fileTree", () => {
   /** Reads a tree's collapsed folders from storage, once. */
   function load(key: string) {
     if (collapsed.value.has(key)) return;
-    let set: Set<string>;
-    try {
-      set = new Set(JSON.parse(localStorage.getItem(`tree:${key}`) ?? "[]") as string[]);
-    } catch {
-      set = new Set();
-    }
-    collapsed.value.set(key, set);
+    const saved = readStored<unknown>(`tree:${key}`, []);
+    collapsed.value.set(key, new Set(Array.isArray(saved) ? (saved as string[]) : []));
   }
 
   const of = (key: string): ReadonlySet<string> => collapsed.value.get(key) ?? NONE;
@@ -26,7 +22,7 @@ export const useFileTreeStore = defineStore("fileTree", () => {
     if (next.has(folder)) next.delete(folder);
     else next.add(folder);
     collapsed.value.set(key, next);
-    localStorage.setItem(`tree:${key}`, JSON.stringify([...next]));
+    writeStored(`tree:${key}`, [...next]);
   }
 
   return { load, of, toggle };

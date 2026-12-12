@@ -1,10 +1,15 @@
 import type { ThemePref } from "./api";
+import { oneOf, readStored, writeStored } from "./persisted";
 
 // The effective theme is `data-theme` on <html>: "light" or "dark". index.html sets it before the
 // first paint from the last preference; this module follows the setting and the system.
 
 const media = window.matchMedia("(prefers-color-scheme: dark)");
-let pref: ThemePref = (localStorage.getItem("theme") as ThemePref | null) ?? "system";
+/** The stored preference, as plain text (index.html reads the same key before the first paint). */
+export const THEME_KEY = "theme";
+export const themeCodec = oneOf<ThemePref>(["system", "light", "dark"]);
+
+let pref: ThemePref = readStored(THEME_KEY, "system", themeCodec);
 
 function apply() {
   const dark = pref === "dark" || (pref === "system" && media.matches);
@@ -40,7 +45,7 @@ async function applyWindow() {
 export function setTheme(next: ThemePref) {
   if (next === pref) return;
   pref = next;
-  localStorage.setItem("theme", next);
+  writeStored(THEME_KEY, next, themeCodec);
   apply();
   void applyWindow();
 }
