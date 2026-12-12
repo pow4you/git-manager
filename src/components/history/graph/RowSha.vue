@@ -11,6 +11,7 @@ defineProps<{ hash: string }>();
 .sha {
   flex: none;
   width: var(--col-sha);
+  padding: 0 0.5rem;
   overflow: hidden;
   font-family: var(--mono);
   font-size: 0.75rem;

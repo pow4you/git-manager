@@ -4,7 +4,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { t } from "@/i18n";
 import { useAuthorsStore } from "@/stores/authors";
-import { useGraphColumnsStore } from "@/stores/graphColumns";
+import { useGraphColumnsStore, widthStyle } from "@/stores/graphColumns";
 import { useHistoryStore } from "@/stores/history";
 import { useRepoStore } from "@/stores/repo";
 import GraphHeader from "./GraphHeader.vue";
@@ -24,6 +24,11 @@ const truncated = computed(() => repo.graph?.truncated ?? false);
 const scroller = ref<HTMLElement | null>(null);
 const scrollTop = ref(0);
 const viewHeight = ref(600);
+// The row list's scrollbar width: the header leaves the same gap so its titles stay over the columns.
+const gutter = ref(0);
+// Columns always have the width set by dragging; when the pane is narrow the message gives way and
+// then the lanes are cut off (see GraphRow), so the columns never move.
+const boxStyle = computed(() => ({ ...widthStyle(columns.current()), "--scrollbar": `${gutter.value}px` }));
 
 const visible = computed(() => {
   const start = Math.max(0, Math.floor(scrollTop.value / ROW) - OVERSCAN);
@@ -46,7 +51,9 @@ let observer: ResizeObserver | null = null;
 onMounted(() => {
   if (!scroller.value) return;
   observer = new ResizeObserver(() => {
-    viewHeight.value = scroller.value?.clientHeight ?? 600;
+    const el = scroller.value;
+    viewHeight.value = el?.clientHeight ?? 600;
+    gutter.value = el ? el.offsetWidth - el.clientWidth : 0;
   });
   observer.observe(scroller.value);
 });
@@ -101,7 +108,7 @@ function onKey(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="graph-box" :style="columns.style()">
+  <div class="graph-box" :style="boxStyle">
     <GraphHeader />
     <div
       ref="scroller"
@@ -139,7 +146,10 @@ function onKey(e: KeyboardEvent) {
 
 <style scoped>
 .graph-box {
+  --min-message: 4rem;
   display: flex;
+  min-width: 0;
+  overflow: hidden;
   flex-direction: column;
   min-height: 0;
   height: 100%;

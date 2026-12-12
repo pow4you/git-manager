@@ -19,6 +19,7 @@ const authors = useAuthorsStore();
 .author {
   flex: none;
   width: var(--col-author);
+  padding: 0 0.5rem;
   display: flex;
   align-items: center;
   gap: 0.375rem;

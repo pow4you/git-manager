@@ -77,7 +77,7 @@ function drag(e: PointerEvent) {
     @pointerdown="drag"
     @gm-drop="operations.reorder(($event as CustomEvent<DropDetail>).detail.payload.id, row.hash)"
   >
-    <GraphLanes :row="row" />
+    <GraphLanes class="lanes-cell" :row="row" />
     <div class="subject">
       <MergeFold v-if="isMerge" :row="row" />
       <RefBubble
@@ -102,8 +102,8 @@ function drag(e: PointerEvent) {
 <style scoped>
 .row {
   display: flex;
+  overflow: hidden;
   align-items: center;
-  gap: 0.5rem;
   padding-right: 0.75rem;
   cursor: default;
 }
@@ -125,9 +125,18 @@ function drag(e: PointerEvent) {
   box-shadow: var(--selected-mark);
 }
 
+/* When space runs out the message gives way first, down to a least width, and then the lanes are
+   cut off on the right; the columns keep their place from the right edge either way. */
+.lanes-cell {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .subject {
   flex: 1;
-  min-width: 0;
+  min-width: var(--min-message);
+  margin-left: 0.5rem;
+  padding-right: 0.5rem;
   display: flex;
   align-items: center;
   gap: 0.25rem;
