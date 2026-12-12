@@ -45,7 +45,8 @@ function scrollToIndex(index: number) {
   if (!el || index < 0) return;
   const top = index * ROW;
   if (top < el.scrollTop) el.scrollTop = top;
-  else if (top + ROW > el.scrollTop + el.clientHeight) el.scrollTop = top - el.clientHeight + ROW * 3;
+  else if (top + ROW > el.scrollTop + el.clientHeight)
+    el.scrollTop = top - el.clientHeight + ROW * 3;
 }
 
 watch(

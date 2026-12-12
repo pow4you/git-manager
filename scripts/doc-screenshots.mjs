@@ -234,6 +234,21 @@ const scenes = {
     ]);
   },
 
+  async graph() {
+    await click(tab("History"));
+    await click({ sel: ".graph .row button.fold", nth: 1 }, { wait: 700 });
+    await click({ sel: ".graph .row .text", text: "Underline tweak" });
+    await shoot("graph", [
+      { n: 1, target: { sel: ".graph .bubble.head" }, at: "tl" },
+      { n: 2, target: { sel: ".graph .bubble-wrap .host", nth: 0 }, at: "l" },
+      { n: 3, target: { sel: ".graph .bubble.remote", nth: 0 }, at: "bl" },
+      { n: 4, target: { sel: ".graph .row.stash", nth: 0 }, at: "l" },
+      { n: 5, target: { sel: ".graph button.fold.folded" }, at: "l" },
+      { n: 6, target: { sel: ".graph .body-mark", nth: 0 }, at: "r", pad: 3 },
+      { n: 7, target: [{ sel: ".graph-box .header .col.author" }, { sel: ".graph-box .header .col.date" }], at: "tr" },
+    ]);
+  },
+
   async changes() {
     await click(tab("Changes"), { wait: 600 });
     await click({ sel: ".changes li.row.file .name", text: "search.ts" }, { wait: 700 });
@@ -267,9 +282,12 @@ const scenes = {
     await click({ sel: ".graph .row .text", text: "Underline tweak" }, { button: "right", wait: 500 });
     await shoot("commit-menu", [
       { n: 1, target: { sel: "[role=menu], .menu", nth: 0 }, at: "tr", pad: 2 },
-      { n: 2, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Create branch here", contains: true }, at: "left" },
-      { n: 3, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Move to branch", contains: true }, at: "left" },
-      { n: 4, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Copy to branch", contains: true }, at: "left" },
+      { n: 2, target: { sel: ".context-menu .chips", nth: 0 }, at: "right" },
+      { n: 3, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Check out", contains: true }, at: "left" },
+      { n: 4, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Create branch here", contains: true }, at: "left" },
+      { n: 5, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Move to branch", contains: true }, at: "left" },
+      { n: 6, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Copy to branch", contains: true }, at: "left" },
+      { n: 7, target: { sel: ".context-menu .chips", nth: 1 }, at: "right" },
     ]);
   },
 
@@ -279,6 +297,7 @@ const scenes = {
       { n: 1, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Merge into", contains: true }, at: "right" },
       { n: 2, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Resplit", contains: true }, at: "right" },
       { n: 3, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Drip-feed", contains: true }, at: "right" },
+      { n: 4, target: { sel: ".context-menu .chips", nth: 0 }, at: "right" },
     ]);
   },
 
