@@ -6,28 +6,37 @@ const REM = parseFloat(getComputedStyle(document.documentElement).fontSize) || 1
 export const ROW = 1.625 * REM;
 export const LANE = 0.875 * REM;
 export const PAD = 0.5 * REM;
-const LANE_COLORS = 8;
+/** The metro colours, --lane-0 to --lane-8. */
+const LANE_COLORS = 9;
+/** Radius of the rounded corner where a line turns into its lane: about a third of a row. */
+const CORNER = ROW / 3;
 
 /** Very wide graphs are cut off rather than squeezing the subject column. */
 export const graphWidth = (maxCols: number) => Math.min(Math.max(maxCols, 1), 16) * LANE + PAD;
 
-/** Past this many lanes the subjects no longer share one column: each starts right after the
- * lanes of its own row, so a few wide stretches do not push every subject far to the right. */
-export const STAGGER_AFTER = 5;
-
 /** The lanes a row draws in: its dot and the lines through it. */
 export const rowCols = (row: Row) => Math.max(row.col, ...row.top.flat(), ...row.bottom.flat()) + 1;
 
-/** How wide a row's lanes are: the whole graph's, or the row's own in a wide graph. */
-export const lanesWidth = (row: Row, maxCols: number) =>
-  graphWidth(maxCols > STAGGER_AFTER ? rowCols(row) : maxCols);
+/** How wide a row's lanes are: only its own, so its message starts right after them (Fork). */
+export const lanesWidth = (row: Row) => graphWidth(rowCols(row));
 
 export const laneX = (col: number) => PAD / 2 + col * LANE + LANE / 2;
 export const laneColor = (col: number) => `var(--lane-${col % LANE_COLORS})`;
 
-/** A line from lane a at y0 to lane b at y1: straight, or an S-curve between two lanes. */
-export function segmentPath([a, b]: Segment, y0: number, y1: number): string {
-  if (a === b) return `M${laneX(a)} ${y0}V${y1}`;
-  const mid = (y0 + y1) / 2;
-  return `M${laneX(a)} ${y0}C${laneX(a)} ${mid} ${laneX(b)} ${mid} ${laneX(b)} ${y1}`;
+/**
+ * A line of one half row, from lane a to lane b. Straight when they are the same lane. Otherwise
+ * a 90° bend with a rounded corner: in the top half the line comes down its lane a and turns along
+ * the node's row into the node at b; in the bottom half it leaves the node at a along the row and
+ * turns down into lane b.
+ */
+export function segmentPath([a, b]: Segment, half: "top" | "bottom"): string {
+  const y0 = half === "top" ? 0 : ROW / 2;
+  const y1 = half === "top" ? ROW / 2 : ROW;
+  const xa = laneX(a);
+  const xb = laneX(b);
+  if (a === b) return `M${xa} ${y0}V${y1}`;
+  const dir = Math.sign(xb - xa);
+  const r = Math.min(CORNER, Math.abs(xb - xa), y1 - y0);
+  if (half === "top") return `M${xa} ${y0}V${y1 - r}Q${xa} ${y1} ${xa + dir * r} ${y1}H${xb}`;
+  return `M${xa} ${y0}H${xb - dir * r}Q${xb} ${y0} ${xb} ${y0 + r}V${y1}`;
 }
