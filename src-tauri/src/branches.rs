@@ -29,7 +29,31 @@ fn origin_head(repo: &Path) -> Option<String> {
 /// Settings, `origin/HEAD`, GitHub's default branch, `init.defaultBranch`, then the first of
 /// main, master, trunk and develop. Each candidate counts only if the local branch exists.
 fn detect_default(repo: &Path, branches: &[Branch]) -> (Option<String>, &'static str) {
-    let local = |n: &str| branches.iter().any(|b| b.kind == "local" && b.branch == n);
+    detect_default_with(repo, |n| {
+        branches.iter().any(|b| b.kind == "local" && b.branch == n)
+    })
+}
+
+/// The commit the default branch points to, for the graph's first column: the local default
+/// branch (found as `detect_default` does), else what `origin/HEAD` points to.
+pub fn default_tip(repo: &Path) -> Option<String> {
+    let exists = |n: &str| {
+        git::try_run(
+            repo,
+            &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{n}")],
+        )
+        .is_some()
+    };
+    let rev = match detect_default_with(repo, exists).0 {
+        Some(b) => format!("refs/heads/{b}"),
+        None => "refs/remotes/origin/HEAD".to_string(),
+    };
+    git::try_run(repo, &["rev-parse", "--verify", "--quiet", &format!("{rev}^{{commit}}")])
+        .map(|h| h.trim().to_string())
+        .filter(|h| !h.is_empty())
+}
+
+fn detect_default_with(repo: &Path, local: impl Fn(&str) -> bool) -> (Option<String>, &'static str) {
     let chosen = branching::rules_for(repo).default_branch;
     if !chosen.is_empty() && local(&chosen) {
         return (Some(chosen), "setting");

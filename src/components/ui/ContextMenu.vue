@@ -1,18 +1,19 @@
 <script setup lang="ts">
-// One context menu for branches and commits. Each item shows the git command it runs on hover;
-// a disabled item says why in its tooltip.
-import { CheckIcon } from "lucide-vue-next";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+// Box: the one context menu for every right-click (commits, the uncommitted-changes row, stashes,
+// branches). Each item has a line icon, and may have variant chips or a submenu; its tooltip says
+// in plain words what it does and the git command it runs, or why it is disabled. Stays on
+// screen, and closes on Escape, a click outside, or when the window loses focus.
+import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import type { MenuEntry } from "@/menus/types";
 import { t } from "@/i18n";
 import { useEscapeLayer } from "@/layers";
+import MenuList from "./menu/MenuList.vue";
 
 const props = defineProps<{ x: number; y: number; title?: string; items: MenuEntry[] }>();
 const emit = defineEmits<{ close: [] }>();
 
 const el = ref<HTMLElement | null>(null);
-/** Some item is a choice, so every item keeps room for the check. */
-const choices = computed(() => props.items.some((i) => i !== "separator" && i.checked !== undefined));
+const list = ref<InstanceType<typeof MenuList> | null>(null);
 const pos = ref({ left: props.x, top: props.y });
 
 onMounted(async () => {
@@ -24,7 +25,7 @@ onMounted(async () => {
     const top = props.y + box.height > window.innerHeight - 4 ? Math.max(4, props.y - box.height) : props.y;
     pos.value = { left, top };
   }
-  el.value?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+  list.value?.focusFirst();
   window.addEventListener("mousedown", onOutside, true);
   window.addEventListener("blur", close);
   window.addEventListener("resize", close);
@@ -42,51 +43,20 @@ function onOutside(e: MouseEvent) {
   if (!el.value?.contains(e.target as Node)) close();
 }
 useEscapeLayer(close);
-
-function pick(run: () => void) {
-  close();
-  run();
-}
-
-// Up and Down move between the enabled items.
-function onKey(e: KeyboardEvent) {
-  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-  e.preventDefault();
-  const buttons = [...(el.value?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
-  const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
-  const next = buttons[(i + (e.key === "ArrowDown" ? 1 : buttons.length - 1)) % buttons.length];
-  next?.focus();
-}
 </script>
 
 <template>
-  <ul
+  <div
     ref="el"
     class="menu context-menu"
-    role="menu"
+    :class="{ flip: pos.left > 0 && pos.left + 560 > (el?.ownerDocument.defaultView?.innerWidth ?? 9999) }"
     :style="{ left: `${pos.left}px`, top: `${pos.top}px` }"
-    @keydown="onKey"
     @contextmenu.prevent
   >
-    <li v-if="title" class="menu-title muted">{{ title }}</li>
-    <template v-for="(item, i) in items" :key="i">
-      <li v-if="item === 'separator'" class="separator" role="separator" />
-      <li v-else class="item">
-        <button
-          :role="item.checked === undefined ? 'menuitem' : 'menuitemradio'"
-          :aria-checked="item.checked"
-          :class="{ destructive: item.danger }"
-          :disabled="!!item.disabled"
-          :title="typeof item.disabled === 'string' ? item.disabled : item.command"
-          @click="pick(item.run)"
-        >
-          <span v-if="choices" class="check"><CheckIcon v-if="item.checked" :size="13" aria-hidden="true" /></span>
-          {{ item.label }}
-        </button>
-      </li>
-    </template>
-    <li v-if="!items.length" class="muted empty">{{ t("menus.empty") }}</li>
-  </ul>
+    <div v-if="title" class="menu-title muted">{{ title }}</div>
+    <MenuList v-if="items.length" ref="list" :items="items" />
+    <div v-else class="muted empty">{{ t("menus.empty") }}</div>
+  </div>
 </template>
 
 <style scoped>
@@ -95,11 +65,9 @@ function onKey(e: KeyboardEvent) {
   z-index: 40;
   display: flex;
   flex-direction: column;
-  min-width: 13.75rem;
-  max-width: min(22.5rem, 96vw);
-  margin: 0;
+  min-width: 15rem;
+  max-width: min(26rem, 96vw);
   padding: 0.25rem;
-  list-style: none;
   background: var(--bg);
   color: var(--text);
   border: 0.0625rem solid var(--border);
@@ -107,42 +75,10 @@ function onKey(e: KeyboardEvent) {
   box-shadow: var(--shadow-pop);
 }
 
-.item {
-  display: flex;
-}
-
-button {
-  flex: 1 1 auto;
-  min-width: 0;
-  text-align: left;
-  border-color: transparent;
-  background: transparent;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-button:hover:not(:disabled),
-button:focus-visible {
-  background: var(--bg-hover);
-  outline: none;
-}
-
-button.destructive:not(:disabled) {
-  color: var(--danger);
-}
-
-.check {
-  display: inline-flex;
-  width: 1rem;
-  vertical-align: -0.125rem;
-  color: var(--accent);
-}
-
-.separator {
-  height: 0.0625rem;
-  margin: 0.25rem 0.375rem;
-  background: var(--border);
+/* Near the right edge, submenus open to the left. */
+.context-menu.flip :deep(.side) {
+  left: auto;
+  right: 100%;
 }
 
 .menu-title {

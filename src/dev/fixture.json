@@ -1012,6 +1012,8 @@
           ]
         ],
         "col": 0,
+        "email": "demo@example.com",
+        "hasBody": false,
         "hash": "444b330b6b741baf2cbf79099514c0feda4a7a77",
         "parents": [
           "b5f8f02c608c58ce4c352607a141cce29bfa213c"
@@ -1039,6 +1041,8 @@
           ]
         ],
         "col": 1,
+        "email": "demo@example.com",
+        "hasBody": false,
         "hash": "7dd923d16d53ee2f941396da28ab710a550865df",
         "parents": [
           "671a02978da57cb2704decb9762e17c1d807ea00"
@@ -1071,6 +1075,8 @@
           ]
         ],
         "col": 1,
+        "email": "demo@example.com",
+        "hasBody": true,
         "hash": "671a02978da57cb2704decb9762e17c1d807ea00",
         "parents": [
           "55fc8639d5be62ed597cd3b7d3a888207520a12a"
@@ -1102,6 +1108,8 @@
           ]
         ],
         "col": 1,
+        "email": "demo@example.com",
+        "hasBody": false,
         "hash": "55fc8639d5be62ed597cd3b7d3a888207520a12a",
         "parents": [
           "b5f8f02c608c58ce4c352607a141cce29bfa213c"
@@ -1129,6 +1137,8 @@
           ]
         ],
         "col": 0,
+        "email": "demo@example.com",
+        "hasBody": false,
         "hash": "b5f8f02c608c58ce4c352607a141cce29bfa213c",
         "parents": [
           "6e4622eb4ffcf6bd48f3e31b3fe939a6f4027f33"
@@ -1165,6 +1175,8 @@
           ]
         ],
         "col": 1,
+        "email": "demo@example.com",
+        "hasBody": false,
         "hash": "3bd287f84343a69c4b896860148591046d0fab7a",
         "parents": [
           "6e9bb53a4d7867122c07a58fba0ea73a47dd3970"
@@ -1201,6 +1213,8 @@
           ]
         ],
         "col": 2,
+        "email": "demo@example.com",
+        "hasBody": true,
         "hash": "1fac2c239f4b46a33669a60f0da31feb8d78be32",
         "parents": [
           "146fb7866831e539efece003bd277a7f2b1d9427"
@@ -1245,6 +1259,8 @@
           ]
         ],
         "col": 3,
+        "email": "demo@example.com",
+        "hasBody": false,
         "hash": "77230ec0828d95951400f1a9981ee9d04eaa1268",
         "parents": [
           "1c86c95c166a2fb2edace72e54b3d13e06306704"
@@ -1297,6 +1313,8 @@
           ]
         ],
         "col": 4,
+        "email": "demo@example.com",
+        "hasBody": false,
         "hash": "38eaa05bfb78b44cb04f9d74135dfd9135969376",
         "parents": [
           "6e4622eb4ffcf6bd48f3e31b3fe939a6f4027f33"
@@ -1353,6 +1371,8 @@
           ]
         ],
         "col": 0,
+        "email": "demo@example.com",
+        "hasBody": true,
         "hash": "6e4622eb4ffcf6bd48f3e31b3fe939a6f4027f33",
         "parents": [
           "1c86c95c166a2fb2edace72e54b3d13e06306704",
@@ -1409,6 +1429,8 @@
           ]
         ],
         "col": 4,
+        "email": "demo@example.com",
+        "hasBody": false,
         "hash": "1f94f12c513da7497261fe43343958f6b61c79c0",
         "parents": [
           "f40ce1ad5557b203820097208e9665d883fd0d58"
@@ -1473,6 +1495,8 @@
           ]
         ],
         "col": 4,
+        "email": "demo@example.com",
+        "hasBody": false,
         "hash": "f40ce1ad5557b203820097208e9665d883fd0d58",
         "parents": [
           "1c86c95c166a2fb2edace72e54b3d13e06306704"
@@ -1524,6 +1548,8 @@
           ]
         ],
         "col": 0,
+        "email": "demo@example.com",
+        "hasBody": true,
         "hash": "1c86c95c166a2fb2edace72e54b3d13e06306704",
         "parents": [
           "146fb7866831e539efece003bd277a7f2b1d9427",
@@ -1576,6 +1602,8 @@
           ]
         ],
         "col": 3,
+        "email": "demo@example.com",
+        "hasBody": false,
         "hash": "79d1fbcd41db675543b99292bb8a56094aeb52af",
         "parents": [
           "91d9023f82462b5bf751978118118f91954dd602"
@@ -1632,6 +1660,8 @@
           ]
         ],
         "col": 3,
+        "email": "demo@example.com",
+        "hasBody": false,
         "hash": "91d9023f82462b5bf751978118118f91954dd602",
         "parents": [
           "146fb7866831e539efece003bd277a7f2b1d9427"
@@ -1675,6 +1705,8 @@
           ]
         ],
         "col": 0,
+        "email": "demo@example.com",
+        "hasBody": true,
         "hash": "146fb7866831e539efece003bd277a7f2b1d9427",
         "parents": [
           "6e9bb53a4d7867122c07a58fba0ea73a47dd3970",
@@ -1719,6 +1751,8 @@
           ]
         ],
         "col": 2,
+        "email": "demo@example.com",
+        "hasBody": false,
         "hash": "dd3ab025ecbada4786469bb18fefc8cd9d6473d1",
         "parents": [
           "24af1a373ce253c74c1c6a3d6f0c249dc460cbcf"
@@ -1767,6 +1801,8 @@
           ]
         ],
         "col": 2,
+        "email": "demo@example.com",
+        "hasBody": false,
         "hash": "24af1a373ce253c74c1c6a3d6f0c249dc460cbcf",
         "parents": [
           "6e9bb53a4d7867122c07a58fba0ea73a47dd3970"
@@ -1798,6 +1834,8 @@
           ]
         ],
         "col": 0,
+        "email": "demo@example.com",
+        "hasBody": true,
         "hash": "6e9bb53a4d7867122c07a58fba0ea73a47dd3970",
         "parents": [
           "dfb7d734bb5e861f6a2d8d76b7dce57cc755f979"
@@ -1824,6 +1862,8 @@
         "author": "Demo",
         "bottom": [],
         "col": 0,
+        "email": "demo@example.com",
+        "hasBody": false,
         "hash": "dfb7d734bb5e861f6a2d8d76b7dce57cc755f979",
         "parents": [],
         "refs": [],

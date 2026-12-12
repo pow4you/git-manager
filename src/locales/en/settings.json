@@ -31,7 +31,9 @@
     "staleAfter": "days",
     "staleHint": "Marks branches as stale in the sidebar and preselects them in Clean up.",
     "refreshOnFocus": "Reload branches, history and changes when the window gets focus",
-    "githubOnFocus": "Also reload pull requests and checks (at most every two minutes)"
+    "githubOnFocus": "Also reload pull requests and checks (at most every two minutes)",
+    "authorPictures": "Show authors' GitHub pictures in the history (initials when off)",
+    "graphStashes": "Show stashes as rows in the history graph"
   },
   "branches": {
     "for": "For {repo}.",

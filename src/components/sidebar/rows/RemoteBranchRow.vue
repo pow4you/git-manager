@@ -31,6 +31,8 @@ const title = computed(() => `${b.value.name}\n${t("sidebar.lastCommit", { when:
     :title="title"
     @pointerdown="startDrag($event, { tags: ['branch'], id: b.name, label: b.name })"
     @click="history.showBranch(b)"
+    @mouseenter="history.hover(b.name)"
+    @mouseleave="history.hover(null)"
     @contextmenu.prevent.stop="openBranchMenu(b, $event.clientX, $event.clientY)"
   >
     <span v-if="nested" class="fold-space" />

@@ -1,14 +1,17 @@
 <script setup lang="ts">
-// Box: one stash: its message and the branch it was made on. Click or right-click opens its menu.
+// Box: one stash: its message and the branch it was made on. Click selects its row in History
+// (its files and diff); right-click opens its menu.
 import { computed } from "vue";
 import type { Stash } from "@/api";
 import { relativeTime } from "@/api";
 import { t } from "@/i18n";
 import { openStashMenu } from "@/menus";
+import { useHistoryStore } from "@/stores/history";
 import RowName from "./RowName.vue";
 import SidebarRow from "./SidebarRow.vue";
 
 const props = defineProps<{ stash: Stash }>();
+const history = useHistoryStore();
 
 const title = computed(() => {
   const s = props.stash;
@@ -23,7 +26,7 @@ const title = computed(() => {
   <SidebarRow
     class="stash"
     :title="title"
-    @click="openStashMenu(stash, $event.clientX, $event.clientY)"
+    @click="history.showStash(stash.hash)"
     @contextmenu.prevent.stop="openStashMenu(stash, $event.clientX, $event.clientY)"
   >
     <RowName>{{ stash.message }}</RowName>

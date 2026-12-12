@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import type { Branch, OperationState, Row, Stash } from "@/api";
+import type { Branch, OperationState, ResetMode, Row, Stash, Target } from "@/api";
 import { api, errorText } from "@/api";
 import { t } from "@/i18n";
 import { useChangesStore } from "./changes";
@@ -206,6 +206,11 @@ export const useOperationsStore = defineStore("operations", () => {
     }
   }
 
+  /** Pull the checked-out branch in a given way, without asking (the Pull menu item's chips). */
+  function pullWith(mode: "ff" | "merge" | "rebase") {
+    void run((r) => api.pull(r, mode), t("operations.what.pulling"));
+  }
+
   /** "Update from main": asks how to bring `base` in. */
   async function updateFrom(base: string) {
     const current = repos.current;
@@ -284,6 +289,37 @@ export const useOperationsStore = defineStore("operations", () => {
       note: t("operations.undoNote"),
     });
     if (ok) void run((r) => api.deleteBranch(r, b.branch));
+  }
+
+  /**
+   * Delete a branch's remote branch, or both it and the local one. The remote branch of a local
+   * branch is its upstream; a remote branch is itself.
+   */
+  async function deleteRemoteBranch(b: Branch, alsoLocal: boolean) {
+    const remoteName = b.kind === "remote" ? b.name : b.upstream;
+    const remote = repo.branchInfo?.branches.find((x) => x.kind === "remote" && x.name === remoteName);
+    if (!remote?.remote) return;
+    const local = alsoLocal && b.kind === "local" ? b : null;
+    const ok = await dialogs.confirm({
+      title: t(local ? "operations.deleteBranch.titleBoth" : "operations.deleteBranch.title", {
+        branch: remote.name,
+        local: b.branch,
+      }),
+      message: t("operations.deleteBranch.remote", { branch: remote.name }),
+      warning: t("operations.deleteBranch.remoteWarning"),
+      command: `git push ${remote.remote} --delete ${remote.branch}${local ? `; git branch -D ${local.branch}` : ""}`,
+      confirmLabel: t("operations.deleteBranch.confirm", { branch: local ? b.branch : remote.name }),
+      danger: true,
+    });
+    if (!ok) return;
+    const targets: Target[] = [{ kind: "remote", remote: remote.remote, branch: remote.branch, hash: remote.hash }];
+    if (local) targets.push({ kind: "local", remote: null, branch: local.branch, hash: local.hash });
+    void run(async (r) => {
+      const out = await api.deleteBranches(r, targets);
+      const failed = out.find((o) => !o.ok);
+      if (failed) throw new Error(failed.message);
+      return out.map((o) => o.message).join("\n");
+    });
   }
 
   /** Merging into the checked-out branch runs in the work tree, so it needs a clean one. */
@@ -383,19 +419,19 @@ export const useOperationsStore = defineStore("operations", () => {
     }, t("operations.what.reverting"));
   }
 
-  async function resetTo(row: Row) {
+  async function resetTo(row: Row, mode: ResetMode = "mixed") {
     const branch = repo.branchInfo?.head ?? t("operations.reset.theBranch");
     const hash = row.hash.slice(0, 7);
     const ok = await dialogs.confirm({
       title: t("operations.reset.title", { branch, hash }),
-      message: t("operations.reset.message", { branch, subject: row.subject }),
+      message: t(`operations.reset.${mode === "mixed" ? "message" : mode}`, { branch, subject: row.subject }),
       warning: t("operations.reset.warning"),
-      command: `git reset --mixed ${hash}`,
+      command: `git reset --${mode} ${hash}`,
       confirmLabel: t("operations.reset.confirm", { branch }),
       danger: true,
       note: t("operations.undoNote"),
     });
-    if (ok) void run((r) => api.resetTo(r, row.hash));
+    if (ok) void run((r) => api.resetTo(r, row.hash, mode));
   }
 
   function checkout(row: Row) {
@@ -504,6 +540,7 @@ export const useOperationsStore = defineStore("operations", () => {
     abortOp,
     undo,
     pull,
+    pullWith,
     updateFrom,
     sync,
     fetch,
@@ -513,6 +550,7 @@ export const useOperationsStore = defineStore("operations", () => {
     newBranch,
     setBranchOff,
     deleteBranch,
+    deleteRemoteBranch,
     merge,
     merged,
     startPeriod,

@@ -21,6 +21,8 @@ export const useSettingsStore = defineStore("settings", () => {
     ide: null,
     repoIde: {},
     repoBranching: {},
+    authorPictures: true,
+    graphStashes: true,
   });
   const staleDays = computed(() => values.value.staleDays);
   /** Label for every "Open in ..." button. */

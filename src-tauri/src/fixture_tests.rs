@@ -174,7 +174,10 @@ fn branches_report_recent_checkouts_and_tags() {
 fn search_commits_by_message_author_and_sha() {
     let f = fixture();
     let hits = find::search_commits(&f.work, "FOOTER", 50);
-    assert_eq!(hits.iter().map(|h| h.subject.as_str()).collect::<Vec<_>>(), ["Merge feature/footer", "feature/footer"]);
+    // Both are made in the same second, so their order is not defined.
+    let mut subjects: Vec<&str> = hits.iter().map(|h| h.subject.as_str()).collect();
+    subjects.sort();
+    assert_eq!(subjects, ["Merge feature/footer", "feature/footer"]);
     assert!(find::search_commits(&f.work, "test", 50).len() >= 5, "author matches");
     // The deleted local branch's commit is still on origin.
     assert_eq!(find::search_commits(&f.work, "upgrade dep", 50).len(), 1);
@@ -317,6 +320,52 @@ fn graph_lays_out_fixture_history() {
     assert_eq!(detail.parents.len(), 2);
     assert_eq!(detail.files.len(), 1);
     assert_eq!(detail.files[0].path, "feature-footer.txt");
+}
+
+#[test]
+fn graph_folds_merges_and_shows_stash_rows() {
+    let f = fixture();
+    let all = graph::load(&f.work, 5000).unwrap();
+    let merges: std::collections::HashSet<String> = all
+        .rows
+        .iter()
+        .filter(|r| r.parents.len() == 2)
+        .map(|r| r.hash.clone())
+        .collect();
+    let opts = graph::Options {
+        folded: merges.clone(),
+        stashes: false,
+    };
+    let folded = graph::load_with(&f.work, 5000, &opts).unwrap();
+    let hidden: usize = folded.rows.iter().filter_map(|r| r.folded).sum();
+    assert!(hidden > 0);
+    assert_eq!(folded.rows.len() + hidden, all.rows.len());
+    // Labels of folded commits move onto the merge, marked as folded.
+    let moved = folded.rows.iter().flat_map(|r| &r.refs).filter(|l| l.folded).count();
+    let before: usize = all.rows.iter().map(|r| r.refs.len()).sum();
+    let after: usize = folded.rows.iter().map(|r| r.refs.len()).sum();
+    assert_eq!(before, after);
+    assert!(moved > 0 || hidden > 0);
+
+    std::fs::write(f.work.join("new-idea.txt"), "idea\n").unwrap();
+    sh(&f.work, &["stash", "push", "-u", "-m", "try an idea"]);
+    let head = sh(&f.work, &["rev-parse", "HEAD"]).trim().to_string();
+    let opts = graph::Options {
+        folded: Default::default(),
+        stashes: true,
+    };
+    let g = graph::load_with(&f.work, 5000, &opts).unwrap();
+    let s = g.rows.iter().position(|r| r.stash.is_some()).unwrap();
+    let h = g.rows.iter().position(|r| r.hash == head).unwrap();
+    assert!(s < h, "the stash row sits above its base");
+    assert_eq!(g.rows[s].subject, "try an idea");
+    assert_eq!(g.rows[s].parents, vec![head]);
+    assert!(!g.rows[s].dotted_bottom.is_empty());
+    let detail = graph::detail(&f.work, &g.rows[s].hash).unwrap();
+    assert!(detail.files.iter().any(|f| f.path == "new-idea.txt" && f.status == "A"));
+    let diff =
+        crate::changes::commit_file_diff(&f.work, &g.rows[s].hash, "new-idea.txt", None).unwrap();
+    assert!(!diff.section.hunks.is_empty());
 }
 
 /// Writes real backend output for a repo to JSON so the UI can run in a plain browser
@@ -1629,7 +1678,7 @@ fn revert_reset_and_check_out_a_commit() {
 
     // Reset back to `one`: two commits plus the revert come back as uncommitted changes.
     let one = tip(&f, "topic~3");
-    let msg = commits::reset_to(&f.work, &one).unwrap();
+    let msg = commits::reset_to(&f.work, &one, "mixed").unwrap();
     assert!(msg.contains("3 commits"), "{msg}");
     assert_eq!(tip(&f, "topic"), one);
     assert!(f.work.join("three.txt").exists());
@@ -1638,6 +1687,26 @@ fn revert_reset_and_check_out_a_commit() {
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
     assert_ne!(tip(&f, "topic"), before);
     assert_eq!(tip(&f, "topic~1"), before);
+
+    // Hard: refused with uncommitted changes; on a clean tree it drops the commits, and Undo
+    // brings back both the branch and the files.
+    let now = tip(&f, "topic");
+    std::fs::write(f.work.join("one.txt"), "changed").unwrap();
+    assert!(commits::reset_to(&f.work, &one, "hard").is_err());
+    sh(&f.work, &["checkout", "--", "one.txt"]);
+    commits::reset_to(&f.work, &one, "hard").unwrap();
+    assert_eq!(tip(&f, "topic"), one);
+    assert!(!f.work.join("three.txt").exists());
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(tip(&f, "topic"), now);
+    assert!(f.work.join("three.txt").exists());
+
+    // Soft: the changes come back staged.
+    commits::reset_to(&f.work, &one, "soft").unwrap();
+    assert!(sh(&f.work, &["diff", "--cached", "--name-only"]).contains("three.txt"));
+    undo::undo_last(&f.work).unwrap();
+    assert_eq!(tip(&f, "topic"), now);
 
     commits::checkout_commit(&f.work, &two).unwrap();
     assert_eq!(sh(&f.work, &["branch", "--show-current"]), "");
