@@ -34,6 +34,19 @@ export interface BranchInfo {
   parents: Record<string, string>;
   /** Local branches whose commits are offered a child branch. */
   branchOff: string[];
+  /** Local branches in the order they were last checked out, newest first. */
+  recent: string[];
+  /** Tags, newest first. */
+  tags: Tag[];
+}
+
+export interface Tag {
+  name: string;
+  /** The commit it points at (annotated tags are peeled). */
+  hash: string;
+  /** Creation date, unix seconds. */
+  date: number;
+  annotated: boolean;
 }
 
 export interface RefLabel {
