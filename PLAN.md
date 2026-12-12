@@ -2,7 +2,7 @@
 
 Status (2026-12-11, later): Phase 7 (M20 to M27) approved: execution compared with Git Revenge, GitVolt, Fork and GitKraken, plus forge sections, worktrees, tags, clone options, and keyboard and search. The graph look follows Fork. Approved 2026-12-11. On 2026-12-12 M20 (find anything: branch picker, search, favourites) was put first and the rest moved up one; it can start now that M19 is done.
 
-Status (2026-12-12, later): M19 is merged into main. M20 is in progress on the branch `M20`: steps 1 to 3 built (recent checkouts, tags, commit search and file list from Rust; fuzzysort matching; favourites and sort order in the sidebar and picker).
+Status (2026-12-12, later): M19 is merged into main. M20 is in progress on the branch `M20`: steps 1 to 4 built (recent checkouts, tags, commit search and file list from Rust; fuzzysort matching; favourites and sort order; the new branch picker with Ctrl+B).
 
 Status (2026-12-12): M19 (UI overhaul) is done on the branch `M19`, not merged yet. The UI before it is kept on `legacy/ui-v1` (at `3524079`). M18 is merged into main.
 
