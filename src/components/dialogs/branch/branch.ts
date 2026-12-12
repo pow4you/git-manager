@@ -1,0 +1,120 @@
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import { api } from "@/api";
+import type { DialogRequest } from "@/stores/dialogs";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useNoticesStore } from "@/stores/notices";
+import { useRepoStore } from "@/stores/repo";
+import { useReposStore } from "@/stores/repos";
+import { dialogContext, dialogTask } from "../shared/dialogContext";
+
+/**
+ * New branch (from the current branch, any branch, or a commit picked in the graph) and rename.
+ * The name is checked live with git's own rules; existing names are flagged.
+ */
+function create(req: DialogRequest<"branch">) {
+  const dialogs = useDialogsStore();
+  const repo = useRepoStore();
+  const repos = useReposStore();
+  const { busy, error, run } = dialogTask();
+
+  const mode = req.mode;
+  /** Rename: the branch's current name. */
+  const from = req.mode === "rename" ? req.from : "";
+  /** Create: label for a commit start point, e.g. "abc1234 Add search". */
+  const commitLabel = req.mode === "create" ? (req.commitLabel ?? "") : "";
+  const isCommit = !!commitLabel;
+  const path = repos.current?.path ?? "";
+  const current = computed(() => repo.branchInfo?.head ?? null);
+  /** Local and remote branch names to start from. */
+  const branches = computed(() => [...repo.localBranches, ...repo.remoteBranchNames]);
+
+  const name = ref(from);
+  const start = ref((req.mode === "create" ? req.start : undefined) ?? current.value ?? branches.value[0] ?? "HEAD");
+  const switchTo = ref(true);
+  const parent = ref((req.mode === "create" ? req.parent : undefined) ?? "");
+  // A child starts from its parent unless another start was picked.
+  watch(parent, (p, old) => {
+    if (p && !isCommit && (start.value === old || start.value === current.value)) start.value = p;
+  });
+
+  // A name from the commit subject, by the repository's naming rule, while nothing was typed yet.
+  onMounted(async () => {
+    if (req.mode !== "create" || !req.subject) return;
+    const suggested = await api.branchNameFor(path, req.subject).catch(() => "");
+    if (suggested && !name.value) name.value = suggested;
+  });
+
+  // Ask git after a short pause in typing; the newest answer wins.
+  const problem = ref<string | null>(null);
+  const checking = ref(false);
+  let timer = 0;
+  let token = 0;
+  watch(
+    name,
+    (value) => {
+      clearTimeout(timer);
+      checking.value = true;
+      const mine = ++token;
+      timer = window.setTimeout(async () => {
+        const p = await api.branchNameProblem(path, value.trim(), mode === "rename" ? from : null).catch(() => null);
+        if (mine !== token) return;
+        problem.value = value.trim() || mode === "rename" ? p : null;
+        checking.value = false;
+      }, 150);
+    },
+    { immediate: true },
+  );
+
+  const startOptions = computed(() => {
+    const list = branches.value.filter((b) => b !== current.value);
+    return current.value ? [current.value, ...list] : list;
+  });
+  const unchanged = computed(() => mode === "rename" && name.value.trim() === from);
+  const canSubmit = computed(() => !busy.value && !checking.value && !problem.value && !!name.value.trim() && !unchanged.value);
+
+  const command = computed(() => {
+    const n = name.value.trim() || "<name>";
+    if (mode === "rename") return `git branch -m ${from} ${n}`;
+    const s = isCommit ? start.value.slice(0, 7) : start.value;
+    return switchTo.value ? `git switch -c ${n} ${s}` : `git branch ${n} ${s}`;
+  });
+
+  const close = () => dialogs.close(req);
+  async function submit() {
+    if (!canSubmit.value) return;
+    await run(async () => {
+      const n = name.value.trim();
+      const msg =
+        mode === "rename"
+          ? await api.renameBranch(path, from, n)
+          : await api.createBranch(path, n, start.value, switchTo.value, parent.value || null);
+      close();
+      useNoticesStore().say(msg);
+      await repo.refresh();
+    });
+  }
+
+  return reactive({
+    busy,
+    error,
+    mode,
+    from,
+    commitLabel,
+    isCommit,
+    current,
+    name,
+    start,
+    switchTo,
+    parent,
+    problem,
+    startOptions,
+    canSubmit,
+    command,
+    close,
+    submit,
+  });
+}
+
+const context = dialogContext<ReturnType<typeof create>>("branch");
+export const provideBranch = (request: DialogRequest<"branch">) => context.provide(create(request));
+export const useBranch = context.use;

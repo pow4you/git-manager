@@ -1,0 +1,36 @@
+{
+  "aria": "Reshape branch",
+  "title": "Reshape {branch}",
+  "onTop": "Oldest first, on top of {base} {subject}. Drag rows to reorder.",
+  "loading": "Loading commits...",
+  "actions": {
+    "pick": "Keep",
+    "reword": "Reword",
+    "squash": "Squash into previous",
+    "split": "Split",
+    "drop": "Drop"
+  },
+  "dragTitle": "Drag to reorder",
+  "moveTo": "Move to position {n}",
+  "moveUp": "Move up",
+  "moveDown": "Move down",
+  "newMessage": "New message",
+  "combinedMessage": "Message for the combined commit",
+  "splitNote": "The rebase stops here. Commit the changes in parts from Changes, then press Continue.",
+  "noLeader": "\"{subject}\" has no earlier commit to be squashed into.",
+  "intoSplit": "\"{subject}\" cannot be squashed into a commit that is being split.",
+  "dropAll": "Dropping every commit is not supported here.",
+  "summary": {
+    "changes": "Changes: {list}.",
+    "none": "No changes yet.",
+    "reordered": "reordered",
+    "reworded": "{n} reworded",
+    "squashed": "{n} squashed",
+    "split": "{n} split",
+    "dropped": "{n} dropped",
+    "messageEdited": "message edited"
+  },
+  "applying": "Applying...",
+  "apply": "Apply",
+  "undoLabel": "Reshape {branch}"
+}

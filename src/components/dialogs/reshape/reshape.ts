@@ -1,0 +1,184 @@
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import type { OperationState, Plan, PlanCommit, Step, StepAction } from "@/api";
+import { api, errorText } from "@/api";
+import { t } from "@/i18n";
+import type { DialogRequest } from "@/stores/dialogs";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useOperationsStore } from "@/stores/operations";
+import { useRepoStore } from "@/stores/repo";
+import { useReposStore } from "@/stores/repos";
+import { dialogContext } from "../shared/dialogContext";
+
+export interface ReshapeRow extends PlanCommit {
+  action: StepAction;
+  /** Message as edited in the dialog. */
+  draft: string;
+  /** The user typed in the message box; stop filling it automatically. */
+  touched: boolean;
+}
+
+export const ACTIONS: StepAction[] = ["pick", "reword", "squash", "split", "drop"];
+
+/**
+ * Reshape a branch: an interactive rebase as a list of its commits, oldest first, each kept,
+ * reworded, squashed into the previous one, split or dropped, in any order. `preset` comes from
+ * the commit menu's shortcuts (Reword, Squash into previous, Drop) or from dragging a commit in
+ * the graph (a new order, oldest first).
+ */
+function create(request: DialogRequest<"reshape">) {
+  const repoPath = useReposStore().current?.path ?? "";
+  const { base, preset } = request;
+  const dialogs = useDialogsStore();
+  const close = () => dialogs.close(request);
+
+  /** A split stops the rebase so the commit can be redone in parts in Changes. */
+  async function applied(state: OperationState) {
+    close();
+    useOperationsStore().afterOperation(state);
+    await useRepoStore().refresh();
+  }
+
+  const plan = ref<Plan | null>(null);
+  const rows = ref<ReshapeRow[]>([]);
+  const loading = ref(true);
+  const busy = ref(false);
+  const error = ref<string | null>(null);
+
+  onMounted(async () => {
+    try {
+      const p = await api.reshapeLoad(repoPath, base);
+      plan.value = p;
+      rows.value = p.commits.map((c) => ({
+        ...c,
+        action: (c.hash === preset?.hash && preset.action) || "pick",
+        draft: c.message,
+        touched: false,
+      }));
+      const order = preset?.order;
+      if (order) {
+        const at = (h: string) => (order.includes(h) ? order.indexOf(h) : order.length);
+        rows.value.sort((a, b) => at(a.hash) - at(b.hash));
+      }
+    } catch (e) {
+      error.value = errorText(e);
+    } finally {
+      loading.value = false;
+    }
+  });
+
+  /** Index of the commit each row would be squashed into, or null. */
+  function leaderOf(i: number): number | null {
+    for (let j = i - 1; j >= 0; j--) {
+      const a = rows.value[j].action;
+      if (a === "drop") continue;
+      if (a === "squash") continue;
+      return j;
+    }
+    return null;
+  }
+
+  /** Rows squashed into row i. */
+  function squashedInto(i: number): ReshapeRow[] {
+    const out: ReshapeRow[] = [];
+    for (let j = i + 1; j < rows.value.length; j++) {
+      const a = rows.value[j].action;
+      if (a === "drop") continue;
+      if (a !== "squash") break;
+      out.push(rows.value[j]);
+    }
+    return out;
+  }
+
+  const problems = computed(() => {
+    const list: string[] = [];
+    rows.value.forEach((r, i) => {
+      if (r.action !== "squash") return;
+      const lead = leaderOf(i);
+      if (lead === null) list.push(t("dialogs.reshape.noLeader", { subject: r.subject }));
+      else if (rows.value[lead].action === "split") list.push(t("dialogs.reshape.intoSplit", { subject: r.subject }));
+    });
+    if (rows.value.length && rows.value.every((r) => r.action === "drop")) list.push(t("dialogs.reshape.dropAll"));
+    return list;
+  });
+
+  function showsMessage(i: number): boolean {
+    const r = rows.value[i];
+    if (r.action === "reword") return true;
+    return r.action === "pick" && squashedInto(i).length > 0;
+  }
+
+  // Fill the message of a squash group with all its messages until the user edits it.
+  watch(
+    () => rows.value.map((r) => r.action + r.hash).join(),
+    () => {
+      rows.value.forEach((r, i) => {
+        if (r.touched) return;
+        const extra = r.action === "pick" || r.action === "reword" ? squashedInto(i) : [];
+        r.draft = [r.message, ...extra.map((x) => x.message)].join("\n\n");
+      });
+    },
+  );
+
+  const reordered = computed(() => rows.value.some((r, i) => r.hash !== plan.value?.commits[i]?.hash));
+  const edited = computed(() => rows.value.some((r) => r.touched && r.draft.trim() !== r.message.trim()));
+  const changed = computed(() => reordered.value || rows.value.some((r) => r.action !== "pick") || edited.value);
+
+  const summary = computed(() => {
+    const parts: string[] = [];
+    const count = (a: StepAction) => rows.value.filter((r) => r.action === a).length;
+    if (reordered.value) parts.push(t("dialogs.reshape.summary.reordered"));
+    if (count("reword")) parts.push(t("dialogs.reshape.summary.reworded", { n: count("reword") }));
+    if (count("squash")) parts.push(t("dialogs.reshape.summary.squashed", { n: count("squash") }));
+    if (count("split")) parts.push(t("dialogs.reshape.summary.split", { n: count("split") }));
+    if (count("drop")) parts.push(t("dialogs.reshape.summary.dropped", { n: count("drop") }));
+    if (edited.value && !count("reword")) parts.push(t("dialogs.reshape.summary.messageEdited"));
+    return parts.length ? t("dialogs.reshape.summary.changes", { list: parts.join(", ") }) : t("dialogs.reshape.summary.none");
+  });
+
+  function move(from: number, to: number) {
+    if (to < 0 || to >= rows.value.length || from === to) return;
+    const list = [...rows.value];
+    const [r] = list.splice(from, 1);
+    list.splice(to, 0, r);
+    rows.value = list;
+  }
+
+  /** The row with this hash takes position `to`. */
+  function moveHash(hash: string, to: number) {
+    const from = rows.value.findIndex((r) => r.hash === hash);
+    if (from >= 0) move(from, to);
+  }
+
+  function steps(): Step[] {
+    return rows.value.map((r, i) => {
+      let message: string | null = null;
+      if ((r.action === "pick" || r.action === "reword") && (showsMessage(i) || r.touched)) {
+        if (r.draft.trim() !== r.message.trim() || squashedInto(i).length) message = r.draft;
+      }
+      return { hash: r.hash, action: r.action, message };
+    });
+  }
+
+  const canApply = computed(() => !busy.value && !!plan.value && changed.value && problems.value.length === 0);
+
+  async function apply() {
+    if (!plan.value) return;
+    busy.value = true;
+    error.value = null;
+    try {
+      const { branch, base: onto } = plan.value;
+      const state = await api.reshapeApply(repoPath, branch, onto, steps(), t("dialogs.reshape.undoLabel", { branch }));
+      await applied(state);
+    } catch (e) {
+      error.value = errorText(e);
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  return reactive({ plan, rows, loading, busy, error, problems, summary, canApply, showsMessage, move, moveHash, apply, close });
+}
+
+const context = dialogContext<ReturnType<typeof create>>("reshape");
+export const provideReshape = (request: DialogRequest<"reshape">) => context.provide(create(request));
+export const useReshape = context.use;

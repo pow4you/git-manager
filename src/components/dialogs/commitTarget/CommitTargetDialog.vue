@@ -1,0 +1,35 @@
+<script setup lang="ts">
+// Box: move or copy one commit to another local branch.
+import { t } from "@/i18n";
+import type { DialogRequest } from "@/stores/dialogs";
+import DialogShell from "@/components/ui/dialog/DialogShell.vue";
+import CancelButton from "../shared/CancelButton.vue";
+import CommandLine from "../shared/CommandLine.vue";
+import WarningNote from "../shared/WarningNote.vue";
+import { provideCommitTarget } from "./commitTarget";
+import CommitTargetSubmit from "./CommitTargetSubmit.vue";
+import TargetField from "./TargetField.vue";
+
+const props = defineProps<{ request: DialogRequest<"commitTarget"> }>();
+const c = provideCommitTarget(props.request);
+</script>
+
+<template>
+  <DialogShell
+    :title="t(c.mode === 'move' ? 'dialogs.commitTarget.titleMove' : 'dialogs.commitTarget.titleCopy', { hash: c.short })"
+    :busy="c.busy"
+    :error="c.error"
+    @close="c.close"
+  >
+    <p class="muted">{{ c.subject }}</p>
+    <TargetField v-if="c.targets.length" />
+    <WarningNote v-else>{{ t("dialogs.commitTarget.noOtherBranch") }}</WarningNote>
+    <p v-if="c.target">{{ c.explanation }}</p>
+    <CommandLine v-if="c.target">{{ c.command }}</CommandLine>
+    <template #note>{{ t("common.undoNote") }}</template>
+    <template #footer>
+      <CancelButton :busy="c.busy" @click="c.close" />
+      <CommitTargetSubmit />
+    </template>
+  </DialogShell>
+</template>

@@ -1,0 +1,87 @@
+import { computed, reactive, ref, watch } from "vue";
+import type { MergePreview, OperationState } from "@/api";
+import { api, errorText } from "@/api";
+import type { DialogRequest } from "@/stores/dialogs";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useOperationsStore } from "@/stores/operations";
+import { useRepoStore } from "@/stores/repo";
+import { useReposStore } from "@/stores/repos";
+import { dialogContext } from "../shared/dialogContext";
+
+/** Merge a branch into another: the target, what it brings, expected conflicts, the message. */
+function create(request: DialogRequest<"merge">) {
+  const dialogs = useDialogsStore();
+  const repo = useRepoStore();
+  const repoPath = useReposStore().current?.path ?? "";
+  const source = request.source;
+  const targets = computed(() => repo.localBranches.filter((b) => b !== source));
+  const close = () => dialogs.close(request);
+
+  const target = ref(request.target);
+  const preview = ref<MergePreview | null>(null);
+  const message = ref("");
+  /** The message was edited: another target keeps it. */
+  const touched = ref(false);
+  const loading = ref(false);
+  const busy = ref(false);
+  const error = ref<string | null>(null);
+
+  let token = 0;
+  watch(
+    target,
+    async (into) => {
+      const mine = ++token;
+      loading.value = true;
+      error.value = null;
+      try {
+        const p = await api.mergePreview(repoPath, source, into);
+        if (mine !== token) return;
+        preview.value = p;
+        if (!touched.value) message.value = p.message;
+      } catch (e) {
+        if (mine === token) {
+          preview.value = null;
+          error.value = errorText(e);
+        }
+      } finally {
+        if (mine === token) loading.value = false;
+      }
+    },
+    { immediate: true },
+  );
+
+  const command = computed(() => {
+    const msg = message.value.split("\n")[0].replace(/"/g, '\\"');
+    return preview.value?.targetCheckedOut
+      ? `git merge --no-ff -m "${msg}" ${source}`
+      : `git merge-tree ${target.value} ${source}, git commit-tree, git update-ref refs/heads/${target.value}`;
+  });
+
+  // Conflicts on a branch that is not checked out can only be resolved after switching to it.
+  const needsSwitch = computed(() => !!preview.value && preview.value.conflicts.length > 0 && !preview.value.targetCheckedOut);
+
+  function merged(state: OperationState) {
+    close();
+    void useOperationsStore().merged(state, source, target.value);
+  }
+
+  async function merge(switchFirst = false) {
+    busy.value = true;
+    error.value = null;
+    try {
+      if (switchFirst) await api.switchBranch(repoPath, target.value);
+      merged(await api.mergeBranch(repoPath, source, target.value, message.value));
+    } catch (e) {
+      error.value = errorText(e);
+      if (switchFirst) merged(await api.operationState(repoPath));
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  return reactive({ source, targets, target, preview, message, touched, loading, busy, error, command, needsSwitch, close, merge });
+}
+
+const context = dialogContext<ReturnType<typeof create>>("merge");
+export const provideMerge = (request: DialogRequest<"merge">) => context.provide(create(request));
+export const useMerge = context.use;
