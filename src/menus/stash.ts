@@ -1,4 +1,4 @@
-// The menu of a stash in the sidebar.
+// The menu of a stash, in the sidebar and on its row in the graph.
 import type { Stash } from "@/api";
 import { t } from "@/i18n";
 import { useMenuStore } from "@/stores/menu";
