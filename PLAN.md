@@ -2,7 +2,7 @@
 
 Status (2026-12-11, later): Phase 7 (M20 to M26) approved: execution compared with Git Revenge, GitVolt, Fork and GitKraken, plus forge sections, worktrees, tags, clone options, and keyboard and search. The graph look follows Fork. Approved 2026-12-11; work starts after M19.
 
-Status (2026-12-11): M19 (UI overhaul) started on the branch `M19`. The UI before it is kept on `legacy/ui-v1` (at `3524079`). M18 is merged into main.
+Status (2026-12-12): M19 (UI overhaul) is done on the branch `M19`, not merged yet. The UI before it is kept on `legacy/ui-v1` (at `3524079`). M18 is merged into main.
 
 Status (2026-12-10): M18 is built on the branch `M18` (not merged). One engine (`src-tauri/src/commit_plan/`) behind the Commit and Suggest split buttons replaces the M15 splitter and the M16 auto brancher; the old code is kept on `legacy/splitter-v1` (at `b5848d5`).
 
@@ -47,7 +47,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | **Phase 5: one commit button** | | | |
 | M18 | Commit splits and branches in one step | merged | M16 |
 | **Phase 6: UI overhaul** | | | |
-| M19 | Components, Pinia stores, strings in i18n | in progress on `M19` | M18 |
+| M19 | Components, Pinia stores, strings in i18n | done on `M19`, not merged yet | M18 |
 | **Phase 7: execution** | | | |
 | M20 | Graph look: Fork-style rows, metro colours, square bends | planned | M19 |
 | M21 | Sidebar sections, worktrees, tags | planned | M19 |
