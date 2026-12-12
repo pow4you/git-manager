@@ -7,6 +7,7 @@ import { useNoticesStore } from "./notices";
 import { useRepoStore } from "./repo";
 import { useReposStore } from "./repos";
 import type { CommitFileRef } from "@/composables/useDiff";
+import { branchCommits } from "@/graphHighlight";
 import { useUiStore } from "./ui";
 
 /** The commit selected in the graph and its details. */
@@ -22,6 +23,27 @@ export const useHistoryStore = defineStore("history", () => {
   const reveal = ref<{ hash: string } | null>(null);
   /** Asks the graph to scroll back to the top; bumped on every request. */
   const scrollTop = ref(0);
+
+  // ----- Hover: a branch bubble or sidebar branch under the mouse highlights its commits -----
+
+  /** The hovered branch: a local name (`main`) or a remote one (`origin/main`). */
+  const hovered = ref<string | null>(null);
+  const highlighted = computed<Set<string> | null>(() => {
+    const name = hovered.value;
+    const rows = repo.graph?.rows;
+    const info = repo.branchInfo;
+    if (!name || !rows || !info) return null;
+    const b =
+      info.branches.find((x) => x.kind === "local" && x.branch === name) ??
+      info.branches.find((x) => x.kind === "remote" && x.name === name);
+    if (!b) return null;
+    const def = info.defaultBranch ? info.branches.find((x) => x.kind === "local" && x.branch === info.defaultBranch) : null;
+    return branchCommits(rows, b.hash, def?.hash ?? null);
+  });
+
+  function hover(name: string | null) {
+    hovered.value = name;
+  }
 
   // ----- Preview: a file of the selected commit, or an uncommitted file, shown below the graph -----
 
@@ -94,6 +116,13 @@ export const useHistoryStore = defineStore("history", () => {
     else notices.fail(t("history.olderThanLoaded", { branch: b.name }));
   }
 
+  /** A stash clicked in the sidebar: History, with its row selected when the graph shows it. */
+  function showStash(hash: string) {
+    useUiStore().show("history");
+    if (repo.graph?.rows.some((r) => r.hash === hash)) selectAndReveal(hash);
+    else void select(hash);
+  }
+
   /** Selects the checked-out commit, reloading its details (after committing). */
   function selectHead() {
     const head = repo.branchInfo?.headHash;
@@ -126,6 +155,10 @@ export const useHistoryStore = defineStore("history", () => {
     loading,
     reveal,
     scrollTop,
+    hovered,
+    highlighted,
+    hover,
+    showStash,
     preview,
     workTreePreview,
     workTreeFile,

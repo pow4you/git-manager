@@ -57,6 +57,8 @@ const title = computed(() => {
     :data-hint-branch="t('common.dropBranch', { branch: b.branch })"
     :data-hint-commit="t('common.dropCommit', { branch: b.branch })"
     @click="history.showBranch(b)"
+    @mouseenter="history.hover(b.branch)"
+    @mouseleave="history.hover(null)"
     @contextmenu.prevent.stop="openBranchMenu(b, $event.clientX, $event.clientY)"
     @pointerdown="startDrag($event, { tags: ['branch'], id: b.branch, label: b.branch })"
     @gm-drop="dropOnBranch(($event as CustomEvent<DropDetail>).detail, b.branch)"

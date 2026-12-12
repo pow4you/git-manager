@@ -6,6 +6,9 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import fixture from "./fixture.json";
 import type { Settings } from "../api";
+import type { RefLabel, Settings } from "../api";
+import type { MockCommit } from "./mockLayout";
+import { fold, layout } from "./mockLayout";
 import { branchingFor, periodName } from "../layout";
 
 type Args = Record<string, unknown>;
@@ -98,6 +101,19 @@ function fakeCommitDiff(hash: string, path: string) {
 
 /** The graph with the "Uncommitted changes" row on top, as the backend adds it when the work tree is dirty. */
 function graphWithWorkTree() {
+type MockStash = { hash: string; name: string; message: string; branch: string | null; time: number };
+
+/** The commit a mock stash was made on: its branch's tip, else HEAD. */
+function stashBase(s: MockStash): string {
+  const tip = fixture.graph.rows.find((r) => r.refs.some((l) => l.kind !== "remote" && l.name === s.branch));
+  return tip?.hash ?? (fixture.branches.headHash as string);
+}
+
+/**
+ * The graph as the backend lays it out: folded merges, the "Uncommitted changes" row on top when
+ * the work tree is dirty, and stash rows above their base.
+ */
+function mockGraph(folded: string[], stashes: MockStash[] | null) {
   const head = fixture.branches.headHash as string;
   const rows = fixture.graph.rows.map((r) => ({ ...r, top: [...r.top] }));
   const i = rows.findIndex((r) => r.hash === head);
@@ -107,10 +123,51 @@ function graphWithWorkTree() {
   for (let j = 0; j < i; j++) {
     rows[j].top.push([col, col]);
     rows[j] = { ...rows[j], bottom: [...rows[j].bottom, [col, col]] };
+  let commits: MockCommit[] = fixture.graph.rows.map((r) => ({
+    hash: r.hash,
+    parents: r.parents,
+    author: r.author,
+    email: r.email,
+    time: r.time,
+    subject: r.subject,
+    hasBody: r.hasBody,
+    refs: r.refs.map((l) => ({ ...l }) as RefLabel),
+    stash: null,
+  }));
+  const hidden = fold(commits, new Set(folded));
+  const counts = new Map<string, number>();
+  const drop = new Set<number>();
+  const foldedInto = new Map<string, string>();
+  for (const [m, inside] of hidden) {
+    counts.set(commits[m].hash, inside.length);
+    for (const i of inside) {
+      drop.add(i);
+      foldedInto.set(commits[i].hash, commits[m].hash);
+      commits[m].refs.push(...commits[i].refs.map((l) => ({ ...l, folded: true })));
+    }
   }
   if (!rows[i].top.some((t) => t[1] === col)) rows[i].top.push([col, col]);
   const wip = { hash: "worktree", parents: [head], author: "", time: Math.floor(Date.now() / 1000), subject: "Uncommitted changes", col, top: [], bottom: [[col, col]], refs: [] };
   return { ...fixture.graph, rows: [wip, ...rows] };
+  commits = commits.filter((_, i) => !drop.has(i));
+  if (fixture.status.length)
+    commits.unshift({ hash: "worktree", parents: [head], author: "", email: "", time: Math.floor(Date.now() / 1000), subject: "Uncommitted changes", hasBody: false, refs: [], stash: null });
+  for (const s of stashes ?? []) {
+    const base = stashBase(s);
+    const shown = foldedInto.get(base) ?? base;
+    const b = commits.findIndex((c) => c.hash === shown);
+    if (b < 0) continue;
+    let at = b;
+    while (at > 0 && commits[at - 1].time < s.time && commits[at - 1].hash !== "worktree") at--;
+    const message = s.message.replace(/^WIP on [^:]+: /, "");
+    commits.splice(at, 0, { hash: s.hash, parents: [base], author: "", email: "", time: s.time, subject: message, hasBody: false, refs: [], stash: { name: s.name, branch: s.branch } });
+    // The line goes to the row that is shown: the folding merge when its base is folded away.
+    commits[at].parents = [shown];
+  }
+  const trunk = fixture.graph.rows.find((r) => r.refs.some((l) => l.kind !== "remote" && l.name === fixture.branches.defaultBranch))?.hash ?? null;
+  const rows = layout(commits, trunk, counts);
+  const maxCols = Math.max(1, ...rows.map((r) => Math.max(r.col, ...r.top.flat(), ...r.bottom.flat()) + 1));
+  return { rows, maxCols, truncated: false };
 }
 
 /** Whether `hash` is reachable from `from` through the recorded parents. */
@@ -237,6 +294,8 @@ export function installMockIpc() {
     ide: null as null | { id: string; name: string; path: string | null; command: string | null },
     repoIde: {} as Record<string, { id: string; name: string; path: string | null; command: string | null }>,
     repoBranching: {} as Settings["repoBranching"],
+    authorPictures: true,
+    graphStashes: true,
   };
   // A rough copy of the backend's naming rule (branching.rs), enough for the mock.
   const VERBS: Record<string, string> = { add: "feat", fix: "fix", update: "chore", bump: "chore", document: "docs", test: "test", refactor: "refactor", rename: "refactor", tweak: "feat" };
@@ -353,6 +412,8 @@ export function installMockIpc() {
           noreply: `4242+${(a.login as string) || "demo-new"}@users.noreply.github.com`,
           emails: ["demo.new@example.invalid"],
         };
+      case "author_logins":
+        return Object.fromEntries((a.rows as [string, string][]).map(([, email]) => [email.toLowerCase(), "demo-user"]));
       case "github_avatar":
         return (a.login as string).startsWith("demo") ? avatarSvg(a.login as string) : null;
       case "gitignore_templates":
@@ -398,7 +459,7 @@ export function installMockIpc() {
           url: `https://github.com/${a.owner}/${a.name}`,
         };
       case "load_graph":
-        return graphWithWorkTree();
+        return mockGraph((a.folded as string[]) ?? [], a.stashes ? stashes : null);
       case "search_commits": {
         const q = String(a.query ?? "").trim().toLowerCase();
         if (!q) return [];
@@ -454,8 +515,25 @@ export function installMockIpc() {
         console.info(cmd, a);
         op = { ...idle, undo: cmd };
         return op;
-      case "commit_detail":
+      case "commit_detail": {
+        const st = stashes.find((s) => s.hash === a.hash);
+        if (st)
+          return {
+            hash: st.hash,
+            parents: [stashBase(st)],
+            author: "Demo",
+            email: "demo@example.com",
+            time: st.time,
+            committer: "Demo",
+            commitTime: st.time,
+            message: st.message,
+            files: [
+              { status: "M", path: "src/footer.css", oldPath: null, lines: { added: 6, deleted: 2, binary: false } },
+              { status: "A", path: "notes/footer-idea.md", oldPath: null, lines: { added: 4, deleted: 0, binary: false } },
+            ],
+          };
         return detailWithLines(a.hash as string);
+      }
       case "commit_file_diff":
         return fakeCommitDiff(a.hash as string, a.path as string);
       case "cleanup_candidates":

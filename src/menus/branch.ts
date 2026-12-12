@@ -7,7 +7,9 @@ import { useGithubStore } from "@/stores/github";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
+import { linkItem } from "./commit";
 import { prOf } from "./github";
+import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 
@@ -21,146 +23,287 @@ export function branchItems(b: Branch): MenuEntry[] {
   const head = info.head;
   const def = info.defaultBranch;
   const gh = github.status?.repo ?? null;
-  const items: MenuEntry[] = [];
+  const pr = prOf(b, info, github.status);
+  const remoteBranch = b.kind === "remote" ? b : info.branches.find((x) => x.kind === "remote" && x.name === b.upstream);
+
+  const sync: MenuEntry[] = [];
+  const mergeRebase: MenuEntry[] = [];
+  const branching: MenuEntry[] = [];
+  const forge: MenuEntry[] = [];
+  const del: MenuEntry[] = [];
+  const copy: MenuEntry[] = [];
+  const links: MenuEntry[] = [];
 
   const mergeTargets = new Set<string>();
   const mergeInto = (source: string, target: string | null) => {
     if (!target || target === source || mergeTargets.has(target)) return;
     mergeTargets.add(target);
-    items.push({
+    mergeRebase.push({
+      icon: ICONS.merge,
       label: t("menus.branch.mergeInto", { target }),
+      hint: t("menus.branch.mergeIntoHint", { source, target }),
       command: t("menus.branch.mergeIntoCmd", { source, target }),
       run: () => ops.merge(source, target),
     });
   };
-  const pr = prOf(b, info, github.status);
-  const openPr = () =>
-    pr && items.push({ label: t("menus.branch.openPr", { number: pr.number }), command: pr.url, run: () => github.open(pr.url) });
+  if (pr)
+    forge.push({
+      icon: ICONS.pullRequest,
+      label: t("menus.branch.openPr", { number: pr.number }),
+      command: pr.url,
+      run: () => github.open(pr.url),
+    });
+  if (gh && remoteBranch?.remote === gh.remote) {
+    const url = `${gh.webUrl}/tree/${remoteBranch.branch}`;
+    links.push(linkItem(t("menus.branch.link"), url, { copy: t("menus.branch.copyLinkHint"), open: t("menus.branch.openHint") }));
+  }
 
   if (b.kind === "remote") {
     if (!info.branches.some((l) => l.kind === "local" && l.branch === b.branch))
-      items.push({
+      sync.push({
+        icon: ICONS.checkout,
         label: t("menus.branch.checkOutAsLocal", { branch: b.branch }),
         command: `git switch ${b.branch}`,
         run: () => ops.switchTo(b.branch),
       });
-    items.push({
+    mergeInto(b.name, head);
+    mergeInto(b.name, def);
+    branching.push({
+      icon: ICONS.createBranch,
       label: t("menus.branch.newFromHere"),
+      hint: t("menus.branch.newFromHereHint"),
       command: `git branch <name> ${b.name}`,
       run: () => dialogs.open("branch", { mode: "create", start: b.name }),
     });
-    mergeInto(b.name, head);
-    mergeInto(b.name, def);
-    openPr();
-    items.push("separator", favouriteItem(b));
-    return tidy(items);
+    del.push({
+      id: "deleteBranch",
+      icon: ICONS.delete,
+      label: t("menus.branch.delete"),
+      danger: true,
+      variants: [
+        {
+          label: t("menus.common.remote"),
+          hint: t("menus.branch.deleteRemoteHint"),
+          command: `git push ${b.remote} --delete ${b.branch}`,
+          run: () => void ops.deleteRemoteBranch(b, false),
+        },
+      ],
+    });
+    copy.push({
+      icon: ICONS.copyName,
+      label: t("menus.branch.copyName"),
+      hint: t("menus.branch.copyRemoteHint", { remote: b.name }),
+      run: () => ops.copyText(b.name, t("menus.branch.name")),
+    });
+  } else {
+    const name = b.branch;
+    const parent = info.parents?.[name] ?? null;
+    const unpushed = !b.upstream || b.ahead > 0;
+    const noRemote = remoteBranch ? false : t("menus.branch.noRemote", { branch: name });
+    const checkedOut = b.isHead ? t("menus.branch.checkedOut", { branch: name }) : false;
+
+    if (!b.isHead)
+      sync.push({
+        icon: ICONS.checkout,
+        label: t("menus.branch.switchTo", { branch: name }),
+        hint: t("menus.branch.switchHint", { branch: name }),
+        command: `git switch ${name}`,
+        run: () => ops.switchTo(name),
+      });
+    if (b.isHead && b.upstream)
+      sync.push({
+        id: "pull",
+        icon: ICONS.pull,
+        label: t("menus.branch.pull"),
+        variants: (["ff", "rebase", "merge"] as const).map((mode) => ({
+          label: t(`menus.branch.${mode}`),
+          hint: t(`menus.branch.${mode}Hint`),
+          command: mode === "ff" ? "git pull --ff-only" : `git pull --${mode === "rebase" ? "rebase" : "no-rebase"}`,
+          run: () => ops.pullWith(mode),
+        })),
+      });
+    // The checked-out feature branch can take in what happened on the default branch.
+    const base = info.defaultRemoteBranch ?? def;
+    if (b.isHead && def && name !== def && base)
+      sync.push({
+        icon: ICONS.updateFrom,
+        label: t("menus.branch.updateFrom", { base }),
+        hint: t("menus.branch.updateFromHint", { base }),
+        command: t("menus.branch.updateFromCmd", { base }),
+        run: () => void ops.updateFrom(base),
+      });
+    if (gh && unpushed)
+      sync.push({
+        icon: ICONS.push,
+        label: t("menus.branch.pushTo", { remote: gh.remote }),
+        hint: t("menus.branch.pushHint", { remote: gh.remote }),
+        command: `git push --set-upstream ${gh.remote} ${name}`,
+        run: () => ops.push(name),
+      });
+    if (unpushed)
+      sync.push(
+        {
+          icon: ICONS.pushLater,
+          label: t("menus.branch.pushLater"),
+          command: t("menus.branch.pushLaterCmd", { branch: name }),
+          run: () => dialogs.open("schedule", { mode: "push", branch: name }),
+        },
+        {
+          icon: ICONS.drip,
+          label: t("menus.branch.drip"),
+          command: t("menus.branch.dripCmd", { branch: name }),
+          run: () => dialogs.open("schedule", { mode: "drip", branch: name }),
+        },
+        {
+          icon: ICONS.redate,
+          label: t("menus.branch.redate"),
+          command: t("menus.branch.redateCmd"),
+          run: () => dialogs.open("redate", { branch: name }),
+        },
+      );
+
+    mergeInto(name, parent);
+    mergeInto(name, def);
+    mergeInto(name, head);
+    if (name !== def)
+      mergeRebase.push(
+        {
+          icon: ICONS.resplit,
+          label: t("menus.branch.resplit"),
+          command: t("menus.branch.resplitCmd"),
+          run: () => ops.resplit(name),
+        },
+        {
+          icon: ICONS.intoChildren,
+          label: t("menus.branch.intoChildren"),
+          command: t("menus.branch.intoChildrenCmd"),
+          run: () => ops.resplit(name, { intoChildren: true }),
+        },
+      );
+
+    branching.push(
+      {
+        icon: ICONS.createBranch,
+        label: t("menus.branch.newFromHere"),
+        hint: t("menus.branch.newFromHereHint"),
+        command: `git branch <name> ${name}`,
+        run: () => dialogs.open("branch", { mode: "create", start: name, parent: parent ?? undefined }),
+      },
+      {
+        icon: ICONS.newChild,
+        label: t("menus.branch.newChild"),
+        hint: t("menus.branch.newChildHint"),
+        command: `git branch <name> ${name}; git config branch.<name>.gm-parent ${name}`,
+        run: () => dialogs.open("branch", { mode: "create", start: name, parent: name }),
+      },
+      {
+        icon: ICONS.parent,
+        label: t(parent ? "menus.branch.changeParent" : "menus.branch.putUnderParent"),
+        command: `git config branch.${name}.gm-parent <parent>`,
+        run: () => dialogs.open("parent", { branch: name }),
+      },
+    );
+    const auto = !!info.branchOff?.includes(name);
+    branching.push({
+      icon: ICONS.autoBranch,
+      label: t(auto ? "menus.branch.commitHere" : "menus.branch.autoBranch"),
+      command: auto ? `git config branch.${name}.gm-branch-off false` : `git config --unset branch.${name}.gm-branch-off`,
+      run: () => void ops.setBranchOff(name, !auto),
+    });
+
+    if (!pr && gh && name !== def)
+      forge.push({
+        icon: ICONS.pullRequest,
+        label: t("menus.branch.createPr"),
+        hint: t("menus.branch.createPrHint"),
+        command: `POST /repos/${gh.owner}/${gh.name}/pulls`,
+        run: () => dialogs.open("createPr", { branch: name }),
+      });
+
+    del.push(
+      {
+        icon: ICONS.rename,
+        label: t("menus.branch.rename"),
+        command: `git branch -m ${name} <new name>`,
+        run: () => dialogs.open("branch", { mode: "rename", from: name }),
+      },
+      {
+        id: "deleteBranch",
+        icon: ICONS.delete,
+        label: t("menus.branch.delete"),
+        danger: true,
+        variants: [
+          {
+            label: t("menus.common.local"),
+            hint: t("menus.branch.deleteLocalHint"),
+            command: `git branch -D ${name}`,
+            disabled: checkedOut,
+            run: () => void ops.deleteBranch(b),
+          },
+          {
+            label: t("menus.common.remote"),
+            hint: t("menus.branch.deleteRemoteHint"),
+            command: remoteBranch ? `git push ${remoteBranch.remote} --delete ${remoteBranch.branch}` : undefined,
+            disabled: noRemote,
+            run: () => void ops.deleteRemoteBranch(b, false),
+          },
+          {
+            label: t("menus.common.both"),
+            hint: t("menus.branch.deleteBothHint"),
+            disabled: checkedOut || noRemote,
+            run: () => void ops.deleteRemoteBranch(b, true),
+          },
+        ],
+      },
+    );
+    copy.push({
+      id: "copyName",
+      icon: ICONS.copyName,
+      label: t("menus.branch.copyName"),
+      variants: [
+        {
+          label: t("menus.common.local"),
+          hint: t("menus.branch.copyLocalHint", { branch: name }),
+          run: () => ops.copyText(name, t("menus.branch.name")),
+        },
+        {
+          label: t("menus.common.remote"),
+          hint: remoteBranch ? t("menus.branch.copyRemoteHint", { remote: remoteBranch.name }) : undefined,
+          disabled: noRemote,
+          run: () => remoteBranch && ops.copyText(remoteBranch.name, t("menus.branch.name")),
+        },
+      ],
+    });
   }
 
-  const name = b.branch;
-  const parent = info.parents?.[name] ?? null;
-  const unpushed = !b.upstream || b.ahead > 0;
-
-  if (!b.isHead) items.push({ label: t("menus.branch.switchTo", { branch: name }), command: `git switch ${name}`, run: () => ops.switchTo(name) });
-  items.push({
-    label: t("menus.branch.newFromHere"),
-    command: `git branch <name> ${name}`,
-    run: () => dialogs.open("branch", { mode: "create", start: name, parent: parent ?? undefined }),
-  });
-  items.push({
-    label: t("menus.branch.newChild"),
-    command: `git branch <name> ${name}; git config branch.<name>.gm-parent ${name}`,
-    run: () => dialogs.open("branch", { mode: "create", start: name, parent: name }),
-  });
-  // The checked-out feature branch can take in what happened on the default branch.
-  const base = info.defaultRemoteBranch ?? def;
-  if (b.isHead && def && name !== def && base)
-    items.push({
-      label: t("menus.branch.updateFrom", { base }),
-      command: t("menus.branch.updateFromCmd", { base }),
-      run: () => void ops.updateFrom(base),
-    });
-  mergeInto(name, parent);
-  mergeInto(name, def);
-  mergeInto(name, head);
-
-  items.push("separator");
-  if (gh && unpushed)
-    items.push({
-      label: t("menus.branch.pushTo", { remote: gh.remote }),
-      command: `git push --set-upstream ${gh.remote} ${name}`,
-      run: () => ops.push(name),
-    });
-  if (unpushed) {
-    items.push({
-      label: t("menus.branch.pushLater"),
-      command: t("menus.branch.pushLaterCmd", { branch: name }),
-      run: () => dialogs.open("schedule", { mode: "push", branch: name }),
-    });
-    items.push({
-      label: t("menus.branch.drip"),
-      command: t("menus.branch.dripCmd", { branch: name }),
-      run: () => dialogs.open("schedule", { mode: "drip", branch: name }),
-    });
-    items.push({
-      label: t("menus.branch.redate"),
-      command: t("menus.branch.redateCmd"),
-      run: () => dialogs.open("redate", { branch: name }),
-    });
-  }
-  if (pr) openPr();
-  else if (gh && name !== def)
-    items.push({
-      label: t("menus.branch.createPr"),
-      command: `POST /repos/${gh.owner}/${gh.name}/pulls`,
-      run: () => dialogs.open("createPr", { branch: name }),
-    });
-  if (name !== def)
-    items.push({
-      label: t("menus.branch.resplit"),
-      command: t("menus.branch.resplitCmd"),
-      run: () => ops.resplit(name),
-    });
-
-  items.push("separator");
-  items.push({
-    label: t(parent ? "menus.branch.changeParent" : "menus.branch.putUnderParent"),
-    command: `git config branch.${name}.gm-parent <parent>`,
-    run: () => dialogs.open("parent", { branch: name }),
-  });
-  const auto = !!info.branchOff?.includes(name);
-  items.push({
-    label: t(auto ? "menus.branch.commitHere" : "menus.branch.autoBranch"),
-    command: auto ? `git config branch.${name}.gm-branch-off false` : `git config --unset branch.${name}.gm-branch-off`,
-    run: () => void ops.setBranchOff(name, !auto),
-  });
-  if (name !== def)
-    items.push({
-      label: t("menus.branch.intoChildren"),
-      command: t("menus.branch.intoChildrenCmd"),
-      run: () => ops.resplit(name, { intoChildren: true }),
-    });
-
-  items.push("separator");
-  items.push(favouriteItem(b));
-  items.push({
-    label: t("menus.branch.rename"),
-    command: `git branch -m ${name} <new name>`,
-    run: () => dialogs.open("branch", { mode: "rename", from: name }),
-  });
-  items.push({
-    label: t("menus.branch.delete"),
-    command: `git branch -D ${name}`,
-    danger: true,
-    disabled: b.isHead ? t("menus.branch.checkedOut", { branch: name }) : false,
-    run: () => void ops.deleteBranch(b),
-  });
-  return tidy(items);
+  return tidy([
+    ...sync,
+    "separator",
+    ...mergeRebase,
+    "separator",
+    ...branching,
+    "separator",
+    ...forge,
+    "separator",
+    ...del,
+    "separator",
+    ...copy,
+    "separator",
+    ...links,
+    "separator",
+    favouriteItem(b),
+  ]);
 }
 
 function favouriteItem(b: Branch): MenuEntry {
   const branches = useBranchesStore();
   const on = branches.isFavourite(b);
-  return { label: t(on ? "menus.branch.unfavourite" : "menus.branch.favourite"), run: () => branches.toggleFavourite(b) };
+  return {
+    icon: ICONS.favourite,
+    label: t(on ? "menus.branch.unfavourite" : "menus.branch.favourite"),
+    hint: t("menus.branch.favouriteHint"),
+    run: () => branches.toggleFavourite(b),
+  };
 }
 
 export function openBranchMenu(b: Branch, x: number, y: number) {

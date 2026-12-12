@@ -76,12 +76,22 @@ export interface Row {
   hash: string;
   parents: string[];
   author: string;
+  email: string;
   time: number;
   subject: string;
+  /** The message has more than its subject line. */
+  hasBody: boolean;
   col: number;
   top: Segment[];
   bottom: Segment[];
+  /** Columns whose line in the top or bottom half is dotted (a stash's line to its base). */
+  dottedTop: number[];
+  dottedBottom: number[];
   refs: RefLabel[];
+  /** A folded merge: how many commits it hides. */
+  folded: number | null;
+  /** A stash shown as a row above the commit it was made on. */
+  stash: { name: string; branch: string | null } | null;
 }
 
 export interface Graph {
@@ -117,6 +127,8 @@ export interface CommitDetail {
   message: string;
   files: FileChange[];
 }
+
+export type ResetMode = "soft" | "mixed" | "hard";
 
 export interface Target {
   kind: "local" | "remote";
@@ -648,7 +660,8 @@ export const api = {
   addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
   removeRepo: (path: string) => invoke<RepoEntry[]>("remove_repo", { path }),
   listBranches: (repo: string) => invoke<BranchInfo>("list_branches", { repo }),
-  loadGraph: (repo: string, limit?: number) => invoke<Graph>("load_graph", { repo, limit }),
+  loadGraph: (repo: string, limit: number, folded: string[], stashes: boolean) =>
+    invoke<Graph>("load_graph", { repo, limit, folded, stashes }),
   /** Commits whose message or author contains the text, or that it names by SHA; newest first. */
   searchCommits: (repo: string, query: string, limit?: number) =>
     invoke<CommitHit[]>("search_commits", { repo, query, limit }),
@@ -703,10 +716,13 @@ export const api = {
   copyCommit: (repo: string, hash: string, target: string) =>
     invoke<OperationState>("copy_commit", { repo, hash, target }),
   revertCommit: (repo: string, hash: string) => invoke<OperationState>("revert_commit", { repo, hash }),
-  resetTo: (repo: string, hash: string) => invoke<string>("reset_to", { repo, hash }),
+  resetTo: (repo: string, hash: string, mode: ResetMode) => invoke<string>("reset_to", { repo, hash, mode }),
   checkoutCommit: (repo: string, hash: string) => invoke<string>("checkout_commit", { repo, hash }),
   addGithubAccount: (login: string) => invoke<NewAccount>("add_github_account", { login }),
   githubAvatar: (login: string) => invoke<string | null>("github_avatar", { login }),
+  /** GitHub logins for the authors of these rows (`[hash, email]`), keyed by lower-case email. */
+  authorLogins: (repo: string, rows: [string, string][]) =>
+    invoke<Record<string, string>>("author_logins", { repo, rows }),
   gitignoreTemplates: () => invoke<string[]>("gitignore_templates"),
   createRepo: (parent: string, name: string, gitignore: string | null, readme: boolean, profile: string | null) =>
     invoke<AddedRepo>("create_repo", { parent, name, gitignore, readme, profile }),
