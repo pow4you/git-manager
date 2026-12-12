@@ -3,6 +3,9 @@
 The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); the desktop app looks the same. Numbers in the text match the numbered callouts. To take them again after a UI change, see [Updating the screenshots](#updating-the-screenshots).
 
 - [The main window](#the-main-window)
+- [Switching branches](#switching-branches)
+- [Search everything](#search-everything)
+- [Searching the graph](#searching-the-graph)
 - [Committing](#committing)
 - [Reviewing the commits](#reviewing-the-commits)
 - [Acting on a commit](#acting-on-a-commit)
@@ -12,20 +15,69 @@ The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); t
 - [Working with a layout](#working-with-a-layout)
 - [Scheduling pushes](#scheduling-pushes)
 - [Undo, drag and drop](#undo-drag-and-drop)
+- [Keyboard](#keyboard)
 
 ## The main window
 
 ![The main window with the History view](images/overview.png)
 
-1. **Repository switcher.** Switch between repositories, add one (or drop a folder from Explorer onto the window), create a new repository or clone one. Next to it, **Current branch** switches branches the same way: type to filter, Enter or click to switch (a remote branch becomes a local branch that tracks it), or New branch... at the bottom.
+1. **Repository switcher.** Switch between repositories, add one (or drop a folder from Explorer onto the window), create a new repository or clone one. Next to it, **Current branch** opens the [branch picker](#switching-branches) (Ctrl+B).
 2. **Views.** Changes shows uncommitted work (the badge counts changed files), History shows the graph, Queue shows scheduled commits and pushes.
 3. **Branch sidebar.** Local branches, remote branches and stashes, in that order. Names with a slash are grouped into folders, as in WebStorm: `feat/search` shows as `search` in the folder `feat`; click a folder to fold it. Branches show commits to push (↑) and pull (↓) and `merged` and `stale` badges. Right-click a branch, or use its `...` button, for the [branch menu](#acting-on-a-branch).
+   - **Favourites** come first, with a filled star. The default branches (the repository's default branch, `origin/HEAD`, and `main`, `master` and `develop`) start as favourites. Hover any branch and click its star to add or remove it, or use "Add to favourites" in its menu. Favourites are kept per repository.
+   - **Sort** (the button next to "+" in the Local header): Recently used (the branches you checked out last, then by last commit; the default), Recently committed, or By name. A folder sits where its first branch would. The branch picker uses the same order.
 4. **Pull request and checks.** The PR number opens the pull request; the dot is the CI state (green passed, amber running, red failed) and opens the run.
 5. **Uncommitted changes.** A row on top of the graph on the checked-out branch's lane. Select it to see the changed files; "Open Changes" goes to the Changes view.
 6. **A commit.** Click to see its details, right-click for the [commit menu](#acting-on-a-commit).
 7. **Commit detail.** Author, date, parent and the changed files. Click a file to show its diff under the graph; Up and Down move between files, Escape closes it. "Open in WebStorm" (or your IDE) is on every file.
 8. **Toolbar.** Fetch; Pull and Push with the number of commits; Undo after an undoable operation; Reshape the current branch; Refresh; open the repository in your IDE.
 9. **Settings.** Theme, IDE, accounts and the branch rules per repository.
+
+## Switching branches
+
+![The branch picker](images/branch-picker.png)
+
+Click **Current branch** in the toolbar, or press Ctrl+B anywhere.
+
+1. **Search.** Type to filter actions and branches together. Letters do not have to be next to each other: `fsrc` finds `feat/src`. While you type, each group is one list with the best match first, the folder part of a name muted and the matched letters bold; favourites and recently used branches win close calls. Four or more hex digits also offer "Check out commit ...".
+2. **Actions:** Fetch, Pull, Push, Commit... (goes to Changes with the cursor in the summary) and New branch....
+3. **Groups:** Recent (the checked-out branch and the last ones you checked out), Local, one per remote, and Tags. Click a header to fold it; Tags starts folded.
+4. **Star.** Favourites show a filled star; hover any branch and click to add or remove it.
+5. **Commits to push (↑) and pull (↓)**, and the branch's upstream.
+6. **›** opens the [branch menu](#acting-on-a-branch) for that branch.
+7. **Gear:** Group by folder, Show recent branches, Show tags.
+
+Up and Down move, Enter switches to the branch (a remote branch becomes a local branch that tracks it), → opens the branch menu (or a folder), ← folds a folder, Escape closes. A tag is checked out without a branch, after asking.
+
+## Search everything
+
+![Search everything](images/search.png)
+
+Press Ctrl+P.
+
+1. **One field** for everything in the repository.
+2. **Results in groups:** actions, branches, tags, stashes, commits, files, repositories and Settings sections. Each group shows its best 5; "N more" shows the rest.
+3. **Matched letters** are bold, as in the branch picker.
+4. **Commits** match on message, author or the start of a SHA. Git is asked 150 ms after you stop typing.
+5. **SHA, author and age** of each commit.
+6. **Files** in the checked-out commit.
+
+What you picked before ranks first, and with nothing typed the palette shows your recent picks, then every action. Picking does what you would expect: an action runs, a branch is switched to, a tag is checked out after asking, a stash opens its menu, a commit is selected in History, a file opens in your IDE, a repository opens, a Settings section opens.
+
+## Searching the graph
+
+![Graph search](images/graph-search.png)
+
+Press Ctrl+F (it switches to History).
+
+1. **Search** commit messages, authors and SHAs. A word like `path:src/search.ts` limits the search to that path, counted from the repository root; `path:` alone lists every commit that touched it.
+2. **Where you are**, "2 of 4".
+3. **Previous and next match** (Shift+Enter and Enter). Each match is selected and scrolled into view.
+4. **In changes** also finds commits whose changes add or remove a line with the text (`git log -G`). Slower, so it is off by default.
+5. **A match**, in bold.
+6. **Everything else** is dimmed while the search is open.
+
+When some matches are older than the loaded history, the bar shows "N older": click it to load more history (four times as much) and go on to the first of them. The "Older history not shown" row at the end of the graph loads more the same way. Escape closes the search.
 
 ## Committing
 
@@ -36,7 +88,7 @@ The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); t
 3. **Hunk checkbox.** Stages or unstages the whole hunk.
 4. **Line checkbox.** Click a line, or drag over several, to stage only those lines.
 5. **Summary and Suggest.** The summary is optional: without one, the commit gets a suggested message. Suggest reads the staged diff and writes a summary and a description ("Add highlightMatch to search.ts"). It only fills fields that are empty or still hold its last suggestion.
-6. **Commit** commits what is staged, as you selected it, as one commit with `git commit` (hooks included). Only its branch is picked: when it belongs on another branch (a child it builds on, or a new branch off a protected or busy branch), the button names it, the line below says why, and that branch is checked out afterwards. "Commit to <branch> instead" keeps it where you are. **Later...** commits what is staged now at a time you choose (see [Queue](#scheduling-pushes)).
+6. **Commit** commits what is staged, as you selected it, as one commit with `git commit` (hooks included). Only its branch is picked: when it belongs on another branch (a child it builds on, or a new branch off a protected or busy branch), the button names it, and that branch is checked out afterwards. **Later...** commits what is staged now at a time you choose (see [Queue](#scheduling-pushes)).
 
 ## Reviewing the commits
 
@@ -102,7 +154,7 @@ Any local branch can sit under a parent branch, to any depth: an epic with a fea
    - It builds on nothing, and the branch has no commits or children yet: it stays, as the branch's first story.
    - Otherwise it starts a new branch named from the summary: under the branch if it has children (an epic), next to it under the same parent if it is a feature with work of its own, or from the default branch.
 
-   Commits that build on each other go to the same branch. When a commit goes elsewhere, the Commit button names the branch and the review shows each lane with its reason; "Commit to <branch> instead" and "Everything on <branch>" keep it where you are, and "Commit here directly" in a branch's menu turns branching off for that branch. It decides by code, not by meaning: a docs or config change shares no names, so it counts as building on nothing.
+   Commits that build on each other go to the same branch. When a commit goes elsewhere, the Commit button names the branch and the review shows each lane with its reason; "Everything on <branch>" in the review keeps it where you are, and "Commit here directly" in a branch's menu turns branching off for that branch. It decides by code, not by meaning: a docs or config change shares no names, so it counts as building on nothing.
 3. **Several stories at once.** Unrelated changes on an epic each get a new branch under it in the same review.
 4. **Finish a feature.** "Merge into <parent>..." comes first in its menu. Once the parent has all of it, it shows as merged.
 5. **Commits already on the epic.** "Turn its commits into child branches..." opens the resplit board with "Make them child branches of <epic>" ticked: each column becomes a child, and the epic is rebuilt as one merge commit per child, with exactly the same files. Refused for pushed commits.
@@ -129,8 +181,7 @@ Settings, Branches. Everything here is per repository; layouts are off until you
 3. **Start today's branch** creates the current period's branch from the integration branch and switches to it.
 4. **Close** appears on a period branch whose period is over and that is not merged yet. It merges the branch into the integration branch with a merge commit, then starts the current period's branch. Nothing happens on its own.
 5. **"2 changes"**: this branch's commits fall into two independent groups. Click to put them on separate branches.
-6. **Commit** never commits on a protected branch: the work goes to a new branch named from the summary, from where the layout starts new branches (or from the protected branch when it builds on commits only that branch has). The protected branch does not move.
-7. **Why** the commit goes there. "Commit to main instead" below it, or "Everything on main" in the review, commits directly.
+6. **Commit** never commits on a protected branch: the work goes to a new branch named from the summary, from where the layout starts new branches (or from the protected branch when it builds on commits only that branch has). The protected branch does not move. "Everything on main" in the review commits directly.
 
 In an Environments layout, Promote merges the integration branch into testing and testing into production, each with a merge commit. New feature branches start from the current period branch, or from the integration branch.
 
@@ -153,6 +204,14 @@ Queued items run while the app is open. While it is closed, a Windows scheduled 
 - **Drop a folder** from Explorer onto the window to add it as a repository.
 - Escape cancels a drag, closes a dialog or the file preview.
 
+## Keyboard
+
+- **Ctrl+B** opens the [branch picker](#switching-branches).
+- **Ctrl+P** opens [search everything](#search-everything).
+- **Ctrl+F** opens [graph search](#searching-the-graph).
+
+On a Mac, Cmd takes the place of Ctrl. These work in text fields too.
+
 ## Updating the screenshots
 
 ```
@@ -160,4 +219,4 @@ pnpm dev
 node scripts/doc-screenshots.mjs
 ```
 
-The script drives the installed Microsoft Edge headless against the dev server and writes `docs/images/*.png` at 2x. Pass scene names (`overview`, `changes`, `review`, `commit-menu`, `branch-menu`, `resplit`, `layout-settings`, `layout-at-work`, `drip-feed`) to take only those. `EDGE` points it at another Chromium browser.
+The script drives the installed Microsoft Edge headless against the dev server and writes `docs/images/*.png` at 2x. Pass scene names (`overview`, `changes`, `review`, `commit-menu`, `branch-menu`, `resplit`, `layout-settings`, `layout-at-work`, `branch-picker`, `search`, `graph-search`, `drip-feed`) to take only those. `EDGE` points it at another Chromium browser.

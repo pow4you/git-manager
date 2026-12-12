@@ -4,11 +4,14 @@ A small desktop app for branch and history work, with diffs and conflicts handed
 
 Stack: Tauri 2, Vue 3 + TypeScript, Rust backend that calls the git CLI.
 
-## Status: M16 built; M6 shakedown on real repositories pending (roadmap in PLAN.md)
+## Status: M20 built; M6 shakedown on real repositories pending (roadmap in PLAN.md)
 
 - Repo switcher (list stored in the app config dir, e.g. `%APPDATA%\dev.lea.gitmanager\repos.json`)
 - Branch sidebar: local branches, remote branches and stashes (in that order), names with a slash grouped into folders that fold (`feat/search` in `feat`, remembered), ahead/behind, merged and stale badges
-- Current branch selector in the toolbar: a filterable list of local branches (checked-out first, then by last commit) and remote branches without a local one (switching creates a tracking branch), arrow keys and Enter, and New branch...
+- Favourites and order: favourite branches come first with a star (the default branch, `origin/HEAD`, `main`, `master` and `develop` start as favourites; a hover star or the branch menu changes it; kept per repository as differences from the defaults). One sort setting for the sidebar and the picker: Recently used (checkouts from the HEAD reflog, then last commit), Recently committed, or By name; a folder sorts by its first branch
+- Branch picker (Current branch in the toolbar, Ctrl+B): Fetch, Pull, Push, Commit and New branch on top, then Recent (the checked-out branch and the last 4 checked out), Local, each remote and Tags, in groups that fold; a row shows the star, ↑/↓, the upstream and › for the branch menu. Typing ranks each group by fuzzy match (fuzzysort; `fsrc` finds `feat/src`) with the matched letters bold; 4+ hex digits offer "Check out commit". A gear toggles Group by folder, Show recent and Show tags. Up, Down, Enter, → for the branch menu, Escape
+- Search everything (Ctrl+P): actions, branches, tags, stashes, commits (message, author or SHA, asked of git 150 ms after the last key with older answers dropped), files in HEAD (open in the IDE), repositories and Settings sections, in groups of 5 with "N more"; earlier picks rank first and show when nothing is typed
+- Graph search (Ctrl+F in History): message, author, SHA, and `path:` words for paths; matching rows stay bold and the rest dim, Enter and Shift+Enter step through them; "In changes" adds `git log -G`; matches older than the loaded history ("N older") load four times as much history, as does the "Older history not shown" row
 - Branch graph (lane layout in `src-tauri/src/graph.rs`, virtualized list in the UI); with uncommitted changes, a hollow row on HEAD's lane on top ("Uncommitted changes (3 files, +40 -12)", or the rebase or merge in progress) that shows the work tree's file tree and diff preview like a commit, with "Open Changes"
 - Commit menu (right-click a row; every item shows its git command on hover, unavailable items say why): Create branch here, Move to branch (copied onto the branch in memory and dropped from the current one with `reset --keep`, together or not at all; only for commits of the current branch not yet on the default branch), Copy to branch (in memory, or `git cherry-pick` when the branch is checked out), Reshape from here and the Reword, Squash into previous and Drop shortcuts, Revert (`-m 1` for merges; conflicts go to the operation bar), Reset the current branch to here (`--mixed`: the commits come back as uncommitted changes), Check out this commit (detached, with a warning), Copy hash, Copy message, Open on GitHub. Right-clicking a branch label opens the branch menu
 - New branch from the "+" next to Local (or Features), from "New branch from here..." on any branch, or from a commit (the name is suggested from its subject by the naming rule; under a layout the "+" starts from the current period branch or the integration branch): the name is checked as you type (git's rules, existing names, names that differ only in case, name/folder clashes), with a start point and "Switch to it" (uncommitted changes come along)
@@ -76,9 +79,10 @@ npx -y pnpm@8.15.9 tauri dev
 
 ```powershell
 cd src-tauri; cargo test
+npx -y pnpm@8.15.9 test
 ```
 
-The fixture tests create throwaway repositories in the temp dir with a local bare repository as the remote, so nothing is pushed anywhere.
+`pnpm test` runs the TypeScript unit tests (vitest: fuzzy matching and branch order). The fixture tests create throwaway repositories in the temp dir with a local bare repository as the remote, so nothing is pushed anywhere.
 
 ## UI without Tauri
 
