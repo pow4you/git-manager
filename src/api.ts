@@ -49,6 +49,15 @@ export interface Tag {
   annotated: boolean;
 }
 
+/** A commit found by `searchCommits`. */
+export interface CommitHit {
+  hash: string;
+  subject: string;
+  author: string;
+  /** Committer date, unix seconds. */
+  date: number;
+}
+
 export interface RefLabel {
   name: string;
   kind: "head" | "local" | "remote" | "tag";
@@ -633,6 +642,11 @@ export const api = {
   removeRepo: (path: string) => invoke<RepoEntry[]>("remove_repo", { path }),
   listBranches: (repo: string) => invoke<BranchInfo>("list_branches", { repo }),
   loadGraph: (repo: string, limit?: number) => invoke<Graph>("load_graph", { repo, limit }),
+  /** Commits whose message or author contains the text, or that it names by SHA; newest first. */
+  searchCommits: (repo: string, query: string, limit?: number) =>
+    invoke<CommitHit[]>("search_commits", { repo, query, limit }),
+  /** Files tracked in the index, repository-relative. */
+  listFiles: (repo: string) => invoke<string[]>("list_files", { repo }),
   commitDetail: (repo: string, hash: string) =>
     invoke<CommitDetail>("commit_detail", { repo, hash }),
   cleanupCandidates: (repo: string, staleDays: number) =>
