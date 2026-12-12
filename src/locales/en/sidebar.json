@@ -1,0 +1,69 @@
+{
+  "tabs": {
+    "changes": "Changes",
+    "history": "History",
+    "queue": "Queue",
+    "queueTitle": "Scheduled pushes and commits"
+  },
+  "sections": {
+    "local": "Local",
+    "production": "Production",
+    "testing": "Testing",
+    "integration": "Integration",
+    "work": "Work",
+    "feature": "Features",
+    "stashes": "Stashes"
+  },
+  "empty": {
+    "local": "No local branches.",
+    "work": "None yet.",
+    "feature": "No feature branches.",
+    "stashes": "No stashes."
+  },
+  "newBranch": "New branch...",
+  "newBranchLabel": "New branch",
+  "newStash": "Stash changes...",
+  "newStashLabel": "Stash changes",
+  "noChangesToStash": "No uncommitted changes to stash",
+  "period": {
+    "day": "today's branch",
+    "week": "this week's branch",
+    "sprint": "this sprint's branch"
+  },
+  "startPeriod": "Start {period}",
+  "startPeriodTitle": "Create {branch} from {from} and switch to it",
+  "theDefaultBranch": "the default branch",
+  "folderTitle": "{path}/: {n} branch | {path}/: {n} branches",
+  "branchUnder": "Under {parent}",
+  "lastCommit": "Last commit {when}",
+  "tracks": "Tracks {upstream}",
+  "showUnder": "Show the {n} branch under {branch} | Show the {n} branches under {branch}",
+  "hideUnder": "Hide the branches under {branch}",
+  "protected": "Protected",
+  "protectedTitle": "Protected: commits here are offered a new branch instead",
+  "more": "Branch actions",
+  "close": "Close",
+  "closeTitle": "This period is over. Merge {branch} into {integration} with a merge commit, then start {next}.",
+  "promote": "Promote",
+  "promoteTitle": "Merge {branch} into {target} with a merge commit",
+  "groups": "{n} changes",
+  "groupsTitle": "Its commits fall into {n} independent changes. Click to put them on separate branches.",
+  "pr": "#{number} {title}, by {author}",
+  "prDraft": "#{number} {title} (draft), by {author}",
+  "checks": {
+    "failed": "{n} failed",
+    "pending": "{n} running",
+    "passed": "{n} passed",
+    "title": "Checks: {parts}",
+    "titleOpen": "Checks: {parts}. Click to open."
+  },
+  "ahead": "Commits not yet pushed",
+  "behind": "Commits not yet pulled",
+  "gone": "gone",
+  "goneTitle": "Its upstream branch was deleted",
+  "merged": "merged",
+  "stale": "stale",
+  "stashTitle": "{message}\n{name}, {when}",
+  "stashTitleOn": "{message}\n{name} on {branch}, {when}",
+  "cleanup": "Clean up branches..."
+}

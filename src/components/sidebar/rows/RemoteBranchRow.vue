@@ -1,0 +1,53 @@
+<script setup lang="ts">
+// Box: one branch of a remote. Click shows it in History, right-click opens its menu; it can be
+// dragged onto a local branch to merge.
+import { computed } from "vue";
+import { relativeTime } from "@/api";
+import type { BranchTreeRow } from "@/branchTree";
+import { startDrag } from "@/drag";
+import { t } from "@/i18n";
+import { openBranchMenu } from "@/menus";
+import { useHistoryStore } from "@/stores/history";
+import BranchMoreButton from "../branch/BranchMoreButton.vue";
+import ChecksDot from "../branch/ChecksDot.vue";
+import PrBadge from "../branch/PrBadge.vue";
+import StatusTag from "../branch/StatusTag.vue";
+import RowName from "./RowName.vue";
+import SidebarRow from "./SidebarRow.vue";
+
+const props = defineProps<{ row: BranchTreeRow; nested: boolean }>();
+const history = useHistoryStore();
+
+const b = computed(() => props.row.b);
+const title = computed(() => `${b.value.name}\n${t("sidebar.lastCommit", { when: relativeTime(b.value.lastCommit) })}`);
+</script>
+
+<template>
+  <SidebarRow
+    :depth="row.depth"
+    :title="title"
+    @pointerdown="startDrag($event, { tags: ['branch'], id: b.name, label: b.name })"
+    @click="history.showBranch(b)"
+    @contextmenu.prevent.stop="openBranchMenu(b, $event.clientX, $event.clientY)"
+  >
+    <span v-if="nested" class="fold-space" />
+    <RowName>{{ row.label }}</RowName>
+    <BranchMoreButton :branch="b" />
+    <PrBadge :branch="b" />
+    <ChecksDot :branch="b" />
+    <StatusTag :branch="b" />
+  </SidebarRow>
+</template>
+
+<style scoped>
+.fold-space {
+  flex: none;
+  width: 0.875rem;
+  margin-right: -0.125rem;
+}
+
+.branch:hover .more {
+  display: inline-flex;
+  align-items: center;
+}
+</style>
