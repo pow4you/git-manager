@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: General: theme, when remote branches count as stale, staying in sync (background fetch,
-// reloading on focus), what the history graph shows, and how much goes into the log files.
+// reloading on focus), which hosts run GitHub or GitLab, what the history graph shows, and how
+// much goes into the log files.
 import { t } from "@/i18n";
 import CheckRow from "../fields/CheckRow.vue";
 import DraftInput from "../fields/DraftInput.vue";
@@ -11,6 +12,7 @@ import SettingSelect from "../fields/SettingSelect.vue";
 import type { LogLevel } from "@/api";
 import { useSettingsStore } from "@/stores/settings";
 import { useSettingsFormStore } from "@/stores/settingsForm";
+import ForgeHostsRow from "./ForgeHostsRow.vue";
 import ThemeSwitch from "./ThemeSwitch.vue";
 
 const form = useSettingsFormStore();
@@ -51,6 +53,7 @@ const LOG_LEVELS: LogLevel[] = ["", "error", "warn", "info", "debug", "trace"];
       @update:model-value="form.update({ githubOnFocus: $event })"
       >{{ t("settings.general.githubOnFocus") }}</CheckRow
     >
+    <ForgeHostsRow />
     <CheckRow
       :model-value="settings.values.authorPictures"
       @update:model-value="form.update({ authorPictures: $event })"

@@ -1,6 +1,9 @@
 <script setup lang="ts">
-// Box: signing in to a GitHub account through Git Credential Manager, to make a profile for it.
+// Box: signing in to a GitHub or GitLab account through Git Credential Manager, to make a profile
+// for it.
+import { computed } from "vue";
 import { t } from "@/i18n";
+import { useSettingsStore } from "@/stores/settings";
 import { useProfilesStore } from "@/stores/profiles";
 import CardTitle from "./CardTitle.vue";
 import CardActions from "./CardActions.vue";
@@ -8,12 +11,25 @@ import CardField from "./CardField.vue";
 import EditCard from "./EditCard.vue";
 
 const profiles = useProfilesStore();
+const settings = useSettingsStore();
+/** github.com, gitlab.com and the hosts named in Settings. */
+const hosts = computed(() => ["github.com", "gitlab.com", ...Object.keys(settings.values.forgeHosts)]);
 </script>
 
 <template>
   <EditCard @submit.prevent="profiles.addAccount">
     <CardTitle>{{ t("settings.accounts.addTitle") }}</CardTitle>
     <p class="muted">{{ t("settings.accounts.addIntro") }}</p>
+    <CardField
+      v-model="profiles.hostHint"
+      :label="t('settings.accounts.hostField')"
+      list="account-hosts"
+      spellcheck="false"
+      :disabled="profiles.signingIn"
+    />
+    <datalist id="account-hosts">
+      <option v-for="h in hosts" :key="h" :value="h" />
+    </datalist>
     <CardField
       v-model="profiles.loginHint"
       :label="t('settings.accounts.loginField')"

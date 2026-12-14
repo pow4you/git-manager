@@ -18,7 +18,8 @@ function create(request: DialogRequest<"createPr">) {
   const repoPath = useReposStore().current?.path ?? "";
   const branch = request.branch;
   const bases = github.prBases(branch);
-  const repoName = (github.status?.repo?.webUrl ?? "").replace("https://github.com/", "");
+  const forgeRepo = github.status?.repo;
+  const repoName = forgeRepo ? `${forgeRepo.owner}/${forgeRepo.name}` : "";
   const close = () => dialogs.close(request);
 
   const base = ref(bases[0] ?? "main");
@@ -74,10 +75,10 @@ function create(request: DialogRequest<"createPr">) {
         await api.pushBranch(repoPath, branch);
         void repo.refresh();
       }
-      step.value = t("dialogs.createPr.opening");
+      step.value = t("dialogs.createPr.opening", { ...github.words });
       const pr = await api.createPr(repoPath, branch, base.value, title.value, body.value, asDraft.value);
       close();
-      useNoticesStore().say(t("operations.prOpened", { number: pr.number, title: pr.title }), { url: pr.url });
+      useNoticesStore().say(t("operations.prOpened", { number: pr.number, title: pr.title, ...github.words }), { url: pr.url });
       await repo.refresh();
       await github.load();
     } catch (e) {

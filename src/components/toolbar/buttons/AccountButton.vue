@@ -31,7 +31,7 @@ const title = computed(() => {
     @click="ui.openSettings('accounts')"
   >
     <template #lead>
-      <AvatarImg :login="github.identity.login.value" :label="label" :size="1.125" />
+      <AvatarImg :login="github.identity.login.value" :host="github.identity.host" :label="label" :size="1.125" />
     </template>
     {{ label }}<span v-if="github.identity.login.value" class="login">@{{ github.identity.login.value }}</span>
   </ToolbarButton>

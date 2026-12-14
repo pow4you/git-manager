@@ -4,6 +4,8 @@
 //! itself; other addresses are looked up with one `GET /repos/{owner}/{repo}/commits` page for
 //! the rows in view, which gives each commit's `author.login`. What was found (and what GitHub
 //! does not know) is kept per repository on disk, so only new addresses cost a request.
+//! The lookup runs for github.com repositories only, since the pictures come from github.com;
+//! GitLab authors keep their initials for now.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -11,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::github;
+use crate::forge::{self, Kind, http::Client};
 
 /// The login a GitHub noreply address stands for.
 pub fn noreply_login(email: &str) -> Option<String> {
@@ -75,11 +77,10 @@ pub fn logins(cache_dir: &Path, repo: &Path, rows: &[[String; 2]]) -> BTreeMap<S
             unknown.push(row);
         }
     }
-    let (Some(first), Some(gh), Some(client)) = (
-        unknown.first(),
-        github::repo_of(repo),
-        github::Client::if_signed_in(repo),
-    ) else {
+    let Some(gh) = forge::repo_of(repo).filter(|r| r.kind == Kind::Github && r.host == "github.com") else {
+        return out;
+    };
+    let (Some(first), Some(client)) = (unknown.first(), Client::if_signed_in(repo, &gh)) else {
         return out;
     };
     let url = format!(

@@ -71,6 +71,10 @@ pub struct Settings {
     /// `GIT_MANAGER_LOG` environment variable overrides it.
     #[serde(default)]
     pub log_level: String,
+    /// What runs on hosts other than github.com and gitlab.com (GitHub Enterprise, self-hosted
+    /// GitLab): host name to `github` or `gitlab`. Hosts are never guessed.
+    #[serde(default)]
+    pub forge_hosts: BTreeMap<String, String>,
 }
 
 impl Default for Settings {
@@ -87,6 +91,7 @@ impl Default for Settings {
             author_pictures: true,
             graph_stashes: true,
             log_level: String::new(),
+            forge_hosts: BTreeMap::new(),
         }
     }
 }
@@ -126,10 +131,31 @@ pub fn save(dir: &Path, s: &Settings) -> Result<Settings, String> {
     if let Some(p) = s.repo_branching.values().find_map(branching::problem) {
         return Err(p);
     }
+    s.forge_hosts = clean_hosts(&s.forge_hosts)?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let text = serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?;
     fs::write(store(dir), text).map_err(|e| e.to_string())?;
     Ok(s)
+}
+
+/// Host rules with lower-case host names, empty rows dropped; an odd host or kind is refused.
+fn clean_hosts(rules: &BTreeMap<String, String>) -> Result<BTreeMap<String, String>, String> {
+    let mut out = BTreeMap::new();
+    for (host, kind) in rules {
+        let host = host.trim().trim_start_matches("https://").trim_end_matches('/').to_lowercase();
+        if host.is_empty() {
+            continue;
+        }
+        if host.contains(['/', '@', ' ']) {
+            return Err(format!("\"{host}\" is not a host name."));
+        }
+        let kind = kind.trim().to_lowercase();
+        if kind != "github" && kind != "gitlab" {
+            return Err(format!("Choose GitHub or GitLab for {host}."));
+        }
+        out.insert(host, kind);
+    }
+    Ok(out)
 }
 
 /// Whether two repo paths name the same folder (slashes and a trailing slash ignored; case

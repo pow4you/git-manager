@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Element: a profile's label, commit name and email, and GitHub account.
+// Element: a profile's label, commit name and email, and its account and host.
 import type { Profile } from "@/api";
 import { t } from "@/i18n";
 
@@ -11,7 +11,7 @@ defineProps<{ profile: Profile }>();
     <strong>{{ profile.label }}</strong>
     <span class="muted">{{ profile.name }} &lt;{{ profile.email }}&gt;</span>
     <span class="muted">{{
-      profile.login ? t("settings.accounts.github", { login: profile.login }) : t("settings.accounts.noGithub")
+      profile.login ? t("settings.accounts.github", { login: profile.login, host: profile.host }) : t("settings.accounts.noGithub")
     }}</span>
   </div>
 </template>

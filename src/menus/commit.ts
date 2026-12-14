@@ -231,9 +231,9 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
   if (gh)
     items.push(
       "separator",
-      linkItem(t("menus.commit.link"), `${gh.webUrl}/commit/${row.hash}`, {
-        copy: t("menus.commit.copyLinkHint"),
-        open: t("menus.commit.openHint"),
+      linkItem(t("menus.commit.link"), github.webLink("commit", row.hash) ?? "", {
+        copy: t("menus.commit.copyLinkHint", { ...github.words }),
+        open: t("menus.commit.openHint", { ...github.words }),
       }),
     );
   // visibility

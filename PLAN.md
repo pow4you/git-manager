@@ -1,5 +1,7 @@
 # Git manager: plan
 
+Status (2026-12-14, M25): M25 (forge layer) is built on the branch `claude/project-thread-nhn36z`, not merged yet. `src-tauri/src/forge/` replaces `github.rs`: one module of plain functions per provider (`github.rs`, `gitlab.rs`) picked by a `match` on the host's kind; auth through GCM per host (`auth.rs`); one HTTP client per account with ETags and a pause while rate-limited (`http.rs`); the last good state per repo on disk (`cache.rs`), shown when a repo opens and, with its age, when the forge cannot be reached. GitLab: merge requests, pipeline jobs as checks, Create merge request (draft as `Draft:`), accounts with their private commit address, projects in the Clone list, profile pictures; subgroups work. Hosts other than github.com and gitlab.com are named in Settings, General, Hosts. Profiles have a host. Labels follow the host ("Open merge request !12"). While a shown check runs, the app asks again every 20 s, backing off to 2 minutes. Left for later: the GraphQL query for open PRs with `statusCheckRollup` (ETags already make repeat calls free), releases (with their UI in M26), publishing to GitLab, and GitLab authors' pictures in the graph. The frontend still says `github` in store and command names, to stay clear of the M22 to M24 branches; renaming is M28 tidy-up. Checked with unit and fixture tests (a stub GitLab server) and in the browser build with mock data (`?gitlab`); not yet against a real GitLab.
+
 Status (2026-12-14): M19, M20 and M21 are merged into main (`42e51f8`); the M6 shakedown is still pending. Ideas from a brainstorm on 2026-12-13/14 (a survey of other git tools and a list of history-rewriting features) are sorted into Phase 8 below as proposals, M28 to M34, plus a list of later ideas and the questions they raise. Nothing in Phase 8 is approved, and where it goes in the order is open. Rotating log files for the Rust backend are being added on a separate branch; M23's git log builds on them.
 
 Status (2026-12-11, later): Phase 7 (M20 to M27) approved: execution compared with Git Revenge, GitVolt, Fork and GitKraken, plus forge sections, worktrees, tags, clone options, and keyboard and search. The graph look follows Fork. Approved 2026-12-11. On 2026-12-12 M20 (find anything: branch picker, search, favourites) was put first and the rest moved up one; it can start now that M19 is done.
@@ -64,7 +66,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M22 | Sidebar sections, worktrees, tags | planned | M19 |
 | M23 | Shortcuts, git log, conflict check | built, in review | M19 |
 | M24 | Speed on big repositories | planned | M19 |
-| M25 | Forge layer: GitHub and GitLab | planned | M19 |
+| M25 | Forge layer: GitHub and GitLab | built | M19 |
 | M26 | Pull and merge requests, pipelines, releases | planned | M22, M25 |
 | M27 | Clone dialog with big-repository options | planned | M24, M25 |
 | **Phase 8: trust, then deeper history work (proposed 2026-12-14, not approved)** | | | |

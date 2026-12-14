@@ -205,9 +205,13 @@ function byParent(row: Row): Row {
 export function installMockIpc() {
   const repo = { path: fixture.repo, name: "demo (mock)" };
   let op = { ...idle };
+  // `?gitlab` in the address shows the demo repository as a GitLab project.
+  const gitlab = new URLSearchParams(location.search).has("gitlab");
+  const forgeHost = gitlab ? "gitlab.com" : "github.com";
+  const webUrl = `https://${forgeHost}/demo-user/demo`;
   let profiles = [
-    { id: "p1", label: "Personal", name: "Demo User", email: "demo@example.invalid", login: "demo-user" },
-    { id: "p2", label: "Work", name: "Demo User", email: "demo@work.example.invalid", login: "demo-work" },
+    { id: "p1", label: "Personal", name: "Demo User", email: "demo@example.invalid", login: "demo-user", host: forgeHost },
+    { id: "p2", label: "Work", name: "Demo User", email: "demo@work.example.invalid", login: "demo-work", host: forgeHost },
   ];
   let inUse = "p1";
   // A second repository without any remote, to show Publish.
@@ -311,6 +315,7 @@ export function installMockIpc() {
     authorPictures: true,
     graphStashes: true,
     logLevel: "" as Settings["logLevel"],
+    forgeHosts: {} as Settings["forgeHosts"],
   };
   // A rough copy of the backend's naming rule (branching.rs), enough for the mock.
   const VERBS: Record<string, string> = { add: "feat", fix: "fix", update: "chore", bump: "chore", document: "docs", test: "test", refactor: "refactor", rename: "refactor", tweak: "feat" };
@@ -343,7 +348,7 @@ export function installMockIpc() {
   const identity = () => {
     const p = profiles.find((x) => x.id === inUse);
     const set = (value: string | undefined) => ({ value: value ?? null, scope: value ? "local" : null });
-    return { name: set(p?.name), email: set(p?.email), login: set(p?.login || undefined), profile: p?.id ?? null };
+    return { name: set(p?.name), email: set(p?.email), login: set(p?.login || undefined), host: forgeHost, profile: p?.id ?? null };
   };
   const checks = (state: string, passed: number, failed: number, pending: number) => ({
     state,
@@ -422,6 +427,7 @@ export function installMockIpc() {
       case "add_github_account":
         await sleep(900);
         return {
+          host: (a.host as string) || "github.com",
           login: (a.login as string) || "demo-new",
           name: "Demo New",
           noreply: `4242+${(a.login as string) || "demo-new"}@users.noreply.github.com`,
@@ -444,10 +450,10 @@ export function installMockIpc() {
         await sleep(500);
         return {
           repos: [
-            { fullName: "demo-user/card", cloneUrl: "https://github.com/demo-user/card.git", description: "Personal site", private: false, fork: false, pushedAt: new Date(Date.now() - 2 * 864e5).toISOString(), account: "demo-user" },
-            { fullName: "demo-user/git-manager", cloneUrl: "https://github.com/demo-user/git-manager.git", description: "Desktop Git manager", private: true, fork: false, pushedAt: new Date(Date.now() - 5 * 864e5).toISOString(), account: "demo-user" },
-            { fullName: "demo-org/radial-menu", cloneUrl: "https://github.com/demo-org/radial-menu.git", description: "Radial menu for Vue, React and Svelte", private: false, fork: false, pushedAt: new Date(Date.now() - 40 * 864e5).toISOString(), account: "demo-work" },
-            { fullName: "demo-work/upstream-lib", cloneUrl: "https://github.com/demo-work/upstream-lib.git", description: "", private: false, fork: true, pushedAt: new Date(Date.now() - 400 * 864e5).toISOString(), account: "demo-work" },
+            { host: "github.com", fullName: "demo-user/card", cloneUrl: "https://github.com/demo-user/card.git", description: "Personal site", private: false, fork: false, pushedAt: new Date(Date.now() - 2 * 864e5).toISOString(), account: "demo-user" },
+            { host: "github.com", fullName: "demo-user/git-manager", cloneUrl: "https://github.com/demo-user/git-manager.git", description: "Desktop Git manager", private: true, fork: false, pushedAt: new Date(Date.now() - 5 * 864e5).toISOString(), account: "demo-user" },
+            { host: "github.com", fullName: "demo-org/radial-menu", cloneUrl: "https://github.com/demo-org/radial-menu.git", description: "Radial menu for Vue, React and Svelte", private: false, fork: false, pushedAt: new Date(Date.now() - 40 * 864e5).toISOString(), account: "demo-work" },
+            { host: "github.com", fullName: "demo-work/upstream-lib", cloneUrl: "https://github.com/demo-work/upstream-lib.git", description: "", private: false, fork: true, pushedAt: new Date(Date.now() - 400 * 864e5).toISOString(), account: "demo-work" },
           ],
           errors: [],
         };
@@ -898,10 +904,14 @@ export function installMockIpc() {
       case "use_profile":
         inUse = a.id as string;
         return identity();
+      case "cached_forge_status":
+        return null;
       case "github_status":
-        if (a.repo !== repo.path) return { repo: null, login: identity().login.value, prs: [], checks: [], error: null };
+        if (a.repo !== repo.path) return { repo: null, login: identity().login.value, prs: [], checks: [], error: null, fetchedAt: null, stale: false };
         return {
-          repo: { owner: "demo-user", name: "demo", remote: "origin", webUrl: "https://github.com/demo-user/demo" },
+          repo: { kind: gitlab ? "gitlab" : "github", host: forgeHost, owner: "demo-user", name: "demo", remote: "origin", webUrl },
+          fetchedAt: Math.floor(Date.now() / 1000),
+          stale: false,
           login: identity().login.value,
           defaultBranch: "main",
           prs: [

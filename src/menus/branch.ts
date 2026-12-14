@@ -49,13 +49,16 @@ export function branchItems(b: Branch): MenuEntry[] {
   if (pr)
     forge.push({
       icon: ICONS.pullRequest,
-      label: t("menus.branch.openPr", { number: pr.number }),
+      label: t("menus.branch.openPr", { number: pr.number, ...github.words }),
       command: pr.url,
       run: () => github.open(pr.url),
     });
   if (gh && remoteBranch?.remote === gh.remote) {
-    const url = `${gh.webUrl}/tree/${remoteBranch.branch}`;
-    links.push(linkItem(t("menus.branch.link"), url, { copy: t("menus.branch.copyLinkHint"), open: t("menus.branch.openHint") }));
+    const url = github.webLink("tree", remoteBranch.branch) ?? "";
+    const words = github.words;
+    links.push(
+      linkItem(t("menus.branch.link"), url, { copy: t("menus.branch.copyLinkHint", { ...words }), open: t("menus.branch.openHint", { ...words }) }),
+    );
   }
 
   if (b.kind === "remote") {
@@ -214,9 +217,12 @@ export function branchItems(b: Branch): MenuEntry[] {
     if (!pr && gh && name !== def)
       forge.push({
         icon: ICONS.pullRequest,
-        label: t("menus.branch.createPr"),
-        hint: t("menus.branch.createPrHint"),
-        command: `POST /repos/${gh.owner}/${gh.name}/pulls`,
+        label: t("menus.branch.createPr", { ...github.words }),
+        hint: t("menus.branch.createPrHint", { ...github.words }),
+        command:
+          gh.kind === "gitlab"
+            ? `POST /projects/${encodeURIComponent(`${gh.owner}/${gh.name}`)}/merge_requests`
+            : `POST /repos/${gh.owner}/${gh.name}/pulls`,
         run: () => dialogs.open("createPr", { branch: name }),
       });
 
