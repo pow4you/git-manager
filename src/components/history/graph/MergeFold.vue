@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // Element: the chevron on a merge row: folds away the commits that came in only through its
 // other parents, and shows how many it hides while folded.
-import { ChevronDown, ChevronRight } from "lucide-vue-next";
 import type { Row } from "@/api";
 import { t } from "@/i18n";
 import { useRepoStore } from "@/stores/repo";
+import FoldChevron from "@/components/ui/tree/FoldChevron.vue";
 
 const props = defineProps<{ row: Row }>();
 const repo = useRepoStore();
@@ -16,21 +16,20 @@ function toggle() {
 
 <template>
   <button
-    class="fold"
+    class="merge-fold"
     :class="{ folded: row.folded !== null }"
     :title="row.folded !== null ? t('history.graph.unfold', { n: row.folded }) : t('history.graph.fold')"
     @click.stop="toggle"
     @pointerdown.stop
     @dblclick.stop
   >
-    <ChevronRight v-if="row.folded !== null" :size="12" />
-    <ChevronDown v-else :size="12" />
+    <FoldChevron :open="row.folded === null" />
     <span v-if="row.folded !== null" class="count">+{{ row.folded }}</span>
   </button>
 </template>
 
 <style scoped>
-.fold {
+.merge-fold {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -44,12 +43,16 @@ function toggle() {
   font-size: var(--fs-xs);
 }
 
-.fold:hover {
+.merge-fold:hover {
   background: var(--bg-hover);
   color: var(--text);
 }
 
-.fold.folded {
+.merge-fold:hover :deep(.fold) {
+  color: inherit;
+}
+
+.merge-fold.folded {
   background: var(--bg-subtle);
 }
 </style>

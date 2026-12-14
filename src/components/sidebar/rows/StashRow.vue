@@ -7,7 +7,7 @@ import { relativeTime } from "@/api";
 import { t } from "@/i18n";
 import { openStashMenu } from "@/menus";
 import { useHistoryStore } from "@/stores/history";
-import RowName from "./RowName.vue";
+import RowName from "@/components/ui/RowName.vue";
 import SidebarRow from "./SidebarRow.vue";
 
 const props = defineProps<{ stash: Stash }>();
@@ -25,6 +25,7 @@ const title = computed(() => {
 <template>
   <SidebarRow
     class="stash"
+    flat
     :title="title"
     @click="history.showStash(stash.hash)"
     @contextmenu.prevent.stop="openStashMenu(stash, $event.clientX, $event.clientY)"

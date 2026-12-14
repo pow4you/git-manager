@@ -83,6 +83,7 @@
   --h-pill: 1rem; /* 16: badges, ref bubbles, icons */
   --h-line: 1.3125rem; /* 21 = 13·φ: a line of text, a diff line, column headers */
   --row-height: 1.6875rem; /* 27 ≈ 13·φ^1.5: graph, branch and file rows */
+  --fold: 0.875rem; /* 14: a fold chevron and a folder icon; a tree level is this plus a --s5 gap */
   --h-control: 2.125rem; /* 34 = 13·φ²: buttons, inputs, section heads */
   --h-bar: 2.75rem; /* 44 ≈ 13·φ^2.5: the toolbar */
   --h-tool: 1.875rem; /* 30: buttons in the toolbar */

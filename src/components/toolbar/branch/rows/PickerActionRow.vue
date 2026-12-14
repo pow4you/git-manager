@@ -23,7 +23,7 @@ defineProps<{ action: AppAction; positions: readonly number[]; active: boolean }
 <style scoped>
 .lead {
   flex: none;
-  width: 1rem;
+  width: var(--fold);
 }
 
 .disabled {
