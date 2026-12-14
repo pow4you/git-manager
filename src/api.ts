@@ -607,12 +607,23 @@ export interface IdeChoice {
   command: string | null;
 }
 
+/** The `repo-changed` event: what changed in the open repository outside the app. */
+export interface RepoChange {
+  repo: string;
+  /** Branches, HEAD or an operation's state: reload everything. */
+  refs: boolean;
+  /** Files or the index: reload the changes only. */
+  worktree: boolean;
+}
+
 export type ThemePref = "system" | "light" | "dark";
 
 export interface Settings {
   staleDays: number;
   refreshOnFocus: boolean;
   githubOnFocus: boolean;
+  /** Fetch every remote this often while the window has focus; 0 turns automatic fetching off. */
+  fetchMinutes: number;
   theme: ThemePref;
   ide: IdeChoice | null;
   repoIde: Record<string, IdeChoice>;
@@ -684,6 +695,15 @@ export const api = {
   restoreBranch: (repo: string, target: Target) =>
     invoke<string>("restore_branch", { repo, target }),
   fetchAll: (repo: string) => invoke<string>("fetch_all", { repo }),
+  /**
+   * Fetches without being asked: every remote with `full`, else only remotes whose branches moved
+   * (a quick `ls-remote` first). True when a remote-tracking branch changed. Skips quietly while
+   * an operation, `index.lock` or another fetch is in the way.
+   */
+  backgroundFetch: (repo: string, full: boolean) => invoke<boolean>("background_fetch", { repo, full }),
+  /** Watches the repository for outside changes; `repo-changed` events follow. */
+  watchRepo: (repo: string) => invoke<void>("watch_repo", { repo }),
+  unwatchRepo: () => invoke<void>("unwatch_repo"),
   workingStatus: (repo: string) => invoke<FileStatus[]>("working_status", { repo }),
   commitFileDiff: (repo: string, hash: string, path: string, oldPath: string | null) =>
     invoke<CommitFileDiff>("commit_file_diff", { repo, hash, path, oldPath }),

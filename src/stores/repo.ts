@@ -132,6 +132,45 @@ export const useRepoStore = defineStore("repo", () => {
     op.value = null;
   }
 
+  let statusToken = 0;
+  /**
+   * Reloads only the uncommitted changes and the operation state: a file or the index changed
+   * outside the app. A full refresh under way already covers it.
+   */
+  async function refreshStatus() {
+    const repo = repos.current;
+    if (!repo || loading.value) return;
+    const mine = ++statusToken;
+    const full = loadToken;
+    try {
+      const [st, state] = await Promise.all([api.workingStatus(repo.path), api.operationState(repo.path)]);
+      if (mine !== statusToken || full !== loadToken || repos.current?.path !== repo.path) return;
+      files.value = st;
+      op.value = state;
+      version.value++;
+    } catch {
+      // The next change or refresh tries again.
+    }
+  }
+
+  /**
+   * A fetch nobody asked for (focus, timer): every remote with `full`, else only those that moved.
+   * Reloads when a remote branch changed; failures stay quiet, since no one is waiting for them.
+   */
+  async function backgroundFetch(full: boolean): Promise<boolean> {
+    const repo = repos.current;
+    if (!repo || fetching.value) return false;
+    try {
+      const moved = await api.backgroundFetch(repo.path, full);
+      if (repos.current?.path !== repo.path) return false;
+      if (moved) await refresh({ keepError: true });
+      return moved;
+    } catch (e) {
+      console.debug("background fetch failed", e);
+      return false;
+    }
+  }
+
   /** `git fetch --all --prune`, then reload; false when it failed. */
   async function fetch(): Promise<boolean> {
     const repo = repos.current;
@@ -280,8 +319,10 @@ export const useRepoStore = defineStore("repo", () => {
     loading,
     fetching,
     refresh,
+    refreshStatus,
     reset,
     fetch,
+    backgroundFetch,
     localBranches,
     remoteBranchNames,
     headBranch,

@@ -143,7 +143,7 @@
   },
   "empty": "Nothing to do here.",
   "app": {
-    "fetch": "Fetch",
+    "sync": "Sync",
     "pull": "Pull",
     "push": "Push",
     "commit": "Commit...",
@@ -152,7 +152,6 @@
     "reshape": "Reshape the current branch...",
     "undo": "Undo {what}",
     "cleanup": "Clean up branches...",
-    "refresh": "Refresh",
     "branchPicker": "Switch branch...",
     "showChanges": "Show Changes",
     "showHistory": "Show History",

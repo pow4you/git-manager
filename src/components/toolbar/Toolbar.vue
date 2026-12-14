@@ -4,14 +4,13 @@
 import { useReposStore } from "@/stores/repos";
 import BranchSwitcher from "./branch/BranchSwitcher.vue";
 import AccountButton from "./buttons/AccountButton.vue";
-import FetchButton from "./buttons/FetchButton.vue";
 import OpenInIdeButton from "./buttons/OpenInIdeButton.vue";
 import PublishButton from "./buttons/PublishButton.vue";
 import PullButton from "./buttons/PullButton.vue";
 import PushButton from "./buttons/PushButton.vue";
-import RefreshButton from "./buttons/RefreshButton.vue";
 import ReshapeButton from "./buttons/ReshapeButton.vue";
 import SettingsButton from "./buttons/SettingsButton.vue";
+import SyncButton from "./buttons/SyncButton.vue";
 import UndoButton from "./buttons/UndoButton.vue";
 import RepoSwitcher from "./repo/RepoSwitcher.vue";
 
@@ -25,14 +24,13 @@ const repos = useReposStore();
     <div class="spacer" />
     <template v-if="repos.current">
       <div class="sync">
-        <FetchButton />
+        <SyncButton />
         <PullButton />
         <PushButton />
       </div>
       <PublishButton />
       <UndoButton />
       <ReshapeButton />
-      <RefreshButton />
       <OpenInIdeButton />
       <AccountButton />
       <SettingsButton />
@@ -79,7 +77,7 @@ const repos = useReposStore();
   flex: none;
 }
 
-/* Fetch, Pull and Push read as one control: they are the three steps of staying in sync. */
+/* Sync, Pull and Push read as one control: they are the three steps of staying in sync. */
 .sync {
   display: flex;
   gap: var(--s2);

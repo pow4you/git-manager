@@ -3,7 +3,7 @@
 // that float over everything: drag ghost, folder drop, context menu and dialogs.
 import { onBeforeUnmount, onMounted } from "vue";
 import type { RepoEntry } from "./api";
-import { useRefreshOnFocus } from "./composables/useRefreshOnFocus";
+import { useAutoSync } from "./composables/useAutoSync";
 import { useSettingsDismiss } from "./composables/useSettingsDismiss";
 import { useNoticesStore } from "./stores/notices";
 import { useQueueStore } from "./stores/queue";
@@ -28,7 +28,7 @@ const queue = useQueueStore();
 const repos = useReposStore();
 const settings = useSettingsStore();
 
-useRefreshOnFocus();
+useAutoSync();
 const search = useSearchStore();
 useShortcuts({
   branchPicker: () => repos.current && usePickerStore().toggle(),

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Box: General: theme, when remote branches count as stale, reloading on focus, and what the
-// history graph shows.
+// Box: General: theme, when remote branches count as stale, staying in sync (background fetch,
+// reloading on focus), and what the history graph shows.
 import { t } from "@/i18n";
 import CheckRow from "../fields/CheckRow.vue";
 import DraftInput from "../fields/DraftInput.vue";
@@ -28,6 +28,14 @@ const settings = useSettingsStore();
         {{ t("settings.general.staleAfter") }}
       </span>
       <SettingHint>{{ t("settings.general.staleHint") }}</SettingHint>
+    </SettingRow>
+    <SettingRow :label="t('settings.general.fetch')">
+      <span>
+        {{ t("settings.general.fetchBefore") }}
+        <DraftInput field="fetchMinutes" num min="0" max="1440" />
+        {{ t("settings.general.fetchAfter") }}
+      </span>
+      <SettingHint>{{ t("settings.general.fetchHint") }}</SettingHint>
     </SettingRow>
     <CheckRow
       :model-value="settings.values.refreshOnFocus"
