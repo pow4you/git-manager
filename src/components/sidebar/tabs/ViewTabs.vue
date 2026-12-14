@@ -16,10 +16,10 @@ const tab = computed(() => (ui.view === "queue" ? 2 : ui.view === "history" ? 1 
 
 <template>
   <nav class="views" :class="{ 'no-tab': ui.view === 'settings' }" :style="{ '--tab': tab }">
-    <ViewTab class="tab" view="changes" :label="t('sidebar.tabs.changes')" :count="repo.files.length" />
-    <ViewTab class="tab" view="history" :label="t('sidebar.tabs.history')" />
+    <ViewTab class="view" view="changes" :label="t('sidebar.tabs.changes')" :count="repo.files.length" />
+    <ViewTab class="view" view="history" :label="t('sidebar.tabs.history')" />
     <ViewTab
-      class="tab"
+      class="view"
       view="queue"
       :label="t('sidebar.tabs.queue')"
       :title="t('sidebar.tabs.queueTitle')"
@@ -62,7 +62,7 @@ const tab = computed(() => (ui.view === "queue" ? 2 : ui.view === "history" ? 1 
   opacity: 0;
 }
 
-.tab {
+.view {
   min-width: 0;
 }
 </style>

@@ -23,10 +23,12 @@ const repos = useReposStore();
     <BranchSwitcher v-if="repos.current" />
     <div class="spacer" />
     <template v-if="repos.current">
-      <SyncButton />
-      <PullButton />
-      <PushButton />
-      <PublishButton />
+      <div class="pill">
+        <SyncButton />
+        <PullButton />
+        <PushButton />
+        <PublishButton />
+      </div>
       <span class="sep" aria-hidden="true" />
       <UndoButton />
       <ReshapeButton />
@@ -53,6 +55,28 @@ const repos = useReposStore();
 
 .spacer {
   flex: 1;
+}
+
+/* Sync, Pull, Push (and Publish) in one raised pill: one control with several actions. Inside it
+   the buttons have no fill of their own until hovered; Push still fills with the accent when ahead. */
+.pill {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2);
+  border-radius: calc(var(--radius) + var(--s2));
+  background: var(--toolbar-control);
+  box-shadow:
+    0 0 0 0.0625rem color-mix(in srgb, var(--text) 6%, transparent),
+    0 0.0625rem 0.125rem color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.pill :deep(.tb:not(.primary, .pressed)) {
+  background: transparent;
+}
+
+.pill :deep(.tb:not(.primary, .pressed):hover:not(:disabled)) {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
 }
 
 /* Groups: repository and branch | staying in sync | working on the branch | who and Settings. */

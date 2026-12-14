@@ -48,6 +48,17 @@ defineProps<{
   padding: 0 var(--s8);
 }
 
+/* Toolbar buttons are a soft fill without an edge; primary and pressed keep the shared look. */
+.tb:not(.primary, .pressed) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.tb:not(.primary, .pressed):hover:not(:disabled) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
 .tb.icon {
   width: var(--h-tool);
   padding: 0;
