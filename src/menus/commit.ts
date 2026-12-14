@@ -1,5 +1,5 @@
 // The commit menu (graph rows) and the menu for a commit dropped onto a branch.
-import type { CommitContext, Row } from "@/api";
+import type { CommitContext, CommitTargetCheck, Row } from "@/api";
 import { api, WORK_TREE } from "@/api";
 import type { DropDetail } from "@/drag";
 import { t } from "@/i18n";
@@ -269,22 +269,42 @@ export function openRowMenu(row: Row, x: number, y: number) {
   });
 }
 
-export function dropCommitItems(hash: string, ctx: CommitContext, target: string): MenuEntry[] {
+/** Why the conflict check stops a move or copy onto `target`, or a hint when a copy only stops. */
+function dropConflicts(
+  check: CommitTargetCheck | null,
+  target: string,
+  current: string | null,
+): { move: string | false; copy: string | false; copyHint?: string } {
+  const files = check?.targets.find((c) => c.target === target)?.files ?? [];
+  const list = files.join(", ");
+  const onTarget = files.length ? t("menus.drop.conflictsOn", { target, files: list }) : false;
+  const replay = check?.refusal || (check?.replay ? t("menus.drop.replayConflicts", { subject: check.replay.subject }) : false);
+  return {
+    move: onTarget || replay,
+    // A copy onto the checked-out branch is a cherry-pick, which stops for the conflicts instead.
+    copy: target === current ? false : onTarget,
+    copyHint: target === current && files.length ? t("menus.drop.copyStops", { files: list }) : undefined,
+  };
+}
+
+export function dropCommitItems(hash: string, ctx: CommitContext, target: string, check: CommitTargetCheck | null = null): MenuEntry[] {
   const ops = useOperationsStore();
   const short = hash.slice(0, 7);
   const why = moveCopyBlockers(ctx, useRepoStore().opBlocked);
   const same = target === ctx.branch ? t("menus.drop.alreadyOn", { target }) : false;
+  const conflicts = dropConflicts(check, target, ctx.branch);
   return [
     {
       label: t("menus.drop.moveTo", { target }),
       command: t("menus.drop.moveToCmd", { short, target, from: ctx.branch ?? t("menus.drop.here") }),
-      disabled: same || why.move,
+      disabled: same || why.move || conflicts.move,
       run: () => ops.moveCommit(hash, target),
     },
     {
       label: t("menus.drop.copyTo", { target }),
+      hint: conflicts.copyHint,
       command: t("menus.drop.copyToCmd", { short, target }),
-      disabled: why.copy,
+      disabled: why.copy || conflicts.copy,
       run: () => ops.copyCommit(hash, target),
     },
   ];
@@ -298,8 +318,12 @@ export function dropOnBranch(d: DropDetail, target: string) {
   const hash = d.payload.id;
   void useMenuStore().openAsync(d.x, d.y, async () => {
     try {
-      const ctx = await api.commitContext(path, hash);
-      return { title: d.payload.label, items: dropCommitItems(hash, ctx, target) };
+      // Conflict check before acting; a failed check only loses the marks.
+      const [ctx, check] = await Promise.all([
+        api.commitContext(path, hash),
+        api.checkCommitTargets(path, hash, [target], true).catch(() => null),
+      ]);
+      return { title: d.payload.label, items: dropCommitItems(hash, ctx, target, check) };
     } catch (e) {
       useNoticesStore().fail(e);
       return null;

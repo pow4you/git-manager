@@ -2,18 +2,30 @@ import { defineStore } from "pinia";
 import { ref, watch } from "vue";
 import { oneOf, usePersisted } from "@/persisted";
 
-export type MainView = "changes" | "history" | "queue";
+export type MainView = "changes" | "history" | "queue" | "log";
 export type View = MainView | "settings";
-export type SettingsSection = "general" | "branches" | "ide" | "accounts" | "about";
+export type SettingsSection = "general" | "branches" | "ide" | "accounts" | "shortcuts" | "about";
+
+/** The views the sidebar has tabs for, and the app opens on. */
+const TAB_VIEWS = ["changes", "history", "queue"] as const;
 
 /** Which view fills the main area, and Settings opening in its place. */
 export const useUiStore = defineStore("ui", () => {
-  // Settings is not restored on start; the app opens on the last of Changes, History or Queue.
-  const lastView = usePersisted<MainView>("view", "history", oneOf(["changes", "history", "queue"]));
+  // Settings and the Git log are not restored on start; the app opens on the last of Changes,
+  // History or Queue.
+  const lastView = usePersisted<MainView>("view", "history", oneOf<MainView>([...TAB_VIEWS]));
   const view = ref<View>(lastView.value);
   watch(view, (v) => {
-    if (v !== "settings") lastView.value = v;
+    if ((TAB_VIEWS as readonly string[]).includes(v)) lastView.value = v as MainView;
   });
+
+  /** History without the detail column (Ctrl+J), so the graph gets the width. */
+  const detailHidden = usePersisted<boolean>("detail-hidden", false);
+
+  /** The Git log, or back to the view before it. */
+  function toggleLog() {
+    show(view.value === "log" ? lastView.value : "log");
+  }
 
   // Settings opens in place of the main panes and closes again from the toolbar button, Escape,
   // or a click anywhere outside it. Unsaved edits block closing until saved or discarded.
@@ -72,6 +84,8 @@ export const useUiStore = defineStore("ui", () => {
 
   return {
     view,
+    detailHidden,
+    toggleLog,
     commitFocus,
     startCommit,
     previousView,

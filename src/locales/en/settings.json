@@ -5,6 +5,7 @@
     "branches": "Branches",
     "ide": "IDE",
     "accounts": "Accounts",
+    "shortcuts": "Shortcuts",
     "about": "About"
   },
   "unsaved": {
@@ -192,5 +193,24 @@
     "undoLog": "Undo log",
     "undoLogWhere": "in each repository",
     "logDir": "Log files"
+  },
+  "shortcuts": {
+    "note": "They work everywhere in the app, also while typing. Ctrl is Cmd on a Mac. They cannot be changed.",
+    "branchPicker": "Switch branch: the branch picker",
+    "search": "Search everything: branches, commits, files and actions",
+    "graphSearch": "Find in the graph",
+    "sync": "Sync: fetch every remote and reload",
+    "pull": "Pull the current branch",
+    "push": "Push the current branch",
+    "commit": "Commit: Changes with the cursor in the summary",
+    "stash": "Stash the uncommitted changes",
+    "newBranch": "New branch",
+    "selectHead": "Select HEAD in History",
+    "showChanges": "Show Changes",
+    "showHistory": "Show History",
+    "showQueue": "Show Queue",
+    "gitLog": "Show or close the git log",
+    "openInIde": "Open the repository in your IDE",
+    "toggleDetail": "Show or hide the detail pane in History"
   }
 }

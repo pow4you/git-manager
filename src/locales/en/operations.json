@@ -82,7 +82,8 @@
     "messageMerge": "A new commit on {branch} undoes \"{subject}\", compared with its first parent. History is not rewritten.",
     "currentBranch": "the current branch",
     "confirm": "Revert",
-    "note": "Conflicts stop for your IDE, then Continue."
+    "note": "Conflicts stop for your IDE, then Continue.",
+    "conflicts": "Conflicts expected in {n} file. The revert will stop so you can resolve them in {ide}, then Continue. | Conflicts expected in {n} files. The revert will stop so you can resolve them in {ide}, then Continue."
   },
   "reset": {
     "title": "Reset {branch} to {hash}?",

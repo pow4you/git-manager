@@ -2,9 +2,13 @@
 // branch picker (the first few) and search everything (all). Each runs through the stores, like
 // menu items.
 import { t } from "@/i18n";
-import { shortcutLabel } from "@/shortcuts";
+import type { ShortcutId } from "@/shortcuts";
+import { SHORTCUT_IDS, shortcutLabel } from "@/shortcuts";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useGithubStore } from "@/stores/github";
+import { useGitLogStore } from "@/stores/gitLog";
+import { useHistoryStore } from "@/stores/history";
+import { useNoticesStore } from "@/stores/notices";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useSettingsStore } from "@/stores/settings";
@@ -109,7 +113,54 @@ export function appActions(): AppAction[] {
     { id: "showChanges", label: t("menus.app.showChanges"), run: () => ui.show("changes") },
     { id: "showHistory", label: t("menus.app.showHistory"), run: () => ui.show("history") },
     { id: "showQueue", label: t("menus.app.showQueue"), run: () => ui.show("queue") },
+    {
+      id: "selectHead",
+      label: t("menus.app.selectHead"),
+      run: () => {
+        ui.show("history");
+        useHistoryStore().selectHead();
+      },
+    },
+    {
+      id: "toggleDetail",
+      label: t(ui.detailHidden ? "menus.app.showDetail" : "menus.app.hideDetail"),
+      run: () => {
+        ui.detailHidden = !ui.detailHidden;
+        ui.show("history");
+      },
+    },
+    {
+      id: "gitLog",
+      label: t(ui.view === "log" ? "menus.app.closeGitLog" : "menus.app.gitLog"),
+      command: t("menus.app.gitLogHint"),
+      run: () => {
+        void useGitLogStore().load();
+        ui.toggleLog();
+      },
+    },
     { id: "settings", label: t("menus.app.settings"), run: () => ui.openSettings() },
   );
+  // Every action with a shortcut shows it.
+  for (const a of out) if (!a.shortcut && isShortcut(a.id)) a.shortcut = shortcutLabel(a.id);
   return out;
+}
+
+const isShortcut = (id: string): id is ShortcutId => (SHORTCUT_IDS as string[]).includes(id);
+
+/**
+ * Keyboard handlers for every action with a shortcut: each runs the action as the picker would,
+ * or says why it cannot run now. Actions that are not offered (Push without a remote) do nothing.
+ */
+export function appShortcuts(ready: () => boolean): Partial<Record<ShortcutId, () => void>> {
+  const handlers: Partial<Record<ShortcutId, () => void>> = {};
+  for (const id of SHORTCUT_IDS) {
+    handlers[id] = () => {
+      if (!ready()) return;
+      const action = appActions().find((a) => a.id === id);
+      if (!action) return;
+      if (action.disabled) useNoticesStore().say(action.disabled);
+      else action.run();
+    };
+  }
+  return handlers;
 }

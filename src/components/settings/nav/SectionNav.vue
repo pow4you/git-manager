@@ -9,6 +9,7 @@ import SectionTab from "./SectionTab.vue";
     <SectionTab section="branches" />
     <SectionTab section="ide" />
     <SectionTab section="accounts" />
+    <SectionTab section="shortcuts" />
     <SectionTab section="about" />
   </nav>
 </template>

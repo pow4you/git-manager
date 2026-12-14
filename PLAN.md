@@ -64,7 +64,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M20 | Find anything: branch picker, search, favourites | merged | M19 |
 | M21 | Graph and menus: Fork-style rows, square bends, stash rows, context menus | merged | M19 |
 | M22 | Sidebar sections, worktrees, tags | planned | M19 |
-| M23 | Shortcuts, git log, conflict check | planned | M19 |
+| M23 | Shortcuts, git log, conflict check | built, in review | M19 |
 | M24 | Speed on big repositories | planned | M19 |
 | M25 | Forge layer: GitHub and GitLab | built | M19 |
 | M26 | Pull and merge requests, pipelines, releases | planned | M22, M25 |
@@ -460,7 +460,7 @@ Components follow the M19 box rule: a search field, a result group, a result row
 - Storage: favourites and the sort choice are UI state, kept with `usePersisted` (M19): `favourites:<repo path>` holds only what differs from the defaults (stars added, default branches unstarred), so a renamed default branch is starred without a migration.
 - Actions: the menus in `src/menus/` are per item (branch, commit, stash). Global actions (fetch, pull, push, commit, stash, new branch, reshape, clean up, open in the IDE, settings, switch view) get one list in `src/menus/app.ts` with label, git command, shortcut and run; the picker and the palette read it. Icons and variants come with M21.
 - Checkout of a tag or commit: `commits.rs` already has `git switch --detach`; the picker reuses it.
-- Keys: the app has no global shortcuts yet. `src/shortcuts.ts` holds the keymap in one place (Ctrl+B, Ctrl+P, Ctrl+F now; M23 adds the rest) and ignores keys typed in text fields.
+- Keys: `src/shortcuts.ts` holds the keymap in one place (Ctrl+B, Ctrl+P, Ctrl+F; M23 added the rest). Every shortcut uses Ctrl, so it also works in text fields.
 - Refresh: `repo.refresh()` reloads branches on every refresh, so the reflog read (bounded to 2,500 entries) runs there too; commit search and the file list are only read while the palette is open.
 - Tests: Rust parsing gets fixture tests as usual. The matching wrapper and the sort order are TypeScript, which has no tests yet: add vitest as a dev dependency with `pnpm test`.
 - Strings go to `src/locales/en/toolbar.json` (picker) and a new `search.json`.
@@ -548,6 +548,12 @@ Fork and GitKraken both lean on the keyboard. The pickers and search are in M20;
 1. Shortcuts: fetch, pull, push, commit, stash, new branch, select HEAD (Ctrl+0), switch Changes and History, open in the IDE, show or hide the detail pane. Settings lists them with M20's Ctrl+B, Ctrl+P and Ctrl+F; no rebinding.
 2. Git log: a panel listing the git commands the app ran this session (the last 1,000, as GitVolt keeps) with time, duration, exit code and output, like Fork's Activity Manager. A failed operation's notice links to its entry. Credentials and tokens in URLs are masked. Changed 2026-12-14: the Rust backend is getting rotating log files (separate branch, in progress), so the panel builds on that log instead of keeping its own record: the backend logs each git command with the fields above, and the panel shows those entries. Earlier sessions then stay readable after a restart, and "Open log folder" gives a file to attach to a bug report. Masking happens once, where the entry is written. Open: whether the panel reads the files or a ring buffer the logger fills next to them.
 3. Conflict check before acting (Fork): reshape, move and copy commits, cherry-pick and revert first run their steps in memory with `git merge-tree --write-tree` and mark the ones that would stop on a conflict, as "Update from main" already does.
+
+Built 2026-12-14 (branch `claude/project-thread-81iryd`):
+- Shortcuts: `src/shortcuts.ts` holds the whole keymap. Keys follow WebStorm where it has the action: Ctrl+K commit, Ctrl+Shift+K push, Ctrl+T pull; then Ctrl+Shift+F sync, Ctrl+Shift+S stash, Ctrl+Shift+B new branch, Ctrl+0 select HEAD, Ctrl+1/2/3 Changes, History, Queue, Ctrl+L git log, Ctrl+Shift+O open in the IDE, Ctrl+J show or hide the detail pane. Each runs the same entry of `appActions()` as the picker and the palette, so a disabled action says why instead of running. Settings has a Shortcuts section that lists them; no rebinding.
+- Git log: decided to read the ring buffer the logger already fills (`git::history()`, the last 1,000 calls, masked once where they are written) rather than parse the files; the files stay for earlier sessions and "Open log folder". The panel is a view in place of the main panes (Ctrl+L, the palette, or "Show in git log" on an error), not a sidebar tab, so the sidebar keeps its three tabs. Filters: this repository only (default), hide reads, text. The error bar links to the last command that changed something and failed within 5 seconds before the error; errors the app raises itself get no link.
+- Conflict check: `precheck.rs` runs each step as the three-way merge git would (`merge-tree --write-tree`, with `commit-tree` so the next step can build on it) and stops at the first conflict, since later steps depend on how it is resolved. Move and copy mark conflicting branches in the dialog and in the drop menu; a move whose later commits would no longer apply says so before anything runs. Revert lists the files in its confirmation. Reshape marks the step it will stop on, checked again 250 ms after each change. Copy onto the checked-out branch and revert only warn (they stop for the IDE); in-memory moves and copies are refused up front, as the backend would refuse them anyway.
+- Not done here: the undo gap. In-memory operations (move, copy, resplit, redate, the commit plan) move refs first and write the undo entry after, so a crash in between leaves a change that Undo does not know. A fix is a write-ahead entry (written before the refs move, reconciled on the next load by comparing each ref with its before and after), which touches every caller of `undo::record` (17 places); it does not fit the conflict check and is left for its own change. Reshape, merge and other work-tree operations are not affected: `pending.json` is written before they start.
 
 ### M24: speed on big repositories
 
@@ -720,7 +726,6 @@ From the 2026-12-14 brainstorm (Phase 8):
 - Change IDs (M32): a trailer in the commit message from the start, or local only until the feature proves itself?
 - Snapshots (M31): untracked files included by default, or opt-in per repository? How much disk may the operation log use, and when is it pruned?
 - Regrouping with a model (M33): the local model from M17 first, a provider of your own (API key) first, or both behind one contract?
-- Git log (M23): read the backend's log files, or a ring buffer filled next to them?
 - Golden ratio sizing (M29): sidebar 210 px or keep about 240 px.
 - Later ideas: is a structured merge tool (mergiraf) worth bundling or only detected; are virtual lanes worth the IDE seeing a tree that exists on no branch?
 

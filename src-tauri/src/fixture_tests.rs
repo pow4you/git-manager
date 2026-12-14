@@ -3520,3 +3520,80 @@ fn aborting_a_split_removes_its_untracked_files_only_when_unchanged() {
     assert_eq!(on_branch(&f), "mixed");
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
 }
+
+/// Conflict check before acting (M23): `topic` changes line 2 twice (the second change needs the
+/// first), `other` changes the same line its own way.
+fn precheck_repo() -> (Fixture, String, String) {
+    let f = plain_repo();
+    let set_line2 = |text: &str, msg: &str| {
+        let body = std::fs::read_to_string(f.work.join("f.txt")).unwrap();
+        let mut lines: Vec<&str> = body.lines().collect();
+        lines[1] = text;
+        std::fs::write(f.work.join("f.txt"), lines.join("\n") + "\n").unwrap();
+        sh(&f.work, &["commit", "-q", "-am", msg]);
+        sh(&f.work, &["rev-parse", "HEAD"])
+    };
+    sh(&f.work, &["checkout", "-q", "-b", "other"]);
+    set_line2("B", "other's line 2");
+    sh(&f.work, &["checkout", "-q", "-b", "topic", "main"]);
+    let a = set_line2("A", "line 2 is A");
+    let a2 = set_line2("AA", "line 2 is AA");
+    (f, a, a2)
+}
+
+#[test]
+fn precheck_finds_conflicts_without_changing_anything() {
+    use crate::precheck;
+    let (f, a, a2) = precheck_repo();
+    let head = sh(&f.work, &["rev-parse", "HEAD"]);
+    let refs = sh(&f.work, &["for-each-ref"]);
+
+    // Copy: clean onto main, conflicts onto other.
+    let check = precheck::commit_targets(
+        &f.work,
+        &a,
+        &["main".to_string(), "other".to_string()],
+        false,
+    )
+    .unwrap();
+    assert_eq!(check.targets[0].files, Vec::<String>::new());
+    assert_eq!(check.targets[1].files, vec!["f.txt".to_string()]);
+    assert_eq!(check.replay, None);
+
+    // Move to main: the later commit no longer applies without it.
+    let check = precheck::commit_targets(&f.work, &a, &["main".to_string()], true).unwrap();
+    let replay = check.replay.expect("the later commit conflicts");
+    assert_eq!(replay.hash, a2);
+    assert_eq!(replay.files, vec!["f.txt".to_string()]);
+    // Moving the tip leaves nothing to replay.
+    let check = precheck::commit_targets(&f.work, &a2, &["other".to_string()], true).unwrap();
+    assert_eq!(check.replay, None);
+
+    // Revert: the first change is built on, the last one is not.
+    assert_eq!(precheck::revert(&f.work, &a).unwrap(), vec!["f.txt".to_string()]);
+    assert!(precheck::revert(&f.work, &a2).unwrap().is_empty());
+
+    // Reshape: the same order is clean; swapping or dropping the first stops at the second.
+    let base = sh(&f.work, &["rev-parse", "main"]);
+    let same = [st(&a, "pick", None), st(&a2, "reword", None)];
+    assert_eq!(precheck::reshape(&f.work, &base, &same).unwrap(), None);
+    let swapped = [st(&a2, "pick", None), st(&a, "pick", None)];
+    let stop = precheck::reshape(&f.work, &base, &swapped).unwrap().unwrap();
+    assert_eq!((stop.hash, stop.subject), (a2.clone(), "line 2 is AA".to_string()));
+    let dropped = [st(&a, "drop", None), st(&a2, "pick", None)];
+    assert!(precheck::reshape(&f.work, &base, &dropped).unwrap().is_some());
+    let squashed = [st(&a, "pick", None), st(&a2, "squash", None)];
+    assert_eq!(precheck::reshape(&f.work, &base, &squashed).unwrap(), None);
+
+    // Nothing moved and the work tree is untouched.
+    assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), head);
+    assert_eq!(sh(&f.work, &["for-each-ref"]), refs);
+
+    // A merge after the commit: the move refuses, as `move_commit` does.
+    sh(&f.work, &["merge", "-q", "--no-ff", "-m", "merge other", "other", "-X", "ours"]);
+    let check = precheck::commit_targets(&f.work, &a, &["main".to_string()], true).unwrap();
+    assert!(check.refusal.is_some());
+    sh(&f.work, &["reset", "-q", "--hard", &head]);
+    assert_eq!(sh(&f.work, &["for-each-ref"]), refs);
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+}

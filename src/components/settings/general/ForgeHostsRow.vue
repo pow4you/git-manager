@@ -54,7 +54,7 @@ function add() {
         >
           <option v-for="k in KINDS" :key="k.kind" :value="k.kind">{{ k.label }}</option>
         </SettingSelect>
-        <button type="button" @click="remove(host)">{{ t("settings.general.removeHost", { host }) }}</button>
+        <button type="button" class="quiet" @click="remove(host)">{{ t("settings.general.removeHost", { host }) }}</button>
       </div>
       <form class="line" @submit.prevent="add">
         <input v-model="newHost" class="host-input" :placeholder="t('settings.general.hostName')" spellcheck="false" />

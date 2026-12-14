@@ -37,6 +37,7 @@ mod logging;
 mod merge;
 mod nesting;
 mod numstat;
+mod precheck;
 mod profiles;
 mod queue;
 mod redact;
@@ -316,6 +317,26 @@ async fn copy_commit(
 #[tauri::command]
 async fn revert_commit(repo: String, hash: String) -> Result<reshape::OperationState, String> {
     blocking(move || commits::revert_commit(&PathBuf::from(repo), &hash)).await
+}
+
+/// Conflict check before moving or copying a commit: the files that would conflict on each of
+/// `targets`, and with `moving`, a later commit of the checked-out branch that would no longer
+/// apply. Nothing is changed.
+#[tauri::command]
+async fn check_commit_targets(
+    repo: String,
+    hash: String,
+    targets: Vec<String>,
+    moving: bool,
+) -> Result<precheck::CommitTargetCheck, String> {
+    blocking(move || precheck::commit_targets(&PathBuf::from(repo), &hash, &targets, moving)).await
+}
+
+/// Conflict check before reverting a commit on the checked-out branch: the files that would
+/// conflict. Nothing is changed.
+#[tauri::command]
+async fn check_revert(repo: String, hash: String) -> Result<Vec<String>, String> {
+    blocking(move || precheck::revert(&PathBuf::from(repo), &hash)).await
 }
 
 /// Reset the checked-out branch to one of its commits; `mode` is `soft`, `mixed` (the
@@ -644,6 +665,17 @@ async fn reshape_apply(
     label: String,
 ) -> Result<reshape::OperationState, String> {
     blocking(move || reshape::apply(&PathBuf::from(repo), &branch, &base, &steps, &label)).await
+}
+
+/// Conflict check for the Reshape board: the first step that would stop on a conflict, if any.
+/// Nothing is changed.
+#[tauri::command]
+async fn check_reshape(
+    repo: String,
+    base: String,
+    steps: Vec<reshape::Step>,
+) -> Result<Option<precheck::StepConflict>, String> {
+    blocking(move || precheck::reshape(&PathBuf::from(repo), &base, &steps)).await
 }
 
 /// The rebase, merge, cherry-pick or revert in progress, if any, for the operation bar.
@@ -1223,6 +1255,24 @@ fn git_call_history() -> Vec<git::GitCall> {
     git::history()
 }
 
+/// The git commands the app ran this session (the last [`git::HISTORY_LEN`]), oldest first,
+/// masked, for the Git log panel.
+#[tauri::command]
+fn git_log() -> Vec<git::GitCall> {
+    git::history()
+}
+
+/// Open the folder with the log files in the file manager.
+#[tauri::command]
+fn open_log_folder(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let dir = logging::log_dir(&config_dir(&app)?);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    app.opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
 /// Write a record from the frontend to the log: errors shown in the error bar and uncaught
 /// exceptions. `level` is a log level name; unknown names log at `info`.
 #[tauri::command]
@@ -1304,6 +1354,11 @@ pub fn run() {
             move_commit,
             copy_commit,
             revert_commit,
+            check_commit_targets,
+            check_revert,
+            check_reshape,
+            git_log,
+            open_log_folder,
             reset_to,
             checkout_commit,
             get_settings,
