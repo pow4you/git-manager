@@ -2,6 +2,7 @@
 // show, and giving them their natural heights back.
 import { t } from "@/i18n";
 import type { MessageKey } from "@/i18n";
+import { useGithubStore } from "@/stores/github";
 import { useMenuStore } from "@/stores/menu";
 import type { SectionId } from "@/stores/sidebarSections";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
@@ -14,8 +15,16 @@ export const SECTION_TITLES: Record<SectionId, MessageKey> = {
   worktrees: "sidebar.sections.worktrees",
   stashes: "sidebar.sections.stashes",
   pulls: "sidebar.sections.pulls",
+  pipelines: "sidebar.sections.pipelines",
   tags: "sidebar.sections.tags",
+  releases: "sidebar.sections.releases",
 };
+
+/** A section's name; requests are "Merge requests" on GitLab. */
+export function sectionTitle(id: SectionId): string {
+  if (id === "pulls" && useGithubStore().status?.repo?.kind === "gitlab") return t("sidebar.sections.merges");
+  return t(SECTION_TITLES[id]);
+}
 
 export function sectionsItems(clicked?: SectionId): MenuEntry[] {
   const sections = useSidebarSectionsStore();
@@ -28,14 +37,14 @@ export function sectionsItems(clicked?: SectionId): MenuEntry[] {
         run: () => sections.toggleMaximized(clicked),
       },
       {
-        label: t("menus.sections.hide", { section: t(SECTION_TITLES[clicked]) }),
+        label: t("menus.sections.hide", { section: sectionTitle(clicked) }),
         run: () => sections.setHidden(clicked, true),
       },
       "separator",
     );
   for (const id of sections.available)
     items.push({
-      label: t(SECTION_TITLES[id]),
+      label: sectionTitle(id),
       checked: !sections.isHidden(id),
       hint: t("menus.sections.showHint"),
       run: () => sections.setHidden(id, !sections.isHidden(id)),

@@ -228,10 +228,10 @@
     "openHint": "Open the repository in the browser"
   },
   "pull": {
-    "open": "Open on GitHub",
-    "link": "Pull request link",
-    "copyLinkHint": "Copy the pull request's address",
-    "openHint": "Open the pull request in the browser",
+    "open": "Open on {forge}",
+    "link": "{Request} link",
+    "copyLinkHint": "Copy the {request}'s address",
+    "openHint": "Open the {request} in the browser",
     "notHere": "{branch} is not here; fetch first"
   },
   "sections": {

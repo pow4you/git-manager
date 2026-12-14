@@ -50,6 +50,8 @@ export interface DialogPayloads {
   newRepo: {};
   clone: {};
   publish: {};
+  /** `tag`: the tag to release; null picks the newest one without a release. */
+  release: { tag: string | null };
   confirm: ConfirmOptions & { resolve: (ok: boolean) => void };
 }
 export type DialogKind = keyof DialogPayloads;
