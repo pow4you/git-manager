@@ -1,6 +1,6 @@
 {
-  "aria": "Create pull request",
-  "title": "Pull request for {branch}",
+  "aria": "Create {request}",
+  "title": "{Request} for {branch}",
   "into": "into {base} on {repo}",
   "checking": "Checking...",
   "noCommits": "{base} already has every commit of {branch}.",
@@ -11,7 +11,7 @@
   "description": "Description",
   "asDraft": "Open as draft",
   "pushing": "Pushing {branch}...",
-  "opening": "Opening the pull request...",
-  "pushAndCreate": "Push and create pull request",
-  "create": "Create pull request"
+  "opening": "Opening the {request}...",
+  "pushAndCreate": "Push and create {request}",
+  "create": "Create {request}"
 }

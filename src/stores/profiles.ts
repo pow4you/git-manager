@@ -6,7 +6,7 @@ import { t } from "@/i18n";
 import { useGithubStore } from "./github";
 import { useReposStore } from "./repos";
 
-/** Settings, Accounts: the profiles (commit name, email and GitHub account) and the one edited. */
+/** Settings, Accounts: the profiles (commit name, email and GitHub or GitLab account) and the one edited. */
 export const useProfilesStore = defineStore("profiles", () => {
   const github = useGithubStore();
   const repos = useReposStore();
@@ -20,10 +20,12 @@ export const useProfilesStore = defineStore("profiles", () => {
   const error = ref<string | null>(null);
   const info = ref<string | null>(null);
 
-  // Add GitHub account
+  // Add GitHub or GitLab account
   const signingIn = ref(false);
   const showSignIn = ref(false);
   const loginHint = ref("");
+  /** The host to sign in on; github.com when empty. */
+  const hostHint = ref("github.com");
   /** Email addresses offered for the profile being made from a new account. */
   const emailChoices = ref<string[]>([]);
 
@@ -34,6 +36,7 @@ export const useProfilesStore = defineStore("profiles", () => {
     info.value = null;
     showSignIn.value = false;
     loginHint.value = "";
+    hostHint.value = "github.com";
     emailChoices.value = [];
     try {
       profiles.value = await api.listProfiles();
@@ -51,7 +54,14 @@ export const useProfilesStore = defineStore("profiles", () => {
   /** A new profile, prefilled from what the repository uses now, so the first one is one click away. */
   function startNew() {
     const id = github.identity;
-    edit({ id: "", label: "", name: id?.name.value ?? "", email: id?.email.value ?? "", login: id?.login.value ?? "" });
+    edit({
+      id: "",
+      label: "",
+      name: id?.name.value ?? "",
+      email: id?.email.value ?? "",
+      login: id?.login.value ?? "",
+      host: id?.host ?? "github.com",
+    });
   }
 
   /** The repository's identity changed: show it, and reload GitHub for the account it uses. */
@@ -95,7 +105,7 @@ export const useProfilesStore = defineStore("profiles", () => {
       identityChanged(await api.useProfile(repo, p.id));
       const name = repos.current?.name ?? "";
       info.value = p.login
-        ? t("settings.accounts.usedWithLogin", { repo: name, name: p.name, email: p.email, login: p.login })
+        ? t("settings.accounts.usedWithLogin", { repo: name, name: p.name, email: p.email, login: p.login, host: p.host })
         : t("settings.accounts.used", { repo: name, name: p.name, email: p.email });
     });
 
@@ -110,16 +120,18 @@ export const useProfilesStore = defineStore("profiles", () => {
     error.value = null;
     info.value = null;
     try {
-      const a = await api.addGithubAccount(loginHint.value);
+      const a = await api.addGithubAccount(hostHint.value.trim(), loginHint.value);
       showSignIn.value = false;
       loginHint.value = "";
-      const existing = profiles.value.find((p) => p.login.toLowerCase() === a.login.toLowerCase());
+      const existing = profiles.value.find(
+        (p) => p.login.toLowerCase() === a.login.toLowerCase() && p.host.toLowerCase() === a.host.toLowerCase(),
+      );
       if (existing) {
         info.value = t("settings.accounts.alreadyUsed", { login: a.login, label: existing.label });
         return;
       }
       edit(null);
-      editing.value = { id: "", label: a.login, name: a.name, email: a.noreply, login: a.login };
+      editing.value = { id: "", label: a.login, name: a.name, email: a.noreply, login: a.login, host: a.host };
       emailChoices.value = [a.noreply, ...a.emails];
       info.value = t("settings.accounts.signedIn", { login: a.login });
     } catch (e) {
@@ -142,6 +154,7 @@ export const useProfilesStore = defineStore("profiles", () => {
     signingIn,
     showSignIn,
     loginHint,
+    hostHint,
     emailChoices,
     start,
     edit,

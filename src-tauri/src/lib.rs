@@ -28,8 +28,8 @@ mod cleanup;
 mod commit_plan;
 mod commits;
 mod find;
+mod forge;
 mod git;
-mod github;
 mod graph;
 mod hub;
 mod ide;
@@ -341,10 +341,11 @@ struct AddedRepo {
     entry: repos::RepoEntry,
 }
 
-/// Sign in to a GitHub account through Git Credential Manager and return the account.
+/// Sign in to an account on `host` (empty: github.com) through Git Credential Manager and
+/// return the account.
 #[tauri::command]
-async fn add_github_account(login: String) -> Result<hub::NewAccount, String> {
-    blocking(move || hub::add_account(&login)).await
+async fn add_github_account(host: Option<String>, login: String) -> Result<forge::NewAccount, String> {
+    blocking(move || hub::add_account(host.as_deref().unwrap_or(""), &login)).await
 }
 
 /// GitHub logins for the authors of the rows in view (`[hash, email]`), keyed by lower-case
@@ -359,12 +360,12 @@ async fn author_logins(
     blocking(move || Ok(authors::logins(&dir, &PathBuf::from(repo), &rows))).await
 }
 
-/// An account's profile picture as a data URL, cached for a week; None when there is no
-/// copy and GitHub cannot be reached.
+/// An account's profile picture on `host` (empty: github.com) as a data URL, cached for a
+/// week; None when there is no copy and the forge cannot be reached.
 #[tauri::command]
-async fn github_avatar(app: AppHandle, login: String) -> Option<String> {
+async fn github_avatar(app: AppHandle, host: Option<String>, login: String) -> Option<String> {
     let dir = app.path().app_cache_dir().ok()?;
-    blocking(move || Ok::<_, String>(hub::avatar(&dir, &login)))
+    blocking(move || Ok::<_, String>(hub::avatar(&dir, host.as_deref().unwrap_or(""), &login)))
         .await
         .ok()
         .flatten()
@@ -408,7 +409,7 @@ async fn create_repo(
             readme,
             identity: p
                 .as_ref()
-                .map(|p| (p.name.as_str(), p.email.as_str(), p.login.as_str())),
+                .map(|p| (p.name.as_str(), p.email.as_str(), p.login.as_str(), p.host.as_str())),
         })?;
         let (repos, entry) = repos::add_entry(&app, &path.to_string_lossy())?;
         Ok(AddedRepo { repos, entry })
@@ -416,18 +417,18 @@ async fn create_repo(
     .await
 }
 
-/// Repositories of every profile's GitHub account and its organizations, for the Clone
-/// dialog.
+/// Repositories of every profile's GitHub or GitLab account (and GitHub organizations), for
+/// the Clone dialog.
 #[tauri::command]
 async fn remote_repos(app: AppHandle) -> Result<hub::RemoteRepoList, String> {
-    let mut logins: Vec<String> = profiles::load(&config_dir(&app)?)?
+    let mut accounts: Vec<(String, String)> = profiles::load(&config_dir(&app)?)?
         .into_iter()
-        .map(|p| p.login)
-        .filter(|l| !l.is_empty())
+        .filter(|p| !p.login.is_empty())
+        .map(|p| (p.host.to_lowercase(), p.login))
         .collect();
-    logins.sort_by_key(|l| l.to_lowercase());
-    logins.dedup_by_key(|l| l.to_lowercase());
-    blocking(move || Ok(hub::remote_repos(&logins))).await
+    accounts.sort_by_key(|(h, l)| (h.clone(), l.to_lowercase()));
+    accounts.dedup_by_key(|(h, l)| (h.clone(), l.to_lowercase()));
+    blocking(move || Ok(hub::remote_repos(&accounts))).await
 }
 
 /// Clone `url` into `parent/folder`, reporting progress as `clone-progress` events, apply the
@@ -452,10 +453,12 @@ async fn clone_repo(
                 let _ = emitter.emit("clone-progress", p);
             },
         )?;
-        // The clone uses the profile of the account it was cloned with.
-        if let Some(p) = login
-            .as_deref()
-            .and_then(|l| list.iter().find(|p| p.login.eq_ignore_ascii_case(l)))
+        // The clone uses the profile of the account it was cloned with, on the URL's host.
+        let host = forge::parse_url(&url).map_or_else(|| "github.com".to_string(), |(h, _)| h);
+        if let Some(p) = login.as_deref().and_then(|l| {
+            list.iter()
+                .find(|p| p.login.eq_ignore_ascii_case(l) && p.host.eq_ignore_ascii_case(&host))
+        })
         {
             profiles::apply(&path, p)?;
         }
@@ -1007,33 +1010,42 @@ async fn use_profile(
     .await
 }
 
-/// The GitHub state of the repository: remote, login, pull requests and checks. Never
-/// fails: when GitHub cannot be reached, the result carries the reason.
+/// The forge state of the repository (GitHub or GitLab): remote, login, requests and checks.
+/// Never fails: when the forge cannot be reached, the result carries the reason and the last
+/// state saved on disk.
 #[tauri::command]
-async fn github_status(repo: String) -> Result<github::GithubStatus, String> {
-    blocking(move || Ok(github::status(&PathBuf::from(repo)))).await
+async fn github_status(app: AppHandle, repo: String) -> Result<forge::ForgeStatus, String> {
+    let cache = app.path().app_cache_dir().ok();
+    blocking(move || Ok(forge::status(&PathBuf::from(repo), cache.as_deref()))).await
+}
+
+/// The last forge state saved on disk for the repository, shown while the fresh one loads.
+#[tauri::command]
+fn cached_forge_status(app: AppHandle, repo: String) -> Option<forge::ForgeStatus> {
+    let cache = app.path().app_cache_dir().ok()?;
+    forge::cache::load(&cache, &PathBuf::from(repo))
 }
 
 /// Drop the stored sign-in for the repository's login and sign in again.
 #[tauri::command]
 async fn github_sign_in(repo: String) -> Result<(), String> {
-    blocking(move || github::sign_in_again(&PathBuf::from(repo))).await
+    blocking(move || forge::sign_in_again(&PathBuf::from(repo))).await
 }
 
-/// Push a local branch to the GitHub remote and set it as upstream. Never forces.
+/// Push a local branch to the forge remote and set it as upstream. Never forces.
 #[tauri::command]
 async fn push_branch(repo: String, branch: String) -> Result<String, String> {
-    blocking(move || github::push(&PathBuf::from(repo), &branch)).await
+    blocking(move || forge::push(&PathBuf::from(repo), &branch)).await
 }
 
-/// Suggested title and body for a pull request from `head` into `base`, and what still needs
-/// pushing.
+/// Suggested title and body for a pull or merge request from `head` into `base`, and what
+/// still needs pushing.
 #[tauri::command]
-async fn pr_draft(repo: String, head: String, base: String) -> Result<github::PrDraft, String> {
-    blocking(move || github::pr_draft(&PathBuf::from(repo), &head, &base)).await
+async fn pr_draft(repo: String, head: String, base: String) -> Result<forge::PrDraft, String> {
+    blocking(move || forge::pr_draft(&PathBuf::from(repo), &head, &base)).await
 }
 
-/// Open a pull request for a branch that is already pushed.
+/// Open a pull or merge request for a branch that is already pushed.
 #[tauri::command]
 async fn create_pr(
     repo: String,
@@ -1042,8 +1054,8 @@ async fn create_pr(
     title: String,
     body: String,
     draft: bool,
-) -> Result<github::PullRequest, String> {
-    blocking(move || github::create_pr(&PathBuf::from(repo), &head, &base, &title, &body, draft))
+) -> Result<forge::PullRequest, String> {
+    blocking(move || forge::create_request(&PathBuf::from(repo), &head, &base, &title, &body, draft))
         .await
 }
 
@@ -1062,6 +1074,7 @@ fn set_title_bar_color(
 fn get_settings(app: AppHandle) -> Result<settings::Settings, String> {
     let s = settings::load(&config_dir(&app)?);
     branching::install(&s.repo_branching);
+    forge::install_rules(&s.forge_hosts);
     Ok(s)
 }
 
@@ -1073,6 +1086,7 @@ fn save_settings(
 ) -> Result<settings::Settings, String> {
     let saved = settings::save(&config_dir(&app)?, &settings)?;
     branching::install(&saved.repo_branching);
+    forge::install_rules(&saved.forge_hosts);
     logging::set_level(Some(&saved.log_level));
     log::info!("settings saved");
     Ok(saved)
@@ -1333,6 +1347,7 @@ pub fn run() {
             repo_identity,
             use_profile,
             github_status,
+            cached_forge_status,
             github_sign_in,
             push_branch,
             pr_draft,
@@ -1354,6 +1369,7 @@ pub fn run() {
             logging::install_panic_hook();
             if let Some(s) = &settings {
                 branching::install(&s.repo_branching);
+                forge::install_rules(&s.forge_hosts);
             }
             start_queue_runner(app.handle().clone());
             Ok(())

@@ -34,7 +34,7 @@ function clone() {
     </span>
     <span class="when muted">{{ age(repo.pushedAt) }}</span>
     <span v-if="repo.description" class="desc muted">{{ repo.description }}</span>
-    <span v-if="c.accounts.length > 1" class="via muted"><AvatarImg :login="repo.account" :size="0.75" /> {{ repo.account }}</span>
+    <span v-if="c.accounts.length > 1" class="via muted"><AvatarImg :login="repo.account" :host="repo.host" :size="0.75" /> {{ repo.account }}</span>
   </div>
 </template>
 

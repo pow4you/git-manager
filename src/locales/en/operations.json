@@ -31,7 +31,7 @@
   "created": "Created {target} from {source}.",
   "switched": "Switched to {branch}.",
   "merged": "Merged {source} into {target}.",
-  "prOpened": "Opened pull request #{number}: {title}",
+  "prOpened": "Opened {request} {sign}{number}: {title}",
   "upToDate": "{branch} is up to date with {other}.",
   "upToDateAhead": "{branch} is up to date with {other} ({ahead} to push).",
   "copied": "Copied the {what}.",

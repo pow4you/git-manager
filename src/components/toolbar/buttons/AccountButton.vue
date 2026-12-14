@@ -23,7 +23,7 @@ const title = computed(() => {
 
 <template>
   <button v-if="github.identity" class="account" data-settings-toggle :title="title" @click="ui.openSettings('accounts')">
-    <AvatarImg :login="github.identity.login.value" :label="label" :size="1.125" />
+    <AvatarImg :login="github.identity.login.value" :host="github.identity.host" :label="label" :size="1.125" />
     <strong>{{ label }}</strong>
     <span v-if="github.identity.login.value" class="login muted">@{{ github.identity.login.value }}</span>
   </button>

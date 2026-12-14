@@ -452,6 +452,8 @@ export interface Profile {
   name: string;
   email: string;
   login: string;
+  /** The host the login is on, e.g. github.com or gitlab.com. */
+  host: string;
 }
 
 export interface Setting {
@@ -463,6 +465,8 @@ export interface Identity {
   name: Setting;
   email: Setting;
   login: Setting;
+  /** The host whose login is read: the repository's forge, else github.com. */
+  host: string;
   profile: string | null;
 }
 
@@ -494,8 +498,9 @@ export interface Stash {
   time: number;
 }
 
-/** A GitHub account that was just signed in to, before it becomes a profile. */
+/** A GitHub or GitLab account that was just signed in to, before it becomes a profile. */
 export interface NewAccount {
+  host: string;
   login: string;
   name: string;
   noreply: string;
@@ -508,6 +513,7 @@ export interface AddedRepo {
 }
 
 export interface RemoteRepo {
+  host: string;
   fullName: string;
   cloneUrl: string;
   description: string;
@@ -539,7 +545,13 @@ export interface PublishInfo {
 /** Hash of the graph's pseudo row for uncommitted changes. */
 export const WORK_TREE = "worktree";
 
+export type ForgeKind = "github" | "gitlab";
+
+/** The repository on GitHub or GitLab that a remote points to. */
 export interface GithubRepo {
+  kind: ForgeKind;
+  host: string;
+  /** User or organization; on GitLab the namespace, which may hold subgroups. */
   owner: string;
   name: string;
   remote: string;
@@ -576,9 +588,13 @@ export interface GithubStatus {
   login: string | null;
   prs: PullRequest[];
   checks: BranchChecks[];
-  /** The repository's default branch on GitHub. */
+  /** The repository's default branch on the forge. */
   defaultBranch: string | null;
   error: string | null;
+  /** When requests and checks were read (Unix seconds). */
+  fetchedAt: number | null;
+  /** They come from the copy saved on disk, not from the forge just now. */
+  stale: boolean;
 }
 
 export interface PrDraft {
@@ -635,6 +651,8 @@ export interface Settings {
   graphStashes: boolean;
   /** How much goes into the log files; empty means the build's default. */
   logLevel: LogLevel;
+  /** Hosts other than github.com and gitlab.com, and what runs there. */
+  forgeHosts: Record<string, ForgeKind>;
 }
 
 export type LogLevel = "" | "error" | "warn" | "info" | "debug" | "trace";
@@ -750,8 +768,8 @@ export const api = {
   revertCommit: (repo: string, hash: string) => invoke<OperationState>("revert_commit", { repo, hash }),
   resetTo: (repo: string, hash: string, mode: ResetMode) => invoke<string>("reset_to", { repo, hash, mode }),
   checkoutCommit: (repo: string, hash: string) => invoke<string>("checkout_commit", { repo, hash }),
-  addGithubAccount: (login: string) => invoke<NewAccount>("add_github_account", { login }),
-  githubAvatar: (login: string) => invoke<string | null>("github_avatar", { login }),
+  addGithubAccount: (host: string, login: string) => invoke<NewAccount>("add_github_account", { host, login }),
+  githubAvatar: (login: string, host?: string) => invoke<string | null>("github_avatar", { login, host }),
   /** GitHub logins for the authors of these rows (`[hash, email]`), keyed by lower-case email. */
   authorLogins: (repo: string, rows: [string, string][]) =>
     invoke<Record<string, string>>("author_logins", { repo, rows }),
@@ -820,6 +838,7 @@ export const api = {
   repoIdentity: (repo: string) => invoke<Identity>("repo_identity", { repo }),
   useProfile: (repo: string, id: string) => invoke<Identity>("use_profile", { repo, id }),
   githubStatus: (repo: string) => invoke<GithubStatus>("github_status", { repo }),
+  cachedForgeStatus: (repo: string) => invoke<GithubStatus | null>("cached_forge_status", { repo }),
   githubSignIn: (repo: string) => invoke<null>("github_sign_in", { repo }),
   pushBranch: (repo: string, branch: string) => invoke<string>("push_branch", { repo, branch }),
   prDraft: (repo: string, head: string, base: string) => invoke<PrDraft>("pr_draft", { repo, head, base }),

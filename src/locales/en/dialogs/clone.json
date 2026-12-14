@@ -1,7 +1,7 @@
 {
   "title": "Clone a repository",
-  "fromGithub": "From GitHub",
-  "noAccount": "Add a GitHub account in Settings > Accounts to list its repositories",
+  "fromGithub": "From your accounts",
+  "noAccount": "Add a GitHub or GitLab account in Settings > Accounts to list its repositories",
   "url": "URL",
   "search": "Search repositories",
   "loading": "Loading repositories of {accounts}...",

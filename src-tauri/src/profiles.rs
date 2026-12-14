@@ -1,10 +1,9 @@
-//! Account profiles (name, email, GitHub login) and which one a repository uses.
+//! Account profiles (name, email, a GitHub or GitLab login) and which one a repository uses.
 //!
 //! Profiles are kept in `profiles.json` in the app config dir. Using a profile for a repo writes
-//! the repo's own git config: `user.name`, `user.email` and
-//! `credential.https://github.com.username`. The last one makes Git Credential Manager pick
-//! that GitHub account for pushes and for the token the app uses for the GitHub API, so no
-//! secret is stored by the app. The profile a repo uses is not stored separately; it is the
+//! the repo's own git config: `user.name`, `user.email` and `credential.https://<host>.username`.
+//! The last one makes Git Credential Manager pick that account for pushes and for the token the
+//! app uses for the forge's API, so no secret is stored by the app. The profile a repo uses is not stored separately; it is the
 //! profile whose fields match the repo's effective config.
 
 use std::fs;
@@ -12,12 +11,18 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::forge::{self, auth::credential_key};
 use crate::git;
 
-/// The git config key that names the GitHub account for https remotes (GCM reads it).
+/// The git config key that names the github.com account for https remotes (GCM reads it).
 pub const CREDENTIAL_KEY: &str = "credential.https://github.com.username";
 
-/// A named identity: the name and email commits use, and optionally a GitHub login.
+/// The host of profiles saved before GitLab support.
+fn github_com() -> String {
+    "github.com".into()
+}
+
+/// A named identity: the name and email commits use, and optionally a login on a forge.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
@@ -29,9 +34,12 @@ pub struct Profile {
     pub name: String,
     /// `user.email` for commits.
     pub email: String,
-    /// GitHub login; empty for a profile that only sets name and email.
+    /// GitHub or GitLab login; empty for a profile that only sets name and email.
     #[serde(default)]
     pub login: String,
+    /// The host the login is on, e.g. `github.com` or `gitlab.com`.
+    #[serde(default = "github_com")]
+    pub host: String,
 }
 
 /// A git config value and the scope it comes from.
@@ -52,8 +60,10 @@ pub struct Identity {
     pub name: Setting,
     /// `user.email`.
     pub email: Setting,
-    /// The GitHub login (the credential username for github.com).
+    /// The login (the credential username for `host`).
     pub login: Setting,
+    /// The host whose login is read: the repository's forge, else github.com.
+    pub host: String,
     /// Id of the profile matching name, email and login, if any.
     pub profile: Option<String>,
 }
@@ -93,8 +103,14 @@ fn validate(p: &Profile) -> Result<(), String> {
         return Err("Enter the email address used for commits.".into());
     }
     let login = p.login.trim();
-    if !login.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') || login.starts_with('-') {
-        return Err(format!("\"{login}\" is not a GitHub login."));
+    if !login.is_empty() && !crate::hub::valid_login(login) {
+        return Err(format!("\"{login}\" is not a login."));
+    }
+    let host = p.host.trim();
+    if !login.is_empty() && forge::kind_of(host).is_none() {
+        return Err(format!(
+            "{host} is not a known host. Add it under Settings, General, Hosts as GitHub or GitLab."
+        ));
     }
     Ok(())
 }
@@ -106,6 +122,10 @@ pub fn upsert(dir: &Path, mut p: Profile) -> Result<Vec<Profile>, String> {
     p.name = p.name.trim().to_string();
     p.email = p.email.trim().to_string();
     p.login = p.login.trim().to_string();
+    p.host = match p.host.trim().to_lowercase() {
+        h if h.is_empty() => github_com(),
+        h => h,
+    };
     let mut list = load(dir)?;
     if p.id.is_empty() {
         let next = list
@@ -155,29 +175,39 @@ fn setting(repo: &Path, key: &str) -> Setting {
 
 /// The repository's identity and the profile it matches, if any.
 pub fn identity(repo: &Path, profiles: &[Profile]) -> Identity {
+    let host = forge::account_host(repo).name;
     let mut id = Identity {
         name: setting(repo, "user.name"),
         email: setting(repo, "user.email"),
-        login: setting(repo, CREDENTIAL_KEY),
+        login: setting(repo, &credential_key(&host)),
+        host,
         profile: None,
     };
     let eq = |s: &Setting, v: &str| s.value.as_deref().unwrap_or("") == v;
     id.profile = profiles
         .iter()
-        .find(|p| eq(&id.name, &p.name) && eq(&id.email, &p.email) && eq(&id.login, &p.login))
+        .find(|p| {
+            eq(&id.name, &p.name)
+                && eq(&id.email, &p.email)
+                && eq(&id.login, &p.login)
+                && (p.login.is_empty() || p.host.eq_ignore_ascii_case(&id.host))
+        })
         .map(|p| p.id.clone());
     id
 }
 
 /// Make the repo use the profile: written to the repo's own config, so other repos keep theirs.
+/// The login goes under the profile's host; a profile without one removes the login of the
+/// repository's own host.
 pub fn apply(repo: &Path, p: &Profile) -> Result<(), String> {
     git::run(repo, &["config", "--local", "user.name", &p.name])?;
     git::run(repo, &["config", "--local", "user.email", &p.email])?;
     if p.login.is_empty() {
+        let key = credential_key(&forge::account_host(repo).name);
         // Exit code 5 means the key was not set; nothing to remove.
-        let _ = git::run(repo, &["config", "--local", "--unset", CREDENTIAL_KEY]);
+        let _ = git::run(repo, &["config", "--local", "--unset", &key]);
     } else {
-        git::run(repo, &["config", "--local", CREDENTIAL_KEY, &p.login])?;
+        git::run(repo, &["config", "--local", &credential_key(&p.host), &p.login])?;
     }
     Ok(())
 }

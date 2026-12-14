@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Box: clone a repository: from GitHub or a URL, into which folder, then progress.
+// Box: clone a repository: from a GitHub or GitLab account or a URL, into which folder, then progress.
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";

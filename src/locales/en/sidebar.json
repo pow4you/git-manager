@@ -48,8 +48,9 @@
   "promoteTitle": "Merge {branch} into {target} with a merge commit",
   "groups": "{n} changes",
   "groupsTitle": "Its commits fall into {n} independent changes. Click to put them on separate branches.",
-  "pr": "#{number} {title}, by {author}",
-  "prDraft": "#{number} {title} (draft), by {author}",
+  "pr": "{sign}{number} {title}, by {author}",
+  "forgeAge": "Showing what it said {when}.",
+  "prDraft": "{sign}{number} {title} (draft), by {author}",
   "checks": {
     "failed": "{n} failed",
     "pending": "{n} running",
