@@ -13,7 +13,7 @@ const tree = useTree();
 
 <template>
   <button
-    class="open-btn"
+    class="open-btn quiet icon"
     :disabled="props.file.noOpen"
     :title="props.file.noOpen ? t('files.deleted') : t('files.openTitle', { ide: settings.ideName })"
     :aria-label="t('files.openLabel', { path: props.file.path, ide: settings.ideName })"
@@ -25,20 +25,12 @@ const tree = useTree();
 
 <style scoped>
 .open-btn {
-  flex: none;
-  width: 1.5rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  width: 1.25rem;
   height: 1.25rem;
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
   color: var(--text-muted);
 }
 
 .open-btn:hover:not(:disabled) {
   color: var(--accent);
-  border-color: var(--border);
 }
 </style>

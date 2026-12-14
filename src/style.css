@@ -191,9 +191,19 @@ body {
   user-select: none;
 }
 
-/* Buttons: a raised surface with a clear edge, mixed from the surface's own text and background
-   colours (the sidebar and toolbar remap both), so they read in either theme. One line only. */
+/* ----- Buttons: the one button style of the app -----
+   Default: a raised surface with a clear edge, mixed from the surface's own text and background
+   colours (the sidebar and toolbar remap both), so it reads in either theme. One line only.
+   Variants, as classes on any <button>: .primary (the next step), .danger, .quiet (no fill or edge
+   until hovered, for buttons inside rows), .icon (square, icon only), .pressed (a toggle that is on
+   or a dropdown that is open), .tab (one of a row of choices: sidebar views, settings sections,
+   theme; the chosen one has .active and looks raised). Components add size and layout, never
+   their own colours. */
 button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s5);
   font: inherit;
   font-weight: 500;
   color: var(--text);
@@ -214,12 +224,43 @@ button:active:not(:disabled) {
   background: color-mix(in srgb, var(--text) 11%, var(--bg));
 }
 
+button.quiet {
+  background: transparent;
+  border-color: transparent;
+}
+
+button.quiet:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  border-color: transparent;
+}
+
+button.pressed,
+button.pressed:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--accent);
+}
+
+button.tab {
+  background: transparent;
+  border-color: transparent;
+}
+
+button.tab:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  border-color: transparent;
+}
+
+button.tab.active,
+button.tab.active:hover:not(:disabled) {
+  background: var(--bg);
+  border-color: color-mix(in srgb, var(--text) 18%, transparent);
+  font-weight: 600;
+}
+
 /* Icon-only buttons are square. */
 button.icon {
-  display: inline-flex;
   flex: none;
-  align-items: center;
-  justify-content: center;
   aspect-ratio: 1;
   padding: 0;
 }
