@@ -6,7 +6,7 @@
 import { computed } from "vue";
 import type { Row } from "@/api";
 import { WORK_TREE } from "@/api";
-import { laneColor, lanesWidth, laneX, ROW, segmentPath } from "./geometry";
+import { BLEED, laneColor, lanesWidth, laneX, ROW, segmentPaths } from "./geometry";
 
 const props = defineProps<{ row: Row }>();
 
@@ -24,21 +24,29 @@ const lines = computed(() => {
       dotted: r.dottedBottom.includes(s[1]) || (isWorkTree.value && s[0] === r.col),
     })),
   ];
-  return [...all.filter((l) => l.s[0] !== l.s[1]), ...all.filter((l) => l.s[0] === l.s[1])];
+  const ordered = [...all.filter((l) => l.s[0] !== l.s[1]), ...all.filter((l) => l.s[0] === l.s[1])];
+  return ordered.map((l) => ({ ...l, p: segmentPaths(l.s, l.half) }));
 });
 const x = computed(() => laneX(props.row.col));
 const color = computed(() => laneColor(props.row.col));
 </script>
 
 <template>
-  <svg class="lanes" :width="lanesWidth(row)" :height="ROW">
-    <path
+  <svg
+    class="lanes"
+    :width="lanesWidth(row)"
+    :height="ROW + 2 * BLEED"
+    :viewBox="`0 ${-BLEED} ${lanesWidth(row)} ${ROW + 2 * BLEED}`"
+  >
+    <g
       v-for="(l, i) in lines"
       :key="i"
-      :d="segmentPath(l.s, l.half)"
       :stroke="l.color"
       :stroke-dasharray="l.dotted ? '2 3' : undefined"
-    />
+    >
+      <path class="straight" :d="l.p.straight" />
+      <path v-if="l.p.turn" :d="l.p.turn" />
+    </g>
     <circle
       v-if="isWorkTree"
       :cx="x"
@@ -49,7 +57,7 @@ const color = computed(() => laneColor(props.row.col));
       stroke-width="1.5"
       stroke-dasharray="2.4 1.6"
     />
-    <g v-else-if="row.stash" :stroke="color" stroke-width="1.5" fill="var(--bg)">
+    <g v-else-if="row.stash" class="stash" :stroke="color" stroke-width="1.5" fill="var(--bg)">
       <rect :x="x - 4.5" :y="ROW / 2 - 3" width="9" height="7" rx="1" />
       <path :d="`M${x - 5.5} ${ROW / 2 - 3}h11`" />
     </g>
@@ -59,8 +67,10 @@ const color = computed(() => laneColor(props.row.col));
 </template>
 
 <style scoped>
+/* One pixel taller than the row at each end (BLEED), so lanes overlap the rows next to them. */
 .lanes {
   flex: none;
+  margin: -1px 0;
 }
 
 .lanes path {
@@ -69,7 +79,13 @@ const color = computed(() => laneColor(props.row.col));
   stroke-linecap: round;
 }
 
-.lanes g path {
+/* Lane runs snap to whole device pixels, so rows join without seams or darker overlaps. */
+.lanes path.straight {
+  stroke-linecap: butt;
+  shape-rendering: crispEdges;
+}
+
+.lanes .stash path {
   stroke-width: 1.5;
 }
 </style>

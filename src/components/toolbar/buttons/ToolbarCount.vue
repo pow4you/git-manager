@@ -8,7 +8,6 @@
 
 <style scoped>
 .count {
-  margin-left: var(--s5);
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
   /* Muted by opacity, so it reads on Push's accent fill too. */

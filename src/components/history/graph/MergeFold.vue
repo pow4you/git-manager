@@ -16,7 +16,7 @@ function toggle() {
 
 <template>
   <button
-    class="merge-fold"
+    class="merge-fold quiet"
     :class="{ folded: row.folded !== null }"
     :title="row.folded !== null ? t('history.graph.unfold', { n: row.folded }) : t('history.graph.fold')"
     @click.stop="toggle"
@@ -36,15 +36,12 @@ function toggle() {
   gap: 0.0625rem;
   height: 1rem;
   padding: 0 var(--s2);
-  border: none;
   border-radius: 0.25rem;
-  background: transparent;
   color: var(--text-muted);
   font-size: var(--fs-xs);
 }
 
 .merge-fold:hover {
-  background: var(--bg-hover);
   color: var(--text);
 }
 
