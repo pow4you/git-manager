@@ -368,6 +368,120 @@ fn graph_folds_merges_and_shows_stash_rows() {
     assert!(!diff.section.hunks.is_empty());
 }
 
+#[test]
+fn graph_pages_carry_on_where_the_last_page_ended() {
+    let f = fixture();
+    // A longer history, so pages of 3 rows leave some over.
+    for i in 0..6 {
+        std::fs::write(f.work.join(format!("page-{i}.txt")), "x").unwrap();
+        sh(&f.work, &["add", "."]);
+        sh(&f.work, &["commit", "-q", "-m", &format!("page {i}")]);
+    }
+    let opts = graph::Options::default();
+    let all = graph::load_with(&f.work, 5000, &opts).unwrap();
+    graph::forget(&f.work);
+
+    let ask = |have: Option<(String, usize)>, want: usize, until: Vec<String>| {
+        graph::page(&f.work, &graph::Request { have, want, until }, &opts).unwrap()
+    };
+    let mut rows = Vec::new();
+    let first = ask(None, 3, vec![]);
+    assert_eq!((first.from, first.rows.len()), (0, 3));
+    assert!(first.truncated);
+    rows.extend(first.rows);
+    let mut key = first.key;
+    loop {
+        let next = ask(Some((key.clone(), rows.len())), rows.len() + 3, vec![]);
+        assert_eq!(next.key, key, "nothing moved, so the rows held stay valid");
+        assert_eq!(next.from, rows.len());
+        rows.extend(next.rows);
+        key = next.key;
+        if !next.truncated {
+            break;
+        }
+    }
+    let hashes = |r: &[graph::Row]| r.iter().map(|r| (r.hash.clone(), r.col, r.top.clone(), r.bottom.clone())).collect::<Vec<_>>();
+    assert_eq!(hashes(&rows), hashes(&all.rows), "paged rows match one long load");
+
+    // A refresh that moved nothing sends no rows.
+    let again = ask(Some((key.clone(), rows.len())), rows.len(), vec![]);
+    assert_eq!((again.from, again.rows.len(), again.key.clone()), (rows.len(), 0, key.clone()));
+
+    // Asking until a commit loads down to it, from a fresh start.
+    let initial = all.rows.last().unwrap().hash.clone();
+    graph::forget(&f.work);
+    let to = ask(None, 2, vec![initial.clone()]);
+    assert!(to.rows.iter().any(|r| r.hash == initial));
+
+    // A new commit moves a ref: the rows held are replaced.
+    std::fs::write(f.work.join("later.txt"), "x").unwrap();
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "later"]);
+    let moved = ask(Some((key.clone(), rows.len())), rows.len(), vec![]);
+    assert_ne!(moved.key, key);
+    assert_eq!(moved.from, 0);
+    assert_eq!(moved.rows[0].subject, "later");
+}
+
+#[test]
+fn graph_walks_tags_that_no_branch_contains() {
+    let f = fixture();
+    sh(&f.work, &["checkout", "-q", "--detach"]);
+    std::fs::write(f.work.join("release.txt"), "x").unwrap();
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "release only"]);
+    sh(&f.work, &["tag", "-a", "-m", "v9", "v9"]);
+    let tagged = sh(&f.work, &["rev-parse", "HEAD"]).trim().to_string();
+    sh(&f.work, &["checkout", "-q", "main"]);
+    let g = graph::load(&f.work, 5000).unwrap();
+    let row = g.rows.iter().find(|r| r.hash == tagged).expect("the tag's commit is a row");
+    assert!(row.refs.iter().any(|l| l.name == "v9" && l.kind == "tag"));
+}
+
+#[test]
+fn graph_marks_where_a_shallow_clone_stops() {
+    let f = fixture();
+    let url = format!("file://{}", f.work.display());
+    let dir = f.root.join("shallow");
+    sh(&f.root, &["clone", "-q", "--depth", "2", &url, dir.to_str().unwrap()]);
+    let g = graph::load(&dir, 5000).unwrap();
+    let edges: Vec<&graph::Row> = g.rows.iter().filter(|r| r.shallow).collect();
+    assert!(!edges.is_empty(), "the oldest downloaded commit is marked");
+    assert!(edges.iter().all(|r| r.parents.is_empty()));
+    let full = graph::load(&f.work, 5000).unwrap();
+    assert!(full.rows.iter().all(|r| !r.shallow));
+}
+
+#[test]
+fn a_partial_clone_shows_not_downloaded_until_asked() {
+    // GIT_NO_LAZY_FETCH needs git 2.44; older git downloads as before.
+    let version = sh(&std::env::temp_dir(), &["version"]);
+    let minor: u32 = version
+        .trim()
+        .trim_start_matches("git version 2.")
+        .split('.')
+        .next()
+        .and_then(|m| m.parse().ok())
+        .unwrap_or(0);
+    let f = fixture();
+    sh(&f.work, &["config", "uploadpack.allowFilter", "true"]);
+    let url = format!("file://{}", f.work.display());
+    let dir = f.root.join("partial");
+    sh(&f.root, &["clone", "-q", "--filter=blob:none", "--no-checkout", &url, dir.to_str().unwrap()]);
+    let first = sh(&dir, &["rev-list", "--max-parents=0", "HEAD"]).trim().to_string();
+    // The commit panel lists files without downloading them.
+    let detail = graph::detail(&dir, &first).unwrap();
+    assert_eq!(detail.files[0].path, "a.txt");
+    let diff = crate::changes::commit_file_diff(&dir, &first, "a.txt", None);
+    if minor >= 44 {
+        let err = diff.err().expect("contents are not downloaded");
+        assert!(crate::git::not_downloaded(&err), "{err}");
+    }
+    let diff = crate::git::with_downloads(|| crate::changes::commit_file_diff(&dir, &first, "a.txt", None))
+        .unwrap();
+    assert!(!diff.section.hunks.is_empty());
+}
+
 /// Writes real backend output for a repo to JSON so the UI can run in a plain browser
 /// (see `src/dev/mock-ipc.ts`). Run with:
 /// `DUMP_REPO=<path> DUMP_OUT=<file> cargo test dump_ui_fixture -- --ignored`

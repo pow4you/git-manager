@@ -6,7 +6,10 @@
 //! lines are always vertical. The default branch's line keeps column 0 (Fork's trunk).
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Instant;
 
 use serde::Serialize;
 
@@ -39,7 +42,7 @@ pub struct StashRow {
 }
 
 /// One row of the history graph: a commit (or stash) and the lines drawn around it.
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
     /// The full hash.
@@ -72,6 +75,9 @@ pub struct Row {
     pub folded: Option<usize>,
     /// Set when the row is a stash rather than a commit.
     pub stash: Option<StashRow>,
+    /// A shallow clone's history stops here: the commit's parents were not downloaded.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shallow: bool,
 }
 
 /// The history graph: rows in topological order, newest first.
@@ -259,21 +265,29 @@ impl Layout {
     }
 }
 
-/// Branch, tag and HEAD labels by the commit they point at.
-fn ref_labels(repo: &Path) -> HashMap<String, Vec<RefLabel>> {
+/// Rows in a page: the first page, and each page loaded when the graph scrolls near its end.
+pub const PAGE: usize = 2000;
+
+/// Commits asked of git at least per call. Tests ask for few, so pages run into each other.
+#[cfg(not(test))]
+const FETCH: usize = PAGE;
+#[cfg(test)]
+const FETCH: usize = 2;
+
+/// Commits fetched past a commit that a page was asked to reach, so it has rows below it.
+const AFTER_FOUND: usize = 200;
+
+/// A page asked to reach a commit gives up after this many rows.
+const UNTIL_CAP: usize = 100_000;
+
+/// Repositories whose walk stays cached; the least recently used goes first.
+const CACHED_REPOS: usize = 4;
+
+/// Branch, tag and HEAD labels by the commit they point at, from
+/// `for-each-ref --format=%(objectname)%1f%(*objectname)%1f%(refname)%1f%(refname:short)%1f%(HEAD)%1f%(symref)`
+/// output, plus a `HEAD` label on `detached_head`.
+fn ref_labels(out: &str, detached_head: Option<&str>) -> HashMap<String, Vec<RefLabel>> {
     let mut map: HashMap<String, Vec<RefLabel>> = HashMap::new();
-    let Some(out) = git::try_run(
-        repo,
-        &[
-            "for-each-ref",
-            "--format=%(objectname)%1f%(*objectname)%1f%(refname)%1f%(refname:short)%1f%(HEAD)%1f%(symref)",
-            "refs/heads",
-            "refs/remotes",
-            "refs/tags",
-        ],
-    ) else {
-        return map;
-    };
     for line in out.lines() {
         let f: Vec<&str> = line.split('\x1f').collect();
         if f.len() < 6 || !f[5].is_empty() {
@@ -296,10 +310,8 @@ fn ref_labels(repo: &Path) -> HashMap<String, Vec<RefLabel>> {
             folded: false,
         });
     }
-    let detached = git::try_run(repo, &["symbolic-ref", "--quiet", "HEAD"]).is_none();
-    let head = git::try_run(repo, &["rev-parse", "--verify", "--quiet", "HEAD"]);
-    if let (true, Some(h)) = (detached, head) {
-        map.entry(h.trim().to_string()).or_default().insert(
+    if let Some(h) = detached_head {
+        map.entry(h.to_string()).or_default().insert(
             0,
             RefLabel {
                 name: "HEAD".into(),
@@ -329,12 +341,44 @@ pub struct Options {
     pub stashes: bool,
 }
 
+/// What the frontend holds and what it asks for.
+#[derive(Default)]
+pub struct Request {
+    /// The key and row count of the rows the frontend holds. While the key still holds, those
+    /// rows are not sent again.
+    pub have: Option<(String, usize)>,
+    /// How many rows the frontend wants in all.
+    pub want: usize,
+    /// Load until one of these commits is a row (a search match or a branch tip below the
+    /// loaded rows), plus some rows below it.
+    pub until: Vec<String>,
+}
+
+/// Rows of the graph from `from` on; the frontend keeps the rows it holds before `from` and
+/// drops the rest.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Page {
+    /// Names what the rows were laid out from: the ref tips, HEAD, uncommitted changes, folded
+    /// merges and stashes. A request whose `have` names another key gets rows from 0.
+    pub key: String,
+    /// Where `rows` start.
+    pub from: usize,
+    /// The rows from `from` on.
+    pub rows: Vec<Row>,
+    /// The widest row's column count, over all rows up to the last one sent.
+    pub max_cols: usize,
+    /// Older commits exist below the last row sent.
+    pub truncated: bool,
+}
+
 #[cfg(test)]
 pub fn load(repo: &Path, limit: usize) -> Result<Graph, String> {
     load_with(repo, limit, &Options::default())
 }
 
 /// One commit from the log, before layout.
+#[derive(Clone)]
 struct Commit {
     /// The full hash.
     hash: String,
@@ -419,13 +463,9 @@ fn fold(commits: &[Commit], folded: &HashSet<String>) -> HashMap<usize, Vec<usiz
     out
 }
 
-/// Stashes with their base commit, newest first.
-fn stash_commits(repo: &Path) -> Vec<(Commit, String)> {
-    let out = git::try_run(
-        repo,
-        &["stash", "list", "--format=%H%x1f%P%x1f%ct%x1f%gd%x1f%gs"],
-    )
-    .unwrap_or_default();
+/// Stashes with their base commit, newest first, from `stash list` output in
+/// [`snapshot`]'s format.
+fn stash_commits(out: &str) -> Vec<(Commit, String)> {
     out.lines()
         .filter_map(|line| {
             let f: Vec<&str> = line.split('\x1f').collect();
@@ -461,155 +501,354 @@ fn stash_commits(repo: &Path) -> Vec<(Commit, String)> {
         .collect()
 }
 
-/// Put each stash above its base commit, by date among the rows above it. Stashes whose base
-/// is not shown are left out.
-fn insert_stashes(commits: &mut Vec<Commit>, stashes: Vec<(Commit, String)>) {
-    for (stash, base) in stashes {
-        let Some(b) = commits.iter().position(|c| c.hash == base) else {
+/// Put each stash above its base commit in `batch`, by date among the rows above it, but never
+/// above `batch`'s first row: the rows before it were sent already. Stashes whose base is not
+/// loaded yet are given back; those whose base was laid out in an earlier batch are left out.
+fn insert_stashes(
+    batch: &mut Vec<Commit>,
+    stashes: Vec<(Commit, String)>,
+    folded_into: &HashMap<&str, &str>,
+    loaded: &HashSet<&str>,
+) -> Vec<(Commit, String)> {
+    let mut waiting = Vec::new();
+    for (mut stash, base) in stashes {
+        let shown = folded_into
+            .get(base.as_str())
+            .map_or_else(|| base.clone(), |m| m.to_string());
+        let Some(b) = batch.iter().position(|c| c.hash == shown) else {
+            if !loaded.contains(base.as_str()) {
+                waiting.push((stash, base));
+            }
             continue;
         };
+        stash.parents = vec![shown];
         let mut at = b;
-        while at > 0 && commits[at - 1].time < stash.time && commits[at - 1].hash != WORK_TREE {
+        while at > 0 && batch[at - 1].time < stash.time && batch[at - 1].hash != WORK_TREE {
             at -= 1;
         }
-        commits.insert(at, stash);
+        batch.insert(at, stash);
+    }
+    waiting
+}
+
+/// The `git log` format of a walk: one record per commit, fields split by `\x1f`.
+const LOG_FORMAT: &str = "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1f%b%x1e";
+
+/// One repository's history walk, kept between requests (M24 step 2): the next page asks git
+/// only for the commits after the loaded ones, and a refresh that moved no ref asks git for no
+/// commits at all.
+struct Walk {
+    /// Fingerprint of the refs, HEAD and the default branch the walk started from.
+    tips: u64,
+    /// HEAD resolves to a commit; it is walked besides branches and remotes.
+    has_head: bool,
+    /// Commits where a shallow clone's history stops.
+    shallow: HashSet<String>,
+    /// Tags that neither HEAD nor the default branch contains; walked besides branches, remotes
+    /// and HEAD. Tags they contain add nothing, and walking them from their old commits made
+    /// `--topo-order` look at the whole history (3.6 s on the Linux kernel instead of 44 ms).
+    tags: Vec<String>,
+    /// Commits in topological order, newest first.
+    commits: Vec<Commit>,
+    /// The walk reached the root commits.
+    done: bool,
+    /// Rows laid out from `commits`, for one set of options.
+    laid: Option<Laid>,
+}
+
+/// Rows laid out from a walk's commits, carried on as more commits load.
+struct Laid {
+    /// [`Page::key`], as a number.
+    key: u64,
+    /// The rows so far.
+    rows: Vec<Row>,
+    /// The lane state after the last row: the next commits carry on from it.
+    layout: Layout,
+    /// The index into the walk's commits of the next commit to lay out.
+    next: usize,
+    /// The uncommitted-changes row's parent (HEAD), until the row is laid out.
+    work_tree: Option<String>,
+    /// Labels by commit, taken as their commits are laid out.
+    labels: HashMap<String, Vec<RefLabel>>,
+    /// Stashes whose base is not loaded yet, with that base.
+    stashes: Vec<(Commit, String)>,
+}
+
+/// What a request reads from the repository before it decides whether the cached walk holds.
+struct Snapshot {
+    /// `for-each-ref` output for labels and the fingerprint.
+    refs: String,
+    /// The commit HEAD points at.
+    head: Option<String>,
+    /// HEAD is detached.
+    detached: bool,
+    /// The default branch's tip, which keeps column 0.
+    trunk: Option<String>,
+    /// `stash list` output, when stashes are shown.
+    stashes: String,
+    /// Uncommitted changes, or an operation in progress: the graph gets a row above HEAD.
+    dirty: bool,
+    /// `.git/shallow`: the commits where a shallow clone's history stops.
+    shallow: String,
+}
+
+/// The cached walks by repository, with when each was last asked for.
+type Walks = HashMap<PathBuf, (Instant, Arc<Mutex<Walk>>)>;
+
+/// The walks, created on first use.
+fn walks() -> &'static Mutex<Walks> {
+    static WALKS: OnceLock<Mutex<Walks>> = OnceLock::new();
+    WALKS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Drop the cached walk of `repo`, so the next request walks from scratch.
+pub fn forget(repo: &Path) {
+    if let Ok(mut w) = walks().lock() {
+        w.remove(repo);
     }
 }
 
-/// Load and lay out up to `limit` commits of every branch (and stashes, if asked), folding
-/// the merges in `opts.folded`. A repository without commits gives an empty graph.
-pub fn load_with(repo: &Path, limit: usize, opts: &Options) -> Result<Graph, String> {
-    let has_commits = git::try_run(repo, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_some()
-        || git::try_run(
-            repo,
-            &["for-each-ref", "--count=1", "refs/heads", "refs/remotes"],
-        )
-        .is_some_and(|s| !s.trim().is_empty());
-    if !has_commits {
-        return Ok(Graph {
-            rows: Vec::new(),
-            max_cols: 0,
-            truncated: false,
-        });
+/// The walk of `repo`, creating it; the least recently used walk goes when too many are kept.
+fn walk_of(repo: &Path) -> Arc<Mutex<Walk>> {
+    let mut map = walks().lock().unwrap_or_else(|e| e.into_inner());
+    if !map.contains_key(repo) && map.len() >= CACHED_REPOS {
+        if let Some(oldest) = map.iter().min_by_key(|(_, (t, _))| *t).map(|(k, _)| k.clone()) {
+            map.remove(&oldest);
+        }
     }
+    let entry = map.entry(repo.to_path_buf()).or_insert_with(|| {
+        (
+            Instant::now(),
+            Arc::new(Mutex::new(Walk {
+                tips: 0,
+                has_head: false,
+                shallow: HashSet::new(),
+                tags: Vec::new(),
+                commits: Vec::new(),
+                done: false,
+                laid: None,
+            })),
+        )
+    });
+    entry.0 = Instant::now();
+    entry.1.clone()
+}
 
-    // Ask for one more than the limit to know whether history was cut off.
-    let n = format!("-n{}", limit + 1);
-    let out = git::run(
-        repo,
-        &[
-            "log",
-            "--branches",
-            "--remotes",
-            "--tags",
-            "HEAD",
-            "--topo-order",
-            &n,
-            "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1f%b%x1e",
-        ],
-    )?;
-    let mut commits: Vec<Commit> = git::records(&out, '\x1e')
-        .filter_map(|rec| {
-            let f: Vec<&str> = rec.splitn(7, '\x1f').collect();
-            (f.len() == 7).then(|| Commit {
-                hash: f[0].to_string(),
-                parents: f[1].split_whitespace().map(str::to_string).collect(),
-                author: f[2].to_string(),
-                email: f[3].to_string(),
-                time: f[4].parse().unwrap_or(0),
-                subject: f[5].trim_end().to_string(),
-                has_body: !f[6].trim().is_empty(),
-                stash: None,
+/// A hash of `value` (a tuple of parts), for keys.
+fn fingerprint(value: impl Hash) -> u64 {
+    let mut h = DefaultHasher::new();
+    value.hash(&mut h);
+    h.finish()
+}
+
+/// Read the refs, HEAD and the rest a request needs. The work-tree check (`git status`, the
+/// slowest read in a big work tree) runs on its own thread meanwhile.
+fn snapshot(repo: &Path, opts: &Options) -> Snapshot {
+    std::thread::scope(|s| {
+        let dirty = s.spawn(|| {
+            git::try_run(repo, &["status", "--porcelain", "--untracked-files=normal"])
+                .is_some_and(|s| !s.trim().is_empty())
+                || crate::reshape::kind_in_progress(repo).is_ok_and(|k| k != "none")
+        });
+        let refs = git::try_run(
+            repo,
+            &[
+                "for-each-ref",
+                "--format=%(objectname)%1f%(*objectname)%1f%(refname)%1f%(refname:short)%1f%(HEAD)%1f%(symref)",
+                "refs/heads",
+                "refs/remotes",
+                "refs/tags",
+            ],
+        )
+        .unwrap_or_default();
+        let head = git::try_run(repo, &["rev-parse", "--verify", "--quiet", "HEAD"])
+            .map(|h| h.trim().to_string())
+            .filter(|h| !h.is_empty());
+        let detached = head.is_some()
+            && git::try_run(repo, &["symbolic-ref", "--quiet", "HEAD"]).is_none();
+        let trunk = crate::branches::default_tip(repo);
+        let stashes = if opts.stashes {
+            git::try_run(
+                repo,
+                &["stash", "list", "--format=%H%x1f%P%x1f%ct%x1f%gd%x1f%gs"],
+            )
+            .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let shallow = git::try_run(repo, &["rev-parse", "--git-path", "shallow"])
+            .and_then(|p| {
+                let p = PathBuf::from(p.trim());
+                std::fs::read_to_string(if p.is_absolute() { p } else { repo.join(p) }).ok()
             })
+            .unwrap_or_default();
+        Snapshot {
+            refs,
+            head,
+            detached,
+            trunk,
+            stashes,
+            dirty: dirty.join().unwrap_or(false),
+            shallow,
+        }
+    })
+}
+
+/// Peeled commits of the tags that neither HEAD nor the default branch contains.
+fn tags_outside(repo: &Path, head: Option<&str>, trunk: Option<&str>) -> Vec<String> {
+    let mut args = vec![
+        "for-each-ref".to_string(),
+        "--format=%(objecttype)%1f%(objectname)%1f%(*objecttype)%1f%(*objectname)".to_string(),
+    ];
+    for tip in [head, trunk].into_iter().flatten() {
+        args.push(format!("--no-merged={tip}"));
+    }
+    args.push("refs/tags".into());
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let out = git::try_run(repo, &args).unwrap_or_default();
+    let mut tags: Vec<String> = out
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split('\x1f').collect();
+            match f.as_slice() {
+                ["commit", hash, ..] => Some(hash.to_string()),
+                ["tag", _, "commit", hash] => Some(hash.to_string()),
+                // Tags of trees or blobs are not history.
+                _ => None,
+            }
         })
         .collect();
-    let truncated = commits.len() > limit;
-    commits.truncate(limit);
+    tags.sort();
+    tags.dedup();
+    tags
+}
 
-    let mut labels = ref_labels(repo);
+/// Load the next `count` commits of the walk.
+fn fetch(repo: &Path, walk: &mut Walk, count: usize) -> Result<(), String> {
+    let skip = format!("--skip={}", walk.commits.len());
+    let n = format!("-n{count}");
+    let mut args = vec![
+        "log",
+        "--topo-order",
+        &skip,
+        &n,
+        LOG_FORMAT,
+        "--branches",
+        "--remotes",
+    ];
+    if walk.has_head {
+        args.push("HEAD");
+    }
+    args.push("--stdin");
+    let mut input = walk.tags.join("\n");
+    input.push('\n');
+    let out = git::run_with_input(repo, &args, input.as_bytes())?;
+    let before = walk.commits.len();
+    walk.commits.extend(git::records(&out, '\x1e').filter_map(|rec| {
+        let f: Vec<&str> = rec.splitn(7, '\x1f').collect();
+        (f.len() == 7).then(|| Commit {
+            hash: f[0].to_string(),
+            parents: f[1].split_whitespace().map(str::to_string).collect(),
+            author: f[2].to_string(),
+            email: f[3].to_string(),
+            time: f[4].parse().unwrap_or(0),
+            subject: f[5].trim_end().to_string(),
+            has_body: !f[6].trim().is_empty(),
+            stash: None,
+        })
+    }));
+    if walk.commits.len() - before < count {
+        walk.done = true;
+    }
+    Ok(())
+}
 
-    // Folded merges: drop the commits they hide; their branch labels go onto the merge, greyed.
-    let hidden = fold(&commits, &opts.folded);
-    let mut folded_count: HashMap<String, usize> = HashMap::new();
+/// Lay out the walk's commits that `laid` has not laid out yet, folding the merges in
+/// `opts.folded`.
+///
+/// What earlier rows show never changes when older commits load: in topological order every
+/// descendant of a commit comes before it, so whether a loaded commit is folded away is decided
+/// once it is loaded. Two things are only as complete as the loaded commits: a folded merge's
+/// count of hidden commits, and the greyed labels it takes from them.
+fn lay(commits: &[Commit], laid: &mut Laid, opts: &Options, shallow: &HashSet<String>) {
+    if laid.next >= commits.len() {
+        return;
+    }
+    let hidden = if opts.folded.is_empty() {
+        HashMap::new()
+    } else {
+        fold(commits, &opts.folded)
+    };
+    let mut dropped: HashSet<usize> = HashSet::new();
+    let mut folded_count: HashMap<&str, usize> = HashMap::new();
     // A hidden commit -> the merge that folds it, so a stash made on it sits above the merge.
-    let mut folded_into: HashMap<String, String> = HashMap::new();
-    let mut drop = vec![false; commits.len()];
+    let mut folded_into: HashMap<&str, &str> = HashMap::new();
     for (&m, inside) in &hidden {
-        folded_count.insert(commits[m].hash.clone(), inside.len());
+        folded_count.insert(&commits[m].hash, inside.len());
         let mut moved = Vec::new();
         for &i in inside {
-            drop[i] = true;
-            folded_into.insert(commits[i].hash.clone(), commits[m].hash.clone());
-            for mut l in labels.remove(&commits[i].hash).unwrap_or_default() {
-                l.folded = true;
-                moved.push(l);
+            dropped.insert(i);
+            folded_into.insert(&commits[i].hash, &commits[m].hash);
+            // Labels of newly hidden commits go onto the merge, greyed, if it is not laid out yet.
+            if i >= laid.next {
+                if let Some(labels) = laid.labels.remove(&commits[i].hash) {
+                    if m >= laid.next {
+                        moved.extend(labels.into_iter().map(|mut l| {
+                            l.folded = true;
+                            l
+                        }));
+                    }
+                }
             }
         }
-        labels
-            .entry(commits[m].hash.clone())
-            .or_default()
-            .extend(moved);
+        if !moved.is_empty() {
+            laid.labels
+                .entry(commits[m].hash.clone())
+                .or_default()
+                .extend(moved);
+        }
     }
-    let mut keep = drop.iter().map(|d| !d);
-    commits.retain(|_| keep.next().unwrap_or(true));
 
+    let mut batch: Vec<Commit> = Vec::with_capacity(commits.len() - laid.next + 1);
     // Uncommitted changes (or a rebase or merge in progress) as a row above HEAD, laid out like
     // a child commit so it gets HEAD's lane.
-    let head = git::try_run(repo, &["rev-parse", "--verify", "--quiet", "HEAD"])
-        .map(|h| h.trim().to_string());
-    let dirty = git::try_run(repo, &["status", "--porcelain", "--untracked-files=normal"])
-        .is_some_and(|s| !s.trim().is_empty())
-        || crate::reshape::kind_in_progress(repo).is_ok_and(|k| k != "none");
-    if let (true, Some(h)) = (dirty, head) {
-        commits.insert(
-            0,
-            Commit {
-                hash: WORK_TREE.into(),
-                parents: vec![h],
-                author: String::new(),
-                email: String::new(),
-                time: crate::reshape::now(),
-                subject: "Uncommitted changes".into(),
-                has_body: false,
-                stash: None,
-            },
-        );
+    if let Some(head) = laid.work_tree.take() {
+        batch.push(Commit {
+            hash: WORK_TREE.into(),
+            parents: vec![head],
+            author: String::new(),
+            email: String::new(),
+            time: crate::reshape::now(),
+            subject: "Uncommitted changes".into(),
+            has_body: false,
+            stash: None,
+        });
     }
-    if opts.stashes {
-        let stashes = stash_commits(repo)
-            .into_iter()
-            .map(|(mut s, base)| {
-                let shown = folded_into.get(&base).cloned().unwrap_or(base);
-                s.parents = vec![shown.clone()];
-                (s, shown)
-            })
-            .collect();
-        insert_stashes(&mut commits, stashes);
+    batch.extend(
+        (laid.next..commits.len())
+            .filter(|i| !dropped.contains(i))
+            .map(|i| commits[i].clone()),
+    );
+    if !laid.stashes.is_empty() {
+        let loaded: HashSet<&str> = commits.iter().map(|c| c.hash.as_str()).collect();
+        let stashes = std::mem::take(&mut laid.stashes);
+        laid.stashes = insert_stashes(&mut batch, stashes, &folded_into, &loaded);
     }
 
-    let mut layout = Layout::with_trunk(crate::branches::default_tip(repo));
-    let mut rows = Vec::with_capacity(commits.len());
-    let mut max_cols = 0;
-    for c in commits {
-        let folded = folded_count.get(&c.hash).copied();
+    for c in batch {
+        let folded = folded_count.get(c.hash.as_str()).copied();
         // A folded merge is laid out with its first parent only, so the folded lane closes up.
         let layout_parents = if folded.is_some() {
             &c.parents[..1]
         } else {
             &c.parents[..]
         };
-        let p = layout.place_row(&c.hash, layout_parents, c.stash.is_some());
-        let width = p
-            .top
-            .iter()
-            .chain(p.bottom.iter())
-            .flat_map(|s| s.iter())
-            .max()
-            .map_or(1, |m| m + 1)
-            .max(p.col + 1);
-        max_cols = max_cols.max(width);
-        rows.push(Row {
-            refs: labels.remove(&c.hash).unwrap_or_default(),
+        let p = laid
+            .layout
+            .place_row(&c.hash, layout_parents, c.stash.is_some());
+        laid.rows.push(Row {
+            shallow: shallow.contains(&c.hash),
+            refs: laid.labels.remove(&c.hash).unwrap_or_default(),
             hash: c.hash,
             parents: c.parents,
             author: c.author,
@@ -626,11 +865,194 @@ pub fn load_with(repo: &Path, limit: usize, opts: &Options) -> Result<Graph, Str
             stash: c.stash,
         });
     }
-    Ok(Graph {
-        rows,
-        max_cols,
-        truncated,
+    laid.next = commits.len();
+}
+
+/// How many columns a row needs.
+fn width(r: &Row) -> usize {
+    r.top
+        .iter()
+        .chain(r.bottom.iter())
+        .flat_map(|s| s.iter())
+        .max()
+        .map_or(1, |m| m + 1)
+        .max(r.col + 1)
+}
+
+/// Rows of every branch's history (and stashes, if asked), laid out in lanes, folding the merges
+/// in `opts.folded`; see [`Request`] and [`Page`]. Commits are walked a page at a time and kept
+/// per repository, so the next page and a refresh that moved no ref ask git for no commit it
+/// already gave. A repository without commits gives no rows.
+pub fn page(repo: &Path, req: &Request, opts: &Options) -> Result<Page, String> {
+    let snap = snapshot(repo, opts);
+    let has_commits = snap.head.is_some()
+        || snap
+            .refs
+            .lines()
+            .any(|l| l.contains("\x1frefs/heads/") || l.contains("\x1frefs/remotes/"));
+    if !has_commits {
+        forget(repo);
+        return Ok(Page {
+            key: String::new(),
+            from: 0,
+            rows: Vec::new(),
+            max_cols: 0,
+            truncated: false,
+        });
+    }
+
+    let walk = walk_of(repo);
+    let mut walk = walk.lock().unwrap_or_else(|e| e.into_inner());
+    let tips = fingerprint((&snap.refs, &snap.head, snap.detached, &snap.trunk, &snap.shallow));
+    if walk.tips != tips || walk.commits.is_empty() {
+        *walk = Walk {
+            tips,
+            has_head: snap.head.is_some(),
+            shallow: snap.shallow.lines().map(|l| l.trim().to_string()).collect(),
+            tags: Vec::new(),
+            commits: Vec::new(),
+            done: false,
+            laid: None,
+        };
+        keep_commit_graph(repo);
+        // Usually every tag is on a branch: walk the first page meanwhile, and walk again
+        // only when some tag is not.
+        let (first, tags) = std::thread::scope(|s| {
+            let tags = s.spawn(|| tags_outside(repo, snap.head.as_deref(), snap.trunk.as_deref()));
+            let first = fetch(repo, &mut walk, req.want.max(FETCH));
+            (first, tags.join().unwrap_or_default())
+        });
+        if !tags.is_empty() {
+            walk.tags = tags;
+            walk.commits.clear();
+            walk.done = false;
+        } else {
+            first?;
+        }
+    }
+
+    let mut folded: Vec<&String> = opts.folded.iter().collect();
+    folded.sort();
+    let key = fingerprint((tips, &folded, opts.stashes, &snap.stashes, snap.dirty));
+    if walk.laid.as_ref().is_none_or(|l| l.key != key) {
+        let detached = snap.head.as_deref().filter(|_| snap.detached);
+        walk.laid = Some(Laid {
+            key,
+            rows: Vec::new(),
+            layout: Layout::with_trunk(snap.trunk.clone()),
+            next: 0,
+            work_tree: snap.head.clone().filter(|_| snap.dirty),
+            labels: ref_labels(&snap.refs, detached),
+            stashes: if opts.stashes {
+                stash_commits(&snap.stashes)
+            } else {
+                Vec::new()
+            },
+        });
+    }
+    let key_text = format!("{key:016x}");
+    let from = match &req.have {
+        Some((k, n)) if *k == key_text => (*n).min(walk.laid.as_ref().map_or(0, |l| l.rows.len())),
+        _ => 0,
+    };
+
+    let until: HashSet<&str> = req.until.iter().map(String::as_str).collect();
+    let mut end = req.want.max(from).max(1);
+    let mut found = until.is_empty();
+    loop {
+        let Walk {
+            commits,
+            laid,
+            done,
+            shallow,
+            ..
+        } = &mut *walk;
+        let laid = laid.as_mut().expect("laid out above");
+        lay(commits, laid, opts, shallow);
+        if !found {
+            if let Some(i) = laid.rows.iter().position(|r| until.contains(r.hash.as_str())) {
+                found = true;
+                end = end.max(i + 1 + AFTER_FOUND);
+            } else if laid.rows.len() >= UNTIL_CAP {
+                found = true;
+            }
+        }
+        if *done || (found && laid.rows.len() >= end) {
+            break;
+        }
+        let missing = if found { end - laid.rows.len() } else { FETCH };
+        fetch(repo, &mut *walk, missing.max(FETCH))?;
+    }
+
+    let done = walk.done;
+    let laid = walk.laid.as_ref().expect("laid out above");
+    let end = end.min(laid.rows.len()).max(from);
+    Ok(Page {
+        key: key_text,
+        from,
+        rows: laid.rows[from..end].to_vec(),
+        max_cols: laid.rows[..end].iter().map(width).max().unwrap_or(0),
+        truncated: end < laid.rows.len() || !done,
     })
+}
+
+/// [`page`] from scratch: up to `limit` rows, as one graph.
+pub fn load_with(repo: &Path, limit: usize, opts: &Options) -> Result<Graph, String> {
+    let p = page(
+        repo,
+        &Request {
+            have: None,
+            want: limit,
+            until: Vec::new(),
+        },
+        opts,
+    )?;
+    Ok(Graph {
+        rows: p.rows,
+        max_cols: p.max_cols,
+        truncated: p.truncated,
+    })
+}
+
+/// Repositories whose commit-graph file was brought up to date in this session.
+fn graph_kept() -> &'static Mutex<HashSet<PathBuf>> {
+    static KEPT: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+    KEPT.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+/// Bring the repository's commit-graph file up to date, once per session, in the background.
+///
+/// Git reads commits from that file instead of unpacking them, and uses its generation numbers
+/// to stop walks early: with it, `git log --topo-order` gives its first page without walking the
+/// whole history, and the sidebar's `--merged` checks stop at the branch tips. Measured on the
+/// Linux kernel: the sidebar's branch list took 32 s without it and 69 ms with it. `git gc`
+/// writes it, but a fresh clone has none, and the app's background fetches start no
+/// maintenance. `--split` adds only the commits the file lacks. Skipped in shallow clones and
+/// where `core.commitGraph` is off.
+fn keep_commit_graph(repo: &Path) {
+    if cfg!(test) {
+        return;
+    }
+    let mut kept = graph_kept().lock().unwrap_or_else(|e| e.into_inner());
+    if !kept.insert(repo.to_path_buf()) {
+        return;
+    }
+    let repo = repo.to_path_buf();
+    std::thread::spawn(move || {
+        let shallow = git::try_run(&repo, &["rev-parse", "--is-shallow-repository"])
+            .is_some_and(|s| s.trim() == "true");
+        let off = git::try_run(&repo, &["config", "--get", "--bool", "core.commitGraph"])
+            .is_some_and(|s| s.trim() == "false");
+        if shallow || off {
+            return;
+        }
+        if let Err(e) = git::run(
+            &repo,
+            &["commit-graph", "write", "--reachable", "--split", "--no-progress"],
+        ) {
+            log::warn!("could not update the commit-graph file: {e}");
+        }
+    });
 }
 
 /// A file changed by a commit.
@@ -722,23 +1144,33 @@ pub fn detail(repo: &Path, hash: &str) -> Result<CommitDetail, String> {
     }
     let parents: Vec<String> = f[1].split_whitespace().map(str::to_string).collect();
     // Files are listed against the first parent, so a merge commit shows what it brought in.
-    let list = |what: &str| match parents.first() {
+    // `renames` is `-M`, or `--no-renames` where finding renames needs contents that a partial
+    // clone has not downloaded.
+    let list_with = |what: &str, renames: &str| match parents.first() {
         None => git::run(
             repo,
             &[
                 "diff-tree",
                 "--root",
                 "-r",
-                "-M",
+                renames,
                 what,
                 "--no-commit-id",
                 "-z",
                 hash,
             ],
         ),
-        Some(p) => git::run(repo, &["diff", "-M", what, "-z", p, hash]),
+        Some(p) => git::run(repo, &["diff", renames, what, "-z", p, hash]),
     };
-    let files_out = list("--name-status")?;
+    let mut renames = "-M";
+    let files_out = match list_with("--name-status", renames) {
+        Err(e) if git::not_downloaded(&e) => {
+            renames = "--no-renames";
+            list_with("--name-status", renames)?
+        }
+        other => other?,
+    };
+    let list = |what: &str| list_with(what, renames);
     let counts = crate::numstat::parse(&list("--numstat").unwrap_or_default());
     let mut files = parse_name_status(&files_out);
     for f in &mut files {

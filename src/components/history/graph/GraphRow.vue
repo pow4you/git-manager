@@ -89,7 +89,8 @@ function drag(e: PointerEvent) {
         @hover="history.hover"
       />
       <RowText class="text" :row="row" />
-      <span v-if="row.stash?.branch" class="stash-branch muted">{{ t("history.graph.stashOn", { branch: row.stash.branch }) }}</span>
+      <span v-if="row.stash?.branch" class="note muted">{{ t("history.graph.stashOn", { branch: row.stash.branch }) }}</span>
+      <span v-if="row.shallow" class="note muted" :title="t('history.graph.shallowTitle')">{{ t("history.graph.shallow") }}</span>
     </div>
     <RowAuthor :author="row.author" :email="row.email" />
     <RowSha v-if="!isWorkTree && !row.stash" :hash="row.hash" />
@@ -155,7 +156,7 @@ function drag(e: PointerEvent) {
   flex: 1 0 7.5rem;
 }
 
-.stash-branch {
+.note {
   flex: none;
   font-size: var(--fs-xs);
   white-space: nowrap;

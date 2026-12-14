@@ -1,5 +1,7 @@
 # Git manager: plan
 
+Status (2026-12-14, later): M24 (speed on big repositories) is built on a branch with a pull request, not merged: measurements, paged graph, commit-graph upkeep and safe reads in partial clones; see M24 for the numbers.
+
 Status (2026-12-14): M19, M20 and M21 are merged into main (`42e51f8`); the M6 shakedown is still pending. Ideas from a brainstorm on 2026-12-13/14 (a survey of other git tools and a list of history-rewriting features) are sorted into Phase 8 below as proposals, M28 to M34, plus a list of later ideas and the questions they raise. Nothing in Phase 8 is approved, and where it goes in the order is open. Rotating log files for the Rust backend are being added on a separate branch; M23's git log builds on them.
 
 Status (2026-12-11, later): Phase 7 (M20 to M27) approved: execution compared with Git Revenge, GitVolt, Fork and GitKraken, plus forge sections, worktrees, tags, clone options, and keyboard and search. The graph look follows Fork. Approved 2026-12-11. On 2026-12-12 M20 (find anything: branch picker, search, favourites) was put first and the rest moved up one; it can start now that M19 is done.
@@ -63,7 +65,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M21 | Graph and menus: Fork-style rows, square bends, stash rows, context menus | merged | M19 |
 | M22 | Sidebar sections, worktrees, tags | planned | M19 |
 | M23 | Shortcuts, git log, conflict check | planned | M19 |
-| M24 | Speed on big repositories | planned | M19 |
+| M24 | Speed on big repositories | built, not merged | M19 |
 | M25 | Forge layer: GitHub and GitLab | planned | M19 |
 | M26 | Pull and merge requests, pipelines, releases | planned | M22, M25 |
 | M27 | Clone dialog with big-repository options | planned | M24, M25 |
@@ -551,13 +553,27 @@ Fork and GitKraken both lean on the keyboard. The pickers and search are in M20;
 
 Measured on this repo, a mid-size public repo (about 50,000 commits) and a partial clone of the Linux kernel. Targets: graph on screen within 300 ms of opening, an outside commit visible within 1 s, the sidebar's forge data from cache within 100 ms.
 
-1. Measure first: `scripts/bench` times each IPC call (log, layout, status, branches, numstat) on the three repos. Whether to read through gitoxide (GitVolt) is decided from these numbers; the default is to stay on the git CLI.
-2. Paged graph: first page of 2,000 commits, the next when scrolling near the end, searching, or jumping to a commit. The lane layout carries on from its saved lane vector instead of starting over. The last walk is cached per repo, keyed by the ref tips; a refresh that moved no ref reloads only the uncommitted-changes row.
+1. Measure first: `scripts/bench` times each IPC call (log, layout, status, branches, numstat) on the three repos. Whether to read through gitoxide (GitVolt) is decided from these numbers; the default is to stay on the git CLI. **Done 2026-12-14:** `scripts/bench <repo>...` (the app binary with `--bench`) runs each read the app makes when a repository opens, five times, and prints the fastest and median time with the git calls behind each step. Measured on git/git (86,674 commits) and a `--filter=blob:none` clone of the Linux kernel (1.5 million commits), 4-core Linux container:
+
+   | | before, fresh clone | before, with a commit-graph file | after |
+   |---|---|---|---|
+   | Linux: graph, first rows | 18.4 s (5,000 rows) | 3.9 s (5,000 rows) | 0.49 s (2,000 rows) |
+   | Linux: sidebar branches | 32.7 s | 0.07 s | 0.10 s |
+   | Linux: next 2,000 rows | (all again) | (all again) | 0.39 s |
+   | Linux: refresh, nothing moved | 18.4 s, 10.9 MB to the UI | 3.9 s, 10.9 MB | 0.21 s, no rows |
+   | git/git: graph, first rows | 1.4 s (5,000 rows) | 0.42 s (5,000 rows) | 0.46 s (2,000 rows) |
+   | git/git: sidebar branches | 1.8 s | 0.05 s | 0.05 s |
+   | git/git: refresh, nothing moved | 1.4 s, 10.6 MB | 0.42 s, 10.6 MB | 0.11 s, no rows |
+
+   Medians of five runs. What was slow was git walking the whole history, not the CLI: `--topo-order` and `for-each-ref --merged` without a commit-graph file, and old tags as walk starts. So the app stays on the git CLI; gitoxide is not needed for this. The first graph page is still above the 300 ms target on the two big repos: about half is `git status` for the uncommitted-changes row (run alongside) and the check for tags outside the branches.
+2. Paged graph: first page of 2,000 commits, the next when scrolling near the end, searching, or jumping to a commit. The lane layout carries on from its saved lane vector instead of starting over. The last walk is cached per repo, keyed by the ref tips; a refresh that moved no ref reloads only the uncommitted-changes row. **Done 2026-12-14** (`graph::page`): the frontend sends the key and count of the rows it holds and gets only rows after them; a refresh that moved nothing gets none, and a change to the uncommitted row, folds or stashes lays the cached commits out again without asking git. Pages load 200 rows before the end of the list. Graph search ("N older"), a branch clicked in the sidebar and a commit picked in search everything load pages down to the commit. Two things are only as complete as the loaded pages: a folded merge's count of hidden commits, and the greyed labels it takes from them. Also done:
+   - Tags that HEAD and the default branch already contain are no longer walk starts (old tags made `--topo-order` read the whole history: 3.6 s instead of 44 ms on Linux); other tags still are.
+   - The commit-graph file is brought up to date once per session per repository, in the background (`git commit-graph write --reachable --split`; 21 s once on Linux, 1 s on git/git), unless the clone is shallow or `core.commitGraph` is off. A fresh clone has none, and the app's background fetches start no maintenance. New 2026-12-14, not in the plan before: it writes a file in `.git/objects/info`, as `git gc` would.
 3. File watcher (`notify` crate) on the open repo: `.git` (HEAD, index, refs, packed-refs, operation files) and the work tree, without `.git/objects` and ignored folders. 150 ms debounce, at most 1 s while events keep coming. A ref change reloads graph and sidebar; a work-tree change reloads status only. Past 20,000 folders it falls back to refresh on focus, as now. **Done 2026-12-14** (`watch.rs`), except the 20,000-folder fallback: when the watcher cannot start (the system's watch limit, say) the app reloads on focus only.
 4. Reads run with `GIT_OPTIONAL_LOCKS=0`, so they never fight the IDE or a terminal over `index.lock`. **Done 2026-12-14:** every git call runs with it; it also keeps the app's own reads from waking the watcher.
 5. Background fetch: every 10 minutes by default, as in Fork (setting, 0 turns it off), only while the window has focus, no operation runs and no other fetch is running, with `--prune`. **Done 2026-12-14** (`autosync.rs`, `useAutoSync`), with a quick check on top: on focus and every minute, `git ls-remote --heads` compares each remote's branch tips with `refs/remotes`, and only remotes that moved are fetched, so a pull request merged on GitHub shows up within seconds. Background fetches skip while an operation runs, `index.lock` is held or another fetch runs; they write no `FETCH_HEAD`, start no auto-maintenance and open no sign-in window. The Settings value is in minutes; 0 turns the quick check off too.
    Decided 2026-12-14: Fetch and Refresh are one Sync button (fetch every remote, reload, PRs and checks), since the app keeps itself current and the split asked the user to know which one talks to the remote. Pull and Push stay separate because they move the branch.
-6. Shallow and partial clones (also needed by M27): reads run with `GIT_NO_LAZY_FETCH=1`. A missing file shows "Not downloaded" with Download in the preview; when many are missing (a large commit preview, the commit engine's symbol reads), they are fetched in one batch after asking. The shallow edge from `.git/shallow` is drawn as a dashed "history stops here" row.
+6. Shallow and partial clones (also needed by M27): reads run with `GIT_NO_LAZY_FETCH=1`. A missing file shows "Not downloaded" with Download in the preview; when many are missing (a large commit preview, the commit engine's symbol reads), they are fetched in one batch after asking. The shallow edge from `.git/shallow` is drawn as a dashed "history stops here" row. **Mostly done 2026-12-14:** reads that show history or contents (`log`, `show`, `diff`, `cat-file` and the like) run with `GIT_NO_LAZY_FETCH=1` (git 2.44 and later; older git downloads as before), operations such as in-memory merges still download. A commit file's preview shows "Not downloaded" with Download, which fetches both sides in one go; the commit panel lists files without renames when finding them would need contents. The oldest commit of a shallow clone has a dashed stub and "history stops here". Not done: asking before a batch download for a large commit preview or the commit engine's symbol reads (they fail as "not downloaded" for now), and the clone dialog that makes such clones (M27).
 
 ### M25: forge layer: GitHub and GitLab
 

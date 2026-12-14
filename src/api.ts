@@ -94,11 +94,34 @@ export interface Row {
   folded: number | null;
   /** A stash shown as a row above the commit it was made on. */
   stash: { name: string; branch: string | null } | null;
+  /** A shallow clone's history stops at this commit: its parents were not downloaded. */
+  shallow?: boolean;
 }
 
 export interface Graph {
   rows: Row[];
   maxCols: number;
+  truncated: boolean;
+}
+
+/** What a graph request holds and asks for. */
+export interface GraphRequest {
+  /** Rows wanted in all. */
+  want: number;
+  /** The rows held: while their key still holds, only rows after them come back. */
+  have?: { key: string; rows: number } | null;
+  /** Load until one of these commits is a row (plus some rows below it). */
+  until?: string[];
+}
+
+/** Rows of the graph from `from` on: keep the rows held before `from`, drop the rest. */
+export interface GraphPage {
+  /** Names what the rows were laid out from (ref tips, HEAD, uncommitted changes, folds, stashes). */
+  key: string;
+  from: number;
+  rows: Row[];
+  maxCols: number;
+  /** Older commits exist below the last row. */
   truncated: boolean;
 }
 
@@ -678,13 +701,25 @@ export interface AboutInfo {
   logDir: string;
 }
 
+/** The start of the error of a read that needs file contents a partial clone has not downloaded (`git::NOT_DOWNLOADED`). */
+export const NOT_DOWNLOADED = "not-downloaded";
+
 export const api = {
   listRepos: () => invoke<RepoEntry[]>("list_repos"),
   addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
   removeRepo: (path: string) => invoke<RepoEntry[]>("remove_repo", { path }),
   listBranches: (repo: string) => invoke<BranchInfo>("list_branches", { repo }),
-  loadGraph: (repo: string, limit: number, folded: string[], stashes: boolean) =>
-    invoke<Graph>("load_graph", { repo, limit, folded, stashes }),
+  /** A page of the graph; see `GraphRequest` and `GraphPage`. */
+  loadGraph: (repo: string, req: GraphRequest, folded: string[], stashes: boolean) =>
+    invoke<GraphPage>("load_graph", {
+      repo,
+      want: req.want,
+      haveKey: req.have?.key ?? null,
+      haveRows: req.have?.rows ?? null,
+      until: req.until ?? null,
+      folded,
+      stashes,
+    }),
   /** Commits whose message or author contains the text, or that it names by SHA; newest first. */
   searchCommits: (repo: string, query: string, limit?: number) =>
     invoke<CommitHit[]>("search_commits", { repo, query, limit }),
@@ -711,8 +746,9 @@ export const api = {
   watchRepo: (repo: string) => invoke<void>("watch_repo", { repo }),
   unwatchRepo: () => invoke<void>("unwatch_repo"),
   workingStatus: (repo: string) => invoke<FileStatus[]>("working_status", { repo }),
-  commitFileDiff: (repo: string, hash: string, path: string, oldPath: string | null) =>
-    invoke<CommitFileDiff>("commit_file_diff", { repo, hash, path, oldPath }),
+  /** Fails with an error starting with `NOT_DOWNLOADED` in a partial clone that lacks the contents, unless `download`. */
+  commitFileDiff: (repo: string, hash: string, path: string, oldPath: string | null, download = false) =>
+    invoke<CommitFileDiff>("commit_file_diff", { repo, hash, path, oldPath, download }),
   fileDiff: (repo: string, path: string, untracked: boolean) =>
     invoke<FileDiff>("file_diff", { repo, path, untracked }),
   applyLines: (repo: string, path: string, untracked: boolean, section: "staged" | "unstaged", selections: Selection[]) =>
