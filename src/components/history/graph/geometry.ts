@@ -8,6 +8,12 @@ export const LANE = 0.8125 * REM; // 13 px, the base unit
 export const PAD = 0.5 * REM;
 /** The metro colours, --lane-0 to --lane-8. */
 const LANE_COLORS = 9;
+/**
+ * How far a row's lines reach past its top and bottom edge. Rows sit at multiples of 27 px, which
+ * with display scaling (125 %, 150 %) fall between device pixels; lines that stop exactly at the
+ * edge then leave a faint seam. Overlapping the next row by a pixel closes it.
+ */
+export const BLEED = 1;
 /** Radius of the rounded corner where a line turns into its lane: about a third of a row. */
 const CORNER = ROW / 3;
 
@@ -30,8 +36,8 @@ export const laneColor = (col: number) => `var(--lane-${col % LANE_COLORS})`;
  * turns down into lane b.
  */
 export function segmentPath([a, b]: Segment, half: "top" | "bottom"): string {
-  const y0 = half === "top" ? 0 : ROW / 2;
-  const y1 = half === "top" ? ROW / 2 : ROW;
+  const y0 = half === "top" ? -BLEED : ROW / 2;
+  const y1 = half === "top" ? ROW / 2 : ROW + BLEED;
   const xa = laneX(a);
   const xb = laneX(b);
   if (a === b) return `M${xa} ${y0}V${y1}`;

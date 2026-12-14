@@ -6,7 +6,7 @@
 import { computed } from "vue";
 import type { Row } from "@/api";
 import { WORK_TREE } from "@/api";
-import { laneColor, lanesWidth, laneX, ROW, segmentPath } from "./geometry";
+import { BLEED, laneColor, lanesWidth, laneX, ROW, segmentPath } from "./geometry";
 
 const props = defineProps<{ row: Row }>();
 
@@ -31,7 +31,12 @@ const color = computed(() => laneColor(props.row.col));
 </script>
 
 <template>
-  <svg class="lanes" :width="lanesWidth(row)" :height="ROW">
+  <svg
+    class="lanes"
+    :width="lanesWidth(row)"
+    :height="ROW + 2 * BLEED"
+    :viewBox="`0 ${-BLEED} ${lanesWidth(row)} ${ROW + 2 * BLEED}`"
+  >
     <path
       v-for="(l, i) in lines"
       :key="i"
@@ -59,8 +64,10 @@ const color = computed(() => laneColor(props.row.col));
 </template>
 
 <style scoped>
+/* One pixel taller than the row at each end (BLEED), so lanes overlap the rows next to them. */
 .lanes {
   flex: none;
+  margin: -1px 0;
 }
 
 .lanes path {
