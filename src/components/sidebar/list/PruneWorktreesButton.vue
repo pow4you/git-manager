@@ -9,17 +9,17 @@ const missing = computed(() => worktrees.list.filter((w) => w.missing).length);
 </script>
 
 <template>
-  <button v-if="missing" class="mini prune" :title="t('sidebar.pruneTitle')" @click="worktrees.prune()">
+  <button v-if="missing" class="quiet prune" :title="t('sidebar.pruneTitle')" @click="worktrees.prune()">
     {{ t("sidebar.prune", { n: missing }, missing) }}
   </button>
 </template>
 
 <style scoped>
+/* The app's .quiet button, sized for a section header. */
 .prune {
   flex: none;
   padding: 0 var(--s5);
   font-size: var(--fs-xs);
-  line-height: 1rem;
-  font-weight: 500;
+  line-height: var(--h-pill);
 }
 </style>

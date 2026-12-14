@@ -1,7 +1,8 @@
-//! GitHub accounts and repositories: adding an account through Git Credential Manager, profile
-//! pictures, new local repositories, cloning, and publishing a local repository to GitHub.
+//! Accounts and repositories: adding a GitHub or GitLab account through Git Credential Manager,
+//! profile pictures, new local repositories, cloning, and publishing a local repository to
+//! GitHub. What differs per host goes through the forge layer (`forge/`).
 //!
-//! As in `github.rs`, the app never stores a token: GCM keeps it, and the app asks for it with
+//! As there, the app never stores a token: GCM keeps it, and the app asks for it with
 //! `git credential fill` when it needs one.
 
 use std::fs;
@@ -10,113 +11,58 @@ use std::time::{Duration, SystemTime};
 
 use base64::Engine;
 use serde::Serialize;
-use serde_json::Value;
 
+use crate::forge::http::Client;
+use crate::forge::{self, Host, NewAccount, RemoteRepo, auth};
 use crate::git;
-use crate::github::{self, Client};
 use crate::profiles::CREDENTIAL_KEY;
 use crate::reshape::{current_branch, rev};
 
-/// Whether a GitHub login is well formed (it ends up in URLs and git config).
-fn valid_login(login: &str) -> bool {
+/// Whether a GitHub or GitLab login is well formed (it ends up in URLs and git config).
+pub fn valid_login(login: &str) -> bool {
     !login.is_empty()
-        && login.len() <= 39
-        && !login.starts_with('-')
-        && login.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        && login.len() <= 255
+        && !login.starts_with(['-', '.'])
+        && login.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
 }
 
 // ----- accounts -----
 
-/// What GitHub says about a newly signed-in account; the frontend turns it into a profile.
-#[derive(Serialize, Debug)]
-#[serde(rename_all = "camelCase")]
-pub struct NewAccount {
-    /// The GitHub login.
-    pub login: String,
-    /// Display name; the login when the account has none.
-    pub name: String,
-    /// The account's `noreply` address, suggested as the commit email.
-    pub noreply: String,
-    /// Verified addresses, when the token may read them.
-    pub emails: Vec<String>,
-}
-
-/// The `noreply` commit email GitHub gives an account.
-pub fn noreply_email(id: u64, login: &str) -> String {
-    format!("{id}+{login}@users.noreply.github.com")
-}
-
-/// Fields of a `git credential fill` answer.
-fn credential_field<'a>(out: &'a str, key: &str) -> Option<&'a str> {
-    out.lines()
-        .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
-        .filter(|v| !v.is_empty())
-}
-
-/// An account from GitHub's `/user` and `/user/emails` answers.
-pub fn account_from(user: &Value, emails: &Value) -> NewAccount {
-    let login = user["login"].as_str().unwrap_or_default().to_string();
-    let id = user["id"].as_u64().unwrap_or(0);
-    let mut list: Vec<String> = emails
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .filter(|e| e["verified"].as_bool().unwrap_or(false))
-                .filter_map(|e| e["email"].as_str().map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default();
-    let noreply = list
-        .iter()
-        .find(|e| e.ends_with("@users.noreply.github.com"))
-        .cloned()
-        .unwrap_or_else(|| noreply_email(id, &login));
-    list.retain(|e| *e != noreply);
-    NewAccount {
-        name: user["name"]
-            .as_str()
-            .filter(|n| !n.trim().is_empty())
-            .unwrap_or(&login)
-            .to_string(),
-        login,
-        noreply,
-        emails: list,
+/// The host of an account by name; empty means github.com. Hosts without a rule are refused,
+/// since the app does not guess what runs there.
+pub fn host_named(name: &str) -> Result<Host, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Ok(Host::github_com());
     }
+    Host::named(name).ok_or(format!(
+        "{name} is not a known host. Add it under Settings, General, Hosts as GitHub or GitLab."
+    ))
 }
 
-/// Signs in to a GitHub account through GCM. With a login, GCM signs in to that account (or
+/// Signs in to an account on `host` through GCM. With a login, GCM signs in to that account (or
 /// returns its stored token); without one, GCM shows its own account picker or sign-in.
-pub fn add_account(login_hint: &str) -> Result<NewAccount, String> {
+pub fn add_account(host: &str, login_hint: &str) -> Result<NewAccount, String> {
+    let host = host_named(host)?;
     let hint = login_hint.trim();
     if !hint.is_empty() && !valid_login(hint) {
-        return Err(format!("\"{hint}\" is not a GitHub login."));
+        return Err(format!("\"{hint}\" is not a login."));
     }
     let dir = std::env::temp_dir();
-    let mut request = String::from("protocol=https\nhost=github.com\n");
-    if !hint.is_empty() {
-        request.push_str(&format!("username={hint}\n"));
+    let (named, token) =
+        auth::fill(&dir, &host, hint).map_err(|e| format!("The sign-in did not finish: {e}"))?;
+    // Ask the forge who the token belongs to; the sign-in window may have used another account.
+    let client = Client::with_token(&host, &dir, &named, Some(token.clone()));
+    let account = forge::account(&client)?;
+    if account.login.is_empty() {
+        return Err(format!("{} did not say which account this is.", host.kind.label()));
     }
-    request.push('\n');
-    let out = git::run_with_input(&dir, &["credential", "fill"], request.as_bytes())
-        .map_err(|e| format!("The sign-in did not finish: {e}"))?;
-    let token = credential_field(&out, "password")
-        .ok_or("Git Credential Manager returned no token. Is it installed?")?
-        .to_string();
-    let named = credential_field(&out, "username")
-        .unwrap_or(hint)
-        .to_string();
-    // Ask GitHub who the token belongs to; the sign-in window may have used another account.
-    let client = Client::with_token(&dir, &named, Some(token.clone()));
-    let user = client.get("/user")?;
-    let login = user["login"]
-        .as_str()
-        .ok_or("GitHub did not say which account this is.")?
-        .to_string();
-    let client = Client::with_token(&dir, &login, Some(token.clone()));
-    github::remember(&login, &token);
-    // The default GCM token may not read email addresses; the noreply address needs only the id.
-    let emails = client.get("/user/emails").unwrap_or(Value::Null);
-    Ok(account_from(&user, &emails))
+    auth::remember(&host, &account.login, &token);
+    if account.login != named {
+        // Confirm the token under the login it really belongs to.
+        let _ = Client::with_token(&host, &dir, &account.login, Some(token)).get("/user");
+    }
+    Ok(account)
 }
 
 // ----- profile pictures -----
@@ -161,14 +107,13 @@ fn data_url(bytes: &[u8]) -> Option<String> {
 }
 
 /// Download a profile picture (at most `AVATAR_MAX_BYTES`), checking that it is an image.
-fn fetch_avatar(login: &str) -> Result<Vec<u8>, String> {
-    log::debug!("fetching the GitHub picture of {login}");
-    let base = std::env::var("GIT_MANAGER_AVATAR_BASE")
-        .unwrap_or_else(|_| "https://avatars.githubusercontent.com".into());
+fn fetch_avatar(host: &Host, login: &str) -> Result<Vec<u8>, String> {
+    log::debug!("fetching the {} picture of {login}", host.kind.label());
+    let url = forge::avatar_url(host, login).ok_or("no picture")?;
     let resp = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(10))
         .build()
-        .get(&format!("{base}/{login}?s=96"))
+        .get(&url)
         .set("User-Agent", "git-manager")
         .call()
         .map_err(|e| e.to_string())?;
@@ -182,21 +127,25 @@ fn fetch_avatar(login: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// The account's profile picture as a data URL, cached on disk per login for a week. A stale
-/// copy is used when GitHub cannot be reached; None when there is no copy at all.
-pub fn avatar(cache_dir: &Path, login: &str) -> Option<String> {
+/// The account's profile picture as a data URL, cached on disk per host and login for a week.
+/// A stale copy is used when the forge cannot be reached; None when there is no copy at all.
+/// github.com pictures keep their place from before GitLab (`avatars/<login>.img`).
+pub fn avatar(cache_dir: &Path, host: &str, login: &str) -> Option<String> {
+    let host = host_named(host).ok()?;
     if !valid_login(login) {
         return None;
     }
-    let path = cache_dir
-        .join("avatars")
-        .join(format!("{}.img", login.to_lowercase()));
+    let mut folder = cache_dir.join("avatars");
+    if host.name != "github.com" {
+        folder = folder.join(host.name.replace(':', "_"));
+    }
+    let path = folder.join(format!("{}.img", login.to_lowercase()));
     let fresh = fs::metadata(&path)
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| SystemTime::now().duration_since(t).ok())
         .is_some_and(|age| age < AVATAR_MAX_AGE);
-    if !fresh && let Ok(bytes) = fetch_avatar(login) {
+    if !fresh && let Ok(bytes) = fetch_avatar(&host, login) {
         let _ = fs::create_dir_all(path.parent()?);
         let _ = fs::write(&path, &bytes);
         return data_url(&bytes);
@@ -240,7 +189,7 @@ fn check_target(target: &Path) -> Result<(), String> {
 
 /// The names of GitHub's .gitignore templates.
 pub fn gitignore_templates() -> Result<Vec<String>, String> {
-    let v = Client::anonymous().get("/gitignore/templates")?;
+    let v = Client::anonymous(&Host::github_com()).get("/gitignore/templates")?;
     Ok(v.as_array()
         .map(|a| {
             a.iter()
@@ -258,7 +207,7 @@ pub fn gitignore_template(name: &str) -> Result<String, String> {
     {
         return Err(format!("\"{name}\" is not a template."));
     }
-    let v = Client::anonymous().get(&format!("/gitignore/templates/{name}"))?;
+    let v = Client::anonymous(&Host::github_com()).get(&format!("/gitignore/templates/{name}"))?;
     v["source"]
         .as_str()
         .map(str::to_string)
@@ -275,8 +224,8 @@ pub struct NewRepo<'a> {
     pub gitignore: Option<&'a str>,
     /// Add a README with the name as title.
     pub readme: bool,
-    /// Commit identity: (name, email, GitHub login), written to the repo's config.
-    pub identity: Option<(&'a str, &'a str, &'a str)>,
+    /// Commit identity: (name, email, login, host of the login), written to the repo's config.
+    pub identity: Option<(&'a str, &'a str, &'a str, &'a str)>,
 }
 
 /// `git init -b main`, optional .gitignore and README, and a first commit.
@@ -289,11 +238,12 @@ pub fn create_repo(r: &NewRepo) -> Result<PathBuf, String> {
     check_target(&target)?;
     let path = target.to_string_lossy().into_owned();
     git::run(r.parent, &["init", "-q", "-b", "main", &path])?;
-    if let Some((name, email, login)) = r.identity {
+    if let Some((name, email, login, host)) = r.identity {
         git::run(&target, &["config", "--local", "user.name", name])?;
         git::run(&target, &["config", "--local", "user.email", email])?;
         if !login.is_empty() {
-            git::run(&target, &["config", "--local", CREDENTIAL_KEY, login])?;
+            let host = if host.is_empty() { "github.com" } else { host };
+            git::run(&target, &["config", "--local", &auth::credential_key(host), login])?;
         }
     }
     if git::try_run(&target, &["config", "user.email"]).is_none_or(|e| e.trim().is_empty()) {
@@ -318,26 +268,6 @@ pub fn create_repo(r: &NewRepo) -> Result<PathBuf, String> {
 
 // ----- clone -----
 
-/// A GitHub repository the Clone dialog offers.
-#[derive(Serialize, Debug, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct RemoteRepo {
-    /// `owner/name`.
-    pub full_name: String,
-    /// The https URL to clone.
-    pub clone_url: String,
-    /// GitHub's description; empty when it has none.
-    pub description: String,
-    /// Only visible to the account.
-    pub private: bool,
-    /// A fork of another repository.
-    pub fork: bool,
-    /// ISO time of the last push.
-    pub pushed_at: String,
-    /// The signed-in account that lists it; that account is used to clone it.
-    pub account: String,
-}
-
 /// The Clone dialog's list, from every signed-in account.
 #[derive(Serialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -348,67 +278,24 @@ pub struct RemoteRepoList {
     pub errors: Vec<String>,
 }
 
-/// Pages of 100 repositories read per account.
-const REPO_PAGES: usize = 5;
-
-/// Repositories from one page of GitHub's list, attributed to `account`.
-pub fn parse_repos(list: &Value, account: &str) -> Vec<RemoteRepo> {
-    list.as_array()
-        .map(|a| {
-            a.iter()
-                .map(|r| RemoteRepo {
-                    full_name: r["full_name"].as_str().unwrap_or_default().to_string(),
-                    clone_url: r["clone_url"].as_str().unwrap_or_default().to_string(),
-                    description: r["description"].as_str().unwrap_or_default().to_string(),
-                    private: r["private"].as_bool().unwrap_or(false),
-                    fork: r["fork"].as_bool().unwrap_or(false),
-                    pushed_at: r["pushed_at"].as_str().unwrap_or_default().to_string(),
-                    account: account.to_string(),
-                })
-                .filter(|r| !r.full_name.is_empty() && !r.clone_url.is_empty())
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// Repositories of each account and of its organizations, most recently pushed first.
-pub fn remote_repos(logins: &[String]) -> RemoteRepoList {
+/// Repositories of each account (`(host, login)`), most recently pushed first. On GitHub that
+/// includes the account's organizations; on GitLab every project it is a member of.
+pub fn remote_repos(accounts: &[(String, String)]) -> RemoteRepoList {
     let dir = std::env::temp_dir();
     let mut out = RemoteRepoList::default();
-    for login in logins {
-        let client = match Client::for_login(&dir, login) {
-            Ok(c) => c,
-            Err(e) => {
-                out.errors.push(format!("{login}: {e}"));
-                continue;
-            }
-        };
-        for page in 1..=REPO_PAGES {
-            let path = format!(
-                "/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member&page={page}"
-            );
-            match client.get(&path) {
-                Ok(v) => {
-                    let batch = parse_repos(&v, login);
-                    let last = batch.len() < 100;
-                    for r in batch {
-                        if !out
-                            .repos
-                            .iter()
-                            .any(|x| x.full_name.eq_ignore_ascii_case(&r.full_name))
-                        {
-                            out.repos.push(r);
-                        }
-                    }
-                    if last {
-                        break;
+    for (host, login) in accounts {
+        let listed = host_named(host)
+            .and_then(|h| Client::for_login(&h, &dir, login))
+            .and_then(|c| forge::repositories(&c, login));
+        match listed {
+            Ok(list) => {
+                for r in list {
+                    if !out.repos.iter().any(|x| x.host == r.host && x.full_name.eq_ignore_ascii_case(&r.full_name)) {
+                        out.repos.push(r);
                     }
                 }
-                Err(e) => {
-                    out.errors.push(format!("{login}: {e}"));
-                    break;
-                }
             }
+            Err(e) => out.errors.push(format!("{login} ({host}): {e}")),
         }
     }
     out.repos.sort_by(|a, b| b.pushed_at.cmp(&a.pushed_at));
@@ -455,7 +342,8 @@ pub fn parse_progress(line: &str) -> Option<CloneProgress> {
     })
 }
 
-/// `git clone --progress` into `parent/folder`, signing in as `login` when given.
+/// `git clone --progress` into `parent/folder`, signing in as `login` when given (on the URL's
+/// host, else github.com).
 pub fn clone(
     parent: &Path,
     url: &str,
@@ -481,7 +369,8 @@ pub fn clone(
     }
     let target = parent.join(folder);
     check_target(&target)?;
-    let pin = login.map(|l| format!("{CREDENTIAL_KEY}={l}"));
+    let host = forge::parse_url(url).map_or_else(|| "github.com".to_string(), |(h, _)| h);
+    let pin = login.map(|l| format!("{}={l}", auth::credential_key(&host)));
     let mut args: Vec<&str> = Vec::new();
     if let Some(p) = &pin {
         args.extend(["-c", p]);
@@ -544,14 +433,14 @@ fn remote_name(repo: &Path) -> String {
 /// What publishing the repository as `login` would do; refuses a repository that already
 /// has a GitHub remote or has no commit yet.
 pub fn publish_info(repo: &Path, login: &str) -> Result<PublishInfo, String> {
-    if github::repo_of(repo).is_some() {
-        return Err("This repository already has a GitHub remote.".into());
+    if forge::repo_of(repo).is_some() {
+        return Err("This repository already has a GitHub or GitLab remote.".into());
     }
     let branch = current_branch(repo)?;
     if rev(repo, "HEAD").is_none() {
         return Err("Make a first commit before publishing.".into());
     }
-    let client = Client::for_login(repo, login)?;
+    let client = Client::for_login(&Host::github_com(), repo, login)?;
     let mut owners = vec![login.to_string()];
     // Listing organizations may need a scope the token lacks; then only the account is offered.
     if let Ok(v) = client.get("/user/orgs?per_page=100") {
@@ -601,10 +490,10 @@ pub fn publish(
     }
     let branch = current_branch(repo)?;
     rev(repo, "HEAD").ok_or("Make a first commit before publishing.")?;
-    if github::repo_of(repo).is_some() {
-        return Err("This repository already has a GitHub remote.".into());
+    if forge::repo_of(repo).is_some() {
+        return Err("This repository already has a GitHub or GitLab remote.".into());
     }
-    let client = Client::for_login(repo, login)?;
+    let client = Client::for_login(&Host::github_com(), repo, login)?;
     let path = if owner == login {
         "/user/repos".to_string()
     } else {
@@ -647,33 +536,6 @@ pub fn connect_and_push(repo: &Path, login: &str, url: &str, branch: &str) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn accounts_get_a_noreply_email() {
-        let user = json!({ "login": "octo", "id": 42, "name": null });
-        let a = account_from(&user, &Value::Null);
-        assert_eq!(
-            (a.name.as_str(), a.noreply.as_str()),
-            ("octo", "42+octo@users.noreply.github.com")
-        );
-        let emails = json!([
-            { "email": "octo@example.invalid", "verified": true },
-            { "email": "old@example.invalid", "verified": false },
-            { "email": "7+octo@users.noreply.github.com", "verified": true }
-        ]);
-        let a = account_from(
-            &json!({ "login": "octo", "id": 42, "name": "Octo Cat" }),
-            &emails,
-        );
-        assert_eq!(a.noreply, "7+octo@users.noreply.github.com");
-        assert_eq!(a.emails, ["octo@example.invalid"]);
-        assert_eq!(a.name, "Octo Cat");
-        assert_eq!(
-            credential_field("protocol=https\nusername=octo\npassword=t0k\n", "password"),
-            Some("t0k")
-        );
-    }
 
     #[test]
     fn clone_progress_and_names() {
@@ -701,7 +563,7 @@ mod tests {
         assert_eq!(repo_name_for("My Project (old)"), "My-Project-old");
         assert!(check_folder_name("a:b").is_err());
         assert!(check_folder_name("..").is_err());
-        assert!(valid_login("lea-p") && !valid_login("-x") && !valid_login("a/b"));
+        assert!(valid_login("lea-p") && valid_login("lea.p_x") && !valid_login("-x") && !valid_login("a/b"));
     }
 
     #[test]
@@ -711,9 +573,10 @@ mod tests {
         fs::create_dir_all(dir.join("avatars")).unwrap();
         let png = [0x89, b'P', b'N', b'G', 0, 0, 0, 0];
         fs::write(dir.join("avatars").join("octo.img"), png).unwrap();
-        let url = avatar(&dir, "Octo").unwrap();
+        let url = avatar(&dir, "", "Octo").unwrap();
         assert!(url.starts_with("data:image/png;base64,"), "{url}");
-        assert!(avatar(&dir, "../x").is_none());
+        assert!(avatar(&dir, "github.com", "../x").is_none());
+        assert!(avatar(&dir, "unknown.example.org", "octo").is_none());
         let _ = fs::remove_dir_all(&dir);
     }
 }

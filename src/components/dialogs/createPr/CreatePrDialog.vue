@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// Box: open a pull request for a branch: into which base, what it brings, title, description
+// Box: open a pull request (GitLab: merge request) for a branch: into which base, what it brings, title, description
 // and draft. Pushes the branch first when the remote does not have all of it.
 import { t } from "@/i18n";
+import { useGithubStore } from "@/stores/github";
 import type { DialogRequest } from "@/stores/dialogs";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import CancelButton from "../shared/CancelButton.vue";
@@ -15,12 +16,13 @@ import PrStatus from "./PrStatus.vue";
 
 const props = defineProps<{ request: DialogRequest<"createPr"> }>();
 const pr = provideCreatePr(props.request);
+const github = useGithubStore();
 </script>
 
 <template>
   <DialogShell
-    :title="t('dialogs.createPr.title', { branch: pr.branch })"
-    :label="t('dialogs.createPr.aria')"
+    :title="t('dialogs.createPr.title', { branch: pr.branch, ...github.words })"
+    :label="t('dialogs.createPr.aria', { ...github.words })"
     :busy="pr.busy"
     :error="pr.error"
     :width="37.5"
@@ -41,7 +43,7 @@ const pr = provideCreatePr(props.request);
     <template #footer>
       <CancelButton :busy="pr.busy" @click="pr.close" />
       <button class="primary" :disabled="!pr.canCreate" @click="pr.submit">
-        {{ pr.needsPush ? t("dialogs.createPr.pushAndCreate") : t("dialogs.createPr.create") }}
+        {{ pr.needsPush ? t("dialogs.createPr.pushAndCreate", { ...github.words }) : t("dialogs.createPr.create", { ...github.words }) }}
       </button>
     </template>
   </DialogShell>

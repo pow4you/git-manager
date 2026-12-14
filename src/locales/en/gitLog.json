@@ -1,0 +1,20 @@
+{
+  "title": "Git log",
+  "intro": "The git commands this app ran since it started, newest first. Passwords and tokens are masked.",
+  "count": "{shown} of {n} command | {shown} of {n} commands",
+  "thisRepo": "This repository only",
+  "changesOnly": "Hide commands that only read",
+  "filter": "Filter commands",
+  "refresh": "Refresh",
+  "openFolder": "Open log folder",
+  "openFolderHint": "The log files keep earlier sessions too; attach them to a bug report.",
+  "empty": "No git commands match.",
+  "exit": "exit {code}",
+  "ok": "ok",
+  "notStarted": "did not run",
+  "ms": "{n} ms",
+  "s": "{n} s",
+  "noOutput": "No output.",
+  "in": "in {repo}",
+  "showInLog": "Show in git log"
+}

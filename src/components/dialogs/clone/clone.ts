@@ -89,7 +89,7 @@ function create(request: DialogRequest<"clone">) {
 
   function pick(r: RemoteRepo) {
     selected.value = r;
-    folder.value = r.fullName.split("/")[1];
+    folder.value = r.fullName.split("/").pop() ?? "";
   }
 
   // Typing a URL suggests the folder until the folder is edited by hand.

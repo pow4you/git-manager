@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Element: name, email and GitHub account, each with the git config it comes from.
+// Element: name, email and GitHub or GitLab account, each with the git config it comes from.
 import { computed } from "vue";
 import { t } from "@/i18n";
 import { useGithubStore } from "@/stores/github";
@@ -12,7 +12,7 @@ const rows = computed(() => {
   return [
     { label: t("settings.accounts.name"), s: id.name },
     { label: t("settings.accounts.email"), s: id.email },
-    { label: t("settings.accounts.login"), s: id.login },
+    { label: t("settings.accounts.login", { host: id.host }), s: id.login },
   ];
 });
 

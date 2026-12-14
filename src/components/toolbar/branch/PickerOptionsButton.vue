@@ -13,26 +13,18 @@ function open(e: MouseEvent) {
 </script>
 
 <template>
-  <button class="gear" :title="t('toolbar.branch.options.title')" :aria-label="t('toolbar.branch.options.title')" @click="open">
+  <button class="gear quiet icon" :title="t('toolbar.branch.options.title')" :aria-label="t('toolbar.branch.options.title')" @click="open">
     <SettingsIcon :size="14" aria-hidden="true" />
   </button>
 </template>
 
 <style scoped>
 .gear {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
   width: 1.75rem;
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
   color: var(--text-muted);
 }
 
 .gear:hover {
   color: var(--text);
-  background: var(--bg-hover);
 }
 </style>

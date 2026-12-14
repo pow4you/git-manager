@@ -400,9 +400,13 @@ export const useOperationsStore = defineStore("operations", () => {
   async function revert(row: Row) {
     const merge = row.parents.length > 1;
     const branch = repo.branchInfo?.head ?? t("operations.revert.currentBranch");
+    // Conflict check before acting: a failed check only loses the warning, never the revert.
+    const path = repos.current?.path;
+    const files = path ? await api.checkRevert(path, row.hash).catch(() => [] as string[]) : [];
     const ok = await dialogs.confirm({
       title: t("operations.revert.title"),
       message: t(merge ? "operations.revert.messageMerge" : "operations.revert.message", { branch, subject: row.subject }),
+      conflicts: { message: t("operations.revert.conflicts", { ide: settings.ideName }, files.length), files },
       command: `git revert --no-edit ${merge ? "-m 1 " : ""}${row.hash.slice(0, 7)}`,
       confirmLabel: t("operations.revert.confirm"),
       note: t("operations.revert.note"),
