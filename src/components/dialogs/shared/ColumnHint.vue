@@ -8,7 +8,7 @@
 
 <style scoped>
 .hint {
-  margin: 0.125rem;
-  font-size: 0.75rem;
+  margin: var(--s2);
+  font-size: var(--fs-sm);
 }
 </style>

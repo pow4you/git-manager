@@ -33,6 +33,6 @@ const repo = useRepoStore();
 
 .clean {
   flex: 1;
-  padding: 1rem 0.75rem;
+  padding: var(--s13) var(--s13);
 }
 </style>

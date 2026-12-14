@@ -24,6 +24,6 @@ const profiles = useProfilesStore();
 <style scoped>
 .add-actions {
   display: flex;
-  gap: 0.375rem;
+  gap: var(--s5);
 }
 </style>

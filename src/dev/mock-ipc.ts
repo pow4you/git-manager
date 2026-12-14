@@ -278,6 +278,7 @@ export function installMockIpc() {
     staleDays: 90,
     refreshOnFocus: true,
     githubOnFocus: true,
+    fetchMinutes: 10,
     theme: "system",
     ide: null as null | { id: string; name: string; path: string | null; command: string | null },
     repoIde: {} as Record<string, { id: string; name: string; path: string | null; command: string | null }>,
@@ -537,6 +538,11 @@ export function installMockIpc() {
         return `Restored (mock)`;
       case "fetch_all":
         return "";
+      case "background_fetch":
+        return false;
+      case "watch_repo":
+      case "unwatch_repo":
+        return null;
       case "working_status":
         return statusWithLines();
       case "file_diff":

@@ -24,7 +24,7 @@ const c = useClone();
 <style scoped>
 .tabs {
   display: flex;
-  gap: 0.25rem;
-  margin-bottom: 0.625rem;
+  gap: var(--s5);
+  margin-bottom: var(--s8);
 }
 </style>

@@ -12,7 +12,7 @@ const body = computed(() => props.message.split("\n").slice(1).join("\n").trim()
 
 <style scoped>
 .body {
-  margin: 0 0 0.625rem;
+  margin: 0 0 var(--s8);
   font: inherit;
   white-space: pre-wrap;
   color: var(--text-muted);

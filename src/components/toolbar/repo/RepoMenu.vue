@@ -35,18 +35,18 @@ const repos = useReposStore();
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-pop);
-  padding: 0.25rem;
+  padding: var(--s5);
 }
 
 .none {
-  padding: 0.375rem 0.5rem;
+  padding: var(--s5) var(--s8);
 }
 
 .footer {
   display: flex;
-  gap: 0.375rem;
+  gap: var(--s5);
   border-top: 0.0625rem solid var(--border);
-  margin-top: 0.25rem;
-  padding: 0.375rem 0.25rem 0.125rem;
+  margin-top: var(--s5);
+  padding: var(--s5) var(--s5) var(--s2);
 }
 </style>

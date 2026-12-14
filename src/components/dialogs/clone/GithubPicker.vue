@@ -18,11 +18,11 @@ const c = useClone();
 .search {
   width: 100%;
   box-sizing: border-box;
-  margin-bottom: 0.375rem;
+  margin-bottom: var(--s5);
 }
 
 .problem {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   color: var(--danger);
 }
 </style>

@@ -25,7 +25,7 @@ const form = useSettingsFormStore();
 dl {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 0.375rem 1rem;
+  gap: var(--s5) var(--s13);
 }
 
 dt {

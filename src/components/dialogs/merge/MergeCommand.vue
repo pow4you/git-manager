@@ -11,8 +11,8 @@ const m = useMerge();
 
 <style scoped>
 .command {
-  margin: 0.5rem 0 0;
-  font-size: 0.75rem;
+  margin: var(--s8) 0 0;
+  font-size: var(--fs-sm);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

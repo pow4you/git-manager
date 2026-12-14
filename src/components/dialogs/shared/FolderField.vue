@@ -26,7 +26,7 @@ async function browse() {
 <style scoped>
 .row {
   display: flex;
-  gap: 0.375rem;
+  gap: var(--s5);
 }
 
 .grow {

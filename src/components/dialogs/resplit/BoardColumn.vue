@@ -29,8 +29,8 @@ function onDrop(e: Event) {
   flex: 0 0 15rem;
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
-  padding: 0.5rem;
+  gap: var(--s5);
+  padding: var(--s8);
   overflow-y: auto;
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);

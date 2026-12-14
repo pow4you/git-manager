@@ -15,6 +15,6 @@ const r = useRedate();
 <style scoped>
 .error {
   color: var(--danger);
-  margin: 0.5rem 1.25rem 0;
+  margin: var(--s8) var(--s21) 0;
 }
 </style>

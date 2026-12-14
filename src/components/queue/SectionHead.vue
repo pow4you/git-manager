@@ -10,9 +10,9 @@
 h3 {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin: 0.875rem 0 0.375rem;
-  font-size: 0.75rem;
+  gap: var(--s8);
+  margin: var(--s13) 0 var(--s5);
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-muted);
 }

@@ -234,7 +234,10 @@ fn command(repo: &Path, args: &[&str]) -> Command {
         ])
         .args(args)
         // Never block on a terminal prompt; credential helpers with a GUI still work.
-        .env("GIT_TERMINAL_PROMPT", "0");
+        .env("GIT_TERMINAL_PROMPT", "0")
+        // Reads such as `git status` skip the optional index refresh, so they never take
+        // `index.lock` from under the IDE or a terminal, and never wake the file watcher.
+        .env("GIT_OPTIONAL_LOCKS", "0");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

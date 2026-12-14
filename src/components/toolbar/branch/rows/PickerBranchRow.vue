@@ -60,8 +60,8 @@ const title = computed(() => {
   position: relative;
   display: inline-flex;
   flex: none;
-  width: 1rem;
-  height: 1rem;
+  width: var(--fold);
+  height: var(--fold);
   align-items: center;
   justify-content: center;
 }
@@ -85,7 +85,7 @@ const title = computed(() => {
 }
 
 .row:hover .arrow,
-.row.active .arrow {
+.row.highlighted .arrow {
   visibility: visible;
 }
 
@@ -94,12 +94,12 @@ const title = computed(() => {
 }
 
 .upstream {
-  padding-left: 0.5rem;
+  padding-left: var(--s8);
   max-width: 45%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 

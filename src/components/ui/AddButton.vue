@@ -18,7 +18,7 @@ defineProps<{ title: string; label: string; disabled?: boolean }>();
   justify-content: center;
   width: 1.25rem;
   height: 1.25rem;
-  margin-right: -0.375rem;
+  margin-right: calc(var(--s5) * -1);
   padding: 0;
   border-color: transparent;
   background: transparent;

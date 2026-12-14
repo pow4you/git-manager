@@ -15,7 +15,8 @@ import ChangesSide from "./side/ChangesSide.vue";
 <style scoped>
 .changes {
   display: grid;
-  grid-template-columns: minmax(15rem, 30%) minmax(0, 1fr);
+  /* files : diff = 1 : φ */
+  grid-template-columns: minmax(15rem, 38.2%) minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
 }

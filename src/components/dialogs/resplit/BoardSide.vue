@@ -23,7 +23,7 @@ const r = useResplit();
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
+  gap: var(--s5);
   align-items: stretch;
 }
 </style>

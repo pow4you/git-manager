@@ -24,9 +24,9 @@ const repo = useRepoStore();
 .head-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.0625rem 0.5rem;
-  font-size: 0.75rem;
+  gap: var(--s5);
+  padding: 0.0625rem var(--s8);
+  font-size: var(--fs-sm);
   font-weight: 400;
   white-space: nowrap;
 }

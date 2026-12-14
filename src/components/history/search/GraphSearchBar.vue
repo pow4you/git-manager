@@ -62,8 +62,8 @@ function onKey(e: KeyboardEvent) {
 .bar {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
-  padding: 0.375rem 0.5rem;
+  gap: var(--s5);
+  padding: var(--s5) var(--s8);
   border-bottom: 0.0625rem solid var(--border);
   background: var(--bg);
 }
@@ -76,14 +76,14 @@ function onKey(e: KeyboardEvent) {
 .diffs {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  font-size: 0.75rem;
+  gap: var(--s5);
+  font-size: var(--fs-sm);
   color: var(--text-muted);
   white-space: nowrap;
 }
 
 .older {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   white-space: nowrap;
 }
 </style>

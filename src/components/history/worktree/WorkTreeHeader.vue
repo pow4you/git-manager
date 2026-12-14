@@ -17,17 +17,17 @@ import WorkTreeSummary from "./WorkTreeSummary.vue";
 
 <style scoped>
 header {
-  padding: 0.875rem 1rem 0.625rem;
+  padding: var(--s13) var(--s13) var(--s8);
   border-bottom: 0.0625rem solid var(--border);
 }
 
 h2 {
-  margin: 0 0 0.375rem;
-  font-size: 0.875rem;
+  margin: 0 0 var(--s5);
+  font-size: var(--fs-md);
   font-weight: 600;
 }
 
 .line {
-  margin: 0 0 0.625rem;
+  margin: 0 0 var(--s8);
 }
 </style>

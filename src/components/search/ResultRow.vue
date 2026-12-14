@@ -26,9 +26,9 @@ defineProps<{ result: Result; positions: readonly number[]; active: boolean }>()
 .result {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--s8);
   min-height: 1.75rem;
-  padding: 0.125rem 0.5rem;
+  padding: var(--s2) var(--s8);
   border-radius: 0.25rem;
   cursor: default;
 }
@@ -44,12 +44,12 @@ defineProps<{ result: Result; positions: readonly number[]; active: boolean }>()
 .detail {
   flex: 0 1 auto;
   margin-left: auto;
-  padding-left: 0.75rem;
+  padding-left: var(--s13);
   max-width: 50%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 </style>

@@ -34,9 +34,9 @@ const title = computed(() => {
 .account {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
-  margin-left: 0.25rem;
-  padding-left: 0.75rem;
+  gap: var(--s5);
+  margin-left: var(--s5);
+  padding-left: var(--s13);
   border-left: 0.0625rem solid var(--border) !important;
   border-radius: 0;
   border-color: transparent;
@@ -44,6 +44,6 @@ const title = computed(() => {
 }
 
 .login {
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
 }
 </style>

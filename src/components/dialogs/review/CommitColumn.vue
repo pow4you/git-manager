@@ -43,7 +43,7 @@ textarea {
   background: var(--bg);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 0.25rem 0.375rem;
+  padding: var(--s5) var(--s5);
   resize: vertical;
   user-select: text;
 }
@@ -53,7 +53,7 @@ textarea {
 }
 
 textarea {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   field-sizing: content;
   min-height: 3lh;
   max-height: 11lh;

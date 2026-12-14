@@ -8,6 +8,6 @@
 
 <style scoped>
 .none {
-  padding: 0.1875rem 1.375rem;
+  padding: var(--s3) var(--s21);
 }
 </style>

@@ -30,22 +30,22 @@ const ui = useUiStore();
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 1rem;
-  margin: 0 0 0.75rem;
-  padding: 0.625rem 0.75rem;
+  gap: var(--s13);
+  margin: 0 0 var(--s13);
+  padding: var(--s8) var(--s13);
   border: 0.0625rem solid var(--danger);
   border-radius: var(--radius);
   background: var(--diff-del);
 }
 
 ul {
-  margin: 0.25rem 0 0;
-  padding-left: 1.125rem;
+  margin: var(--s5) 0 0;
+  padding-left: var(--s21);
 }
 
 .actions {
   display: flex;
-  gap: 0.375rem;
+  gap: var(--s5);
   flex-shrink: 0;
 }
 </style>

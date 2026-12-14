@@ -35,10 +35,10 @@ const queue = useQueueStore();
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0.5rem 1.25rem 1.25rem;
+  padding: var(--s8) var(--s21) var(--s21);
 }
 
 .empty {
-  padding: 1.5rem 0;
+  padding: var(--s21) 0;
 }
 </style>

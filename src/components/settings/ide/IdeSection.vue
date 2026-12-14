@@ -34,7 +34,7 @@ onMounted(() => form.scan(false));
 <style scoped>
 .test {
   display: flex;
-  gap: 0.5rem;
-  margin: 0.75rem 0;
+  gap: var(--s8);
+  margin: var(--s13) 0;
 }
 </style>

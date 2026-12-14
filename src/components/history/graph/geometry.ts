@@ -1,10 +1,10 @@
 // Sizes of the graph. Row height and lane geometry follow the root font size like the rem values
-// in the CSS (--row-height is 1.625rem). Scrolling and the SVG work in pixels, so they are measured.
+// in the CSS (--row-height is 1.6875rem, 27 px ≈ 13·φ^1.5). Scrolling and the SVG work in pixels, so they are measured.
 import type { Row, Segment } from "@/api";
 
 const REM = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-export const ROW = 1.625 * REM;
-export const LANE = 0.875 * REM;
+export const ROW = 1.6875 * REM;
+export const LANE = 0.8125 * REM; // 13 px, the base unit
 export const PAD = 0.5 * REM;
 /** The metro colours, --lane-0 to --lane-8. */
 const LANE_COLORS = 9;

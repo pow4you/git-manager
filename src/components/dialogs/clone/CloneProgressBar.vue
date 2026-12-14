@@ -16,7 +16,7 @@ const c = useClone();
 .progress {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--s5);
 }
 
 .bar {
@@ -33,6 +33,6 @@ const c = useClone();
 }
 
 .small {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
 }
 </style>

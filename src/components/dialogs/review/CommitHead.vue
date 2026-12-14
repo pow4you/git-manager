@@ -35,7 +35,7 @@ const time = computed(() => r.timeOf(props.group));
 .col-head {
   display: flex;
   align-items: center;
-  gap: 0.125rem;
+  gap: var(--s2);
 }
 
 .num {
@@ -45,8 +45,8 @@ const time = computed(() => r.timeOf(props.group));
 }
 
 .when {
-  margin-left: 0.25rem;
-  font-size: 0.6875rem;
+  margin-left: var(--s5);
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   white-space: nowrap;
 }

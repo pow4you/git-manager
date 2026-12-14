@@ -36,11 +36,11 @@ const emit = defineEmits<{ close: [] }>();
 <style scoped>
 .body {
   overflow: auto;
-  padding: 0.25rem 1.25rem 0.75rem;
+  padding: var(--s5) var(--s21) var(--s13);
 }
 
 /* Paragraphs in the body; a part with its own margin keeps it. */
 :where(.body) :deep(p) {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--s8);
 }
 </style>

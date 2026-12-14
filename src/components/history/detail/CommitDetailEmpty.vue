@@ -12,6 +12,6 @@ const history = useHistoryStore();
 
 <style scoped>
 .empty {
-  padding: 1.5rem 1rem;
+  padding: var(--s21) var(--s13);
 }
 </style>

@@ -24,3 +24,8 @@ export function useTree(): TreeContext {
   if (!tree) throw new Error("useTree outside a FileTree");
   return tree;
 }
+
+/** Which guide lines of a row at `parents` lead to the selected file. */
+export function litGuides(tree: TreeContext, parents: readonly string[]): boolean[] {
+  return parents.map((p) => !!tree.selected?.startsWith(`${p}/`));
+}

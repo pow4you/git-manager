@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Element: a closed or an open folder.
+// Element: a closed or an open folder, the same in every tree.
 import { FolderIcon, FolderOpenIcon } from "lucide-vue-next";
 
 defineProps<{ open: boolean }>();

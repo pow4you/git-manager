@@ -14,11 +14,11 @@ defineProps<{ label: string }>();
 .field {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--s5);
 }
 
 /* Spacing is the dialog's to change. */
 :where(.field) {
-  margin-bottom: 0.625rem;
+  margin-bottom: var(--s8);
 }
 </style>

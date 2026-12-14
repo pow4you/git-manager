@@ -85,7 +85,7 @@ function checkout() {
 .bubble-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 0.125rem;
+  gap: var(--s2);
   min-width: 0;
 }
 
@@ -97,11 +97,11 @@ function checkout() {
 .bubble {
   display: inline-flex;
   align-items: center;
-  gap: 0.1875rem;
+  gap: var(--s3);
   min-width: 0;
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   line-height: 0.875rem;
-  padding: 0 0.375rem;
+  padding: 0 var(--s5);
   border: 1px solid var(--c);
   border-radius: 0.5rem;
   background: color-mix(in srgb, var(--c) 14%, var(--bg));

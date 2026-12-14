@@ -18,14 +18,14 @@ const fixed = computed(() => r.unitOf(props.card).whole);
 
 <style scoped>
 .lines {
-  margin: 0.125rem 0 0;
+  margin: var(--s2) 0 0;
   overflow-x: auto;
   font-family: var(--mono);
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   line-height: 1.45;
   background: var(--bg-subtle);
   border-radius: var(--radius);
-  padding: 0.125rem 0;
+  padding: var(--s2) 0;
 }
 
 .lines.fixed :deep(.line) {

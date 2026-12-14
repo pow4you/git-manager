@@ -18,7 +18,7 @@ const ui = useUiStore();
 button {
   position: relative;
   overflow: visible;
-  padding-inline: 0.125rem;
+  padding-inline: var(--s2);
   white-space: nowrap;
   border-color: transparent;
   background: transparent;

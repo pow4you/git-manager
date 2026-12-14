@@ -13,7 +13,7 @@ import GithubError from "./GithubError.vue";
 
 <style scoped>
 .actions {
-  padding: 0.625rem 0.875rem;
+  padding: var(--s8) var(--s13);
   border-top: 0.0625rem solid var(--border);
 }
 

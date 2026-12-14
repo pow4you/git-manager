@@ -23,7 +23,7 @@ import ProtectedLock from "../branch/ProtectedLock.vue";
 import StatusTag from "../branch/StatusTag.vue";
 import UpstreamCount from "@/components/ui/UpstreamCount.vue";
 import FoldToggle from "./FoldToggle.vue";
-import RowName from "./RowName.vue";
+import RowName from "@/components/ui/RowName.vue";
 import SidebarRow from "./SidebarRow.vue";
 import UnderCount from "./UnderCount.vue";
 
@@ -51,6 +51,7 @@ const title = computed(() => {
   <SidebarRow
     :class="{ head: b.isHead }"
     :depth="row.depth"
+    :flat="!nested"
     :title="title"
     data-accept="branch commit"
     :data-drop-id="b.branch"
@@ -63,8 +64,7 @@ const title = computed(() => {
     @pointerdown="startDrag($event, { tags: ['branch'], id: b.branch, label: b.branch })"
     @gm-drop="dropOnBranch(($event as CustomEvent<DropDetail>).detail, b.branch)"
   >
-    <FoldToggle v-if="row.under" :branch="b.branch" :under="row.under" />
-    <span v-else-if="nested" class="fold-space" />
+    <template v-if="row.under" #fold><FoldToggle :branch="b.branch" :under="row.under" /></template>
     <RowName>{{ row.label }}</RowName>
     <StarButton
       :on="branches.isFavourite(b)"
@@ -87,12 +87,6 @@ const title = computed(() => {
 </template>
 
 <style scoped>
-.fold-space {
-  flex: none;
-  width: 0.875rem;
-  margin-right: -0.125rem;
-}
-
 .head .name {
   font-weight: 600;
 }
@@ -100,11 +94,14 @@ const title = computed(() => {
 /* The checked-out branch has a dot in front. */
 .head::before {
   content: "";
+  position: absolute;
+  left: var(--s3);
+  top: 50%;
   width: 0.375rem;
   height: 0.375rem;
+  margin-top: -0.1875rem;
   border-radius: 50%;
   background: var(--accent);
-  margin-left: -0.75rem;
 }
 
 .branch:hover .more {

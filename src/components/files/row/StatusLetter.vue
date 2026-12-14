@@ -12,7 +12,7 @@ defineProps<{ status: string; title?: string }>();
   flex: none;
   width: 0.875rem;
   font-family: var(--mono);
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   text-align: center;
 }

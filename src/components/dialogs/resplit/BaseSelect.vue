@@ -18,6 +18,6 @@ select {
   background: var(--bg);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 0.0625rem 0.25rem;
+  padding: 0.0625rem var(--s5);
 }
 </style>

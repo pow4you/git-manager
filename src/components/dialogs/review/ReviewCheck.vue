@@ -15,6 +15,6 @@ defineProps<{ disabled?: boolean }>();
 .check {
   display: inline-flex;
   align-items: center;
-  gap: 0.3125rem;
+  gap: var(--s5);
 }
 </style>

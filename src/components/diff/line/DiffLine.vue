@@ -37,8 +37,8 @@ const kind = computed(() => (line.value?.kind === "+" ? "add" : line.value?.kind
   display: grid;
   grid-template-columns: 1.5rem 2.5rem 2.5rem 0.875rem 1fr;
   font-family: var(--mono);
-  font-size: 0.75rem;
-  line-height: 1.125rem;
+  font-size: var(--fs-sm);
+  line-height: var(--h-line);
 }
 
 /* A strip on the left edge: solid for an added line, hatched for a removed one, so the two
@@ -68,7 +68,7 @@ const kind = computed(() => (line.value?.kind === "+" ? "add" : line.value?.kind
 /* Four stripes per line height (measured across the stripes: the height / 4 / √2), so each line's
  * hatching picks up where the one above left off. */
 .line.del::before {
-  --stripe: calc(1.125rem / 4 / 1.41421356 / 2);
+  --stripe: calc(var(--h-line) / 4 / 1.41421356 / 2);
   background: repeating-linear-gradient(
     -45deg,
     var(--danger) 0 var(--stripe),

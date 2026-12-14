@@ -230,14 +230,9 @@ export const useOperationsStore = defineStore("operations", () => {
     else void run((r) => api.updateFrom(r, other, how), t("operations.what.updating", { other }));
   }
 
-  async function fetch() {
+  /** Sync: fetch every remote, reload branches, history and changes, then PRs and checks. */
+  async function syncNow() {
     if (await repo.fetch()) void github.load();
-  }
-
-  /** Reload branches and history, and pull requests and checks from GitHub. */
-  function reload() {
-    void repo.refresh();
-    void github.load();
   }
 
   function push(branch: string) {
@@ -542,9 +537,8 @@ export const useOperationsStore = defineStore("operations", () => {
     pull,
     pullWith,
     updateFrom,
+    syncNow,
     sync,
-    fetch,
-    reload,
     push,
     switchTo,
     newBranch,

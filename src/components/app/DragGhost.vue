@@ -20,13 +20,13 @@ import { drag } from "@/drag";
   flex-direction: column;
   gap: 0.0625rem;
   max-width: 20rem;
-  padding: 0.25rem 0.5rem;
+  padding: var(--s5) var(--s8);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   background: var(--bg);
   box-shadow: 0 0.25rem 0.875rem rgb(0 0 0 / 18%);
   pointer-events: none;
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
 }
 
 .what {

@@ -11,8 +11,8 @@ const github = useGithubStore();
 
 <style scoped>
 .gh-error {
-  margin: 0 0 0.5rem;
-  font-size: 0.6875rem;
+  margin: 0 0 var(--s8);
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   display: -webkit-box;
   -webkit-line-clamp: 3;

@@ -12,8 +12,8 @@ defineProps<{ title: string }>();
 
 <style scoped>
 h3 {
-  margin: 0.625rem 0.875rem 0.25rem;
-  font-size: 0.6875rem;
+  margin: var(--s8) var(--s13) var(--s5);
+  font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;

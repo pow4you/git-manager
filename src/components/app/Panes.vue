@@ -28,7 +28,8 @@ const ui = useUiStore();
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) minmax(16.25rem, 28%);
+  /* sidebar : detail : graph = 1 : φ : φ³ (see --sidebar-width and --detail-width) */
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--detail-width);
 }
 
 .span-2 {

@@ -59,12 +59,47 @@
   --dur-fast: 90ms;
   --dur: 150ms;
   --dur-slow: 220ms;
-  /* The sidebar and the repo selector above it share this width, so their edges line up. */
-  --sidebar-width: 15rem;
-  --row-height: 1.625rem;
-  --radius: 0.375rem;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  /* ----- Proportions: everything is 13 px times a power of φ, or a Fibonacci number ----- */
+  --phi: 1.618;
+  /* Type: steps of √φ from the 13 px body. --fs-sm (12 px) is the one size off the scale, kept for
+     code and dense secondary text. */
+  --fs-xs: 0.625rem; /* 10: section labels, pills, ref bubbles */
+  --fs-sm: 0.75rem; /* 12: monospace, dense secondary text */
+  --fs: 0.8125rem; /* 13: body, rows, buttons */
+  --fs-md: 1rem; /* 16 = 13·√φ: pane headers, repository and branch */
+  --fs-lg: 1.3125rem; /* 21 = 13·φ: dialog and detail titles */
+  --fs-xl: 1.625rem; /* 26 = 13·φ^1.5: empty states, welcome */
+  --fs-2xl: 2.125rem; /* 34 = 13·φ² */
+  /* Spacing: Fibonacci. */
+  --s2: 0.125rem;
+  --s3: 0.1875rem;
+  --s5: 0.3125rem;
+  --s8: 0.5rem;
+  --s13: 0.8125rem;
+  --s21: 1.3125rem;
+  --s34: 2.125rem;
+  --s55: 3.4375rem;
+  /* Heights. */
+  --h-pill: 1rem; /* 16: badges, ref bubbles, icons */
+  --h-line: 1.3125rem; /* 21 = 13·φ: a line of text, a diff line, column headers */
+  --row-height: 1.6875rem; /* 27 ≈ 13·φ^1.5: graph, branch and file rows */
+  --fold: 0.875rem; /* 14: a fold chevron and a folder icon; a tree level is this plus a --s5 gap */
+  --h-control: 2.125rem; /* 34 = 13·φ²: buttons, inputs, section heads */
+  --h-bar: 2.75rem; /* 44 ≈ 13·φ^2.5: the toolbar */
+  --h-tool: 1.875rem; /* 30: buttons in the toolbar */
+  --radius: 0.5rem; /* 8: buttons, inputs, menus */
+  --radius-lg: 0.8125rem; /* 13: dialogs and large cards */
+  /* Panes: sidebar : detail : graph = 1 : φ : φ³, so the graph is the window's width / φ and the
+     detail and sidebar split the rest by φ again (210 : 340 : 890 at 1440 px). The sidebar never
+     goes below 233 px (Fibonacci), or nested branch names are cut to a few letters; from about
+     1600 px wide the pure ratio takes over. The sidebar and the repo selector above it share this
+     width, so their edges line up. */
+  --sidebar-width: max(14.5625rem, calc(100vw / 6.854));
+  --detail-width: max(16.25rem, calc(100vw / 4.236));
+  /* Geist and Geist Mono ship with the app (@fontsource-variable, imported in main.ts). */
+  --font: "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "Geist Mono Variable", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --btn-shadow: 0 0.0625rem 0.125rem rgb(0 0 0 / 0.07);
   color-scheme: light;
 }
 
@@ -124,7 +159,7 @@
   position: fixed;
   z-index: 10000;
   max-width: min(32rem, calc(100vw - 1rem));
-  padding: 0.3125rem 0.5rem;
+  padding: var(--s5) var(--s8);
   border: 0.0625rem solid rgb(255 255 255 / 0.1);
   border-radius: 0.375rem;
   background: #24292f;
@@ -137,7 +172,7 @@
 }
 
 .app-tooltip-rest {
-  margin-top: 0.125rem;
+  margin-top: var(--s2);
   color: #b1bac4;
 }
 
@@ -149,25 +184,44 @@ body,
 }
 
 body {
-  font: 0.8125rem/1.4 var(--font);
+  font: var(--fs) / var(--phi) var(--font);
   color: var(--text);
   background: var(--bg);
   overflow: hidden;
   user-select: none;
 }
 
+/* Buttons: a raised surface with a clear edge, mixed from the surface's own text and background
+   colours (the sidebar and toolbar remap both), so they read in either theme. One line only. */
 button {
   font: inherit;
-  color: inherit;
-  background: var(--bg);
-  border: 0.0625rem solid var(--border);
+  font-weight: 500;
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 2%, var(--bg));
+  border: 0.0625rem solid color-mix(in srgb, var(--text) 18%, transparent);
   border-radius: var(--radius);
-  padding: 0.25rem 0.625rem;
+  padding: var(--s5) var(--s13);
+  white-space: nowrap;
   cursor: pointer;
 }
 
 button:hover:not(:disabled) {
-  background: var(--bg-hover);
+  background: color-mix(in srgb, var(--text) 7%, var(--bg));
+  border-color: color-mix(in srgb, var(--text) 26%, transparent);
+}
+
+button:active:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 11%, var(--bg));
+}
+
+/* Icon-only buttons are square. */
+button.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  padding: 0;
 }
 
 button:disabled {
@@ -179,6 +233,7 @@ button.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-contrast);
+  box-shadow: 0 0.0625rem 0.125rem rgb(0 0 0 / 0.12);
 }
 
 button.danger {
@@ -187,10 +242,18 @@ button.danger {
   color: #fff;
 }
 
+/* Hover lightens the fill; the general hover background must not replace it. */
 button.primary:hover:not(:disabled),
 button.danger:hover:not(:disabled) {
   filter: brightness(1.08);
-  background-color: inherit;
+}
+
+button.primary:hover:not(:disabled) {
+  background-color: var(--accent);
+}
+
+button.danger:hover:not(:disabled) {
+  background-color: var(--danger);
 }
 
 button.link {
@@ -206,7 +269,7 @@ input[type="number"] {
   background: var(--bg);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 0.125rem 0.375rem;
+  padding: var(--s2) var(--s5);
   width: 4rem;
 }
 
@@ -216,16 +279,16 @@ input[type="number"] {
 
 .mono {
   font-family: var(--mono);
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
 }
 
 .badge {
   display: inline-flex;
   align-items: center;
-  font-size: 0.6875rem;
-  line-height: 1rem;
-  padding: 0 0.375rem;
-  border-radius: 0.5rem;
+  font-size: var(--fs-xs);
+  line-height: var(--h-pill);
+  padding: 0 var(--s5);
+  border-radius: calc(var(--h-pill) / 2);
   white-space: nowrap;
   vertical-align: middle;
 }

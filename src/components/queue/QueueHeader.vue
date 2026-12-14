@@ -13,12 +13,12 @@ import SchedulerNote from "./SchedulerNote.vue";
 
 <style scoped>
 header {
-  padding: 0.875rem 1.25rem 0.625rem;
+  padding: var(--s13) var(--s21) var(--s8);
   border-bottom: 0.0625rem solid var(--border);
 }
 
 h2 {
-  margin: 0 0 0.25rem;
-  font-size: 1rem;
+  margin: 0 0 var(--s5);
+  font-size: var(--fs-md);
 }
 </style>

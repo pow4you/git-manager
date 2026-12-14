@@ -6,11 +6,11 @@ import { relativeTime } from "@/api";
 import MatchText from "@/components/ui/MatchText.vue";
 import PickerRow from "./PickerRow.vue";
 
-defineProps<{ tag: Tag; positions: readonly number[]; active: boolean }>();
+defineProps<{ tag: Tag; depth: number; positions: readonly number[]; active: boolean }>();
 </script>
 
 <template>
-  <PickerRow :active="active" :title="`git switch --detach ${tag.name}`">
+  <PickerRow :depth="depth" :active="active" :title="`git switch --detach ${tag.name}`">
     <TagIcon class="lead" :size="13" aria-hidden="true" />
     <MatchText :text="tag.name" :positions="positions" />
     <span class="when">{{ relativeTime(tag.date) }}</span>
@@ -20,14 +20,14 @@ defineProps<{ tag: Tag; positions: readonly number[]; active: boolean }>();
 <style scoped>
 .lead {
   flex: none;
-  width: 1rem;
+  width: var(--fold);
   color: var(--text-muted);
 }
 
 .when {
   margin-left: auto;
-  padding-left: 0.75rem;
-  font-size: 0.6875rem;
+  padding-left: var(--s13);
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   white-space: nowrap;
 }

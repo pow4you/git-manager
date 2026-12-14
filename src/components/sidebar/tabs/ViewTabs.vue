@@ -34,8 +34,8 @@ const tab = computed(() => (ui.view === "queue" ? 2 : ui.view === "history" ? 1 
   position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.25rem;
-  padding: 0.5rem 0.625rem;
+  gap: var(--s5);
+  padding: var(--s8) var(--s8);
   border-bottom: 0.0625rem solid var(--border);
 }
 

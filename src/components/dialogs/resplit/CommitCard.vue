@@ -29,8 +29,8 @@ function grab(e: PointerEvent) {
 .card {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.375rem 0.5rem;
+  gap: var(--s5);
+  padding: var(--s5) var(--s8);
   background: var(--bg);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
@@ -44,7 +44,7 @@ function grab(e: PointerEvent) {
 
 .card-line {
   display: flex;
-  gap: 0.375rem;
+  gap: var(--s5);
   min-width: 0;
 }
 

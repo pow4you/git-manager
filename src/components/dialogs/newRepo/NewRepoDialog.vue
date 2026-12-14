@@ -46,6 +46,6 @@ const r = provideNewRepo(props.request);
 
 <style scoped>
 .profile {
-  margin-top: 0.625rem;
+  margin-top: var(--s8);
 }
 </style>

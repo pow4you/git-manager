@@ -25,9 +25,9 @@ const columns: GraphColumn[] = ["author", "sha", "date"];
   display: flex;
   align-items: center;
   height: 1.375rem;
-  padding: 0 calc(0.75rem + var(--scrollbar, 0px)) 0 0.5rem;
+  padding: 0 calc(var(--s13) + var(--scrollbar, 0px)) 0 var(--s8);
   border-bottom: 1px solid var(--border);
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   user-select: none;
 }
 
@@ -35,7 +35,7 @@ const columns: GraphColumn[] = ["author", "sha", "date"];
 .message {
   flex: 1;
   min-width: var(--min-message);
-  padding-right: 0.5rem;
+  padding-right: var(--s8);
   overflow: hidden;
 }
 
@@ -43,7 +43,7 @@ const columns: GraphColumn[] = ["author", "sha", "date"];
 .col {
   position: relative;
   flex: none;
-  padding: 0 0.5rem;
+  padding: 0 var(--s8);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

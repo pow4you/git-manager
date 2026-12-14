@@ -17,8 +17,8 @@ import SectionTab from "./SectionTab.vue";
 .sections {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
-  padding: 0.75rem 0.5rem;
+  gap: var(--s2);
+  padding: var(--s13) var(--s8);
   border-right: 0.0625rem solid var(--border);
 }
 </style>

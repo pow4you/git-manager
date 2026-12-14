@@ -14,6 +14,6 @@ const settings = useSettingsStore();
 
 <style scoped>
 .notice {
-  margin: 0.75rem 1rem;
+  margin: var(--s13) var(--s13);
 }
 </style>

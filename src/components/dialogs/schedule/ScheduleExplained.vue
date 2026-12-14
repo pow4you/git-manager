@@ -21,7 +21,7 @@ const s = useSchedule();
 <style scoped>
 .message {
   margin: 0;
-  padding: 0.375rem 0.625rem;
+  padding: var(--s5) var(--s8);
   white-space: pre-wrap;
   border-left: 0.1875rem solid var(--border);
   background: var(--bg-subtle);

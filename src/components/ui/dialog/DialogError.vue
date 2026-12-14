@@ -11,7 +11,7 @@ defineProps<{ error?: string | null }>();
 .error {
   color: var(--danger);
   margin: 0;
-  padding: 0 1.25rem 0.5rem;
+  padding: 0 var(--s21) var(--s8);
   white-space: pre-wrap;
   user-select: text;
 }

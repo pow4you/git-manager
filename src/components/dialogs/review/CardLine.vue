@@ -29,14 +29,14 @@ const r = useReview();
 .no {
   flex: none;
   width: 1.875rem;
-  padding-right: 0.25rem;
+  padding-right: var(--s5);
   text-align: right;
   color: var(--text-muted);
   user-select: none;
 }
 
 .text {
-  padding: 0 0.375rem 0 0.125rem;
+  padding: 0 var(--s5) 0 var(--s2);
 }
 
 .l-add {

@@ -17,6 +17,6 @@ const changes = useChangesStore();
 .nothing {
   display: grid;
   place-items: center;
-  padding: 1.5rem;
+  padding: var(--s21);
 }
 </style>

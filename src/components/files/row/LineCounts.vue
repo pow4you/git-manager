@@ -20,9 +20,9 @@ defineProps<{ lines: LineCount | null }>();
 .count {
   flex: none;
   display: flex;
-  gap: 0.3125rem;
+  gap: var(--s5);
   font-family: var(--mono);
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
 

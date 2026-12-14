@@ -19,23 +19,23 @@ const r = useResplit();
 <style scoped>
 .col-head {
   display: flex;
-  gap: 0.25rem;
+  gap: var(--s5);
 }
 
 .name {
   flex: 1;
   min-width: 0;
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   color: inherit;
   background: var(--bg);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 0.1875rem 0.375rem;
+  padding: var(--s3) var(--s5);
   user-select: text;
 }
 
 .mini {
-  padding: 0 0.375rem;
-  font-size: 0.6875rem;
+  padding: 0 var(--s5);
+  font-size: var(--fs-xs);
 }
 </style>

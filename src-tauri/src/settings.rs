@@ -15,6 +15,11 @@ fn default_stale_days() -> u32 {
     90
 }
 
+/// Fork's default (PLAN.md M24).
+fn default_fetch_minutes() -> u32 {
+    10
+}
+
 /// Serde default for settings that start on.
 fn yes() -> bool {
     true
@@ -39,6 +44,10 @@ pub struct Settings {
     /// Also reload PRs and checks on focus (at most every two minutes).
     #[serde(default = "yes")]
     pub github_on_focus: bool,
+    /// Fetch every remote this often while the window has focus; 0 turns automatic fetching
+    /// off, including the quick check for remote changes on focus and every minute.
+    #[serde(default = "default_fetch_minutes")]
+    pub fetch_minutes: u32,
     /// `system`, `light` or `dark`.
     #[serde(default = "system")]
     pub theme: String,
@@ -70,6 +79,7 @@ impl Default for Settings {
             stale_days: default_stale_days(),
             refresh_on_focus: true,
             github_on_focus: true,
+            fetch_minutes: default_fetch_minutes(),
             theme: system(),
             ide: None,
             repo_ide: BTreeMap::new(),
@@ -99,6 +109,9 @@ pub fn load(dir: &Path) -> Settings {
 pub fn save(dir: &Path, s: &Settings) -> Result<Settings, String> {
     if !(1..=3650).contains(&s.stale_days) {
         return Err("Stale age must be between 1 and 3650 days.".into());
+    }
+    if s.fetch_minutes > 1440 {
+        return Err("Fetch interval must be between 0 and 1440 minutes.".into());
     }
     if !["system", "light", "dark"].contains(&s.theme.as_str()) {
         return Err(format!("Unknown theme \"{}\".", s.theme));

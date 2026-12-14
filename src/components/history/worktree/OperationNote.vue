@@ -11,7 +11,7 @@ const operations = useOperationsStore();
 
 <style scoped>
 .op {
-  padding: 0.375rem 0.5rem;
+  padding: var(--s5) var(--s8);
   border-radius: var(--radius);
   background: var(--bg-subtle);
 }

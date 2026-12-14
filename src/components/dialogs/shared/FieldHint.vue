@@ -9,11 +9,11 @@ defineProps<{ problem?: boolean }>();
 
 <style scoped>
 .hint {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
 }
 
 .problem {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   color: var(--danger);
 }
 </style>

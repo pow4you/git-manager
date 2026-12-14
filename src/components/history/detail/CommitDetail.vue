@@ -33,7 +33,7 @@ const { detail } = storeToRefs(useHistoryStore());
 .files {
   flex: 1;
   min-height: 0;
-  padding-bottom: 0.5rem;
+  padding-bottom: var(--s8);
   user-select: none;
 }
 </style>
