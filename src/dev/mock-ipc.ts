@@ -25,6 +25,31 @@ const idle = {
   undo: null as string | null,
 };
 
+/** A few git commands as the backend would log them, one of them failed. */
+function mockGitLog() {
+  const now = Date.now();
+  const repo = fixture.repo;
+  const calls: [string, number, number | null, boolean, string][] = [
+    ["status --porcelain=v2 -z --branch", 18, 0, false, ""],
+    ["for-each-ref --format=%(refname) refs/heads refs/remotes", 9, 0, false, ""],
+    ["ls-remote --heads origin", 412, 0, false, ""],
+    ["fetch --prune origin", 1310, 0, true, "From https://***@github.com/demo/git-manager\n * [new branch] feature -> origin/feature"],
+    ["switch feature", 64, 0, true, "Switched to branch 'feature'"],
+    ["push origin feature", 2104, 1, true, "To https://github.com/demo/git-manager\n ! [rejected] feature -> feature (fetch first)\nerror: failed to push some refs"],
+    ["log --format=%H%x1f%P -n 2000 --branches --remotes --tags", 141, 0, false, ""],
+  ];
+  const other: [string, number, number | null, boolean, string][] = [["fetch --prune origin", 880, 0, true, ""]];
+  return [...other, ...calls].map(([args, durationMs, exitCode, changes, output], i) => ({
+    startedMs: now - (calls.length + 1 - i) * 37_000,
+    durationMs,
+    repo: i < other.length ? "C:/Users/demo/other-repo" : repo,
+    args,
+    exitCode,
+    changes,
+    output,
+  }));
+}
+
 /** The three commits of the demo's "mixed" branch, oldest first. */
 function mixedCommits(): Row[] {
   const byHash = new Map(fixture.graph.rows.map((r) => [r.hash, r]));
@@ -944,6 +969,33 @@ export function installMockIpc() {
         return { version: "0.1.0", gitVersion: "2.45.1.windows.1", configDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager", logDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager/logs" };
       case "log_frontend":
         return null;
+      case "git_log":
+        return mockGitLog();
+      case "open_log_folder":
+        console.info(cmd);
+        return null;
+      case "check_commit_targets": {
+        // The demo pretends that main and prideflag-copy conflict, and that moving breaks the next commit.
+        const targets = (a.targets as string[]).map((target) => ({
+          target,
+          files: target === "main" || target === "prideflag-copy" ? ["src/api.ts", "README.md"] : [],
+        }));
+        const replay = a.moving ? { hash: String(a.hash), subject: "Follow-up that needs it", files: ["src/layout.ts"] } : null;
+        return { targets, replay, refusal: null };
+      }
+      case "check_revert":
+        return ["src/App.vue"];
+      case "check_reshape": {
+        // The demo pretends a new order stops at the first commit that changed place.
+        const kept = (a.steps as { hash: string; action: string }[]).filter((s) => s.action !== "drop");
+        const original = mixedCommits()
+          .map((r) => r.hash)
+          .filter((h) => kept.some((k) => k.hash === h));
+        const at = kept.find((s, i) => original[i] !== s.hash);
+        if (!at) return null;
+        const row = fixture.graph.rows.find((r) => r.hash === at.hash);
+        return { hash: at.hash, subject: row?.subject ?? "", files: ["src/layout.ts"] };
+      }
       case "plugin:dialog|open":
         return null;
       default:

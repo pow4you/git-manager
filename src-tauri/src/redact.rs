@@ -9,7 +9,9 @@
 //!   they appear;
 //! - the rest of a line after `Authorization:`, `Bearer ` or `Basic ` (as in
 //!   `http.extraheader`);
-//! - `password=…` lines, as `git credential fill` prints them.
+//! - `password=…` lines, as `git credential fill` prints them;
+//! - the value of URL query parameters whose name says credential (`?access_token=…`,
+//!   `&private_token=…`, `?sig=…`).
 //!
 //! The masking is deliberately greedy: a false positive costs a few characters of log, a false
 //! negative leaks a credential.
@@ -83,6 +85,7 @@ fn mask_line(line: &str) -> String {
     let mut out = mask_headers(body);
     out = mask_url_userinfo(&out);
     out = mask_token_prefixes(&out);
+    out = mask_query_params(&out);
     out.push_str(newline);
     out
 }
@@ -140,6 +143,42 @@ fn mask_url_userinfo(line: &str) -> String {
             out.push_str(authority);
         }
         rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Words that mark a URL query parameter as a credential when its name contains one.
+const QUERY_KEYS: &[&str] = &[
+    "token", "password", "passwd", "secret", "key", "sig", "auth",
+];
+
+/// Mask the value of every `?name=value` or `&name=value` whose name contains one of
+/// [`QUERY_KEYS`] (case-insensitively).
+fn mask_query_params(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(i) = rest.find(['?', '&']) {
+        out.push_str(&rest[..=i]);
+        rest = &rest[i + 1..];
+        let Some(eq) = rest.find('=') else { break };
+        let name = &rest[..eq];
+        let is_name = !name.is_empty()
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.');
+        let lower = name.to_ascii_lowercase();
+        if !is_name || !QUERY_KEYS.iter().any(|k| lower.contains(k)) {
+            continue;
+        }
+        let value_len = rest[eq + 1..]
+            .find(|c: char| c == '&' || c == '#' || c.is_whitespace() || c == '"' || c == '\'')
+            .unwrap_or(rest.len() - eq - 1);
+        out.push_str(&rest[..=eq]);
+        if value_len > 0 {
+            out.push_str(MASK);
+        }
+        rest = &rest[eq + 1 + value_len..];
     }
     out.push_str(rest);
     out
@@ -222,6 +261,24 @@ mod tests {
             secrets("protocol=https\nhost=github.com\nusername=me\npassword=hunter2\n"),
             "protocol=https\nhost=github.com\nusername=me\npassword=***\n"
         );
+    }
+
+    #[test]
+    fn masks_credential_query_params() {
+        assert_eq!(
+            secrets("fetch https://host/r.git?access_token=abc123&ref=main done"),
+            "fetch https://host/r.git?access_token=***&ref=main done"
+        );
+        assert_eq!(
+            secrets("GET /api?page=2&private_token=xyz"),
+            "GET /api?page=2&private_token=***"
+        );
+        // Other parameters, and a ? that starts no parameter, stay.
+        assert_eq!(
+            secrets("https://host/x?page=2&per_page=100"),
+            "https://host/x?page=2&per_page=100"
+        );
+        assert_eq!(secrets("what? & why"), "what? & why");
     }
 
     #[test]

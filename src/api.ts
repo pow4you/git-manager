@@ -239,6 +239,36 @@ export interface Step {
   message: string | null;
 }
 
+/** A step that would stop on a conflict, from the conflict check before acting (M23). */
+export interface StepConflict {
+  hash: string;
+  subject: string;
+  files: string[];
+}
+
+/** What moving or copying one commit would run into, per target branch. */
+export interface CommitTargetCheck {
+  targets: { target: string; files: string[] }[];
+  /** Move only: a later commit of the checked-out branch that would no longer apply. */
+  replay: StepConflict | null;
+  /** Move only: why the move refuses whatever the target (a merge follows the commit). */
+  refusal: string | null;
+}
+
+/** One git command the app ran, as the backend logged it (masked). */
+export interface GitCall {
+  /** Milliseconds since the Unix epoch. */
+  startedMs: number;
+  durationMs: number;
+  repo: string;
+  args: string;
+  /** null when git could not start or was killed. */
+  exitCode: number | null;
+  /** Changes refs, the index, the work tree or config; false for plain reads. */
+  changes: boolean;
+  output: string;
+}
+
 export interface SplitInfo {
   hash: string;
   subject: string;
@@ -747,6 +777,11 @@ export const api = {
   moveCommit: (repo: string, hash: string, target: string) => invoke<string>("move_commit", { repo, hash, target }),
   copyCommit: (repo: string, hash: string, target: string) =>
     invoke<OperationState>("copy_commit", { repo, hash, target }),
+  checkCommitTargets: (repo: string, hash: string, targets: string[], moving: boolean) =>
+    invoke<CommitTargetCheck>("check_commit_targets", { repo, hash, targets, moving }),
+  checkRevert: (repo: string, hash: string) => invoke<string[]>("check_revert", { repo, hash }),
+  checkReshape: (repo: string, base: string, steps: Step[]) =>
+    invoke<StepConflict | null>("check_reshape", { repo, base, steps }),
   revertCommit: (repo: string, hash: string) => invoke<OperationState>("revert_commit", { repo, hash }),
   resetTo: (repo: string, hash: string, mode: ResetMode) => invoke<string>("reset_to", { repo, hash, mode }),
   checkoutCommit: (repo: string, hash: string) => invoke<string>("checkout_commit", { repo, hash }),
@@ -832,6 +867,8 @@ export const api = {
   testIde: (repo: string, choice: IdeChoice) => invoke<null>("test_ide", { repo, choice }),
   aboutInfo: () => invoke<AboutInfo>("about_info"),
   /** Writes a line to the backend's log file. Never throws. */
+  gitLog: () => invoke<GitCall[]>("git_log"),
+  openLogFolder: () => invoke<void>("open_log_folder"),
   logFrontend: (level: "error" | "warn" | "info", message: string) =>
     invoke<void>("log_frontend", { level, message }).catch(() => undefined),
   openInIde: (repo: string, file?: string, line?: number) =>

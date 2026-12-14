@@ -14,6 +14,8 @@ export interface ConfirmOptions {
   title: string;
   message: string;
   warning?: string;
+  /** Files the conflict check expects to conflict, under a sentence on what happens then. */
+  conflicts?: { message: string; files: string[] };
   /** The git command it runs, shown in the dialog. */
   command?: string;
   confirmLabel: string;
