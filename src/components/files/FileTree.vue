@@ -85,4 +85,9 @@ watch(
   overflow: auto;
   outline: none;
 }
+
+.tree:focus-visible :deep(.tree-item.active) {
+  outline: 0.0625rem solid var(--accent);
+  outline-offset: -0.0625rem;
+}
 </style>

@@ -4,14 +4,11 @@
 import { computed } from "vue";
 import type { FolderRow } from "@/fileTree";
 import { sumLines } from "@/fileTree";
-import { useTree } from "../treeContext";
-import FolderChevron from "./FolderChevron.vue";
-import FolderGlyph from "./FolderGlyph.vue";
+import FolderLabel from "@/components/ui/tree/FolderLabel.vue";
+import TreeItem from "@/components/ui/tree/TreeItem.vue";
+import { litGuides, useTree } from "../treeContext";
 import LineCounts from "./LineCounts.vue";
 import TreeCheckbox from "./TreeCheckbox.vue";
-import TreeGuides from "./TreeGuides.vue";
-import TreeName from "./TreeName.vue";
-import TreeRow from "./TreeRow.vue";
 
 const props = defineProps<{ row: FolderRow }>();
 const tree = useTree();
@@ -20,28 +17,26 @@ const open = computed(() => !tree.collapsed.has(props.row.key));
 </script>
 
 <template>
-  <TreeRow class="folder" :aria-expanded="open" :title="props.row.key" @click="tree.toggleFolder(props.row.key)">
-    <TreeGuides :parents="props.row.parents" />
-    <FolderChevron :open="open" />
+  <TreeItem
+    tag="li"
+    role="treeitem"
+    class="folder"
+    :depth="props.row.parents.length"
+    :lit="litGuides(tree, props.row.parents)"
+    :open="open"
+    :aria-expanded="open"
+    :title="props.row.key"
+    @click="tree.toggleFolder(props.row.key)"
+  >
     <TreeCheckbox v-if="tree.checkable" :files="props.row.files" folder />
-    <FolderGlyph :open="open" />
-    <TreeName class="grow muted-name">{{ props.row.label }}</TreeName>
+    <FolderLabel :open="open">{{ props.row.label }}</FolderLabel>
     <LineCounts :lines="sumLines(props.row.files)" />
     <span class="status-space" />
     <span v-if="tree.openable" class="open-space" />
-  </TreeRow>
+  </TreeItem>
 </template>
 
 <style scoped>
-.grow {
-  flex: 1;
-  min-width: 0;
-}
-
-.muted-name {
-  color: var(--text-muted);
-}
-
 .status-space {
   flex: none;
   width: 0.875rem;
