@@ -131,5 +131,6 @@
     "by": "By {author}",
     "openHint": "Double-click to open it on GitHub",
     "draft": "draft"
-  }
+  },
+  "checkTagsFailed": "The last check could not reach:"
 }

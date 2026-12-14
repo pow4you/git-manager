@@ -51,9 +51,10 @@ export const useWorktreesStore = defineStore("worktrees", () => {
     return map;
   });
 
-  /** Switches this window to the worktree. */
+  /** Switches this window to the worktree; a restart reopens it too. */
   async function open(w: Pick<Worktree, "path" | "name"> & Partial<Worktree>) {
     if (w.current || w.missing) return;
+    repos.rememberWorktree({ path: w.path, name: w.name });
     await repos.open({ path: w.path, name: w.name });
   }
 
@@ -78,12 +79,16 @@ export const useWorktreesStore = defineStore("worktrees", () => {
       notices.fail(e);
       return;
     }
+    const changed = changes.filter((l) => !l.startsWith("!!")).length;
+    const ignoredOnly = changes.length > 0 && changed === 0;
     const force = changes.length > 0;
     const ok = await dialogs.confirm({
       title: t("worktrees.remove.title", { name: w.name }),
-      message: force
-        ? t("worktrees.remove.messageChanges", { name: w.name, n: changes.length }, changes.length)
-        : t("worktrees.remove.message", { name: w.name, path: w.path }),
+      message: changed
+        ? t("worktrees.remove.messageChanges", { name: w.name, n: changed }, changed)
+        : ignoredOnly
+          ? t("worktrees.remove.messageIgnored", { name: w.name })
+          : t("worktrees.remove.message", { name: w.name, path: w.path }),
       command: `git worktree remove ${force ? "--force " : ""}${w.path}`,
       confirmLabel: t(force ? "worktrees.remove.confirmChanges" : "worktrees.remove.confirm"),
       danger: true,
@@ -91,7 +96,7 @@ export const useWorktreesStore = defineStore("worktrees", () => {
       note: w.branch ? t("worktrees.remove.noteBranch", { branch: w.branch }) : undefined,
     });
     if (!ok) return;
-    void ops.run((r) => api.removeWorktree(r, w.path, force));
+    void ops.run((r) => api.removeWorktree(r, w.path, force, changes));
   }
 
   function prune() {

@@ -717,12 +717,14 @@ export const api = {
   removeRepo: (path: string) => invoke<RepoEntry[]>("remove_repo", { path }),
   listBranches: (repo: string) => invoke<BranchInfo>("list_branches", { repo }),
   listWorktrees: (repo: string) => invoke<Worktree[]>("list_worktrees", { repo }),
-  /** `git status` lines of a worktree, shown before removing it. */
+  /** `git status` lines of a worktree, shown before removing it; ignored files last, as `!! path`. */
   worktreeChanges: (path: string) => invoke<string[]>("worktree_changes", { path }),
   worktreeDefaultPath: (repo: string, name: string) => invoke<string>("worktree_default_path", { repo, name }),
   addWorktree: (repo: string, path: string, start: string, newBranch: string | null) =>
     invoke<string>("add_worktree", { repo, path, start, newBranch }),
-  removeWorktree: (repo: string, path: string, force: boolean) => invoke<string>("remove_worktree", { repo, path, force }),
+  /** `seen`: the changes the user was shown; removal stops if they differ now. */
+  removeWorktree: (repo: string, path: string, force: boolean, seen: string[] = []) =>
+    invoke<string>("remove_worktree", { repo, path, force, seen }),
   pruneWorktrees: (repo: string) => invoke<string>("prune_worktrees", { repo }),
   /** The cached answer of the remotes; no network. */
   remoteTags: (repo: string) => invoke<RemoteTags>("remote_tags", { repo }),

@@ -998,10 +998,15 @@ async fn add_worktree(
     blocking(move || worktrees::add(&PathBuf::from(repo), &path, &start, new_branch.as_deref())).await
 }
 
-/// `git worktree remove`; `force` after the user saw its changes and agreed.
+/// `git worktree remove`; `force` after the user saw its changes (`seen`) and agreed.
 #[tauri::command]
-async fn remove_worktree(repo: String, path: String, force: bool) -> Result<String, String> {
-    blocking(move || worktrees::remove(&PathBuf::from(repo), &path, force)).await
+async fn remove_worktree(
+    repo: String,
+    path: String,
+    force: bool,
+    seen: Vec<String>,
+) -> Result<String, String> {
+    blocking(move || worktrees::remove(&PathBuf::from(repo), &path, force, &seen)).await
 }
 
 /// `git worktree prune`: forget worktrees whose folders are gone.

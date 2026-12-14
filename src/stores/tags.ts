@@ -34,16 +34,20 @@ export const useTagsStore = defineStore("tags", () => {
 
   const remote = ref<RemoteTags | null>(null);
   const checking = ref(false);
+  /** Bumped by every load and check; a cache read never replaces what a newer check found. */
   let token = 0;
 
   /** The cached answer of the remotes; no network. */
   async function load() {
     const current = repos.current;
-    const mine = ++token;
     if (!current) {
+      ++token;
       remote.value = null;
       return;
     }
+    // While the remotes are being asked, their answer is newer than the cache.
+    if (checking.value) return;
+    const mine = ++token;
     try {
       const found = await api.remoteTags(current.path);
       if (mine === token) remote.value = found;
@@ -82,10 +86,16 @@ export const useTagsStore = defineStore("tags", () => {
     if (gh && names.includes(gh)) return gh;
     return names.includes("origin") ? "origin" : (names[0] ?? null);
   });
-  /** Every remote the repository has, for Push and Delete. */
+  /** Every remote the repository has, for Push and Delete: those asked for tags, and those with branches. */
   const remotes = computed(() => [
-    ...new Set((repo.branchInfo?.branches ?? []).filter((b) => b.kind === "remote" && b.remote).map((b) => b.remote!)),
+    ...new Set([
+      ...Object.keys(remote.value?.remotes ?? {}),
+      ...Object.keys(remote.value?.errors ?? {}),
+      ...(repo.branchInfo?.branches ?? []).filter((b) => b.kind === "remote" && b.remote).map((b) => b.remote!),
+    ]),
   ]);
+  /** Remotes that could not be asked last time, with git's message. */
+  const errors = computed(() => Object.entries(remote.value?.errors ?? {}));
 
   /** Local tags by version, newest first, then tags only the main remote has. */
   const rows = computed<TagRow[]>(() => {
@@ -150,5 +160,5 @@ export const useTagsStore = defineStore("tags", () => {
     if (ok) void useOperationsStore().run((r) => api.deleteRemoteTag(r, from, name));
   }
 
-  return { remote, checking, mainRemote, remotes, rows, load, check, create, push, pushAll, deleteLocal, deleteRemote };
+  return { remote, checking, errors, mainRemote, remotes, rows, load, check, create, push, pushAll, deleteLocal, deleteRemote };
 });

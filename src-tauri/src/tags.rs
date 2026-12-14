@@ -102,8 +102,12 @@ pub fn refresh(repo: &Path) -> RemoteTags {
         }
     }
     tags.checked = now();
-    if let Ok(f) = cache_file(repo) {
-        let _ = write_json(&f, &tags);
+    for (remote, e) in &tags.errors {
+        log::warn!("git ls-remote --tags {remote} failed: {e}");
+    }
+    match cache_file(repo).and_then(|f| write_json(&f, &tags)) {
+        Ok(()) => {}
+        Err(e) => log::warn!("could not keep the remote tags: {e}"),
     }
     tags
 }
@@ -140,15 +144,16 @@ pub fn create(repo: &Path, name: &str, target: &str, message: &str) -> Result<St
         git::run(repo, &["tag", "-a", name, "-m", message, &commit])?;
     }
     let after = rev(repo, &format!("refs/tags/{name}"));
-    undo::record(
-        repo,
-        &format!("Create tag {name}"),
-        vec![RefChange {
-            name: format!("refs/tags/{name}"),
-            before: None,
-            after,
-        }],
-    )?;
+    let change = RefChange {
+        name: format!("refs/tags/{name}"),
+        before: None,
+        after,
+    };
+    if let Err(e) = undo::record(repo, &format!("Create tag {name}"), vec![change]) {
+        // Without its undo entry the tag is not made at all.
+        let _ = git::run(repo, &["tag", "-d", name]);
+        return Err(e);
+    }
     Ok(format!(
         "Tagged {} as {name}.",
         &commit[..commit.len().min(7)]
@@ -161,15 +166,16 @@ pub fn delete(repo: &Path, name: &str) -> Result<String, String> {
     let before = rev(repo, &format!("refs/tags/{name}"))
         .ok_or_else(|| format!("There is no tag named {name}."))?;
     git::run(repo, &["tag", "-d", name])?;
-    undo::record(
-        repo,
-        &format!("Delete tag {name}"),
-        vec![RefChange {
-            name: format!("refs/tags/{name}"),
-            before: Some(before),
-            after: None,
-        }],
-    )?;
+    let change = RefChange {
+        name: format!("refs/tags/{name}"),
+        before: Some(before.clone()),
+        after: None,
+    };
+    if let Err(e) = undo::record(repo, &format!("Delete tag {name}"), vec![change]) {
+        // Without its undo entry the tag is not deleted at all.
+        let _ = git::run(repo, &["update-ref", &format!("refs/tags/{name}"), &before]);
+        return Err(e);
+    }
     Ok(format!("Deleted the tag {name}."))
 }
 

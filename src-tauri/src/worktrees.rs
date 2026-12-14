@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::git;
-use crate::reshape::rev;
+use crate::reshape::{ensure_idle, kind_in_progress, rev};
 
 /// One worktree of the repository.
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -99,14 +99,29 @@ fn toplevel(repo: &Path) -> PathBuf {
         .unwrap_or_else(|| repo.to_path_buf())
 }
 
-/// The `git status` lines of a worktree: what would be lost by removing it.
+/// The `git status` lines of a worktree: what would be lost by removing it. Ignored files and
+/// folders come last, marked `!!` (git deletes them with the folder too).
 pub fn changes(path: &Path) -> Result<Vec<String>, String> {
-    let out = git::run(path, &["status", "--porcelain=v1", "--untracked-files=all"])?;
-    Ok(out
+    let out = git::run(
+        path,
+        &[
+            "status",
+            "--porcelain=v1",
+            "--untracked-files=all",
+            "--ignored=matching",
+        ],
+    )?;
+    let (ignored, changed): (Vec<String>, Vec<String>) = out
         .lines()
         .filter(|l| !l.trim().is_empty())
         .map(String::from)
-        .collect())
+        .partition(|l| l.starts_with("!!"));
+    Ok(changed.into_iter().chain(ignored).collect())
+}
+
+/// Uncommitted changes among `changes` lines, without ignored files.
+fn changed_count(lines: &[String]) -> usize {
+    lines.iter().filter(|l| !l.starts_with("!!")).count()
 }
 
 /// Every worktree of the repository, the main one first, with its changes counted.
@@ -121,7 +136,12 @@ pub fn list(repo: &Path) -> Result<Vec<Worktree>, String> {
             w.missing = true;
         }
         if !w.bare && !w.missing {
-            w.changes = changes(folder).ok().map(|c| c.len());
+            w.changes = git::run(
+                folder,
+                &["status", "--porcelain=v1", "--untracked-files=all"],
+            )
+            .ok()
+            .map(|out| out.lines().filter(|l| !l.trim().is_empty()).count());
         }
     }
     Ok(list)
@@ -154,9 +174,12 @@ fn folder_part(name: &str) -> String {
 /// Where a new worktree for `name` goes by default: next to the main folder, as
 /// `<repo>-<name>`, with `-2`, `-3`... when that folder exists.
 pub fn default_path(repo: &Path, name: &str) -> Result<String, String> {
-    let main = list(repo)?
-        .into_iter()
-        .next()
+    let all = list(repo)?;
+    // A missing worktree keeps its path registered until it is pruned; git refuses to reuse it.
+    let registered = |p: &Path| all.iter().any(|w| Path::new(&w.path) == p);
+    let main = all
+        .first()
+        .cloned()
         .map(|w| PathBuf::from(w.path))
         .unwrap_or_else(|| toplevel(repo));
     let parent = main
@@ -171,7 +194,7 @@ pub fn default_path(repo: &Path, name: &str) -> Result<String, String> {
     );
     let mut candidate = parent.join(&base);
     let mut n = 2;
-    while candidate.exists() {
+    while candidate.exists() || registered(&candidate) {
         candidate = parent.join(format!("{base}-{n}"));
         n += 1;
     }
@@ -226,10 +249,11 @@ pub fn add(
     Ok(format!("Made a worktree in {path}."))
 }
 
-/// Remove a worktree's folder and git's record of it. One with uncommitted changes is refused
-/// unless `force` (the caller listed the changes and asked). The main worktree and the one open
-/// in the app are refused.
-pub fn remove(repo: &Path, path: &str, force: bool) -> Result<String, String> {
+/// Remove a worktree's folder and git's record of it. A worktree with uncommitted changes (or
+/// ignored files) is removed only with `force`, and only when its `changes` are still exactly
+/// `seen`, the list the user was shown and agreed to lose. The main worktree, the one open in the
+/// app, a locked one and one in the middle of a rebase, merge or other operation are refused.
+pub fn remove(repo: &Path, path: &str, force: bool, seen: &[String]) -> Result<String, String> {
     let all = list(repo)?;
     let w = all
         .iter()
@@ -240,13 +264,6 @@ pub fn remove(repo: &Path, path: &str, force: bool) -> Result<String, String> {
     }
     if w.current {
         return Err("This worktree is open. Switch to another one first.".into());
-    }
-    if w.missing {
-        git::run(repo, &["worktree", "prune"])?;
-        return Ok(format!("Forgot {}, whose folder was gone.", w.name));
-    }
-    if !force && w.changes.unwrap_or(0) > 0 {
-        return Err(format!("{} has uncommitted changes.", w.name));
     }
     if let Some(reason) = &w.locked {
         let why = if reason.is_empty() {
@@ -259,8 +276,39 @@ pub fn remove(repo: &Path, path: &str, force: bool) -> Result<String, String> {
             w.name
         ));
     }
+    if w.missing {
+        git::run(repo, &["worktree", "prune", "--expire=now"])?;
+        if list(repo)?.iter().any(|x| x.path == w.path) {
+            return Err(format!("git kept {} on the list.", w.name));
+        }
+        return Ok(format!("Forgot {}, whose folder was gone.", w.name));
+    }
+    let folder = Path::new(&w.path);
+    match kind_in_progress(folder) {
+        Ok("none") => {}
+        Ok(kind) => {
+            return Err(format!(
+                "{} is in the middle of a {kind}. Finish or abort it there first.",
+                w.name
+            ));
+        }
+        Err(e) => return Err(e),
+    }
+    let now = changes(folder)?;
+    if !now.is_empty() && (!force || now != seen) {
+        return Err(if force {
+            format!(
+                "{} changed since you looked. Look at its changes again.",
+                w.name
+            )
+        } else if changed_count(&now) > 0 {
+            format!("{} has uncommitted changes.", w.name)
+        } else {
+            format!("{} has ignored files that would be deleted.", w.name)
+        });
+    }
     let mut args = vec!["worktree", "remove"];
-    if force {
+    if !now.is_empty() {
         args.push("--force");
     }
     args.push(&w.path);
@@ -270,7 +318,7 @@ pub fn remove(repo: &Path, path: &str, force: bool) -> Result<String, String> {
 
 /// Forget worktrees whose folders are gone.
 pub fn prune(repo: &Path) -> Result<String, String> {
-    git::run(repo, &["worktree", "prune"])?;
+    git::run(repo, &["worktree", "prune", "--expire=now"])?;
     Ok("Forgot worktrees whose folders were gone.".into())
 }
 
@@ -348,14 +396,23 @@ mod tests {
         std::fs::write(Path::new(&path).join("new.txt"), "x").unwrap();
         assert_eq!(changes(Path::new(&path)).unwrap().len(), 1);
         assert!(
-            remove(&dir, &path, false)
+            remove(&dir, &path, false, &[])
                 .unwrap_err()
                 .contains("uncommitted")
         );
-        remove(&dir, &path, true).unwrap();
+        let seen = changes(Path::new(&path)).unwrap();
+        std::fs::write(Path::new(&path).join("later.txt"), "y").unwrap();
+        assert!(
+            remove(&dir, &path, true, &seen)
+                .unwrap_err()
+                .contains("changed since"),
+            "a change the user did not see stops the removal"
+        );
+        let seen = changes(Path::new(&path)).unwrap();
+        remove(&dir, &path, true, &seen).unwrap();
         assert_eq!(super::list(&dir).unwrap().len(), 1);
         assert!(
-            remove(&dir, dir.to_str().unwrap(), true).is_err(),
+            remove(&dir, dir.to_str().unwrap(), true, &[]).is_err(),
             "main is never removed"
         );
     }
@@ -377,7 +434,66 @@ mod tests {
         std::fs::remove_dir_all(&path).unwrap();
         let w = super::list(&dir).unwrap().into_iter().nth(1).unwrap();
         assert!(w.missing);
-        remove(&dir, &path, false).unwrap();
+        remove(&dir, &path, false, &[]).unwrap();
         assert_eq!(super::list(&dir).unwrap().len(), 1);
+        // The folder name is free again for the next worktree.
+        assert_eq!(default_path(&dir, "tmp").unwrap(), path);
+    }
+
+    #[test]
+    fn ignored_files_are_listed_and_need_agreement() {
+        let dir = repo("ignored");
+        std::fs::write(dir.join(".gitignore"), ".env\n").unwrap();
+        sh(&dir, &["add", ".gitignore"]);
+        sh(&dir, &["commit", "-q", "-m", "ignore"]);
+        let path = default_path(&dir, "env").unwrap();
+        add(&dir, &path, "main", Some("env")).unwrap();
+        std::fs::write(Path::new(&path).join(".env"), "SECRET=1").unwrap();
+        let seen = changes(Path::new(&path)).unwrap();
+        assert_eq!(seen, vec!["!! .env".to_string()]);
+        assert_eq!(
+            super::list(&dir).unwrap()[1].changes,
+            Some(0),
+            "ignored files are not changes"
+        );
+        assert!(
+            remove(&dir, &path, false, &[])
+                .unwrap_err()
+                .contains("ignored")
+        );
+        remove(&dir, &path, true, &seen).unwrap();
+    }
+
+    #[test]
+    fn a_registered_missing_path_is_not_offered() {
+        let dir = repo("registered");
+        let path = default_path(&dir, "x").unwrap();
+        add(&dir, &path, "main", Some("x")).unwrap();
+        std::fs::remove_dir_all(&path).unwrap();
+        assert_ne!(default_path(&dir, "x").unwrap(), path);
+    }
+
+    #[test]
+    fn undo_leaves_a_branch_checked_out_elsewhere_alone() {
+        let dir = repo("undo");
+        let first = sh(&dir, &["rev-parse", "HEAD"]);
+        sh(&dir, &["branch", "side"]);
+        sh(&dir, &["commit", "-q", "--allow-empty", "-m", "second"]);
+        let second = sh(&dir, &["rev-parse", "HEAD"]);
+        sh(&dir, &["branch", "-f", "side", &second]);
+        crate::undo::record(
+            &dir,
+            "Move side",
+            vec![crate::undo::RefChange::branch(
+                "side",
+                Some(first),
+                Some(second),
+            )],
+        )
+        .unwrap();
+        let path = default_path(&dir, "side").unwrap();
+        add(&dir, &path, "side", None).unwrap();
+        let err = crate::undo::undo_last(&dir).unwrap_err();
+        assert!(err.contains("checked out in the worktree"), "{err}");
     }
 }
