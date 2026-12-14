@@ -132,5 +132,7 @@
     "openHint": "Double-click to open it on GitHub",
     "draft": "draft"
   },
-  "checkTagsFailed": "The last check could not reach:"
+  "checkTagsFailed": "The last check could not reach:",
+  "dropIntoFolder": "Move into {folder}/ (git branch -m)",
+  "dropToTop": "Move out of its folder (git branch -m)"
 }

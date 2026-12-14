@@ -1,8 +1,11 @@
 <script setup lang="ts">
-// Element: a folder of branches (the part of their names before a slash). Click anywhere to open it.
+// Element: a folder of branches (the part of their names before a slash). Click anywhere to open it;
+// a local branch dropped on a local folder is renamed into it.
 import { computed } from "vue";
 import type { FolderTreeRow } from "@/branchTree";
+import type { DropDetail } from "@/drag";
 import { t } from "@/i18n";
+import { dropIntoFolder } from "@/menus";
 import { useSidebarStore } from "@/stores/sidebar";
 import FolderLabel from "@/components/ui/tree/FolderLabel.vue";
 import SidebarRow from "./SidebarRow.vue";
@@ -24,7 +27,10 @@ const title = computed(() => {
     :open="row.open"
     :aria-expanded="row.open"
     :title="title"
+    :data-accept="remote ? undefined : 'branch'"
+    :data-hint-branch="remote ? undefined : t('sidebar.dropIntoFolder', { folder: row.path })"
     @click="sidebar.toggleFold(row.key)"
+    @gm-drop="dropIntoFolder(($event as CustomEvent<DropDetail>).detail, row.path)"
   >
     <FolderLabel :open="row.open">{{ row.label }}</FolderLabel>
     <UnderCount v-if="!row.open" :count="row.count" />
