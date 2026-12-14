@@ -77,5 +77,17 @@
     "recent": "Recently used",
     "committed": "Recently committed",
     "name": "By name"
+  },
+  "thisClone": {
+    "title": "This clone",
+    "history": "Since {date}",
+    "fetchMore": "Fetch more",
+    "files": "Files when needed",
+    "downloadAll": "Download",
+    "folders": "{n} folder | {n} folders",
+    "topOnly": "Top-level files only",
+    "changeFolders": "Change",
+    "branch": "Only {branch}",
+    "fetchBranches": "Fetch all"
   }
 }

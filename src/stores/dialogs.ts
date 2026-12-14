@@ -43,6 +43,8 @@ export interface DialogPayloads {
   stash: {};
   newRepo: {};
   clone: {};
+  /** Fetch what a partial clone lacks: more history, all files, other folders, every branch. */
+  completeClone: { action: "history" | "files" | "folders" | "branches" };
   publish: {};
   confirm: ConfirmOptions & { resolve: (ok: boolean) => void };
 }

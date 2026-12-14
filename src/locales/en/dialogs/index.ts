@@ -2,6 +2,7 @@
 import branch from "./branch.json";
 import cleanup from "./cleanup.json";
 import clone from "./clone.json";
+import completeClone from "./completeClone.json";
 import commitTarget from "./commitTarget.json";
 import createPr from "./createPr.json";
 import merge from "./merge.json";
@@ -17,4 +18,4 @@ import spread from "./spread.json";
 import stash from "./stash.json";
 import sync from "./sync.json";
 
-export default { branch, cleanup, clone, commitTarget, createPr, merge, newRepo, parent, publish, redate, reshape, resplit, review, schedule, spread, stash, sync };
+export default { branch, cleanup, clone, completeClone, commitTarget, createPr, merge, newRepo, parent, publish, redate, reshape, resplit, review, schedule, spread, stash, sync };

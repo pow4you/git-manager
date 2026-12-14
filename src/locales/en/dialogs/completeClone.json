@@ -1,0 +1,29 @@
+{
+  "stopped": "Stopped. What was downloaded so far stays; the clone is as before otherwise.",
+  "history": {
+    "title": "Fetch more history",
+    "explained": "This clone's history stops at {date}. Older commits stay on the server until you fetch them.",
+    "year": "A year further back, to {date}",
+    "commits": "1,000 more commits on each branch",
+    "all": "All of it",
+    "submit": "Fetch history"
+  },
+  "files": {
+    "title": "Download all files",
+    "explained": "This clone downloads a file version the first time it is needed. This fetches every version of every file from {remote} now, as a full clone would, so nothing is downloaded later.",
+    "estimating": "Working out the size...",
+    "estimate": "About {size} to download: {full} in full, {local} here now.",
+    "unknown": "The server does not say how big it is; {local} is here now.",
+    "submit": "Download all"
+  },
+  "folders": {
+    "title": "Change folders",
+    "explained": "Pick the top-level folders this clone checks out. Files of new folders are downloaded if needed; folders left out are removed from the work tree, not from history.",
+    "submit": "Check out picked folders"
+  },
+  "branches": {
+    "title": "Fetch every branch",
+    "explained": "This clone fetches only {branch}. From now on it fetches every branch of {remote}.",
+    "submit": "Fetch every branch"
+  }
+}

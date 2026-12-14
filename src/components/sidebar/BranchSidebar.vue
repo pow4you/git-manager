@@ -1,7 +1,9 @@
 <script setup lang="ts">
-// Box: the left column. View tabs on top, the branch list, and the footer.
+// Box: the left column. View tabs on top, the branch list, what this clone lacks (if anything),
+// and the footer.
 import BranchList from "./list/BranchList.vue";
 import SidebarFooter from "./SidebarFooter.vue";
+import ThisClonePart from "./thisClone/ThisClonePart.vue";
 import ViewTabs from "./tabs/ViewTabs.vue";
 </script>
 
@@ -9,6 +11,7 @@ import ViewTabs from "./tabs/ViewTabs.vue";
   <aside class="sidebar">
     <ViewTabs />
     <BranchList class="list" />
+    <ThisClonePart />
     <SidebarFooter />
   </aside>
 </template>

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use crate::{branches, cleanup, find, forge, graph, merge, profiles, resplit, undo};
+use crate::{branches, cleanup, cloning, find, forge, graph, merge, profiles, resplit, undo};
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -2035,14 +2035,14 @@ fn clone_reports_progress_and_publish_pushes_to_the_new_remote() {
             .trim_start_matches('/')
     );
     let mut seen = Vec::new();
-    let cloned = hub::clone(&f.root, &url, "", None, &mut |p| seen.push(p)).unwrap();
+    let cloned = hub::clone(&f.root, &url, "", None, &Default::default(), &mut |p| seen.push(p)).unwrap();
     assert!(cloned.ends_with("origin"));
     assert_eq!(sh(&cloned, &["rev-parse", "HEAD"]), tip(&f, "origin/main"));
     assert!(
         seen.iter().any(|p| p.phase == "Receiving objects"),
         "{seen:?}"
     );
-    assert!(hub::clone(&f.root, &url, "origin", None, &mut |_| {}).is_err());
+    assert!(hub::clone(&f.root, &url, "origin", None, &Default::default(), &mut |_| {}).is_err());
 
     // Publishing: the remote part, against a new local bare repository.
     let made = hub::create_repo(&hub::NewRepo {
@@ -3596,4 +3596,68 @@ fn precheck_finds_conflicts_without_changing_anything() {
     sh(&f.work, &["reset", "-q", "--hard", &head]);
     assert_eq!(sh(&f.work, &["for-each-ref"]), refs);
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_partial_clone_can_be_completed_step_by_step() {
+    let f = fixture();
+    let origin = f.root.join("origin.git");
+    sh(&origin, &["config", "uploadpack.allowFilter", "true"]);
+    sh(&origin, &["config", "uploadpack.allowAnySHA1InWant", "true"]);
+    std::fs::create_dir_all(f.work.join("docs/deep")).unwrap();
+    std::fs::create_dir_all(f.work.join("src")).unwrap();
+    std::fs::write(f.work.join("docs/deep/a.md"), "a").unwrap();
+    std::fs::write(f.work.join("docs/b.md"), "b").unwrap();
+    std::fs::write(f.work.join("src/c.rs"), "c").unwrap();
+    sh(&f.work, &["add", "docs", "src"]);
+    sh(&f.work, &["commit", "-q", "-m", "folders"]);
+    commit(&f.work, "a.txt", "newest");
+    sh(&f.work, &["push", "-q", "origin", "main"]);
+    let url = format!(
+        "file:///{}",
+        origin.to_string_lossy().replace('\\', "/").trim_start_matches('/')
+    );
+    let options = cloning::Options {
+        depth: Some(1),
+        blobless: true,
+        branch: Some("main".into()),
+        sparse: true,
+        ..Default::default()
+    };
+    let clone = hub::clone(&f.root, &url, "partial", None, &options, &mut |_| {}).unwrap();
+
+    // Only the top-level files are checked out, and the clone says what it lacks.
+    assert!(clone.join("a.txt").exists());
+    assert!(!clone.join("docs").exists());
+    let st = cloning::state(&clone);
+    assert_eq!(st.remote, "origin");
+    assert!(st.shallow_since.is_some(), "{st:?}");
+    assert_eq!(st.filter.as_deref(), Some("blob:none"));
+    assert_eq!(st.single_branch.as_deref(), Some("main"));
+    assert_eq!(st.folders, Some(vec![]));
+
+    // Folders step.
+    let folders = cloning::folders(&clone).unwrap();
+    assert_eq!(folders.root_files, 3);
+    let names: Vec<(&str, usize)> = folders.folders.iter().map(|f| (f.name.as_str(), f.files)).collect();
+    assert_eq!(names, [("docs", 2), ("src", 1)]);
+    cloning::set_folders(&clone, Some(&["docs".to_string()]), &mut |_| {}).unwrap();
+    assert!(clone.join("docs/deep/a.md").exists());
+    assert!(!clone.join("src").exists());
+    assert_eq!(cloning::state(&clone).folders, Some(vec!["docs".to_string()]));
+
+    // The rest, one part at a time.
+    cloning::fetch_more(&clone, cloning::More::All, &mut |_| {}).unwrap();
+    cloning::fetch_every_branch(&clone, &mut |_| {}).unwrap();
+    cloning::download_all(&clone, &mut |_| {}).unwrap();
+    cloning::set_folders(&clone, None, &mut |_| {}).unwrap();
+    assert!(clone.join("src/c.rs").exists());
+    let st = cloning::state(&clone);
+    assert_eq!(
+        (st.shallow_since, st.filter, st.single_branch, st.folders),
+        (None, None, None, None)
+    );
+    assert!(sh(&clone, &["branch", "-r"]).contains("origin/feature/search"));
+    let missing = sh(&clone, &["rev-list", "--objects", "--all", "--missing=print"]);
+    assert!(!missing.lines().any(|l| l.starts_with('?')), "{missing}");
 }

@@ -648,6 +648,22 @@ pub struct RemoteRepo {
     pub pushed_at: String,
     /// The signed-in account that lists it; that account is used to clone it.
     pub account: String,
+    /// About what a full clone downloads, in bytes, when the forge says (GitLab only to
+    /// members with the Reporter role and up).
+    pub size: Option<u64>,
+}
+
+/// About how big the repository behind `repo`'s forge remote is in full, in bytes; None when
+/// it has no forge remote, the forge cannot be reached or does not say.
+pub fn repo_size(repo: &Path) -> Option<u64> {
+    let fr = repo_of(repo)?;
+    let client = Client::for_repo(repo, &fr).ok()?;
+    match fr.kind {
+        Kind::Github => github::repo_size(&client, &fr),
+        Kind::Gitlab => gitlab::repo_size(&client, &fr),
+    }
+    .ok()
+    .flatten()
 }
 
 /// Pages of 100 repositories read per account.

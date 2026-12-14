@@ -205,6 +205,12 @@ function byParent(row: Row): Row {
 export function installMockIpc() {
   const repo = { path: fixture.repo, name: "demo (mock)" };
   let op = { ...idle };
+  // `?partial` shows the demo repository as a shallow, blobless, single-branch, sparse clone.
+  const partialDemo = new URLSearchParams(location.search).has("partial");
+  const mockClone: { remote: string; shallowSince: string | null; filter: string | null; singleBranch: string | null; folders: string[] | null } = partialDemo
+    ? { remote: "origin", shallowSince: "2025-03-02", filter: "blob:none", singleBranch: "main", folders: ["docs", "src"] }
+    : { remote: "origin", shallowSince: null, filter: null, singleBranch: null, folders: null };
+  let mockCancel = false;
   // `?gitlab` in the address shows the demo repository as a GitLab project.
   const gitlab = new URLSearchParams(location.search).has("gitlab");
   const forgeHost = gitlab ? "gitlab.com" : "github.com";
@@ -450,8 +456,8 @@ export function installMockIpc() {
         await sleep(500);
         return {
           repos: [
-            { host: "github.com", fullName: "demo-user/card", cloneUrl: "https://github.com/demo-user/card.git", description: "Personal site", private: false, fork: false, pushedAt: new Date(Date.now() - 2 * 864e5).toISOString(), account: "demo-user" },
-            { host: "github.com", fullName: "demo-user/git-manager", cloneUrl: "https://github.com/demo-user/git-manager.git", description: "Desktop Git manager", private: true, fork: false, pushedAt: new Date(Date.now() - 5 * 864e5).toISOString(), account: "demo-user" },
+            { host: "github.com", fullName: "demo-user/card", cloneUrl: "https://github.com/demo-user/card.git", description: "Personal site", private: false, fork: false, pushedAt: new Date(Date.now() - 2 * 864e5).toISOString(), account: "demo-user", size: 2_400_000 },
+            { host: "github.com", fullName: "demo-user/git-manager", cloneUrl: "https://github.com/demo-user/git-manager.git", description: "Desktop Git manager", private: true, fork: false, pushedAt: new Date(Date.now() - 5 * 864e5).toISOString(), account: "demo-user", size: 1_480_000_000 },
             { host: "github.com", fullName: "demo-org/radial-menu", cloneUrl: "https://github.com/demo-org/radial-menu.git", description: "Radial menu for Vue, React and Svelte", private: false, fork: false, pushedAt: new Date(Date.now() - 40 * 864e5).toISOString(), account: "demo-work" },
             { host: "github.com", fullName: "demo-work/upstream-lib", cloneUrl: "https://github.com/demo-work/upstream-lib.git", description: "", private: false, fork: true, pushedAt: new Date(Date.now() - 400 * 864e5).toISOString(), account: "demo-work" },
           ],
@@ -459,16 +465,57 @@ export function installMockIpc() {
         };
       case "clone_repo": {
         console.info(cmd, a);
-        for (const [phase, from, span] of [["Receiving objects", 10, 75], ["Resolving deltas", 85, 10]] as const)
-          for (let pct = 0; pct <= 100; pct += 20) {
+        mockCancel = false;
+        for (const [phase, from, span] of [["Counting objects", 0, 5], ["Receiving objects", 10, 75], ["Resolving deltas", 85, 10], ["Updating files", 95, 5]] as const)
+          for (let pct = 0; pct <= 100; pct += 10) {
+            if (mockCancel) throw "Stopped.";
             await emit("clone-progress", { phase, percent: pct, overall: Math.round(from + (span * pct) / 100) });
-            await sleep(120);
+            await sleep(phase === "Receiving objects" ? 250 : 80);
           }
         const folder = (a.folder as string) || (a.url as string).split("/").pop()!.replace(/\.git$/, "");
         const entry = { path: `${(a.parent as string).replace(/[\\/]+$/, "")}/${folder}`, name: folder };
         repoList = [...repoList, entry];
         return { repos: repoList, entry };
       }
+      case "cancel_clone":
+        mockCancel = true;
+        return null;
+      case "remote_heads":
+        await sleep(400);
+        return { default: "main", branches: ["main", "dev", "release/2.0", "gh-pages"] };
+      case "clone_folders":
+        await sleep(200);
+        return {
+          rootFiles: 7,
+          folders: [
+            { name: "docs", files: 412 },
+            { name: "packages", files: 18_240 },
+            { name: "scripts", files: 36 },
+            { name: "src", files: 2_913 },
+            { name: "tests", files: 5_102 },
+            { name: "third_party", files: 61_877 },
+          ],
+          chosen: mockClone.folders,
+        };
+      case "set_clone_folders":
+      case "complete_clone":
+        console.info(cmd, a);
+        mockCancel = false;
+        for (let pct = 0; pct <= 100; pct += 10) {
+          if (mockCancel) throw "Stopped.";
+          await emit("clone-progress", { phase: cmd === "set_clone_folders" ? "Updating files" : "Receiving objects", percent: pct, overall: pct });
+          await sleep(150);
+        }
+        if (cmd === "set_clone_folders") mockClone.folders = (a.folders as string[] | null) ?? null;
+        else if (a.action === "history") mockClone.shallowSince = a.more === "all" ? null : "2024-03-02";
+        else if (a.action === "files") mockClone.filter = null;
+        else if (a.action === "branches") mockClone.singleBranch = null;
+        return null;
+      case "clone_state":
+        return { ...mockClone };
+      case "clone_size":
+        await sleep(300);
+        return { full: 1_480_000_000, local: 212_000_000 };
       case "publish_info":
         await sleep(300);
         return { owners: [a.login, "demo-org"], name: "scratch", branch: "main", remote: "origin" };
