@@ -13,7 +13,7 @@ import { usePickerStore } from "@/stores/picker";
 import { useUiStore } from "@/stores/ui";
 
 /** The actions the branch picker shows on top. */
-export const PICKER_ACTIONS: readonly string[] = ["fetch", "pull", "push", "commit", "newBranch"];
+export const PICKER_ACTIONS: readonly string[] = ["sync", "pull", "push", "commit", "newBranch"];
 
 export interface AppAction {
   id: string;
@@ -39,11 +39,11 @@ export function appActions(): AppAction[] {
 
   const out: AppAction[] = [
     {
-      id: "fetch",
-      label: t("menus.app.fetch"),
+      id: "sync",
+      label: t("menus.app.sync"),
       command: "git fetch --all --prune",
-      disabled: repo.fetching ? t("toolbar.fetching") : false,
-      run: () => void ops.fetch(),
+      disabled: repo.fetching ? t("toolbar.syncing") : false,
+      run: () => void ops.syncNow(),
     },
   ];
   if (head && !github.canPublish)
@@ -89,7 +89,6 @@ export function appActions(): AppAction[] {
     });
   out.push(
     { id: "cleanup", label: t("menus.app.cleanup"), run: () => dialogs.open("cleanup") },
-    { id: "refresh", label: t("menus.app.refresh"), command: t("toolbar.refreshTitle"), run: () => ops.reload() },
     {
       id: "openInIde",
       label: t("toolbar.openInIde", { ide: settings.ideName }),

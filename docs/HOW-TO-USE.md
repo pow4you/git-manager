@@ -31,7 +31,7 @@ The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); t
 5. **Uncommitted changes.** A row on top of the graph on the checked-out branch's lane. Select it to see the changed files; "Open Changes" goes to the Changes view.
 6. **A commit.** Click to see its details, right-click for the [commit menu](#acting-on-a-commit).
 7. **Commit detail.** Author, date, parent and the changed files. Click a file to show its diff under the graph; Up and Down move between files, Escape closes it. "Open in WebStorm" (or your IDE) is on every file.
-8. **Toolbar.** Fetch; Pull and Push with the number of commits; Undo after an undoable operation; Reshape the current branch; Refresh; open the repository in your IDE.
+8. **Toolbar.** Sync (fetch every remote, reload, update pull requests and checks); Pull and Push with the number of commits; Undo after an undoable operation; Reshape the current branch; open the repository in your IDE. You rarely need Sync: the app watches the repository for changes from your IDE or a terminal, checks the remotes for new commits when you come back to the window and every minute, and fetches every remote every 10 minutes (Settings, General).
 9. **Settings.** Theme, IDE, accounts and the branch rules per repository.
 
 ## Reading the graph
@@ -57,7 +57,7 @@ Pictures come from GitHub: `...@users.noreply.github.com` addresses need no requ
 Click **Current branch** in the toolbar, or press Ctrl+B anywhere.
 
 1. **Search.** Type to filter actions and branches together. Letters do not have to be next to each other: `fsrc` finds `feat/src`. While you type, each group is one list with the best match first, the folder part of a name muted and the matched letters bold; favourites and recently used branches win close calls. Four or more hex digits also offer "Check out commit ...".
-2. **Actions:** Fetch, Pull, Push, Commit... (goes to Changes with the cursor in the summary) and New branch....
+2. **Actions:** Sync, Pull, Push, Commit... (goes to Changes with the cursor in the summary) and New branch....
 3. **Groups:** Recent (the checked-out branch and the last ones you checked out), Local, one per remote, and Tags. Click a header to fold it; Tags starts folded.
 4. **Star.** Favourites show a filled star; hover any branch and click to add or remove it.
 5. **Commits to push (↑) and pull (↓)**, and the branch's upstream.

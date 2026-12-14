@@ -1,4 +1,5 @@
 mod authors;
+mod autosync;
 mod branches;
 mod branching;
 mod changes;
@@ -26,6 +27,7 @@ mod symbols;
 mod sync;
 mod titlebar;
 mod undo;
+mod watch;
 
 #[cfg(test)]
 mod fixture_tests;
@@ -134,7 +136,29 @@ async fn restore_branch(repo: String, target: cleanup::Target) -> Result<String,
 
 #[tauri::command]
 async fn fetch_all(repo: String) -> Result<String, String> {
-    blocking(move || cleanup::fetch(&PathBuf::from(repo))).await
+    blocking(move || autosync::exclusive(|| cleanup::fetch(&PathBuf::from(repo)))).await
+}
+
+/// Fetches without being asked (focus, timer); true when a remote-tracking branch moved.
+#[tauri::command]
+async fn background_fetch(repo: String, full: bool) -> Result<bool, String> {
+    blocking(move || autosync::background_fetch(&PathBuf::from(repo), full)).await
+}
+
+/// Watches the open repository and sends `repo-changed` events; replaces the previous watcher.
+#[tauri::command]
+async fn watch_repo(app: AppHandle, repo: String) -> Result<(), String> {
+    blocking(move || {
+        watch::start(&repo, move |change| {
+            let _ = app.emit("repo-changed", change);
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+fn unwatch_repo() {
+    watch::stop();
 }
 
 #[tauri::command]
@@ -378,7 +402,7 @@ async fn publish_repo(
 
 #[tauri::command]
 async fn pull_check(repo: String) -> Result<sync::Divergence, String> {
-    blocking(move || sync::pull_check(&PathBuf::from(repo))).await
+    blocking(move || autosync::exclusive(|| sync::pull_check(&PathBuf::from(repo)))).await
 }
 
 #[tauri::command]
@@ -1042,6 +1066,9 @@ pub fn run() {
             delete_branches,
             restore_branch,
             fetch_all,
+            background_fetch,
+            watch_repo,
+            unwatch_repo,
             commit_file_diff,
             add_github_account,
             github_avatar,

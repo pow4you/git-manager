@@ -17,6 +17,7 @@ export const useSettingsStore = defineStore("settings", () => {
     staleDays: 90,
     refreshOnFocus: true,
     githubOnFocus: true,
+    fetchMinutes: 10,
     theme: readStored(THEME_KEY, "system", themeCodec),
     ide: null,
     repoIde: {},
