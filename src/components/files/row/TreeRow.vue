@@ -12,7 +12,7 @@
   align-items: center;
   gap: var(--s5);
   padding: 0 var(--s8) 0 var(--s5);
-  min-height: 1.5rem;
+  min-height: var(--row-height);
   cursor: default;
 }
 
