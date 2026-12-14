@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::git;
-use crate::reshape::{ensure_idle, kind_in_progress, rev};
+use crate::reshape::{kind_in_progress, rev};
 
 /// One worktree of the repository.
 #[derive(Serialize, Debug, Clone, PartialEq)]

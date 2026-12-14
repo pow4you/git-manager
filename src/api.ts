@@ -873,6 +873,8 @@ export const api = {
     invoke<{ message: string; url: string }>("publish_repo", { repo, login, owner, name, description, private: isPrivate }),
   pullCheck: (repo: string) => invoke<Divergence>("pull_check", { repo }),
   pull: (repo: string, mode: "ff" | "merge" | "rebase") => invoke<string>("pull", { repo, mode }),
+  /** Fast-forward a branch that is not checked out to its upstream, without switching. */
+  pullBranch: (repo: string, branch: string) => invoke<string>("pull_branch", { repo, branch }),
   updateCheck: (repo: string, base: string) => invoke<Divergence>("update_check", { repo, base }),
   updateFrom: (repo: string, base: string, mode: "merge" | "rebase") => invoke<string>("update_from", { repo, base, mode }),
   stashList: (repo: string) => invoke<Stash[]>("stash_list", { repo }),

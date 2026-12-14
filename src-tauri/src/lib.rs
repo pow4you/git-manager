@@ -547,6 +547,12 @@ async fn pull(repo: String, mode: String) -> Result<String, String> {
     blocking(move || sync::pull(&PathBuf::from(repo), &mode)).await
 }
 
+/// Fast-forward a branch that is not checked out to its upstream, without switching to it.
+#[tauri::command]
+async fn pull_branch(repo: String, branch: String) -> Result<String, String> {
+    blocking(move || autosync::exclusive(|| sync::pull_branch(&PathBuf::from(repo), &branch))).await
+}
+
 /// Compare the checked-out branch with `base` (Update from), after fetching it.
 #[tauri::command]
 async fn update_check(repo: String, base: String) -> Result<sync::Divergence, String> {
@@ -1461,6 +1467,7 @@ pub fn run() {
             publish_repo,
             pull_check,
             pull,
+            pull_branch,
             update_check,
             update_from,
             stash_list,

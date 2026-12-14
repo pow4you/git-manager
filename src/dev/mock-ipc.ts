@@ -387,7 +387,9 @@ export function installMockIpc() {
           // `?folders` adds branch names with slashes, to see them grouped into folders.
           if (new URLSearchParams(location.search).has("folders")) {
             for (const name of ["feat/search", "feat/ui/underline", "feat/ui/flag", "fix/footer"]) {
-              extra.push({ ...main, branch: name, name, fullRef: `refs/heads/${name}`, upstream: null, ahead: 0, behind: 0, isHead: false, merged: false });
+              // feat/search tracks origin/feat/search and is behind it, to show Pull without switching.
+              const tracked = name === "feat/search";
+              extra.push({ ...main, branch: name, name, fullRef: `refs/heads/${name}`, upstream: tracked ? `origin/${name}` : null, ahead: 0, behind: tracked ? 3 : 0, isHead: false, merged: false });
             }
             const origin = fixture.branches.branches.find((b) => b.kind === "remote")!;
             for (const name of ["feat/search", "release/1.0", "release/1.1"]) {
@@ -900,6 +902,10 @@ export function installMockIpc() {
         return { branch: "main", other: "origin/main", ahead: 1, behind: 2, conflicts: ["src/search.ts"] };
       case "update_check":
         return { branch: "main", other: a.base, ahead: 3, behind: 4, conflicts: [] };
+      case "pull_branch":
+        console.info(cmd, a);
+        op = { ...idle, undo: cmd };
+        return `Pulled 2 commits from origin/${a.branch} into ${a.branch}. (mock)`;
       case "pull":
       case "update_from":
         console.info(cmd, a);

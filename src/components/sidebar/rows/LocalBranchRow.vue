@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Box: one local branch. Click shows it in History, right-click opens its menu; it can be dragged,
+// Box: one local branch. Click shows it in History, double-click switches to it, right-click opens its menu; it can be dragged,
 // and a branch or commit dropped on it merges, moves or copies.
 import { computed } from "vue";
 import { relativeTime } from "@/api";
@@ -7,7 +7,7 @@ import type { BranchTreeRow } from "@/branchTree";
 import type { DropDetail } from "@/drag";
 import { startDrag } from "@/drag";
 import { t } from "@/i18n";
-import { dropOnBranch, openBranchMenu } from "@/menus";
+import { dropOnBranch, openBranchMenu, switchToBranch } from "@/menus";
 import { useBranchesStore } from "@/stores/branches";
 import { useHistoryStore } from "@/stores/history";
 import { useRepoStore } from "@/stores/repo";
@@ -60,6 +60,7 @@ const title = computed(() => {
     :data-hint-branch="t('common.dropBranch', { branch: b.branch })"
     :data-hint-commit="t('common.dropCommit', { branch: b.branch })"
     @click="history.showBranch(b)"
+    @dblclick="($event.target as HTMLElement).closest('button') || switchToBranch(b)"
     @mouseenter="history.hover(b.branch)"
     @mouseleave="history.hover(null)"
     @contextmenu.prevent.stop="openBranchMenu(b, $event.clientX, $event.clientY)"
