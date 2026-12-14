@@ -51,7 +51,7 @@ const repos = useReposStore();
   border-bottom: 0.0625rem solid var(--border);
 }
 
-/* Toolbar buttons are quiet: no fill until hovered, an icon before the label. */
+/* Toolbar buttons are quiet: no fill or edge until hovered, an icon before the label. */
 .toolbar > :deep(button),
 .sync > :deep(button) {
   display: inline-flex;
@@ -60,22 +60,23 @@ const repos = useReposStore();
   height: var(--h-tool);
   padding: 0 var(--s8);
   background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .toolbar > :deep(button:hover:not(:disabled)),
 .sync > :deep(button:hover:not(:disabled)) {
-  background: var(--btn-hover);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  border-color: transparent;
 }
 
 .toolbar > :deep(button.icon) {
   width: var(--h-tool);
-  justify-content: center;
   padding: 0;
 }
 
 .toolbar :deep(.ico) {
   flex: none;
-  opacity: 0.8;
 }
 
 /* Fetch, Pull and Push read as one control: they are the three steps of staying in sync. */
@@ -83,21 +84,19 @@ const repos = useReposStore();
   display: flex;
   gap: var(--s2);
   padding: var(--s2);
+  border: 0.0625rem solid color-mix(in srgb, var(--text) 18%, transparent);
   border-radius: calc(var(--radius) + var(--s2));
-  background: var(--btn-bg);
+  background: var(--bg);
+  box-shadow: var(--btn-shadow);
 }
 
 .sync > :deep(button) {
-  height: calc(var(--h-tool) - 2 * var(--s2));
-  border-radius: var(--radius);
+  height: calc(var(--h-tool) - 2 * var(--s2) - 0.125rem);
 }
 
 .sync > :deep(button.primary),
 .sync > :deep(button.primary:hover:not(:disabled)) {
   background: var(--accent);
-}
-
-.sync > :deep(button.primary .ico) {
-  opacity: 1;
+  color: var(--accent-contrast);
 }
 </style>

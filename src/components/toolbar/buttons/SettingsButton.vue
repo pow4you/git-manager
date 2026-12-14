@@ -22,15 +22,8 @@ const ui = useUiStore();
 </template>
 
 <style scoped>
-.icon {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--s5) var(--s5);
-}
-
 .icon.active {
-  background: var(--bg);
-  border-color: var(--accent, var(--border));
-  box-shadow: inset 0 0.0625rem 0.125rem rgb(0 0 0 / 0.12);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 </style>

@@ -98,10 +98,7 @@
   /* Geist and Geist Mono ship with the app (@fontsource-variable, imported in main.ts). */
   --font: "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "Geist Mono Variable", ui-monospace, "Cascadia Code", Consolas, monospace;
-  /* Buttons: a soft fill drawn from the text colour, so they sit on any surface in either theme. */
-  --btn-bg: color-mix(in srgb, var(--text) 6%, transparent);
-  --btn-hover: color-mix(in srgb, var(--text) 10%, transparent);
-  --btn-active: color-mix(in srgb, var(--text) 14%, transparent);
+  --btn-shadow: 0 0.0625rem 0.125rem rgb(0 0 0 / 0.07);
   color-scheme: light;
 }
 
@@ -193,23 +190,37 @@ body {
   user-select: none;
 }
 
+/* Buttons: a raised surface with a clear edge, mixed from the surface's own text and background
+   colours (the sidebar and toolbar remap both), so they read in either theme. One line only. */
 button {
   font: inherit;
   font-weight: 500;
-  color: inherit;
-  background: var(--btn-bg);
-  border: 0.0625rem solid transparent;
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 2%, var(--bg));
+  border: 0.0625rem solid color-mix(in srgb, var(--text) 18%, transparent);
   border-radius: var(--radius);
   padding: var(--s5) var(--s13);
+  white-space: nowrap;
   cursor: pointer;
 }
 
 button:hover:not(:disabled) {
-  background: var(--btn-hover);
+  background: color-mix(in srgb, var(--text) 7%, var(--bg));
+  border-color: color-mix(in srgb, var(--text) 26%, transparent);
 }
 
 button:active:not(:disabled) {
-  background: var(--btn-active);
+  background: color-mix(in srgb, var(--text) 11%, var(--bg));
+}
+
+/* Icon-only buttons are square. */
+button.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  padding: 0;
 }
 
 button:disabled {
