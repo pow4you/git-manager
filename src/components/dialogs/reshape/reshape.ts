@@ -163,6 +163,8 @@ function create(request: DialogRequest<"reshape">) {
   // the first one that would stop is marked. Later answers win over earlier ones; a failed check
   // only loses the mark.
   const stop = ref<StepConflict | null>(null);
+  /** A check is waiting or running; Apply waits for it so the mark is never stale. */
+  const checking = ref(false);
   let checks = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   watch(
@@ -170,20 +172,24 @@ function create(request: DialogRequest<"reshape">) {
     () => {
       clearTimeout(timer);
       const base = plan.value?.base;
+      const n = ++checks;
       if (!base || !changed.value) {
         stop.value = null;
+        checking.value = false;
         return;
       }
+      checking.value = true;
       timer = setTimeout(async () => {
-        const n = ++checks;
         const found = await api.checkReshape(repoPath, base, steps()).catch(() => null);
-        if (n === checks) stop.value = found;
+        if (n !== checks) return;
+        stop.value = found;
+        checking.value = false;
       }, 250);
     },
   );
   onBeforeUnmount(() => clearTimeout(timer));
 
-  const canApply = computed(() => !busy.value && !!plan.value && changed.value && problems.value.length === 0);
+  const canApply = computed(() => !busy.value && !checking.value && !!plan.value && changed.value && problems.value.length === 0);
 
   async function apply() {
     if (!plan.value) return;

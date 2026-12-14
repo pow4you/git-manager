@@ -16,7 +16,7 @@ watch(
   async (at) => {
     failed.value = null;
     if (!notices.error) return;
-    await gitLog.load();
+    await gitLog.load(true);
     if (notices.errorAt === at) failed.value = gitLog.failureAt(at);
   },
 );

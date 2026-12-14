@@ -7,11 +7,19 @@ import { useNoticesStore } from "./notices";
 import { useReposStore } from "./repos";
 import { useUiStore } from "./ui";
 
-/** Same folder, whatever the slashes and case on Windows. */
-const samePath = (a: string, b: string) => a.replace(/\\/g, "/").toLowerCase() === b.replace(/\\/g, "/").toLowerCase();
+const windows = typeof navigator !== "undefined" && /Win/.test(navigator.platform);
 
-/** A call's key: when it started plus its arguments, unique enough within one session. */
-export const callKey = (c: GitCall) => `${c.startedMs}:${c.args}`;
+/** Same folder, whatever the slashes, and whatever the case on Windows. */
+export function samePath(a: string, b: string): boolean {
+  const norm = (p: string) => {
+    const s = p.replace(/\\/g, "/").replace(/\/+$/, "");
+    return windows ? s.toLowerCase() : s;
+  };
+  return norm(a) === norm(b);
+}
+
+/** A call's key: folder, start, duration and arguments; two calls agreeing on all four are alike. */
+export const callKey = (c: GitCall) => `${c.repo}\u0000${c.startedMs}\u0000${c.durationMs}\u0000${c.args}`;
 
 /**
  * The Git log (M23): the git commands the backend ran this session, as it logged them (masked,
@@ -28,11 +36,13 @@ export const useGitLogStore = defineStore("gitLog", () => {
   /** The call a failure link pointed to, marked and scrolled to once. */
   const focused = ref<string | null>(null);
 
-  async function load() {
+  /** Read the list again; `quiet` keeps a failure out of the error bar (the error bar calls it). */
+  async function load(quiet = false) {
     try {
-      calls.value = await api.gitLog();
+      // The backend appends calls as they finish; the view orders them by when they started.
+      calls.value = (await api.gitLog()).sort((a, b) => a.startedMs - b.startedMs);
     } catch (e) {
-      useNoticesStore().fail(e);
+      if (!quiet) useNoticesStore().fail(e);
     }
   }
 
@@ -60,12 +70,13 @@ export const useGitLogStore = defineStore("gitLog", () => {
    * on purpose (`config --get` of an unset key); errors the app raises itself have none.
    */
   function failureAt(at: number): GitCall | null {
+    const repo = useReposStore().current?.path;
     for (let i = calls.value.length - 1; i >= 0; i--) {
       const c = calls.value[i];
       const end = c.startedMs + c.durationMs;
       if (end > at + 1_000) continue;
       if (end < at - 5_000) return null;
-      if (c.exitCode !== 0 && c.changes) return c;
+      if (c.exitCode !== 0 && c.changes && (!repo || samePath(c.repo, repo))) return c;
     }
     return null;
   }

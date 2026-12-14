@@ -251,6 +251,8 @@ export interface CommitTargetCheck {
   targets: { target: string; files: string[] }[];
   /** Move only: a later commit of the checked-out branch that would no longer apply. */
   replay: StepConflict | null;
+  /** Move only: why the move refuses whatever the target (a merge follows the commit). */
+  refusal: string | null;
 }
 
 /** One git command the app ran, as the backend logged it (masked). */

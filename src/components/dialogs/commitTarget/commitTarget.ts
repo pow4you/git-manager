@@ -28,15 +28,21 @@ function create(request: DialogRequest<"commitTarget">) {
   const target = ref(targets.value.find((b) => b !== current.value) ?? targets.value[0] ?? "");
 
   // Conflict check before acting: every target is tried in memory once, when the dialog opens.
+  // Submitting waits for it; if the check itself fails, the action stays possible, since the
+  // backend refuses a move or copy that would conflict anyway.
   const check = ref<CommitTargetCheck | null>(null);
+  const checking = ref(true);
   onMounted(async () => {
     const path = repos.current?.path;
-    if (!path || !targets.value.length) return;
-    check.value = await api.checkCommitTargets(path, hash, targets.value, mode === "move").catch(() => null);
+    if (path && targets.value.length)
+      check.value = await api.checkCommitTargets(path, hash, targets.value, mode === "move").catch(() => null);
+    checking.value = false;
   });
   /** Files that conflict when the commit lands on `b`; empty while unchecked or clean. */
   const conflictsOn = (b: string) => check.value?.targets.find((c) => c.target === b)?.files ?? [];
   const conflicts = computed(() => {
+    const refusal = check.value?.refusal;
+    if (refusal) return { files: [] as string[], refuses: true, message: refusal };
     const files = conflictsOn(target.value);
     if (files.length) {
       // Only a copy onto the checked-out branch runs in the work tree and can stop for them.
@@ -66,7 +72,7 @@ function create(request: DialogRequest<"commitTarget">) {
   const close = () => dialogs.close(request);
   async function submit() {
     const path = repos.current?.path;
-    if (!target.value || busy.value || !path || conflicts.value?.refuses) return;
+    if (!target.value || busy.value || checking.value || !path || conflicts.value?.refuses) return;
     await run(async () => {
       let message: string;
       let state: OperationState | null = null;
@@ -92,6 +98,7 @@ function create(request: DialogRequest<"commitTarget">) {
     current,
     targets,
     target,
+    checking,
     conflictsOn,
     conflicts,
     explanation,

@@ -981,7 +981,7 @@ export function installMockIpc() {
           files: target === "main" || target === "prideflag-copy" ? ["src/api.ts", "README.md"] : [],
         }));
         const replay = a.moving ? { hash: String(a.hash), subject: "Follow-up that needs it", files: ["src/layout.ts"] } : null;
-        return { targets, replay };
+        return { targets, replay, refusal: null };
       }
       case "check_revert":
         return ["src/App.vue"];

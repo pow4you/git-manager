@@ -3474,5 +3474,12 @@ fn precheck_finds_conflicts_without_changing_anything() {
     // Nothing moved and the work tree is untouched.
     assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), head);
     assert_eq!(sh(&f.work, &["for-each-ref"]), refs);
+
+    // A merge after the commit: the move refuses, as `move_commit` does.
+    sh(&f.work, &["merge", "-q", "--no-ff", "-m", "merge other", "other", "-X", "ours"]);
+    let check = precheck::commit_targets(&f.work, &a, &["main".to_string()], true).unwrap();
+    assert!(check.refusal.is_some());
+    sh(&f.work, &["reset", "-q", "--hard", &head]);
+    assert_eq!(sh(&f.work, &["for-each-ref"]), refs);
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
 }

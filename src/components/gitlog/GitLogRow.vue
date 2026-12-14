@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // Box: one git command: when, how long, how it ended and the command; a click unfolds what it
 // wrote. A failure is red; the command a failure link pointed to is marked and scrolled to.
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import type { GitCall } from "@/api";
 import { t } from "@/i18n";
-import { callKey, useGitLogStore } from "@/stores/gitLog";
+import { callKey, samePath, useGitLogStore } from "@/stores/gitLog";
 import { useReposStore } from "@/stores/repos";
 import FoldChevron from "@/components/ui/tree/FoldChevron.vue";
 
@@ -32,16 +32,22 @@ const status = computed(() => {
 });
 /** The folder's name when it is not the open repository. */
 const elsewhere = computed(() => {
-  const here = repos.current?.path.replace(/\\/g, "/").toLowerCase();
+  const here = repos.current?.path;
+  if (here && samePath(here, props.call.repo)) return null;
   const there = props.call.repo.replace(/\\/g, "/");
-  return here === there.toLowerCase() ? null : there.split("/").filter(Boolean).pop() ?? there;
+  return there.split("/").filter(Boolean).pop() ?? there;
 });
 
-onMounted(async () => {
-  if (log.focused !== key.value) return;
-  await nextTick();
-  el.value?.scrollIntoView({ block: "center" });
-});
+// Scrolled to when a failure link points here, also while the log is already open.
+watch(
+  () => log.focused === key.value,
+  async (focused) => {
+    if (!focused) return;
+    await nextTick();
+    el.value?.scrollIntoView({ block: "center" });
+  },
+  { immediate: true },
+);
 </script>
 
 <template>

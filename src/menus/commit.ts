@@ -278,7 +278,7 @@ function dropConflicts(
   const files = check?.targets.find((c) => c.target === target)?.files ?? [];
   const list = files.join(", ");
   const onTarget = files.length ? t("menus.drop.conflictsOn", { target, files: list }) : false;
-  const replay = check?.replay ? t("menus.drop.replayConflicts", { subject: check.replay.subject }) : false;
+  const replay = check?.refusal || (check?.replay ? t("menus.drop.replayConflicts", { subject: check.replay.subject }) : false);
   return {
     move: onTarget || replay,
     // A copy onto the checked-out branch is a cherry-pick, which stops for the conflicts instead.

@@ -49,6 +49,8 @@ pub struct CommitTargetCheck {
     /// Move only: a later commit of the checked-out branch that no longer applies once the
     /// moved commit is taken out (the move refuses then).
     pub replay: Option<StepConflict>,
+    /// Move only: why the move refuses whatever the target, as `commits::move_commit` would.
+    pub refusal: Option<String>,
 }
 
 /// The subject line of a commit.
@@ -118,19 +120,29 @@ pub fn commit_targets(
         });
     }
     if moving {
-        let later: Vec<String> = git::run(
+        // The same walk as `commits::move_commit`, so both agree on what follows the commit.
+        let walk = git::run(
             repo,
             &[
                 "rev-list",
                 "--reverse",
                 "--topo-order",
-                "--no-merges",
+                "--parents",
                 &format!("{hash}..HEAD"),
             ],
-        )?
-        .lines()
-        .map(str::to_string)
-        .collect();
+        )?;
+        let mut later = Vec::new();
+        for line in walk.lines() {
+            let ids: Vec<&str> = line.split_whitespace().collect();
+            if ids.len() > 2 {
+                out.refusal =
+                    Some("A merge commit follows it on this branch; use Reshape instead.".into());
+                return Ok(out);
+            }
+            if let Some(id) = ids.first() {
+                later.push(id.to_string());
+            }
+        }
         out.replay = replay(repo, &later, &ps[0])?;
     }
     Ok(out)

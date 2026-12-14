@@ -26,7 +26,8 @@ const c = provideCommitTarget(props.request);
     <TargetField v-if="c.targets.length" />
     <WarningNote v-else>{{ t("dialogs.commitTarget.noOtherBranch") }}</WarningNote>
     <p v-if="c.target">{{ c.explanation }}</p>
-    <ConflictFiles v-if="c.conflicts" :message="c.conflicts.message" :files="c.conflicts.files" />
+    <ConflictFiles v-if="c.conflicts?.files.length" :message="c.conflicts.message" :files="c.conflicts.files" />
+    <WarningNote v-else-if="c.conflicts">{{ c.conflicts.message }}</WarningNote>
     <CommandLine v-if="c.target">{{ c.command }}</CommandLine>
     <template #note>{{ t("common.undoNote") }}</template>
     <template #footer>
