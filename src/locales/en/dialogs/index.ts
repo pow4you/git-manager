@@ -10,6 +10,7 @@ import newRepo from "./newRepo.json";
 import parent from "./parent.json";
 import publish from "./publish.json";
 import redate from "./redate.json";
+import release from "./release.json";
 import reshape from "./reshape.json";
 import resplit from "./resplit.json";
 import review from "./review.json";
@@ -20,4 +21,4 @@ import sync from "./sync.json";
 import tag from "./tag.json";
 import worktree from "./worktree.json";
 
-export default { branch, cleanup, clone, completeClone, commitTarget, createPr, merge, newRepo, parent, publish, redate, reshape, resplit, review, schedule, spread, stash, sync, tag, worktree };
+export default { branch, cleanup, clone, completeClone, commitTarget, createPr, merge, newRepo, parent, publish, redate, release, reshape, resplit, review, schedule, spread, stash, sync, tag, worktree };

@@ -711,6 +711,62 @@ export interface PullRequest {
   base: string;
   draft: boolean;
   author: string;
+  /** The head branch lives in a fork; it is fetched as `pull/<n>/head` to show or check out. */
+  fork: boolean;
+  /** Where review stands. */
+  review: ReviewState;
+}
+
+/** `changes`: changes requested; `waiting`: reviewers asked, no verdict yet. */
+export type ReviewState = "approved" | "changes" | "waiting" | "none";
+
+/** One pipeline run: a GitHub Actions workflow run or a GitLab pipeline. */
+export interface Pipeline {
+  id: number;
+  number: number;
+  /** The workflow's name (GitLab: the pipeline's name, else what started it). */
+  name: string;
+  branch: string;
+  sha: string;
+  state: PipelineState;
+  url: string;
+  /** ISO 8601. */
+  startedAt: string;
+  /** ISO 8601; its end once it has finished. */
+  updatedAt: string;
+}
+
+export type PipelineState = "queued" | "running" | "waiting" | "success" | "failure" | "canceled" | "skipped";
+
+export interface Release {
+  /** GitHub's id; 0 on GitLab, where the tag names the release. */
+  id: number;
+  tag: string;
+  name: string;
+  draft: boolean;
+  prerelease: boolean;
+  /** Published, or made for a draft (ISO 8601). */
+  date: string;
+  url: string;
+}
+
+export interface ReleaseDraft {
+  previous: string | null;
+  notes: string;
+  commits: number;
+  /** The forge remote has the tag; when not, it is pushed first. */
+  onRemote: boolean;
+  remote: string;
+  /** GitHub keeps new releases as drafts; GitLab publishes them right away. */
+  drafts: boolean;
+}
+
+export interface NewRelease {
+  tag: string;
+  name: string;
+  notes: string;
+  prerelease: boolean;
+  publish: boolean;
 }
 
 export interface Checks {
@@ -739,6 +795,12 @@ export interface GithubStatus {
   fetchedAt: number | null;
   /** They come from the copy saved on disk, not from the forge just now. */
   stale: boolean;
+  /** Recent runs on the checked-out and the default branch, newest first. */
+  pipelines?: Pipeline[];
+  /** Releases, newest first. */
+  releases?: Release[];
+  /** Why pipelines or releases could not be loaded. */
+  extrasError?: string | null;
 }
 
 export interface PrDraft {
@@ -1039,6 +1101,13 @@ export const api = {
   prDraft: (repo: string, head: string, base: string) => invoke<PrDraft>("pr_draft", { repo, head, base }),
   createPr: (repo: string, head: string, base: string, title: string, body: string, draft: boolean) =>
     invoke<PullRequest>("create_pr", { repo, head, base, title, body, draft }),
+  fetchRequestHead: (repo: string, number: number) => invoke<string>("fetch_request_head", { repo, number }),
+  checkOutForkRequest: (repo: string, number: number) => invoke<string>("check_out_fork_request", { repo, number }),
+  runPipelineAgain: (repo: string, id: number) => invoke<string>("run_pipeline_again", { repo, id }),
+  releaseDraft: (repo: string, tag: string) => invoke<ReleaseDraft>("release_draft", { repo, tag }),
+  createRelease: (repo: string, release: NewRelease) => invoke<Release>("create_release", { repo, release }),
+  publishRelease: (repo: string, id: number) => invoke<Release>("publish_release", { repo, id }),
+  deleteReleaseDraft: (repo: string, id: number) => invoke<null>("delete_release_draft", { repo, id }),
   getSettings: () => invoke<Settings>("get_settings"),
   saveSettings: (settings: Settings) => invoke<Settings>("save_settings", { settings }),
   detectIdes: (rescan = false) => invoke<Ide[]>("detect_ides", { rescan }),

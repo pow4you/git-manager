@@ -5,7 +5,9 @@ import { useGithubStore } from "./github";
 import { useReposStore } from "./repos";
 
 /** The sections of the sidebar, top to bottom. */
-export const SECTION_IDS = ["local", "remote", "worktrees", "stashes", "pulls", "tags"] as const;
+export const SECTION_IDS = ["local", "remote", "worktrees", "stashes", "pulls", "pipelines", "tags", "releases"] as const;
+/** Sections that need the repository to be on GitHub or GitLab. */
+const FORGE_SECTIONS: readonly SectionId[] = ["pulls", "pipelines", "releases"];
 export type SectionId = (typeof SECTION_IDS)[number];
 
 /** What the sidebar remembers per repository. */
@@ -18,7 +20,7 @@ interface SectionsState {
   heights: Partial<Record<SectionId, number>>;
 }
 
-const DEFAULTS: SectionsState = { closed: ["tags"], hidden: [], heights: {} };
+const DEFAULTS: SectionsState = { closed: ["tags", "releases"], hidden: [], heights: {} };
 
 /** The sidebar's sections: which are open, hidden or given the whole height, their heights, and
  * the one filter over all of them. Kept per repository. */
@@ -39,8 +41,8 @@ export const useSidebarSectionsStore = defineStore("sidebarSections", () => {
   /** The section given the whole height (double-click on its header); not kept. */
   const maximized = ref<SectionId | null>(null);
 
-  /** Sections that apply here: pull requests only with a forge. */
-  const available = computed(() => SECTION_IDS.filter((id) => id !== "pulls" || !!github.status?.repo));
+  /** Sections that apply here: pull requests, pipelines and releases only with a forge. */
+  const available = computed(() => SECTION_IDS.filter((id) => !FORGE_SECTIONS.includes(id) || !!github.status?.repo));
   const visible = computed(() => available.value.filter((id) => !state.value.hidden.includes(id)));
 
   function isOpen(id: SectionId) {

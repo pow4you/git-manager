@@ -10,4 +10,6 @@ export * from "./worktree";
 export * from "./tag";
 export * from "./remote";
 export * from "./pullRequest";
+export * from "./pipeline";
+export * from "./release";
 export * from "./sidebarSections";

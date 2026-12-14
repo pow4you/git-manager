@@ -16,6 +16,9 @@
     "remote": "Remote",
     "worktrees": "Worktrees",
     "pulls": "Pull requests",
+    "merges": "Merge requests",
+    "pipelines": "Pipelines",
+    "releases": "Releases",
     "tags": "Tags"
   },
   "empty": {
@@ -27,6 +30,9 @@
     "remote": "No remote branches.",
     "worktrees": "Only this folder. Make another from a branch or commit menu, or with +.",
     "pulls": "No open pull requests.",
+    "merges": "No open merge requests.",
+    "pipelines": "No runs on these branches yet.",
+    "releases": "No releases.",
     "tags": "No tags."
   },
   "newBranch": "New branch...",
@@ -142,7 +148,7 @@
   "pull": {
     "branches": "{head} into {base}",
     "by": "By {author}",
-    "openHint": "Double-click to open it on GitHub",
+    "openHint": "Double-click to open it on {forge}",
     "draft": "draft"
   },
   "checkTagsFailed": "The last check could not reach:",

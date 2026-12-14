@@ -19,6 +19,7 @@ import NewRepoDialog from "@/components/dialogs/newRepo/NewRepoDialog.vue";
 import ParentDialog from "@/components/dialogs/parent/ParentDialog.vue";
 import PublishDialog from "@/components/dialogs/publish/PublishDialog.vue";
 import RedateDialog from "@/components/dialogs/redate/RedateDialog.vue";
+import ReleaseDialog from "@/components/dialogs/release/ReleaseDialog.vue";
 import ReshapeDialog from "@/components/dialogs/reshape/ReshapeDialog.vue";
 import ResplitDialog from "@/components/dialogs/resplit/ResplitDialog.vue";
 import ReviewSheet from "@/components/dialogs/review/ReviewSheet.vue";
@@ -45,6 +46,7 @@ const components: Record<DialogKind, Component> = {
   parent: ParentDialog,
   publish: PublishDialog,
   redate: RedateDialog,
+  release: ReleaseDialog,
   reshape: ReshapeDialog,
   resplit: ResplitDialog,
   review: ReviewSheet,

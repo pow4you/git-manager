@@ -1,11 +1,15 @@
-//! The GitHub provider (github.com and GitHub Enterprise, REST v3): pull requests, checks
-//! (check runs and commit statuses), creating a pull request, the signed-in account, and its
-//! repositories.
+//! The GitHub provider (github.com and GitHub Enterprise, REST v3): pull requests and their
+//! reviews, checks (check runs and commit statuses), Actions runs, releases, creating a pull
+//! request, the signed-in account, and its repositories.
 
 use serde_json::Value;
 
 use super::http::Client;
-use super::{Checks, ForgeRepo, NewAccount, NewRequest, Outcome, PullRequest, RemoteRepo, Tally};
+use super::pipelines::Pipeline;
+use super::releases::{NewRelease, Release};
+use super::{
+    Checks, ForgeRepo, NewAccount, NewRequest, Outcome, PullRequest, RemoteRepo, Tally, gitlab,
+};
 
 /// `/repos/owner/name`.
 fn base(fr: &ForgeRepo) -> String {
@@ -25,10 +29,175 @@ pub(crate) fn repo_size(client: &Client, fr: &ForgeRepo) -> Result<Option<u64>, 
     Ok(info["size"].as_u64().map(|kib| kib * 1024))
 }
 
-/// Open pull requests whose head branch lives in this repository.
+/// Every open pull request, also those from forks.
 pub(crate) fn open_requests(client: &Client, fr: &ForgeRepo) -> Result<Vec<PullRequest>, String> {
     let list = client.get(&format!("{}/pulls?state=open&per_page=100", base(fr)))?;
     Ok(parse_prs(&list, &fr.owner, &fr.name))
+}
+
+/// The verdict of a pull request's reviews: `changes`, `approved` or None.
+pub(crate) fn review_state(
+    client: &Client,
+    fr: &ForgeRepo,
+    number: u64,
+) -> Result<Option<String>, String> {
+    let list = client.get(&format!("{}/pulls/{number}/reviews?per_page=100", base(fr)))?;
+    Ok(verdict(&list))
+}
+
+/// Each reviewer's last approval or change request counts (a dismissed review clears it);
+/// any change request wins over approvals.
+pub fn verdict(reviews: &Value) -> Option<String> {
+    let mut last: Vec<(String, String)> = Vec::new();
+    for r in reviews.as_array().into_iter().flatten() {
+        let who = r["user"]["login"].as_str().unwrap_or("").to_string();
+        let state = r["state"].as_str().unwrap_or("");
+        if !matches!(state, "APPROVED" | "CHANGES_REQUESTED" | "DISMISSED") {
+            continue;
+        }
+        last.retain(|(w, _)| *w != who);
+        last.push((who, state.to_string()));
+    }
+    if last.iter().any(|(_, s)| s == "CHANGES_REQUESTED") {
+        Some("changes".into())
+    } else if last.iter().any(|(_, s)| s == "APPROVED") {
+        Some("approved".into())
+    } else {
+        None
+    }
+}
+
+/// Recent Actions runs on a branch.
+pub(crate) fn runs(
+    client: &Client,
+    fr: &ForgeRepo,
+    branch: &str,
+    count: usize,
+) -> Result<Vec<Pipeline>, String> {
+    let v = client.get(&format!(
+        "{}/actions/runs?branch={}&per_page={count}",
+        base(fr),
+        gitlab::encode(branch)
+    ))?;
+    Ok(parse_runs(&v))
+}
+
+/// Workflow runs from the API's JSON.
+pub fn parse_runs(v: &Value) -> Vec<Pipeline> {
+    v["workflow_runs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|r| {
+            let state = match (r["status"].as_str().unwrap_or(""), r["conclusion"].as_str()) {
+                ("completed", Some("success")) => "success",
+                ("completed", Some("cancelled")) => "canceled",
+                ("completed", Some("skipped" | "neutral")) => "skipped",
+                ("completed", Some("action_required")) => "waiting",
+                ("completed", _) => "failure",
+                ("in_progress", _) => "running",
+                ("waiting" | "action_required", _) => "waiting",
+                _ => "queued",
+            };
+            let started = r["run_started_at"]
+                .as_str()
+                .or_else(|| r["created_at"].as_str())
+                .unwrap_or("");
+            Pipeline {
+                id: r["id"].as_u64().unwrap_or(0),
+                number: r["run_number"].as_u64().unwrap_or(0),
+                name: r["name"].as_str().unwrap_or("").to_string(),
+                branch: r["head_branch"].as_str().unwrap_or("").to_string(),
+                sha: r["head_sha"].as_str().unwrap_or("").to_string(),
+                state: state.into(),
+                url: r["html_url"].as_str().unwrap_or("").to_string(),
+                started_at: started.to_string(),
+                updated_at: r["updated_at"].as_str().unwrap_or(started).to_string(),
+            }
+        })
+        .filter(|p| p.id != 0)
+        .collect()
+}
+
+/// Run the failed jobs of a workflow run again.
+pub(crate) fn rerun(client: &Client, fr: &ForgeRepo, id: u64) -> Result<(), String> {
+    client
+        .post(
+            &format!("{}/actions/runs/{id}/rerun-failed-jobs", base(fr)),
+            &serde_json::json!({}),
+        )
+        .map(|_| ())
+}
+
+/// The newest releases, drafts included when the account may see them.
+pub(crate) fn releases(client: &Client, fr: &ForgeRepo, count: usize) -> Result<Vec<Release>, String> {
+    let v = client.get(&format!("{}/releases?per_page={count}", base(fr)))?;
+    Ok(v.as_array()
+        .into_iter()
+        .flatten()
+        .map(parse_release)
+        .collect())
+}
+
+/// A release from the API's JSON.
+pub fn parse_release(r: &Value) -> Release {
+    let tag = r["tag_name"].as_str().unwrap_or("").to_string();
+    Release {
+        id: r["id"].as_u64().unwrap_or(0),
+        name: r["name"]
+            .as_str()
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or(&tag)
+            .to_string(),
+        tag,
+        draft: r["draft"].as_bool().unwrap_or(false),
+        prerelease: r["prerelease"].as_bool().unwrap_or(false),
+        date: r["published_at"]
+            .as_str()
+            .or_else(|| r["created_at"].as_str())
+            .unwrap_or("")
+            .to_string(),
+        url: r["html_url"].as_str().unwrap_or("").to_string(),
+    }
+}
+
+/// Make a release of a tag that the repository already has; a draft unless `publish`.
+pub(crate) fn create_release(
+    client: &Client,
+    fr: &ForgeRepo,
+    r: &NewRelease,
+    name: &str,
+) -> Result<Release, String> {
+    let v = client.post(
+        &format!("{}/releases", base(fr)),
+        &serde_json::json!({
+            "tag_name": r.tag,
+            "name": name,
+            "body": r.notes,
+            "draft": !r.publish,
+            "prerelease": r.prerelease,
+        }),
+    )?;
+    Ok(parse_release(&v))
+}
+
+/// Publish a draft release.
+pub(crate) fn publish_release(client: &Client, fr: &ForgeRepo, id: u64) -> Result<Release, String> {
+    let v = client.patch(
+        &format!("{}/releases/{id}", base(fr)),
+        &serde_json::json!({ "draft": false }),
+    )?;
+    Ok(parse_release(&v))
+}
+
+/// Delete a release that is still a draft; a published one is refused here.
+pub(crate) fn delete_draft(client: &Client, fr: &ForgeRepo, id: u64) -> Result<(), String> {
+    let path = format!("{}/releases/{id}", base(fr));
+    let r = client.get(&path)?;
+    if !r["draft"].as_bool().unwrap_or(false) {
+        return Err("This release is published; delete it on GitHub if you mean to.".into());
+    }
+    client.delete(&path)
 }
 
 /// The combined checks of one commit.
@@ -60,8 +229,18 @@ pub(crate) fn create_request(
     Ok(parse_pr(&v))
 }
 
+/// A pull request from the API's JSON; `full` is this repository's `owner/name`, lower case.
+fn parse_pr_in(v: &Value, full: &str) -> PullRequest {
+    let mut pr = parse_pr(v);
+    pr.fork = v["head"]["repo"]["full_name"]
+        .as_str()
+        .is_none_or(|f| f.to_lowercase() != full);
+    pr
+}
+
 /// A pull request from the API's JSON.
 fn parse_pr(v: &Value) -> PullRequest {
+    let asked = |k: &str| v[k].as_array().is_some_and(|a| !a.is_empty());
     PullRequest {
         number: v["number"].as_u64().unwrap_or(0),
         title: v["title"].as_str().unwrap_or("").to_string(),
@@ -71,23 +250,20 @@ fn parse_pr(v: &Value) -> PullRequest {
         base: v["base"]["ref"].as_str().unwrap_or("").to_string(),
         draft: v["draft"].as_bool().unwrap_or(false),
         author: v["user"]["login"].as_str().unwrap_or("").to_string(),
+        fork: false,
+        review: if asked("requested_reviewers") || asked("requested_teams") {
+            "waiting".into()
+        } else {
+            super::no_review()
+        },
     }
 }
 
-/// Open PRs whose head branch lives in this repository (not in a fork).
+/// Open PRs, each marked when its head branch lives in a fork (or a deleted one).
 pub fn parse_prs(list: &Value, owner: &str, name: &str) -> Vec<PullRequest> {
     let full = format!("{owner}/{name}").to_lowercase();
     list.as_array()
-        .map(|a| {
-            a.iter()
-                .filter(|v| {
-                    v["head"]["repo"]["full_name"]
-                        .as_str()
-                        .is_some_and(|f| f.to_lowercase() == full)
-                })
-                .map(parse_pr)
-                .collect()
-        })
+        .map(|a| a.iter().map(|v| parse_pr_in(v, &full)).collect())
         .unwrap_or_default()
 }
 
@@ -235,7 +411,7 @@ mod tests {
     }
 
     #[test]
-    fn fork_prs_are_left_out() {
+    fn fork_prs_are_marked() {
         let list = json!([
             { "number": 4, "title": "Search", "html_url": "https://github.com/lea/card/pull/4",
               "draft": false, "user": { "login": "lea" },
@@ -249,10 +425,58 @@ mod tests {
               "head": { "ref": "x", "sha": "1", "repo": null }, "base": { "ref": "main" } }
         ]);
         let prs = parse_prs(&list, "lea", "card");
-        assert_eq!(prs.len(), 1);
+        assert_eq!(prs.len(), 3);
         assert_eq!(prs[0].number, 4);
         assert_eq!(prs[0].head, "search");
         assert_eq!(prs[0].author, "lea");
+        let forks: Vec<bool> = prs.iter().map(|p| p.fork).collect();
+        assert_eq!(forks, [false, true, true]);
+        assert_eq!(prs[0].review, "none");
+    }
+
+    #[test]
+    fn reviews_give_a_verdict() {
+        let reviews = json!([
+            { "user": { "login": "a" }, "state": "CHANGES_REQUESTED" },
+            { "user": { "login": "b" }, "state": "APPROVED" },
+            { "user": { "login": "a" }, "state": "COMMENTED" },
+        ]);
+        assert_eq!(verdict(&reviews).as_deref(), Some("changes"));
+        let reviews = json!([
+            { "user": { "login": "a" }, "state": "CHANGES_REQUESTED" },
+            { "user": { "login": "a" }, "state": "APPROVED" },
+        ]);
+        assert_eq!(verdict(&reviews).as_deref(), Some("approved"));
+        let reviews = json!([
+            { "user": { "login": "a" }, "state": "APPROVED" },
+            { "user": { "login": "a" }, "state": "DISMISSED" },
+        ]);
+        assert_eq!(verdict(&reviews), None);
+    }
+
+    #[test]
+    fn runs_get_one_state() {
+        let v = json!({ "workflow_runs": [
+            { "id": 1, "run_number": 7, "name": "CI", "head_branch": "main", "head_sha": "a",
+              "status": "completed", "conclusion": "timed_out", "html_url": "u",
+              "run_started_at": "2026-12-01T10:00:00Z", "updated_at": "2026-12-01T10:05:00Z" },
+            { "id": 2, "status": "in_progress", "conclusion": null, "created_at": "2026-12-02T10:00:00Z" },
+            { "id": 3, "status": "queued" },
+            { "id": 4, "status": "completed", "conclusion": "cancelled" },
+        ]});
+        let states: Vec<String> = parse_runs(&v).into_iter().map(|p| p.state).collect();
+        assert_eq!(states, ["failure", "running", "queued", "canceled"]);
+        let first = &parse_runs(&v)[0];
+        assert_eq!((first.number, first.name.as_str()), (7, "CI"));
+        assert_eq!(parse_runs(&v)[1].started_at, "2026-12-02T10:00:00Z");
+    }
+
+    #[test]
+    fn releases_fall_back_to_the_tag() {
+        let r = parse_release(&json!({ "id": 9, "tag_name": "v1.2", "name": "", "draft": true,
+            "prerelease": false, "published_at": null, "created_at": "2026-12-01T10:00:00Z",
+            "html_url": "u" }));
+        assert_eq!((r.name.as_str(), r.draft, r.date.as_str()), ("v1.2", true, "2026-12-01T10:00:00Z"));
     }
 
     #[test]

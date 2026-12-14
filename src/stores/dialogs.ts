@@ -52,6 +52,8 @@ export interface DialogPayloads {
   /** Fetch what a partial clone lacks: more history, all files, other folders, every branch. */
   completeClone: { action: "history" | "files" | "folders" | "branches" };
   publish: {};
+  /** `tag`: the tag to release; null picks the newest one without a release. */
+  release: { tag: string | null };
   confirm: ConfirmOptions & { resolve: (ok: boolean) => void };
 }
 export type DialogKind = keyof DialogPayloads;
