@@ -11,6 +11,7 @@ import BranchDialog from "@/components/dialogs/branch/BranchDialog.vue";
 import CleanupDialog from "@/components/dialogs/cleanup/CleanupDialog.vue";
 import CloneDialog from "@/components/dialogs/clone/CloneDialog.vue";
 import CommitTargetDialog from "@/components/dialogs/commitTarget/CommitTargetDialog.vue";
+import CompleteCloneDialog from "@/components/dialogs/completeClone/CompleteCloneDialog.vue";
 import ConfirmDialog from "@/components/dialogs/confirm/ConfirmDialog.vue";
 import CreatePrDialog from "@/components/dialogs/createPr/CreatePrDialog.vue";
 import MergeDialog from "@/components/dialogs/merge/MergeDialog.vue";
@@ -36,6 +37,7 @@ const components: Record<DialogKind, Component> = {
   branch: BranchDialog,
   cleanup: CleanupDialog,
   clone: CloneDialog,
+  completeClone: CompleteCloneDialog,
   commitTarget: CommitTargetDialog,
   confirm: ConfirmDialog,
   createPr: CreatePrDialog,

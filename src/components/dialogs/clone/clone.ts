@@ -1,7 +1,8 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { CloneProgress, Profile, RemoteRepo } from "@/api";
+import type { AddedRepo, CloneFolders, CloneProgress, Profile, RemoteHeads, RemoteRepo } from "@/api";
 import { api, errorText } from "@/api";
+import { cloneCommand, everything, formatSize, isEverything, toOptions } from "@/cloneOptions";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
@@ -27,14 +28,16 @@ export function age(iso: string) {
   return t("dialogs.clone.age.years", { n: Math.floor(days / 365) });
 }
 
+/** The error of a clone stopped with the Stop button (`git::CANCELLED`). */
+const STOPPED = "Stopped.";
+
 /**
  * Clone: from the signed-in accounts' repository lists or from a pasted URL, into a folder, with
- * progress.
+ * options for big repositories (M27), progress, and a folders step for a clone of picked folders.
  */
 function create(request: DialogRequest<"clone">) {
   const dialogs = useDialogsStore();
   const repoList = useReposStore();
-  const close = () => dialogs.close(request);
 
   const tab = ref<"github" | "url">("github");
   const parent = ref(repoList.defaultParent);
@@ -54,6 +57,35 @@ function create(request: DialogRequest<"clone">) {
   const progress = ref<CloneProgress | null>(null);
   const error = ref<string | null>(null);
   let unlisten: UnlistenFn | null = null;
+
+  // Options: folded, with a one-line summary.
+  const choices = reactive(everything());
+  const optionsOpen = ref(false);
+  const options = computed(() => toOptions(choices));
+  const summary = computed(() => {
+    const parts: string[] = [];
+    if (choices.history === "depth") parts.push(t("dialogs.clone.summary.depth", Math.max(1, Math.floor(choices.depth) || 1)));
+    if (choices.history === "since") parts.push(t("dialogs.clone.summary.since", { date: choices.since }));
+    if (choices.files === "needed") parts.push(t("dialogs.clone.summary.files"));
+    if (options.value.branch) parts.push(t("dialogs.clone.summary.branch", { branch: options.value.branch }));
+    if (choices.folders === "pick") parts.push(t("dialogs.clone.summary.folders"));
+    if (choices.submodules) parts.push(t("dialogs.clone.summary.submodules"));
+    return isEverything(options.value) && !choices.submodules ? t("dialogs.clone.summary.everything") : parts.join(" · ");
+  });
+  /** About what a full clone downloads, when the forge said. */
+  const fullSize = computed(() => (tab.value === "github" && selected.value?.size ? formatSize(selected.value.size) : ""));
+
+  // Branches: listed from the remote (`git ls-remote`) once One branch is picked.
+  const heads = ref<RemoteHeads | null>(null);
+  const headsFor = ref("");
+  const headsLoading = ref(false);
+  const headsError = ref<string | null>(null);
+
+  // The folders step, after a clone of picked folders.
+  const step = ref<"source" | "folders">("source");
+  const added = ref<AddedRepo | null>(null);
+  const folders = ref<CloneFolders | null>(null);
+  const picked = ref<string[]>([]);
 
   onMounted(async () => {
     try {
@@ -99,13 +131,42 @@ function create(request: DialogRequest<"clone">) {
     if (!folder.value || folder.value === autoFolder) folder.value = autoFolder = folderFor(u);
   });
 
+  async function loadHeads() {
+    const s = source.value;
+    if (choices.branches !== "one" || !s || headsFor.value === s.url) return;
+    headsFor.value = s.url;
+    headsLoading.value = true;
+    headsError.value = null;
+    try {
+      const h = await api.remoteHeads(s.url, s.login);
+      if (headsFor.value !== s.url) return;
+      heads.value = h;
+      if (!h.branches.includes(choices.branch)) choices.branch = h.default ?? h.branches[0] ?? "";
+    } catch (e) {
+      if (headsFor.value === s.url) {
+        heads.value = null;
+        headsError.value = errorText(e);
+      }
+    } finally {
+      if (headsFor.value === s.url) headsLoading.value = false;
+    }
+  }
+
   const source = computed(() =>
     tab.value === "github"
       ? selected.value && { url: selected.value.cloneUrl, login: selected.value.account }
       : url.value.trim() && { url: url.value.trim(), login: login.value || null },
   );
+  watch([() => choices.branches, () => source.value && source.value.url], () => void loadHeads());
+
+  const command = computed(() => (source.value ? cloneCommand(source.value.url, folder.value.trim(), options.value) : ""));
+
   const sep = computed(() => (parent.value.includes("\\") ? "\\" : "/"));
   const target = computed(() => `${parent.value.replace(/[\\/]+$/, "")}${sep.value}${folder.value.trim()}`);
+
+  async function listenProgress() {
+    unlisten ??= await listen<CloneProgress>("clone-progress", (e) => (progress.value = e.payload));
+  }
 
   async function submit() {
     const s = source.value;
@@ -114,16 +175,65 @@ function create(request: DialogRequest<"clone">) {
     error.value = null;
     progress.value = { phase: t("dialogs.clone.connecting"), percent: 0, overall: 0 };
     try {
-      unlisten ??= await listen<CloneProgress>("clone-progress", (e) => (progress.value = e.payload));
-      const added = await api.cloneRepo(s.url, parent.value, folder.value, s.login);
-      close();
-      await repoList.created(added, "cloned");
+      await listenProgress();
+      added.value = await api.cloneRepo(s.url, parent.value, folder.value, s.login, options.value);
+      progress.value = null;
+      if (options.value.sparse) await openFolders();
+      else await finish();
     } catch (e) {
-      error.value = errorText(e);
+      const text = errorText(e);
+      error.value = text === STOPPED ? t("dialogs.clone.stopped") : text;
       progress.value = null;
     } finally {
       busy.value = false;
     }
+  }
+
+  /** The folders step: top-level folders with their file counts. */
+  async function openFolders() {
+    step.value = "folders";
+    try {
+      folders.value = await api.cloneFolders(added.value!.entry.path);
+    } catch (e) {
+      error.value = errorText(e);
+    }
+  }
+
+  /** Check out the picked folders, or every folder (null), then open the clone. */
+  async function checkOut(list: string[] | null) {
+    if (busy.value || !added.value) return;
+    busy.value = true;
+    error.value = null;
+    progress.value = { phase: "Updating files", percent: 0, overall: 0 };
+    try {
+      await listenProgress();
+      await api.setCloneFolders(added.value.entry.path, list);
+      await finish();
+    } catch (e) {
+      const text = errorText(e);
+      error.value = text === STOPPED ? t("dialogs.clone.stoppedFolders") : text;
+    } finally {
+      progress.value = null;
+      busy.value = false;
+    }
+  }
+
+  /** Close and open the clone. */
+  async function finish() {
+    dialogs.close(request);
+    if (added.value) await repoList.created(added.value, "cloned");
+  }
+
+  /** Closing during the folders step keeps the clone as it is (top-level files) and opens it. */
+  function close() {
+    if (busy.value) return;
+    if (step.value === "folders") void finish();
+    else dialogs.close(request);
+  }
+
+  /** Stop the clone (its folder is removed) or the checkout of folders. */
+  function stop() {
+    void api.cancelClone();
   }
 
   return reactive({
@@ -146,6 +256,21 @@ function create(request: DialogRequest<"clone">) {
     pick,
     close,
     submit,
+    choices,
+    optionsOpen,
+    options,
+    summary,
+    fullSize,
+    heads,
+    headsLoading,
+    headsError,
+    command,
+    step,
+    added,
+    folders,
+    picked,
+    checkOut,
+    stop,
   });
 }
 

@@ -7,11 +7,13 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 use base64::Engine;
 use serde::Serialize;
 
+use crate::cloning;
 use crate::forge::http::Client;
 use crate::forge::{self, Host, NewAccount, RemoteRepo, auth};
 use crate::git;
@@ -342,13 +344,15 @@ pub fn parse_progress(line: &str) -> Option<CloneProgress> {
     })
 }
 
-/// `git clone --progress` into `parent/folder`, signing in as `login` when given (on the URL's
-/// host, else github.com).
+/// `git clone --progress` into `parent/folder` with the dialog's `options`, signing in as
+/// `login` when given (on the URL's host, else github.com). Stopped through
+/// [`cloning::cancel`], it removes the half-made folder.
 pub fn clone(
     parent: &Path,
     url: &str,
     folder: &str,
     login: Option<&str>,
+    options: &cloning::Options,
     on_progress: &mut dyn FnMut(CloneProgress),
 ) -> Result<PathBuf, String> {
     let url = url.trim();
@@ -369,23 +373,69 @@ pub fn clone(
     }
     let target = parent.join(folder);
     check_target(&target)?;
-    let host = forge::parse_url(url).map_or_else(|| "github.com".to_string(), |(h, _)| h);
-    let pin = login.map(|l| format!("{}={l}", auth::credential_key(&host)));
+    let existed = target.exists();
+    let pin = login.map(|l| credential_pin(url, l));
+    let flags = options.args()?;
     let mut args: Vec<&str> = Vec::new();
     if let Some(p) = &pin {
         args.extend(["-c", p]);
     }
-    args.extend(["clone", "--progress", "--", url, folder]);
-    let mut last = 0;
-    git::run_progress(parent, &args, &mut |line| {
-        if let Some(p) = parse_progress(line)
-            && (p.overall != last || p.percent == 100)
-        {
-            last = p.overall;
-            on_progress(p);
+    args.extend(["clone", "--progress"]);
+    args.extend(flags.iter().map(String::as_str));
+    args.extend(["--", url, folder]);
+    let mut last = (String::new(), 0);
+    cloning::CANCEL.store(false, Ordering::Relaxed);
+    let out = git::run_progress_cancel(
+        parent,
+        &args,
+        &mut |line| {
+            if let Some(p) = parse_progress(line)
+                && ((p.phase.as_str(), p.overall) != (last.0.as_str(), last.1) || p.percent == 100)
+            {
+                last = (p.phase.clone(), p.overall);
+                on_progress(p);
+            }
+        },
+        &cloning::CANCEL,
+    );
+    if let Err(e) = out {
+        if e == git::CANCELLED {
+            remove_half_made(&target, existed);
         }
-    })?;
+        return Err(e);
+    }
     Ok(target)
+}
+
+/// The `-c credential.<host>.username=<login>` value that signs in to `url`'s host as `login`.
+pub fn credential_pin(url: &str, login: &str) -> String {
+    let host = forge::parse_url(url).map_or_else(|| "github.com".to_string(), |(h, _)| h);
+    format!("{}={login}", auth::credential_key(&host))
+}
+
+/// Remove what a stopped clone left in `target`; an empty folder that was there before stays.
+/// Retried for a few seconds, since on Windows git's helpers can hold files a moment longer.
+fn remove_half_made(target: &Path, existed: bool) {
+    for _ in 0..20 {
+        let gone = if existed {
+            fs::read_dir(target).map_or(true, |entries| {
+                entries.flatten().all(|e| {
+                    let p = e.path();
+                    if p.is_dir() {
+                        fs::remove_dir_all(&p).is_ok()
+                    } else {
+                        fs::remove_file(&p).is_ok()
+                    }
+                })
+            })
+        } else {
+            fs::remove_dir_all(target).is_ok() || !target.exists()
+        };
+        if gone {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
 }
 
 // ----- publish -----

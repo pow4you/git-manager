@@ -24,5 +24,59 @@
     "days": "{n}d ago",
     "months": "{n}mo ago",
     "years": "{n}y ago"
+  },
+  "stopped": "Stopped. The half-made folder was removed.",
+  "stoppedFolders": "Stopped. The folders checked out so far stay; pick again or close to open the clone as it is.",
+  "fullSize": "about {size} in full",
+  "summary": {
+    "everything": "Everything, the same as plain git clone",
+    "depth": "last commit | last {n} commits",
+    "since": "history since {date}",
+    "files": "files when needed",
+    "branch": "only {branch}",
+    "folders": "folders picked next",
+    "submodules": "with submodules"
+  },
+  "options": {
+    "title": "Options",
+    "history": "History",
+    "allHistory": "All",
+    "last": "Last",
+    "commits": "commits",
+    "since": "Since",
+    "historyHint": "Older commits stay on the server. This clone's part of the sidebar fetches more history later.",
+    "files": "File contents",
+    "allFiles": "All now",
+    "whenNeeded": "When needed",
+    "filesHint": "Each file version is downloaded the first time it is checked out or opened. Browsing history works without them.",
+    "branches": "Branches",
+    "allBranches": "All",
+    "oneBranch": "One",
+    "pickSourceFirst": "Pick a repository first.",
+    "loadingBranches": "Loading branches...",
+    "defaultBranch": "{branch} (default)",
+    "folders": "Folders",
+    "allFolders": "All",
+    "pickFolders": "Pick after cloning",
+    "foldersHint": "Only the top-level files are checked out at first; you pick the folders next.",
+    "submodules": "Submodules",
+    "withSubmodules": "Clone submodules too, with the same options"
+  },
+  "phase": {
+    "connect": "Connecting",
+    "receive": "Receiving",
+    "resolve": "Resolving",
+    "checkout": "Checking out"
+  },
+  "folders": {
+    "title": "Pick folders to check out",
+    "intro": "{name} is cloned with its top-level files. Which folders should it check out?",
+    "loading": "Reading the folders...",
+    "filter": "Filter folders",
+    "writes": "Checks out {files} of {total} files.",
+    "every": "Every folder",
+    "checkOut": "Check out {n} folder | Check out {n} folders",
+    "topOnly": "Top-level files only",
+    "note": "Change the folders any time under This clone in the sidebar."
   }
 }

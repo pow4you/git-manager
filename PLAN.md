@@ -70,7 +70,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M24 | Speed on big repositories | built, not merged | M19 |
 | M25 | Forge layer: GitHub and GitLab | built | M19 |
 | M26 | Pull and merge requests, pipelines, releases | built, in review | M22, M25 |
-| M27 | Clone dialog with big-repository options | planned | M24, M25 |
+| M27 | Clone dialog with big-repository options | built, not merged | M24, M25 |
 | **Phase 8: trust, then deeper history work (proposed 2026-12-14, not approved)** | | | |
 | M28 | Tidy-up: shared mechanics, same components | proposed | M21 |
 | M29 | Sizing on the golden ratio | proposed | M28 |
@@ -623,6 +623,14 @@ Git Revenge's layout on the M11 dialog:
 5. After the clone the profile is applied, as now. A clone that holds less than the whole repository gets a "This clone" part in the sidebar: Fetch more history (a year, 1,000 commits, all), Download all files (with a size estimate), Change folders, Fetch every branch.
 
 Checked by cloning a large public repo with each option, and by browsing a partial clone without triggering downloads (M24 step 6).
+
+**Built 2026-12-14** (`cloning.rs`, `dialogs/clone/`, `dialogs/completeClone/`, `sidebar/thisClone/`):
+- Options part folded under the folder fields, summary line ("Everything, the same as plain git clone", or "last 50 commits · files when needed · only main"), and the full size from the forge list when it says (GitHub `size`; GitLab `statistics.repository_size`, members with Reporter and up). The command under the dialog is built by `src/cloneOptions.ts`, the real one by `cloning::Options::args`; both have the same test cases.
+- History limits add `--no-single-branch` unless one branch is picked, since `--depth` alone clones one branch. Submodules follow the other options (`--shallow-submodules`, `--also-filter-submodules`).
+- Folders: changed from `--no-checkout --sparse` to `--sparse` alone. A `--no-checkout` clone has an empty index, so `git status` lists every file as deleted until the folders are picked; with `--sparse` the clone is whole at every step (top-level files), and closing the folders step keeps it that way. The step lists top-level folders with file counts (`git ls-tree -r`) and how many files the checkout writes; Check out runs `git sparse-checkout set --cone`, Every folder `git sparse-checkout disable`.
+- Progress by phase (connecting, receiving, resolving, checking out). Stop kills git with its helpers (process group on Unix, `taskkill /T` on Windows) and removes the half-made folder.
+- This clone (sidebar, only when the clone lacks something; read from the clone's own config and `.git/shallow`, so clones made elsewhere show it too): Fetch more (a year further back than the shallow boundary, 1,000 commits, or `--unshallow`), Download (drops `partialclonefilter` and runs `git fetch --refetch`, git 2.36+; the filter is put back if it fails or is stopped; the estimate is the forge's size less `git count-objects`), Change folders, Fetch all (`git remote set-branches <remote> '*'`). Each opens a dialog with the commands first.
+- Checked with unit tests, a fixture test that clones a local repository with every option and completes it step by step, and in the browser build with mock data (`?partial` shows a partial clone). Not yet: a large public repository in the desktop app, and browsing it without downloads, which needs M24 (PR 10).
 
 Why this order:
 - M20 first (decided 2026-12-12): finding and picking branches and commits is needed now. It needs only M19, and it brings the fuzzy matching, favourites and sorting that the sidebar (M22) reuses.

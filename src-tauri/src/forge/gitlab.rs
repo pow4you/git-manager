@@ -35,6 +35,13 @@ pub(crate) fn default_branch(client: &Client, fr: &ForgeRepo) -> Result<Option<S
     Ok(info["default_branch"].as_str().map(str::to_string))
 }
 
+/// The project's repository size in bytes (`statistics.repository_size`; GitLab shows it to
+/// members with the Reporter role and up, so it can be missing).
+pub(crate) fn repo_size(client: &Client, fr: &ForgeRepo) -> Result<Option<u64>, String> {
+    let info = client.get(&format!("{}?statistics=true", base(fr)))?;
+    Ok(info["statistics"]["repository_size"].as_u64())
+}
+
 /// Every open merge request, also those from forks.
 pub(crate) fn open_requests(client: &Client, fr: &ForgeRepo) -> Result<Vec<PullRequest>, String> {
     let list = client.get(&format!(
@@ -309,7 +316,7 @@ pub(crate) fn repositories(
     page: usize,
 ) -> Result<Vec<RemoteRepo>, String> {
     let v = client.get(&format!(
-        "/projects?membership=true&order_by=last_activity_at&sort=desc&per_page=100&page={page}"
+        "/projects?membership=true&statistics=true&order_by=last_activity_at&sort=desc&per_page=100&page={page}"
     ))?;
     Ok(parse_repos(&client.host.name, &v, account))
 }
@@ -337,6 +344,7 @@ pub fn parse_repos(host: &str, list: &Value, account: &str) -> Vec<RemoteRepo> {
                         .unwrap_or_default()
                         .to_string(),
                     account: account.to_string(),
+                    size: r["statistics"]["repository_size"].as_u64(),
                 })
                 .filter(|r| !r.full_name.is_empty() && !r.clone_url.is_empty())
                 .collect()

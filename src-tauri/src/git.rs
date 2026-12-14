@@ -13,6 +13,7 @@ use std::collections::VecDeque;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -430,22 +431,84 @@ pub fn records(out: &str, sep: char) -> impl Iterator<Item = &str> {
         .filter(|r| !r.trim().is_empty())
 }
 
+/// The error of a command stopped through the `cancel` flag of [`run_progress_cancel`].
+pub const CANCELLED: &str = "Stopped.";
+
 /// Run git and pass each progress line on stderr (split on `\r` and `\n`) to `on_line`, for
-/// `git clone --progress`. Returns the last stderr lines as the error when git fails.
-pub fn run_progress(
+/// `git clone --progress` and fetches. Returns the last stderr lines as the error when git
+/// fails. Stops git when `cancel` becomes true, failing with [`CANCELLED`].
+/// A watcher thread checks the flag every 100 ms and kills the process; the helpers git
+/// started (`git-remote-https`, `index-pack`) end when their pipes close.
+pub fn run_progress_cancel(
     dir: &Path,
     args: &[&str],
     on_line: &mut dyn FnMut(&str),
+    cancel: &AtomicBool,
 ) -> Result<(), String> {
-    use std::io::Read;
     let started = start();
-    let mut child = command(dir, args)
+    let mut cmd = command(dir, args);
+    // Its own process group, so Cancel stops git's helpers too (see `kill_tree`).
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    let mut child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| observe_error(dir, args, started, format!("{SPAWN_ERROR}: {e}")))?;
     let mut stderr = child.stderr.take().ok_or("no stderr")?;
+    let child = Mutex::new(child);
+    let done = AtomicBool::new(false);
+    let stopped = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !done.load(Ordering::Relaxed) {
+                if cancel.load(Ordering::Relaxed)
+                    && !stopped.swap(true, Ordering::Relaxed)
+                    && let Ok(mut c) = child.lock()
+                {
+                    kill_tree(&mut c);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        });
+        let out = read_progress(dir, args, started, &mut stderr, on_line, &child);
+        done.store(true, Ordering::Relaxed);
+        match out {
+            Err(_) if stopped.load(Ordering::Relaxed) => Err(CANCELLED.to_string()),
+            out => out,
+        }
+    })
+}
+
+/// Stop git and the helpers it started (`git-remote-https`, `index-pack`), which hold its
+/// stderr open and would keep the progress reader waiting: the process group on Unix, the
+/// process tree on Windows.
+fn kill_tree(child: &mut std::process::Child) {
+    let pid = child.id().to_string();
+    #[cfg(unix)]
+    let _ = Command::new("kill").args(["-KILL", "--", &format!("-{pid}")]).status();
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &pid])
+            .creation_flags(0x0800_0000)
+            .status();
+    }
+    let _ = child.kill();
+}
+
+/// The reading half of [`run_progress_cancel`]: stderr line by line, then the exit status.
+fn read_progress(
+    dir: &Path,
+    args: &[&str],
+    started: (u128, Instant),
+    stderr: &mut std::process::ChildStderr,
+    on_line: &mut dyn FnMut(&str),
+    child: &Mutex<std::process::Child>,
+) -> Result<(), String> {
+    use std::io::Read;
     let (mut buf, mut line, mut tail) = ([0u8; 4096], Vec::new(), Vec::<String>::new());
     let mut flush = |line: &mut Vec<u8>, tail: &mut Vec<String>| {
         if line.is_empty() {
@@ -479,6 +542,8 @@ pub fn run_progress(
     }
     flush(&mut line, &mut tail);
     let status = child
+        .lock()
+        .map_err(|e| e.to_string())?
         .wait()
         .map_err(|e| observe_error(dir, args, started, e.to_string()))?;
     observe(
@@ -512,6 +577,27 @@ pub fn run_progress(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(unix)]
+    fn cancel_stops_git_and_its_children() {
+        let cancel = AtomicBool::new(false);
+        let started = Instant::now();
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(Duration::from_millis(300));
+                cancel.store(true, Ordering::Relaxed);
+            });
+            let out = run_progress_cancel(
+                &std::env::temp_dir(),
+                &["-c", "alias.wait=!sleep 20", "wait"],
+                &mut |_| {},
+                &cancel,
+            );
+            assert_eq!(out, Err(CANCELLED.to_string()));
+        });
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
 
     #[test]
     fn tells_reads_from_writes() {

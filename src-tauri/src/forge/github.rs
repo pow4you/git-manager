@@ -22,6 +22,13 @@ pub(crate) fn default_branch(client: &Client, fr: &ForgeRepo) -> Result<Option<S
     Ok(info["default_branch"].as_str().map(str::to_string))
 }
 
+/// The repository's size in bytes, as GitHub reports it (`size`, in KiB, about what a full
+/// clone downloads).
+pub(crate) fn repo_size(client: &Client, fr: &ForgeRepo) -> Result<Option<u64>, String> {
+    let info = client.get(&base(fr))?;
+    Ok(info["size"].as_u64().map(|kib| kib * 1024))
+}
+
 /// Every open pull request, also those from forks.
 pub(crate) fn open_requests(client: &Client, fr: &ForgeRepo) -> Result<Vec<PullRequest>, String> {
     let list = client.get(&format!("{}/pulls?state=open&per_page=100", base(fr)))?;
@@ -357,6 +364,7 @@ pub fn parse_repos(host: &str, list: &Value, account: &str) -> Vec<RemoteRepo> {
                     fork: r["fork"].as_bool().unwrap_or(false),
                     pushed_at: r["pushed_at"].as_str().unwrap_or_default().to_string(),
                     account: account.to_string(),
+                    size: r["size"].as_u64().map(|kib| kib * 1024),
                 })
                 .filter(|r| !r.full_name.is_empty() && !r.clone_url.is_empty())
                 .collect()

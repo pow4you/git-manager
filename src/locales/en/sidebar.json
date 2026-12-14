@@ -93,6 +93,18 @@
     "committed": "Recently committed",
     "name": "By name"
   },
+  "thisClone": {
+    "title": "This clone",
+    "history": "Since {date}",
+    "fetchMore": "Fetch more",
+    "files": "Files when needed",
+    "downloadAll": "Download",
+    "folders": "{n} folder | {n} folders",
+    "topOnly": "Top-level files only",
+    "changeFolders": "Change",
+    "branch": "Only {branch}",
+    "fetchBranches": "Fetch all"
+  },
   "sectionBar": {
     "hint": "Click to fold, double-click to give it the whole height",
     "restore": "Double-click to give the other sections their room back"

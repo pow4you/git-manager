@@ -29,6 +29,7 @@ mod branches;
 mod branching;
 mod changes;
 mod cleanup;
+mod cloning;
 mod commit_plan;
 mod commits;
 mod find;
@@ -483,8 +484,9 @@ async fn remote_repos(app: AppHandle) -> Result<hub::RemoteRepoList, String> {
     blocking(move || Ok(hub::remote_repos(&accounts))).await
 }
 
-/// Clone `url` into `parent/folder`, reporting progress as `clone-progress` events, apply the
-/// profile of `login` when one matches, and add the clone to the list.
+/// Clone `url` into `parent/folder` with the dialog's `options`, reporting progress as
+/// `clone-progress` events, apply the profile of `login` when one matches, and add the clone
+/// to the list. [`cancel_clone`] stops it and removes the half-made folder.
 #[tauri::command]
 async fn clone_repo(
     app: AppHandle,
@@ -492,6 +494,7 @@ async fn clone_repo(
     parent: String,
     folder: String,
     login: Option<String>,
+    options: Option<cloning::Options>,
 ) -> Result<AddedRepo, String> {
     let list = profiles::load(&config_dir(&app)?)?;
     blocking(move || {
@@ -501,6 +504,7 @@ async fn clone_repo(
             &url,
             &folder,
             login.as_deref(),
+            &options.unwrap_or_default(),
             &mut |p| {
                 let _ = emitter.emit("clone-progress", p);
             },
@@ -516,6 +520,80 @@ async fn clone_repo(
         }
         let (repos, entry) = repos::add_entry(&app, &path.to_string_lossy())?;
         Ok(AddedRepo { repos, entry })
+    })
+    .await
+}
+
+/// Stop the clone, or the fetch of the This clone part, that runs now.
+#[tauri::command]
+fn cancel_clone() {
+    cloning::cancel();
+}
+
+/// The branches of a repository before cloning it (`git ls-remote`), signing in as `login`.
+#[tauri::command]
+async fn remote_heads(url: String, login: Option<String>) -> Result<cloning::RemoteHeads, String> {
+    blocking(move || {
+        let pin = login.as_deref().map(|l| hub::credential_pin(&url, l));
+        cloning::remote_heads(&url, pin.as_deref())
+    })
+    .await
+}
+
+/// Top-level folders of HEAD with file counts, and those a sparse checkout holds now.
+#[tauri::command]
+async fn clone_folders(repo: String) -> Result<cloning::Folders, String> {
+    blocking(move || cloning::folders(&PathBuf::from(repo))).await
+}
+
+/// Check out these top-level folders only, or every folder when None, reporting progress as
+/// `clone-progress` events.
+#[tauri::command]
+async fn set_clone_folders(
+    app: AppHandle,
+    repo: String,
+    folders: Option<Vec<String>>,
+) -> Result<(), String> {
+    blocking(move || {
+        cloning::set_folders(&PathBuf::from(repo), folders.as_deref(), &mut |p| {
+            let _ = app.emit("clone-progress", p);
+        })
+    })
+    .await
+}
+
+/// What the open repository holds less of than the whole repository (the This clone part).
+#[tauri::command]
+async fn clone_state(repo: String) -> Result<cloning::CloneState, String> {
+    blocking(move || Ok(cloning::state(&PathBuf::from(repo)))).await
+}
+
+/// About how much Download all files fetches: the forge's size and what the clone holds.
+#[tauri::command]
+async fn clone_size(repo: String) -> Result<cloning::SizeEstimate, String> {
+    blocking(move || Ok(cloning::estimate(&PathBuf::from(repo)))).await
+}
+
+/// Complete a partial clone: more history, every file's contents, or every branch, reporting
+/// progress as `clone-progress` events.
+#[tauri::command]
+async fn complete_clone(
+    app: AppHandle,
+    repo: String,
+    action: String,
+    more: Option<cloning::More>,
+) -> Result<(), String> {
+    blocking(move || {
+        let repo = PathBuf::from(repo);
+        let mut progress = |p| {
+            let _ = app.emit("clone-progress", p);
+        };
+        match action.as_str() {
+            "history" => cloning::fetch_more(&repo, more.unwrap_or(cloning::More::All), &mut progress),
+            "files" => cloning::download_all(&repo, &mut progress),
+            "branches" => cloning::fetch_every_branch(&repo, &mut progress),
+            other => Err(format!("Unknown action {other}.")),
+        }
     })
     .await
 }
@@ -1540,6 +1618,13 @@ pub fn run() {
             create_repo,
             remote_repos,
             clone_repo,
+            cancel_clone,
+            remote_heads,
+            clone_folders,
+            set_clone_folders,
+            clone_state,
+            clone_size,
+            complete_clone,
             publish_info,
             publish_repo,
             pull_check,
