@@ -49,6 +49,39 @@ export interface Tag {
   annotated: boolean;
 }
 
+/** One worktree of the repository (`git worktree list`). */
+export interface Worktree {
+  path: string;
+  /** The folder's name. */
+  name: string;
+  /** The checked-out branch; null when detached or bare. */
+  branch: string | null;
+  head: string | null;
+  /** The repository's own folder; cannot be removed. */
+  main: boolean;
+  /** The worktree open in the app. */
+  current: boolean;
+  bare: boolean;
+  /** Locked with `git worktree lock`: the reason, empty when none was given. */
+  locked: string | null;
+  /** The folder is gone. */
+  missing: boolean;
+  /** Uncommitted changes; null when the folder could not be read. */
+  changes: number | null;
+}
+
+/** What tags the remotes had when last asked (`git ls-remote --tags`), and the local ones. */
+export interface RemoteTags {
+  /** Remote name to tag name to object. */
+  remotes: Record<string, Record<string, string>>;
+  /** Local tag name to object. */
+  local: Record<string, string>;
+  /** When the remotes were asked, unix seconds; 0 when never. */
+  checked: number;
+  /** Remotes that could not be reached on the last check. */
+  errors: Record<string, string>;
+}
+
 /** A commit found by `searchCommits`. */
 /** Graph search: the matching commits, in no order. */
 export interface GraphSearch {
@@ -731,6 +764,27 @@ export const api = {
   addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
   removeRepo: (path: string) => invoke<RepoEntry[]>("remove_repo", { path }),
   listBranches: (repo: string) => invoke<BranchInfo>("list_branches", { repo }),
+  listWorktrees: (repo: string) => invoke<Worktree[]>("list_worktrees", { repo }),
+  /** `git status` lines of a worktree, shown before removing it; ignored files last, as `!! path`. */
+  worktreeChanges: (path: string) => invoke<string[]>("worktree_changes", { path }),
+  worktreeDefaultPath: (repo: string, name: string) => invoke<string>("worktree_default_path", { repo, name }),
+  addWorktree: (repo: string, path: string, start: string, newBranch: string | null) =>
+    invoke<string>("add_worktree", { repo, path, start, newBranch }),
+  /** `seen`: the changes the user was shown; removal stops if they differ now. */
+  removeWorktree: (repo: string, path: string, force: boolean, seen: string[] = []) =>
+    invoke<string>("remove_worktree", { repo, path, force, seen }),
+  pruneWorktrees: (repo: string) => invoke<string>("prune_worktrees", { repo }),
+  /** The cached answer of the remotes; no network. */
+  remoteTags: (repo: string) => invoke<RemoteTags>("remote_tags", { repo }),
+  /** Asks every remote for its tags. */
+  refreshRemoteTags: (repo: string) => invoke<RemoteTags>("refresh_remote_tags", { repo }),
+  tagNameProblem: (repo: string, name: string) => invoke<string | null>("tag_name_problem", { repo, name }),
+  createTag: (repo: string, name: string, target: string, message: string) =>
+    invoke<string>("create_tag", { repo, name, target, message }),
+  deleteTag: (repo: string, name: string) => invoke<string>("delete_tag", { repo, name }),
+  pushTag: (repo: string, remote: string, name: string) => invoke<string>("push_tag", { repo, remote, name }),
+  pushAllTags: (repo: string, remote: string) => invoke<string>("push_all_tags", { repo, remote }),
+  deleteRemoteTag: (repo: string, remote: string, name: string) => invoke<string>("delete_remote_tag", { repo, remote, name }),
   loadGraph: (repo: string, limit: number, folded: string[], stashes: boolean) =>
     invoke<Graph>("load_graph", { repo, limit, folded, stashes }),
   /** Commits whose message or author contains the text, or that it names by SHA; newest first. */
@@ -819,6 +873,8 @@ export const api = {
     invoke<{ message: string; url: string }>("publish_repo", { repo, login, owner, name, description, private: isPrivate }),
   pullCheck: (repo: string) => invoke<Divergence>("pull_check", { repo }),
   pull: (repo: string, mode: "ff" | "merge" | "rebase") => invoke<string>("pull", { repo, mode }),
+  /** Fast-forward a branch that is not checked out to its upstream, without switching. */
+  pullBranch: (repo: string, branch: string) => invoke<string>("pull_branch", { repo, branch }),
   updateCheck: (repo: string, base: string) => invoke<Divergence>("update_check", { repo, base }),
   updateFrom: (repo: string, base: string, mode: "merge" | "rebase") => invoke<string>("update_from", { repo, base, mode }),
   stashList: (repo: string) => invoke<Stash[]>("stash_list", { repo }),

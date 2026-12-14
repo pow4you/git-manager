@@ -1,0 +1,16 @@
+{
+  "delete": {
+    "title": "Delete tag {name}?",
+    "message": "The tag {name} is deleted here.",
+    "messagePushed": "The tag {name} is deleted here. {remote} keeps its copy.",
+    "confirm": "Delete",
+    "note": "Undo brings it back."
+  },
+  "deleteRemote": {
+    "title": "Delete {name} on {remote}?",
+    "message": "The tag {name} is deleted on {remote} for everyone. This cannot be undone from here.",
+    "noLocal": "There is no copy of {name} here, so it cannot be pushed again from this app.",
+    "confirm": "Delete on the remote",
+    "note": "The tag here stays; pushing it puts it back."
+  }
+}

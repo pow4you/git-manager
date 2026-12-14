@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Box: a section title, with its buttons (the slot) on the right.
+// Box: a heading inside a sidebar section (a role under a branch layout, a remote), with its
+// buttons (the slot) on the right.
 defineProps<{ title: string }>();
 </script>
 
@@ -12,11 +13,9 @@ defineProps<{ title: string }>();
 
 <style scoped>
 h3 {
-  margin: var(--s8) var(--s13) var(--s5);
+  margin: var(--s5) var(--s13) var(--s3) var(--s21);
   font-size: var(--fs-xs);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--text-muted);
 }
 

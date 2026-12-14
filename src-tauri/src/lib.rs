@@ -49,9 +49,11 @@ mod settings;
 mod suggest;
 mod symbols;
 mod sync;
+mod tags;
 mod titlebar;
 mod undo;
 mod watch;
+mod worktrees;
 
 #[cfg(test)]
 mod fixture_tests;
@@ -197,13 +199,27 @@ async fn restore_branch(repo: String, target: cleanup::Target) -> Result<String,
 /// `git fetch --all --prune` for the repository.
 #[tauri::command]
 async fn fetch_all(repo: String) -> Result<String, String> {
-    blocking(move || autosync::exclusive(|| cleanup::fetch(&PathBuf::from(repo)))).await
+    blocking(move || {
+        let path = PathBuf::from(repo);
+        let out = autosync::exclusive(|| cleanup::fetch(&path))?;
+        tags::refresh(&path);
+        Ok(out)
+    })
+    .await
 }
 
 /// Fetches without being asked (focus, timer); true when a remote-tracking branch moved.
 #[tauri::command]
 async fn background_fetch(repo: String, full: bool) -> Result<bool, String> {
-    blocking(move || autosync::background_fetch(&PathBuf::from(repo), full)).await
+    blocking(move || {
+        let path = PathBuf::from(repo);
+        let changed = autosync::background_fetch(&path, full)?;
+        if full {
+            tags::refresh(&path);
+        }
+        Ok(changed)
+    })
+    .await
 }
 
 /// Watches the open repository and sends `repo-changed` events; replaces the previous watcher.
@@ -529,6 +545,12 @@ async fn pull_check(repo: String) -> Result<sync::Divergence, String> {
 #[tauri::command]
 async fn pull(repo: String, mode: String) -> Result<String, String> {
     blocking(move || sync::pull(&PathBuf::from(repo), &mode)).await
+}
+
+/// Fast-forward a branch that is not checked out to its upstream, without switching to it.
+#[tauri::command]
+async fn pull_branch(repo: String, branch: String) -> Result<String, String> {
+    blocking(move || autosync::exclusive(|| sync::pull_branch(&PathBuf::from(repo), &branch))).await
 }
 
 /// Compare the checked-out branch with `base` (Update from), after fetching it.
@@ -988,6 +1010,100 @@ async fn switch_branch(repo: String, branch: String) -> Result<(), String> {
     blocking(move || merge::switch(&PathBuf::from(repo), &branch)).await
 }
 
+/// Every worktree of the repository, the main one first, with its uncommitted changes counted.
+#[tauri::command]
+async fn list_worktrees(repo: String) -> Result<Vec<worktrees::Worktree>, String> {
+    blocking(move || worktrees::list(&PathBuf::from(repo))).await
+}
+
+/// The uncommitted changes of a worktree (`git status` lines), shown before removing it.
+#[tauri::command]
+async fn worktree_changes(path: String) -> Result<Vec<String>, String> {
+    blocking(move || worktrees::changes(&PathBuf::from(path))).await
+}
+
+/// Where a new worktree for this branch or name goes by default: `<repo>-<name>` next to it.
+#[tauri::command]
+async fn worktree_default_path(repo: String, name: String) -> Result<String, String> {
+    blocking(move || worktrees::default_path(&PathBuf::from(repo), &name)).await
+}
+
+/// `git worktree add`: a new branch at `start`, the local branch `start`, or `start` detached.
+#[tauri::command]
+async fn add_worktree(
+    repo: String,
+    path: String,
+    start: String,
+    new_branch: Option<String>,
+) -> Result<String, String> {
+    blocking(move || worktrees::add(&PathBuf::from(repo), &path, &start, new_branch.as_deref())).await
+}
+
+/// `git worktree remove`; `force` after the user saw its changes (`seen`) and agreed.
+#[tauri::command]
+async fn remove_worktree(
+    repo: String,
+    path: String,
+    force: bool,
+    seen: Vec<String>,
+) -> Result<String, String> {
+    blocking(move || worktrees::remove(&PathBuf::from(repo), &path, force, &seen)).await
+}
+
+/// `git worktree prune`: forget worktrees whose folders are gone.
+#[tauri::command]
+async fn prune_worktrees(repo: String) -> Result<String, String> {
+    blocking(move || worktrees::prune(&PathBuf::from(repo))).await
+}
+
+/// The tags each remote had when last asked, and the local ones; no network.
+#[tauri::command]
+async fn remote_tags(repo: String) -> Result<tags::RemoteTags, String> {
+    blocking(move || Ok(tags::remote_tags(&PathBuf::from(repo)))).await
+}
+
+/// Ask every remote for its tags (`git ls-remote --tags`) and keep the answer.
+#[tauri::command]
+async fn refresh_remote_tags(repo: String) -> Result<tags::RemoteTags, String> {
+    blocking(move || Ok(tags::refresh(&PathBuf::from(repo)))).await
+}
+
+/// Why this cannot be a new tag's name, if it cannot.
+#[tauri::command]
+async fn tag_name_problem(repo: String, name: String) -> Result<Option<String>, String> {
+    blocking(move || Ok(tags::name_problem(&PathBuf::from(repo), &name))).await
+}
+
+/// Tag a commit; annotated when there is a message. Undoable.
+#[tauri::command]
+async fn create_tag(repo: String, name: String, target: String, message: String) -> Result<String, String> {
+    blocking(move || tags::create(&PathBuf::from(repo), &name, &target, &message)).await
+}
+
+/// Delete a local tag. Undoable.
+#[tauri::command]
+async fn delete_tag(repo: String, name: String) -> Result<String, String> {
+    blocking(move || tags::delete(&PathBuf::from(repo), &name)).await
+}
+
+/// Push one tag to a remote, never forced.
+#[tauri::command]
+async fn push_tag(repo: String, remote: String, name: String) -> Result<String, String> {
+    blocking(move || tags::push(&PathBuf::from(repo), &remote, &name)).await
+}
+
+/// Push every tag to a remote, never forced.
+#[tauri::command]
+async fn push_all_tags(repo: String, remote: String) -> Result<String, String> {
+    blocking(move || tags::push_all(&PathBuf::from(repo), &remote)).await
+}
+
+/// Delete a tag on a remote; the local tag stays.
+#[tauri::command]
+async fn delete_remote_tag(repo: String, remote: String, name: String) -> Result<String, String> {
+    blocking(move || tags::delete_remote(&PathBuf::from(repo), &remote, &name)).await
+}
+
 /// The app's config dir (settings, repositories, profiles, queue and logs).
 fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_config_dir().map_err(|e| e.to_string())
@@ -1313,6 +1429,20 @@ pub fn run() {
             add_repo,
             remove_repo,
             list_branches,
+            list_worktrees,
+            worktree_changes,
+            worktree_default_path,
+            add_worktree,
+            remove_worktree,
+            prune_worktrees,
+            remote_tags,
+            refresh_remote_tags,
+            tag_name_problem,
+            create_tag,
+            delete_tag,
+            push_tag,
+            push_all_tags,
+            delete_remote_tag,
             search_commits,
             list_files,
             graph_search,
@@ -1337,6 +1467,7 @@ pub fn run() {
             publish_repo,
             pull_check,
             pull,
+            pull_branch,
             update_check,
             update_from,
             stash_list,

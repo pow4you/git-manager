@@ -211,6 +211,11 @@ export const useOperationsStore = defineStore("operations", () => {
     void run((r) => api.pull(r, mode), t("operations.what.pulling"));
   }
 
+  /** Pull a branch that is not checked out: fast-forward it to its upstream without switching. */
+  function pullBranch(branch: string) {
+    void run((r) => api.pullBranch(r, branch), t("operations.what.pullingBranch", { branch }));
+  }
+
   /** "Update from main": asks how to bring `base` in. */
   async function updateFrom(base: string) {
     const current = repos.current;
@@ -540,6 +545,7 @@ export const useOperationsStore = defineStore("operations", () => {
     undo,
     pull,
     pullWith,
+    pullBranch,
     updateFrom,
     syncNow,
     sync,

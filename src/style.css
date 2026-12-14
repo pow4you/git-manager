@@ -355,9 +355,16 @@ input[type="number"] {
 }
 
 .badge.merged,
-.badge.stale {
+.badge.stale,
+.badge.muted {
   background: var(--bg-hover);
   color: var(--text-muted);
+}
+
+/* Something to look at: a missing folder, a tag that differs, a remote that could not be reached. */
+.badge.warn {
+  background: var(--diff-del);
+  color: var(--text);
 }
 
 /* ----- Surfaces: the sidebar and toolbar remap the general tokens to their own ----- */
