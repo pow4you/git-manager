@@ -1319,7 +1319,11 @@ fn forge_stub(
             let (method, path) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
             log.lock().unwrap().push(format!("{method} {path} {auth} {body}"));
             let (status, json, etag) = respond(method, path, &body, &auth, &tag);
-            let text = if status.starts_with("304") { String::new() } else { json.to_string() };
+            let text = if status.starts_with("304") || json.is_null() {
+                String::new()
+            } else {
+                json.to_string()
+            };
             let etag = etag.map(|e| format!("ETag: {e}\r\n")).unwrap_or_default();
             let _ = write!(
                 stream,
@@ -1348,6 +1352,48 @@ fn github_stub(sha: String) -> (String, std::sync::Arc<std::sync::Mutex<Vec<Stri
                     "401 Unauthorized",
                     serde_json::json!({ "message": "Bad credentials" }),
                 )
+            } else if path.starts_with("/repos/lea/demo/pulls/7/reviews") {
+                (
+                    "200 OK",
+                    serde_json::json!([{ "user": { "login": "rev" }, "state": "APPROVED" }]),
+                )
+            } else if path.starts_with("/repos/lea/demo/actions/runs?branch=") {
+                let branch = &path["/repos/lea/demo/actions/runs?branch=".len()..];
+                let branch = branch.split('&').next().unwrap_or("");
+                (
+                    "200 OK",
+                    serde_json::json!({ "workflow_runs": [{
+                        "id": if branch == "main" { 100 } else { 101 }, "run_number": 3, "name": "CI",
+                        "head_branch": branch, "head_sha": "abc", "status": "completed",
+                        "conclusion": if branch == "main" { "success" } else { "failure" },
+                        "html_url": "https://github.com/lea/demo/actions/runs/100",
+                        "run_started_at": if branch == "main" { "2026-12-01T10:00:00Z" } else { "2026-12-02T10:00:00Z" },
+                        "updated_at": "2026-12-02T10:03:00Z"
+                    }]}),
+                )
+            } else if method == "POST" && path == "/repos/lea/demo/actions/runs/101/rerun-failed-jobs" {
+                ("201 Created", serde_json::Value::Null)
+            } else if path == "/repos/lea/demo/releases?per_page=20" {
+                ("200 OK", serde_json::json!([]))
+            } else if method == "POST" && path == "/repos/lea/demo/releases" {
+                let req: serde_json::Value = serde_json::from_str(&body).unwrap();
+                (
+                    "201 Created",
+                    serde_json::json!({ "id": 55, "tag_name": req["tag_name"], "name": req["name"],
+                        "draft": req["draft"], "prerelease": false, "published_at": null,
+                        "created_at": "2026-12-14T10:00:00Z",
+                        "html_url": "https://github.com/lea/demo/releases/tag/v0.2" }),
+                )
+            } else if path == "/repos/lea/demo/releases/55" && method == "PATCH" {
+                (
+                    "200 OK",
+                    serde_json::json!({ "id": 55, "tag_name": "v0.2", "name": "v0.2", "draft": false,
+                        "published_at": "2026-12-14T11:00:00Z", "html_url": "u" }),
+                )
+            } else if path == "/repos/lea/demo/releases/55" && method == "GET" {
+                ("200 OK", serde_json::json!({ "id": 55, "draft": true }))
+            } else if path == "/repos/lea/demo/releases/55" && method == "DELETE" {
+                ("204 No Content", serde_json::Value::Null)
             } else if method == "POST" && path == "/repos/lea/demo/pulls" {
                 let req: serde_json::Value = serde_json::from_str(&body).unwrap();
                 ("201 Created", pr(8, req["title"].as_str().unwrap()))
@@ -1471,6 +1517,62 @@ fn github_status_and_create_pr_use_the_pinned_account() {
         "{posted}"
     );
     assert_eq!(rev_of(&f, "HEAD"), c3);
+
+    // M26: reviews, pipelines on the checked-out and the default branch.
+    assert_eq!(st.prs[0].review, "approved");
+    let runs: Vec<(u64, &str)> = st.pipelines.iter().map(|p| (p.id, p.state.as_str())).collect();
+    assert_eq!(runs, [(101, "failure"), (100, "success")], "{:?}", st.extras_error);
+    assert!(forge::pipelines::run_again(&f.work, 101).unwrap().contains("again"));
+
+    // A request from a fork: its head is fetched outside refs/remotes, shown in the graph,
+    // checked out as pr-4, and forgotten once the request is closed.
+    let remote = f.root.join("gh-remote.git");
+    sh(&f.root, &["init", "-q", "--bare", remote.to_str().unwrap()]);
+    sh(&f.work, &["checkout", "-q", "-b", "fork-work", "main"]);
+    commit(&f.work, "fork.txt", "From a fork");
+    let fork_tip = rev_of(&f, "HEAD");
+    sh(&f.work, &["push", "-q", remote.to_str().unwrap(), "HEAD:refs/pull/4/head"]);
+    sh(&f.work, &["checkout", "-q", "mixed"]);
+    sh(&f.work, &["branch", "-q", "-D", "fork-work"]);
+    let instead = format!("url.{}.insteadOf", remote.to_str().unwrap());
+    sh(&f.work, &["config", &instead, "https://github.com/lea/demo.git"]);
+    assert_eq!(forge::requests::fetch_head(&f.work, 4).unwrap(), fork_tip);
+    assert_eq!(rev_of(&f, "refs/pull/origin/4"), fork_tip);
+    let g = graph::load_with(&f.work, 100, &Default::default()).unwrap();
+    assert!(g.rows.iter().any(|r| r.hash == fork_tip), "the fetched head is in the graph");
+    let msg = forge::requests::check_out_fork(&f.work, 4).unwrap();
+    assert!(msg.contains("pr-4"), "{msg}");
+    assert_eq!(rev_of(&f, "HEAD"), fork_tip);
+    assert_eq!(sh(&f.work, &["symbolic-ref", "--short", "HEAD"]), "pr-4");
+    sh(&f.work, &["checkout", "-q", "mixed"]);
+    forge::status(&f.work, None);
+    assert!(
+        sh(&f.work, &["for-each-ref", "refs/pull/"]).is_empty(),
+        "closed requests' heads are deleted"
+    );
+
+    // Releases: notes from the commits since the previous tag; the tag is pushed first; the
+    // release is saved as a draft, then published or deleted.
+    sh(&f.work, &["tag", "v0.1", "main"]);
+    sh(&f.work, &["tag", "-a", "v0.2", "-m", "v0.2", "mixed"]);
+    let d = forge::releases::draft(&f.work, "v0.2").unwrap();
+    assert_eq!(d.previous.as_deref(), Some("v0.1"));
+    assert_eq!(d.commits, 3);
+    assert!(d.notes.starts_with("Changes since v0.1:\n\n- Underline tweak"), "{}", d.notes);
+    assert!(!d.on_remote && d.drafts);
+    let new = forge::releases::NewRelease {
+        tag: "v0.2".into(),
+        name: String::new(),
+        notes: d.notes.clone(),
+        prerelease: false,
+        publish: false,
+    };
+    let r = forge::releases::create(&f.work, &new).unwrap();
+    assert_eq!((r.id, r.name.as_str(), r.draft), (55, "v0.2", true));
+    assert!(!sh(&f.work, &["ls-remote", "--tags", remote.to_str().unwrap(), "v0.2"]).is_empty());
+    assert!(!forge::releases::publish(&f.work, 55).unwrap().draft);
+    forge::releases::delete_draft(&f.work, 55).unwrap();
+    assert!(seen.lock().unwrap().iter().any(|r| r.starts_with("DELETE /repos/lea/demo/releases/55")));
 }
 
 #[test]

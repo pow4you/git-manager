@@ -16,6 +16,9 @@ pub mod cache;
 pub mod github;
 pub mod gitlab;
 pub mod http;
+pub mod pipelines;
+pub mod releases;
+pub mod requests;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -206,8 +209,13 @@ pub fn repo_of(repo: &Path) -> Option<ForgeRepo> {
         .collect();
     names.sort_by_key(|n| *n != "origin");
     names.into_iter().find_map(|remote| {
-        let url = git::try_run(repo, &["remote", "get-url", remote])?;
-        let (host, owner, name) = parse_remote(&url)?;
+        // The URL as git uses it (after `insteadOf` rewrites), else as configured.
+        let (host, owner, name) = git::try_run(repo, &["remote", "get-url", remote])
+            .and_then(|url| parse_remote(&url))
+            .or_else(|| {
+                let key = format!("remote.{remote}.url");
+                parse_remote(&git::try_run(repo, &["config", "--get", &key])?)
+            })?;
         Some(ForgeRepo {
             web_url: format!("https://{}/{owner}/{name}", host.name),
             kind: host.kind,
@@ -246,6 +254,19 @@ pub struct PullRequest {
     pub draft: bool,
     /// The author's login.
     pub author: String,
+    /// The head branch lives in a fork; it can be fetched as `pull/<n>/head`
+    /// (GitLab: `merge-requests/<n>/head`) but not as a branch of the remote.
+    #[serde(default)]
+    pub fork: bool,
+    /// Where review stands: `approved`, `changes` (changes requested), `waiting` (reviewers
+    /// asked, no verdict yet) or `none`.
+    #[serde(default = "no_review")]
+    pub review: String,
+}
+
+/// The review state of a request nobody was asked to review.
+pub(crate) fn no_review() -> String {
+    "none".into()
 }
 
 /// The combined check (GitHub) or pipeline job (GitLab) results of one commit.
@@ -350,6 +371,15 @@ pub struct ForgeStatus {
     /// They come from the cache on disk, not from the forge just now.
     #[serde(default)]
     pub stale: bool,
+    /// Recent pipeline runs on the checked-out and the default branch, newest first.
+    #[serde(default)]
+    pub pipelines: Vec<pipelines::Pipeline>,
+    /// Releases, newest first (drafts only when the account may see them).
+    #[serde(default)]
+    pub releases: Vec<releases::Release>,
+    /// Why pipelines or releases could not be loaded; requests and checks may still be there.
+    #[serde(default)]
+    pub extras_error: Option<String>,
 }
 
 /// The most branches whose checks are loaded.
@@ -374,7 +404,13 @@ fn checked_branches(repo: &Path, fr: &ForgeRepo, prs: &[PullRequest]) -> Vec<(St
         add(b, rev(repo, &format!("{prefix}{b}")));
     }
     for pr in prs {
-        add(&pr.head, Some(pr.head_sha.clone()));
+        // A fork's branch name may match one of ours; its checks are found by commit.
+        let key = if pr.fork {
+            format!("pr/{}", pr.number)
+        } else {
+            pr.head.clone()
+        };
+        add(&key, Some(pr.head_sha.clone()));
     }
     let locals = git::try_run(
         repo,
@@ -414,6 +450,8 @@ pub fn status(repo: &Path, cache_dir: Option<&Path>) -> ForgeStatus {
                 st.prs = old.prs;
                 st.checks = old.checks;
                 st.default_branch = old.default_branch;
+                st.pipelines = old.pipelines;
+                st.releases = old.releases;
                 st.fetched_at = old.fetched_at;
                 st.stale = true;
             }
@@ -450,7 +488,45 @@ fn load_remote_state(repo: &Path, fr: &ForgeRepo, st: &mut ForgeStatus) -> Resul
             checks,
         });
     }
+    requests::add_reviews(&client, fr, &mut st.prs);
+    requests::forget_closed(repo, fr, &st.prs);
+    // Pipelines and releases are extras: when they fail (Actions or CI turned off, no access),
+    // requests and checks still show.
+    let mut problems = Vec::new();
+    let prefix = format!("refs/remotes/{}/", fr.remote);
+    let default = st.default_branch.clone().or_else(|| {
+        git::try_run(repo, &["symbolic-ref", "--quiet", &format!("{prefix}HEAD")])
+            .and_then(|h| h.trim().strip_prefix(&prefix).map(str::to_string))
+    });
+    let branches = pipelines::branches(repo, default.as_deref());
+    match pipelines::load(&client, fr, &branches) {
+        Ok(list) => st.pipelines = list,
+        Err(e) => problems.push(e),
+    }
+    match releases::load(&client, fr) {
+        Ok(list) => st.releases = list,
+        Err(e) => problems.push(e),
+    }
+    if !problems.is_empty() {
+        st.extras_error = Some(problems.join(" "));
+    }
     Ok(())
+}
+
+/// The forge repository and a signed-in client for it, for an action the user asked for.
+pub(crate) fn connect(repo: &Path) -> Result<(ForgeRepo, Client), String> {
+    let fr = repo_of(repo).ok_or(NO_FORGE)?;
+    let client = Client::for_repo(repo, &fr)?;
+    Ok((fr, client))
+}
+
+/// Commit subjects as a Markdown list, the body of a request or the notes of a release.
+pub(crate) fn bullet_list(subjects: &[&str]) -> String {
+    subjects
+        .iter()
+        .map(|s| format!("- {s}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Push a local branch to the forge remote and set it as upstream. Never forces.
@@ -537,11 +613,7 @@ pub fn pr_draft(repo: &Path, head: &str, base: &str) -> Result<PrDraft, String> 
             .unwrap_or_default()
     };
     let body = if subjects.len() > 1 {
-        subjects
-            .iter()
-            .map(|s| format!("- {s}"))
-            .collect::<Vec<_>>()
-            .join("\n")
+        bullet_list(&subjects)
     } else {
         String::new()
     };

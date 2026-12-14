@@ -502,6 +502,8 @@ pub fn load_with(repo: &Path, limit: usize, opts: &Options) -> Result<Graph, Str
             "--branches",
             "--remotes",
             "--tags",
+            // Heads of pull requests fetched to show or check out (forge::requests).
+            "--glob=refs/pull/*",
             "HEAD",
             "--topo-order",
             &n,
