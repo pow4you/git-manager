@@ -10,6 +10,9 @@
 //! leveled, rotating log files to `<config dir>/logs` (see that module for levels and the
 //! `GIT_MANAGER_LOG` override), and [`redact`] masks credentials before anything is logged.
 //!
+//! Started with `--bench <repo>...`, it times the reads it makes when a repository opens and
+//! prints them (see [`bench`]).
+//!
 //! Started with `--run-queue` (by Windows Task Scheduler), the binary runs due queue items
 //! headless and exits without opening a window; see [`queue::headless`].
 //!
@@ -21,6 +24,7 @@
 
 mod authors;
 mod autosync;
+mod bench;
 mod branches;
 mod branching;
 mod changes;
@@ -144,20 +148,31 @@ async fn list_files(repo: String) -> Result<Vec<String>, String> {
     blocking(move || find::list_files(&PathBuf::from(repo))).await
 }
 
-/// The history graph: up to `limit` commits laid out in lanes, with `folded` branches
-/// collapsed and stashes as rows when asked.
+/// A page of the history graph: rows laid out in lanes, with `folded` merges collapsed and
+/// stashes as rows when asked. `have_key` and `have_rows` name the rows the frontend holds, so
+/// only rows after them are sent while they still hold; `want` is the row count wanted in all,
+/// and `until` loads on until one of those commits is a row. See [`graph::page`].
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn load_graph(
     repo: String,
-    limit: Option<usize>,
+    want: Option<usize>,
+    have_key: Option<String>,
+    have_rows: Option<usize>,
+    until: Option<Vec<String>>,
     folded: Option<Vec<String>>,
     stashes: Option<bool>,
-) -> Result<graph::Graph, String> {
+) -> Result<graph::Page, String> {
     let opts = graph::Options {
         folded: folded.unwrap_or_default().into_iter().collect(),
         stashes: stashes.unwrap_or(false),
     };
-    blocking(move || graph::load_with(&PathBuf::from(repo), limit.unwrap_or(5000), &opts)).await
+    let req = graph::Request {
+        have: have_key.zip(have_rows),
+        want: want.unwrap_or(graph::PAGE),
+        until: until.unwrap_or_default(),
+    };
+    blocking(move || graph::page(&PathBuf::from(repo), &req, &opts)).await
 }
 
 /// Everything the commit panel shows for one commit: message, author, parents and changed
@@ -601,16 +616,26 @@ async fn stash_restore(
         .await
 }
 
-/// The diff of one file in a commit, against its parent (the first parent for merges).
+/// The diff of one file in a commit, against its parent (the first parent for merges). In a
+/// partial clone it fails with [`git::NOT_DOWNLOADED`] when the contents are missing, unless
+/// `download` lets git fetch them.
 #[tauri::command]
 async fn commit_file_diff(
     repo: String,
     hash: String,
     path: String,
     old_path: Option<String>,
+    download: Option<bool>,
 ) -> Result<changes::CommitFileDiff, String> {
     blocking(move || {
-        changes::commit_file_diff(&PathBuf::from(&repo), &hash, &path, old_path.as_deref())
+        let read = || {
+            changes::commit_file_diff(&PathBuf::from(&repo), &hash, &path, old_path.as_deref())
+        };
+        if download.unwrap_or(false) {
+            git::with_downloads(read)
+        } else {
+            read()
+        }
     })
     .await
 }
@@ -1403,6 +1428,12 @@ fn log_frontend(level: String, message: String) {
 /// (`--run-queue`) or open the window and serve the frontend's commands.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // `--bench <repo>...`: time the reads the app makes when it opens a repository, no window.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--bench") {
+        bench::run(&args);
+        return;
+    }
     // Started by Windows Task Scheduler while the app is closed: run the queue, no window.
     if std::env::args().any(|a| a == "--run-queue") {
         let dir = queue::config_dir_without_app();

@@ -527,7 +527,8 @@ export function installMockIpc() {
           url: `https://github.com/${a.owner}/${a.name}`,
         };
       case "load_graph":
-        return mockGraph((a.folded as string[]) ?? [], a.stashes ? stashes : null);
+        // Always the whole graph from row 0, under a key that never repeats.
+        return { ...mockGraph((a.folded as string[]) ?? [], a.stashes ? stashes : null), key: String(Math.random()), from: 0 };
       case "search_commits": {
         const q = String(a.query ?? "").trim().toLowerCase();
         if (!q) return [];

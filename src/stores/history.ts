@@ -109,10 +109,10 @@ export const useHistoryStore = defineStore("history", () => {
     reveal.value = { hash };
   }
 
-  /** A branch clicked in the sidebar: History, with its tip selected. */
-  function showBranch(b: Branch) {
+  /** A branch clicked in the sidebar: History, with its tip selected (loading older pages down to it). */
+  async function showBranch(b: Branch) {
     useUiStore().show("history");
-    if (repo.graph?.rows.some((r) => r.hash === b.hash)) selectAndReveal(b.hash);
+    if (await repo.loadUntil(b.hash)) selectAndReveal(b.hash);
     else notices.fail(t("history.olderThanLoaded", { branch: b.name }));
   }
 

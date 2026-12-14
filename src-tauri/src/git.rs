@@ -242,6 +242,9 @@ fn command(repo: &Path, args: &[&str]) -> Command {
         // Reads such as `git status` skip the optional index refresh, so they never take
         // `index.lock` from under the IDE or a terminal, and never wake the file watcher.
         .env("GIT_OPTIONAL_LOCKS", "0");
+    if browses(args) && !DOWNLOADS.with(|d| d.get()) {
+        cmd.env("GIT_NO_LAZY_FETCH", "1");
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -259,10 +262,52 @@ fn finish(args: &[&str], out: std::process::Output) -> Result<Vec<u8>, String> {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
         Err(if err.is_empty() {
             format!("git {} failed", args.join(" "))
+        } else if err.contains(LAZY_FETCH_OFF) {
+            format!("{NOT_DOWNLOADED}: {err}")
         } else {
             err
         })
     }
+}
+
+/// What git (2.44 and later) says when a read needs an object a partial clone has not
+/// downloaded and `GIT_NO_LAZY_FETCH` keeps it from fetching.
+const LAZY_FETCH_OFF: &str = "lazy fetching disabled";
+
+/// The start of the error of a read that needs file contents this partial clone has not
+/// downloaded; the frontend offers Download (see [`with_downloads`]).
+pub const NOT_DOWNLOADED: &str = "not-downloaded";
+
+/// Whether `err` is the error of a read that needs contents not downloaded yet.
+pub fn not_downloaded(err: &str) -> bool {
+    err.starts_with(NOT_DOWNLOADED)
+}
+
+thread_local! {
+    /// Set while [`with_downloads`] runs: reads may fetch missing objects.
+    static DOWNLOADS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f` with reads allowed to download what a partial clone is missing (the Download button
+/// on "Not downloaded"). Git batches the missing objects of one command into one fetch.
+pub fn with_downloads<T>(f: impl FnOnce() -> T) -> T {
+    DOWNLOADS.with(|d| d.set(true));
+    let out = f();
+    DOWNLOADS.with(|d| d.set(false));
+    out
+}
+
+/// Reads that show history or contents. In a partial clone (`--filter=blob:none`) they run
+/// with `GIT_NO_LAZY_FETCH=1`, so browsing never downloads file contents one file at a time
+/// behind the user's back (M24 step 6); operations that need contents, such as an in-memory
+/// merge, still fetch them.
+fn browses(args: &[&str]) -> bool {
+    matches!(
+        subcommand(args),
+        "log" | "show" | "diff" | "diff-tree" | "diff-index" | "cat-file" | "blame" | "grep"
+            | "ls-tree" | "rev-list" | "for-each-ref" | "status" | "ls-files" | "name-rev"
+            | "shortlog" | "describe"
+    )
 }
 
 /// The error when the git executable cannot be started.

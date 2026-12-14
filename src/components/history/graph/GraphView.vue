@@ -43,6 +43,13 @@ const visible = computed(() => {
 
 watch(visible, (v) => authors.want(v.map((x) => x.row)), { immediate: true });
 
+// Near the end of the loaded rows, the next page of older commits loads.
+const NEAR_END = 200;
+watch(visible, (v) => {
+  const last = v.length ? v[v.length - 1].index : 0;
+  if (truncated.value && last >= rows.value.length - NEAR_END) void repo.loadMoreHistory();
+});
+
 function onScroll() {
   if (scroller.value) scrollTop.value = scroller.value.scrollTop;
 }
@@ -137,7 +144,7 @@ function onKey(e: KeyboardEvent) {
           :style="{ transform: `translateY(${rows.length * ROW}px)` }"
           @click="repo.loadMoreHistory()"
         >
-          {{ t("history.graph.truncated", { n: rows.length }) }}
+          {{ repo.loadingOlder ? t("history.graph.loadingOlder") : t("history.graph.truncated", { n: rows.length }) }}
         </div>
       </div>
     </div>
