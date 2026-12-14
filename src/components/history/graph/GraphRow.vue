@@ -103,7 +103,9 @@ function drag(e: PointerEvent) {
 <style scoped>
 .row {
   display: flex;
-  overflow: hidden;
+  /* Cut off sideways only: the lanes reach a pixel into the rows above and below. */
+  overflow-x: clip;
+  overflow-y: visible;
   align-items: center;
   padding-right: var(--s13);
   cursor: default;

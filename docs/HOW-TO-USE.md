@@ -230,10 +230,22 @@ Queued items run while the app is open. While it is closed, a Windows scheduled 
 - **Ctrl+B** opens the [branch picker](#switching-branches).
 - **Ctrl+P** opens [search everything](#search-everything).
 - **Ctrl+F** opens [graph search](#searching-the-graph).
+- **Ctrl+Shift+F** syncs, **Ctrl+T** pulls, **Ctrl+Shift+K** pushes, **Ctrl+K** starts a commit (as in WebStorm).
+- **Ctrl+Shift+S** stashes, **Ctrl+Shift+B** creates a branch, **Ctrl+Shift+O** opens the repository in your IDE.
+- **Ctrl+0** selects HEAD in History; **Ctrl+1**, **Ctrl+2** and **Ctrl+3** show Changes, History and Queue; **Ctrl+J** shows or hides the detail pane.
+- **Ctrl+L** opens the [git log](#git-log).
 - In the graph, **Up** and **Down** move the selection; on a merge, **Left** folds it and **Right** unfolds it.
 - In a menu, **Up** and **Down** move between items, **Left** and **Right** between chips and into or out of a submenu.
 
-On a Mac, Cmd takes the place of Ctrl. These work in text fields too.
+On a Mac, Cmd takes the place of Ctrl. These work in text fields too. Settings > Shortcuts lists them all.
+
+## Git log
+
+Ctrl+L, or "Show the git log" in search everything, shows every git command the app ran since it started, newest first: when, how long, how it ended and the command. Click a row for what git wrote. Passwords and tokens in URLs are masked. Filters keep it to the open repository (the default), hide commands that only read, or match text. When an action fails, the error bar has **Show in git log**, which opens the log on the command that failed. **Open log folder** opens the log files, which keep earlier sessions too; attach them to a bug report.
+
+## Conflicts are checked first
+
+Before move, copy, revert and Reshape change anything, the app runs their steps in memory with `git merge-tree` and says where they would stop on a conflict. The branch list in Move and Copy marks branches with "(conflicts)" and lists the files; Revert lists them in its confirmation; Reshape marks the step it will stop on. A copy onto the checked-out branch, a revert and a reshape still run and stop for you to resolve in your IDE; a move, or a copy onto a branch that is not checked out, is refused up front, with a note on where to do it instead.
 
 ## Updating the screenshots
 

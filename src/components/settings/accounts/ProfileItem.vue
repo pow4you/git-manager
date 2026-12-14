@@ -15,7 +15,7 @@ const github = useGithubStore();
 
 <template>
   <li class="profile" :class="{ active: github.identity?.profile === props.profile.id }">
-    <AvatarImg :login="props.profile.login || null" :label="props.profile.label" :size="1.75" />
+    <AvatarImg :login="props.profile.login || null" :host="props.profile.host" :label="props.profile.label" :size="1.75" />
     <ProfileWho :profile="props.profile" class="grow" />
     <InUseTag v-if="github.identity?.profile === props.profile.id" />
     <UseProfileButton v-else :profile="props.profile" />

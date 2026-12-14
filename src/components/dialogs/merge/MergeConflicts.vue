@@ -1,39 +1,22 @@
 <script setup lang="ts">
 // Element: the files expected to conflict, and where they can be resolved.
+import { computed } from "vue";
 import { t } from "@/i18n";
 import { useSettingsStore } from "@/stores/settings";
+import ConflictFiles from "../shared/ConflictFiles.vue";
 import { useMerge } from "./merge";
 
 const m = useMerge();
 const settings = useSettingsStore();
+const message = computed(() => {
+  const p = m.preview;
+  if (!p) return "";
+  return p.targetCheckedOut
+    ? t("dialogs.merge.conflictsHere", { ide: settings.ideName }, p.conflicts.length)
+    : t("dialogs.merge.conflictsElsewhere", { target: m.target }, p.conflicts.length);
+});
 </script>
 
 <template>
-  <div v-if="m.preview" class="conflicts">
-    <p v-if="m.preview.targetCheckedOut">
-      {{ t("dialogs.merge.conflictsHere", { ide: settings.ideName }, m.preview.conflicts.length) }}
-    </p>
-    <p v-else>{{ t("dialogs.merge.conflictsElsewhere", { target: m.target }, m.preview.conflicts.length) }}</p>
-    <ul>
-      <li v-for="f in m.preview.conflicts" :key="f" class="mono">{{ f }}</li>
-    </ul>
-  </div>
+  <ConflictFiles v-if="m.preview" :message="message" :files="m.preview.conflicts" />
 </template>
-
-<style scoped>
-.conflicts {
-  margin: var(--s8) 0;
-  padding: var(--s8) var(--s13);
-  border-radius: var(--radius);
-  background: var(--diff-del);
-}
-
-.conflicts p {
-  margin: 0 0 var(--s5);
-}
-
-ul {
-  margin: 0;
-  padding-left: var(--s21);
-}
-</style>

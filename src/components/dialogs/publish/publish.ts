@@ -21,7 +21,10 @@ function create(request: DialogRequest<"publish">) {
   const close = () => dialogs.close(request);
 
   const profiles = ref<Profile[]>([]);
-  const accounts = computed(() => [...new Set(profiles.value.map((p) => p.login).filter(Boolean))]);
+  // Publishing creates the repository on github.com, so only github.com accounts are offered.
+  const accounts = computed(() => [
+    ...new Set(profiles.value.filter((p) => (p.host || "github.com") === "github.com").map((p) => p.login).filter(Boolean)),
+  ]);
   const account = ref("");
   const info = ref<PublishInfo | null>(null);
   const owner = ref("");

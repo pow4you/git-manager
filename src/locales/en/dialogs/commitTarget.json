@@ -8,5 +8,9 @@
   "cherryPickExplained": "{target} is checked out, so this runs git cherry-pick. On conflicts it stops so you can resolve them in your IDE, then Continue.",
   "copyExplained": "A copy of \"{subject}\" is added on top of {target}. {target} is not checked out, so your files are not touched.",
   "moveTo": "Move to {target}",
-  "copyTo": "Copy to {target}"
+  "copyTo": "Copy to {target}",
+  "withConflicts": "{branch} (conflicts)",
+  "conflictsHere": "Conflicts expected in {n} file. The copy will stop so you can resolve them in {ide}, then Continue. | Conflicts expected in {n} files. The copy will stop so you can resolve them in {ide}, then Continue.",
+  "conflictsElsewhere": "Conflicts in {n} file on {target}. To resolve them, switch to {target} and copy it there. | Conflicts in {n} files on {target}. To resolve them, switch to {target} and copy it there.",
+  "replayConflicts": "\"{subject}\" on {current} depends on this commit (conflicts in {n} file). Move both, or use Reshape. | \"{subject}\" on {current} depends on this commit (conflicts in {n} files). Move both, or use Reshape."
 }

@@ -9,21 +9,13 @@ const ui = useUiStore();
 </script>
 
 <template>
-  <button :class="{ active: ui.settingsSection === props.section }" @click="ui.settingsSection = props.section">
+  <button class="tab" :class="{ active: ui.settingsSection === props.section }" @click="ui.settingsSection = props.section">
     {{ t(`settings.sections.${props.section}`) }}
   </button>
 </template>
 
 <style scoped>
 button {
-  text-align: left;
-  border-color: transparent;
-  background: transparent;
-}
-
-button.active {
-  background: var(--bg-subtle);
-  border-color: var(--border);
-  font-weight: 600;
+  justify-content: flex-start;
 }
 </style>

@@ -220,6 +220,14 @@ fn blocker(repo: &Path, entry: &Entry) -> Option<String> {
                 entry.label
             ));
         }
+        if let Some(branch) = c.name.strip_prefix("refs/heads/")
+            && let Some(w) = crate::worktrees::checked_out_elsewhere(repo, branch)
+        {
+            return Some(format!(
+                "{branch} is checked out in the worktree {}; undo it there.",
+                w.path
+            ));
+        }
         if c.before.is_none() && head.as_deref() == Some(c.name.as_str()) {
             return Some(format!(
                 "Undo would delete {}, which is checked out. Switch to another branch first.",

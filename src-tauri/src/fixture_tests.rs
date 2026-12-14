@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use crate::{branches, cleanup, find, github, graph, merge, profiles, resplit, undo};
+use crate::{branches, cleanup, find, forge, graph, merge, profiles, resplit, undo};
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -1338,6 +1338,7 @@ fn profile(label: &str, login: &str) -> profiles::Profile {
         name: format!("{label} Name"),
         email: format!("{}@example.invalid", label.to_lowercase()),
         login: login.into(),
+        host: "github.com".into(),
     }
 }
 
@@ -1385,19 +1386,25 @@ fn push_sets_upstream_and_never_forces() {
     let f = fixture();
     sh(&f.work, &["checkout", "-q", "-b", "fresh"]);
     commit(&f.work, "fresh.txt", "fresh work");
-    let msg = github::push(&f.work, "fresh").unwrap();
+    let msg = forge::push(&f.work, "fresh").unwrap();
     assert_eq!(msg, "Pushed fresh to origin.");
     assert_eq!(rev_of(&f, "origin/fresh"), rev_of(&f, "fresh"));
     assert_eq!(sh(&f.work, &["config", "branch.fresh.remote"]), "origin");
 
     // A rewritten branch is refused instead of overwriting the remote.
     sh(&f.work, &["commit", "-q", "--amend", "-m", "rewritten"]);
-    assert!(github::push(&f.work, "fresh").is_err());
+    assert!(forge::push(&f.work, "fresh").is_err());
     assert_ne!(rev_of(&f, "origin/fresh"), rev_of(&f, "fresh"));
 }
 
-/// A tiny HTTP server that plays the GitHub API. Returns its base URL and the requests seen.
-fn github_stub(sha: String) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+/// What a stubbed forge answers: status line, JSON body, and an ETag.
+type Reply = (&'static str, serde_json::Value, Option<&'static str>);
+
+/// A tiny HTTP server that plays a forge API: `respond(method, path, body, auth, if_none_match)`
+/// gives each answer. Returns its base URL and the requests seen (`method path auth body`).
+fn forge_stub(
+    respond: impl Fn(&str, &str, &str, &str, &str) -> Reply + Send + 'static,
+) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
     use std::io::{BufRead, BufReader, Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -1409,7 +1416,7 @@ fn github_stub(sha: String) -> (String, std::sync::Arc<std::sync::Mutex<Vec<Stri
             let mut reader = BufReader::new(stream.try_clone().unwrap());
             let mut first = String::new();
             reader.read_line(&mut first).unwrap();
-            let (mut len, mut auth) = (0usize, String::new());
+            let (mut len, mut auth, mut tag) = (0usize, String::new(), String::new());
             loop {
                 let mut line = String::new();
                 reader.read_line(&mut line).unwrap();
@@ -1424,15 +1431,32 @@ fn github_stub(sha: String) -> (String, std::sync::Arc<std::sync::Mutex<Vec<Stri
                 if lower.starts_with("authorization:") {
                     auth = line["authorization:".len()..].trim().to_string();
                 }
+                if lower.starts_with("if-none-match:") {
+                    tag = line["if-none-match:".len()..].trim().to_string();
+                }
             }
             let mut body = vec![0; len];
             reader.read_exact(&mut body).unwrap();
             let body = String::from_utf8_lossy(&body).to_string();
             let mut parts = first.split_whitespace();
             let (method, path) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
-            log.lock()
-                .unwrap()
-                .push(format!("{method} {path} {auth} {body}"));
+            log.lock().unwrap().push(format!("{method} {path} {auth} {body}"));
+            let (status, json, etag) = respond(method, path, &body, &auth, &tag);
+            let text = if status.starts_with("304") { String::new() } else { json.to_string() };
+            let etag = etag.map(|e| format!("ETag: {e}\r\n")).unwrap_or_default();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\n{etag}Content-Length: {}\r\nConnection: close\r\n\r\n{text}",
+                text.len()
+            );
+        }
+    });
+    (base, seen)
+}
+
+/// A stub of the GitHub API for one repository, `lea/demo`, whose PR #7 heads at `sha`.
+fn github_stub(sha: String) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    forge_stub(move |method, path, body, auth, _| {
             let pr = |n: u64, title: &str| {
                 serde_json::json!({
                     "number": n, "title": title, "draft": false,
@@ -1470,15 +1494,8 @@ fn github_stub(sha: String) -> (String, std::sync::Arc<std::sync::Mutex<Vec<Stri
                     serde_json::json!({ "message": "Not Found" }),
                 )
             };
-            let text = json.to_string();
-            let _ = write!(
-                stream,
-                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
-                text.len()
-            );
-        }
-    });
-    (base, seen)
+            (status, json, None)
+    })
 }
 
 #[test]
@@ -1517,7 +1534,7 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     );
 
     // Without a GitHub login the rest of the app works; PRs are just not loaded.
-    let st = github::status(&f.work);
+    let st = forge::status(&f.work, None);
     assert_eq!(
         st.repo.as_ref().map(|r| r.web_url.as_str()),
         Some("https://github.com/lea/demo")
@@ -1528,7 +1545,7 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     // SAFETY: only this test reads or writes this variable.
     unsafe { std::env::set_var("GIT_MANAGER_GITHUB_API", &base) };
     profiles::apply(&f.work, &profile("Work", "test-login")).unwrap();
-    let st = github::status(&f.work);
+    let st = forge::status(&f.work, None);
     assert!(st.error.is_none(), "{:?}", st.error);
     assert_eq!(st.login.as_deref(), Some("test-login"));
     assert_eq!(st.prs.len(), 1);
@@ -1545,14 +1562,14 @@ fn github_status_and_create_pr_use_the_pinned_account() {
         "mixed is not on the remote"
     );
 
-    let d = github::pr_draft(&f.work, "mixed", "main").unwrap();
+    let d = forge::pr_draft(&f.work, "mixed", "main").unwrap();
     assert_eq!((d.commits, d.unpushed, d.on_remote), (3, 3, false));
     assert_eq!(d.title, "Mixed");
     assert!(
         d.body
             .starts_with("- Search box using helper\n- Helper plus footer fix")
     );
-    let d = github::pr_draft(&f.work, "search", "main").unwrap();
+    let d = forge::pr_draft(&f.work, "search", "main").unwrap();
     assert_eq!((d.commits, d.unpushed, d.on_remote), (1, 0, true));
     assert_eq!(
         (d.title.as_str(), d.body.as_str()),
@@ -1560,9 +1577,9 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     );
 
     // A branch that is not pushed is refused before anything is sent.
-    let err = github::create_pr(&f.work, "mixed", "main", "Mixed", "", false).unwrap_err();
+    let err = forge::create_request(&f.work, "mixed", "main", "Mixed", "", false).unwrap_err();
     assert!(err.contains("Push mixed first"), "{err}");
-    let pr = github::create_pr(&f.work, "search", "main", "Search box", "Adds it", true).unwrap();
+    let pr = forge::create_request(&f.work, "search", "main", "Search box", "Adds it", true).unwrap();
     assert_eq!(pr.number, 8);
     assert_eq!(pr.title, "Search box");
     let posted = seen
@@ -1577,6 +1594,103 @@ fn github_status_and_create_pr_use_the_pinned_account() {
         "{posted}"
     );
     assert_eq!(rev_of(&f, "HEAD"), c3);
+}
+
+#[test]
+fn gitlab_merge_requests_pipelines_and_the_disk_cache() {
+    let (f, [c1, _, _]) = mixed_repo();
+    let main_tip = rev_of(&f, "main");
+    // origin is a project in a subgroup on gitlab.com that has main and search.
+    sh(&f.work, &["remote", "add", "origin", "git@gitlab.com:team/web/demo.git"]);
+    sh(&f.work, &["update-ref", "refs/remotes/origin/main", &main_tip]);
+    sh(&f.work, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+    sh(&f.work, &["branch", "search", &c1]);
+    sh(&f.work, &["update-ref", "refs/remotes/origin/search", &c1]);
+    sh(&f.work, &["config", "credential.helper", ""]);
+    sh(
+        &f.work,
+        &["config", "--add", "credential.helper", "!f() { echo username=gl-login; echo password=glpat-tok; }; f"],
+    );
+    let not_modified = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = not_modified.clone();
+    let sha = c1.clone();
+    let (base, seen) = forge_stub(move |method, path, body, auth, tag| {
+        let project = "/projects/team%2Fweb%2Fdemo";
+        let mr = |iid: u64, title: &str| {
+            serde_json::json!({
+                "iid": iid, "title": title, "web_url": format!("https://gitlab.com/team/web/demo/-/merge_requests/{iid}"),
+                "source_branch": "search", "target_branch": "main", "sha": sha, "draft": false,
+                "author": { "username": "gl-login" }, "source_project_id": 5, "target_project_id": 5
+            })
+        };
+        if auth != "Bearer glpat-tok" {
+            ("401 Unauthorized", serde_json::json!({ "message": "401 Unauthorized" }), None)
+        } else if method == "POST" && path == format!("{project}/merge_requests") {
+            let req: serde_json::Value = serde_json::from_str(body).unwrap();
+            ("201 Created", mr(8, req["title"].as_str().unwrap()), None)
+        } else if path == format!("{project}/merge_requests?state=opened&per_page=100") {
+            if tag == "\"v1\"" {
+                counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                ("304 Not Modified", serde_json::Value::Null, Some("\"v1\""))
+            } else {
+                ("200 OK", serde_json::json!([mr(7, "Search box")]), Some("\"v1\""))
+            }
+        } else if path == project {
+            ("200 OK", serde_json::json!({ "default_branch": "main" }), None)
+        } else if path.ends_with("/statuses?per_page=100") {
+            let failing = path.contains(&sha);
+            let state = if failing { "failed" } else { "success" };
+            ("200 OK", serde_json::json!([{ "status": state, "target_url": "https://gitlab.com/j/1" }]), None)
+        } else {
+            ("404 Not Found", serde_json::json!({ "message": "404 Not Found" }), None)
+        }
+    });
+    // SAFETY: only this test reads or writes this variable.
+    unsafe { std::env::set_var("GIT_MANAGER_GITLAB_API", &base) };
+    let mut p = profile("Lab", "gl-login");
+    p.host = "gitlab.com".into();
+    profiles::apply(&f.work, &p).unwrap();
+    assert_eq!(sh(&f.work, &["config", "credential.https://gitlab.com.username"]), "gl-login");
+    let id = profiles::identity(&f.work, &[profiles::Profile { id: "p1".into(), ..p.clone() }]);
+    assert_eq!((id.host.as_str(), id.profile.as_deref()), ("gitlab.com", Some("p1")));
+
+    let cache = f.root.join("cache");
+    let st = forge::status(&f.work, Some(&cache));
+    assert!(st.error.is_none(), "{:?}", st.error);
+    let fr = st.repo.clone().unwrap();
+    assert_eq!((fr.kind, fr.owner.as_str(), fr.name.as_str()), (forge::Kind::Gitlab, "team/web", "demo"));
+    assert_eq!(fr.web_url, "https://gitlab.com/team/web/demo");
+    assert_eq!(st.default_branch.as_deref(), Some("main"));
+    assert_eq!((st.prs.len(), st.prs[0].number, st.prs[0].head.as_str()), (1, 7, "search"));
+    let by_branch: std::collections::HashMap<_, _> =
+        st.checks.iter().map(|c| (c.branch.as_str(), c.checks.state.as_str())).collect();
+    assert_eq!(by_branch.get("main"), Some(&"success"));
+    assert_eq!(by_branch.get("search"), Some(&"failure"));
+
+    // Asking again sends the ETag; the 304 gives the same merge requests.
+    let again = forge::status(&f.work, Some(&cache));
+    assert_eq!(not_modified.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(again.prs, st.prs);
+
+    let mr = forge::create_request(&f.work, "search", "main", "Search box", "Adds it", true).unwrap();
+    assert_eq!(mr.number, 8);
+    let posted = seen.lock().unwrap().iter().find(|r| r.starts_with("POST")).cloned().unwrap();
+    assert!(
+        posted.contains("\"source_branch\":\"search\"") && posted.contains("\"title\":\"Draft: Search box\""),
+        "{posted}"
+    );
+
+    // When GitLab refuses, the last saved state stays on screen, marked stale.
+    let host = forge::Host::named("gitlab.com").unwrap();
+    forge::auth::forget(&host, "gl-login");
+    sh(&f.work, &["config", "--unset-all", "credential.helper"]);
+    sh(&f.work, &["config", "credential.helper", "!f() { echo username=gl-login; echo password=wrong; }; f"]);
+    let failed = forge::status(&f.work, Some(&cache));
+    assert!(failed.error.as_deref().unwrap().contains("did not accept"), "{:?}", failed.error);
+    assert!(failed.stale);
+    assert_eq!(failed.prs, st.prs);
+    assert!(failed.fetched_at.is_some());
+    forge::auth::forget(&host, "gl-login");
 }
 
 // ---- M8: line counts and commit file diffs ----
@@ -1993,7 +2107,7 @@ fn create_a_new_repository_with_a_first_commit() {
         name: "fresh",
         gitignore: Some("target/\n"),
         readme: true,
-        identity: Some(("Demo", "demo@example.invalid", "demo-login")),
+        identity: Some(("Demo", "demo@example.invalid", "demo-login", "")),
     })
     .unwrap();
     assert_eq!(sh(&made, &["branch", "--show-current"]), "main");
@@ -2019,7 +2133,7 @@ fn create_a_new_repository_with_a_first_commit() {
         name: "empty",
         gitignore: None,
         readme: false,
-        identity: Some(("Demo", "demo@example.invalid", "")),
+        identity: Some(("Demo", "demo@example.invalid", "", "")),
     })
     .unwrap();
     assert_eq!(sh(&empty, &["rev-list", "--count", "HEAD"]), "1");
@@ -2059,7 +2173,7 @@ fn clone_reports_progress_and_publish_pushes_to_the_new_remote() {
         name: "to-publish",
         gitignore: None,
         readme: true,
-        identity: Some(("Demo", "demo@example.invalid", "")),
+        identity: Some(("Demo", "demo@example.invalid", "", "")),
     })
     .unwrap();
     let bare = f.root.join("published.git");
@@ -3527,5 +3641,82 @@ fn aborting_a_split_removes_its_untracked_files_only_when_unchanged() {
     assert_eq!(s.kind, "none");
     assert_eq!(rev_of(&f, "HEAD"), tip);
     assert_eq!(on_branch(&f), "mixed");
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+}
+
+/// Conflict check before acting (M23): `topic` changes line 2 twice (the second change needs the
+/// first), `other` changes the same line its own way.
+fn precheck_repo() -> (Fixture, String, String) {
+    let f = plain_repo();
+    let set_line2 = |text: &str, msg: &str| {
+        let body = std::fs::read_to_string(f.work.join("f.txt")).unwrap();
+        let mut lines: Vec<&str> = body.lines().collect();
+        lines[1] = text;
+        std::fs::write(f.work.join("f.txt"), lines.join("\n") + "\n").unwrap();
+        sh(&f.work, &["commit", "-q", "-am", msg]);
+        sh(&f.work, &["rev-parse", "HEAD"])
+    };
+    sh(&f.work, &["checkout", "-q", "-b", "other"]);
+    set_line2("B", "other's line 2");
+    sh(&f.work, &["checkout", "-q", "-b", "topic", "main"]);
+    let a = set_line2("A", "line 2 is A");
+    let a2 = set_line2("AA", "line 2 is AA");
+    (f, a, a2)
+}
+
+#[test]
+fn precheck_finds_conflicts_without_changing_anything() {
+    use crate::precheck;
+    let (f, a, a2) = precheck_repo();
+    let head = sh(&f.work, &["rev-parse", "HEAD"]);
+    let refs = sh(&f.work, &["for-each-ref"]);
+
+    // Copy: clean onto main, conflicts onto other.
+    let check = precheck::commit_targets(
+        &f.work,
+        &a,
+        &["main".to_string(), "other".to_string()],
+        false,
+    )
+    .unwrap();
+    assert_eq!(check.targets[0].files, Vec::<String>::new());
+    assert_eq!(check.targets[1].files, vec!["f.txt".to_string()]);
+    assert_eq!(check.replay, None);
+
+    // Move to main: the later commit no longer applies without it.
+    let check = precheck::commit_targets(&f.work, &a, &["main".to_string()], true).unwrap();
+    let replay = check.replay.expect("the later commit conflicts");
+    assert_eq!(replay.hash, a2);
+    assert_eq!(replay.files, vec!["f.txt".to_string()]);
+    // Moving the tip leaves nothing to replay.
+    let check = precheck::commit_targets(&f.work, &a2, &["other".to_string()], true).unwrap();
+    assert_eq!(check.replay, None);
+
+    // Revert: the first change is built on, the last one is not.
+    assert_eq!(precheck::revert(&f.work, &a).unwrap(), vec!["f.txt".to_string()]);
+    assert!(precheck::revert(&f.work, &a2).unwrap().is_empty());
+
+    // Reshape: the same order is clean; swapping or dropping the first stops at the second.
+    let base = sh(&f.work, &["rev-parse", "main"]);
+    let same = [st(&a, "pick", None), st(&a2, "reword", None)];
+    assert_eq!(precheck::reshape(&f.work, &base, &same).unwrap(), None);
+    let swapped = [st(&a2, "pick", None), st(&a, "pick", None)];
+    let stop = precheck::reshape(&f.work, &base, &swapped).unwrap().unwrap();
+    assert_eq!((stop.hash, stop.subject), (a2.clone(), "line 2 is AA".to_string()));
+    let dropped = [st(&a, "drop", None), st(&a2, "pick", None)];
+    assert!(precheck::reshape(&f.work, &base, &dropped).unwrap().is_some());
+    let squashed = [st(&a, "pick", None), st(&a2, "squash", None)];
+    assert_eq!(precheck::reshape(&f.work, &base, &squashed).unwrap(), None);
+
+    // Nothing moved and the work tree is untouched.
+    assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), head);
+    assert_eq!(sh(&f.work, &["for-each-ref"]), refs);
+
+    // A merge after the commit: the move refuses, as `move_commit` does.
+    sh(&f.work, &["merge", "-q", "--no-ff", "-m", "merge other", "other", "-X", "ours"]);
+    let check = precheck::commit_targets(&f.work, &a, &["main".to_string()], true).unwrap();
+    assert!(check.refusal.is_some());
+    sh(&f.work, &["reset", "-q", "--hard", &head]);
+    assert_eq!(sh(&f.work, &["for-each-ref"]), refs);
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
 }

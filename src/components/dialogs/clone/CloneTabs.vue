@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Box: From GitHub or URL. From GitHub needs a signed-in account.
+// Box: From your accounts (GitHub and GitLab) or URL. The first needs a signed-in account.
 import { t } from "@/i18n";
 import { useClone } from "./clone";
 import CloneTab from "./CloneTab.vue";

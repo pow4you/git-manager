@@ -12,6 +12,7 @@ import { useSettingsStore } from "./stores/settings";
 import { usePickerStore } from "./stores/picker";
 import { useSearchStore } from "./stores/search";
 import { useGraphSearchStore } from "./stores/graphSearch";
+import { appShortcuts } from "./menus/app";
 import { useShortcuts } from "./shortcuts";
 import DialogHost from "@/components/app/DialogHost.vue";
 import FolderDropOverlay from "@/components/app/FolderDropOverlay.vue";
@@ -31,6 +32,8 @@ const settings = useSettingsStore();
 useAutoSync();
 const search = useSearchStore();
 useShortcuts({
+  // Most run the same actions as the picker and search everything, with the same checks.
+  ...appShortcuts(() => !!repos.current),
   branchPicker: () => repos.current && usePickerStore().toggle(),
   search: () => repos.current && search.toggle(),
   graphSearch: () => repos.current && useGraphSearchStore().show(),

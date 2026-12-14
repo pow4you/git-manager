@@ -32,8 +32,8 @@ mod cleanup;
 mod commit_plan;
 mod commits;
 mod find;
+mod forge;
 mod git;
-mod github;
 mod graph;
 mod hub;
 mod ide;
@@ -41,6 +41,7 @@ mod logging;
 mod merge;
 mod nesting;
 mod numstat;
+mod precheck;
 mod profiles;
 mod queue;
 mod redact;
@@ -52,9 +53,11 @@ mod settings;
 mod suggest;
 mod symbols;
 mod sync;
+mod tags;
 mod titlebar;
 mod undo;
 mod watch;
+mod worktrees;
 
 #[cfg(test)]
 mod fixture_tests;
@@ -211,13 +214,27 @@ async fn restore_branch(repo: String, target: cleanup::Target) -> Result<String,
 /// `git fetch --all --prune` for the repository.
 #[tauri::command]
 async fn fetch_all(repo: String) -> Result<String, String> {
-    blocking(move || autosync::exclusive(|| cleanup::fetch(&PathBuf::from(repo)))).await
+    blocking(move || {
+        let path = PathBuf::from(repo);
+        let out = autosync::exclusive(|| cleanup::fetch(&path))?;
+        tags::refresh(&path);
+        Ok(out)
+    })
+    .await
 }
 
 /// Fetches without being asked (focus, timer); true when a remote-tracking branch moved.
 #[tauri::command]
 async fn background_fetch(repo: String, full: bool) -> Result<bool, String> {
-    blocking(move || autosync::background_fetch(&PathBuf::from(repo), full)).await
+    blocking(move || {
+        let path = PathBuf::from(repo);
+        let changed = autosync::background_fetch(&path, full)?;
+        if full {
+            tags::refresh(&path);
+        }
+        Ok(changed)
+    })
+    .await
 }
 
 /// Watches the open repository and sends `repo-changed` events; replaces the previous watcher.
@@ -333,6 +350,26 @@ async fn revert_commit(repo: String, hash: String) -> Result<reshape::OperationS
     blocking(move || commits::revert_commit(&PathBuf::from(repo), &hash)).await
 }
 
+/// Conflict check before moving or copying a commit: the files that would conflict on each of
+/// `targets`, and with `moving`, a later commit of the checked-out branch that would no longer
+/// apply. Nothing is changed.
+#[tauri::command]
+async fn check_commit_targets(
+    repo: String,
+    hash: String,
+    targets: Vec<String>,
+    moving: bool,
+) -> Result<precheck::CommitTargetCheck, String> {
+    blocking(move || precheck::commit_targets(&PathBuf::from(repo), &hash, &targets, moving)).await
+}
+
+/// Conflict check before reverting a commit on the checked-out branch: the files that would
+/// conflict. Nothing is changed.
+#[tauri::command]
+async fn check_revert(repo: String, hash: String) -> Result<Vec<String>, String> {
+    blocking(move || precheck::revert(&PathBuf::from(repo), &hash)).await
+}
+
 /// Reset the checked-out branch to one of its commits; `mode` is `soft`, `mixed` (the
 /// default) or `hard`.
 #[tauri::command]
@@ -356,10 +393,11 @@ struct AddedRepo {
     entry: repos::RepoEntry,
 }
 
-/// Sign in to a GitHub account through Git Credential Manager and return the account.
+/// Sign in to an account on `host` (empty: github.com) through Git Credential Manager and
+/// return the account.
 #[tauri::command]
-async fn add_github_account(login: String) -> Result<hub::NewAccount, String> {
-    blocking(move || hub::add_account(&login)).await
+async fn add_github_account(host: Option<String>, login: String) -> Result<forge::NewAccount, String> {
+    blocking(move || hub::add_account(host.as_deref().unwrap_or(""), &login)).await
 }
 
 /// GitHub logins for the authors of the rows in view (`[hash, email]`), keyed by lower-case
@@ -374,12 +412,12 @@ async fn author_logins(
     blocking(move || Ok(authors::logins(&dir, &PathBuf::from(repo), &rows))).await
 }
 
-/// An account's profile picture as a data URL, cached for a week; None when there is no
-/// copy and GitHub cannot be reached.
+/// An account's profile picture on `host` (empty: github.com) as a data URL, cached for a
+/// week; None when there is no copy and the forge cannot be reached.
 #[tauri::command]
-async fn github_avatar(app: AppHandle, login: String) -> Option<String> {
+async fn github_avatar(app: AppHandle, host: Option<String>, login: String) -> Option<String> {
     let dir = app.path().app_cache_dir().ok()?;
-    blocking(move || Ok::<_, String>(hub::avatar(&dir, &login)))
+    blocking(move || Ok::<_, String>(hub::avatar(&dir, host.as_deref().unwrap_or(""), &login)))
         .await
         .ok()
         .flatten()
@@ -423,7 +461,7 @@ async fn create_repo(
             readme,
             identity: p
                 .as_ref()
-                .map(|p| (p.name.as_str(), p.email.as_str(), p.login.as_str())),
+                .map(|p| (p.name.as_str(), p.email.as_str(), p.login.as_str(), p.host.as_str())),
         })?;
         let (repos, entry) = repos::add_entry(&app, &path.to_string_lossy())?;
         Ok(AddedRepo { repos, entry })
@@ -431,18 +469,18 @@ async fn create_repo(
     .await
 }
 
-/// Repositories of every profile's GitHub account and its organizations, for the Clone
-/// dialog.
+/// Repositories of every profile's GitHub or GitLab account (and GitHub organizations), for
+/// the Clone dialog.
 #[tauri::command]
 async fn remote_repos(app: AppHandle) -> Result<hub::RemoteRepoList, String> {
-    let mut logins: Vec<String> = profiles::load(&config_dir(&app)?)?
+    let mut accounts: Vec<(String, String)> = profiles::load(&config_dir(&app)?)?
         .into_iter()
-        .map(|p| p.login)
-        .filter(|l| !l.is_empty())
+        .filter(|p| !p.login.is_empty())
+        .map(|p| (p.host.to_lowercase(), p.login))
         .collect();
-    logins.sort_by_key(|l| l.to_lowercase());
-    logins.dedup_by_key(|l| l.to_lowercase());
-    blocking(move || Ok(hub::remote_repos(&logins))).await
+    accounts.sort_by_key(|(h, l)| (h.clone(), l.to_lowercase()));
+    accounts.dedup_by_key(|(h, l)| (h.clone(), l.to_lowercase()));
+    blocking(move || Ok(hub::remote_repos(&accounts))).await
 }
 
 /// Clone `url` into `parent/folder`, reporting progress as `clone-progress` events, apply the
@@ -467,10 +505,12 @@ async fn clone_repo(
                 let _ = emitter.emit("clone-progress", p);
             },
         )?;
-        // The clone uses the profile of the account it was cloned with.
-        if let Some(p) = login
-            .as_deref()
-            .and_then(|l| list.iter().find(|p| p.login.eq_ignore_ascii_case(l)))
+        // The clone uses the profile of the account it was cloned with, on the URL's host.
+        let host = forge::parse_url(&url).map_or_else(|| "github.com".to_string(), |(h, _)| h);
+        if let Some(p) = login.as_deref().and_then(|l| {
+            list.iter()
+                .find(|p| p.login.eq_ignore_ascii_case(l) && p.host.eq_ignore_ascii_case(&host))
+        })
         {
             profiles::apply(&path, p)?;
         }
@@ -520,6 +560,12 @@ async fn pull_check(repo: String) -> Result<sync::Divergence, String> {
 #[tauri::command]
 async fn pull(repo: String, mode: String) -> Result<String, String> {
     blocking(move || sync::pull(&PathBuf::from(repo), &mode)).await
+}
+
+/// Fast-forward a branch that is not checked out to its upstream, without switching to it.
+#[tauri::command]
+async fn pull_branch(repo: String, branch: String) -> Result<String, String> {
+    blocking(move || autosync::exclusive(|| sync::pull_branch(&PathBuf::from(repo), &branch))).await
 }
 
 /// Compare the checked-out branch with `base` (Update from), after fetching it.
@@ -666,6 +712,17 @@ async fn reshape_apply(
     label: String,
 ) -> Result<reshape::OperationState, String> {
     blocking(move || reshape::apply(&PathBuf::from(repo), &branch, &base, &steps, &label)).await
+}
+
+/// Conflict check for the Reshape board: the first step that would stop on a conflict, if any.
+/// Nothing is changed.
+#[tauri::command]
+async fn check_reshape(
+    repo: String,
+    base: String,
+    steps: Vec<reshape::Step>,
+) -> Result<Option<precheck::StepConflict>, String> {
+    blocking(move || precheck::reshape(&PathBuf::from(repo), &base, &steps)).await
 }
 
 /// The rebase, merge, cherry-pick or revert in progress, if any, for the operation bar.
@@ -978,6 +1035,100 @@ async fn switch_branch(repo: String, branch: String) -> Result<(), String> {
     blocking(move || merge::switch(&PathBuf::from(repo), &branch)).await
 }
 
+/// Every worktree of the repository, the main one first, with its uncommitted changes counted.
+#[tauri::command]
+async fn list_worktrees(repo: String) -> Result<Vec<worktrees::Worktree>, String> {
+    blocking(move || worktrees::list(&PathBuf::from(repo))).await
+}
+
+/// The uncommitted changes of a worktree (`git status` lines), shown before removing it.
+#[tauri::command]
+async fn worktree_changes(path: String) -> Result<Vec<String>, String> {
+    blocking(move || worktrees::changes(&PathBuf::from(path))).await
+}
+
+/// Where a new worktree for this branch or name goes by default: `<repo>-<name>` next to it.
+#[tauri::command]
+async fn worktree_default_path(repo: String, name: String) -> Result<String, String> {
+    blocking(move || worktrees::default_path(&PathBuf::from(repo), &name)).await
+}
+
+/// `git worktree add`: a new branch at `start`, the local branch `start`, or `start` detached.
+#[tauri::command]
+async fn add_worktree(
+    repo: String,
+    path: String,
+    start: String,
+    new_branch: Option<String>,
+) -> Result<String, String> {
+    blocking(move || worktrees::add(&PathBuf::from(repo), &path, &start, new_branch.as_deref())).await
+}
+
+/// `git worktree remove`; `force` after the user saw its changes (`seen`) and agreed.
+#[tauri::command]
+async fn remove_worktree(
+    repo: String,
+    path: String,
+    force: bool,
+    seen: Vec<String>,
+) -> Result<String, String> {
+    blocking(move || worktrees::remove(&PathBuf::from(repo), &path, force, &seen)).await
+}
+
+/// `git worktree prune`: forget worktrees whose folders are gone.
+#[tauri::command]
+async fn prune_worktrees(repo: String) -> Result<String, String> {
+    blocking(move || worktrees::prune(&PathBuf::from(repo))).await
+}
+
+/// The tags each remote had when last asked, and the local ones; no network.
+#[tauri::command]
+async fn remote_tags(repo: String) -> Result<tags::RemoteTags, String> {
+    blocking(move || Ok(tags::remote_tags(&PathBuf::from(repo)))).await
+}
+
+/// Ask every remote for its tags (`git ls-remote --tags`) and keep the answer.
+#[tauri::command]
+async fn refresh_remote_tags(repo: String) -> Result<tags::RemoteTags, String> {
+    blocking(move || Ok(tags::refresh(&PathBuf::from(repo)))).await
+}
+
+/// Why this cannot be a new tag's name, if it cannot.
+#[tauri::command]
+async fn tag_name_problem(repo: String, name: String) -> Result<Option<String>, String> {
+    blocking(move || Ok(tags::name_problem(&PathBuf::from(repo), &name))).await
+}
+
+/// Tag a commit; annotated when there is a message. Undoable.
+#[tauri::command]
+async fn create_tag(repo: String, name: String, target: String, message: String) -> Result<String, String> {
+    blocking(move || tags::create(&PathBuf::from(repo), &name, &target, &message)).await
+}
+
+/// Delete a local tag. Undoable.
+#[tauri::command]
+async fn delete_tag(repo: String, name: String) -> Result<String, String> {
+    blocking(move || tags::delete(&PathBuf::from(repo), &name)).await
+}
+
+/// Push one tag to a remote, never forced.
+#[tauri::command]
+async fn push_tag(repo: String, remote: String, name: String) -> Result<String, String> {
+    blocking(move || tags::push(&PathBuf::from(repo), &remote, &name)).await
+}
+
+/// Push every tag to a remote, never forced.
+#[tauri::command]
+async fn push_all_tags(repo: String, remote: String) -> Result<String, String> {
+    blocking(move || tags::push_all(&PathBuf::from(repo), &remote)).await
+}
+
+/// Delete a tag on a remote; the local tag stays.
+#[tauri::command]
+async fn delete_remote_tag(repo: String, remote: String, name: String) -> Result<String, String> {
+    blocking(move || tags::delete_remote(&PathBuf::from(repo), &remote, &name)).await
+}
+
 /// The app's config dir (settings, repositories, profiles, queue and logs).
 fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_config_dir().map_err(|e| e.to_string())
@@ -1032,33 +1183,42 @@ async fn use_profile(
     .await
 }
 
-/// The GitHub state of the repository: remote, login, pull requests and checks. Never
-/// fails: when GitHub cannot be reached, the result carries the reason.
+/// The forge state of the repository (GitHub or GitLab): remote, login, requests and checks.
+/// Never fails: when the forge cannot be reached, the result carries the reason and the last
+/// state saved on disk.
 #[tauri::command]
-async fn github_status(repo: String) -> Result<github::GithubStatus, String> {
-    blocking(move || Ok(github::status(&PathBuf::from(repo)))).await
+async fn github_status(app: AppHandle, repo: String) -> Result<forge::ForgeStatus, String> {
+    let cache = app.path().app_cache_dir().ok();
+    blocking(move || Ok(forge::status(&PathBuf::from(repo), cache.as_deref()))).await
+}
+
+/// The last forge state saved on disk for the repository, shown while the fresh one loads.
+#[tauri::command]
+fn cached_forge_status(app: AppHandle, repo: String) -> Option<forge::ForgeStatus> {
+    let cache = app.path().app_cache_dir().ok()?;
+    forge::cache::load(&cache, &PathBuf::from(repo))
 }
 
 /// Drop the stored sign-in for the repository's login and sign in again.
 #[tauri::command]
 async fn github_sign_in(repo: String) -> Result<(), String> {
-    blocking(move || github::sign_in_again(&PathBuf::from(repo))).await
+    blocking(move || forge::sign_in_again(&PathBuf::from(repo))).await
 }
 
-/// Push a local branch to the GitHub remote and set it as upstream. Never forces.
+/// Push a local branch to the forge remote and set it as upstream. Never forces.
 #[tauri::command]
 async fn push_branch(repo: String, branch: String) -> Result<String, String> {
-    blocking(move || github::push(&PathBuf::from(repo), &branch)).await
+    blocking(move || forge::push(&PathBuf::from(repo), &branch)).await
 }
 
-/// Suggested title and body for a pull request from `head` into `base`, and what still needs
-/// pushing.
+/// Suggested title and body for a pull or merge request from `head` into `base`, and what
+/// still needs pushing.
 #[tauri::command]
-async fn pr_draft(repo: String, head: String, base: String) -> Result<github::PrDraft, String> {
-    blocking(move || github::pr_draft(&PathBuf::from(repo), &head, &base)).await
+async fn pr_draft(repo: String, head: String, base: String) -> Result<forge::PrDraft, String> {
+    blocking(move || forge::pr_draft(&PathBuf::from(repo), &head, &base)).await
 }
 
-/// Open a pull request for a branch that is already pushed.
+/// Open a pull or merge request for a branch that is already pushed.
 #[tauri::command]
 async fn create_pr(
     repo: String,
@@ -1067,8 +1227,8 @@ async fn create_pr(
     title: String,
     body: String,
     draft: bool,
-) -> Result<github::PullRequest, String> {
-    blocking(move || github::create_pr(&PathBuf::from(repo), &head, &base, &title, &body, draft))
+) -> Result<forge::PullRequest, String> {
+    blocking(move || forge::create_request(&PathBuf::from(repo), &head, &base, &title, &body, draft))
         .await
 }
 
@@ -1087,6 +1247,7 @@ fn set_title_bar_color(
 fn get_settings(app: AppHandle) -> Result<settings::Settings, String> {
     let s = settings::load(&config_dir(&app)?);
     branching::install(&s.repo_branching);
+    forge::install_rules(&s.forge_hosts);
     Ok(s)
 }
 
@@ -1098,6 +1259,7 @@ fn save_settings(
 ) -> Result<settings::Settings, String> {
     let saved = settings::save(&config_dir(&app)?, &settings)?;
     branching::install(&saved.repo_branching);
+    forge::install_rules(&saved.forge_hosts);
     logging::set_level(Some(&saved.log_level));
     log::info!("settings saved");
     Ok(saved)
@@ -1234,6 +1396,24 @@ fn git_call_history() -> Vec<git::GitCall> {
     git::history()
 }
 
+/// The git commands the app ran this session (the last [`git::HISTORY_LEN`]), oldest first,
+/// masked, for the Git log panel.
+#[tauri::command]
+fn git_log() -> Vec<git::GitCall> {
+    git::history()
+}
+
+/// Open the folder with the log files in the file manager.
+#[tauri::command]
+fn open_log_folder(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let dir = logging::log_dir(&config_dir(&app)?);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    app.opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
 /// Write a record from the frontend to the log: errors shown in the error bar and uncaught
 /// exceptions. `level` is a log level name; unknown names log at `info`.
 #[tauri::command]
@@ -1280,6 +1460,20 @@ pub fn run() {
             add_repo,
             remove_repo,
             list_branches,
+            list_worktrees,
+            worktree_changes,
+            worktree_default_path,
+            add_worktree,
+            remove_worktree,
+            prune_worktrees,
+            remote_tags,
+            refresh_remote_tags,
+            tag_name_problem,
+            create_tag,
+            delete_tag,
+            push_tag,
+            push_all_tags,
+            delete_remote_tag,
             search_commits,
             list_files,
             graph_search,
@@ -1304,6 +1498,7 @@ pub fn run() {
             publish_repo,
             pull_check,
             pull,
+            pull_branch,
             update_check,
             update_from,
             stash_list,
@@ -1321,6 +1516,11 @@ pub fn run() {
             move_commit,
             copy_commit,
             revert_commit,
+            check_commit_targets,
+            check_revert,
+            check_reshape,
+            git_log,
+            open_log_folder,
             reset_to,
             checkout_commit,
             get_settings,
@@ -1364,6 +1564,7 @@ pub fn run() {
             repo_identity,
             use_profile,
             github_status,
+            cached_forge_status,
             github_sign_in,
             push_branch,
             pr_draft,
@@ -1385,6 +1586,7 @@ pub fn run() {
             logging::install_panic_hook();
             if let Some(s) = &settings {
                 branching::install(&s.repo_branching);
+                forge::install_rules(&s.forge_hosts);
             }
             start_queue_runner(app.handle().clone());
             Ok(())

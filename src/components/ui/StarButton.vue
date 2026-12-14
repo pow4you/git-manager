@@ -6,22 +6,15 @@ defineProps<{ on: boolean; title: string }>();
 </script>
 
 <template>
-  <button class="star" :class="{ on }" :title="title" :aria-label="title" :aria-pressed="on">
+  <button class="star quiet icon" :class="{ on }" :title="title" :aria-label="title" :aria-pressed="on">
     <StarIcon :size="12" :fill="on ? 'currentColor' : 'none'" aria-hidden="true" />
   </button>
 </template>
 
 <style scoped>
 .star {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
   width: 1rem;
   height: 1rem;
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
   color: var(--text-muted);
   visibility: hidden;
 }
@@ -33,6 +26,5 @@ defineProps<{ on: boolean; title: string }>();
 
 .star:hover {
   color: var(--star, #e0a100);
-  background: var(--bg-hover);
 }
 </style>

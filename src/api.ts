@@ -49,6 +49,39 @@ export interface Tag {
   annotated: boolean;
 }
 
+/** One worktree of the repository (`git worktree list`). */
+export interface Worktree {
+  path: string;
+  /** The folder's name. */
+  name: string;
+  /** The checked-out branch; null when detached or bare. */
+  branch: string | null;
+  head: string | null;
+  /** The repository's own folder; cannot be removed. */
+  main: boolean;
+  /** The worktree open in the app. */
+  current: boolean;
+  bare: boolean;
+  /** Locked with `git worktree lock`: the reason, empty when none was given. */
+  locked: string | null;
+  /** The folder is gone. */
+  missing: boolean;
+  /** Uncommitted changes; null when the folder could not be read. */
+  changes: number | null;
+}
+
+/** What tags the remotes had when last asked (`git ls-remote --tags`), and the local ones. */
+export interface RemoteTags {
+  /** Remote name to tag name to object. */
+  remotes: Record<string, Record<string, string>>;
+  /** Local tag name to object. */
+  local: Record<string, string>;
+  /** When the remotes were asked, unix seconds; 0 when never. */
+  checked: number;
+  /** Remotes that could not be reached on the last check. */
+  errors: Record<string, string>;
+}
+
 /** A commit found by `searchCommits`. */
 /** Graph search: the matching commits, in no order. */
 export interface GraphSearch {
@@ -260,6 +293,36 @@ export interface Step {
   hash: string;
   action: StepAction;
   message: string | null;
+}
+
+/** A step that would stop on a conflict, from the conflict check before acting (M23). */
+export interface StepConflict {
+  hash: string;
+  subject: string;
+  files: string[];
+}
+
+/** What moving or copying one commit would run into, per target branch. */
+export interface CommitTargetCheck {
+  targets: { target: string; files: string[] }[];
+  /** Move only: a later commit of the checked-out branch that would no longer apply. */
+  replay: StepConflict | null;
+  /** Move only: why the move refuses whatever the target (a merge follows the commit). */
+  refusal: string | null;
+}
+
+/** One git command the app ran, as the backend logged it (masked). */
+export interface GitCall {
+  /** Milliseconds since the Unix epoch. */
+  startedMs: number;
+  durationMs: number;
+  repo: string;
+  args: string;
+  /** null when git could not start or was killed. */
+  exitCode: number | null;
+  /** Changes refs, the index, the work tree or config; false for plain reads. */
+  changes: boolean;
+  output: string;
 }
 
 export interface SplitInfo {
@@ -475,6 +538,8 @@ export interface Profile {
   name: string;
   email: string;
   login: string;
+  /** The host the login is on, e.g. github.com or gitlab.com. */
+  host: string;
 }
 
 export interface Setting {
@@ -486,6 +551,8 @@ export interface Identity {
   name: Setting;
   email: Setting;
   login: Setting;
+  /** The host whose login is read: the repository's forge, else github.com. */
+  host: string;
   profile: string | null;
 }
 
@@ -517,8 +584,9 @@ export interface Stash {
   time: number;
 }
 
-/** A GitHub account that was just signed in to, before it becomes a profile. */
+/** A GitHub or GitLab account that was just signed in to, before it becomes a profile. */
 export interface NewAccount {
+  host: string;
   login: string;
   name: string;
   noreply: string;
@@ -531,6 +599,7 @@ export interface AddedRepo {
 }
 
 export interface RemoteRepo {
+  host: string;
   fullName: string;
   cloneUrl: string;
   description: string;
@@ -562,7 +631,13 @@ export interface PublishInfo {
 /** Hash of the graph's pseudo row for uncommitted changes. */
 export const WORK_TREE = "worktree";
 
+export type ForgeKind = "github" | "gitlab";
+
+/** The repository on GitHub or GitLab that a remote points to. */
 export interface GithubRepo {
+  kind: ForgeKind;
+  host: string;
+  /** User or organization; on GitLab the namespace, which may hold subgroups. */
   owner: string;
   name: string;
   remote: string;
@@ -599,9 +674,13 @@ export interface GithubStatus {
   login: string | null;
   prs: PullRequest[];
   checks: BranchChecks[];
-  /** The repository's default branch on GitHub. */
+  /** The repository's default branch on the forge. */
   defaultBranch: string | null;
   error: string | null;
+  /** When requests and checks were read (Unix seconds). */
+  fetchedAt: number | null;
+  /** They come from the copy saved on disk, not from the forge just now. */
+  stale: boolean;
 }
 
 export interface PrDraft {
@@ -658,6 +737,8 @@ export interface Settings {
   graphStashes: boolean;
   /** How much goes into the log files; empty means the build's default. */
   logLevel: LogLevel;
+  /** Hosts other than github.com and gitlab.com, and what runs there. */
+  forgeHosts: Record<string, ForgeKind>;
 }
 
 export type LogLevel = "" | "error" | "warn" | "info" | "debug" | "trace";
@@ -709,6 +790,27 @@ export const api = {
   addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
   removeRepo: (path: string) => invoke<RepoEntry[]>("remove_repo", { path }),
   listBranches: (repo: string) => invoke<BranchInfo>("list_branches", { repo }),
+  listWorktrees: (repo: string) => invoke<Worktree[]>("list_worktrees", { repo }),
+  /** `git status` lines of a worktree, shown before removing it; ignored files last, as `!! path`. */
+  worktreeChanges: (path: string) => invoke<string[]>("worktree_changes", { path }),
+  worktreeDefaultPath: (repo: string, name: string) => invoke<string>("worktree_default_path", { repo, name }),
+  addWorktree: (repo: string, path: string, start: string, newBranch: string | null) =>
+    invoke<string>("add_worktree", { repo, path, start, newBranch }),
+  /** `seen`: the changes the user was shown; removal stops if they differ now. */
+  removeWorktree: (repo: string, path: string, force: boolean, seen: string[] = []) =>
+    invoke<string>("remove_worktree", { repo, path, force, seen }),
+  pruneWorktrees: (repo: string) => invoke<string>("prune_worktrees", { repo }),
+  /** The cached answer of the remotes; no network. */
+  remoteTags: (repo: string) => invoke<RemoteTags>("remote_tags", { repo }),
+  /** Asks every remote for its tags. */
+  refreshRemoteTags: (repo: string) => invoke<RemoteTags>("refresh_remote_tags", { repo }),
+  tagNameProblem: (repo: string, name: string) => invoke<string | null>("tag_name_problem", { repo, name }),
+  createTag: (repo: string, name: string, target: string, message: string) =>
+    invoke<string>("create_tag", { repo, name, target, message }),
+  deleteTag: (repo: string, name: string) => invoke<string>("delete_tag", { repo, name }),
+  pushTag: (repo: string, remote: string, name: string) => invoke<string>("push_tag", { repo, remote, name }),
+  pushAllTags: (repo: string, remote: string) => invoke<string>("push_all_tags", { repo, remote }),
+  deleteRemoteTag: (repo: string, remote: string, name: string) => invoke<string>("delete_remote_tag", { repo, remote, name }),
   /** A page of the graph; see `GraphRequest` and `GraphPage`. */
   loadGraph: (repo: string, req: GraphRequest, folded: string[], stashes: boolean) =>
     invoke<GraphPage>("load_graph", {
@@ -783,11 +885,16 @@ export const api = {
   moveCommit: (repo: string, hash: string, target: string) => invoke<string>("move_commit", { repo, hash, target }),
   copyCommit: (repo: string, hash: string, target: string) =>
     invoke<OperationState>("copy_commit", { repo, hash, target }),
+  checkCommitTargets: (repo: string, hash: string, targets: string[], moving: boolean) =>
+    invoke<CommitTargetCheck>("check_commit_targets", { repo, hash, targets, moving }),
+  checkRevert: (repo: string, hash: string) => invoke<string[]>("check_revert", { repo, hash }),
+  checkReshape: (repo: string, base: string, steps: Step[]) =>
+    invoke<StepConflict | null>("check_reshape", { repo, base, steps }),
   revertCommit: (repo: string, hash: string) => invoke<OperationState>("revert_commit", { repo, hash }),
   resetTo: (repo: string, hash: string, mode: ResetMode) => invoke<string>("reset_to", { repo, hash, mode }),
   checkoutCommit: (repo: string, hash: string) => invoke<string>("checkout_commit", { repo, hash }),
-  addGithubAccount: (login: string) => invoke<NewAccount>("add_github_account", { login }),
-  githubAvatar: (login: string) => invoke<string | null>("github_avatar", { login }),
+  addGithubAccount: (host: string, login: string) => invoke<NewAccount>("add_github_account", { host, login }),
+  githubAvatar: (login: string, host?: string) => invoke<string | null>("github_avatar", { login, host }),
   /** GitHub logins for the authors of these rows (`[hash, email]`), keyed by lower-case email. */
   authorLogins: (repo: string, rows: [string, string][]) =>
     invoke<Record<string, string>>("author_logins", { repo, rows }),
@@ -802,6 +909,8 @@ export const api = {
     invoke<{ message: string; url: string }>("publish_repo", { repo, login, owner, name, description, private: isPrivate }),
   pullCheck: (repo: string) => invoke<Divergence>("pull_check", { repo }),
   pull: (repo: string, mode: "ff" | "merge" | "rebase") => invoke<string>("pull", { repo, mode }),
+  /** Fast-forward a branch that is not checked out to its upstream, without switching. */
+  pullBranch: (repo: string, branch: string) => invoke<string>("pull_branch", { repo, branch }),
   updateCheck: (repo: string, base: string) => invoke<Divergence>("update_check", { repo, base }),
   updateFrom: (repo: string, base: string, mode: "merge" | "rebase") => invoke<string>("update_from", { repo, base, mode }),
   stashList: (repo: string) => invoke<Stash[]>("stash_list", { repo }),
@@ -856,6 +965,7 @@ export const api = {
   repoIdentity: (repo: string) => invoke<Identity>("repo_identity", { repo }),
   useProfile: (repo: string, id: string) => invoke<Identity>("use_profile", { repo, id }),
   githubStatus: (repo: string) => invoke<GithubStatus>("github_status", { repo }),
+  cachedForgeStatus: (repo: string) => invoke<GithubStatus | null>("cached_forge_status", { repo }),
   githubSignIn: (repo: string) => invoke<null>("github_sign_in", { repo }),
   pushBranch: (repo: string, branch: string) => invoke<string>("push_branch", { repo, branch }),
   prDraft: (repo: string, head: string, base: string) => invoke<PrDraft>("pr_draft", { repo, head, base }),
@@ -868,6 +978,8 @@ export const api = {
   testIde: (repo: string, choice: IdeChoice) => invoke<null>("test_ide", { repo, choice }),
   aboutInfo: () => invoke<AboutInfo>("about_info"),
   /** Writes a line to the backend's log file. Never throws. */
+  gitLog: () => invoke<GitCall[]>("git_log"),
+  openLogFolder: () => invoke<void>("open_log_folder"),
   logFrontend: (level: "error" | "warn" | "info", message: string) =>
     invoke<void>("log_frontend", { level, message }).catch(() => undefined),
   openInIde: (repo: string, file?: string, line?: number) =>

@@ -32,5 +32,7 @@
   },
   "applying": "Applying...",
   "apply": "Apply",
-  "undoLabel": "Reshape {branch}"
+  "undoLabel": "Reshape {branch}",
+  "stops": "\"{subject}\" is expected to stop on a conflict in {n} file. Reshape will stop there so you can resolve it in {ide}, then Continue. Steps after it are not checked, since they build on how you resolve it. | \"{subject}\" is expected to stop on conflicts in {n} files. Reshape will stop there so you can resolve them in {ide}, then Continue. Steps after it are not checked, since they build on how you resolve them.",
+  "stopsHere": "Stops here: conflict in {n} file | Stops here: conflicts in {n} files"
 }

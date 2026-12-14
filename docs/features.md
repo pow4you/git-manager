@@ -1,6 +1,6 @@
 # Features in detail
 
-Everything the app does as of M21, one line per feature, grouped by area. This is the feature list from the original README; the walkthrough with screenshots is in [How to use Git Manager](HOW-TO-USE.md), and how the risky parts work underneath is in [How it works](how-it-works.md).
+Everything the app does as of M23, one line per feature, grouped by area. This is the feature list from the original README; the walkthrough with screenshots is in [How to use Git Manager](HOW-TO-USE.md), and how the risky parts work underneath is in [How it works](how-it-works.md).
 
 ## Repositories and the sidebar
 
@@ -33,6 +33,9 @@ Everything the app does as of M21, one line per feature, grouped by area. This i
 - Branch menu (right-click or "..." on a branch, or a branch label in the graph): Switch to, Check out as local branch, New branch from here, Merge into main or the current branch, Push, pull request, Resplit, Rename, Delete (warns when not merged)
 - Drag and drop: a branch (sidebar row or graph label) onto a local branch opens the merge dialog; a commit row onto a branch offers Move here and Copy here; a commit of the checked-out branch onto another of its commits (those not on the default branch, up to the first merge) opens Reshape with that order; a folder dropped from Explorer or Finder is added as a repository. The pointer shows what dropping would do; Escape cancels. Built on pointer events, since HTML5 drag and drop does not work on Windows while the window accepts file drops
 - Merge with a merge commit (`--no-ff`): shows how many commits come in and which files would conflict; editable message
+- Conflict check before acting (M23): move, copy, revert and Reshape run their steps in memory first (`git merge-tree --write-tree`); conflicting target branches are marked "(conflicts)" with their files, the revert confirmation lists the files, Reshape marks the step it will stop on; moves and in-memory copies that would conflict are refused before anything runs
+- Keyboard (M23): Ctrl+Shift+F sync, Ctrl+T pull, Ctrl+Shift+K push, Ctrl+K commit, Ctrl+Shift+S stash, Ctrl+Shift+B new branch, Ctrl+0 select HEAD, Ctrl+1/2/3 views, Ctrl+L git log, Ctrl+Shift+O open in the IDE, Ctrl+J detail pane; listed in Settings > Shortcuts
+- Git log (Ctrl+L): the last 1,000 git commands of this session with time, duration, exit code and masked output, filtered to the open repository and optionally to commands that change something; the error bar links a failure to its command; Open log folder for the log files
 
 ## Changes and committing
 

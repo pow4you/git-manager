@@ -130,3 +130,10 @@ export function branchTree(
 
 /** Whether any row can fold, so rows without a toggle keep a space for one. */
 export const hasFolds = (rows: TreeRow[]) => rows.some((r) => r.kind === "folder" || r.under > 0);
+
+/** Where a local branch goes when dropped into `folder` ("" is the top level): its last name part
+ * under the folder, so `M25` into `claude` is `claude/M25` and `feat/x` out to the top is `x`. */
+export function nameInFolder(branch: string, folder: string): string {
+  const leaf = branch.slice(branch.lastIndexOf("/") + 1);
+  return folder ? `${folder}/${leaf}` : leaf;
+}
