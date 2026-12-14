@@ -432,10 +432,19 @@ fn graph_walks_tags_that_no_branch_contains() {
     sh(&f.work, &["commit", "-q", "-m", "release only"]);
     sh(&f.work, &["tag", "-a", "-m", "v9", "v9"]);
     let tagged = sh(&f.work, &["rev-parse", "HEAD"]).trim().to_string();
+    // A tag of a tag, on another commit no branch has.
+    std::fs::write(f.work.join("nested.txt"), "x").unwrap();
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "nested only"]);
+    sh(&f.work, &["tag", "-a", "-m", "inner", "inner"]);
+    sh(&f.work, &["tag", "-a", "-m", "outer", "outer", "inner"]);
+    sh(&f.work, &["tag", "-d", "inner"]);
+    let nested = sh(&f.work, &["rev-parse", "HEAD"]).trim().to_string();
     sh(&f.work, &["checkout", "-q", "main"]);
     let g = graph::load(&f.work, 5000).unwrap();
     let row = g.rows.iter().find(|r| r.hash == tagged).expect("the tag's commit is a row");
     assert!(row.refs.iter().any(|l| l.name == "v9" && l.kind == "tag"));
+    assert!(g.rows.iter().any(|r| r.hash == nested), "a tag of a tag is walked too");
 }
 
 #[test]

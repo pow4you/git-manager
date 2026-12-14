@@ -277,9 +277,6 @@ const FETCH: usize = 2;
 /// Commits fetched past a commit that a page was asked to reach, so it has rows below it.
 const AFTER_FOUND: usize = 200;
 
-/// A page asked to reach a commit gives up after this many rows.
-const UNTIL_CAP: usize = 100_000;
-
 /// Repositories whose walk stays cached; the least recently used goes first.
 const CACHED_REPOS: usize = 4;
 
@@ -695,7 +692,7 @@ fn snapshot(repo: &Path, opts: &Options) -> Snapshot {
 }
 
 /// Peeled commits of the tags that neither HEAD nor the default branch contains.
-fn tags_outside(repo: &Path, head: Option<&str>, trunk: Option<&str>) -> Vec<String> {
+fn tags_outside(repo: &Path, head: Option<&str>, trunk: Option<&str>) -> Result<Vec<String>, String> {
     let mut args = vec![
         "for-each-ref".to_string(),
         "--format=%(objecttype)%1f%(objectname)%1f%(*objecttype)%1f%(*objectname)".to_string(),
@@ -705,7 +702,7 @@ fn tags_outside(repo: &Path, head: Option<&str>, trunk: Option<&str>) -> Vec<Str
     }
     args.push("refs/tags".into());
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let out = git::try_run(repo, &args).unwrap_or_default();
+    let out = git::run(repo, &args)?;
     let mut tags: Vec<String> = out
         .lines()
         .filter_map(|l| {
@@ -713,6 +710,12 @@ fn tags_outside(repo: &Path, head: Option<&str>, trunk: Option<&str>) -> Vec<Str
             match f.as_slice() {
                 ["commit", hash, ..] => Some(hash.to_string()),
                 ["tag", _, "commit", hash] => Some(hash.to_string()),
+                // A tag of a tag (rare): peel it all the way; nothing when it ends at no commit.
+                ["tag", _, "tag", hash] => git::try_run(
+                    repo,
+                    &["rev-parse", "--verify", "--quiet", &format!("{hash}^{{commit}}")],
+                )
+                .map(|h| h.trim().to_string()),
                 // Tags of trees or blobs are not history.
                 _ => None,
             }
@@ -720,7 +723,7 @@ fn tags_outside(repo: &Path, head: Option<&str>, trunk: Option<&str>) -> Vec<Str
         .collect();
     tags.sort();
     tags.dedup();
-    tags
+    Ok(tags)
 }
 
 /// Load the next `count` commits of the walk.
@@ -884,6 +887,10 @@ fn width(r: &Row) -> usize {
 /// per repository, so the next page and a refresh that moved no ref ask git for no commit it
 /// already gave. A repository without commits gives no rows.
 pub fn page(repo: &Path, req: &Request, opts: &Options) -> Result<Page, String> {
+    // The snapshot is taken under the walk's lock, so a request that read the refs earlier can
+    // never put its older walk back over a newer one.
+    let walk = walk_of(repo);
+    let mut walk = walk.lock().unwrap_or_else(|e| e.into_inner());
     let snap = snapshot(repo, opts);
     let has_commits = snap.head.is_some()
         || snap
@@ -891,7 +898,8 @@ pub fn page(repo: &Path, req: &Request, opts: &Options) -> Result<Page, String> 
             .lines()
             .any(|l| l.contains("\x1frefs/heads/") || l.contains("\x1frefs/remotes/"));
     if !has_commits {
-        forget(repo);
+        walk.commits.clear();
+        walk.laid = None;
         return Ok(Page {
             key: String::new(),
             from: 0,
@@ -901,8 +909,6 @@ pub fn page(repo: &Path, req: &Request, opts: &Options) -> Result<Page, String> 
         });
     }
 
-    let walk = walk_of(repo);
-    let mut walk = walk.lock().unwrap_or_else(|e| e.into_inner());
     let tips = fingerprint((&snap.refs, &snap.head, snap.detached, &snap.trunk, &snap.shallow));
     if walk.tips != tips || walk.commits.is_empty() {
         *walk = Walk {
@@ -920,8 +926,12 @@ pub fn page(repo: &Path, req: &Request, opts: &Options) -> Result<Page, String> 
         let (first, tags) = std::thread::scope(|s| {
             let tags = s.spawn(|| tags_outside(repo, snap.head.as_deref(), snap.trunk.as_deref()));
             let first = fetch(repo, &mut walk, req.want.max(FETCH));
-            (first, tags.join().unwrap_or_default())
+            let tags = tags
+                .join()
+                .unwrap_or_else(|_| Err("listing tags failed".into()));
+            (first, tags)
         });
+        let tags = tags.inspect_err(|_| walk.commits.clear())?;
         if !tags.is_empty() {
             walk.tags = tags;
             walk.commits.clear();
@@ -973,7 +983,8 @@ pub fn page(repo: &Path, req: &Request, opts: &Options) -> Result<Page, String> 
             if let Some(i) = laid.rows.iter().position(|r| until.contains(r.hash.as_str())) {
                 found = true;
                 end = end.max(i + 1 + AFTER_FOUND);
-            } else if laid.rows.len() >= UNTIL_CAP {
+            } else if commits.iter().any(|c| until.contains(c.hash.as_str())) {
+                // Loaded but not a row: a folded merge hides it. Loading on would not show it.
                 found = true;
             }
         }
@@ -1050,7 +1061,11 @@ fn keep_commit_graph(repo: &Path) {
             &repo,
             &["commit-graph", "write", "--reachable", "--split", "--no-progress"],
         ) {
+            // Another git may hold the lock: the next new walk tries again.
             log::warn!("could not update the commit-graph file: {e}");
+            if let Ok(mut kept) = graph_kept().lock() {
+                kept.remove(&repo);
+            }
         }
     });
 }

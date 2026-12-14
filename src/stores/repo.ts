@@ -103,9 +103,18 @@ export const useRepoStore = defineStore("repo", () => {
    * pages down to one of `until` (a search match, a branch tip below the loaded rows). True when
    * the page arrived.
    */
-  async function loadMoreHistory(until?: string[]): Promise<boolean> {
+  function loadMoreHistory(until?: string[]): Promise<boolean> {
+    if (loadingOlder.value && olderRun) return olderRun.then(() => false);
+    olderRun = loadOlder(until);
+    return olderRun;
+  }
+
+  /** The page load under way, which `loadUntil` waits for before asking for its commit. */
+  let olderRun: Promise<boolean> | null = null;
+
+  async function loadOlder(until?: string[]): Promise<boolean> {
     const repo = repos.current;
-    if (!repo || !graph.value?.truncated || loadingOlder.value) return false;
+    if (!repo || !graph.value?.truncated) return false;
     // Its own token: a refresh under way goes on, and applyPage drops this page if the
     // refresh replaced the rows it carries on from.
     const token = ++olderToken;
@@ -126,6 +135,9 @@ export const useRepoStore = defineStore("repo", () => {
   /** Makes sure the commit is a row of the graph, loading older pages down to it; false when it is not in the history shown. */
   async function loadUntil(hash: string): Promise<boolean> {
     const has = () => !!graph.value?.rows.some((r) => r.hash === hash);
+    if (has()) return true;
+    // A page loading for scrolling comes first; then ask for this commit.
+    while (loadingOlder.value && olderRun) await olderRun;
     if (has()) return true;
     await loadMoreHistory([hash]);
     return has();
