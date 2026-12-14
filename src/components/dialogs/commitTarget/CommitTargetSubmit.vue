@@ -7,7 +7,7 @@ const c = useCommitTarget();
 </script>
 
 <template>
-  <button class="primary" :disabled="c.busy || !c.target" @click="c.submit">
+  <button class="primary" :disabled="c.busy || !c.target || c.conflicts?.refuses" @click="c.submit">
     {{
       c.busy
         ? t("common.working")

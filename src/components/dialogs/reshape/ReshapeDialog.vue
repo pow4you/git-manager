@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Box: reshape a branch: what it builds on, its commits as steps, what stands in the way, a
-// summary of the changes, and Apply.
+// Box: reshape a branch: what it builds on, its commits as steps, what stands in the way, where
+// it would stop on a conflict, a summary of the changes, and Apply.
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import DialogError from "@/components/ui/dialog/DialogError.vue";
@@ -10,6 +10,7 @@ import DialogHeader from "@/components/ui/dialog/DialogHeader.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import PlanBase from "./PlanBase.vue";
 import ReshapeProblems from "./ReshapeProblems.vue";
+import ReshapeStop from "./ReshapeStop.vue";
 import { provideReshape } from "./reshape";
 import StepList from "./StepList.vue";
 
@@ -26,6 +27,7 @@ const r = provideReshape(props.request);
       <div v-if="r.loading" class="muted">{{ t("dialogs.reshape.loading") }}</div>
       <StepList v-else />
       <ReshapeProblems />
+      <ReshapeStop />
     </div>
     <DialogError :error="r.error" />
     <DialogFooter>

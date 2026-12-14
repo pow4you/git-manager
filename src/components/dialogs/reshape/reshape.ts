@@ -1,5 +1,5 @@
-import { computed, onMounted, reactive, ref, watch } from "vue";
-import type { OperationState, Plan, PlanCommit, Step, StepAction } from "@/api";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import type { OperationState, Plan, PlanCommit, Step, StepAction, StepConflict } from "@/api";
 import { api, errorText } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
@@ -159,6 +159,30 @@ function create(request: DialogRequest<"reshape">) {
     });
   }
 
+  // Conflict check before acting: the steps run in memory after every change to the board, and
+  // the first one that would stop is marked. Later answers win over earlier ones; a failed check
+  // only loses the mark.
+  const stop = ref<StepConflict | null>(null);
+  let checks = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  watch(
+    () => [plan.value?.base, rows.value.map((r) => r.action + r.hash).join()],
+    () => {
+      clearTimeout(timer);
+      const base = plan.value?.base;
+      if (!base || !changed.value) {
+        stop.value = null;
+        return;
+      }
+      timer = setTimeout(async () => {
+        const n = ++checks;
+        const found = await api.checkReshape(repoPath, base, steps()).catch(() => null);
+        if (n === checks) stop.value = found;
+      }, 250);
+    },
+  );
+  onBeforeUnmount(() => clearTimeout(timer));
+
   const canApply = computed(() => !busy.value && !!plan.value && changed.value && problems.value.length === 0);
 
   async function apply() {
@@ -176,7 +200,22 @@ function create(request: DialogRequest<"reshape">) {
     }
   }
 
-  return reactive({ plan, rows, loading, busy, error, problems, summary, canApply, showsMessage, move, moveHash, apply, close });
+  return reactive({
+    plan,
+    rows,
+    loading,
+    busy,
+    error,
+    problems,
+    stop,
+    summary,
+    canApply,
+    showsMessage,
+    move,
+    moveHash,
+    apply,
+    close,
+  });
 }
 
 const context = dialogContext<ReturnType<typeof create>>("reshape");

@@ -5,6 +5,7 @@ import type { DialogRequest } from "@/stores/dialogs";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import CommandLine from "../shared/CommandLine.vue";
+import ConflictFiles from "../shared/ConflictFiles.vue";
 import WarningNote from "../shared/WarningNote.vue";
 import { provideCommitTarget } from "./commitTarget";
 import CommitTargetSubmit from "./CommitTargetSubmit.vue";
@@ -25,6 +26,7 @@ const c = provideCommitTarget(props.request);
     <TargetField v-if="c.targets.length" />
     <WarningNote v-else>{{ t("dialogs.commitTarget.noOtherBranch") }}</WarningNote>
     <p v-if="c.target">{{ c.explanation }}</p>
+    <ConflictFiles v-if="c.conflicts" :message="c.conflicts.message" :files="c.conflicts.files" />
     <CommandLine v-if="c.target">{{ c.command }}</CommandLine>
     <template #note>{{ t("common.undoNote") }}</template>
     <template #footer>

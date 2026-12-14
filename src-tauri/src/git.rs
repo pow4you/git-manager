@@ -44,6 +44,9 @@ pub struct GitCall {
     pub args: String,
     /// The exit code; `None` when git could not be started or was killed by a signal.
     pub exit_code: Option<i32>,
+    /// Whether the command changes refs, the index, the work tree or config (see
+    /// [`only_reads`]), so the Git log panel can hide plain reads.
+    pub changes: bool,
     /// Stderr (and the start of stdout for failures), masked and cut to a few KB.
     pub output: String,
 }
@@ -169,6 +172,7 @@ fn observe(repo: &Path, args: &[&str], started: (u128, Instant), seen: Observed)
         repo: repo_shown.into_owned(),
         args: shown,
         exit_code: seen.exit_code,
+        changes: !only_reads(args),
         output,
     };
     if let Ok(mut h) = history_store().lock() {
