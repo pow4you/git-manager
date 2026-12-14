@@ -30,19 +30,23 @@ export const laneX = (col: number) => PAD / 2 + col * LANE + LANE / 2;
 export const laneColor = (col: number) => `var(--lane-${col % LANE_COLORS})`;
 
 /**
- * A line of one half row, from lane a to lane b. Straight when they are the same lane. Otherwise
- * a 90° bend with a rounded corner: in the top half the line comes down its lane a and turns along
- * the node's row into the node at b; in the bottom half it leaves the node at a along the row and
- * turns down into lane b.
+ * A line of one half row, from lane a to lane b, as two paths. `straight` is the part that runs
+ * along a lane to the row's edge; it is drawn with crisp edges, so it covers the same whole device
+ * pixels in every row and the BLEED overlap with the next row adds no darker or wider spot.
+ * `turn` is the rest, drawn smooth: for a bend, a rounded 90° corner along the node's row. In the
+ * top half the line comes down lane a and turns into the node at b; in the bottom half it leaves
+ * the node at a along the row and turns down into lane b. A straight segment has no turn.
  */
-export function segmentPath([a, b]: Segment, half: "top" | "bottom"): string {
+export function segmentPaths([a, b]: Segment, half: "top" | "bottom"): { straight: string; turn?: string } {
   const y0 = half === "top" ? -BLEED : ROW / 2;
   const y1 = half === "top" ? ROW / 2 : ROW + BLEED;
   const xa = laneX(a);
   const xb = laneX(b);
-  if (a === b) return `M${xa} ${y0}V${y1}`;
+  if (a === b) return { straight: `M${xa} ${y0}V${y1}` };
   const dir = Math.sign(xb - xa);
-  const r = Math.min(CORNER, Math.abs(xb - xa), y1 - y0);
-  if (half === "top") return `M${xa} ${y0}V${y1 - r}Q${xa} ${y1} ${xa + dir * r} ${y1}H${xb}`;
-  return `M${xa} ${y0}H${xb - dir * r}Q${xb} ${y0} ${xb} ${y0 + r}V${y1}`;
+  const r = Math.min(CORNER, Math.abs(xb - xa), ROW / 2);
+  if (half === "top") {
+    return { straight: `M${xa} ${y0}V${y1 - r}`, turn: `M${xa} ${y1 - r}Q${xa} ${y1} ${xa + dir * r} ${y1}H${xb}` };
+  }
+  return { straight: `M${xb} ${y0 + r}V${y1}`, turn: `M${xa} ${y0}H${xb - dir * r}Q${xb} ${y0} ${xb} ${y0 + r}` };
 }
