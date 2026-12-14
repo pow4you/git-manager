@@ -10,8 +10,8 @@
 .edit {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
-  padding: 0.25rem 0.75rem 0.75rem;
+  gap: var(--s5);
+  padding: var(--s5) var(--s13) var(--s13);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
 }

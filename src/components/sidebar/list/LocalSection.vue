@@ -49,6 +49,6 @@ const empty = computed(() =>
 .actions {
   display: inline-flex;
   align-items: center;
-  gap: 0.125rem;
+  gap: var(--s2);
 }
 </style>

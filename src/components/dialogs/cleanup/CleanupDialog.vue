@@ -37,12 +37,12 @@ const c = provideCleanup(props.request);
 
 <style scoped>
 .head {
-  padding-bottom: 0.5rem;
+  padding-bottom: var(--s8);
 }
 
 .body {
   flex: 1;
   overflow: auto;
-  padding: 0.25rem 1.25rem 0.75rem;
+  padding: var(--s5) var(--s21) var(--s13);
 }
 </style>

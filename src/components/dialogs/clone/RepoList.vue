@@ -21,12 +21,12 @@ const c = useClone();
 .list {
   height: 13.75rem;
   overflow: auto;
-  margin-bottom: 0.625rem;
+  margin-bottom: var(--s8);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
 }
 
 .none {
-  padding: 0.625rem;
+  padding: var(--s8);
 }
 </style>

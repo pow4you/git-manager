@@ -12,8 +12,9 @@ const subject = computed(() => props.message.split("\n")[0]);
 
 <style scoped>
 h2 {
-  margin: 0 0 0.375rem;
-  font-size: 0.875rem;
+  margin: 0 0 var(--s5);
+  font-size: var(--fs-lg);
+  line-height: 1.25;
   font-weight: 600;
 }
 </style>

@@ -54,7 +54,7 @@ const title = computed(() => `${b.value.name}\n${t("sidebar.lastCommit", { when:
 .fold-space {
   flex: none;
   width: 0.875rem;
-  margin-right: -0.125rem;
+  margin-right: calc(var(--s2) * -1);
 }
 
 .branch:hover .more {

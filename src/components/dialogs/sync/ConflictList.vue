@@ -19,17 +19,17 @@ const settings = useSettingsStore();
 
 <style scoped>
 .warning {
-  padding: 0.5rem 0.75rem;
+  padding: var(--s8) var(--s13);
   border-radius: var(--radius);
   background: var(--diff-del);
 }
 
 p {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--s8);
 }
 
 .files {
   margin: 0;
-  padding-left: 1.125rem;
+  padding-left: var(--s21);
 }
 </style>

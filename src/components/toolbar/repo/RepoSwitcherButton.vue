@@ -21,16 +21,16 @@ const dropdown = useDropdown();
 .current {
   display: flex;
   align-items: baseline;
-  gap: 0.5rem;
-  /* Toolbar padding (0.625rem) + gap (0.5rem) + this = the sidebar edge, where the next separator sits. */
-  width: calc(var(--sidebar-width) - 1.1875rem);
+  gap: var(--s8);
+  /* Toolbar padding (13 px) + gap (8 px) + this = the sidebar edge, where the next separator sits. */
+  width: calc(var(--sidebar-width) - var(--s13) - var(--s8));
   min-width: 0;
   border-color: transparent;
   background: transparent;
 }
 
 .label {
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
 }
 
 .name {

@@ -18,7 +18,7 @@ const picker = usePickerStore();
 
 <style scoped>
 .switcher {
-  padding-left: 0.5rem;
+  padding-left: var(--s8);
   border-left: 0.0625rem solid var(--border);
 }
 </style>

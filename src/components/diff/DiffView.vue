@@ -36,7 +36,7 @@ const diff = provideDiff(() => props);
 .scroll {
   flex: 1;
   overflow: auto;
-  padding-bottom: 1rem;
+  padding-bottom: var(--s13);
 }
 
 .diff.busy .scroll {

@@ -48,7 +48,7 @@ const title = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.375rem;
+  gap: var(--s5);
   overflow-wrap: anywhere;
   line-height: 1.3;
 }

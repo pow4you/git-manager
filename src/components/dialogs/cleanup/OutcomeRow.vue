@@ -27,7 +27,7 @@ const c = useCleanup();
 }
 
 .msg {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   max-width: 55%;
   overflow: hidden;
   text-overflow: ellipsis;

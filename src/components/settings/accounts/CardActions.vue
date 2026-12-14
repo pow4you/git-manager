@@ -10,6 +10,6 @@
 .edit-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 0.375rem;
+  gap: var(--s5);
 }
 </style>

@@ -42,8 +42,8 @@ function clone() {
 .repo {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 0 0.5rem;
-  padding: 0.3125rem 0.625rem;
+  gap: 0 var(--s8);
+  padding: var(--s5) var(--s8);
   cursor: default;
 }
 
@@ -63,13 +63,13 @@ function clone() {
 .repo-name {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--s5);
   font-weight: 500;
 }
 
 .when,
 .via {
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   text-align: right;
 }
 
@@ -77,13 +77,13 @@ function clone() {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.1875rem;
+  gap: var(--s3);
   grid-column: 2;
 }
 
 .desc {
   grid-column: 1;
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

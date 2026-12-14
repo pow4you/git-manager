@@ -21,13 +21,13 @@ const r = useReshape();
 <style scoped>
 .message {
   width: calc(100% - 2.25rem);
-  margin: 0.375rem 0 0.125rem 2.25rem;
+  margin: var(--s5) 0 var(--s2) var(--s34);
   font: inherit;
   color: inherit;
   background: var(--bg);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 0.3125rem 0.5rem;
+  padding: var(--s5) var(--s8);
   resize: vertical;
   user-select: text;
 }

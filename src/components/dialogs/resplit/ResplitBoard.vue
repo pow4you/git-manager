@@ -21,9 +21,9 @@ const r = useResplit();
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: 0.625rem;
+  gap: var(--s8);
   align-items: stretch;
   overflow-x: auto;
-  padding: 0.5rem 1.25rem 0.75rem;
+  padding: var(--s8) var(--s21) var(--s13);
 }
 </style>

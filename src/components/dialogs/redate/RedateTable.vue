@@ -30,7 +30,7 @@ const r = useRedate();
   flex: 1;
   min-height: 0;
   overflow: auto;
-  margin: 0 1.25rem;
+  margin: 0 var(--s21);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
 }
@@ -38,7 +38,7 @@ const r = useRedate();
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
 }
 
 th {
@@ -47,7 +47,7 @@ th {
   text-align: left;
   font-weight: 600;
   background: var(--bg-subtle);
-  padding: 0.25rem 0.5rem;
+  padding: var(--s5) var(--s8);
   border-bottom: 0.0625rem solid var(--border);
 }
 </style>

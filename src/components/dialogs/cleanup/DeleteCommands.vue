@@ -18,7 +18,7 @@ const c = useCleanup();
 <style scoped>
 pre {
   margin: 0;
-  padding: 0.5rem 0.625rem;
+  padding: var(--s8) var(--s8);
   background: var(--bg-subtle);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
@@ -27,6 +27,6 @@ pre {
 }
 
 .small {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
 }
 </style>

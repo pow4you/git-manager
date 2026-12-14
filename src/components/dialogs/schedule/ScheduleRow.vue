@@ -11,7 +11,7 @@ defineProps<{ label?: boolean }>();
 .row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--s8);
 }
 
 .row > :slotted(span) {

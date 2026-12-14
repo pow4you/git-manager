@@ -18,9 +18,9 @@ defineProps<{ commit: CommitDetail }>();
 .files-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.125rem 0.375rem;
-  padding: 0.5rem 1rem 0.25rem;
-  font-size: 0.75rem;
+  gap: var(--s2) var(--s5);
+  padding: var(--s8) var(--s13) var(--s5);
+  font-size: var(--fs-sm);
 }
 
 .files-head > * {

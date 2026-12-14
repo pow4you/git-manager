@@ -31,12 +31,12 @@ const staged = computed(() => repo.files.filter((f) => f.staged !== "none").leng
 .add {
   color: var(--ok);
   font-family: var(--mono);
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
 }
 
 .del {
   color: var(--danger);
   font-family: var(--mono);
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
 }
 </style>

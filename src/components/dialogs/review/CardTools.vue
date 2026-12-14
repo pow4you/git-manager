@@ -29,7 +29,7 @@ const more = computed(() => r.unitOf(props.card).moreLines);
 <style scoped>
 .card-tools {
   display: flex;
-  gap: 0.375rem;
+  gap: var(--s5);
   align-items: center;
 }
 
@@ -38,6 +38,6 @@ const more = computed(() => r.unitOf(props.card).moreLines);
 }
 
 .small {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
 }
 </style>

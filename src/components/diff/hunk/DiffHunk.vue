@@ -24,7 +24,7 @@ const diff = useDiff();
 
 <style scoped>
 .hunk {
-  margin: 0.5rem 0.75rem 0;
+  margin: var(--s8) var(--s13) 0;
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   overflow-x: auto;

@@ -14,7 +14,7 @@ defineProps<{ time: number }>();
 .date {
   flex: none;
   width: var(--col-date);
-  padding-left: 0.5rem;
+  padding-left: var(--s8);
   text-align: right;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -28,8 +28,8 @@ const github = useGithubStore();
 .profile {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
-  padding: 0.5rem 0.625rem;
+  gap: var(--s5);
+  padding: var(--s8) var(--s8);
 }
 
 .profile + .profile {

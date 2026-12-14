@@ -29,6 +29,6 @@ const edge = computed(() => {
 .icon {
   display: inline-grid;
   place-items: center;
-  padding: 0.125rem;
+  padding: var(--s2);
 }
 </style>

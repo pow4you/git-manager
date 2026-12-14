@@ -30,10 +30,10 @@ onMounted(profiles.start);
 <style scoped>
 .intro {
   margin: 0;
-  padding: 0 0 0.25rem;
+  padding: 0 0 var(--s5);
 }
 
 .body {
-  padding: 0 0 0.75rem;
+  padding: 0 0 var(--s13);
 }
 </style>

@@ -31,8 +31,8 @@ const repo = useRepoStore();
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.5rem 0.75rem;
+  gap: var(--s13);
+  padding: var(--s8) var(--s13);
   background: var(--badge-local);
   color: var(--badge-local-text);
   border-bottom: 0.0625rem solid var(--border);
@@ -40,7 +40,7 @@ const repo = useRepoStore();
 
 .actions {
   display: flex;
-  gap: 0.375rem;
+  gap: var(--s5);
   flex: none;
 }
 </style>

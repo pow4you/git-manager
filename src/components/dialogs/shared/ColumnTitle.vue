@@ -8,8 +8,8 @@
 
 <style scoped>
 h3 {
-  margin: 0.125rem 0.125rem 0.25rem;
-  font-size: 0.75rem;
+  margin: var(--s2) var(--s2) var(--s5);
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-muted);
 }

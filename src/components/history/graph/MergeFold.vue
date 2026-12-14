@@ -36,12 +36,12 @@ function toggle() {
   align-items: center;
   gap: 0.0625rem;
   height: 1rem;
-  padding: 0 0.125rem;
+  padding: 0 var(--s2);
   border: none;
   border-radius: 0.25rem;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
 }
 
 .fold:hover {

@@ -22,18 +22,18 @@ const settings = useSettingsStore();
 
 <style scoped>
 .conflicts {
-  margin: 0.5rem 0;
-  padding: 0.5rem 0.75rem;
+  margin: var(--s8) 0;
+  padding: var(--s8) var(--s13);
   border-radius: var(--radius);
   background: var(--diff-del);
 }
 
 .conflicts p {
-  margin: 0 0 0.25rem;
+  margin: 0 0 var(--s5);
 }
 
 ul {
   margin: 0;
-  padding-left: 1.125rem;
+  padding-left: var(--s21);
 }
 </style>

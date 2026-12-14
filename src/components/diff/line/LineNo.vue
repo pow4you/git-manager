@@ -9,7 +9,7 @@ defineProps<{ n: number | null | undefined }>();
 
 <style scoped>
 .no {
-  padding-right: 0.375rem;
+  padding-right: var(--s5);
   text-align: right;
   color: var(--text-muted);
   user-select: none;

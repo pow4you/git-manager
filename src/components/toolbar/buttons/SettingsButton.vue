@@ -25,7 +25,7 @@ const ui = useUiStore();
 .icon {
   display: inline-flex;
   align-items: center;
-  padding: 0.25rem 0.375rem;
+  padding: var(--s5) var(--s5);
 }
 
 .icon.active {

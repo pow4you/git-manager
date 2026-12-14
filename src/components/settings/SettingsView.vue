@@ -43,7 +43,7 @@ onMounted(form.start);
 
 .content {
   overflow: auto;
-  padding: 0.75rem 1.5rem 1.5rem;
+  padding: var(--s13) var(--s21) var(--s21);
   max-width: 47.5rem;
 }
 </style>

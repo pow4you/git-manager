@@ -23,7 +23,7 @@ defineProps<{ label: string; path: string; count: number; depth: number; open: b
 }
 
 .count {
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 </style>

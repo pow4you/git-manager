@@ -24,7 +24,7 @@ const text = computed(() => {
 <style scoped>
 .count {
   min-width: 4.5rem;
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   text-align: right;

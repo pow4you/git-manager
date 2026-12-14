@@ -30,6 +30,6 @@ const c = useCleanup();
 .when {
   width: 6.875rem;
   text-align: right;
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
 }
 </style>

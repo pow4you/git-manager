@@ -18,8 +18,8 @@
 .list :slotted(li) {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.3125rem 0.625rem;
+  gap: var(--s8);
+  padding: var(--s5) var(--s8);
   cursor: default;
 }
 

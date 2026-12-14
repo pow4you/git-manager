@@ -81,7 +81,7 @@ watch(
 .tree {
   list-style: none;
   margin: 0;
-  padding: 0.125rem 0;
+  padding: var(--s2) 0;
   overflow: auto;
   outline: none;
 }

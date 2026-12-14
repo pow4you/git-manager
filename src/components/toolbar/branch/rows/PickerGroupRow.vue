@@ -17,10 +17,10 @@ defineProps<{ label: string; count: number; open: boolean }>();
 .group {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
-  margin-top: 0.25rem;
-  padding: 0.25rem 0.5rem 0.125rem 0.25rem;
-  font-size: 0.6875rem;
+  gap: var(--s5);
+  margin-top: var(--s5);
+  padding: var(--s5) var(--s8) var(--s2) var(--s5);
+  font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;

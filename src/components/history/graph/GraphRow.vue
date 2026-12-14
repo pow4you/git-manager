@@ -104,7 +104,7 @@ function drag(e: PointerEvent) {
   display: flex;
   overflow: hidden;
   align-items: center;
-  padding-right: 0.75rem;
+  padding-right: var(--s13);
   cursor: default;
 }
 
@@ -135,11 +135,11 @@ function drag(e: PointerEvent) {
 .subject {
   flex: 1;
   min-width: var(--min-message);
-  margin-left: 0.5rem;
-  padding-right: 0.5rem;
+  margin-left: var(--s8);
+  padding-right: var(--s8);
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--s5);
   overflow: hidden;
 }
 
@@ -157,7 +157,7 @@ function drag(e: PointerEvent) {
 
 .stash-branch {
   flex: none;
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   white-space: nowrap;
 }
 

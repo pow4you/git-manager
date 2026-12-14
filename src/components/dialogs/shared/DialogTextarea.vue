@@ -14,7 +14,7 @@ textarea {
   background: var(--bg);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 0.3125rem 0.5rem;
+  padding: var(--s5) var(--s8);
   resize: vertical;
   user-select: text;
 }

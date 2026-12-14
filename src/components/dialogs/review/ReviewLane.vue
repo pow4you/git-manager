@@ -25,9 +25,9 @@ const r = useReview();
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
+  gap: var(--s5);
   min-height: 0;
-  padding: 0.375rem;
+  padding: var(--s5);
   border: 0.0625rem solid var(--border);
   border-top: 0.1875rem solid var(--text-muted);
   border-radius: var(--radius);
@@ -43,7 +43,7 @@ const r = useReview();
   min-height: 0;
   display: flex;
 
-  gap: 0.5rem;
+  gap: var(--s8);
   align-items: stretch;
 }
 

@@ -11,9 +11,9 @@ import { t } from "@/i18n";
 .or {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin: 0.125rem 0;
-  font-size: 0.6875rem;
+  gap: var(--s8);
+  margin: var(--s2) 0;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 

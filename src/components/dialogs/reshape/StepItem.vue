@@ -38,7 +38,7 @@ function onDrop(e: Event) {
 <style scoped>
 li {
   display: grid;
-  padding: 0.375rem 0.625rem;
+  padding: var(--s5) var(--s8);
   background: var(--bg);
 }
 
@@ -47,11 +47,11 @@ li + li {
 }
 
 li.squash {
-  padding-left: 1.75rem;
+  padding-left: var(--s34);
 }
 
 .note {
-  margin: 0.25rem 0 0 2.25rem;
-  font-size: 0.75rem;
+  margin: var(--s5) 0 0 var(--s34);
+  font-size: var(--fs-sm);
 }
 </style>

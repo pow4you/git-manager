@@ -37,7 +37,7 @@ const title = computed(() =>
   justify-content: center;
   width: 0.875rem;
   height: 0.875rem;
-  margin-right: -0.125rem;
+  margin-right: calc(var(--s2) * -1);
   padding: 0;
   border: none;
   background: none;

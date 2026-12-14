@@ -14,9 +14,9 @@ defineProps<{ depth?: number; active?: boolean }>();
 .row {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
-  min-height: 1.625rem;
-  padding: 0.125rem 0.375rem 0.125rem calc(0.5rem + var(--depth, 0) * 0.875rem);
+  gap: var(--s5);
+  min-height: var(--row-height);
+  padding: var(--s2) var(--s5) var(--s2) calc(var(--s8) + var(--depth, 0) * var(--s13));
   border-radius: 0.25rem;
   cursor: default;
 }

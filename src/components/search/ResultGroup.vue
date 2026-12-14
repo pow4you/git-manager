@@ -40,12 +40,12 @@ const TITLES: Record<ResultKind, MessageKey> = {
 
 <style scoped>
 .group + .group {
-  margin-top: 0.25rem;
+  margin-top: var(--s5);
 }
 
 h4 {
-  margin: 0.375rem 0.5rem 0.125rem;
-  font-size: 0.6875rem;
+  margin: var(--s5) var(--s8) var(--s2);
+  font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -53,9 +53,9 @@ h4 {
 }
 
 .more {
-  margin: 0 0 0.125rem 2rem;
-  padding: 0.125rem 0.25rem;
-  font-size: 0.75rem;
+  margin: 0 0 var(--s2) var(--s34);
+  padding: var(--s2) var(--s5);
+  font-size: var(--fs-sm);
   border-color: transparent;
   background: transparent;
   color: var(--accent);

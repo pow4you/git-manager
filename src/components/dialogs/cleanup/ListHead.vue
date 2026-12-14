@@ -14,14 +14,14 @@ defineProps<{ title: string }>();
 h3 {
   display: flex;
   align-items: baseline;
-  gap: 0.5rem;
-  margin: 0.875rem 0 0.25rem;
-  font-size: 0.75rem;
+  gap: var(--s8);
+  margin: var(--s13) 0 var(--s5);
+  font-size: var(--fs-sm);
   font-weight: 600;
 }
 
 h3 :slotted(.link) {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   font-weight: normal;
 }
 </style>

@@ -25,6 +25,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 - Diffs are shown read-only in the app; editing and conflict resolution happen in your IDE (WebStorm by default, selectable globally and per repo from M6).
 - Every operation that moves or deletes refs goes through the undo log (one click back, as long as nothing was committed on top since).
 - Plain-language labels ("Update from main", "Merge into main", "Delete merged branches"), with the git command shown on hover.
+- Sizes follow the golden ratio (decided 2026-12-14): 13 px base, type in steps of √φ, Fibonacci spacing, rows 27 px, controls 34, toolbar 55, and panes sidebar : detail : graph = 1 : φ : φ³. The tokens are at the top of `src/style.css`; the design is in a Claude design canvas.
 
 ## Roadmap
 

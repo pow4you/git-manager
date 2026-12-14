@@ -8,9 +8,9 @@
 
 <style scoped>
 .command {
-  margin: 0.5rem 0 0;
+  margin: var(--s8) 0 0;
   font-family: var(--mono);
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }

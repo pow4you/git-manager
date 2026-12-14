@@ -10,6 +10,6 @@
 .choice {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--s5);
 }
 </style>

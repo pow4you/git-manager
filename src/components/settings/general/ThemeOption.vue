@@ -25,7 +25,7 @@ const settings = useSettingsStore();
 button {
   border-color: transparent;
   background: transparent;
-  padding: 0.125rem 0.75rem;
+  padding: var(--s2) var(--s13);
 }
 
 button.on {

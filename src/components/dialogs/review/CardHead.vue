@@ -31,7 +31,7 @@ const counts = computed(() => r.counts(props.card));
 .card-head {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--s5);
   min-width: 0;
   cursor: grab;
 }
@@ -43,7 +43,7 @@ const counts = computed(() => r.counts(props.card));
   white-space: nowrap;
   font-family: var(--mono);
   font-weight: 600;
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
 }
 
 .spacer {
@@ -52,7 +52,7 @@ const counts = computed(() => r.counts(props.card));
 
 .count {
   flex: none;
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   font-family: var(--mono);
 }
 

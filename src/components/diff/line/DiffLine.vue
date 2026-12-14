@@ -37,7 +37,7 @@ const kind = computed(() => (line.value?.kind === "+" ? "add" : line.value?.kind
   display: grid;
   grid-template-columns: 1.5rem 2.5rem 2.5rem 0.875rem 1fr;
   font-family: var(--mono);
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   line-height: 1.125rem;
 }
 

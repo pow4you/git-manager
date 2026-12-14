@@ -179,7 +179,7 @@ function onKey(e: KeyboardEvent) {
   display: flex;
   cursor: default;
   align-items: center;
-  padding-left: 1rem;
+  padding-left: var(--s13);
   font-style: italic;
 }
 
@@ -188,6 +188,6 @@ function onKey(e: KeyboardEvent) {
 }
 
 .empty {
-  padding: 1.5rem;
+  padding: var(--s21);
 }
 </style>

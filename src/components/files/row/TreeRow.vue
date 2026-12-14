@@ -10,8 +10,8 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
-  padding: 0 0.625rem 0 0.375rem;
+  gap: var(--s5);
+  padding: 0 var(--s8) 0 var(--s5);
   min-height: 1.5rem;
   cursor: default;
 }

@@ -48,6 +48,6 @@ const m = provideMerge(props.request);
 
 <style scoped>
 .message {
-  margin: 0.625rem 0 0;
+  margin: var(--s8) 0 0;
 }
 </style>

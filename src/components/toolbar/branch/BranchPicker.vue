@@ -121,13 +121,13 @@ function onKey(e: KeyboardEvent) {
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-pop);
-  padding: 0.25rem;
+  padding: var(--s5);
 }
 
 .head {
   display: flex;
-  gap: 0.25rem;
-  margin: 0.125rem 0.125rem 0.25rem;
+  gap: var(--s5);
+  margin: var(--s2) var(--s2) var(--s5);
 }
 
 .filter {
@@ -141,7 +141,7 @@ function onKey(e: KeyboardEvent) {
 }
 
 .none {
-  padding: 0.375rem 0.5rem;
+  padding: var(--s5) var(--s8);
   color: var(--text-muted);
 }
 </style>

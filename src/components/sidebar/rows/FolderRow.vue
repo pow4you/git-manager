@@ -39,7 +39,7 @@ const title = computed(() => {
 
 .folder-icon {
   flex: none;
-  margin-right: -0.125rem;
+  margin-right: calc(var(--s2) * -1);
   color: var(--text-muted);
 }
 </style>

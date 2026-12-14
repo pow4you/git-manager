@@ -25,13 +25,13 @@ const profiles = useProfilesStore();
 <style scoped>
 .profiles {
   list-style: none;
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--s8);
   padding: 0;
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
 }
 
 .none {
-  padding: 0.5rem 0.625rem;
+  padding: var(--s8) var(--s8);
 }
 </style>

@@ -23,7 +23,7 @@ defineProps<{ profile: Profile }>();
 }
 
 span {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

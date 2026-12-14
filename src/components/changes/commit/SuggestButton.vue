@@ -31,7 +31,7 @@ const title = computed(() => {
 .suggest {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--s5);
   white-space: nowrap;
 }
 </style>

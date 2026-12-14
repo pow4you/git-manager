@@ -27,7 +27,7 @@ function open() {
 .item {
   display: grid;
   grid-template-columns: 1fr auto;
-  padding: 0.375rem 0.5rem;
+  padding: var(--s5) var(--s8);
   border-radius: 0.25rem;
   cursor: default;
 }
@@ -42,7 +42,7 @@ function open() {
 
 .item-path {
   grid-column: 1;
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

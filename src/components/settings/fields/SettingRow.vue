@@ -16,8 +16,8 @@ withDefaults(defineProps<{ label: string; div?: boolean }>(), { div: false });
   display: grid;
   grid-template-columns: 11.25rem minmax(0, 1fr);
   align-items: center;
-  gap: 0.25rem 0.75rem;
-  margin: 0.5rem 0;
+  gap: var(--s5) var(--s13);
+  margin: var(--s8) 0;
 }
 
 .row :slotted(.hint) {

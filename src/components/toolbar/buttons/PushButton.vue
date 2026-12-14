@@ -14,6 +14,7 @@ const repo = useRepoStore();
 <template>
   <button
     v-if="repo.headBranch && github.canPush"
+    :class="{ primary: repo.headBranch.ahead > 0 }"
     :disabled="operations.busy || repo.opBlocked"
     :title="t('toolbar.pushTitle', { remote: github.pushRemote ?? '', branch: repo.headBranch.branch })"
     @click="operations.push(repo.headBranch.branch)"

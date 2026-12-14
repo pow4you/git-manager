@@ -94,12 +94,12 @@ const title = computed(() => {
 }
 
 .upstream {
-  padding-left: 0.5rem;
+  padding-left: var(--s8);
   max-width: 45%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 

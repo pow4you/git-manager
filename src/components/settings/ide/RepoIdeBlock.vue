@@ -25,6 +25,6 @@ const form = useSettingsFormStore();
 
 <style scoped>
 .ide-block {
-  padding: 0.25rem 0 0.5rem;
+  padding: var(--s5) 0 var(--s8);
 }
 </style>

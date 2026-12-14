@@ -20,7 +20,7 @@ defineProps<{ disabled?: boolean }>();
 .row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin: 0.5rem 0;
+  gap: var(--s8);
+  margin: var(--s8) 0;
 }
 </style>

@@ -33,7 +33,7 @@ defineProps<{ action: AppAction; positions: readonly number[]; active: boolean }
 .shortcut {
   margin-left: auto;
   font: inherit;
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 </style>

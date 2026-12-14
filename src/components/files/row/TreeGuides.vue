@@ -18,7 +18,7 @@ const tree = useTree();
   flex: none;
   display: flex;
   align-self: stretch;
-  margin-right: -0.375rem;
+  margin-right: calc(var(--s5) * -1);
 }
 
 .guide {

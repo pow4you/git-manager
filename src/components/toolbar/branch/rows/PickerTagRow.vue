@@ -26,8 +26,8 @@ defineProps<{ tag: Tag; positions: readonly number[]; active: boolean }>();
 
 .when {
   margin-left: auto;
-  padding-left: 0.75rem;
-  font-size: 0.6875rem;
+  padding-left: var(--s13);
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   white-space: nowrap;
 }

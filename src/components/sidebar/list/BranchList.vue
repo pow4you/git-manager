@@ -19,6 +19,6 @@ const sidebar = useSidebarStore();
 <style scoped>
 .scroll {
   overflow: auto;
-  padding: 0.5rem 0;
+  padding: var(--s8) 0;
 }
 </style>

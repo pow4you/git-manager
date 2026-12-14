@@ -11,7 +11,7 @@ const form = useSettingsFormStore();
 
 <style scoped>
 .message {
-  padding: 0.375rem 0.625rem;
+  padding: var(--s5) var(--s8);
   border-radius: var(--radius);
   background: var(--diff-add);
   user-select: text;

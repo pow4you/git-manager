@@ -24,9 +24,11 @@ const repos = useReposStore();
     <BranchSwitcher v-if="repos.current" />
     <div class="spacer" />
     <template v-if="repos.current">
-      <FetchButton />
-      <PullButton />
-      <PushButton />
+      <div class="sync">
+        <FetchButton />
+        <PullButton />
+        <PushButton />
+      </div>
       <PublishButton />
       <UndoButton />
       <ReshapeButton />
@@ -42,9 +44,42 @@ const repos = useReposStore();
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.375rem 0.625rem;
+  gap: var(--s8);
+  height: var(--h-bar);
+  flex: none;
+  padding: 0 var(--s13);
   border-bottom: 0.0625rem solid var(--border);
+}
+
+.toolbar > :deep(button),
+.toolbar :deep(.sync > button) {
+  min-height: var(--h-control);
+}
+
+/* Fetch, Pull and Push read as one control: they are the three steps of staying in sync. */
+.sync {
+  display: flex;
+}
+
+.sync > :deep(button) {
+  height: var(--h-control);
+  border-radius: 0;
+}
+
+.sync > :deep(button:not(:first-child)) {
+  margin-left: -0.0625rem;
+}
+
+.sync > :deep(button:first-child) {
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+}
+
+.sync > :deep(button:last-child) {
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+}
+
+.sync > :deep(button:only-child) {
+  border-radius: var(--radius-lg);
 }
 
 .spacer {

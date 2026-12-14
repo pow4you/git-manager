@@ -90,7 +90,7 @@ const title = computed(() => {
 .fold-space {
   flex: none;
   width: 0.875rem;
-  margin-right: -0.125rem;
+  margin-right: calc(var(--s2) * -1);
 }
 
 .head .name {
@@ -104,7 +104,7 @@ const title = computed(() => {
   height: 0.375rem;
   border-radius: 50%;
   background: var(--accent);
-  margin-left: -0.75rem;
+  margin-left: calc(var(--s13) * -1);
 }
 
 .branch:hover .more {

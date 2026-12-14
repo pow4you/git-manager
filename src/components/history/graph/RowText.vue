@@ -38,7 +38,7 @@ const text = computed(() => (props.row.hash === WORK_TREE ? workTreeLabel.value 
 .text-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--s5);
   min-width: 0;
 }
 

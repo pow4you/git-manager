@@ -31,8 +31,8 @@ const title = computed(() => {
 .pr {
   display: inline-flex;
   align-items: center;
-  gap: 0.1875rem;
-  font-size: 0.6875rem;
+  gap: var(--s3);
+  font-size: var(--fs-xs);
   color: var(--accent);
   cursor: pointer;
   font-variant-numeric: tabular-nums;

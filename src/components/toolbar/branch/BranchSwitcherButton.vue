@@ -23,7 +23,7 @@ const picker = usePickerStore();
 .current {
   display: flex;
   align-items: baseline;
-  gap: 0.5rem;
+  gap: var(--s8);
   max-width: 22rem;
   min-width: 0;
   border-color: transparent;
@@ -31,7 +31,7 @@ const picker = usePickerStore();
 }
 
 .label {
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   white-space: nowrap;
 }
 
