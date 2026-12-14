@@ -28,9 +28,11 @@ const title = computed(() => {
     v-if="repo.headBranch && !github.canPublish"
     :icon="ArrowDownToLineIcon"
     :disabled="operations.busy || repo.opBlocked || !repo.headBranch.upstream"
+    :label="t('toolbar.pull')"
+    collapse="late"
     :title="title"
     @click="operations.pull"
   >
-    {{ t("toolbar.pull") }}<ToolbarCount v-if="repo.headBranch.behind">&darr;{{ repo.headBranch.behind }}</ToolbarCount>
+    <template #trail><ToolbarCount v-if="repo.headBranch.behind">&darr;{{ repo.headBranch.behind }}</ToolbarCount></template>
   </ToolbarButton>
 </template>

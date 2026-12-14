@@ -15,8 +15,7 @@ const picker = usePickerStore();
 <template>
   <ToolbarButton
     class="current"
-    :pressed="picker.open"
-    :aria-expanded="picker.open"
+    :open="picker.open"
     :title="t('toolbar.branch.title', { branch: operations.headLabel, shortcut: shortcutLabel('branchPicker') })"
     @click="picker.toggle()"
   >
@@ -34,6 +33,7 @@ const picker = usePickerStore();
 
 .label {
   flex: none;
+  /* The label goes first when the toolbar runs out of room. */
   font-size: var(--fs-xs);
   font-weight: 400;
   color: var(--text-muted);
@@ -49,5 +49,11 @@ const picker = usePickerStore();
 .caret {
   flex: none;
   opacity: 0.7;
+}
+
+@container toolbar (max-width: 60rem) {
+  .label {
+    display: none;
+  }
 }
 </style>

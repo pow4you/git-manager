@@ -20,9 +20,13 @@ const repo = useRepoStore();
     :primary="repo.headBranch.ahead > 0"
     :disabled="operations.busy || repo.opBlocked"
     :title="t('toolbar.pushTitle', { remote: github.pushRemote ?? '', branch: repo.headBranch.branch })"
+    :label="t('toolbar.push')"
+    collapse="late"
     @click="operations.push(repo.headBranch.branch)"
   >
-    {{ t("toolbar.push") }}<ToolbarCount v-if="repo.headBranch.ahead">&uarr;{{ repo.headBranch.ahead }}</ToolbarCount
-    ><ToolbarCount v-else-if="!repo.headBranch.upstream">{{ t("toolbar.pushNew") }}</ToolbarCount>
+    <template #trail>
+      <ToolbarCount v-if="repo.headBranch.ahead">&uarr;{{ repo.headBranch.ahead }}</ToolbarCount>
+      <ToolbarCount v-else-if="!repo.headBranch.upstream">{{ t("toolbar.pushNew") }}</ToolbarCount>
+    </template>
   </ToolbarButton>
 </template>

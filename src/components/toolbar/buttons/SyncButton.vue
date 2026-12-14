@@ -12,11 +12,16 @@ const repo = useRepoStore();
 </script>
 
 <template>
-  <ToolbarButton :disabled="repo.fetching" :title="t('toolbar.syncTitle')" @click="operations.syncNow">
+  <ToolbarButton
+    :label="repo.fetching ? t('toolbar.syncing') : t('toolbar.sync')"
+    collapse="late"
+    :disabled="repo.fetching"
+    :title="t('toolbar.syncTitle')"
+    @click="operations.syncNow"
+  >
     <template #lead>
       <RefreshCwIcon class="ico" :class="{ spin: repo.fetching }" :size="15" :stroke-width="1.75" aria-hidden="true" />
     </template>
-    {{ repo.fetching ? t("toolbar.syncing") : t("toolbar.sync") }}
   </ToolbarButton>
 </template>
 

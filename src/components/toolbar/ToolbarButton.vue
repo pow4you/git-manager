@@ -9,22 +9,26 @@ defineProps<{
   icon?: Component;
   /** Shown as text; also the accessible name when the label is hidden. */
   label?: string;
-  /** Pressed or open (Settings shown, a dropdown open). */
+  /** A toggle that is on (Settings shown): tinted, and announced as pressed. */
   pressed?: boolean;
+  /** A dropdown that is open: tinted like pressed, announced as expanded. */
+  open?: boolean;
   /** Filled with the accent: the step to take next. */
   primary?: boolean;
   /** Square, icon only. */
   iconOnly?: boolean;
-  /** Drops the label when the toolbar is narrow, keeping the icon. */
-  collapse?: boolean;
+  /** Drops the label when the toolbar is narrow (below 80rem), keeping the icon; "late" waits
+   *  until it is very narrow (below 60rem), for the buttons used most. */
+  collapse?: boolean | "late";
 }>();
 </script>
 
 <template>
   <button
     class="tb"
-    :class="{ primary, pressed, 'icon-only': iconOnly, collapse }"
+    :class="{ primary, pressed: pressed || open, 'icon-only': iconOnly, collapse: collapse === true, 'collapse-late': collapse === 'late' }"
     :aria-pressed="pressed === undefined ? undefined : pressed"
+    :aria-expanded="open === undefined ? undefined : open"
     :aria-label="iconOnly || collapse ? label : undefined"
   >
     <slot name="lead">
@@ -97,6 +101,18 @@ defineProps<{
   }
 
   .tb.collapse {
+    justify-content: center;
+    min-width: var(--h-tool);
+    padding: 0 var(--s5);
+  }
+}
+
+@container toolbar (max-width: 60rem) {
+  .tb.collapse-late .text {
+    display: none;
+  }
+
+  .tb.collapse-late {
     justify-content: center;
     min-width: var(--h-tool);
     padding: 0 var(--s5);
