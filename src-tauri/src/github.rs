@@ -249,6 +249,7 @@ impl Client {
         }
     }
 
+    /// A request to the API with GitHub's headers and, when signed in, the token.
     fn request(&self, method: &str, path: &str) -> ureq::Request {
         let req = self
             .agent
@@ -262,6 +263,8 @@ impl Client {
         }
     }
 
+    /// Turn a response into JSON or a readable error. A success confirms the token to the
+    /// credential manager; a 401 forgets it so the next call signs in again.
     fn handle(&self, result: Result<ureq::Response, ureq::Error>) -> Result<Value, String> {
         match result {
             Ok(resp) => {
@@ -285,12 +288,42 @@ impl Client {
         }
     }
 
+    /// `GET` an API path (`/repos/…`), parsed as JSON.
     pub(crate) fn get(&self, path: &str) -> Result<Value, String> {
-        self.handle(self.request("GET", path).call())
+        self.logged("GET", path, || self.request("GET", path).call())
     }
 
+    /// `POST` JSON to an API path, parsed as JSON.
     pub(crate) fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
-        self.handle(self.request("POST", path).send_json(body.clone()))
+        self.logged("POST", path, || {
+            self.request("POST", path).send_json(body.clone())
+        })
+    }
+
+    /// Send a request and log it: method, path and duration at `debug` (`info` for writes),
+    /// failures at `warn`. Headers, and so the token, are never logged.
+    fn logged(
+        &self,
+        method: &str,
+        path: &str,
+        send: impl FnOnce() -> Result<ureq::Response, ureq::Error>,
+    ) -> Result<Value, String> {
+        let started = std::time::Instant::now();
+        let result = send();
+        let status = match &result {
+            Ok(r) => r.status().to_string(),
+            Err(ureq::Error::Status(code, _)) => code.to_string(),
+            Err(_) => "no response".into(),
+        };
+        let shown = crate::redact::secrets(path);
+        let ms = started.elapsed().as_millis();
+        let level = if method == "GET" { log::Level::Debug } else { log::Level::Info };
+        log::log!(level, "GitHub {method} {shown} as {:?}: {status} in {ms} ms", self.login);
+        let value = self.handle(result);
+        if let Err(e) = &value {
+            log::warn!("GitHub {method} {shown} failed: {}", crate::redact::secrets(e));
+        }
+        value
     }
 }
 

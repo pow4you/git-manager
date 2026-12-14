@@ -284,6 +284,7 @@ export function installMockIpc() {
     repoBranching: {} as Settings["repoBranching"],
     authorPictures: true,
     graphStashes: true,
+    logLevel: "" as Settings["logLevel"],
   };
   // A rough copy of the backend's naming rule (branching.rs), enough for the mock.
   const VERBS: Record<string, string> = { add: "feat", fix: "fix", update: "chore", bump: "chore", document: "docs", test: "test", refactor: "refactor", rename: "refactor", tweak: "feat" };
@@ -934,7 +935,9 @@ export function installMockIpc() {
         console.info(cmd, a);
         return null;
       case "about_info":
-        return { version: "0.1.0", gitVersion: "2.45.1.windows.1", configDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager" };
+        return { version: "0.1.0", gitVersion: "2.45.1.windows.1", configDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager", logDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager/logs" };
+      case "log_frontend":
+        return null;
       case "plugin:dialog|open":
         return null;
       default:

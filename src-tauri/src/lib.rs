@@ -1,3 +1,18 @@
+//! Git Manager's Rust backend: the Tauri app and the commands the Vue frontend invokes.
+//!
+//! The frontend calls the `#[tauri::command]` functions in this file over IPC (see
+//! `src/api.ts`). Each command is a thin adapter: it turns IPC arguments into paths and
+//! options, runs the work in a feature module off the main thread with [`blocking`], and
+//! returns a serializable result or an error string that the frontend shows in its error bar.
+//!
+//! Feature modules shell out to the git CLI through [`git`]; app state lives in JSON files in
+//! the app config dir ([`settings`], [`repos`], [`profiles`], [`queue`]). [`logging`] writes
+//! leveled, rotating log files to `<config dir>/logs` (see that module for levels and the
+//! `GIT_MANAGER_LOG` override), and [`redact`] masks credentials before anything is logged.
+//!
+//! Started with `--run-queue` (by Windows Task Scheduler), the binary runs due queue items
+//! headless and exits without opening a window; see [`queue::headless`].
+
 mod authors;
 mod branches;
 mod branching;
@@ -11,11 +26,13 @@ mod github;
 mod graph;
 mod hub;
 mod ide;
+mod logging;
 mod merge;
 mod nesting;
 mod numstat;
 mod profiles;
 mod queue;
+mod redact;
 mod redate;
 mod repos;
 mod reshape;
@@ -36,12 +53,30 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 
 /// Run blocking git work off the main thread.
-async fn blocking<T: Send + 'static>(
+///
+/// Errors are logged at `warn` with the command's source location (the caller of this
+/// function), so that every failure the frontend shows also lands in the log file; a panic in
+/// the work is logged by the panic hook and reaches the frontend as an error.
+#[track_caller]
+fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
-) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(f)
-        .await
-        .map_err(|e| e.to_string())?
+) -> impl std::future::Future<Output = Result<T, String>> {
+    let caller = std::panic::Location::caller();
+    async move {
+        let result = tauri::async_runtime::spawn_blocking(f)
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r);
+        if let Err(e) = &result {
+            log::warn!(
+                "command at {}:{} failed: {}",
+                caller.file(),
+                caller.line(),
+                redact::secrets(e)
+            );
+        }
+        result
+    }
 }
 
 #[tauri::command]
@@ -887,6 +922,8 @@ fn save_settings(
 ) -> Result<settings::Settings, String> {
     let saved = settings::save(&config_dir(&app)?, &settings)?;
     branching::install(&saved.repo_branching);
+    logging::set_level(Some(&saved.log_level));
+    log::info!("settings saved");
     Ok(saved)
 }
 
@@ -982,12 +1019,16 @@ struct AboutInfo {
     version: String,
     git_version: String,
     config_dir: String,
+    /// Where the log files are (`<config dir>/logs`).
+    log_dir: String,
 }
 
 #[tauri::command]
 async fn about_info(app: AppHandle) -> Result<AboutInfo, String> {
     let version = app.package_info().version.to_string();
-    let config_dir = config_dir(&app)?.to_string_lossy().into_owned();
+    let dir = config_dir(&app)?;
+    let log_dir = logging::log_dir(&dir).to_string_lossy().into_owned();
+    let config_dir = dir.to_string_lossy().into_owned();
     blocking(move || {
         let git_version = git::run(&std::env::temp_dir(), &["--version"])
             .map(|v| v.trim().trim_start_matches("git version ").to_string())
@@ -996,29 +1037,45 @@ async fn about_info(app: AppHandle) -> Result<AboutInfo, String> {
             version,
             git_version,
             config_dir,
+            log_dir,
         })
     })
     .await
 }
 
+/// The last git invocations of this session (newest last), with masked arguments and output.
+/// For the planned "Git log" panel (PLAN.md M23).
+#[tauri::command]
+fn git_call_history() -> Vec<git::GitCall> {
+    git::history()
+}
+
+/// Write a record from the frontend to the log: errors shown in the error bar and uncaught
+/// exceptions. `level` is a log level name; unknown names log at `info`.
+#[tauri::command]
+fn log_frontend(level: String, message: String) {
+    let level = logging::parse_level(&level)
+        .and_then(|l| l.to_level())
+        .unwrap_or(log::Level::Info);
+    log::log!(target: "git_manager_lib::frontend", level, "{}", redact::secrets(&message));
+}
+
+/// Start the app: set up logging and the panic hook, then either run the queue headless
+/// (`--run-queue`) or open the window and serve the frontend's commands.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Started by Windows Task Scheduler while the app is closed: run the queue, no window.
     if std::env::args().any(|a| a == "--run-queue") {
+        let dir = queue::config_dir_without_app();
+        let level = dir.as_deref().map(|d| settings::load(d).log_level);
+        logging::init(dir.as_deref(), logging::Process::Queue, level.as_deref());
+        logging::install_panic_hook();
         queue::headless();
+        log::info!("queue run finished");
+        log::logger().flush();
         return;
     }
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
-        .setup(|app| {
-            if let Ok(dir) = config_dir(app.handle()) {
-                branching::install(&settings::load(&dir).repo_branching);
-            }
-            start_queue_runner(app.handle().clone());
-            Ok(())
-        })
-        .invoke_handler(tauri::generate_handler![
+    let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
             queue_list,
             queue_push,
             drip_source,
@@ -1118,7 +1175,39 @@ pub fn run() {
             push_branch,
             pr_draft,
             create_pr,
-        ])
+            git_call_history,
+            log_frontend,
+    ]);
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let dir = config_dir(app.handle()).ok();
+            let settings = dir.as_deref().map(settings::load);
+            logging::init(
+                dir.as_deref(),
+                logging::Process::App,
+                settings.as_ref().map(|s| s.log_level.as_str()),
+            );
+            logging::install_panic_hook();
+            if let Some(s) = &settings {
+                branching::install(&s.repo_branching);
+            }
+            start_queue_runner(app.handle().clone());
+            Ok(())
+        })
+        // Log every IPC command by name before it runs (its result is logged where it fails).
+        .invoke_handler(move |invoke| {
+            let command = invoke.message.command();
+            if command != "log_frontend" {
+                log::debug!("ipc {command}");
+            }
+            handler(invoke)
+        })
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .unwrap_or_else(|e| {
+            log::error!("the app stopped with an error: {e}");
+            log::logger().flush();
+            panic!("error while running tauri application: {e}");
+        });
 }

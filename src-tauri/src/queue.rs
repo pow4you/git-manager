@@ -530,7 +530,12 @@ fn finish(dir: &Path, id: &str, result: &Result<String, String>) -> Result<(), S
 pub fn run_due(dir: &Path, at: i64) -> Vec<Outcome> {
     let mut out = Vec::new();
     while let Ok(Some(item)) = claim(dir, at) {
+        log::info!("queue: running {} ({}) in {}", item.id, item.label, item.repo);
         let result = execute(&item);
+        match &result {
+            Ok(m) => log::info!("queue: {} done: {}", item.id, m.trim()),
+            Err(e) => log::warn!("queue: {} failed: {}", item.id, crate::redact::secrets(e.trim())),
+        }
         if finish(dir, &item.id, &result).is_err() {
             break;
         }
@@ -550,6 +555,7 @@ pub fn run_due(dir: &Path, at: i64) -> Vec<Outcome> {
     out
 }
 
+/// Run one item's action in its repository; the message describes what happened.
 fn execute(item: &Item) -> Result<String, String> {
     let repo = Path::new(&item.repo);
     if !repo.is_dir() {
@@ -638,6 +644,7 @@ pub struct Scheduler {
     pub supported: bool,
     /// The task exists (there is something queued).
     pub active: bool,
+    /// Why creating or removing the scheduled task failed, if it did.
     pub error: Option<String>,
 }
 
@@ -657,6 +664,7 @@ fn schtasks(args: &[&str], raw: Option<&str>) -> Result<String, String> {
     let out = cmd
         .output()
         .map_err(|e| format!("Could not run schtasks: {e}"))?;
+    log::info!("schtasks {} exit {:?}", args.join(" "), out.status.code());
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {

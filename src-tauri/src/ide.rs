@@ -484,7 +484,9 @@ pub fn command_for(
     Ok((program, args))
 }
 
+/// Start an IDE without a console window, its output discarded.
 fn spawn(program: &str, args: &[String]) -> Result<std::process::Child, String> {
+    log::info!("starting {program} {}", crate::redact::secrets(&args.join(" ")));
     let lower = program.to_lowercase();
     let mut cmd = if cfg!(windows) && (lower.ends_with(".cmd") || lower.ends_with(".bat")) {
         let mut c = Command::new("cmd");
@@ -503,8 +505,11 @@ fn spawn(program: &str, args: &[String]) -> Result<std::process::Child, String> 
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    cmd.spawn()
-        .map_err(|e| format!("Could not start {program}: {e}"))
+    cmd.spawn().map_err(|e| {
+        let e = format!("Could not start {program}: {e}");
+        log::warn!("{e}");
+        e
+    })
 }
 
 /// Open the repo (and a file in it) in the chosen IDE. Waits briefly so a launcher that fails

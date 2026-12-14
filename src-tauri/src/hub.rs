@@ -152,7 +152,9 @@ fn data_url(bytes: &[u8]) -> Option<String> {
     ))
 }
 
+/// Download a profile picture (at most `AVATAR_MAX_BYTES`), checking that it is an image.
 fn fetch_avatar(login: &str) -> Result<Vec<u8>, String> {
+    log::debug!("fetching the GitHub picture of {login}");
     let base = std::env::var("GIT_MANAGER_AVATAR_BASE")
         .unwrap_or_else(|_| "https://avatars.githubusercontent.com".into());
     let resp = ureq::AgentBuilder::new()
