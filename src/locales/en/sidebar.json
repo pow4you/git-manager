@@ -12,13 +12,22 @@
     "integration": "Integration",
     "work": "Work",
     "feature": "Features",
-    "stashes": "Stashes"
+    "stashes": "Stashes",
+    "remote": "Remote",
+    "worktrees": "Worktrees",
+    "pulls": "Pull requests",
+    "tags": "Tags"
   },
   "empty": {
     "local": "No local branches.",
     "work": "None yet.",
     "feature": "No feature branches.",
-    "stashes": "No stashes."
+    "stashes": "No stashes.",
+    "noMatches": "Nothing matches.",
+    "remote": "No remote branches.",
+    "worktrees": "Only this folder. Make another from a branch or commit menu, or with +.",
+    "pulls": "No open pull requests.",
+    "tags": "No tags."
   },
   "newBranch": "New branch...",
   "newBranchLabel": "New branch",
@@ -76,5 +85,51 @@
     "recent": "Recently used",
     "committed": "Recently committed",
     "name": "By name"
+  },
+  "sectionBar": {
+    "hint": "Click to fold, double-click to give it the whole height",
+    "restore": "Double-click to give the other sections their room back"
+  },
+  "resizeSection": "Drag to resize; double-click for the natural height",
+  "filter": {
+    "placeholder": "Filter",
+    "clear": "Clear the filter"
+  },
+  "sectionsMenu": "Sections",
+  "newWorktree": "New worktree...",
+  "newWorktreeLabel": "New worktree",
+  "prune": "Forget {n} missing | Forget {n} missing",
+  "pruneTitle": "Forget worktrees whose folders are gone (git worktree prune)",
+  "newTag": "Tag the checked-out commit...",
+  "newTagLabel": "New tag",
+  "checkTags": "Ask the remotes which tags they have (git ls-remote --tags)",
+  "checkTagsWhen": "Ask the remotes which tags they have (git ls-remote --tags). Last asked {when}.",
+  "worktree": {
+    "onBranch": "On {branch}",
+    "detached": "Detached HEAD",
+    "current": "Open in this window",
+    "openHint": "Double-click to open it in this window",
+    "changes": "{n} change | {n} changes",
+    "changesTitle": "{n} uncommitted change | {n} uncommitted changes",
+    "locked": "locked",
+    "missing": "missing",
+    "missingTitle": "The folder is gone. Remove it from the list in its menu.",
+    "branchElsewhere": "{branch} is checked out in the worktree {path}. Double-click to open it."
+  },
+  "tag": {
+    "localOnly": "local",
+    "localOnlyTitle": "Only here: not pushed to {remote}",
+    "remoteOnly": "remote",
+    "remoteOnlyTitle": "Only on {remote}: not fetched here",
+    "differs": "differs",
+    "differsTitle": "{remote} has a tag of this name on another commit",
+    "annotated": "Annotated tag",
+    "lightweight": "Lightweight tag"
+  },
+  "pull": {
+    "branches": "{head} into {base}",
+    "by": "By {author}",
+    "openHint": "Double-click to open it on GitHub",
+    "draft": "draft"
   }
 }

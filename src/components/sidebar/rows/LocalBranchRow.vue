@@ -21,9 +21,11 @@ import PrBadge from "../branch/PrBadge.vue";
 import PromoteButton from "../branch/PromoteButton.vue";
 import ProtectedLock from "../branch/ProtectedLock.vue";
 import StatusTag from "../branch/StatusTag.vue";
+import WorktreeTag from "../branch/WorktreeTag.vue";
 import UpstreamCount from "@/components/ui/UpstreamCount.vue";
 import FoldToggle from "./FoldToggle.vue";
 import RowName from "@/components/ui/RowName.vue";
+import HeadDot from "./HeadDot.vue";
 import SidebarRow from "./SidebarRow.vue";
 import UnderCount from "./UnderCount.vue";
 
@@ -65,6 +67,7 @@ const title = computed(() => {
     @gm-drop="dropOnBranch(($event as CustomEvent<DropDetail>).detail, b.branch)"
   >
     <template v-if="row.under" #fold><FoldToggle :branch="b.branch" :under="row.under" /></template>
+    <HeadDot v-if="b.isHead" />
     <RowName>{{ row.label }}</RowName>
     <StarButton
       :on="branches.isFavourite(b)"
@@ -82,6 +85,7 @@ const title = computed(() => {
     <ChecksDot :branch="b" />
     <UpstreamCount v-if="b.ahead" direction="ahead" :count="b.ahead" />
     <UpstreamCount v-if="b.behind" direction="behind" :count="b.behind" />
+    <WorktreeTag :branch="b" />
     <StatusTag :branch="b" />
   </SidebarRow>
 </template>
@@ -91,18 +95,6 @@ const title = computed(() => {
   font-weight: 600;
 }
 
-/* The checked-out branch has a dot in front. */
-.head::before {
-  content: "";
-  position: absolute;
-  left: var(--s3);
-  top: 50%;
-  width: 0.375rem;
-  height: 0.375rem;
-  margin-top: -0.1875rem;
-  border-radius: 50%;
-  background: var(--accent);
-}
 
 .branch:hover .more {
   display: inline-flex;

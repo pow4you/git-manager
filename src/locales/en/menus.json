@@ -57,7 +57,12 @@
     "copyLinkHint": "Copy the branch's address on GitHub",
     "openHint": "Open the branch on GitHub in the browser",
     "favouriteHint": "Favourites come first in the sidebar and the branch picker",
-    "name": "branch name"
+    "name": "branch name",
+    "openWorktree": "Open worktree {name}",
+    "openWorktreeHint": "{branch} is checked out in {path}; switch this window there",
+    "newWorktree": "New worktree...",
+    "newWorktreeHint": "Check {branch} out in another folder",
+    "newWorktreeTakenHint": "{branch} is checked out already, so the new folder gets a new branch from it"
   },
   "commit": {
     "createBranch": "Create branch here...",
@@ -114,7 +119,11 @@
     "rewordHint": "Change this commit's message",
     "squashHint": "Join this commit with the one before it",
     "dropHint": "Take this commit out of the branch",
-    "revertHint": "Add a commit that undoes this one"
+    "revertHint": "Add a commit that undoes this one",
+    "createTag": "Create tag here...",
+    "createTagHint": "Name this commit, for example as a release",
+    "newWorktree": "New worktree here...",
+    "newWorktreeHint": "Check this commit out in another folder"
   },
   "drop": {
     "moveTo": "Move to {target}",
@@ -169,6 +178,61 @@
     "local": "Local",
     "remote": "Remote",
     "both": "Both",
-    "copied": "link"
+    "copied": "link",
+    "showInGraph": "Show in graph",
+    "notInGraph": "Not in the loaded history"
+  },
+  "worktree": {
+    "open": "Open in this window",
+    "openHint": "Switch this window to the worktree",
+    "isOpen": "This worktree is open",
+    "isMissing": "The folder is gone",
+    "isMain": "The repository's own folder cannot be removed",
+    "openInIde": "Open in {ide}",
+    "reveal": "Open in file manager",
+    "forget": "Forget",
+    "forgetHint": "Its folder is gone; forget it",
+    "remove": "Remove...",
+    "removeHint": "Delete the folder and git's record of it; asks first if it has changes",
+    "copyPath": "Copy path",
+    "path": "Path"
+  },
+  "tag": {
+    "push": "Push",
+    "pushHint": "Push this tag to {remote}",
+    "noRemote": "No remote",
+    "newWorktree": "New worktree here...",
+    "delete": "Delete",
+    "deleteLocalHint": "Delete the tag here; Undo brings it back",
+    "deleteRemoteHint": "Delete the tag on {remote}; the tag here stays",
+    "notOnRemote": "{remote} does not have it",
+    "copyName": "Copy tag name",
+    "name": "Tag name"
+  },
+  "remote": {
+    "pushTags": "Push all tags",
+    "pushTagsHint": "Push every tag {remote} does not have yet; never forced",
+    "copyName": "Copy remote name",
+    "name": "Remote name",
+    "link": "Repository on GitHub",
+    "copyLinkHint": "Copy the repository's address",
+    "openHint": "Open the repository in the browser"
+  },
+  "pull": {
+    "open": "Open on GitHub",
+    "link": "Pull request link",
+    "copyLinkHint": "Copy the pull request's address",
+    "openHint": "Open the pull request in the browser",
+    "notHere": "{branch} is not here; fetch first"
+  },
+  "sections": {
+    "title": "Sidebar",
+    "maximize": "Give it the whole height",
+    "restore": "Give the others their room back",
+    "maximizeHint": "Double-click a section's header does the same",
+    "hide": "Hide {section}",
+    "showHint": "Show or hide this section",
+    "resetHeights": "Restore section heights",
+    "noHeights": "No section was resized"
   }
 }

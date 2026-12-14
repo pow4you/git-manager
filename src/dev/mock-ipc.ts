@@ -394,6 +394,51 @@ export function installMockIpc() {
             tags: [],
           };
         }
+      case "list_worktrees": {
+        const parent = repo.path.replace(/[\\/][^\\/]+$/, "");
+        const head = fixture.branches.branches[0];
+        const side = fixture.branches.branches.find((b) => b.branch === "sliding-underline") ?? head;
+        if (a.repo !== repo.path && !String(a.repo).startsWith(`${repo.path}-`)) return [];
+        return [
+          { path: repo.path, name: repo.path.split(/[\\/]/).pop(), branch: head.branch, head: head.hash, main: true, current: a.repo === repo.path, bare: false, locked: null, missing: false, changes: fixture.status.length },
+          { path: `${repo.path}-sliding-underline`, name: `${repo.path.split(/[\\/]/).pop()}-sliding-underline`, branch: side.branch, head: side.hash, main: false, current: a.repo === `${repo.path}-sliding-underline`, bare: false, locked: null, missing: false, changes: 2 },
+          { path: `${parent}/hotfix-old`, name: "hotfix-old", branch: null, head: head.hash, main: false, current: false, bare: false, locked: null, missing: true, changes: null },
+        ];
+      }
+      case "worktree_changes":
+        return [" M src/App.vue", "?? notes.txt"];
+      case "worktree_default_path":
+        return `${repo.path}-${String(a.name).replace(/[^\w.-]+/g, "-")}`;
+      case "add_worktree":
+        await sleep(300);
+        return `Made a worktree in ${a.path}.`;
+      case "remove_worktree":
+        return `Removed the worktree ${a.path}.`;
+      case "prune_worktrees":
+        return "Forgot worktrees whose folders were gone.";
+      case "remote_tags":
+      case "refresh_remote_tags": {
+        if (cmd === "refresh_remote_tags") await sleep(600);
+        const [v2, v1] = mockTags();
+        return {
+          remotes: { origin: { [v1.name]: v1.hash, "v0.3.0": "f00df00df00df00df00df00df00df00df00df00d" } },
+          local: { [v1.name]: v1.hash, [v2.name]: v2.hash },
+          checked: Math.floor(Date.now() / 1000) - 300,
+          errors: {},
+        };
+      }
+      case "tag_name_problem":
+        return mockTags().some((x) => x.name === a.name) ? `A tag named ${a.name} already exists.` : null;
+      case "create_tag":
+        return `Tagged ${String(a.target).slice(0, 7)} as ${a.name}.`;
+      case "delete_tag":
+        return `Deleted the tag ${a.name}.`;
+      case "push_tag":
+        return `Pushed the tag ${a.name} to ${a.remote}.`;
+      case "push_all_tags":
+        return `Pushed the tags to ${a.remote}.`;
+      case "delete_remote_tag":
+        return `Deleted the tag ${a.name} on ${a.remote}.`;
       case "add_github_account":
         await sleep(900);
         return {

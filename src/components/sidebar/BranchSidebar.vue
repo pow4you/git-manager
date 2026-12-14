@@ -1,14 +1,15 @@
 <script setup lang="ts">
-// Box: the left column. View tabs on top, the branch list, and the footer.
-import BranchList from "./list/BranchList.vue";
+// Box: the left column. View tabs on top, the sections (branches, worktrees, stashes, tags...), and
+// the footer.
 import SidebarFooter from "./SidebarFooter.vue";
+import SidebarSections from "./sections/SidebarSections.vue";
 import ViewTabs from "./tabs/ViewTabs.vue";
 </script>
 
 <template>
   <aside class="sidebar">
     <ViewTabs />
-    <BranchList class="list" />
+    <SidebarSections class="list" />
     <SidebarFooter />
   </aside>
 </template>

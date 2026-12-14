@@ -11,7 +11,9 @@ import { useNoticesStore } from "@/stores/notices";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
+import { useTagsStore } from "@/stores/tags";
 import { useUiStore } from "@/stores/ui";
+import { useWorktreesStore } from "@/stores/worktrees";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
@@ -186,6 +188,20 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
       hint: t("menus.commit.createBranchHint"),
       command: `git branch <name> ${short}`,
       run: () => dialogs.open("branch", { mode: "create", start: row.hash, commitLabel: `${short} ${row.subject}`, subject: row.subject }),
+    },
+    {
+      icon: ICONS.tag,
+      label: t("menus.commit.createTag"),
+      hint: t("menus.commit.createTagHint"),
+      command: `git tag -a <name> ${short}`,
+      run: () => useTagsStore().create(row.hash, `${short} ${row.subject}`),
+    },
+    {
+      icon: ICONS.openWorktree,
+      label: t("menus.commit.newWorktree"),
+      hint: t("menus.commit.newWorktreeHint"),
+      command: `git worktree add <folder> ${short}`,
+      run: () => useWorktreesStore().create(row.hash, `${short} ${row.subject}`),
     },
     {
       icon: ICONS.move,

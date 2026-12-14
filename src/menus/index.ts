@@ -6,3 +6,8 @@ export * from "./branch";
 export * from "./branchSort";
 export * from "./commit";
 export * from "./stash";
+export * from "./worktree";
+export * from "./tag";
+export * from "./remote";
+export * from "./pullRequest";
+export * from "./sidebarSections";

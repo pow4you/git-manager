@@ -6,7 +6,9 @@ import { useDialogsStore } from "@/stores/dialogs";
 import { useGithubStore } from "@/stores/github";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
+import { useHistoryStore } from "@/stores/history";
 import { useRepoStore } from "@/stores/repo";
+import { useWorktreesStore } from "@/stores/worktrees";
 import { linkItem } from "./commit";
 import { prOf } from "./github";
 import { ICONS } from "./icons";
@@ -18,6 +20,7 @@ export function branchItems(b: Branch): MenuEntry[] {
   const github = useGithubStore();
   const dialogs = useDialogsStore();
   const ops = useOperationsStore();
+  const worktrees = useWorktreesStore();
   const info = repo.branchInfo;
   if (!info) return [];
   const head = info.head;
@@ -102,7 +105,15 @@ export function branchItems(b: Branch): MenuEntry[] {
     const noRemote = remoteBranch ? false : t("menus.branch.noRemote", { branch: name });
     const checkedOut = b.isHead ? t("menus.branch.checkedOut", { branch: name }) : false;
 
-    if (!b.isHead)
+    const elsewhere = worktrees.byBranch.get(name);
+    if (elsewhere)
+      sync.push({
+        icon: ICONS.openWorktree,
+        label: t("menus.branch.openWorktree", { name: elsewhere.name }),
+        hint: t("menus.branch.openWorktreeHint", { branch: name, path: elsewhere.path }),
+        run: () => void worktrees.open(elsewhere),
+      });
+    else if (!b.isHead)
       sync.push({
         icon: ICONS.checkout,
         label: t("menus.branch.switchTo", { branch: name }),
@@ -195,6 +206,13 @@ export function branchItems(b: Branch): MenuEntry[] {
         hint: t("menus.branch.newChildHint"),
         command: `git branch <name> ${name}; git config branch.<name>.gm-parent ${name}`,
         run: () => dialogs.open("branch", { mode: "create", start: name, parent: name }),
+      },
+      {
+        icon: ICONS.openWorktree,
+        label: t("menus.branch.newWorktree"),
+        hint: t(b.isHead || elsewhere ? "menus.branch.newWorktreeTakenHint" : "menus.branch.newWorktreeHint", { branch: name }),
+        command: b.isHead || elsewhere ? `git worktree add -b <name> <folder> ${name}` : `git worktree add <folder> ${name}`,
+        run: () => worktrees.create(name),
       },
       {
         icon: ICONS.parent,
@@ -292,6 +310,12 @@ export function branchItems(b: Branch): MenuEntry[] {
     ...links,
     "separator",
     favouriteItem(b),
+    "separator",
+    {
+      icon: ICONS.showInGraph,
+      label: t("menus.common.showInGraph"),
+      run: () => useHistoryStore().showBranch(b),
+    },
   ]);
 }
 
