@@ -1,4 +1,4 @@
-//! "Open in <IDE>": find installed IDEs and editors, and open a repo or a file at a line.
+//! "Open in `<IDE>`": find installed IDEs and editors, and open a repo or a file at a line.
 //!
 //! Detection looks in the usual install folders (Program Files, JetBrains Toolbox, per-user
 //! `Programs` on Windows; `/Applications` on macOS) and on PATH. Each IDE kind knows how to open
@@ -13,13 +13,19 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+/// How an IDE is started and told which file and line to open.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
+    /// IntelliJ-based IDEs (WebStorm, IDEA, …): `--line N file`.
     JetBrains,
+    /// Visual Studio Code and its forks: `--goto file:line`.
     VsCode,
+    /// Zed: `file:line`.
     Zed,
+    /// Sublime Text: `file:line`.
     Sublime,
+    /// A command line the user wrote, with placeholders.
     Custom,
 }
 
@@ -29,9 +35,13 @@ pub enum Kind {
 pub struct Ide {
     /// Stable id such as `webstorm`, `idea`, `vscode`.
     pub id: String,
+    /// The product name, e.g. "WebStorm".
     pub name: String,
+    /// How it is started.
     pub kind: Kind,
+    /// The installed version, when it can be read.
     pub version: Option<String>,
+    /// The launcher.
     pub path: String,
 }
 
@@ -39,6 +49,7 @@ pub struct Ide {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct IdeChoice {
+    /// The product id (`webstorm`, `vscode`, …) or `custom`.
     pub id: String,
     /// Shown on the buttons ("Open in WebStorm").
     pub name: String,
@@ -50,19 +61,27 @@ pub struct IdeChoice {
     pub command: Option<String>,
 }
 
+/// An IDE product the detection knows, and where it installs itself on each system.
 struct Product {
+    /// Stable id, e.g. `webstorm`.
     id: &'static str,
+    /// Product name.
     name: &'static str,
+    /// How it is started.
     kind: Kind,
     /// Folder name prefixes (Program Files, Toolbox) and the launcher inside `bin`.
     folders: &'static [&'static str],
+    /// The Windows launcher inside the install folder's `bin`.
     win_exe: &'static str,
     /// Command names on PATH (Toolbox scripts, Linux launchers, macOS shell scripts).
     path_names: &'static [&'static str],
+    /// The macOS app bundle name.
     mac_app: &'static str,
+    /// The macOS launcher inside the bundle.
     mac_bin: &'static str,
 }
 
+/// Every IDE the detection looks for.
 const PRODUCTS: &[Product] = &[
     Product {
         id: "webstorm",
@@ -192,11 +211,14 @@ pub struct Places {
     pub app_roots: Vec<PathBuf>,
     /// JetBrains Toolbox app folders (`...\Toolbox\apps`), searched a few levels deep.
     pub toolbox_roots: Vec<PathBuf>,
+    /// The folders on PATH.
     pub path_dirs: Vec<PathBuf>,
+    /// Folders that hold macOS app bundles.
     pub mac_apps: Vec<PathBuf>,
 }
 
 impl Places {
+    /// The real places on this machine.
     pub fn system() -> Places {
         let mut p = Places {
             app_roots: Vec::new(),
@@ -267,6 +289,7 @@ fn version_near(launcher: &Path) -> Option<String> {
     None
 }
 
+/// A folder's entries, sorted; empty when it cannot be read.
 fn children(dir: &Path) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = std::fs::read_dir(dir)
         .map(|r| r.filter_map(|e| e.ok()).map(|e| e.path()).collect())
@@ -275,6 +298,7 @@ fn children(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// Whether a path's file name starts with any of the prefixes, case ignored.
 fn starts_with_any(path: &Path, prefixes: &[&str]) -> bool {
     let name = path
         .file_name()
@@ -338,6 +362,7 @@ fn find_product(p: &Product, places: &Places) -> Vec<PathBuf> {
     found
 }
 
+/// The IDEs installed in `places`, the newest version of each product.
 pub fn detect_in(places: &Places) -> Vec<Ide> {
     let mut out = Vec::new();
     for p in PRODUCTS {
@@ -360,6 +385,7 @@ pub fn detect_in(places: &Places) -> Vec<Ide> {
     out
 }
 
+/// Compare version strings by their numeric parts.
 fn compare_versions(a: Option<&str>, b: Option<&str>) -> std::cmp::Ordering {
     let parts = |v: Option<&str>| -> Vec<u64> {
         v.unwrap_or("")
@@ -370,6 +396,7 @@ fn compare_versions(a: Option<&str>, b: Option<&str>) -> std::cmp::Ordering {
     parts(a).cmp(&parts(b))
 }
 
+/// The session's detection result; None until the first detection.
 fn cache() -> &'static Mutex<Option<Vec<Ide>>> {
     static CACHE: OnceLock<Mutex<Option<Vec<Ide>>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(None))
@@ -384,6 +411,7 @@ pub fn detect(rescan: bool) -> Vec<Ide> {
     c.clone().unwrap_or_default()
 }
 
+/// The kind of a chosen IDE, from its product id.
 fn kind_of(choice: &IdeChoice) -> Kind {
     if choice.id == "custom" {
         return Kind::Custom;
@@ -484,7 +512,9 @@ pub fn command_for(
     Ok((program, args))
 }
 
+/// Start an IDE without a console window, its output discarded.
 fn spawn(program: &str, args: &[String]) -> Result<std::process::Child, String> {
+    log::info!("starting {program} {}", crate::redact::secrets(&args.join(" ")));
     let lower = program.to_lowercase();
     let mut cmd = if cfg!(windows) && (lower.ends_with(".cmd") || lower.ends_with(".bat")) {
         let mut c = Command::new("cmd");
@@ -503,8 +533,11 @@ fn spawn(program: &str, args: &[String]) -> Result<std::process::Child, String> 
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    cmd.spawn()
-        .map_err(|e| format!("Could not start {program}: {e}"))
+    cmd.spawn().map_err(|e| {
+        let e = format!("Could not start {program}: {e}");
+        log::warn!("{e}");
+        e
+    })
 }
 
 /// Open the repo (and a file in it) in the chosen IDE. Waits briefly so a launcher that fails

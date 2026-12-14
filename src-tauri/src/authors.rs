@@ -33,6 +33,7 @@ fn store(cache_dir: &Path, repo: &Path) -> PathBuf {
         .join(format!("{:016x}.json", h.finish()))
 }
 
+/// Read the cached email-to-login map; empty when missing or unreadable.
 fn load(path: &Path) -> BTreeMap<String, String> {
     fs::read_to_string(path)
         .ok()

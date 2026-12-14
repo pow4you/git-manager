@@ -26,7 +26,9 @@ use crate::{git, merge, nesting, queue, redate};
 #[derive(Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct PlannedCommit {
+    /// The full commit message.
     pub message: String,
+    /// Block and line ids.
     pub units: Vec<String>,
     /// Index into the lanes; 0 is the checked-out branch.
     #[serde(default)]
@@ -43,11 +45,14 @@ pub struct PlannedCommit {
 #[derive(Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct LaneChoice {
+    /// The branch name.
     pub branch: String,
     /// `current`, `existing` or `new`.
     pub kind: String,
+    /// A new branch: the branch it starts from.
     #[serde(default)]
     pub start: Option<String>,
+    /// A new branch: the parent branch it goes under.
     #[serde(default)]
     pub parent: Option<String>,
 }
@@ -55,11 +60,14 @@ pub struct LaneChoice {
 /// What one commit takes: whole blocks and single lines.
 #[derive(Default)]
 struct Selection {
+    /// Block indices taken as a whole.
     whole: Vec<usize>,
+    /// Single changed lines (atoms) taken on their own.
     atoms: Vec<usize>,
 }
 
 impl Selection {
+    /// The files the selection touches.
     fn files(&self, ch: &Changes) -> BTreeSet<usize> {
         self.whole
             .iter()
@@ -69,14 +77,17 @@ impl Selection {
     }
 }
 
+/// The undo label for a plan committed in `n` parts.
 fn parts_label(n: usize) -> String {
     format!("Commit changes in {n} {}", if n == 1 { "part" } else { "parts" })
 }
 
+/// `commit` or `commits`.
 fn commits_word(n: usize) -> &'static str {
     if n == 1 { "commit" } else { "commits" }
 }
 
+/// A note on how many changes stay uncommitted; empty when none do.
 fn left_note(left: usize) -> String {
     match left {
         0 => String::new(),
@@ -305,6 +316,7 @@ fn drafts(
     result
 }
 
+/// A commit's subject line; empty if it cannot be read.
 fn subject_of(repo: &Path, hash: &str) -> String {
     git::try_run(repo, &["log", "-1", "--format=%s", hash]).unwrap_or_default().trim().to_string()
 }
@@ -412,6 +424,8 @@ fn commit_here(
     }
 }
 
+/// Commit the plan's commits that go on other branches, in memory, then move the branch
+/// refs (and merge back into the checked-out branch when asked).
 #[allow(clippy::too_many_arguments)]
 fn commit_to_branches(
     repo: &Path,

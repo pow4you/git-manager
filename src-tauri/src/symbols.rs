@@ -6,6 +6,7 @@ use std::collections::HashSet;
 
 use tree_sitter::{Language, Node, Parser};
 
+/// A definition found in a file: a function, class, selector, key and so on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Symbol {
     /// `function`, `method`, `class`, `component`, `const`, `type`, `selector`, `key`, ...
@@ -14,23 +15,33 @@ pub struct Symbol {
     pub name: String,
     /// 1-based, inclusive.
     pub start: u32,
+    /// Last line, 1-based, inclusive.
     pub end: u32,
     /// Usable from other files: `export`ed in JS/TS, `pub` in Rust, no leading `_` in Python.
     /// Everything in a Vue component except the component itself is private to it.
     pub public: bool,
 }
 
+/// The languages symbols are read from, each with a tree-sitter grammar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Lang {
+    /// `.ts`, `.mts`, `.cts`.
     TypeScript,
+    /// `.tsx`.
     Tsx,
+    /// `.js`, `.mjs`, `.cjs`, `.jsx`.
     JavaScript,
+    /// `.rs`.
     Rust,
+    /// `.py`.
     Python,
+    /// `.css` (also `<style>` blocks of Vue files).
     Css,
+    /// `.json`.
     Json,
 }
 
+/// The language of a path by its extension; None for files without symbols.
 fn lang_for(path: &str) -> Option<Lang> {
     let ext = path.rsplit('.').next()?.to_ascii_lowercase();
     Some(match ext.as_str() {
@@ -45,6 +56,7 @@ fn lang_for(path: &str) -> Option<Lang> {
     })
 }
 
+/// The tree-sitter grammar of a language.
 fn grammar(l: Lang) -> Language {
     match l {
         Lang::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
@@ -158,6 +170,7 @@ fn module_exports(root: Node, text: &str, out: &mut [Symbol]) {
     }
 }
 
+/// Collect the names a JS/TS module exports through `export { … }` lists.
 fn collect_exported(node: Node, src: &[u8], named: &mut HashSet<String>) {
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {
@@ -217,14 +230,18 @@ fn visible(l: Lang, node: Node, name: &str) -> bool {
     }
 }
 
+/// The text of a node's field, e.g. a declaration's `name`.
 fn name_of<'a>(node: Node, field: &str, src: &'a [u8]) -> Option<&'a str> {
     node.child_by_field_name(field)?.utf8_text(src).ok()
 }
 
+/// Collapse runs of whitespace to single spaces.
 fn collapse(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Walk the syntax tree and collect definitions, qualifying nested ones by their parent;
+/// `off` shifts line numbers for blocks embedded in a larger file (Vue).
 fn walk(
     l: Lang,
     node: Node,
@@ -259,6 +276,7 @@ fn walk(
     }
 }
 
+/// `parent<sep>name`, or `name` at the top level.
 fn qualify(parent: Option<&str>, sep: &str, name: &str) -> String {
     match parent {
         Some(p) => format!("{p}{sep}{name}"),
@@ -277,6 +295,7 @@ fn top_level(node: Node) -> bool {
     }
 }
 
+/// The kind and name of the definition a node makes, if it makes one.
 fn definition(
     l: Lang,
     node: Node,
@@ -402,17 +421,21 @@ fn definition(
 
 /// One `<script>`, `<style>` or `<template>` block of a Vue single-file component.
 struct VueBlock<'a> {
+    /// `script`, `style` or `template`.
     tag: &'static str,
     /// The opening tag, for `lang="ts"`.
     head: &'a str,
+    /// The text between the tags.
     body: &'a str,
     /// Lines before the body, for symbols found in it.
     off: u32,
     /// The block's first and last line, tags included (1-based).
     start: u32,
+    /// Last line, tags included (1-based).
     end: u32,
 }
 
+/// Split a Vue single-file component into its `<script>`, `<style>` and `<template>` blocks.
 fn vue_blocks(text: &str) -> Vec<VueBlock<'_>> {
     let mut out = Vec::new();
     let mut rest = text;
@@ -459,6 +482,7 @@ fn vue_blocks(text: &str) -> Vec<VueBlock<'_>> {
     out
 }
 
+/// The language of a Vue `<script>` block from its `lang` attribute.
 fn script_lang(head: &str) -> Lang {
     if head.contains("lang=\"tsx\"") {
         Lang::Tsx
@@ -526,6 +550,7 @@ fn is_name_node(kind: &str) -> bool {
     )
 }
 
+/// Collect the identifiers each line refers to (`out` is indexed by row).
 fn collect_refs(node: Node, src: &[u8], off: u32, out: &mut [Vec<String>]) {
     if node.child_count() == 0 {
         if is_name_node(node.kind())
@@ -547,6 +572,7 @@ fn collect_refs(node: Node, src: &[u8], off: u32, out: &mut [Vec<String>]) {
     }
 }
 
+/// Add the names each line of `text` refers to into `out`, by row (shifted by `off`).
 fn refs_into(l: Lang, text: &str, off: u32, out: &mut [Vec<String>]) {
     // CSS and JSON have no names that code elsewhere refers to.
     if matches!(l, Lang::Css | Lang::Json) {

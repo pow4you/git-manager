@@ -53,6 +53,8 @@ pub fn default_tip(repo: &Path) -> Option<String> {
         .filter(|h| !h.is_empty())
 }
 
+/// The local default branch and the rule that found it, with `local` telling which local
+/// branches exist: the setting, `origin/HEAD`, `init.defaultBranch`, then `main` or `master`.
 fn detect_default_with(repo: &Path, local: impl Fn(&str) -> bool) -> (Option<String>, &'static str) {
     let chosen = branching::rules_for(repo).default_branch;
     if !chosen.is_empty() && local(&chosen) {
@@ -79,22 +81,31 @@ fn detect_default_with(repo: &Path, local: impl Fn(&str) -> bool) -> (Option<Str
     }
 }
 
+/// A local or remote-tracking branch, as the sidebar and Clean up show it.
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Branch {
     /// Short name as git shows it: `main`, `origin/snyk-upgrade-x`.
     pub name: String,
+    /// The full ref, e.g. `refs/heads/main`.
     pub full_ref: String,
     /// `local` or `remote`.
     pub kind: String,
+    /// The remote of a remote-tracking branch, e.g. `origin`.
     pub remote: Option<String>,
     /// Name without the remote prefix.
     pub branch: String,
+    /// The tip commit.
     pub hash: String,
+    /// The upstream of a local branch, e.g. `origin/main`.
     pub upstream: Option<String>,
+    /// Commits the branch has that its upstream does not.
     pub ahead: u32,
+    /// Commits its upstream has that the branch does not.
     pub behind: u32,
+    /// The upstream is configured but no longer exists on the remote.
     pub upstream_gone: bool,
+    /// The branch is checked out.
     pub is_head: bool,
     /// Fully contained in the default branch (local or remote-tracking).
     pub merged: bool,
@@ -102,9 +113,11 @@ pub struct Branch {
     pub last_commit: i64,
 }
 
+/// All branches of a repository with the facts the sidebar needs about them.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct BranchInfo {
+    /// Local branches, then remote-tracking ones.
     pub branches: Vec<Branch>,
     /// Local default branch, e.g. `main`.
     pub default_branch: Option<String>,
@@ -115,6 +128,7 @@ pub struct BranchInfo {
     pub default_remote_branch: Option<String>,
     /// Current branch, `None` when detached.
     pub head: Option<String>,
+    /// The commit HEAD points at, also when detached.
     pub head_hash: Option<String>,
     /// Local branch to its parent branch, for those that have one that still exists.
     pub parents: std::collections::BTreeMap<String, String>,
@@ -126,6 +140,8 @@ pub struct BranchInfo {
     pub tags: Vec<find::Tag>,
 }
 
+/// Parse `%(upstream:track,nobracket)` (`ahead 2, behind 1` or `gone`) into ahead, behind
+/// and gone.
 fn parse_track(track: &str) -> (u32, u32, bool) {
     if track == "gone" {
         return (0, 0, true);
@@ -141,6 +157,7 @@ fn parse_track(track: &str) -> (u32, u32, bool) {
     (ahead, behind, false)
 }
 
+/// The full refs of the branches whose tips `target` contains.
 fn merged_into(repo: &Path, target: &str) -> HashSet<String> {
     git::try_run(
         repo,
@@ -157,6 +174,8 @@ fn merged_into(repo: &Path, target: &str) -> HashSet<String> {
     .unwrap_or_default()
 }
 
+/// Every local and remote-tracking branch with upstream state, merged state and nesting,
+/// plus the default branch and HEAD.
 pub fn list(repo: &Path) -> Result<BranchInfo, String> {
     let out = git::run(
         repo,

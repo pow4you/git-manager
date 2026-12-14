@@ -28,77 +28,111 @@ const KEEP_DONE_SECS: i64 = 7 * 24 * 3600;
 /// A running item older than this was interrupted (the app or the machine stopped).
 const STALE_RUNNING_SECS: i64 = 15 * 60;
 
+/// What a queued item does.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum Action {
     /// Push `commit` (or the whole branch when `None`) to `remote`, as `refs/heads/<branch>`.
     #[serde(rename_all = "camelCase")]
     Push {
+        /// The local branch.
         branch: String,
+        /// The remote to push to.
         remote: String,
         /// Local branch tip when it was scheduled.
         expect: String,
+        /// The commit to push (a drip-feed step); None pushes the whole branch.
         commit: Option<String>,
     },
     /// Commit `tree` (what was staged) on `branch`, on top of `parent`.
     #[serde(rename_all = "camelCase")]
     Commit {
+        /// The branch to commit on.
         branch: String,
+        /// The commit message.
         message: String,
+        /// The tree to commit (what was staged when it was queued).
         tree: String,
+        /// The commit it goes on top of; None for a first commit.
         parent: Option<String>,
     },
 }
 
+/// Where a queued item is.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum State {
+    /// Waiting for its due time.
     Pending,
+    /// Running now.
     Running,
+    /// Ran successfully.
     Done,
+    /// Ran and failed; see its message.
     Failed,
 }
 
+/// A queued push or commit.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Item {
+    /// Unique id.
     pub id: String,
+    /// The repository, with forward slashes.
     pub repo: String,
+    /// What it does, shown in the queue.
     pub label: String,
+    /// The action.
     pub action: Action,
     /// Unix seconds.
     pub due: i64,
+    /// When it was queued, unix seconds.
     pub created: i64,
+    /// Where it is.
     pub state: State,
     /// Result, or why it failed.
     pub message: Option<String>,
+    /// When it started running, unix seconds.
     pub started: Option<i64>,
+    /// When it finished, unix seconds.
     pub finished: Option<i64>,
     /// Drip-feed series: steps run in order, and a failed step holds the later ones.
     pub group: Option<String>,
+    /// This item's step in its drip-feed, from 1.
     pub step: Option<u32>,
+    /// How many steps its drip-feed has.
     pub steps: Option<u32>,
 }
 
+/// The queue file's content.
 #[derive(Serialize, Deserialize, Debug, Default)]
 struct Store {
+    /// Every item.
     items: Vec<Item>,
 }
 
+/// The result of running one item, for notifications and the `queue-ran` event.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
+    /// The item's id.
     pub id: String,
+    /// Its repository.
     pub repo: String,
+    /// Its label.
     pub label: String,
+    /// Whether it succeeded.
     pub ok: bool,
+    /// What happened, or why it failed.
     pub message: String,
 }
 
+/// Now, in unix seconds.
 pub fn now_secs() -> i64 {
     now()
 }
 
+/// `queue.json` in the config dir.
 fn store_path(dir: &Path) -> PathBuf {
     dir.join("queue.json")
 }
@@ -112,6 +146,8 @@ impl Drop for Lock {
     }
 }
 
+/// Take the queue lock (`queue.lock`), waiting up to five seconds and breaking a lock older
+/// than a minute (left by a crash).
 fn lock(dir: &Path) -> Result<Lock, String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let path = dir.join("queue.lock");
@@ -146,6 +182,7 @@ fn update<T>(dir: &Path, f: impl FnOnce(&mut Vec<Item>) -> Result<T, String>) ->
     Ok(out)
 }
 
+/// A new item id, unique within the session and across processes.
 fn new_id() -> String {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
@@ -161,10 +198,12 @@ fn new_id() -> String {
     )
 }
 
+/// The ref that keeps a queued commit's tree reachable until it runs.
 fn keep_ref(id: &str) -> String {
     format!("refs/git-manager/queue/{id}")
 }
 
+/// A short hash.
 fn short(h: &str) -> &str {
     &h[..h.len().min(7)]
 }
@@ -185,6 +224,7 @@ pub fn list(dir: &Path) -> Result<Vec<Item>, String> {
     })
 }
 
+/// Whether anything is pending or running, without taking the lock.
 pub fn has_pending(dir: &Path) -> bool {
     read_json::<Store>(&store_path(dir)).is_some_and(|s| {
         s.items
@@ -220,10 +260,12 @@ pub fn remote_for(repo: &Path, branch: &str) -> Result<String, String> {
     }
 }
 
+/// The tip of a local branch, or an error naming it.
 fn branch_tip(repo: &Path, branch: &str) -> Result<String, String> {
     rev(repo, &format!("refs/heads/{branch}")).ok_or(format!("{branch} is not a local branch."))
 }
 
+/// A pending item due at `due`, made now.
 fn base_item(repo: &Path, label: String, action: Action, due: i64) -> Item {
     Item {
         id: new_id(),
@@ -268,18 +310,25 @@ pub fn add_push(dir: &Path, repo: &Path, branch: &str, due: i64) -> Result<Item,
     })
 }
 
+/// A commit a drip-feed would push.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DripCommit {
+    /// The full hash.
     pub hash: String,
+    /// The subject line.
     pub subject: String,
+    /// Author date, unix seconds.
     pub time: i64,
 }
 
+/// What a drip-feed of a branch would push.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DripSource {
+    /// The local branch.
     pub branch: String,
+    /// The remote it pushes to.
     pub remote: String,
     /// Commits the remote does not have, oldest first (first parents only).
     pub commits: Vec<DripCommit>,
@@ -413,6 +462,7 @@ pub fn add_commit(dir: &Path, repo: &Path, message: &str, due: i64) -> Result<It
     })
 }
 
+/// Drop the keep ref of a commit item once it ran.
 fn drop_keep_ref(item: &Item) {
     if matches!(item.action, Action::Commit { .. }) {
         let _ = git::run(
@@ -469,6 +519,7 @@ pub fn run_now(dir: &Path, id: &str) -> Result<(), String> {
     })
 }
 
+/// Remove the items that ran successfully.
 pub fn clear_finished(dir: &Path) -> Result<(), String> {
     update(dir, |items| {
         items.retain(|i| i.state != State::Done);
@@ -509,6 +560,7 @@ fn claim(dir: &Path, at: i64) -> Result<Option<Item>, String> {
     })
 }
 
+/// Mark an item done or failed with the result's message.
 fn finish(dir: &Path, id: &str, result: &Result<String, String>) -> Result<(), String> {
     update(dir, |items| {
         if let Some(i) = items.iter_mut().find(|i| i.id == id) {
@@ -530,7 +582,12 @@ fn finish(dir: &Path, id: &str, result: &Result<String, String>) -> Result<(), S
 pub fn run_due(dir: &Path, at: i64) -> Vec<Outcome> {
     let mut out = Vec::new();
     while let Ok(Some(item)) = claim(dir, at) {
+        log::info!("queue: running {} ({}) in {}", item.id, item.label, item.repo);
         let result = execute(&item);
+        match &result {
+            Ok(m) => log::info!("queue: {} done: {}", item.id, m.trim()),
+            Err(e) => log::warn!("queue: {} failed: {}", item.id, crate::redact::secrets(e.trim())),
+        }
         if finish(dir, &item.id, &result).is_err() {
             break;
         }
@@ -550,6 +607,7 @@ pub fn run_due(dir: &Path, at: i64) -> Vec<Outcome> {
     out
 }
 
+/// Run one item's action in its repository; the message describes what happened.
 fn execute(item: &Item) -> Result<String, String> {
     let repo = Path::new(&item.repo);
     if !repo.is_dir() {
@@ -631,6 +689,7 @@ fn execute(item: &Item) -> Result<String, String> {
 // ---------------------------------------------------------------------------------------------
 // While the app is closed
 
+/// Whether a scheduled task runs the queue while the app is closed.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Scheduler {
@@ -638,9 +697,12 @@ pub struct Scheduler {
     pub supported: bool,
     /// The task exists (there is something queued).
     pub active: bool,
+    /// Why creating or removing the scheduled task failed, if it did.
     pub error: Option<String>,
 }
 
+/// Scheduled tasks are only used on Windows, and `GIT_MANAGER_NO_SCHEDULER` turns them off
+/// (tests).
 fn scheduler_disabled() -> bool {
     !cfg!(windows) || std::env::var_os("GIT_MANAGER_NO_SCHEDULER").is_some()
 }
@@ -657,6 +719,7 @@ fn schtasks(args: &[&str], raw: Option<&str>) -> Result<String, String> {
     let out = cmd
         .output()
         .map_err(|e| format!("Could not run schtasks: {e}"))?;
+    log::info!("schtasks {} exit {:?}", args.join(" "), out.status.code());
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
@@ -664,6 +727,7 @@ fn schtasks(args: &[&str], raw: Option<&str>) -> Result<String, String> {
     }
 }
 
+/// Without Windows there is no scheduler.
 #[cfg(not(windows))]
 fn schtasks(_args: &[&str], _raw: Option<&str>) -> Result<String, String> {
     Err("Scheduled tasks are only set up on Windows for now.".into())
@@ -729,6 +793,7 @@ pub fn notify(title: &str, body: &str) {
     let _ = n.show();
 }
 
+/// Show a notification per outcome (failures only when asked).
 pub fn notify_outcomes(outcomes: &[Outcome], failures_only: bool) {
     for o in outcomes.iter().filter(|o| !failures_only || !o.ok) {
         let repo = o.repo.rsplit('/').next().unwrap_or(&o.repo);

@@ -11,25 +11,35 @@ use crate::git;
 use crate::reshape::{current_branch, ensure_idle, now, rev};
 use crate::undo::{self, RefChange};
 
+/// A commit the Redate dialog can change.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RedateCommit {
+    /// The full hash.
     pub hash: String,
+    /// The subject line.
     pub subject: String,
+    /// Author date, unix seconds.
     pub author_time: i64,
+    /// Committer date, unix seconds.
     pub commit_time: i64,
+    /// A merge commit; a range of new dates cannot include one.
     pub merge: bool,
 }
 
+/// What the Redate dialog shows for a branch.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RedateSource {
+    /// The local branch.
     pub branch: String,
     /// The commit the oldest unpushed one sits on, and its commit time.
     pub base: Option<String>,
+    /// The commit time of `base`; new dates must not go before it.
     pub base_time: Option<i64>,
     /// Commits of the branch that no remote has, oldest first.
     pub commits: Vec<RedateCommit>,
+    /// The branch is checked out, so the work tree moves with it.
     pub checked_out: bool,
 }
 
@@ -37,11 +47,15 @@ pub struct RedateSource {
 #[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct NewDate {
+    /// The commit to redate.
     pub hash: String,
+    /// New date, unix seconds.
     pub time: i64,
+    /// UTC offset in minutes, east positive.
     pub offset: i32,
 }
 
+/// The unpushed commits of `branch`, oldest first, and the commit they sit on.
 pub fn load(repo: &Path, branch: &str) -> Result<RedateSource, String> {
     let local = format!("refs/heads/{branch}");
     rev(repo, &local).ok_or(format!("{branch} is not a local branch."))?;
@@ -96,13 +110,19 @@ pub fn git_date(time: i64, offset: i32) -> String {
     format!("{time} {sign}{:02}{:02}", o / 60, o % 60)
 }
 
+/// The parts of a commit object that redating keeps.
 struct Raw {
+    /// The tree hash.
     tree: String,
+    /// Author name and email.
     author: (String, String),
+    /// Committer name and email.
     committer: (String, String),
+    /// The full message.
     message: String,
 }
 
+/// Split `Name <email> …` into name and email.
 fn ident(s: &str) -> (String, String) {
     match (s.find('<'), s.rfind('>')) {
         (Some(lt), Some(gt)) => (s[..lt].trim().to_string(), s[lt + 1..gt].to_string()),
@@ -110,6 +130,7 @@ fn ident(s: &str) -> (String, String) {
     }
 }
 
+/// Read a commit object's tree, author, committer and message.
 fn read_raw(repo: &Path, hash: &str) -> Result<Raw, String> {
     let raw = git::run(repo, &["cat-file", "commit", hash])?;
     let (head, message) = raw.split_once("\n\n").unwrap_or((raw.as_str(), ""));

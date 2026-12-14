@@ -5,10 +5,13 @@ use std::path::Path;
 
 use serde::Serialize;
 
+/// Lines added and deleted in one file (or a sum over files).
 #[derive(Serialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct LineCount {
+    /// Lines added.
     pub added: u32,
+    /// Lines deleted.
     pub deleted: u32,
     /// Git reports no line counts for binary files.
     pub binary: bool,
@@ -17,6 +20,7 @@ pub struct LineCount {
 }
 
 impl LineCount {
+    /// The sum of two counts; binary or capped when either is.
     pub fn plus(self, other: LineCount) -> LineCount {
         LineCount {
             added: self.added + other.added,

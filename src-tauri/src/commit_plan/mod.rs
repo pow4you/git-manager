@@ -31,10 +31,15 @@ use units::Changes;
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct BlockLine {
+    /// The line id, for moving the line to another commit.
     pub id: String,
+    /// `+` for an added line, `-` for a removed one.
     pub kind: char,
+    /// The line's text.
     pub text: String,
+    /// Line number in the old file (removed lines).
     pub old_no: Option<u32>,
+    /// Line number in the new file (added lines).
     pub new_no: Option<u32>,
 }
 
@@ -42,6 +47,7 @@ pub struct BlockLine {
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct NameUse {
+    /// The name.
     pub name: String,
     /// Block ids.
     pub by: Vec<String>,
@@ -51,7 +57,9 @@ pub struct NameUse {
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Unit {
+    /// The block id.
     pub id: String,
+    /// The file's path.
     pub path: String,
     /// `added`, `deleted` or `modified`.
     pub status: &'static str,
@@ -61,12 +69,17 @@ pub struct Unit {
     pub symbol: String,
     /// What happened: "highlightMatch (new)", "lines 12-18".
     pub label: String,
+    /// Code, test, dependency, formatting, comment or docs.
     pub kind: Kind,
+    /// The changed lines shown in the review.
     pub lines: Vec<BlockLine>,
     /// Lines left out of `lines` (whole blocks only).
     pub more_lines: usize,
+    /// Lines added.
     pub added: usize,
+    /// Lines removed.
     pub removed: usize,
+    /// Names it defines.
     pub defines: Vec<String>,
     /// Names this block uses that other blocks define.
     pub uses: Vec<NameUse>,
@@ -74,11 +87,15 @@ pub struct Unit {
     pub reason: String,
 }
 
+/// A commit the plan proposes.
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct ProposedCommit {
+    /// The suggested summary line.
     pub summary: String,
+    /// The suggested description; may be empty.
     pub description: String,
+    /// Block and line ids it takes.
     pub units: Vec<String>,
     /// Index into the plan's lanes.
     pub lane: usize,
@@ -90,7 +107,9 @@ pub struct ProposedCommit {
 pub struct Plan {
     /// Made from what is staged (otherwise from all uncommitted changes).
     pub staged: bool,
+    /// Every block of the changes.
     pub units: Vec<Unit>,
+    /// The proposed commits, in order.
     pub commits: Vec<ProposedCommit>,
     /// The checked-out branch first.
     pub lanes: Vec<Lane>,
@@ -151,6 +170,7 @@ fn whole_add_hunk(text: &str) -> Hunk {
     }
 }
 
+/// Whether anything is staged (`git diff --cached --quiet` exits 1).
 fn staged_anything(repo: &Path) -> bool {
     git::run_status(repo, &["diff", "--cached", "--quiet"]).is_ok_and(|(code, _)| code == 1)
 }
@@ -203,6 +223,7 @@ fn read_changes(repo: &Path, everything: bool) -> Result<(String, bool, Vec<File
     Ok((head, staged, files))
 }
 
+/// The changes to plan: what is staged, or everything when nothing is.
 fn load(repo: &Path) -> Result<(String, Changes), String> {
     load_from(repo, false)
 }
@@ -226,6 +247,7 @@ fn load_from(repo: &Path, everything: bool) -> Result<(String, Changes), String>
     Ok((head, ch))
 }
 
+/// `added`, `deleted` or `modified`, for a block's file.
 fn status_word(b: &units::Block, files: &[FileChange]) -> &'static str {
     if !b.file_block {
         return "modified";
@@ -237,6 +259,7 @@ fn status_word(b: &units::Block, files: &[FileChange]) -> &'static str {
     }
 }
 
+/// The review's view of block `i`: its lines, the names it uses and why it is where it is.
 fn unit(ch: &Changes, i: usize, uses: Vec<NameUse>, reason: String) -> Unit {
     let b = &ch.blocks[i];
     let lines = if b.whole {

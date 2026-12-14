@@ -1,117 +1,117 @@
 # Git Manager
 
-A small desktop app for branch and history work, with diffs and conflicts handed to your IDE (WebStorm by default). Scope, screens and milestones are in [PLAN.md](PLAN.md); how to use it, with screenshots, is in [docs/HOW-TO-USE.md](docs/HOW-TO-USE.md).
+A desktop Git client for branch and history work: a readable commit graph, careful staging, and tools for splitting, reshaping and reorganising commits without turning every operation into a terminal session.
 
-Stack: Tauri 2, Vue 3 + TypeScript, Rust backend that calls the git CLI.
+Git Manager keeps the calm, plain-language feel of a simple Git GUI, but goes further where history gets messy. It can split a pile of changes into commits and branches, move commits between branches, rebuild a branch as child branches, schedule pushes, and undo ref-changing operations. Diffs are shown read-only in the app; editing and conflict resolution are handed to your IDE.
 
-## Status: M21 built; M6 shakedown on real repositories pending (roadmap in PLAN.md)
+![Git Manager showing the commit graph, branch sidebar and commit detail](docs/images/overview.png)
 
-- Repo switcher (list stored in the app config dir, e.g. `%APPDATA%\dev.lea.gitmanager\repos.json`)
-- Branch sidebar: local branches, remote branches and stashes (in that order), names with a slash grouped into folders that fold (`feat/search` in `feat`, remembered), ahead/behind, merged and stale badges
-- Favourites and order: favourite branches come first with a star (the default branch, `origin/HEAD`, `main`, `master` and `develop` start as favourites; a hover star or the branch menu changes it; kept per repository as differences from the defaults). One sort setting for the sidebar and the picker: Recently used (checkouts from the HEAD reflog, then last commit), Recently committed, or By name; a folder sorts by its first branch
-- Branch picker (Current branch in the toolbar, Ctrl+B): Sync, Pull, Push, Commit and New branch on top, then Recent (the checked-out branch and the last 4 checked out), Local, each remote and Tags, in groups that fold; a row shows the star, ↑/↓, the upstream and › for the branch menu. Typing ranks each group by fuzzy match (fuzzysort; `fsrc` finds `feat/src`) with the matched letters bold; 4+ hex digits offer "Check out commit". A gear toggles Group by folder, Show recent and Show tags. Up, Down, Enter, → for the branch menu, Escape
-- Search everything (Ctrl+P): actions, branches, tags, stashes, commits (message, author or SHA, asked of git 150 ms after the last key with older answers dropped), files in HEAD (open in the IDE), repositories and Settings sections, in groups of 5 with "N more"; earlier picks rank first and show when nothing is typed
-- Graph search (Ctrl+F in History): message, author, SHA, and `path:` words for paths; matching rows stay bold and the rest dim, Enter and Shift+Enter step through them; "In changes" adds `git log -G`; matches older than the loaded history ("N older") load four times as much history, as does the "Older history not shown" row
-- Graph in Fork's style: Vienna metro lane colours with the default branch always in the first, red column; square bends with rounded corners; small dots for commits and rings for merges; branch bubbles in the lane colour (✓ on the checked-out branch, a host mark for a remote at the same commit, double-click to check out); hovering a branch dims what is not on it
-- Folding merges: the chevron on a merge (or ← and →) hides the commits it brought in and shows "+N"; Fold all and Unfold all in the commit menu; kept per repository
-- Stash rows: each stash above the commit it was made on with a dotted line, its files and diff (untracked files too) in the detail pane, and its own menu
-- Columns: author with GitHub picture (no request for noreply addresses, one per repository otherwise, saved on disk), short SHA, local date and time; widths dragged and kept
-- Context menus: a line icon per action, variant chips (Reset: Soft, Mixed, Hard; Delete: Local, Remote, Both; Pull: Fast-forward, Rebase, Merge; Copy SHA: Short, Full), the last chip used becomes the default, submenus (Check out ›), plain-words tooltips with the git command, full keyboard use
-- Branch graph (lane layout in `src-tauri/src/graph.rs`, virtualized list in the UI); with uncommitted changes, a hollow row on HEAD's lane on top ("Uncommitted changes (3 files, +40 -12)", or the rebase or merge in progress) that shows the work tree's file tree and diff preview like a commit, with "Open Changes"
-- Commit menu (right-click a row; every item shows its git command on hover, unavailable items say why): Create branch here, Move to branch (copied onto the branch in memory and dropped from the current one with `reset --keep`, together or not at all; only for commits of the current branch not yet on the default branch), Copy to branch (in memory, or `git cherry-pick` when the branch is checked out), Reshape from here and the Reword, Squash into previous and Drop shortcuts, Revert (`-m 1` for merges; conflicts go to the operation bar), Reset the current branch to here (`--mixed`: the commits come back as uncommitted changes), Check out this commit (detached, with a warning), Copy hash, Copy message, Open on GitHub. Right-clicking a branch label opens the branch menu
-- New branch from the "+" next to Local (or Features), from "New branch from here..." on any branch, or from a commit (the name is suggested from its subject by the naming rule; under a layout the "+" starts from the current period branch or the integration branch): the name is checked as you type (git's rules, existing names, names that differ only in case, name/folder clashes), with a start point and "Switch to it" (uncommitted changes come along)
-- Commit detail with a file tree and "Open in <IDE>" on every file; clicking a file splits the middle area into the graph and a read-only diff of that file (Shiki highlighting, line numbers) below a draggable divider whose size is remembered; Up and Down move between files, Esc closes the preview; merge commits are compared with their first parent and labelled
-- Clean up dialog: delete merged local branches and merged or stale remote branches, with a preview of the commands and per-branch Restore
-- File trees (Changes and commit detail): folders collapse (remembered per view and repo), single-child folders are joined (`src/components`), every file shows a file type icon, its status letter and `+added -deleted`, every folder the sum of its files, binary files "binary"; counts come from `git diff --numstat`, untracked files count as all added (stopping at 5000 lines, shown as `+5000+`)
-- Changes view: file tree with staging checkboxes (a folder checkbox stages or unstages everything below it), syntax-highlighted hunks (Shiki), stage or unstage single lines by clicking or dragging over the gutter, hunk checkboxes, commit box with drafts kept per repo
-- Suggested commit messages: "Suggest" next to the summary reads the staged diff, finds the functions, methods, classes, Vue components, constants, CSS selectors and JSON keys each changed line belongs to (tree-sitter grammars for TypeScript, JavaScript, Vue, Rust, Python, CSS and JSON), and writes a summary line ("Add highlightMatch to search.ts", "Update search and Footer (3 files)") and a per-file description of what was added, changed or removed. It only fills fields that are empty or still hold its last suggestion; once nothing is staged (the changes were committed anywhere, or unstaged), fields that still hold an untouched suggestion are cleared so it cannot land on other changes
-- Commit, Suggest stage and Suggest split: Commit writes what is staged as one commit and only picks its branch; Suggest stage stages only the first commit the split would make (single lines included) and suggests its message; Suggest split works from what is staged (or every change when nothing is), cuts it into one block per function, method, CSS rule or top-level key, and groups blocks only on evidence from the syntax tree: a name one block adds and another uses, the same rename in several places, a test calling changed code, lines moved between files, a manifest with its lock file; formatting-only and comment-only changes get their own commits, and each commit comes after the ones it needs. Each commit then gets its branch: the checked-out one, an open child or sibling branch it builds on, or a new branch from the naming rule (under an epic, next to a feature, from the layout's start branch; never on a protected branch). A commit on the checked-out branch goes through `git commit` (hooks included); Suggest split opens a review with one lane per branch, where blocks and single lines are dragged between commits, commits between branches, and "Left uncommitted" holds what has no link, with the reason. Confirm writes it all in memory (temporary index, `commit-tree`, `merge-tree`), moves every ref in one `update-ref` transaction and records one Undo step; new branches are merged back, or their changes leave the work tree (`reset --keep`, refused rather than overwriting). "Stagger dates" gives the commits author and commit dates spread over a window, like Spread commit dates
-- Reshape: reorder (drag or arrows), reword, squash into previous with a combined message, split, or drop the commits of the current branch, either since it left the default branch ("Reshape...") or from a chosen commit ("Reshape from here...")
-- Split: the rebase stops at the commit, its changes come back as uncommitted changes, and the Changes view commits them in parts starting from the original message; then Continue
-- Operation bar for a rebase, merge or cherry-pick in progress: conflicts go to the IDE, then Continue or Abort
-- Branch menu (right-click or "..." on a branch, or a branch label in the graph): Switch to, Check out as local branch, New branch from here, Merge into main or the current branch, Push, pull request, Resplit, Rename, Delete (warns when not merged)
-- Resplit board: the commits of a branch since it left the base become cards in columns, one column per new branch; drag cards or use "Move to"; every change is checked and a commit that does not apply without an earlier one is flagged with its files; optionally delete the source branch afterwards, and optionally merge each new branch into the default branch (or the layout's start branch) with a merge commit, in board order (in memory unless it is checked out; the merges stop at the first conflict, and the new branches and the merges before it are one undoable operation). The board opens with the suggested grouping: a commit that uses a name another one adds, edits what it added or changed, or touches lines next to its edits goes on the same branch after it; the rest get a branch each, named by the naming rule from the first commit's subject. "One branch per commit" starts over, "Suggest branches" groups again. On a protected branch "Move the commits off <branch>" replaces Delete: the branch goes back to where it left the base, in the same undoable step (refused when a commit is already pushed, when commits are left out, or when uncommitted changes touch files those commits change; a checked-out branch moves with `reset --keep`)
-- Default branch: a per-repository choice in Settings, Branches, else `origin/HEAD`, else the default branch GitHub reports, else `init.defaultBranch`, else `main`, `master`, `trunk` or `develop` among the local branches; Settings shows which rule decided. It drives merged badges, Clean up, resplit, Update from main and merge messages ("Merge branch 'x'" without "into main")
-- Branch names: one rule per repository for every name the app suggests, a pattern (default `{type}/{name}`) and a word limit. `{type}` is feat, fix, docs, test, refactor or chore, read from a conventional prefix (`fix(ui):`), the first verb, docs words, dependency updates and version bumps; `{name}` is the subject without its verb and filler words. Settings shows the result for three example subjects as you type
-- Parent branches to any depth (epic, feature, and deeper), stored per branch in the repository's git config (`branch.<name>.gm-parent`, so renames keep it): the sidebar nests children under their parent like folders, with folding; "New child branch...", a Parent field in New branch, and "Put under a parent branch..."; "Merge into <parent>..." first in a child's menu, and a child counts as merged once its parent has it. The Commit button puts each commit on the branch it belongs on, and "Commit here directly" turns that off per branch (`branch.<name>.gm-branch-off false`). "Turn its commits into child branches..." rebuilds a branch as one merge commit per child with the same files
-- Branch layouts (Settings, Branches; off until chosen for a repository): Simple (an integration branch plus feature branches), Environments (integration, `testing`, `deploy/prod`), Time-boxed (`day/2026-12-09`, `week/2026-W50` or `sprint/<n>` work branches from the integration branch) or Custom. With a layout the sidebar groups local branches into Production, Testing, Integration, Work and Features; protected branches show a lock; Promote merges integration into testing and testing into production with a merge commit (creating the target from the source if it does not exist); "Start today's branch" creates the current period branch and switches to it; an ended period branch that is not merged gets Close, which merges it into the integration branch with a merge commit and then starts the current period. Nothing happens on its own at the end of a period
-- Grouping existing commits: on the resplit board, "Suggest branches" and the grouping it opens with, and the sidebar's "2 changes" hint, use the same evidence as the Commit button. Local commits on a protected branch that its upstream does not have get a banner with "Move to branches" (Dismiss hides it until the branch moves)
-- Independent changes: a local feature branch whose commits fall into more than one group gets "N changes" in the sidebar, which opens the resplit board (checked for up to 12 branches of 2 to 40 commits, cached by tip)
-- Drag and drop: a branch (sidebar row or graph label) onto a local branch opens the merge dialog; a commit row onto a branch offers Move here and Copy here; a commit of the checked-out branch onto another of its commits (those not on the default branch, up to the first merge) opens Reshape with that order; a folder dropped from Explorer or Finder is added as a repository. The pointer shows what dropping would do; Escape cancels. Built on pointer events, since HTML5 drag and drop does not work on Windows while the window accepts file drops
-- Merge with a merge commit (`--no-ff`): shows how many commits come in and which files would conflict; editable message
-- Account profiles (label, commit name and email, GitHub login), stored in the app config dir (`profiles.json`); "Use for this repo" writes `user.name`, `user.email` and `credential.https://github.com.username` to the repo's own config, so Git Credential Manager picks that GitHub account for pushes
-- Add GitHub account (Settings, Accounts): Git Credential Manager signs in (to a given login, or through its own account picker), then `GET /user` and `GET /user/emails` prefill a new profile with the name, login and the account's `noreply` address as the commit email
-- Profile pictures: cached on disk per login for a week (app cache dir, `avatars/`), shown on the toolbar account button, in Accounts, next to PR numbers in the sidebar and in the clone list; initials when there is none
-- New repository (repo switcher, or the start screen): `git init -b main` in a chosen folder, an optional `.gitignore` from GitHub's templates, an optional README, the chosen profile, and a first commit; added to the repo list
-- Clone (repo switcher, or the start screen): a searchable list of the signed-in accounts' and their organizations' repositories (`GET /user/repos`), or a pasted URL; the folder defaults to the parent of the current repo; `git clone --progress` with a progress bar; the profile of the account used is applied to the clone
-- Publish (toolbar, for a repository without any remote): creates the repository on GitHub for the account or one of its organizations (private by default; a last step repeats owner, name and visibility before anything is sent), adds it as `origin` and pushes the current branch with upstream
-- Pull requests and CI per branch: open PRs (`#12`, click to open) and a check dot (green passed, amber running, red failed; click opens the run) for the default branch, PR branches and every local branch on the GitHub remote
-- Pull (toolbar, with the number of commits to pull): fetches the branch's remote, then fast-forwards; when both sides have new commits a dialog shows the counts and expected conflicts (`git merge-tree`) and offers Merge or Rebase onto the upstream; conflicts go to the operation bar; undoable
-- Update from main (branch menu of the checked-out feature branch): merge the default branch in with a merge commit, or rebase onto it, from `origin/main` or `main`, with expected conflicts shown first; undoable
-- Push (toolbar, with the number of unpushed commits, or "new" for a branch without upstream)
-- Stashes in the sidebar: "+" stashes the changes with a message, optionally with untracked files; Apply, Pop and Drop per stash (a dropped stash can be restored right afterwards). Switching branches, checking out a commit, reverting, pulling, updating, reshaping and merging into the checked-out branch offer "Stash and continue" when uncommitted changes are in the way, and the notice afterwards offers to restore them
-- Push a branch (`git push --set-upstream`, never forced) and "Create pull request..." with title and description from the commits; unpushed commits are pushed first
-- Queue: "Push later..." and "Drip-feed push..." in a branch's menu and "Later..." under the commit box schedule work for a set time. A drip-feed pushes the commits the remote does not have one at a time (`git push <remote> <commit>:refs/heads/<branch>`), at an interval or once a day (optionally skipping weekends); commits keep their dates. A queued commit takes what is staged at scheduling time and commits it later on the same branch, without running hooks. Every item checks first that its branch is where it was when scheduled and never forces; a refused item stays in the Queue tab with the reason, and later drip-feed steps wait for it. Items run while the app is open (checked every 20 seconds); while it is closed and something is queued, a Windows scheduled task ("Git Manager queue") starts `git-manager --run-queue` every 5 minutes, which runs what is due without a window, shows a notification, and removes the task once the queue is empty
-- Spread commit dates: gives the unpushed commits of a branch, from a chosen one to the tip, new author and commit dates inside a window (dates, weekdays, hours), in order and unevenly spaced, never before the commit they build on or in the future. Previewed as a table of old and new dates; rewritten in memory with `git commit-tree` (same files, authors and messages), undoable; pushed commits are not offered
-- Undo for reshape, resplit, merge, new, renamed and deleted branches, move, copy, revert, reset, Commit all and spread dates: every ref the operation changed goes back, as long as nothing was committed on top since (a reset is undone with `reset --mixed`, so the work tree is left alone)
-- Look: cool blue-gray toolbar and sidebar around white panes, one blue accent, an accent bar on the selected row; light, dark or follow the system (Settings, General); short transitions for hover, press, dialogs, menus and view switches, turned off when the system asks for reduced motion
-- Settings (gear button at the right end of the toolbar, shown in place of the main panes; the button, Escape or a click outside closes it, and unsaved edits block closing until saved or discarded): General (theme, stale-branch age, what window focus reloads), Branches (default branch, naming rule, layout, per repository), IDE (default and per-repo choice, Test button), Accounts (the profiles), About (versions and storage paths); stored in `settings.json` in the app config dir, per-repo values keyed by repo path
-- IDE choice: JetBrains IDEs (WebStorm, IntelliJ IDEA, PyCharm, RustRover, PhpStorm, GoLand, CLion, Rider), VS Code, Cursor, Zed and Sublime Text are detected with version and path, or a custom command; every "Open in" button names the chosen IDE, and double-clicking a diff line opens the file at that line
+## Highlights
 
-Resplit never touches the work tree: each commit is cherry-picked in memory with `git merge-tree --write-tree` and `git commit-tree` (original author, date and message), a commit already sitting on the new tip is reused, and the branches are created in one `git update-ref --stdin` transaction. Merging into a branch that is not checked out works the same way; on conflicts it asks to switch to that branch, where `git merge --no-ff` stops for the IDE and the operation bar. This needs git 2.40 or newer.
+- **A graph you can read.** Fork-style lanes in the colours of Vienna's U-Bahn and S-Bahn lines, with the default branch held in the first column. Branch labels, stash rows, folded merges, author pictures, and hover highlighting make it easier to follow where work came from.
+- **Split changes by what they do.** Suggest split cuts staged or uncommitted changes into blocks at function, method, component, CSS-rule and similar boundaries, then groups blocks using evidence from the syntax tree: names added and used, renames, tests calling changed code, moved lines, and manifest/lockfile pairs.
+- **Put commits on the branches they belong on.** Parent branches can model epics, features and deeper structures. Git Manager can suggest child or sibling branches for new commits, keep protected branches clean, and rebuild an existing branch as one merge commit per child branch.
+- **Resplit existing history.** Drag commits into columns to create new branches from one messy branch. Dependencies and conflicts are checked before anything is written.
+- **Reshape without memorising rebase.** Reorder, reword, squash, split or drop commits from the current branch, with the underlying Git command shown before you run an operation.
+- **Search everything.** `Ctrl+P` searches actions, branches, tags, stashes, commits, files, repositories and settings. `Ctrl+B` opens the branch picker; `Ctrl+F` searches the graph by message, author, SHA or path.
+- **GitHub without another login system.** Account profiles are pinned per repository and GitHub access reuses Git Credential Manager. Pull requests and CI status appear next to branches; repositories can be created, cloned and published from the app.
+- **Push now or later.** Queue a commit or push for a chosen time, or drip-feed a branch's unpushed commits one at a time at an interval or once a day.
+- **Your IDE stays in charge of editing.** JetBrains IDEs, VS Code, Cursor, Zed and Sublime Text are detected automatically, or you can configure a custom command. Files open at the relevant line.
 
-GitHub access reuses Git Credential Manager: the app asks for the pinned account's token with `git credential fill` (GCM shows its sign-in window the first time) and keeps it in memory only. After the first successful API call with a token, the app runs `git credential approve`, as git does after a push, so GCM keeps a token from a new sign-in. "Sign in again" in Settings, Accounts runs `git credential reject` and signs in anew. PRs and checks are loaded on repo switch, Sync, after a background fetch that brought something new, and on window focus at most every two minutes (can be turned off in Settings, General). `GIT_MANAGER_GITHUB_API` points the app at another API base (used by the tests).
+## Screenshots
 
-Reshape runs `git rebase -i` with a todo written by the app (via `GIT_SEQUENCE_EDITOR`); messages are applied with `exec git commit --amend -F`, so git never opens an editor. State for in-progress operations and the undo log lives in `.git/git-manager/`.
+| Changes and line staging | Reviewing a suggested split |
+| --- | --- |
+| ![Changes view with file tree and staged lines](docs/images/changes.png) | ![Review board with commits grouped into branch lanes](docs/images/review.png) |
 
-Staging works on the real index, so it matches what the IDE and `git status` show. Line staging builds a patch from the displayed diff and applies it with `git apply --cached`; a selection made on an outdated diff is refused.
+| Resplit board | Branch picker |
+| --- | --- |
+| ![Resplit board with commits arranged into new branches](docs/images/resplit.png) | ![Branch picker with fuzzy search](docs/images/branch-picker.png) |
+
+For a guided tour with numbered callouts, see [How to use Git Manager](docs/HOW-TO-USE.md).
+
+## How it treats your repository
+
+Git Manager is deliberately conservative about operations that rewrite refs:
+
+- Many multi-branch operations are prepared **in memory** with `git merge-tree --write-tree`, `git commit-tree` and temporary indexes, leaving the work tree untouched until the result is known.
+- Branch creation and other ref updates are applied in a single `git update-ref --stdin` transaction where possible.
+- Reshape, resplit, merge, move, copy, revert, reset, branch rename/delete, commit splitting and date spreading record an **Undo** step.
+- Staging works on the real Git index, so the app, your IDE and `git status` agree. Line staging applies a patch with `git apply --cached` and refuses selections made from an outdated diff.
+- Menu items explain what they do in plain language and show the Git command on hover. Unavailable actions say why.
+- GitHub tokens are obtained through Git Credential Manager; the app keeps its copy in memory only, while Git Credential Manager stores the credential in its own configured store.
+
+That does not make history rewriting harmless — pushed commits, protected branches and uncommitted work still need care — but operations are previewed, refused when their assumptions no longer hold, and made undoable where Git allows it.
+
+## Status
+
+Git Manager is under active development. Milestone **M21** is built; the **M6 shakedown on real repositories is still pending**, so treat it as promising but not yet battle-tested. Most checks so far ran in the browser build with demo data rather than the desktop app. It is developed and used on Windows; macOS and Linux builds have not been checked yet. There are no packaged releases; build it from source.
+
+The roadmap and design notes live in [PLAN.md](PLAN.md).
 
 ## Requirements
 
-- git 2.40+ on PATH
-- Rust (stable, via rustup) and, on Windows, the MSVC build tools and WebView2
-- Node 20+ and pnpm 8
+- Git **2.40 or newer** on `PATH`
+- Rust stable, via rustup
+- Node **22.12 or newer** (Vite 8 and Vitest 5 need it)
+- pnpm **8**
+- On Windows: MSVC build tools and WebView2
 
-On this machine Node comes from WebStorm and pnpm through npx:
+## Run from source
 
-```powershell
-$env:Path = "$env:APPDATA\JetBrains\WebStorm2026.2\node\versions\24.22.1;$env:USERPROFILE\.cargo\bin;$env:Path"
-npx -y pnpm@8.15.9 install
-npx -y pnpm@8.15.9 tauri dev
+```sh
+git clone https://github.com/pow4you/git-manager.git
+cd git-manager
+pnpm install
+pnpm tauri dev
+```
+
+To build the desktop app:
+
+```sh
+pnpm tauri build
 ```
 
 ## Tests
 
-```powershell
-cd src-tauri; cargo test
-npx -y pnpm@8.15.9 test
+```sh
+cd src-tauri
+cargo test
+cd ..
+pnpm test
 ```
 
-`pnpm test` runs the TypeScript unit tests (vitest: fuzzy matching and branch order). The fixture tests create throwaway repositories in the temp dir with a local bare repository as the remote, so nothing is pushed anywhere.
+The Rust fixture tests create throwaway repositories in the system temp directory, using a local bare repository as the remote. The TypeScript tests run with Vitest.
 
 ## UI without Tauri
 
-`npx -y pnpm@8.15.9 dev` alone serves the UI at http://localhost:1420. Outside Tauri it uses `src/dev/mock-ipc.ts`, which replays backend output recorded in `src/dev/fixture.json` (regenerate with the ignored `dump_ui_fixture` test). Staging and deleting only pretend to succeed there. The fixture predates line counts, so the mock adds made-up counts and commit diffs for the trees and the preview.
+The frontend can also run in a browser with recorded demo data:
 
-## Styling and icon
+```sh
+pnpm dev
+```
 
-Colors are CSS variables in `src/style.css`: the light set on `:root`, the dark set on `:root[data-theme="dark"]`. `data-theme` is set before the first paint by a small script in `index.html` and kept in sync by `src/theme.ts`, which also colors the native title bar. The sidebar and toolbar map the general tokens to their own (`--sidebar-*`, `--toolbar-*`), so their surfaces can differ from the panes without touching components.
+Then open <http://localhost:1420>. Outside Tauri, the UI uses the mock IPC layer in `src/dev/mock-ipc.ts`; staging and deleting only pretend to succeed there. This is also how the documentation screenshots are produced.
 
-File type icons come from [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) (MIT, the `material-icon-theme` package). A small Vite plugin in `vite.config.ts` turns its manifest into a lookup by file name and extension (`virtual:file-icons`, loaded on first use) and serves the SVGs from `/file-icons/`, copying only the file icons (about 640, 1.6 MB) and the license into the build; `src/fileIcons.ts` matches names the way VS Code does and picks the light variants in the light theme.
+## Tech stack
 
-The app icon's source is `app-icon.svg`; regenerate every size with `npx -y pnpm@8.15.9 tauri icon app-icon.svg` (then delete the `android` and `ios` folders it adds).
+- [Tauri 2](https://tauri.app/) desktop shell
+- Vue 3, TypeScript and Pinia frontend
+- Rust backend calling the Git CLI
+- Tree-sitter grammars for symbol-aware commit splitting and message suggestions
+- Shiki for syntax highlighting, vue-i18n for UI strings
+- Material Icon Theme file icons
 
-## Opening files in the IDE
+## Documentation
 
-Detection (`src-tauri/src/ide.rs`) looks in Program Files (and its `JetBrains` folder), `%LOCALAPPDATA%\Programs`, JetBrains Toolbox (`%LOCALAPPDATA%\JetBrains\Toolbox\apps` and its `scripts` folder) and PATH; on macOS in `/Applications` and `~/Applications`. The newest version of each product wins. Without a choice in Settings the app uses WebStorm if installed, else the first IDE found. `cargo test show_detected_ides -- --ignored --nocapture` prints what this machine has.
+- [How to use Git Manager](docs/HOW-TO-USE.md): screenshots and a walkthrough of the main workflows
+- [Features in detail](docs/features.md): every feature, one line each, grouped by area
+- [How it works](docs/how-it-works.md): in-memory operations, reshape, staging and GitHub access underneath
+- [Opening files in the IDE](docs/ide-integration.md): detection and the arguments used per IDE
+- [Styling and icons](docs/styling.md): colour tokens, themes, file icons and the app icon
+- [Development](docs/development.md): requirements, tests and the browser build in more detail
+- [Plan and roadmap](PLAN.md): scope, decisions and milestones
 
-How a file at a line is opened:
+## Licence
 
-| IDE | Arguments |
-|---|---|
-| JetBrains | `<repo> --line N <file>` |
-| VS Code, Cursor | `<repo> -g <file>:N` |
-| Zed, Sublime Text | `<repo> <file>:N` |
-| Custom | the command with `{repo}`, `{file}`, `{line}` filled in; without a file, words containing `{file}` or `{line}` and a flag right before them are left out |
-
-A launcher that exits with an error within two seconds is reported in the app.
+No licence has been chosen yet, so Git Manager is not open source for now.

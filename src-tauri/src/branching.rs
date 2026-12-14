@@ -14,10 +14,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::git;
 
+/// Branch name pattern when none is set.
 pub const DEFAULT_PATTERN: &str = "{type}/{name}";
+/// Words kept in `{name}` when none is set.
 pub const DEFAULT_WORDS: u32 = 4;
+/// The most words `{name}` may keep.
 pub const MAX_WORDS: u32 = 8;
 
+/// One repository's branching rules: default branch, naming and layout.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RepoBranching {
@@ -27,10 +31,12 @@ pub struct RepoBranching {
     pub pattern: String,
     /// Words kept in `{name}`; 0 means 4.
     pub words: u32,
+    /// The long-lived branches.
     pub layout: Layout,
 }
 
 impl RepoBranching {
+    /// Whether everything is left at its default (such entries are not saved).
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
@@ -47,15 +53,19 @@ pub struct Layout {
     pub integration: String,
     /// Environments: the testing and production branches, e.g. `testing` and `deploy/prod`.
     pub testing: String,
+    /// Environments: the production branch, e.g. `deploy/prod`.
     pub production: String,
     /// Time-boxed: `day`, `week` or `sprint`.
     pub period: String,
     /// Sprint length in days, and the first day of sprint 1 (`YYYY-MM-DD`).
     pub sprint_days: u32,
+    /// Time-boxed sprints: the first day of sprint 1 (`YYYY-MM-DD`).
     pub sprint_start: String,
 }
 
+/// Valid values of [`Layout::kind`].
 pub const KINDS: &[&str] = &["", "simple", "environments", "timeboxed", "custom"];
+/// Valid values of [`Layout::period`].
 pub const PERIODS: &[&str] = &["", "day", "week", "sprint"];
 
 /// Why the rules cannot be saved, if they cannot.
@@ -98,6 +108,7 @@ pub fn problem(b: &RepoBranching) -> Option<String> {
     None
 }
 
+/// Whether `s` looks like `YYYY-MM-DD`.
 fn is_date(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 10
@@ -111,13 +122,17 @@ fn is_date(s: &str) -> bool {
 // ---------------------------------------------------------------------------------------------
 // Installed rules and remembered GitHub defaults
 
+/// The map key of a repository path: forward slashes, no trailing slash, lower case on
+/// Windows.
 fn key(repo: &str) -> String {
     let p = repo.replace('\\', "/").trim_end_matches('/').to_string();
     if cfg!(windows) { p.to_lowercase() } else { p }
 }
 
+/// The rules of each repository, from the settings.
 static RULES: LazyLock<Mutex<HashMap<String, RepoBranching>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+/// Default branches reported by GitHub this session, by repository.
 static GITHUB_DEFAULTS: LazyLock<Mutex<HashMap<String, String>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -136,6 +151,7 @@ pub fn install_for(repo: &Path, rules: RepoBranching) {
         .insert(key(&repo.to_string_lossy()), rules);
 }
 
+/// The rules of a repository; defaults when it has none.
 pub fn rules_for(repo: &Path) -> RepoBranching {
     RULES
         .lock()
@@ -145,6 +161,7 @@ pub fn rules_for(repo: &Path) -> RepoBranching {
         .unwrap_or_default()
 }
 
+/// Remember the default branch GitHub reports for a repository.
 pub fn remember_github_default(repo: &Path, branch: &str) {
     GITHUB_DEFAULTS
         .lock()
@@ -152,6 +169,7 @@ pub fn remember_github_default(repo: &Path, branch: &str) {
         .insert(key(&repo.to_string_lossy()), branch.to_string());
 }
 
+/// The default branch GitHub reported for a repository this session, if any.
 pub fn github_default(repo: &Path) -> Option<String> {
     GITHUB_DEFAULTS
         .lock()
@@ -163,6 +181,7 @@ pub fn github_default(repo: &Path) -> Option<String> {
 // ---------------------------------------------------------------------------------------------
 // Naming
 
+/// Leading verbs dropped when a subject becomes a branch name.
 const VERBS: &[&str] = &[
     "add",
     "adds",
@@ -207,6 +226,7 @@ const VERBS: &[&str] = &[
     "let",
     "mock",
 ];
+/// Small words left out of branch names.
 const STOP: &[&str] = &[
     "a", "an", "the", "to", "of", "for", "and", "in", "on", "with", "from", "into",
 ];
@@ -313,6 +333,7 @@ pub fn change_type(subject: &str) -> &'static str {
     "feat"
 }
 
+/// Whether a word names documentation (README, CHANGELOG, a `.md` file).
 fn is_docs_word(w: &str) -> bool {
     w == "readme"
         || w == "changelog"

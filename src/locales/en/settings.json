@@ -38,7 +38,17 @@
     "refreshOnFocus": "Reload branches, history and changes when the window gets focus",
     "githubOnFocus": "Also reload pull requests and checks (at most every two minutes)",
     "authorPictures": "Show authors' GitHub pictures in the history (initials when off)",
-    "graphStashes": "Show stashes as rows in the history graph"
+    "graphStashes": "Show stashes as rows in the history graph",
+    "logLevel": "Log detail",
+    "logLevels": {
+      "default": "Default (info)",
+      "error": "Errors only",
+      "warn": "Warnings and errors",
+      "info": "Info: changes to repositories",
+      "debug": "Debug: every git command",
+      "trace": "Trace: git commands and their output"
+    },
+    "logLevelHint": "Log files are in the folder shown under About. Tokens in URLs and git output are masked."
   },
   "branches": {
     "for": "For {repo}.",
@@ -174,6 +184,7 @@
     "git": "git",
     "configDir": "Settings and profiles",
     "undoLog": "Undo log",
-    "undoLogWhere": "in each repository"
+    "undoLogWhere": "in each repository",
+    "logDir": "Log files"
   }
 }

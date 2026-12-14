@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import { errorText } from "@/api";
+import { api, errorText } from "@/api";
 
 /** A button shown next to one notice, and only while that notice is. */
 export interface NoticeAction {
@@ -27,6 +27,8 @@ export const useNoticesStore = defineStore("notices", () => {
   /** Shows an error: a message, or anything thrown by the backend. */
   function fail(e: unknown) {
     error.value = errorText(e);
+    // Every error the user sees also goes to the log file.
+    void api.logFrontend("error", error.value);
   }
 
   function clearError() {

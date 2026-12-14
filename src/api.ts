@@ -633,7 +633,11 @@ export interface Settings {
   authorPictures: boolean;
   /** Stashes as rows of their own in the graph. */
   graphStashes: boolean;
+  /** How much goes into the log files; empty means the build's default. */
+  logLevel: LogLevel;
 }
+
+export type LogLevel = "" | "error" | "warn" | "info" | "debug" | "trace";
 
 export type LayoutKind = "" | "simple" | "environments" | "timeboxed" | "custom";
 export type Period = "" | "day" | "week" | "sprint";
@@ -670,6 +674,8 @@ export interface AboutInfo {
   version: string;
   gitVersion: string;
   configDir: string;
+  /** Where the log files are. */
+  logDir: string;
 }
 
 export const api = {
@@ -825,6 +831,9 @@ export const api = {
   resolveIde: (repo: string) => invoke<ResolvedIde>("resolve_ide", { repo }),
   testIde: (repo: string, choice: IdeChoice) => invoke<null>("test_ide", { repo, choice }),
   aboutInfo: () => invoke<AboutInfo>("about_info"),
+  /** Writes a line to the backend's log file. Never throws. */
+  logFrontend: (level: "error" | "warn" | "info", message: string) =>
+    invoke<void>("log_frontend", { level, message }).catch(() => undefined),
   openInIde: (repo: string, file?: string, line?: number) =>
     invoke<null>("open_in_ide", { repo, file: file ?? null, line: line ?? null }),
 };

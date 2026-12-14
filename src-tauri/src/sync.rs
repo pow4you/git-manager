@@ -17,6 +17,7 @@ use crate::undo::{self, RefChange};
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Divergence {
+    /// The checked-out branch.
     pub branch: String,
     /// The other side, e.g. `origin/feature` or `origin/main`.
     pub other: String,
@@ -28,6 +29,7 @@ pub struct Divergence {
     pub conflicts: Vec<String>,
 }
 
+/// How many commits only `a` has and only `b` has (`rev-list --left-right --count`).
 fn counts(repo: &Path, a: &str, b: &str) -> Result<(usize, usize), String> {
     let out = git::run(
         repo,
@@ -37,6 +39,8 @@ fn counts(repo: &Path, a: &str, b: &str) -> Result<(usize, usize), String> {
     Ok((it.next().unwrap_or(0), it.next().unwrap_or(0)))
 }
 
+/// Compare HEAD with `other_ref` (shown as `other`): ahead, behind and, when both moved, the
+/// files a merge would conflict in.
 fn divergence(
     repo: &Path,
     branch: &str,
@@ -60,6 +64,7 @@ fn divergence(
     })
 }
 
+/// The upstream of `branch` (e.g. `origin/feature`), or an error saying there is none.
 fn upstream(repo: &Path, branch: &str) -> Result<String, String> {
     git::try_run(
         repo,
@@ -147,6 +152,7 @@ fn base_ref(repo: &Path, base: &str) -> Result<String, String> {
     Err(format!("{base} is not a branch."))
 }
 
+/// Compare the checked-out branch with `base` (Update from).
 pub fn update_check(repo: &Path, base: &str) -> Result<Divergence, String> {
     let branch = current_branch(repo)?;
     let r = base_ref(repo, base)?;
@@ -182,6 +188,7 @@ pub fn update_from(repo: &Path, base: &str, mode: &str) -> Result<String, String
 
 // ----- stash -----
 
+/// One entry of the stash list.
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Stash {
@@ -189,12 +196,15 @@ pub struct Stash {
     pub hash: String,
     /// `stash@{n}` right now.
     pub name: String,
+    /// The message it was saved with.
     pub message: String,
     /// Branch it was made on.
     pub branch: Option<String>,
+    /// When it was made, unix seconds.
     pub time: i64,
 }
 
+/// The stash list, newest first; empty when there are no stashes.
 pub fn stash_list(repo: &Path) -> Result<Vec<Stash>, String> {
     let out = git::try_run(repo, &["stash", "list", "--format=%H%x1f%gd%x1f%gs%x1f%ct"])
         .unwrap_or_default();
@@ -227,6 +237,7 @@ pub fn stash_list(repo: &Path) -> Result<Vec<Stash>, String> {
         .collect())
 }
 
+/// The stash with this commit id, or an error asking to reload.
 fn find(repo: &Path, hash: &str) -> Result<Stash, String> {
     stash_list(repo)?
         .into_iter()
@@ -271,6 +282,7 @@ pub fn stash_save(repo: &Path, message: &str, untracked: bool) -> Result<Stash, 
         .ok_or_else(|| "The stash was not created.".into())
 }
 
+/// Files with unresolved conflicts.
 fn conflicted(repo: &Path) -> Vec<String> {
     git::try_run(repo, &["diff", "--name-only", "--diff-filter=U"])
         .map(|s| s.lines().map(str::to_string).collect())
@@ -303,6 +315,7 @@ pub fn stash_apply(repo: &Path, hash: &str, pop: bool) -> Result<String, String>
     }
 }
 
+/// Drop a stash; returns it so that it can be restored with [`stash_restore`].
 pub fn stash_drop(repo: &Path, hash: &str) -> Result<Stash, String> {
     let s = find(repo, hash)?;
     git::run(repo, &["stash", "drop", "-q", &s.name])?;

@@ -1,9 +1,223 @@
 //! Thin wrapper around the git CLI. Every repository operation goes through here.
+//!
+//! Each function builds the same base command (see [`command`]): `git -C <repo>` with fixed
+//! `-c` options that keep output stable to parse, and terminal prompts turned off.
+//!
+//! Every invocation is observed (see [`observe`]): it is logged with its duration and exit
+//! code, its output goes to the `trace` level, and it is kept in a short in-memory history
+//! ([`history`]) for a future "Git log" panel. Arguments and output are masked with
+//! [`crate::redact`] before they are logged or kept, so tokens in URLs or credential output
+//! never reach a log file.
 
+use std::collections::VecDeque;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
+use serde::Serialize;
+
+use crate::redact;
+
+/// How many finished git invocations [`history`] keeps.
+pub const HISTORY_LEN: usize = 1000;
+
+/// How much of a command's output a log record or history entry keeps.
+const OUTPUT_KEEP: usize = 4 * 1024;
+
+/// Commands slower than this are logged at `info` even when they only read.
+const SLOW: Duration = Duration::from_secs(5);
+
+/// One finished git invocation, as the log and the in-memory history record it. Arguments and
+/// output are already masked.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GitCall {
+    /// When the command started, in milliseconds since the Unix epoch.
+    pub started_ms: u64,
+    /// How long it ran, in milliseconds.
+    pub duration_ms: u64,
+    /// The folder it ran in (`git -C`).
+    pub repo: String,
+    /// The arguments after `git -C <repo> -c …`, joined and masked.
+    pub args: String,
+    /// The exit code; `None` when git could not be started or was killed by a signal.
+    pub exit_code: Option<i32>,
+    /// Stderr (and the start of stdout for failures), masked and cut to a few KB.
+    pub output: String,
+}
+
+/// The history buffer, created on first use.
+fn history_store() -> &'static Mutex<VecDeque<GitCall>> {
+    static STORE: OnceLock<Mutex<VecDeque<GitCall>>> = OnceLock::new();
+    STORE.get_or_init(|| Mutex::new(VecDeque::with_capacity(HISTORY_LEN)))
+}
+
+/// The last [`HISTORY_LEN`] git invocations of this session, oldest first.
+pub fn history() -> Vec<GitCall> {
+    history_store()
+        .lock()
+        .map(|h| h.iter().cloned().collect())
+        .unwrap_or_default()
+}
+
+/// The subcommand of an argument list, skipping leading `-c key=value` pairs.
+fn subcommand<'a>(args: &[&'a str]) -> &'a str {
+    let mut i = 0;
+    while i < args.len() && args[i] == "-c" {
+        i += 2;
+    }
+    args.get(i).copied().unwrap_or("")
+}
+
+/// Whether a command only reads (logged at `debug`) rather than changes refs, the index, the
+/// working tree or config (logged at `info`). Plumbing that writes only objects or a temporary
+/// index counts as reading: it changes nothing a user can see.
+pub fn only_reads(args: &[&str]) -> bool {
+    let has = |flag: &str| args.contains(&flag);
+    match subcommand(args) {
+        "log" | "show" | "rev-parse" | "rev-list" | "for-each-ref" | "status" | "diff"
+        | "diff-tree" | "diff-index" | "cat-file" | "ls-files" | "ls-tree" | "ls-remote"
+        | "merge-base" | "merge-tree" | "show-ref" | "describe" | "blame" | "grep"
+        | "name-rev" | "shortlog" | "var" | "check-ref-format" | "check-ignore"
+        | "count-objects" | "--version" | "version" | "stripspace" | "hash-object"
+        | "write-tree" | "read-tree" | "update-index" | "commit-tree" | "mktree" | "credential" => {
+            true
+        }
+        // `symbolic-ref HEAD` reads; `symbolic-ref HEAD refs/heads/x` writes.
+        "symbolic-ref" => {
+            args.iter()
+                .skip_while(|a| **a != "symbolic-ref")
+                .skip(1)
+                .filter(|a| !a.starts_with('-'))
+                .count()
+                <= 1
+        }
+        "worktree" => has("list"),
+        "config" => {
+            has("--get") || has("--get-all") || has("--get-regexp") || has("--list") || has("-l")
+        }
+        "remote" => args.len() <= 2 || has("get-url") || has("-v"),
+        "branch" => has("--show-current") || has("--list") || has("--format"),
+        "stash" => has("list") || has("show"),
+        _ => false,
+    }
+}
+
+/// What one invocation produced, for [`observe`].
+struct Observed<'a> {
+    /// The exit code, as in [`GitCall::exit_code`].
+    exit_code: Option<i32>,
+    /// Everything git wrote to stdout.
+    stdout: &'a [u8],
+    /// Everything git wrote to stderr.
+    stderr: &'a [u8],
+    /// Set when git could not be started or waited on.
+    error: Option<&'a str>,
+}
+
+/// Log a finished invocation and add it to the history.
+///
+/// - spawn failures at `error`;
+/// - commands that change something, and slow ones, at `info`; reads at `debug`;
+/// - stderr of a failing command with its record; stdout and stderr at `trace`.
+fn observe(repo: &Path, args: &[&str], started: (u128, Instant), seen: Observed) {
+    let elapsed = started.1.elapsed();
+    let ms = elapsed.as_millis();
+    let shown = redact::args(args);
+    let repo_shown = repo.to_string_lossy();
+    let stderr = redact::secrets(String::from_utf8_lossy(seen.stderr).trim());
+    let failed = seen.exit_code != Some(0);
+    let mut output = redact::truncate(&stderr, OUTPUT_KEEP);
+    if let Some(err) = seen.error {
+        output = redact::secrets(err);
+        log::error!("git {shown} (in {repo_shown}) could not run after {ms} ms: {output}");
+    } else {
+        let code = seen
+            .exit_code
+            .map_or_else(|| "signal".to_string(), |c| c.to_string());
+        let level = if !only_reads(args) || elapsed >= SLOW {
+            log::Level::Info
+        } else {
+            log::Level::Debug
+        };
+        if failed && !stderr.is_empty() {
+            log::log!(
+                level,
+                "git {shown} (in {repo_shown}) exit {code} in {ms} ms: {}",
+                redact::truncate(&stderr, OUTPUT_KEEP)
+            );
+        } else {
+            log::log!(level, "git {shown} (in {repo_shown}) exit {code} in {ms} ms");
+        }
+        if log::log_enabled!(log::Level::Trace) {
+            let stdout = redact::secrets(&String::from_utf8_lossy(seen.stdout));
+            log::trace!(
+                "git {shown} stdout ({} bytes): {}",
+                seen.stdout.len(),
+                redact::truncate(stdout.trim_end(), OUTPUT_KEEP)
+            );
+            if !stderr.is_empty() && !failed {
+                log::trace!("git {shown} stderr: {}", redact::truncate(&stderr, OUTPUT_KEEP));
+            }
+        }
+    }
+    let call = GitCall {
+        started_ms: started.0 as u64,
+        duration_ms: ms as u64,
+        repo: repo_shown.into_owned(),
+        args: shown,
+        exit_code: seen.exit_code,
+        output,
+    };
+    if let Ok(mut h) = history_store().lock() {
+        if h.len() == HISTORY_LEN {
+            h.pop_front();
+        }
+        h.push_back(call);
+    }
+}
+
+/// The start of an invocation, for [`observe`]: wall clock for the record, monotonic clock for
+/// the duration.
+fn start() -> (u128, Instant) {
+    (crate::logging::now_millis(), Instant::now())
+}
+
+/// Observe a finished `output()`/`wait_with_output()` call.
+fn observe_output(repo: &Path, args: &[&str], started: (u128, Instant), out: &std::process::Output) {
+    observe(
+        repo,
+        args,
+        started,
+        Observed {
+            exit_code: out.status.code(),
+            stdout: &out.stdout,
+            stderr: &out.stderr,
+            error: None,
+        },
+    );
+}
+
+/// Observe an invocation that failed before git produced a result, and pass the error on.
+fn observe_error(repo: &Path, args: &[&str], started: (u128, Instant), error: String) -> String {
+    observe(
+        repo,
+        args,
+        started,
+        Observed {
+            exit_code: None,
+            stdout: &[],
+            stderr: &[],
+            error: Some(&error),
+        },
+    );
+    error
+}
+
+/// The base command: `git -C <repo>` with stable-output `-c` options, no terminal prompts and,
+/// on Windows, no console window.
 fn command(repo: &Path, args: &[&str]) -> Command {
     let mut cmd = Command::new("git");
     cmd.arg("-C")
@@ -33,6 +247,7 @@ fn command(repo: &Path, args: &[&str]) -> Command {
     cmd
 }
 
+/// Turn a finished command into stdout, or stderr (else a generic message) as the error.
 fn finish(args: &[&str], out: std::process::Output) -> Result<Vec<u8>, String> {
     if out.status.success() {
         Ok(out.stdout)
@@ -46,13 +261,16 @@ fn finish(args: &[&str], out: std::process::Output) -> Result<Vec<u8>, String> {
     }
 }
 
+/// The error when the git executable cannot be started.
 const SPAWN_ERROR: &str = "Could not run git (is it installed and on PATH?)";
 
 /// Run `git -C <repo> <args>` and return raw stdout, or stderr as the error.
 pub fn run_raw(repo: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    let started = start();
     let out = command(repo, args)
         .output()
-        .map_err(|e| format!("{SPAWN_ERROR}: {e}"))?;
+        .map_err(|e| observe_error(repo, args, started, format!("{SPAWN_ERROR}: {e}")))?;
+    observe_output(repo, args, started, &out);
     finish(args, out)
 }
 
@@ -64,10 +282,12 @@ pub fn run(repo: &Path, args: &[&str]) -> Result<String, String> {
 /// Run git with extra environment variables (editors for `git rebase -i`). Rebase reports
 /// conflicts on stdout, so the error carries stdout and stderr together.
 pub fn run_env(repo: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<String, String> {
+    let started = start();
     let out = command(repo, args)
         .envs(env.iter().copied())
         .output()
-        .map_err(|e| format!("{SPAWN_ERROR}: {e}"))?;
+        .map_err(|e| observe_error(repo, args, started, format!("{SPAWN_ERROR}: {e}")))?;
+    observe_output(repo, args, started, &out);
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     if out.status.success() {
         Ok(stdout)
@@ -86,19 +306,23 @@ pub fn run_with_input(repo: &Path, args: &[&str], input: &[u8]) -> Result<String
 
 /// `run_with_input` returning raw stdout (`git cat-file --batch`).
 pub fn run_with_input_raw(repo: &Path, args: &[&str], input: &[u8]) -> Result<Vec<u8>, String> {
+    let started = start();
     let mut child = command(repo, args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("{SPAWN_ERROR}: {e}"))?;
+        .map_err(|e| observe_error(repo, args, started, format!("{SPAWN_ERROR}: {e}")))?;
     let mut stdin = child.stdin.take().ok_or("no stdin")?;
     let input = input.to_vec();
     // Write on another thread: cat-file answers while reading, and a full stdout pipe would
     // otherwise block both sides.
     let writer = std::thread::spawn(move || stdin.write_all(&input));
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let out = child
+        .wait_with_output()
+        .map_err(|e| observe_error(repo, args, started, e.to_string()))?;
     let _ = writer.join();
+    observe_output(repo, args, started, &out);
     finish(args, out)
 }
 
@@ -109,29 +333,35 @@ pub fn run_with_input_env(
     input: &[u8],
     env: &[(&str, &str)],
 ) -> Result<String, String> {
+    let started = start();
     let mut child = command(repo, args)
         .envs(env.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("{SPAWN_ERROR}: {e}"))?;
+        .map_err(|e| observe_error(repo, args, started, format!("{SPAWN_ERROR}: {e}")))?;
     child
         .stdin
         .take()
         .ok_or("no stdin")?
         .write_all(input)
-        .map_err(|e| e.to_string())?;
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+        .map_err(|e| observe_error(repo, args, started, e.to_string()))?;
+    let out = child
+        .wait_with_output()
+        .map_err(|e| observe_error(repo, args, started, e.to_string()))?;
+    observe_output(repo, args, started, &out);
     finish(args, out).map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
 /// Run git and return `(exit code, stdout)` without treating a non-zero exit as an error.
 /// For commands whose exit code carries meaning, like `git merge-tree` (1 = conflicts).
 pub fn run_status(repo: &Path, args: &[&str]) -> Result<(i32, String), String> {
+    let started = start();
     let out = command(repo, args)
         .output()
-        .map_err(|e| format!("{SPAWN_ERROR}: {e}"))?;
+        .map_err(|e| observe_error(repo, args, started, format!("{SPAWN_ERROR}: {e}")))?;
+    observe_output(repo, args, started, &out);
     let code = out.status.code().unwrap_or(-1);
     if code > 1 {
         return finish(args, out).map(|_| (code, String::new()));
@@ -159,12 +389,13 @@ pub fn run_progress(
     on_line: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
     use std::io::Read;
+    let started = start();
     let mut child = command(dir, args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("{SPAWN_ERROR}: {e}"))?;
+        .map_err(|e| observe_error(dir, args, started, format!("{SPAWN_ERROR}: {e}")))?;
     let mut stderr = child.stderr.take().ok_or("no stderr")?;
     let (mut buf, mut line, mut tail) = ([0u8; 4096], Vec::new(), Vec::<String>::new());
     let mut flush = |line: &mut Vec<u8>, tail: &mut Vec<String>| {
@@ -183,7 +414,9 @@ pub fn run_progress(
         }
     };
     loop {
-        let n = stderr.read(&mut buf).map_err(|e| e.to_string())?;
+        let n = stderr
+            .read(&mut buf)
+            .map_err(|e| observe_error(dir, args, started, e.to_string()))?;
         if n == 0 {
             break;
         }
@@ -196,7 +429,20 @@ pub fn run_progress(
         }
     }
     flush(&mut line, &mut tail);
-    let status = child.wait().map_err(|e| e.to_string())?;
+    let status = child
+        .wait()
+        .map_err(|e| observe_error(dir, args, started, e.to_string()))?;
+    observe(
+        dir,
+        args,
+        started,
+        Observed {
+            exit_code: status.code(),
+            stdout: &[],
+            stderr: tail.join("\n").as_bytes(),
+            error: None,
+        },
+    );
     if status.success() {
         Ok(())
     } else {
@@ -211,5 +457,40 @@ pub fn run_progress(
         } else {
             lines.join("\n")
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tells_reads_from_writes() {
+        assert!(only_reads(&["log", "--oneline"]));
+        assert!(only_reads(&["-c", "x=y", "rev-parse", "HEAD"]));
+        assert!(only_reads(&["config", "--get", "user.name"]));
+        assert!(!only_reads(&["config", "user.name", "Me"]));
+        assert!(only_reads(&["symbolic-ref", "HEAD"]));
+        assert!(only_reads(&["symbolic-ref", "--short", "-q", "HEAD"]));
+        assert!(!only_reads(&["symbolic-ref", "HEAD", "refs/heads/x"]));
+        assert!(only_reads(&["branch", "--show-current"]));
+        assert!(!only_reads(&["branch", "-D", "x"]));
+        assert!(!only_reads(&["push", "origin", "main"]));
+        assert!(!only_reads(&["commit", "-F", "-"]));
+        assert!(only_reads(&["stash", "list"]));
+    }
+
+    #[test]
+    fn keeps_masked_history_of_calls() {
+        let dir = std::env::temp_dir();
+        let _ = run(&dir, &["--version"]);
+        let _ = run(&dir, &["ls-remote", "https://me:ghp_abcdefghijkl1234@127.0.0.1:1/x"]);
+        let calls = history();
+        let version = calls.iter().rev().find(|c| c.args == "--version").unwrap();
+        assert_eq!(version.exit_code, Some(0));
+        let remote = calls.iter().rev().find(|c| c.args.starts_with("ls-remote")).unwrap();
+        assert_eq!(remote.args, "ls-remote https://***@127.0.0.1:1/x");
+        assert!(!remote.output.contains("ghp_abcdefghijkl1234"));
+        assert_ne!(remote.exit_code, Some(0));
     }
 }
