@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Element: the header of a group (Recent, Local, a remote, Tags): a click folds it.
-import FoldChevron from "@/components/ui/FoldChevron.vue";
+import ItemCount from "@/components/ui/ItemCount.vue";
+import FoldChevron from "@/components/ui/tree/FoldChevron.vue";
 
 defineProps<{ label: string; count: number; open: boolean }>();
 </script>
@@ -9,7 +10,7 @@ defineProps<{ label: string; count: number; open: boolean }>();
   <div class="group" role="button" :aria-expanded="open">
     <FoldChevron :open="open" />
     <span class="label">{{ label }}</span>
-    <span class="count">{{ count }}</span>
+    <ItemCount :count="count" />
   </div>
 </template>
 
@@ -30,10 +31,5 @@ defineProps<{ label: string; count: number; open: boolean }>();
 
 .group:hover {
   color: var(--text);
-}
-
-.count {
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
 }
 </style>

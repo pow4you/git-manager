@@ -60,8 +60,8 @@ const title = computed(() => {
   position: relative;
   display: inline-flex;
   flex: none;
-  width: 1rem;
-  height: 1rem;
+  width: var(--fold);
+  height: var(--fold);
   align-items: center;
   justify-content: center;
 }
@@ -85,7 +85,7 @@ const title = computed(() => {
 }
 
 .row:hover .arrow,
-.row.active .arrow {
+.row.highlighted .arrow {
   visibility: visible;
 }
 

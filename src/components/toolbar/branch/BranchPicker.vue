@@ -27,7 +27,7 @@ watch(
 // Keep the highlighted row in view.
 watch(
   () => picker.active?.key,
-  () => void nextTick(() => list.value?.querySelector(".row.active")?.scrollIntoView({ block: "nearest" })),
+  () => void nextTick(() => list.value?.querySelector(".row.highlighted")?.scrollIntoView({ block: "nearest" })),
 );
 
 function onKey(e: KeyboardEvent) {
@@ -40,7 +40,7 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === "ArrowRight" && atEnd && row?.kind === "folder" && !row.open) picker.toggleFold(row.key);
   else if (e.key === "ArrowLeft" && input.selectionStart === 0 && row?.kind === "folder" && row.open) picker.toggleFold(row.key);
   else if (e.key === "ArrowRight" && atEnd && row?.kind === "branch") {
-    const box = list.value?.querySelector(".row.active")?.getBoundingClientRect();
+    const box = list.value?.querySelector(".row.highlighted")?.getBoundingClientRect();
     if (box) picker.openBranchMenu(row.b, box.right + 4, box.top);
   } else return;
   e.preventDefault();

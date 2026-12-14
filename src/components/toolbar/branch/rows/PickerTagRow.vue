@@ -20,7 +20,7 @@ defineProps<{ tag: Tag; positions: readonly number[]; active: boolean }>();
 <style scoped>
 .lead {
   flex: none;
-  width: 1rem;
+  width: var(--fold);
   color: var(--text-muted);
 }
 
