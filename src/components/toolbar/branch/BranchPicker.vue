@@ -49,7 +49,7 @@ function onKey(e: KeyboardEvent) {
 
 <template>
   <div ref="root" class="menu">
-    <div class="head">
+    <div class="picker-head">
       <FilterInput
         :model-value="picker.query"
         class="filter"
@@ -79,7 +79,7 @@ function onKey(e: KeyboardEvent) {
           :label="row.label"
           :path="row.path"
           :count="row.count"
-          :depth="row.depth"
+          :depth="row.depth + 1"
           :open="row.open"
           :active="row === picker.active"
           @click="picker.pick(row)"
@@ -89,7 +89,7 @@ function onKey(e: KeyboardEvent) {
           :b="row.b"
           :text="row.text"
           :dim="row.dim"
-          :depth="row.depth"
+          :depth="row.depth + 1"
           :positions="row.positions"
           :active="row === picker.active"
           @click="picker.pick(row)"
@@ -97,6 +97,7 @@ function onKey(e: KeyboardEvent) {
         <PickerTagRow
           v-else
           :tag="row.tag"
+          :depth="1"
           :positions="row.positions"
           :active="row === picker.active"
           @click="picker.pick(row)"
@@ -124,7 +125,7 @@ function onKey(e: KeyboardEvent) {
   padding: var(--s5);
 }
 
-.head {
+.picker-head {
   display: flex;
   gap: var(--s5);
   margin: var(--s2) var(--s2) var(--s5);
