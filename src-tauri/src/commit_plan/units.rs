@@ -26,38 +26,57 @@ const PREVIEW_LINES: usize = 60;
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
+    /// Manifests and lock files.
     Dependency,
+    /// Program code.
     Code,
+    /// Configuration files.
     Config,
+    /// Tests.
     Test,
+    /// Changes to whitespace or formatting only.
     Format,
+    /// Changes to comments only.
     Comment,
+    /// Documentation.
     Docs,
 }
 
 /// One changed line.
 #[derive(Debug, Clone)]
 pub struct Atom {
+    /// Stable id, for selections in the review.
     pub id: String,
+    /// Index of its file in [`Changes::files`].
     pub file: usize,
+    /// A removed line (else an added one).
     pub removal: bool,
     /// Old lines before the place this line applies: a removal takes out old line `at + 1`,
     /// an addition is inserted after old line `at`.
     pub at: usize,
     /// Order of additions at the same place.
     pub seq: usize,
+    /// The line's text.
     pub text: String,
+    /// Followed by "\ No newline at end of file".
     pub no_newline: bool,
+    /// Line number in the old file (removals).
     pub old_no: Option<u32>,
+    /// Line number in the new file (additions).
     pub new_no: Option<u32>,
     /// Names the line refers to.
     pub names: Vec<String>,
 }
 
+/// A group of changed lines that belong together: a symbol's changes, the imports, or the
+/// rest of a file's top level.
 #[derive(Debug, Clone)]
 pub struct Block {
+    /// Stable id, for selections in the review.
     pub id: String,
+    /// Index of its file in [`Changes::files`].
     pub file: usize,
+    /// The file's path.
     pub path: String,
     /// Whether the block covers a whole added, deleted or binary file.
     pub file_block: bool,
@@ -67,16 +86,23 @@ pub struct Block {
     pub symbol: String,
     /// What happened: "highlightMatch (new)", "lines 12-18".
     pub label: String,
+    /// What kind of change it is.
     pub kind: Kind,
+    /// Indices of its lines in [`Changes::atoms`].
     pub atoms: Vec<usize>,
     /// Lines shown for whole blocks.
     pub preview: Vec<DiffLine>,
+    /// Lines left out of `preview`.
     pub more_lines: usize,
+    /// Lines added.
     pub added: usize,
+    /// Lines removed.
     pub removed: usize,
+    /// What it does to definitions.
     pub touched: Touched,
     /// Identifiers on added and on removed lines, keywords left out.
     pub plus: BTreeSet<String>,
+    /// Identifiers on removed lines, keywords left out.
     pub minus: BTreeSet<String>,
     /// Names this block adds that others can use.
     pub defines: Vec<String>,
@@ -88,9 +114,13 @@ pub struct Block {
     pub import_for: Option<Vec<usize>>,
 }
 
+/// The changes to plan, cut into lines (atoms) and blocks.
 pub struct Changes {
+    /// The changed files.
     pub files: Vec<FileChange>,
+    /// Every changed line.
     pub atoms: Vec<Atom>,
+    /// The blocks, in file order.
     pub blocks: Vec<Block>,
     /// Read from what is staged rather than from all uncommitted changes.
     pub staged: bool,
@@ -99,6 +129,7 @@ pub struct Changes {
     pub index: std::collections::HashMap<String, String>,
 }
 
+/// A short stable id from some strings.
 pub fn hash_id(parts: &[&str]) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -106,6 +137,7 @@ pub fn hash_id(parts: &[&str]) -> String {
     format!("{:016x}", h.finish())
 }
 
+/// A hunk's header and lines as one string, for ids.
 fn hunk_text(h: &Hunk) -> String {
     let mut s = h.header.clone();
     for l in &h.lines {
@@ -116,10 +148,12 @@ fn hunk_text(h: &Hunk) -> String {
     s
 }
 
+/// The last part of a qualified name (`a.b` → `b`, `A::b` → `b`).
 pub(super) fn last_part(name: &str) -> &str {
     name.rsplit(['.', ':']).next().unwrap_or(name)
 }
 
+/// Words that are never names a block defines or uses.
 const KEYWORDS: &[&str] = &[
     "abstract",
     "and",
@@ -234,6 +268,8 @@ fn idents(text: &str, out: &mut BTreeSet<String>) {
     );
 }
 
+/// Whether a line is an import (`use`, `import`, `require`, `from … import`, …) for the
+/// file's language.
 fn is_import_line(path: &str, text: &str) -> bool {
     let t = text.trim_start();
     let lower = path.to_ascii_lowercase();
@@ -256,6 +292,7 @@ fn is_import_line(path: &str, text: &str) -> bool {
         || t.starts_with("#include")
 }
 
+/// Line comment markers for a file's language, by extension.
 fn comment_markers(path: &str) -> &'static [&'static str] {
     let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     match ext.as_str() {
@@ -270,11 +307,13 @@ fn comment_markers(path: &str) -> &'static [&'static str] {
     }
 }
 
+/// Whether a line is a comment in the file's language.
 fn is_comment(path: &str, text: &str) -> bool {
     let t = text.trim_start();
     !t.is_empty() && comment_markers(path).iter().any(|m| t.starts_with(m))
 }
 
+/// Manifests and the lock files that go with them.
 const LOCKFILES: &[(&str, &[&str])] = &[
     (
         "package.json",
@@ -292,11 +331,13 @@ const LOCKFILES: &[(&str, &[&str])] = &[
     ("go.mod", &["go.sum"]),
 ];
 
+/// Whether a path is a lock file (`package-lock.json`, `Cargo.lock`, …).
 pub fn is_lockfile(path: &str) -> bool {
     let name = file_name(path);
     LOCKFILES.iter().any(|(_, locks)| locks.contains(&name))
 }
 
+/// Whether a path is a manifest that has a lock file (`package.json`, `Cargo.toml`, …).
 pub(super) fn is_manifest(path: &str) -> bool {
     let name = file_name(path);
     LOCKFILES.iter().any(|(m, _)| *m == name)
@@ -316,6 +357,7 @@ fn plain(path: &str) -> bool {
     !symbols::supported(path) || path.to_ascii_lowercase().ends_with(".json")
 }
 
+/// Added and removed lines.
 fn counts(lines: &[DiffLine]) -> (usize, usize) {
     (
         lines.iter().filter(|l| l.kind == '+').count(),
@@ -323,6 +365,7 @@ fn counts(lines: &[DiffLine]) -> (usize, usize) {
     )
 }
 
+/// A block's label: the symbols it adds, changes or removes, else its line range.
 fn label_for(t: &Touched, lines: &[DiffLine]) -> String {
     let mut parts: Vec<String> = Vec::new();
     parts.extend(t.added.iter().map(|(_, n)| format!("{n} (new)")));
@@ -352,6 +395,7 @@ fn label_for(t: &Touched, lines: &[DiffLine]) -> String {
     }
 }
 
+/// An atom as a diff line, for previews.
 fn diff_line(a: &Atom) -> DiffLine {
     DiffLine {
         kind: if a.removal { '-' } else { '+' },
@@ -376,6 +420,8 @@ fn touched_by(parsed: &suggest::Parsed, lines: Vec<DiffLine>) -> Touched {
     suggest::touched(parsed, &h)
 }
 
+/// What kind of change a block is: docs, dependency, test, config, formatting, comment or
+/// code.
 fn classify(b: &Block, file: &FileChange, atoms: &[Atom]) -> Kind {
     let path = &b.path;
     if is_docs(path) {
@@ -416,19 +462,26 @@ fn classify(b: &Block, file: &FileChange, atoms: &[Atom]) -> Kind {
     Kind::Code
 }
 
+/// What a changed line belongs to, for cutting blocks.
 #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
 enum Key {
+    /// Inside a symbol, by qualified name.
     Sym(String),
+    /// An import line.
     Imports,
+    /// Top-level code outside any symbol.
     Top,
     /// Blank or comment line outside any symbol: goes with its neighbour.
     Loose,
 }
 
+/// A changed line's key.
 struct Keyed {
+    /// What it belongs to.
     key: Key,
     /// The symbol does not exist on the other side (added or removed).
     fresh: bool,
+    /// The hunk it came from.
     hunk: usize,
 }
 
@@ -564,6 +617,7 @@ fn line_names(refs: Option<&[Vec<String>]>, no: Option<u32>, text: &str) -> Vec<
     }
 }
 
+/// Fill a block's `plus` and `minus` identifiers from its atoms.
 fn fill_idents(b: &mut Block, atoms: &[Atom]) {
     for &i in &b.atoms {
         let a = &atoms[i];
@@ -572,6 +626,7 @@ fn fill_idents(b: &mut Block, atoms: &[Atom]) {
     }
 }
 
+/// One block for a whole file (binary, lock file, mode change, too large).
 fn whole_block(repo: &Path, fi: usize, f: &FileChange, parsed: &suggest::Parsed) -> Block {
     let mut t = Touched::default();
     if !is_lockfile(&f.path) {
@@ -817,6 +872,7 @@ fn symbol_blocks(
     out
 }
 
+/// A block from some atoms of a file, with its kind, label and what it touches.
 #[allow(clippy::too_many_arguments)]
 fn make_block(
     fi: usize,
@@ -921,10 +977,14 @@ pub fn read(repo: &Path, files: Vec<FileChange>) -> Changes {
 // either alone breaks the code. Among the equivalent diffs, prefer the one where added and
 // removed symbols are complete.
 
+/// One step of an edit script; line numbers are 1-based.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Op {
+    /// Old line equals new line.
     Eq(usize, usize),
+    /// Old line removed.
     Del(usize),
+    /// New line inserted.
     Ins(usize),
 }
 
@@ -974,10 +1034,15 @@ fn fresh_lines(syms: &[symbols::Symbol], other: &HashSet<String>, n: usize) -> V
     out
 }
 
+/// Both sides of a file, for realigning a diff.
 struct Sides<'a> {
+    /// Old lines.
     old: &'a [&'a str],
+    /// New lines.
     new: &'a [&'a str],
+    /// Old lines inside a symbol that only the old side has.
     fresh_old: Vec<bool>,
+    /// New lines inside a symbol that only the new side has.
     fresh_new: Vec<bool>,
 }
 
@@ -1100,6 +1165,8 @@ fn alternatives(ops: &[Op], s: usize, e: usize, sides: &Sides) -> Vec<(usize, Ve
     out
 }
 
+/// Shift ambiguous insertions and deletions so that added and removed symbols are complete
+/// (see the comment above [`Op`]).
 fn realign_ops(mut ops: Vec<Op>, sides: &Sides) -> Vec<Op> {
     let mut i = 0;
     while i < ops.len() {

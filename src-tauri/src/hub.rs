@@ -17,6 +17,7 @@ use crate::github::{self, Client};
 use crate::profiles::CREDENTIAL_KEY;
 use crate::reshape::{current_branch, rev};
 
+/// Whether a GitHub login is well formed (it ends up in URLs and git config).
 fn valid_login(login: &str) -> bool {
     !login.is_empty()
         && login.len() <= 39
@@ -30,6 +31,7 @@ fn valid_login(login: &str) -> bool {
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct NewAccount {
+    /// The GitHub login.
     pub login: String,
     /// Display name; the login when the account has none.
     pub name: String,
@@ -39,6 +41,7 @@ pub struct NewAccount {
     pub emails: Vec<String>,
 }
 
+/// The `noreply` commit email GitHub gives an account.
 pub fn noreply_email(id: u64, login: &str) -> String {
     format!("{id}+{login}@users.noreply.github.com")
 }
@@ -50,6 +53,7 @@ fn credential_field<'a>(out: &'a str, key: &str) -> Option<&'a str> {
         .filter(|v| !v.is_empty())
 }
 
+/// An account from GitHub's `/user` and `/user/emails` answers.
 pub fn account_from(user: &Value, emails: &Value) -> NewAccount {
     let login = user["login"].as_str().unwrap_or_default().to_string();
     let id = user["id"].as_u64().unwrap_or(0);
@@ -117,9 +121,12 @@ pub fn add_account(login_hint: &str) -> Result<NewAccount, String> {
 
 // ----- profile pictures -----
 
+/// How long a cached profile picture counts as fresh.
 const AVATAR_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 3600);
+/// The largest profile picture downloaded.
 const AVATAR_MAX_BYTES: u64 = 1 << 20;
 
+/// The MIME type of PNG, JPEG, GIF or WebP data; None for anything else.
 fn image_type(bytes: &[u8]) -> Option<&'static str> {
     match bytes {
         [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
@@ -144,6 +151,7 @@ fn image_type(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// Image bytes as a `data:` URL; None when they are not an image.
 fn data_url(bytes: &[u8]) -> Option<String> {
     let kind = image_type(bytes)?;
     Some(format!(
@@ -152,7 +160,9 @@ fn data_url(bytes: &[u8]) -> Option<String> {
     ))
 }
 
+/// Download a profile picture (at most `AVATAR_MAX_BYTES`), checking that it is an image.
 fn fetch_avatar(login: &str) -> Result<Vec<u8>, String> {
+    log::debug!("fetching the GitHub picture of {login}");
     let base = std::env::var("GIT_MANAGER_AVATAR_BASE")
         .unwrap_or_else(|_| "https://avatars.githubusercontent.com".into());
     let resp = ureq::AgentBuilder::new()
@@ -228,6 +238,7 @@ fn check_target(target: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The names of GitHub's .gitignore templates.
 pub fn gitignore_templates() -> Result<Vec<String>, String> {
     let v = Client::anonymous().get("/gitignore/templates")?;
     Ok(v.as_array()
@@ -239,6 +250,7 @@ pub fn gitignore_templates() -> Result<Vec<String>, String> {
         .unwrap_or_default())
 }
 
+/// The text of one GitHub .gitignore template.
 pub fn gitignore_template(name: &str) -> Result<String, String> {
     if !name
         .chars()
@@ -253,10 +265,15 @@ pub fn gitignore_template(name: &str) -> Result<String, String> {
         .ok_or_else(|| format!("GitHub has no {name} template."))
 }
 
+/// What a new repository is made of.
 pub struct NewRepo<'a> {
+    /// The folder the repository goes in.
     pub parent: &'a Path,
+    /// The repository's folder name.
     pub name: &'a str,
+    /// The .gitignore text, if any.
     pub gitignore: Option<&'a str>,
+    /// Add a README with the name as title.
     pub readme: bool,
     /// Commit identity: (name, email, GitHub login), written to the repo's config.
     pub identity: Option<(&'a str, &'a str, &'a str)>,
@@ -301,13 +318,19 @@ pub fn create_repo(r: &NewRepo) -> Result<PathBuf, String> {
 
 // ----- clone -----
 
+/// A GitHub repository the Clone dialog offers.
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteRepo {
+    /// `owner/name`.
     pub full_name: String,
+    /// The https URL to clone.
     pub clone_url: String,
+    /// GitHub's description; empty when it has none.
     pub description: String,
+    /// Only visible to the account.
     pub private: bool,
+    /// A fork of another repository.
     pub fork: bool,
     /// ISO time of the last push.
     pub pushed_at: String,
@@ -315,16 +338,20 @@ pub struct RemoteRepo {
     pub account: String,
 }
 
+/// The Clone dialog's list, from every signed-in account.
 #[derive(Serialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteRepoList {
+    /// All repositories, most recently pushed first.
     pub repos: Vec<RemoteRepo>,
     /// Accounts whose list could not be loaded, with the reason.
     pub errors: Vec<String>,
 }
 
+/// Pages of 100 repositories read per account.
 const REPO_PAGES: usize = 5;
 
+/// Repositories from one page of GitHub's list, attributed to `account`.
 pub fn parse_repos(list: &Value, account: &str) -> Vec<RemoteRepo> {
     list.as_array()
         .map(|a| {
@@ -395,11 +422,13 @@ pub fn folder_for(url: &str) -> String {
     last.strip_suffix(".git").unwrap_or(last).to_string()
 }
 
+/// One progress line of `git clone --progress`, for the `clone-progress` event.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CloneProgress {
     /// e.g. "Receiving objects".
     pub phase: String,
+    /// Progress of the phase, 0 to 100.
     pub percent: u8,
     /// Overall progress, 0 to 100, weighting the phases.
     pub overall: u8,
@@ -472,6 +501,7 @@ pub fn clone(
 
 // ----- publish -----
 
+/// What the Publish dialog needs to create a repository on GitHub.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct PublishInfo {
@@ -479,6 +509,7 @@ pub struct PublishInfo {
     pub owners: Vec<String>,
     /// Suggested repository name, from the folder.
     pub name: String,
+    /// The branch that will be pushed.
     pub branch: String,
     /// The git remote it will be added as.
     pub remote: String,
@@ -503,12 +534,15 @@ pub fn repo_name_for(folder: &str) -> String {
     s.trim_matches('-').to_string()
 }
 
+/// The remote name for publishing: `origin`, or `github` when `origin` is taken.
 fn remote_name(repo: &Path) -> String {
     let remotes = git::try_run(repo, &["remote"]).unwrap_or_default();
     let taken = |n: &str| remotes.lines().any(|l| l.trim() == n);
     if !taken("origin") { "origin" } else { "github" }.to_string()
 }
 
+/// What publishing the repository as `login` would do; refuses a repository that already
+/// has a GitHub remote or has no commit yet.
 pub fn publish_info(repo: &Path, login: &str) -> Result<PublishInfo, String> {
     if github::repo_of(repo).is_some() {
         return Err("This repository already has a GitHub remote.".into());
@@ -540,10 +574,13 @@ pub fn publish_info(repo: &Path, login: &str) -> Result<PublishInfo, String> {
     })
 }
 
+/// The result of publishing.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Published {
+    /// What happened, for the notice bar.
     pub message: String,
+    /// The new repository's page on GitHub.
     pub url: String,
 }
 

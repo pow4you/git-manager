@@ -17,31 +17,45 @@ pub const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 /// Files larger than this are not parsed for symbols.
 const MAX_PARSE: usize = 512 * 1024;
 
+/// A suggested commit message.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Suggestion {
+    /// The summary line.
     pub summary: String,
+    /// The description; may be empty.
     pub description: String,
 }
 
+/// What a diff does to a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
+    /// A new file.
     Added,
+    /// A deleted file.
     Deleted,
+    /// A changed file.
     Modified,
+    /// A renamed (possibly also changed) file.
     Renamed,
 }
 
 /// One file of a diff, with the text on both sides when it is text.
 #[derive(Debug, Clone)]
 pub struct FileChange {
+    /// The path after the change.
     pub path: String,
+    /// The path before a rename.
     pub old_path: Option<String>,
+    /// Added, deleted, modified or renamed.
     pub status: Status,
     /// Binary, not UTF-8, or too large: only whole-file handling.
     pub whole: bool,
+    /// The diff's hunks.
     pub hunks: Vec<Hunk>,
+    /// The text before the change; empty when added or not text.
     pub old_text: String,
+    /// The text after the change; empty when deleted or not text.
     pub new_text: String,
 }
 
@@ -50,7 +64,9 @@ pub struct FileChange {
 pub struct Touched {
     /// `(kind, name)`, in order of appearance.
     pub added: Vec<(&'static str, String)>,
+    /// Definitions changed in place, `(kind, name)`.
     pub changed: Vec<(&'static str, String)>,
+    /// Definitions removed, `(kind, name)`.
     pub removed: Vec<(&'static str, String)>,
     /// Identifiers on added lines.
     pub uses: BTreeSet<String>,
@@ -59,12 +75,14 @@ pub struct Touched {
 }
 
 impl Touched {
+    /// Add a symbol to a list unless a symbol of that name is there.
     fn push(list: &mut Vec<(&'static str, String)>, s: &Symbol) {
         if !list.iter().any(|(_, n)| *n == s.name) {
             list.push((s.kind, s.name.clone()));
         }
     }
 
+    /// Add another hunk's findings, keeping first-seen order without repeats.
     pub fn merge(&mut self, other: &Touched) {
         for (k, n) in &other.added {
             if !self.added.iter().any(|(_, m)| m == n) {
@@ -97,6 +115,7 @@ impl Touched {
         self.added.iter().filter_map(|(_, n)| plain(n)).collect()
     }
 
+    /// Note a symbol's plain name when other files can use it.
     fn mark_public(&mut self, s: &Symbol) {
         if let Some(n) = plain(&s.name).filter(|_| s.public) {
             self.public.insert(n);
@@ -137,6 +156,7 @@ fn rust_module_dir(path: &str) -> String {
     }
 }
 
+/// Whether `s` looks like an identifier worth tracking (3+ chars, letters, digits, `_`, `$`).
 pub(crate) fn is_identifier(s: &str) -> bool {
     s.len() >= 3
         && s.chars()
@@ -366,12 +386,17 @@ pub fn head_rev(repo: &Path) -> String {
 
 /// Symbols of both sides of a file, parsed once.
 pub struct Parsed {
+    /// Definitions before the change.
     pub(crate) old: Vec<Symbol>,
+    /// Definitions after the change.
     pub(crate) new: Vec<Symbol>,
+    /// Plain names defined before.
     pub(crate) old_names: HashSet<String>,
+    /// Plain names defined after.
     pub(crate) new_names: HashSet<String>,
 }
 
+/// Parse both sides of a file (skipped for whole-file changes and texts over 512 KB).
 pub fn parse(f: &FileChange) -> Parsed {
     let usable = |t: &str| !f.whole && t.len() <= MAX_PARSE;
     let old_path = f.old_path.as_deref().unwrap_or(&f.path);
@@ -449,12 +474,17 @@ pub fn touched(p: &Parsed, h: &Hunk) -> Touched {
 /// What a commit does to one file, the input of the templates.
 #[derive(Debug, Clone)]
 pub struct FileSummary {
+    /// The path after the change.
     pub path: String,
+    /// The path before a rename.
     pub old_path: Option<String>,
+    /// Added, deleted, modified or renamed.
     pub status: Status,
+    /// What it does to definitions.
     pub touched: Touched,
 }
 
+/// What a change does to one file, over all its hunks.
 pub fn summarize(f: &FileChange) -> FileSummary {
     let p = parse(f);
     let mut t = Touched::default();
@@ -469,12 +499,15 @@ pub fn summarize(f: &FileChange) -> FileSummary {
     }
 }
 
+/// The longest summary line a suggestion uses.
 const SUMMARY_MAX: usize = 72;
 
+/// The last part of a path, `/` or `\` separated.
 pub(crate) fn file_name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
+/// The folder part of a `/`-separated path; empty at the top.
 pub fn dir_of(path: &str) -> &str {
     path.rfind('/').map(|i| &path[..i]).unwrap_or("")
 }
@@ -501,6 +534,7 @@ pub(crate) fn and_list(items: &[String]) -> String {
     }
 }
 
+/// `n` definitions of a kind, e.g. `2 functions`.
 fn plural(kind: &str, n: usize) -> String {
     let (one, many) = match kind {
         "class" => ("class", "classes"),
@@ -529,10 +563,12 @@ fn names_phrase(list: &[(&'static str, String)], limit: usize) -> String {
     )
 }
 
+/// `s` when it fits in a summary line.
 fn fits(s: String) -> Option<String> {
     (s.len() <= SUMMARY_MAX).then_some(s)
 }
 
+/// The summary line for a change to one file.
 fn single_summary(f: &FileSummary) -> String {
     let name = file_name(&f.path);
     let t = &f.touched;
@@ -583,6 +619,7 @@ fn single_summary(f: &FileSummary) -> String {
     tried.unwrap_or_else(|| format!("Update {name}"))
 }
 
+/// The summary line for a change to several files.
 fn multi_summary(files: &[FileSummary]) -> String {
     let n = files.len();
     let names: Vec<String> = files
@@ -675,6 +712,7 @@ fn multi_summary(files: &[FileSummary]) -> String {
     .unwrap_or_else(|| format!("Update {n} files"))
 }
 
+/// Up to six names joined with commas, then how many more.
 fn list_names(list: &[(&'static str, String)]) -> String {
     const SHOW: usize = 6;
     let mut names: Vec<String> = list.iter().take(SHOW).map(|(_, n)| n.clone()).collect();
@@ -685,6 +723,7 @@ fn list_names(list: &[(&'static str, String)]) -> String {
     names.join(", ")
 }
 
+/// The description line for one file.
 fn describe(f: &FileSummary) -> String {
     let t = &f.touched;
     let mut parts: Vec<String> = Vec::new();
@@ -785,9 +824,11 @@ pub fn suggest_staged(repo: &Path) -> Result<Suggestion, String> {
 pub struct Groups(Vec<usize>);
 
 impl Groups {
+    /// `n` items, each in a group of its own.
     pub fn new(n: usize) -> Self {
         Groups((0..n).collect())
     }
+    /// The root of `i`'s group (with path compression).
     pub fn find(&mut self, i: usize) -> usize {
         let p = self.0[i];
         if p == i {
@@ -797,6 +838,7 @@ impl Groups {
         self.0[i] = r;
         r
     }
+    /// Join the groups of `a` and `b`; the smaller index stays the root.
     pub fn union(&mut self, a: usize, b: usize) {
         let (ra, rb) = (self.find(a), self.find(b));
         // Keep the smaller index as the root so groups keep the order of their first member.
@@ -850,6 +892,7 @@ pub fn tested_stem(path: &str) -> String {
         .to_ascii_lowercase()
 }
 
+/// Whether a path is documentation (Markdown, reStructuredText, AsciiDoc, or under `docs/`).
 pub fn is_docs(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     lower.ends_with(".md")

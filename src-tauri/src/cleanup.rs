@@ -7,44 +7,60 @@ use serde::{Deserialize, Serialize};
 use crate::branches;
 use crate::git;
 
+/// A branch to delete or restore, as Clean up names it.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Target {
     /// `local` or `remote`.
     pub kind: String,
+    /// The remote of a remote branch, e.g. `origin`.
     pub remote: Option<String>,
+    /// The branch name without the remote prefix.
     pub branch: String,
     /// Tip the user saw; deletion is refused if the branch has moved since.
     pub hash: String,
 }
 
+/// A branch Clean up offers to delete.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Candidate {
+    /// What to delete.
     pub target: Target,
+    /// The name shown, e.g. `origin/old-feature`.
     pub name: String,
     /// `merged` or `stale`.
     pub reason: String,
+    /// Committer date of the tip, unix seconds.
     pub last_commit: i64,
+    /// Ticked when the dialog opens (merged branches are).
     pub preselect: bool,
 }
 
+/// The result of deleting one branch.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
+    /// The branch it was about.
     pub target: Target,
+    /// Whether it was deleted.
     pub ok: bool,
+    /// What happened, or why it failed.
     pub message: String,
 }
 
+/// What Clean up shows: candidates and the branch they were measured against.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Candidates {
+    /// Merged and stale branches, never the default or checked-out branch.
     pub candidates: Vec<Candidate>,
     /// The branch "merged" is measured against, for display.
     pub merged_into: Option<String>,
 }
 
+/// Local and remote branches that are merged into the default branch, or have had no
+/// commits since `stale_days` before `now` (unix seconds).
 pub fn candidates(repo: &Path, stale_days: i64, now: i64) -> Result<Candidates, String> {
     let info = branches::list(repo)?;
     let default = info.default_branch.clone();
@@ -100,6 +116,8 @@ pub fn candidates(repo: &Path, stale_days: i64, now: i64) -> Result<Candidates, 
     })
 }
 
+/// Delete one branch, refusing when its tip moved since the user saw it. A local branch must
+/// be merged into the default branch; a remote one is deleted with a leased `git push --delete`.
 fn delete_one(repo: &Path, t: &Target) -> Result<String, String> {
     match (&*t.kind, &t.remote) {
         ("local", _) => {
@@ -147,6 +165,7 @@ fn delete_one(repo: &Path, t: &Target) -> Result<String, String> {
     }
 }
 
+/// Delete each target, one outcome per target; a failure does not stop the rest.
 pub fn delete(repo: &Path, targets: &[Target]) -> Vec<Outcome> {
     targets
         .iter()
@@ -165,6 +184,7 @@ pub fn delete(repo: &Path, targets: &[Target]) -> Vec<Outcome> {
         .collect()
 }
 
+/// Recreate a deleted branch at the tip it had (pushing it again for a remote branch).
 pub fn restore(repo: &Path, t: &Target) -> Result<String, String> {
     match (&*t.kind, &t.remote) {
         ("local", _) => {
@@ -189,6 +209,7 @@ pub fn restore(repo: &Path, t: &Target) -> Result<String, String> {
     }
 }
 
+/// `git fetch --all --prune`, so that branches deleted on remotes disappear.
 pub fn fetch(repo: &Path) -> Result<String, String> {
     git::run(repo, &["fetch", "--all", "--prune"])
 }

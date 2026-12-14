@@ -15,6 +15,7 @@ use crate::suggest::{self, FileChange, Status, Touched};
 use crate::symbols;
 
 
+/// Why one block of changes needs another, or belongs with it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Why {
     /// `from` uses a name `to` adds.
@@ -25,10 +26,13 @@ pub enum Why {
     Tests(String),
     /// `from` holds imports that `to` uses.
     ImportsFor,
+    /// Both blocks make the same rename (old name, new name).
     Rename(String, String),
     /// Lines removed in `from` reappear in `to`.
     Moved,
+    /// `from` changes dependencies in a manifest and `to` is its lock file.
     Lockfile,
+    /// Both blocks are formatting, comments or docs, which gather in groups of their own.
     Kind(Kind),
 }
 
@@ -42,13 +46,19 @@ impl Why {
     }
 }
 
+/// A link between two blocks of the changes.
 #[derive(Debug, Clone)]
 pub struct Edge {
+    /// The block that has the link.
     pub from: usize,
+    /// The block it links to.
     pub to: usize,
+    /// Why they are linked.
     pub why: Why,
 }
 
+/// A trimmed line long enough (8+ chars, some alphanumeric) to count as moved when it
+/// reappears.
 fn significant(text: &str) -> Option<&str> {
     let t = text.trim();
     (t.len() >= 8 && t.chars().any(|c| c.is_alphanumeric())).then_some(t)
@@ -227,12 +237,15 @@ pub fn edges(ch: &Changes) -> Vec<Edge> {
 /// What a change does to one file: enough to tell whether another change builds on it.
 #[derive(Debug, Clone)]
 pub struct FileFoot {
+    /// The file's path.
     pub path: String,
     /// The path before a rename; the same as `path` otherwise.
     pub old_path: String,
+    /// Added, deleted, modified or renamed.
     pub status: Status,
     /// Plain names of the definitions it adds, and those of them other files can use.
     pub defines: BTreeSet<String>,
+    /// Those of `defines` that other files can use.
     pub public: BTreeSet<String>,
     /// Qualified names of definitions it adds or changes.
     pub made: BTreeSet<String>,
@@ -242,21 +255,25 @@ pub struct FileFoot {
     pub uses: BTreeSet<String>,
     /// `(start, count)` of its changes on the old and on the new side.
     pub old_ranges: Vec<(u32, u32)>,
+    /// `(start, count)` of its changes on the new side.
     pub new_ranges: Vec<(u32, u32)>,
 }
 
 /// What a change does, file by file: a planned commit, or a commit on a branch.
 #[derive(Debug, Clone, Default)]
 pub struct Footprint {
+    /// One entry per changed file.
     pub files: Vec<FileFoot>,
 }
 
 impl Footprint {
+    /// Whether any file of the change adds a definition named `name`.
     fn defines_anywhere(&self, name: &str) -> bool {
         self.files.iter().any(|f| f.defines.contains(name))
     }
 }
 
+/// What a change does to one file, from the symbols it touched.
 fn foot(path: &str, old_path: Option<&str>, status: Status, t: &Touched) -> FileFoot {
     let mut made = BTreeSet::new();
     let mut edits = BTreeSet::new();
@@ -370,8 +387,11 @@ fn of_file(f: &FileChange) -> FileFoot {
 /// A commit that already exists, with what it does.
 #[derive(Debug, Clone)]
 pub struct CommitFoot {
+    /// The commit's hash.
     pub hash: String,
+    /// The commit's subject line.
     pub subject: String,
+    /// What it does.
     pub foot: Footprint,
 }
 
@@ -413,6 +433,7 @@ pub fn of_commits(repo: &Path, commits: &[String]) -> Result<Vec<CommitFoot>, St
     Ok(commits.iter().filter_map(|h| found.remove(h)).collect())
 }
 
+/// Whether two `(start, count)` ranges overlap or come within `slack` lines of each other.
 fn ranges_meet(a: (u32, u32), b: (u32, u32), slack: u32) -> bool {
     let (a0, a1) = (a.0.saturating_sub(slack), a.0 + a.1.max(1) + slack);
     let (b0, b1) = (b.0, b.0 + b.1.max(1));

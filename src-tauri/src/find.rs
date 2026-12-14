@@ -61,14 +61,17 @@ pub fn recent_branches(repo: &Path, locals: &HashSet<String>) -> Vec<String> {
         .collect()
 }
 
+/// A tag, for the sidebar and search.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Tag {
+    /// The tag name without `refs/tags/`.
     pub name: String,
     /// The commit it points at (annotated tags are peeled).
     pub hash: String,
     /// Creation date (the tag's own date, or the commit's for a lightweight tag), unix seconds.
     pub date: i64,
+    /// An annotated tag (a tag object) rather than a lightweight one.
     pub annotated: bool,
 }
 
@@ -87,6 +90,7 @@ pub fn tags(repo: &Path) -> Vec<Tag> {
     parse_tags(&out)
 }
 
+/// Parse the `for-each-ref` lines of [`tags`]' format.
 fn parse_tags(out: &str) -> Vec<Tag> {
     out.lines()
         .filter_map(|line| {
@@ -110,18 +114,24 @@ fn parse_tags(out: &str) -> Vec<Tag> {
         .collect()
 }
 
+/// A commit found by the search box.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitHit {
+    /// The full hash.
     pub hash: String,
+    /// The subject line.
     pub subject: String,
+    /// The author's name.
     pub author: String,
     /// Committer date, unix seconds.
     pub date: i64,
 }
 
+/// The `git log` format [`parse_hits`] reads.
 const HIT_FORMAT: &str = "--format=%H%x1f%s%x1f%an%x1f%ct";
 
+/// Parse `git log` output in [`HIT_FORMAT`].
 fn parse_hits(out: &str) -> Vec<CommitHit> {
     out.lines()
         .filter_map(|line| {
@@ -190,6 +200,7 @@ pub fn search_commits(repo: &Path, query: &str, limit: usize) -> Vec<CommitHit> 
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphSearch {
+    /// The matching commits, newest first.
     pub hashes: Vec<String>,
     /// More commits matched than `limit`.
     pub truncated: bool,

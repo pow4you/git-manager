@@ -10,18 +10,23 @@ use serde::{Deserialize, Serialize};
 use crate::branching::{self, RepoBranching};
 use crate::ide::{self, IdeChoice};
 
+/// Default for [`Settings::stale_days`].
 fn default_stale_days() -> u32 {
     90
 }
 
+/// Serde default for settings that start on.
 fn yes() -> bool {
     true
 }
 
+/// Default for [`Settings::theme`].
 fn system() -> String {
     "system".into()
 }
 
+/// Everything in Settings, as saved in `settings.json`. Missing keys load as their defaults,
+/// so files from older versions keep working.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -52,6 +57,11 @@ pub struct Settings {
     /// Stashes as rows of their own in the graph (they stay in the sidebar either way).
     #[serde(default = "yes")]
     pub graph_stashes: bool,
+    /// How much goes into the log files: `error`, `warn`, `info`, `debug` or `trace`. Empty
+    /// means the build's default (`info`, `debug` in development builds). The
+    /// `GIT_MANAGER_LOG` environment variable overrides it.
+    #[serde(default)]
+    pub log_level: String,
 }
 
 impl Default for Settings {
@@ -66,14 +76,18 @@ impl Default for Settings {
             repo_branching: BTreeMap::new(),
             author_pictures: true,
             graph_stashes: true,
+            log_level: String::new(),
         }
     }
 }
 
+/// The settings file in the config dir.
 fn store(dir: &Path) -> PathBuf {
     dir.join("settings.json")
 }
 
+/// Read the settings; a missing or unreadable file gives the defaults, and missing keys keep
+/// their defaults.
 pub fn load(dir: &Path) -> Settings {
     fs::read_to_string(store(dir))
         .ok()
@@ -81,12 +95,16 @@ pub fn load(dir: &Path) -> Settings {
         .unwrap_or_default()
 }
 
+/// Validate and write the settings, dropping empty per-repo overrides. Returns what was saved.
 pub fn save(dir: &Path, s: &Settings) -> Result<Settings, String> {
     if !(1..=3650).contains(&s.stale_days) {
         return Err("Stale age must be between 1 and 3650 days.".into());
     }
     if !["system", "light", "dark"].contains(&s.theme.as_str()) {
         return Err(format!("Unknown theme \"{}\".", s.theme));
+    }
+    if !s.log_level.is_empty() && crate::logging::parse_level(&s.log_level).is_none() {
+        return Err(format!("Unknown log level \"{}\".", s.log_level));
     }
     let mut s = s.clone();
     // Drop overrides without a usable IDE, and branching rules left at their defaults.
@@ -101,6 +119,8 @@ pub fn save(dir: &Path, s: &Settings) -> Result<Settings, String> {
     Ok(s)
 }
 
+/// Whether two repo paths name the same folder (slashes and a trailing slash ignored; case
+/// ignored on Windows).
 fn same_path(a: &str, b: &str) -> bool {
     let norm = |p: &str| p.replace('\\', "/").trim_end_matches('/').to_string();
     if cfg!(windows) {
@@ -114,11 +134,13 @@ fn same_path(a: &str, b: &str) -> bool {
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolvedIde {
+    /// The IDE to use; None when nothing is chosen or installed.
     pub choice: Option<IdeChoice>,
     /// `repo`, `default` or `detected`; `none` when nothing is installed or chosen.
     pub source: String,
 }
 
+/// The IDE for `repo`: its own override, else the global choice, else the first detected IDE.
 pub fn resolve(s: &Settings, repo: &str, detected: &[ide::Ide]) -> ResolvedIde {
     if let Some((_, c)) = s.repo_ide.iter().find(|(k, _)| same_path(k, repo)) {
         return ResolvedIde {
@@ -185,6 +207,11 @@ mod tests {
             ..s.clone()
         };
         assert!(save(&dir, &blue).is_err());
+        let loud = Settings {
+            log_level: "loud".into(),
+            ..s.clone()
+        };
+        assert!(save(&dir, &loud).is_err());
         assert_eq!(load(&dir).theme, "system");
         s.ide = Some(choice("vscode"));
         s.repo_ide.insert("C:/work/card".into(), choice("webstorm"));
