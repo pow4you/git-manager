@@ -14,7 +14,8 @@ const settings = useSettingsStore();
   <button
     role="radio"
     :aria-checked="settings.values.theme === props.theme"
-    :class="{ on: settings.values.theme === props.theme }"
+    class="tab"
+    :class="{ active: settings.values.theme === props.theme }"
     @click="form.update({ theme: props.theme })"
   >
     {{ t(`settings.general.themes.${props.theme}`) }}
@@ -23,14 +24,6 @@ const settings = useSettingsStore();
 
 <style scoped>
 button {
-  border-color: transparent;
-  background: transparent;
   padding: var(--s2) var(--s13);
-}
-
-button.on {
-  background: var(--bg);
-  border-color: var(--border);
-  font-weight: 600;
 }
 </style>

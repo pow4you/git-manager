@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Element: the one button of the toolbar. Every control up there (repository, branch, Sync, Pull,
-// Push, Undo, Reshape, Open in IDE, account, Settings) is this, so they share one look: quiet
-// until hovered, tinted while pressed or open, filled only for the next step (Push when ahead).
+// Push, Undo, Reshape, Open in IDE, account, Settings) is this. Its look is the app's button
+// (style.css: default, .primary, .icon, .pressed); this adds the toolbar's height, the icon and
+// labels that give way when the toolbar is narrow.
 import type { Component } from "vue";
 
 defineProps<{
@@ -26,7 +27,7 @@ defineProps<{
 <template>
   <button
     class="tb"
-    :class="{ primary, pressed: pressed || open, 'icon-only': iconOnly, collapse: collapse === true, 'collapse-late': collapse === 'late' }"
+    :class="{ primary, pressed: pressed || open, icon: iconOnly, collapse: collapse === true, 'collapse-late': collapse === 'late' }"
     :aria-pressed="pressed === undefined ? undefined : pressed"
     :aria-expanded="open === undefined ? undefined : open"
     :aria-label="iconOnly || collapse ? label : undefined"
@@ -41,44 +42,13 @@ defineProps<{
 
 <style scoped>
 .tb {
-  display: inline-flex;
   flex: none;
-  align-items: center;
-  gap: var(--s5);
   min-width: 0;
   height: var(--h-tool);
   padding: 0 var(--s8);
-  border: 0.0625rem solid transparent;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text);
-  white-space: nowrap;
 }
 
-.tb:hover:not(:disabled) {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--text) 9%, transparent);
-}
-
-.tb.pressed,
-.tb.pressed:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
-}
-
-.tb.primary,
-.tb.primary:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-contrast);
-}
-
-.tb.primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-
-.tb.icon-only {
-  justify-content: center;
+.tb.icon {
   width: var(--h-tool);
   padding: 0;
 }
@@ -101,7 +71,6 @@ defineProps<{
   }
 
   .tb.collapse {
-    justify-content: center;
     min-width: var(--h-tool);
     padding: 0 var(--s5);
   }
@@ -113,7 +82,6 @@ defineProps<{
   }
 
   .tb.collapse-late {
-    justify-content: center;
     min-width: var(--h-tool);
     padding: 0 var(--s5);
   }

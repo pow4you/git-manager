@@ -9,7 +9,7 @@ const ui = useUiStore();
 </script>
 
 <template>
-  <button :class="{ active: ui.view === view }" :title="title" @click="ui.show(view)">
+  <button class="tab" :class="{ active: ui.view === view }" :title="title" @click="ui.show(view)">
     {{ label }}<CountPill v-if="count" :count="count" />
   </button>
 </template>
@@ -19,17 +19,5 @@ button {
   position: relative;
   overflow: visible;
   padding-inline: var(--s2);
-  white-space: nowrap;
-  border-color: transparent;
-  background: transparent;
-}
-
-button:hover:not(:disabled) {
-  background: transparent;
-  color: var(--accent);
-}
-
-button.active {
-  font-weight: 600;
 }
 </style>

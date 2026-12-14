@@ -15,7 +15,7 @@ function open(e: MouseEvent) {
 </script>
 
 <template>
-  <button class="arrow" :title="t('toolbar.branch.menu')" :aria-label="t('toolbar.branch.menu')" @click.stop="open">
+  <button class="arrow quiet icon" :title="t('toolbar.branch.menu')" :aria-label="t('toolbar.branch.menu')" @click.stop="open">
     <ChevronRightIcon :size="13" aria-hidden="true" />
   </button>
 </template>
@@ -23,21 +23,13 @@ function open(e: MouseEvent) {
 <style scoped>
 /* Hidden until the row is highlighted; the row shows it. */
 .arrow {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
   width: 1.125rem;
   height: 1.125rem;
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
   color: var(--text-muted);
   visibility: hidden;
 }
 
 .arrow:hover {
   color: var(--text);
-  background: var(--bg);
 }
 </style>

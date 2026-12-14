@@ -26,7 +26,6 @@ const title = computed(() => {
   <ToolbarButton
     v-if="github.identity"
     :label="label"
-    collapse
     data-settings-toggle
     :title="title"
     @click="ui.openSettings('accounts')"
@@ -43,5 +42,11 @@ const title = computed(() => {
   font-size: var(--fs-xs);
   font-weight: 400;
   color: var(--text-muted);
+}
+
+@container toolbar (max-width: 80rem) {
+  .login {
+    display: none;
+  }
 }
 </style>
