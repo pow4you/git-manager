@@ -23,15 +23,15 @@ const repos = useReposStore();
     <BranchSwitcher v-if="repos.current" />
     <div class="spacer" />
     <template v-if="repos.current">
-      <div class="sync">
-        <SyncButton />
-        <PullButton />
-        <PushButton />
-      </div>
+      <SyncButton />
+      <PullButton />
+      <PushButton />
       <PublishButton />
+      <span class="sep" aria-hidden="true" />
       <UndoButton />
       <ReshapeButton />
       <OpenInIdeButton />
+      <span class="sep" aria-hidden="true" />
       <AccountButton />
       <SettingsButton />
     </template>
@@ -39,62 +39,28 @@ const repos = useReposStore();
 </template>
 
 <style scoped>
+/* Every control in here is a ToolbarButton; this only lays them out. */
 .toolbar {
+  container: toolbar / inline-size;
   display: flex;
   align-items: center;
-  gap: var(--s8);
+  gap: var(--s5);
   height: var(--h-bar);
   flex: none;
   padding: 0 var(--s13);
   border-bottom: 0.0625rem solid var(--border);
 }
 
-/* Toolbar buttons are quiet: no fill or edge until hovered, an icon before the label. */
-.toolbar > :deep(button),
-.sync > :deep(button) {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s5);
-  height: var(--h-tool);
-  padding: 0 var(--s8);
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
+.spacer {
+  flex: 1;
 }
 
-.toolbar > :deep(button:hover:not(:disabled)),
-.sync > :deep(button:hover:not(:disabled)) {
-  background: color-mix(in srgb, var(--text) 9%, transparent);
-  border-color: transparent;
-}
-
-.toolbar > :deep(button.icon) {
-  width: var(--h-tool);
-  padding: 0;
-}
-
-.toolbar :deep(.ico) {
+/* Groups: repository and branch | staying in sync | working on the branch | who and Settings. */
+.sep {
   flex: none;
-}
-
-/* Sync, Pull and Push read as one control: they are the three steps of staying in sync. */
-.sync {
-  display: flex;
-  gap: var(--s2);
-  padding: var(--s2);
-  border: 0.0625rem solid color-mix(in srgb, var(--text) 18%, transparent);
-  border-radius: calc(var(--radius) + var(--s2));
-  background: var(--bg);
-  box-shadow: var(--btn-shadow);
-}
-
-.sync > :deep(button) {
-  height: calc(var(--h-tool) - 2 * var(--s2) - 0.125rem);
-}
-
-.sync > :deep(button.primary),
-.sync > :deep(button.primary:hover:not(:disabled)) {
-  background: var(--accent);
-  color: var(--accent-contrast);
+  width: 0.0625rem;
+  height: var(--s21);
+  margin: 0 var(--s3);
+  background: var(--border);
 }
 </style>

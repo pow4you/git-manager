@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Element: pushes the checked-out branch; shows how many commits are ahead, or "new".
 import { ArrowUpFromLineIcon } from "lucide-vue-next";
+import ToolbarButton from "../ToolbarButton.vue";
 import { t } from "@/i18n";
 import { useGithubStore } from "@/stores/github";
 import { useOperationsStore } from "@/stores/operations";
@@ -13,15 +14,15 @@ const repo = useRepoStore();
 </script>
 
 <template>
-  <button
+  <ToolbarButton
     v-if="repo.headBranch && github.canPush"
-    :class="{ primary: repo.headBranch.ahead > 0 }"
+    :icon="ArrowUpFromLineIcon"
+    :primary="repo.headBranch.ahead > 0"
     :disabled="operations.busy || repo.opBlocked"
     :title="t('toolbar.pushTitle', { remote: github.pushRemote ?? '', branch: repo.headBranch.branch })"
     @click="operations.push(repo.headBranch.branch)"
   >
-    <ArrowUpFromLineIcon class="ico" :size="15" :stroke-width="1.75" aria-hidden="true" />
     {{ t("toolbar.push") }}<ToolbarCount v-if="repo.headBranch.ahead">&uarr;{{ repo.headBranch.ahead }}</ToolbarCount
     ><ToolbarCount v-else-if="!repo.headBranch.upstream">{{ t("toolbar.pushNew") }}</ToolbarCount>
-  </button>
+  </ToolbarButton>
 </template>
