@@ -48,15 +48,16 @@ defineProps<{
   padding: 0 var(--s8);
 }
 
-/* Toolbar buttons are a soft fill without an edge; primary and pressed keep the shared look. */
+/* Toolbar buttons are quiet: text and icon on the bar, a soft tint on hover, no edge. Primary and
+   pressed keep the shared look. */
 .tb:not(.primary, .pressed) {
   border-color: transparent;
-  background: color-mix(in srgb, var(--text) 5%, transparent);
+  background: transparent;
 }
 
 .tb:not(.primary, .pressed):hover:not(:disabled) {
   border-color: transparent;
-  background: color-mix(in srgb, var(--text) 10%, transparent);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
 }
 
 .tb.icon {

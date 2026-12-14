@@ -57,18 +57,33 @@ const repos = useReposStore();
   flex: 1;
 }
 
-/* Sync, Pull, Push (and Publish) in one raised pill: one control with several actions. Inside it
-   the buttons have no fill of their own until hovered; Push still fills with the accent when ahead. */
+/* Sync, Pull, Push (and Publish) as one white control split by hairlines: several actions, one
+   tool. Push fills its whole segment with the accent when there is something to push. */
 .pill {
   display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s2);
-  border-radius: calc(var(--radius) + var(--s2));
+  align-items: stretch;
+  height: var(--h-tool);
+  overflow: hidden;
+  border-radius: var(--radius);
   background: var(--toolbar-control);
   box-shadow:
     0 0 0 0.0625rem color-mix(in srgb, var(--text) 6%, transparent),
-    0 0.0625rem 0.125rem color-mix(in srgb, var(--text) 10%, transparent);
+    0 0.0625rem 0.125rem color-mix(in srgb, var(--text) 12%, transparent);
+}
+
+.pill :deep(.tb) {
+  height: 100%;
+  padding: 0 0.625rem;
+  border: none;
+  border-radius: 0;
+}
+
+.pill :deep(.tb + .tb) {
+  box-shadow: inset 0.0625rem 0 0 color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.pill :deep(.tb.primary) {
+  box-shadow: none;
 }
 
 .pill :deep(.tb:not(.primary, .pressed)) {
@@ -76,7 +91,7 @@ const repos = useReposStore();
 }
 
 .pill :deep(.tb:not(.primary, .pressed):hover:not(:disabled)) {
-  background: color-mix(in srgb, var(--text) 7%, transparent);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
 }
 
 /* Groups: repository and branch | staying in sync | working on the branch | who and Settings. */
