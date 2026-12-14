@@ -174,6 +174,22 @@ impl Client {
         }
     }
 
+    /// `PATCH` JSON to an API path, parsed as JSON.
+    pub(crate) fn patch(&self, path: &str, body: &Value) -> Result<Value, String> {
+        match self.logged("PATCH", path, || {
+            self.request("PATCH", path).send_json(body.clone())
+        })? {
+            Answer::Body(v, _) => Ok(v),
+            Answer::NotModified => Ok(Value::Null),
+        }
+    }
+
+    /// `DELETE` an API path.
+    pub(crate) fn delete(&self, path: &str) -> Result<(), String> {
+        self.logged("DELETE", path, || self.request("DELETE", path).call())
+            .map(|_| ())
+    }
+
     /// Send a request, unless the account is paused by the rate limit, and log it: method, path
     /// and duration at `debug` (`info` for writes), failures at `warn`. Headers, and so the
     /// token, are never logged.
@@ -233,7 +249,13 @@ impl Client {
                     return Ok(Answer::NotModified);
                 }
                 let etag = resp.header("etag").map(str::to_string);
-                let value = resp.into_json().map_err(|e| e.to_string())?;
+                // Re-runs and deletes answer with an empty body (201, 204).
+                let text = resp.into_string().map_err(|e| e.to_string())?;
+                let value = if text.trim().is_empty() {
+                    Value::Null
+                } else {
+                    serde_json::from_str(&text).map_err(|e| e.to_string())?
+                };
                 Ok(Answer::Body(value, etag))
             }
             Err(ureq::Error::Status(code, resp)) => {

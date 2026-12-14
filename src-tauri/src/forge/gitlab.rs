@@ -1,5 +1,6 @@
-//! The GitLab provider (gitlab.com and self-hosted, REST v4): merge requests, pipeline jobs as
-//! checks, creating a merge request, the signed-in account, and its projects.
+//! The GitLab provider (gitlab.com and self-hosted, REST v4): merge requests and their
+//! approvals, pipeline jobs as checks, pipelines, releases, creating a merge request, the
+//! signed-in account, and its projects.
 //!
 //! A project is addressed by its URL-encoded path (`team%2Fweb%2Fcard`), so subgroups work and
 //! no id lookup is needed.
@@ -7,6 +8,8 @@
 use serde_json::Value;
 
 use super::http::Client;
+use super::pipelines::Pipeline;
+use super::releases::{NewRelease, Release};
 use super::{Checks, ForgeRepo, NewAccount, NewRequest, Outcome, PullRequest, RemoteRepo, Tally};
 
 /// `/projects/<encoded path>`.
@@ -32,13 +35,140 @@ pub(crate) fn default_branch(client: &Client, fr: &ForgeRepo) -> Result<Option<S
     Ok(info["default_branch"].as_str().map(str::to_string))
 }
 
-/// Open merge requests whose source branch lives in this project.
+/// Every open merge request, also those from forks.
 pub(crate) fn open_requests(client: &Client, fr: &ForgeRepo) -> Result<Vec<PullRequest>, String> {
     let list = client.get(&format!(
         "{}/merge_requests?state=opened&per_page=100",
         base(fr)
     ))?;
     Ok(parse_mrs(&list))
+}
+
+/// Whether a merge request is approved: `approved` once anyone approved, else None.
+pub(crate) fn review_state(
+    client: &Client,
+    fr: &ForgeRepo,
+    iid: u64,
+) -> Result<Option<String>, String> {
+    let v = client.get(&format!("{}/merge_requests/{iid}/approvals", base(fr)))?;
+    let approved = v["approved_by"].as_array().is_some_and(|a| !a.is_empty());
+    Ok(approved.then(|| "approved".into()))
+}
+
+/// Recent pipelines on a branch.
+pub(crate) fn pipelines(
+    client: &Client,
+    fr: &ForgeRepo,
+    branch: &str,
+    count: usize,
+) -> Result<Vec<Pipeline>, String> {
+    let v = client.get(&format!(
+        "{}/pipelines?ref={}&per_page={count}",
+        base(fr),
+        encode(branch)
+    ))?;
+    Ok(parse_pipelines(&v))
+}
+
+/// Pipelines from the API's JSON. The list has no start time, so the creation time stands in.
+pub fn parse_pipelines(v: &Value) -> Vec<Pipeline> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .map(|p| {
+            let state = match p["status"].as_str().unwrap_or("") {
+                "success" => "success",
+                "failed" => "failure",
+                "canceled" | "canceling" => "canceled",
+                "skipped" => "skipped",
+                "running" => "running",
+                "manual" | "scheduled" => "waiting",
+                _ => "queued",
+            };
+            let started = p["started_at"]
+                .as_str()
+                .or_else(|| p["created_at"].as_str())
+                .unwrap_or("");
+            let name = p["name"]
+                .as_str()
+                .filter(|n| !n.is_empty())
+                .or_else(|| p["source"].as_str())
+                .unwrap_or("pipeline");
+            Pipeline {
+                id: p["id"].as_u64().unwrap_or(0),
+                number: p["iid"].as_u64().unwrap_or(0),
+                name: name.to_string(),
+                branch: p["ref"].as_str().unwrap_or("").to_string(),
+                sha: p["sha"].as_str().unwrap_or("").to_string(),
+                state: state.into(),
+                url: p["web_url"].as_str().unwrap_or("").to_string(),
+                started_at: started.to_string(),
+                updated_at: p["updated_at"].as_str().unwrap_or(started).to_string(),
+            }
+        })
+        .filter(|p| p.id != 0)
+        .collect()
+}
+
+/// Retry the failed jobs of a pipeline.
+pub(crate) fn retry(client: &Client, fr: &ForgeRepo, id: u64) -> Result<(), String> {
+    client
+        .post(
+            &format!("{}/pipelines/{id}/retry", base(fr)),
+            &serde_json::json!({}),
+        )
+        .map(|_| ())
+}
+
+/// The newest releases.
+pub(crate) fn releases(client: &Client, fr: &ForgeRepo, count: usize) -> Result<Vec<Release>, String> {
+    let v = client.get(&format!("{}/releases?per_page={count}", base(fr)))?;
+    Ok(v.as_array()
+        .into_iter()
+        .flatten()
+        .map(parse_release)
+        .collect())
+}
+
+/// A release from the API's JSON. GitLab has no drafts; an upcoming release (dated in the
+/// future) shows as a pre-release.
+pub fn parse_release(r: &Value) -> Release {
+    let tag = r["tag_name"].as_str().unwrap_or("").to_string();
+    Release {
+        id: 0,
+        name: r["name"]
+            .as_str()
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or(&tag)
+            .to_string(),
+        tag,
+        draft: false,
+        prerelease: r["upcoming_release"].as_bool().unwrap_or(false),
+        date: r["released_at"]
+            .as_str()
+            .or_else(|| r["created_at"].as_str())
+            .unwrap_or("")
+            .to_string(),
+        url: r["_links"]["self"].as_str().unwrap_or("").to_string(),
+    }
+}
+
+/// Make (and so publish) a release of a tag the project already has.
+pub(crate) fn create_release(
+    client: &Client,
+    fr: &ForgeRepo,
+    r: &NewRelease,
+    name: &str,
+) -> Result<Release, String> {
+    let v = client.post(
+        &format!("{}/releases", base(fr)),
+        &serde_json::json!({
+            "tag_name": r.tag,
+            "name": name,
+            "description": r.notes,
+        }),
+    )?;
+    Ok(parse_release(&v))
 }
 
 /// The pipeline jobs and external statuses of one commit, as checks.
@@ -87,21 +217,23 @@ fn parse_mr(v: &Value) -> PullRequest {
             .or_else(|| v["work_in_progress"].as_bool())
             .unwrap_or(false),
         author: v["author"]["username"].as_str().unwrap_or("").to_string(),
+        fork: {
+            let (src, dst) = (&v["source_project_id"], &v["target_project_id"]);
+            !(src.is_u64() && src == dst)
+        },
+        review: match v["detailed_merge_status"].as_str() {
+            Some("requested_changes") => "changes".into(),
+            Some("not_approved") => "waiting".into(),
+            _ if v["reviewers"].as_array().is_some_and(|a| !a.is_empty()) => "waiting".into(),
+            _ => super::no_review(),
+        },
     }
 }
 
-/// Open merge requests from this project's own branches (not from forks).
+/// Open merge requests, each marked when its source branch lives in a fork.
 pub fn parse_mrs(list: &Value) -> Vec<PullRequest> {
     list.as_array()
-        .map(|a| {
-            a.iter()
-                .filter(|v| {
-                    let (src, dst) = (&v["source_project_id"], &v["target_project_id"]);
-                    src.is_u64() && src == dst
-                })
-                .map(parse_mr)
-                .collect()
-        })
+        .map(|a| a.iter().map(parse_mr).collect())
         .unwrap_or_default()
 }
 
@@ -237,7 +369,7 @@ mod tests {
     }
 
     #[test]
-    fn merge_requests_from_forks_are_left_out() {
+    fn merge_requests_from_forks_are_marked() {
         let list = json!([
             { "iid": 7, "title": "Search", "web_url": "https://gitlab.com/team/card/-/merge_requests/7",
               "source_branch": "search", "target_branch": "main", "sha": "abc", "draft": true,
@@ -249,7 +381,9 @@ mod tests {
               "sha": "1", "work_in_progress": true, "source_project_id": 1, "target_project_id": 1 }
         ]);
         let mrs = parse_mrs(&list);
-        assert_eq!(mrs.len(), 2);
+        assert_eq!(mrs.len(), 3);
+        assert!(!mrs[0].fork && mrs[1].fork && !mrs[2].fork);
+        let mrs: Vec<_> = mrs.into_iter().filter(|m| !m.fork).collect();
         assert_eq!(
             (
                 mrs[0].number,
@@ -264,6 +398,34 @@ mod tests {
             mrs[1].draft,
             "work_in_progress counts as a draft on older GitLab"
         );
+    }
+
+    #[test]
+    fn pipelines_get_one_state() {
+        let v = json!([
+            { "id": 5, "iid": 2, "status": "failed", "ref": "main", "sha": "a", "web_url": "u",
+              "source": "push", "created_at": "2026-12-01T10:00:00Z", "updated_at": "2026-12-01T10:04:00Z" },
+            { "id": 6, "iid": 3, "status": "waiting_for_resource", "name": "Nightly" },
+        ]);
+        let list = parse_pipelines(&v);
+        assert_eq!(
+            (list[0].state.as_str(), list[0].name.as_str(), list[0].started_at.as_str()),
+            ("failure", "push", "2026-12-01T10:00:00Z")
+        );
+        assert_eq!((list[1].state.as_str(), list[1].name.as_str()), ("queued", "Nightly"));
+    }
+
+    #[test]
+    fn merge_request_reviews() {
+        let mr = |extra: Value| {
+            let mut v = json!({ "iid": 1, "source_project_id": 1, "target_project_id": 1 });
+            v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            parse_mrs(&json!([v])).remove(0).review
+        };
+        assert_eq!(mr(json!({ "detailed_merge_status": "requested_changes" })), "changes");
+        assert_eq!(mr(json!({ "detailed_merge_status": "not_approved" })), "waiting");
+        assert_eq!(mr(json!({ "reviewers": [{ "username": "a" }] })), "waiting");
+        assert_eq!(mr(json!({ "detailed_merge_status": "mergeable" })), "none");
     }
 
     #[test]

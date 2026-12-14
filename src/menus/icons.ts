@@ -3,6 +3,9 @@ import {
   ArchiveRestore,
   ArrowDownToLine,
   ArrowRightLeft,
+  CirclePlay,
+  Globe,
+  RotateCw,
   CalendarClock,
   Clock,
   Combine,
@@ -80,4 +83,8 @@ export const ICONS = {
   reveal: FolderOpen,
   showInGraph: Crosshair,
   tag: Tag,
+  pipeline: CirclePlay,
+  runAgain: RotateCw,
+  publish: Globe,
+  release: PackageOpen,
 };

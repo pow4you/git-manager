@@ -70,10 +70,12 @@ export const useGithubStore = defineStore("github", () => {
     return !!b && (repo.hasRemote || !!status.value?.repo) && (!b.upstream || b.ahead > 0);
   });
 
-  /** While a check of a shown branch runs, load again later, backing off; stop when none runs. */
+  /** While a check of a shown branch or a shown pipeline runs, load again later, backing off; stop when none runs. */
   function schedulePoll() {
     clearTimeout(pollTimer);
-    const running = status.value?.checks.some((c) => c.checks.state === "pending");
+    const running =
+      status.value?.checks.some((c) => c.checks.state === "pending") ||
+      status.value?.pipelines?.some((p) => p.state === "running" || p.state === "queued");
     if (!running || status.value?.stale) {
       pollDelay = POLL_FIRST;
       return;

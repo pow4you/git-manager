@@ -69,7 +69,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M23 | Shortcuts, git log, conflict check | built, in review | M19 |
 | M24 | Speed on big repositories | built, not merged | M19 |
 | M25 | Forge layer: GitHub and GitLab | built | M19 |
-| M26 | Pull and merge requests, pipelines, releases | planned | M22, M25 |
+| M26 | Pull and merge requests, pipelines, releases | built, in review | M22, M25 |
 | M27 | Clone dialog with big-repository options | planned | M24, M25 |
 | **Phase 8: trust, then deeper history work (proposed 2026-12-14, not approved)** | | | |
 | M28 | Tidy-up: shared mechanics, same components | proposed | M21 |
@@ -603,6 +603,13 @@ Measured on this repo, a mid-size public repo (about 50,000 commits) and a parti
 1. Pull or merge requests: all open ones for the repository, not only those of local branches. A row shows the author's picture, number, title, draft, checks and review state. Clicking selects its head in the graph (fetching `pull/<n>/head` or `merge-requests/<n>/head` if it is not local). Menu: Check out, Open in browser, Copy link.
 2. Pipelines: recent runs on the current and the default branch (GitHub Actions runs, GitLab pipelines) with state, name, branch, duration and age; a spinner while running. Open in browser; Run again on failed ones, after asking.
 3. Releases: tag, draft or pre-release, date. New release from a tag: notes drafted from the commits since the previous tag (the PR description builder), saved as a draft; publishing asks first, since it is public.
+
+Built 2026-12-14 (branch `claude/project-thread-4rrf5f`, on top of M22):
+- Requests: every open one, also from forks (marked "fork"). Rows show author, number, title, fork, draft, review (approved, changes, waiting; from who was asked plus GitHub's reviews or GitLab's approvals, for the first 20) and a checks dot (found by head commit). Click selects the head in History; when it is not here it is fetched (`git fetch <remote> pull/<n>/head`, GitLab `merge-requests/<n>/head`) to `refs/pull/<remote>/<n>`, outside `refs/remotes` so `--prune` leaves it and it is not listed as a remote branch. The graph walks `refs/pull/*`; heads of closed requests are deleted on the next load. Check out: own branches switch; fork requests become `pr-<n>` (an existing `pr-<n>` is fast-forwarded through the undo log, or left alone if it has its own commits).
+- Pipelines: the last 10 runs on the checked-out and on the default branch each, newest 15 shown, with a turning ring while running and the app asking again every 20 s as for checks. Run failed jobs again asks first (GitHub `rerun-failed-jobs`, GitLab `retry`).
+- Releases: newest 20; + or "New release from this tag" in the tag menu. Notes are the commit list since the previous tag (`git describe --tags --abbrev=0 <tag>^`, the PR body builder). A tag only here is pushed first, and the dialog says so with the command. GitHub saves a draft; Publish and Delete draft in its menu ask first. GitLab has no drafts, so its dialog says the release is public at once and asks before making it.
+- Pipelines and releases failing (Actions or CI off, no access) do not hide requests and checks; the reason shows in the empty Pipelines section.
+- Not done: the GraphQL query for open PRs with `statusCheckRollup` (ETags keep the REST calls free), editing release notes after saving, GitLab pipeline durations from the single-pipeline call (the list's created and updated times stand in).
 
 Proposed 2026-12-14: stacked pull requests (a PR per child branch, each targeting the branch below) belong with M34 rather than here.
 

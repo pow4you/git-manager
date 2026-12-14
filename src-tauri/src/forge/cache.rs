@@ -81,6 +81,8 @@ mod tests {
                 base: "main".into(),
                 draft: false,
                 author: "lea".into(),
+                fork: false,
+                review: "approved".into(),
             }],
             error: Some("not saved".into()),
             fetched_at: Some(42),

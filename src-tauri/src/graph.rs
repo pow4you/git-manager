@@ -287,7 +287,8 @@ fn ref_labels(out: &str, detached_head: Option<&str>) -> HashMap<String, Vec<Ref
     let mut map: HashMap<String, Vec<RefLabel>> = HashMap::new();
     for line in out.lines() {
         let f: Vec<&str> = line.split('\x1f').collect();
-        if f.len() < 6 || !f[5].is_empty() {
+        // Fetched heads of pull requests are walked but get no label.
+        if f.len() < 6 || !f[5].is_empty() || f[2].starts_with("refs/pull/") {
             continue;
         }
         // Annotated tags point at a tag object; use the commit it peels to.
@@ -655,6 +656,8 @@ fn snapshot(repo: &Path, opts: &Options) -> Snapshot {
                 "refs/heads",
                 "refs/remotes",
                 "refs/tags",
+                // Heads of pull requests fetched to show or check out (forge::requests).
+                "refs/pull",
             ],
         )
         .unwrap_or_default();
@@ -738,6 +741,8 @@ fn fetch(repo: &Path, walk: &mut Walk, count: usize) -> Result<(), String> {
         LOG_FORMAT,
         "--branches",
         "--remotes",
+        // Heads of pull requests fetched to show or check out (forge::requests).
+        "--glob=refs/pull/*",
     ];
     if walk.has_head {
         args.push("HEAD");

@@ -350,6 +350,21 @@ export function installMockIpc() {
     const set = (value: string | undefined) => ({ value: value ?? null, scope: value ? "local" : null });
     return { name: set(p?.name), email: set(p?.email), login: set(p?.login || undefined), host: forgeHost, profile: p?.id ?? null };
   };
+  /** A pipeline run that started `ago` seconds ago and took `took` seconds (0: still running). */
+  const mockRun = (number: number, name: string, branch: string, sha: string, state: string, ago: number, took: number) => {
+    const start = Date.now() - ago * 1000;
+    return {
+      id: 9000 + number,
+      number,
+      name,
+      branch,
+      sha,
+      state,
+      url: `${webUrl}/actions/runs/${9000 + number}`,
+      startedAt: new Date(start).toISOString(),
+      updatedAt: new Date(took ? start + took * 1000 : Date.now()).toISOString(),
+    };
+  };
   const checks = (state: string, passed: number, failed: number, pending: number) => ({
     state,
     passed,
@@ -380,7 +395,7 @@ export function installMockIpc() {
           // With a time-boxed layout, yesterday's period branch is still open (to show Close).
           const layout = branchingFor(settings as unknown as Settings, repo.path).layout;
           const main = fixture.branches.branches[0];
-          const extra: (typeof main)[] =
+          const extra: (Omit<typeof main, "upstream" | "remote"> & { upstream: string | null; remote: string | null })[] =
             layout.kind === "timeboxed" && layout.period
               ? [{ ...main, branch: periodName(layout.period, layout, yesterday()), upstream: null, ahead: 0, behind: 0, isHead: false, merged: false, hash: "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00" }]
               : [];
@@ -976,8 +991,46 @@ export function installMockIpc() {
               base: "main",
               draft: false,
               author: "demo-user",
+              fork: false,
+              review: "approved",
+            },
+            {
+              number: 14,
+              title: "Keyboard focus ring on the branch picker",
+              url: `${webUrl}/pull/14`,
+              head: "focus-ring",
+              headSha: "c0ffee00",
+              base: "main",
+              draft: false,
+              author: "lea-v",
+              fork: true,
+              review: "changes",
+            },
+            {
+              number: 15,
+              title: "Release notes builder",
+              url: `${webUrl}/pull/15`,
+              head: "snyk-upgrade-1",
+              headSha: "38eaa05b",
+              base: "main",
+              draft: true,
+              author: "demo-user",
+              fork: false,
+              review: "waiting",
             },
           ],
+          pipelines: [
+            mockRun(41, "CI", "sliding-underline", "79d1fbcd", "running", 3 * 60, 0),
+            mockRun(40, "CI", "main", "b5f8f02c", "success", 2 * 3600, 4 * 60 + 12),
+            mockRun(39, "Release", "main", "b5f8f02c", "failure", 2 * 3600 + 30, 58),
+            mockRun(38, "CI", "sliding-underline", "79d1fbcd", "canceled", 26 * 3600, 2 * 60),
+          ],
+          releases: [
+            { id: 3, tag: "v0.4.0", name: "v0.4.0", draft: true, prerelease: false, date: new Date(Date.now() - 3600e3).toISOString(), url: `${webUrl}/releases/tag/v0.4.0` },
+            { id: 2, tag: "v0.3.0", name: "Sliding underline", draft: false, prerelease: false, date: new Date(Date.now() - 9 * 86400e3).toISOString(), url: `${webUrl}/releases/tag/v0.3.0` },
+            { id: 1, tag: "v0.3.0-rc.1", name: "v0.3.0-rc.1", draft: false, prerelease: true, date: new Date(Date.now() - 12 * 86400e3).toISOString(), url: `${webUrl}/releases/tag/v0.3.0-rc.1` },
+          ],
+          extrasError: null,
           checks: [
             { branch: "main", sha: "b5f8f02c", checks: checks("success", 3, 0, 0) },
             { branch: "sliding-underline", sha: "79d1fbcd", checks: checks("pending", 2, 0, 1) },
@@ -999,6 +1052,35 @@ export function installMockIpc() {
           onRemote: false,
           remote: "origin",
         };
+      case "fetch_request_head":
+        console.info(cmd, a);
+        return "38eaa05b";
+      case "check_out_fork_request":
+        console.info(cmd, a);
+        return `Checked out #${a.number as number} as pr-${a.number as number} (mock).`;
+      case "run_pipeline_again":
+        console.info(cmd, a);
+        return "GitHub runs the failed jobs again (mock).";
+      case "release_draft":
+        return {
+          previous: "v0.3.0",
+          notes: "Changes since v0.3.0:\n\n" + mixedCommits().map((c) => `- ${c.subject}`).join("\n"),
+          commits: mixedCommits().length,
+          onRemote: false,
+          remote: "origin",
+          drafts: !gitlab,
+        };
+      case "create_release": {
+        console.info(cmd, a);
+        const r = a.release as { tag: string; name: string; publish: boolean };
+        return { id: 9, tag: r.tag, name: r.name || r.tag, draft: !r.publish, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases` };
+      }
+      case "publish_release":
+      case "delete_release_draft":
+        console.info(cmd, a);
+        return cmd === "publish_release"
+          ? { id: a.id, tag: "v0.4.0", name: "v0.4.0", draft: false, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases` }
+          : null;
       case "create_pr":
         console.info(cmd, a);
         return {

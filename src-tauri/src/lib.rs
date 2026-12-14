@@ -1232,6 +1232,52 @@ async fn create_pr(
         .await
 }
 
+/// Fetch the head of a pull or merge request (also from a fork) and return its commit.
+#[tauri::command]
+async fn fetch_request_head(repo: String, number: u64) -> Result<String, String> {
+    blocking(move || forge::requests::fetch_head(&PathBuf::from(repo), number)).await
+}
+
+/// Check out a pull or merge request from a fork as the local branch `pr-<n>`.
+#[tauri::command]
+async fn check_out_fork_request(repo: String, number: u64) -> Result<String, String> {
+    blocking(move || forge::requests::check_out_fork(&PathBuf::from(repo), number)).await
+}
+
+/// Run the failed jobs of a pipeline again.
+#[tauri::command]
+async fn run_pipeline_again(repo: String, id: u64) -> Result<String, String> {
+    blocking(move || forge::pipelines::run_again(&PathBuf::from(repo), id)).await
+}
+
+/// Notes for a release of `tag`, drafted from the commits since the tag before it.
+#[tauri::command]
+async fn release_draft(repo: String, tag: String) -> Result<forge::releases::ReleaseDraft, String> {
+    blocking(move || forge::releases::draft(&PathBuf::from(repo), &tag)).await
+}
+
+/// Make a release from a tag (a draft on GitHub unless `publish`), pushing the tag first when
+/// the remote does not have it.
+#[tauri::command]
+async fn create_release(
+    repo: String,
+    release: forge::releases::NewRelease,
+) -> Result<forge::releases::Release, String> {
+    blocking(move || forge::releases::create(&PathBuf::from(repo), &release)).await
+}
+
+/// Publish a draft release (GitHub).
+#[tauri::command]
+async fn publish_release(repo: String, id: u64) -> Result<forge::releases::Release, String> {
+    blocking(move || forge::releases::publish(&PathBuf::from(repo), id)).await
+}
+
+/// Delete a draft release (GitHub).
+#[tauri::command]
+async fn delete_release_draft(repo: String, id: u64) -> Result<(), String> {
+    blocking(move || forge::releases::delete_draft(&PathBuf::from(repo), id)).await
+}
+
 /// Colors the native title bar like the toolbar (Windows 11).
 #[tauri::command]
 fn set_title_bar_color(
@@ -1566,6 +1612,13 @@ pub fn run() {
             github_status,
             cached_forge_status,
             github_sign_in,
+            fetch_request_head,
+            check_out_fork_request,
+            run_pipeline_again,
+            release_draft,
+            create_release,
+            publish_release,
+            delete_release_draft,
             push_branch,
             pr_draft,
             create_pr,
