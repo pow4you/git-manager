@@ -6,7 +6,7 @@ Building, testing and running the app from source, with the notes from the origi
 
 - git 2.40+ on PATH
 - Rust (stable, via rustup) and, on Windows, the MSVC build tools and WebView2
-- Node 20+ and pnpm 8
+- Node 22.12+ (needed by Vite 8 and Vitest 5) and pnpm 8
 
 On this machine Node comes from WebStorm and pnpm through npx:
 
@@ -19,7 +19,7 @@ npx -y pnpm@8.15.9 tauri dev
 ## Tests
 
 ```powershell
-cd src-tauri; cargo test
+cd src-tauri; cargo test; cd ..
 npx -y pnpm@8.15.9 test
 ```
 

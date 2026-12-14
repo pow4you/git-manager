@@ -8,7 +8,7 @@ Resplit never touches the work tree: each commit is cherry-picked in memory with
 
 ## GitHub access
 
-GitHub access reuses Git Credential Manager: the app asks for the pinned account's token with `git credential fill` (GCM shows its sign-in window the first time) and keeps it in memory only. After the first successful API call with a token, the app runs `git credential approve`, as git does after a push, so GCM keeps a token from a new sign-in. "Sign in again" in Settings, Accounts runs `git credential reject` and signs in anew. PRs and checks are loaded on repo switch, Fetch, Refresh, and on window focus at most every two minutes (can be turned off in Settings, General). `GIT_MANAGER_GITHUB_API` points the app at another API base (used by the tests).
+GitHub access reuses Git Credential Manager: the app asks for the pinned account's token with `git credential fill` (GCM shows its sign-in window the first time) and keeps its copy in memory only (GCM keeps the credential in its own store). After the first successful API call with a token, the app runs `git credential approve`, as git does after a push, so GCM keeps a token from a new sign-in. "Sign in again" in Settings, Accounts runs `git credential reject` and signs in anew. PRs and checks are loaded on repo switch, Fetch, Refresh, and on window focus at most every two minutes (can be turned off in Settings, General). `GIT_MANAGER_GITHUB_API` points the app at another API base (used by the tests).
 
 ## Reshape
 

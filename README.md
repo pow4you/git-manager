@@ -39,7 +39,7 @@ Git Manager is deliberately conservative about operations that rewrite refs:
 - Reshape, resplit, merge, move, copy, revert, reset, branch rename/delete, commit splitting and date spreading record an **Undo** step.
 - Staging works on the real Git index, so the app, your IDE and `git status` agree. Line staging applies a patch with `git apply --cached` and refuses selections made from an outdated diff.
 - Menu items explain what they do in plain language and show the Git command on hover. Unavailable actions say why.
-- GitHub tokens are obtained through Git Credential Manager and kept in memory only.
+- GitHub tokens are obtained through Git Credential Manager; the app keeps its copy in memory only, while Git Credential Manager stores the credential in its own configured store.
 
 That does not make history rewriting harmless — pushed commits, protected branches and uncommitted work still need care — but operations are previewed, refused when their assumptions no longer hold, and made undoable where Git allows it.
 
@@ -53,7 +53,7 @@ The roadmap and design notes live in [PLAN.md](PLAN.md).
 
 - Git **2.40 or newer** on `PATH`
 - Rust stable, via rustup
-- Node **20 or newer**
+- Node **22.12 or newer** (Vite 8 and Vitest 5 need it)
 - pnpm **8**
 - On Windows: MSVC build tools and WebView2
 
