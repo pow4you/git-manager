@@ -16,56 +16,81 @@ use crate::git;
 use crate::profiles::CREDENTIAL_KEY;
 use crate::reshape::{ensure_idle, rev};
 
+/// The GitHub repository a git remote points to.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubRepo {
+    /// The owner (user or organization).
     pub owner: String,
+    /// The repository name.
     pub name: String,
     /// Name of the git remote that points to it.
     pub remote: String,
+    /// The repository's page, `https://github.com/owner/name`.
     pub web_url: String,
 }
 
+/// An open pull request.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PullRequest {
+    /// The PR number.
     pub number: u64,
+    /// The title.
     pub title: String,
+    /// Its page on GitHub.
     pub url: String,
+    /// The branch it merges from.
     pub head: String,
+    /// The commit at the head of that branch.
     pub head_sha: String,
+    /// The branch it merges into.
     pub base: String,
+    /// A draft PR.
     pub draft: bool,
+    /// The author's login.
     pub author: String,
 }
 
+/// The combined check results of one commit.
 #[derive(Serialize, Debug, Clone, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Checks {
     /// `success`, `failure`, `pending` or `none` (no checks reported).
     pub state: String,
+    /// Checks that succeeded.
     pub passed: usize,
+    /// Checks that failed.
     pub failed: usize,
+    /// Checks still running or queued.
     pub pending: usize,
     /// Page to open: the first failing check, else the first one.
     pub url: Option<String>,
 }
 
+/// The checks of one branch's tip.
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct BranchChecks {
     /// Branch name on the GitHub remote.
     pub branch: String,
+    /// The commit the checks ran on.
     pub sha: String,
+    /// The combined results.
     pub checks: Checks,
 }
 
+/// What the toolbar and sidebar show about GitHub for a repository.
 #[derive(Serialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct GithubStatus {
+    /// The GitHub repository, if a remote points to one.
     pub repo: Option<GithubRepo>,
+    /// The GitHub login the repository uses.
     pub login: Option<String>,
+    /// Open pull requests.
     pub prs: Vec<PullRequest>,
+    /// Check results of the branches with pull requests (at most [`MAX_CHECKED`]).
     pub checks: Vec<BranchChecks>,
     /// The repository's default branch on GitHub.
     pub default_branch: Option<String>,
@@ -73,6 +98,7 @@ pub struct GithubStatus {
     pub error: Option<String>,
 }
 
+/// The most branches whose checks are loaded.
 const MAX_CHECKED: usize = 20;
 
 /// `owner/name` from an https or ssh GitHub remote URL.
@@ -115,21 +141,25 @@ pub fn repo_of(repo: &Path) -> Option<GithubRepo> {
     })
 }
 
+/// The API base URL; `GIT_MANAGER_GITHUB_API` overrides it for tests.
 fn api_base() -> String {
     std::env::var("GIT_MANAGER_GITHUB_API").unwrap_or_else(|_| "https://api.github.com".into())
 }
 
+/// Tokens by login, cached in memory for the session.
 fn tokens() -> &'static Mutex<HashMap<String, String>> {
     static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+/// The GitHub login the repository is set up with (`credential.https://github.com.username`).
 fn login_of(repo: &Path) -> Option<String> {
     git::try_run(repo, &["config", "--get", CREDENTIAL_KEY])
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
 }
 
+/// The `git credential` request for a login on github.com.
 fn credential_request(login: &str) -> String {
     format!("protocol=https\nhost=github.com\nusername={login}\n\n")
 }
@@ -160,6 +190,8 @@ pub(crate) fn remember(login: &str, token: &str) {
         .insert(login.to_string(), token.to_string());
 }
 
+/// The token of `login`: from the session cache, else from `git credential fill` (GCM may
+/// show its sign-in).
 fn token(repo: &Path, login: &str) -> Result<String, String> {
     if let Some(t) = tokens().lock().unwrap().get(login) {
         return Ok(t.clone());
@@ -185,6 +217,7 @@ fn token(repo: &Path, login: &str) -> Result<String, String> {
     Ok(token)
 }
 
+/// Forget a login's token, so the next call asks GCM again.
 fn forget(login: &str) {
     tokens().lock().unwrap().remove(login);
     approved().lock().unwrap().remove(login);
@@ -202,10 +235,13 @@ pub fn sign_in_again(repo: &Path) -> Result<(), String> {
     token(repo, &login).map(|_| ())
 }
 
+/// A GitHub API client for one login.
 pub(crate) struct Client {
+    /// The HTTP agent (20 second timeout).
     agent: ureq::Agent,
     /// None for the endpoints that need no sign-in (gitignore templates).
     token: Option<String>,
+    /// The login the token belongs to; empty for anonymous calls.
     login: String,
     /// Folder git runs in for credential calls.
     dir: PathBuf,
@@ -220,6 +256,7 @@ impl Client {
         Some(Client::with_token(repo, &login, Some(token)))
     }
 
+    /// A client for the repository's login, signing in when needed.
     fn new(repo: &Path) -> Result<Client, String> {
         let login = login_of(repo).ok_or(
             "Choose a profile with a GitHub login for this repo to see pull requests and checks.",
@@ -233,10 +270,12 @@ impl Client {
         Ok(Client::with_token(dir, login, Some(token)))
     }
 
+    /// A client without a token, for public endpoints.
     pub(crate) fn anonymous() -> Client {
         Client::with_token(&std::env::temp_dir(), "", None)
     }
 
+    /// A client with a known token (or none).
     pub(crate) fn with_token(dir: &Path, login: &str, token: Option<String>) -> Client {
         let agent = ureq::AgentBuilder::new()
             .timeout(Duration::from_secs(20))
@@ -345,6 +384,7 @@ fn api_message(code: u16, body: &Value) -> String {
     text
 }
 
+/// A pull request from the API's JSON.
 fn parse_pr(v: &Value) -> PullRequest {
     PullRequest {
         number: v["number"].as_u64().unwrap_or(0),
@@ -471,6 +511,7 @@ fn checked_branches(repo: &Path, gh: &GithubRepo, prs: &[PullRequest]) -> Vec<(S
     out
 }
 
+/// The repository's GitHub state. Never fails: errors go into [`GithubStatus::error`].
 pub fn status(repo: &Path) -> GithubStatus {
     let mut st = GithubStatus {
         repo: repo_of(repo),
@@ -486,6 +527,7 @@ pub fn status(repo: &Path) -> GithubStatus {
     st
 }
 
+/// Load default branch, open pull requests and their checks into `st`.
 fn load_remote_state(repo: &Path, gh: &GithubRepo, st: &mut GithubStatus) -> Result<(), String> {
     let client = Client::new(repo)?;
     let base = format!("/repos/{}/{}", gh.owner, gh.name);
@@ -530,16 +572,21 @@ pub fn push(repo: &Path, branch: &str) -> Result<String, String> {
     Ok(format!("Pushed {branch} to {remote}."))
 }
 
+/// A suggested pull request, for the Create PR dialog.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct PrDraft {
+    /// Suggested title (the subject of a single commit, else from the branch name).
     pub title: String,
+    /// Suggested body (the commit list).
     pub body: String,
     /// Commits on the branch that the base does not have.
     pub commits: usize,
     /// Commits the GitHub remote does not have yet; they are pushed before the PR is opened.
     pub unpushed: usize,
+    /// The branch already exists on the GitHub remote.
     pub on_remote: bool,
+    /// The GitHub remote's name.
     pub remote: String,
 }
 

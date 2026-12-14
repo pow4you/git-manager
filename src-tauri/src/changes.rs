@@ -17,16 +17,21 @@ use crate::numstat::{self, LineCount};
 /// Above this many diff lines the UI shows a notice instead of the hunks.
 const MAX_LINES: usize = 5000;
 
+/// A changed file in the working tree or the index.
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct FileStatus {
+    /// The path, relative to the repository root.
     pub path: String,
+    /// The path before a rename or copy.
     pub old_path: Option<String>,
     /// Index status letter from `git status`, `.` when unchanged.
     pub index: String,
     /// Work tree status letter, `.` when unchanged.
     pub worktree: String,
+    /// Not tracked by git.
     pub untracked: bool,
+    /// Has unresolved merge conflicts.
     pub conflicted: bool,
     /// `none`, `partial` or `all`: how much of the file's change is staged.
     pub staged: String,
@@ -34,6 +39,7 @@ pub struct FileStatus {
     pub lines: Option<LineCount>,
 }
 
+/// The changed files (`git status --porcelain=v2`), untracked ones included.
 pub fn status(repo: &Path) -> Result<Vec<FileStatus>, String> {
     let out = git::run(
         repo,
@@ -130,8 +136,11 @@ fn add_line_counts(repo: &Path, files: &mut [FileStatus]) {
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitFileDiff {
+    /// The file's path in the commit.
     pub path: String,
+    /// The diff.
     pub section: Section,
+    /// The diff is too large to show; hunks are left out.
     pub too_large: bool,
     /// False when the content is not UTF-8 text.
     pub text: bool,
@@ -139,6 +148,7 @@ pub struct CommitFileDiff {
     pub first_parent: Option<String>,
 }
 
+/// The diff of one file of a commit against its parent (`old_path` for renames).
 pub fn commit_file_diff(
     repo: &Path,
     hash: &str,
@@ -208,48 +218,67 @@ pub fn commit_file_diff(
     Ok(diff)
 }
 
+/// One line of a hunk.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DiffLine {
     /// ` ` context, `+` added, `-` removed.
     pub kind: char,
+    /// The text without the leading marker.
     pub text: String,
+    /// Line number in the old file; None for added lines.
     pub old_no: Option<u32>,
+    /// Line number in the new file; None for removed lines.
     pub new_no: Option<u32>,
     /// Followed by "\ No newline at end of file".
     pub no_newline: bool,
 }
 
+/// A hunk of a diff.
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Hunk {
     /// Fingerprint of the header and lines; selections must name it, so a selection made on
     /// an older version of the diff is refused instead of staging the wrong lines.
     pub id: String,
+    /// The `@@ -a,b +c,d @@` line.
     pub header: String,
+    /// First line in the old file.
     pub old_start: u32,
+    /// Lines in the old file.
     pub old_count: u32,
+    /// First line in the new file.
     pub new_start: u32,
+    /// Lines in the new file.
     pub new_count: u32,
+    /// The lines, context included.
     pub lines: Vec<DiffLine>,
 }
 
+/// The staged or unstaged half of a file's changes.
 #[derive(Serialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Section {
     /// The `diff --git` header block, reused when building patches.
     #[serde(skip)]
     pub header: Vec<String>,
+    /// The hunks.
     pub hunks: Vec<Hunk>,
+    /// Binary content: no hunks.
     pub binary: bool,
 }
 
+/// A changed file's staged and unstaged diffs, for line staging.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct FileDiff {
+    /// The file's path.
     pub path: String,
+    /// Changes in the index against HEAD.
     pub staged: Section,
+    /// Changes in the work tree against the index.
     pub unstaged: Section,
+    /// The file is untracked (its content shows as unstaged additions).
     pub untracked: bool,
     /// Hunks were left out because the diff is too large to show.
     pub too_large: bool,
@@ -257,6 +286,7 @@ pub struct FileDiff {
     pub line_staging: bool,
 }
 
+/// A hunk's id: a hash of its header and lines.
 fn fingerprint(h: &Hunk) -> String {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -268,11 +298,13 @@ fn fingerprint(h: &Hunk) -> String {
     format!("{:016x}", hasher.finish())
 }
 
+/// Set a finished hunk's id.
 fn finish_hunk(mut h: Hunk) -> Hunk {
     h.id = fingerprint(&h);
     h
 }
 
+/// Parse `12,3` (or `12`, a count of 1) from a hunk header.
 fn parse_range(s: &str) -> (u32, u32) {
     match s.split_once(',') {
         Some((a, b)) => (a.parse().unwrap_or(0), b.parse().unwrap_or(0)),
@@ -280,6 +312,7 @@ fn parse_range(s: &str) -> (u32, u32) {
     }
 }
 
+/// The old start, old count, new start and new count of an `@@` line.
 fn parse_hunk_header(line: &str) -> Option<(u32, u32, u32, u32)> {
     let inner = line.strip_prefix("@@ ")?;
     let end = inner.find(" @@")?;
@@ -373,6 +406,7 @@ pub fn parse_diff(out: &str) -> Section {
     section
 }
 
+/// `git diff` arguments for one path, staged (`cached`) or not.
 fn diff_args(cached: bool, path: &str) -> Vec<&str> {
     let mut args = vec!["diff", "--no-ext-diff", "--no-color", "-U3"];
     if cached {
@@ -388,6 +422,7 @@ fn diff_text(repo: &Path, cached: bool, path: &str) -> Result<Option<String>, St
     Ok(String::from_utf8(raw).ok())
 }
 
+/// A hunk header range: `start`, or `start,count` unless the count is 1.
 fn count_header(start: u32, count: u32) -> String {
     if count == 1 {
         format!("{start}")
@@ -441,6 +476,7 @@ fn untracked_section(repo: &Path, path: &str) -> Result<(Section, bool), String>
     Ok((section, true))
 }
 
+/// The staged and unstaged diffs of one file; untracked files diff against nothing.
 pub fn file_diff(repo: &Path, path: &str, untracked: bool) -> Result<FileDiff, String> {
     let mut line_staging = true;
     let staged = if untracked {
@@ -491,6 +527,7 @@ pub fn file_diff(repo: &Path, path: &str, untracked: bool) -> Result<FileDiff, S
     Ok(diff)
 }
 
+/// Lines chosen in one hunk for staging or unstaging.
 #[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Selection {
@@ -686,6 +723,7 @@ pub fn stage_files(repo: &Path, paths: &[String]) -> Result<(), String> {
     git::run(repo, &args).map(|_| ())
 }
 
+/// Unstage whole files (`git reset -q -- <paths>`).
 pub fn unstage_files(repo: &Path, paths: &[String]) -> Result<(), String> {
     if paths.is_empty() {
         return Ok(());

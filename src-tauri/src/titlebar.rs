@@ -59,6 +59,7 @@ pub fn apply(window: &tauri::WebviewWindow, background: &str, text: &str) -> Res
     Ok(())
 }
 
+/// Title bar colors exist only on Windows; elsewhere this does nothing.
 #[cfg(not(windows))]
 pub fn apply(_window: &tauri::WebviewWindow, _background: &str, _text: &str) -> Result<(), String> {
     Ok(())

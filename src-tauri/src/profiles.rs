@@ -14,43 +14,56 @@ use serde::{Deserialize, Serialize};
 
 use crate::git;
 
+/// The git config key that names the GitHub account for https remotes (GCM reads it).
 pub const CREDENTIAL_KEY: &str = "credential.https://github.com.username";
 
+/// A named identity: the name and email commits use, and optionally a GitHub login.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
+    /// Stable id; empty for a profile that is not saved yet.
     pub id: String,
     /// Short label shown in the toolbar, e.g. "Work" or "Personal".
     pub label: String,
+    /// `user.name` for commits.
     pub name: String,
+    /// `user.email` for commits.
     pub email: String,
     /// GitHub login; empty for a profile that only sets name and email.
     #[serde(default)]
     pub login: String,
 }
 
+/// A git config value and the scope it comes from.
 #[derive(Serialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Setting {
+    /// The value; None when the key is not set anywhere.
     pub value: Option<String>,
     /// `local`, `global`, `system` or `worktree`, as reported by `git config --show-scope`.
     pub scope: Option<String>,
 }
 
+/// The identity a repository commits with, read from git config.
 #[derive(Serialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Identity {
+    /// `user.name`.
     pub name: Setting,
+    /// `user.email`.
     pub email: Setting,
+    /// The GitHub login (the credential username for github.com).
     pub login: Setting,
     /// Id of the profile matching name, email and login, if any.
     pub profile: Option<String>,
 }
 
+/// `profiles.json` in the config dir.
 fn store(dir: &Path) -> PathBuf {
     dir.join("profiles.json")
 }
 
+/// The saved profiles; empty when none were saved yet.
 pub fn load(dir: &Path) -> Result<Vec<Profile>, String> {
     let path = store(dir);
     if !path.exists() {
@@ -60,12 +73,14 @@ pub fn load(dir: &Path) -> Result<Vec<Profile>, String> {
     serde_json::from_str(&text).map_err(|e| format!("{} is not valid: {e}", path.display()))
 }
 
+/// Write the profiles.
 fn save(dir: &Path, list: &[Profile]) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let text = serde_json::to_string_pretty(list).map_err(|e| e.to_string())?;
     fs::write(store(dir), text).map_err(|e| e.to_string())
 }
 
+/// Check that a profile has a label, a name and a plausible email.
 fn validate(p: &Profile) -> Result<(), String> {
     if p.label.trim().is_empty() {
         return Err("Give the profile a label.".into());
@@ -112,6 +127,7 @@ pub fn upsert(dir: &Path, mut p: Profile) -> Result<Vec<Profile>, String> {
     Ok(list)
 }
 
+/// Delete the profile with this id; returns the list.
 pub fn delete(dir: &Path, id: &str) -> Result<Vec<Profile>, String> {
     let mut list = load(dir)?;
     list.retain(|p| p.id != id);
@@ -119,6 +135,7 @@ pub fn delete(dir: &Path, id: &str) -> Result<Vec<Profile>, String> {
     Ok(list)
 }
 
+/// A config key's value and scope (`git config --show-scope --get`).
 fn setting(repo: &Path, key: &str) -> Setting {
     let Some(out) = git::try_run(repo, &["config", "--show-scope", "--get", key]) else {
         return Setting::default();
@@ -136,6 +153,7 @@ fn setting(repo: &Path, key: &str) -> Setting {
     }
 }
 
+/// The repository's identity and the profile it matches, if any.
 pub fn identity(repo: &Path, profiles: &[Profile]) -> Identity {
     let mut id = Identity {
         name: setting(repo, "user.name"),

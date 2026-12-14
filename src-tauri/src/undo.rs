@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::git;
 use crate::reshape::{current_branch, ensure_idle, now, read_json, rev, state_dir, write_json};
 
+/// How many operations the undo log keeps.
 const MAX_ENTRIES: usize = 20;
 
 /// One ref changed by an operation. `None` means the ref did not exist (before) or was
@@ -21,12 +22,16 @@ const MAX_ENTRIES: usize = 20;
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RefChange {
+    /// The full ref name, e.g. `refs/heads/main`.
     pub name: String,
+    /// Where the ref pointed before; None when it did not exist.
     pub before: Option<String>,
+    /// Where it points after; None when it was deleted.
     pub after: Option<String>,
 }
 
 impl RefChange {
+    /// A change of the local branch `name`.
     pub fn branch(name: &str, before: Option<String>, after: Option<String>) -> Self {
         RefChange {
             name: format!("refs/heads/{name}"),
@@ -36,12 +41,17 @@ impl RefChange {
     }
 }
 
+/// One operation in the undo log.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 struct Entry {
+    /// What the operation did, e.g. "Rename a to b"; shown on the Undo button.
     label: String,
+    /// When it finished, unix seconds.
     time: i64,
+    /// Every ref it changed.
     refs: Vec<RefChange>,
+    /// Refs that keep the old commits reachable until the entry is dropped.
     backup_refs: Vec<String>,
     /// A `reset --mixed` of the checked-out branch: undone the same way, so the work tree (which
     /// still holds the reset commits as changes) is left alone.
@@ -58,21 +68,31 @@ struct Entry {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LegacyEntry {
+    /// What the operation did.
     label: String,
+    /// The one branch it changed.
     branch: String,
+    /// The branch tip before.
     before: String,
+    /// The branch tip after.
     after: String,
+    /// When it finished, unix seconds.
     time: i64,
+    /// The ref that kept `before` reachable.
     backup_ref: String,
 }
 
+/// An entry in either format, for reading old logs.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum AnyEntry {
+    /// The current format.
     Current(Entry),
+    /// The M3 format, converted on load.
     Legacy(LegacyEntry),
 }
 
+/// Read the undo log, converting old entries; empty when there is none.
 fn load(repo: &Path) -> Vec<Entry> {
     let Some(raw) = state_dir(repo)
         .ok()
@@ -95,10 +115,12 @@ fn load(repo: &Path) -> Vec<Entry> {
         .collect()
 }
 
+/// Write the undo log.
 fn save(repo: &Path, entries: &[Entry]) -> Result<(), String> {
     write_json(&state_dir(repo)?.join("undo.json"), &entries)
 }
 
+/// Delete the backup refs of an entry that leaves the log.
 fn drop_backups(repo: &Path, entry: &Entry) {
     for r in &entry.backup_refs {
         let _ = git::run(repo, &["update-ref", "-d", r]);
@@ -134,6 +156,7 @@ pub fn record_via(
     record_entry(repo, label, changes, true, Some(via.to_string()))
 }
 
+/// Record an entry (see [`record`]); `mixed` and `via` describe a `reset --mixed`.
 fn record_entry(
     repo: &Path,
     label: &str,
@@ -181,6 +204,7 @@ fn record_entry(
     save(repo, &log)
 }
 
+/// A branch name without `refs/heads/`.
 fn short(name: &str) -> &str {
     name.strip_prefix("refs/heads/").unwrap_or(name)
 }

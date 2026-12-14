@@ -29,6 +29,7 @@ const MAX_BRANCHES: usize = 12;
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Lane {
+    /// The branch name.
     pub branch: String,
     /// `current`, `existing` or `new`.
     pub kind: &'static str,
@@ -36,6 +37,7 @@ pub struct Lane {
     pub start: Option<String>,
     /// A new branch: the parent branch it goes under.
     pub parent: Option<String>,
+    /// Why the commits go on this branch, for the review.
     pub reason: String,
 }
 
@@ -43,13 +45,19 @@ pub struct Lane {
 pub struct Context {
     /// The checked-out branch; None when detached or before the first commit.
     pub head: Option<String>,
+    /// The checked-out branch takes no commits (a protected branch of the layout).
     pub protected: bool,
     /// Where the layout starts new branches.
     pub start_from: Option<String>,
+    /// Commits on the checked-out branch may start child branches.
     pub branch_off: bool,
+    /// The default branch.
     pub default: Option<String>,
+    /// The checked-out branch's parent, if it has one.
     pub parent: Option<String>,
+    /// The checked-out branch's child branches.
     pub kids: Vec<String>,
+    /// The checked-out branch is the default branch.
     pub on_default: bool,
     /// The checked-out branch's own commits, with what they do.
     pub own: Vec<CommitFoot>,
@@ -57,6 +65,7 @@ pub struct Context {
     pub others: Vec<(String, Vec<CommitFoot>)>,
 }
 
+/// Up to 50 non-merge commits of `range`, oldest first.
 fn commits_in(repo: &Path, range: &str) -> Vec<String> {
     git::try_run(repo, &["rev-list", "--reverse", "--no-merges", "-n", "50", range])
         .unwrap_or_default()
@@ -321,6 +330,7 @@ pub fn place(
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BranchSuggestion {
+    /// The suggested branch name.
     pub name: String,
     /// Oldest first.
     pub commits: Vec<String>,

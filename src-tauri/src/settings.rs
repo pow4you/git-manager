@@ -15,14 +15,18 @@ fn default_stale_days() -> u32 {
     90
 }
 
+/// Serde default for settings that start on.
 fn yes() -> bool {
     true
 }
 
+/// Default for [`Settings::theme`].
 fn system() -> String {
     "system".into()
 }
 
+/// Everything in Settings, as saved in `settings.json`. Missing keys load as their defaults,
+/// so files from older versions keep working.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -130,6 +134,7 @@ fn same_path(a: &str, b: &str) -> bool {
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolvedIde {
+    /// The IDE to use; None when nothing is chosen or installed.
     pub choice: Option<IdeChoice>,
     /// `repo`, `default` or `detected`; `none` when nothing is installed or chosen.
     pub source: String,

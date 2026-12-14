@@ -61,6 +61,7 @@ pub enum Process {
 }
 
 impl Process {
+    /// The log file name without `.log`.
     fn file_stem(self) -> &'static str {
         match self {
             Process::App => "git-manager",
@@ -71,13 +72,18 @@ impl Process {
 
 /// The open log file and how many bytes it holds.
 struct Sink {
+    /// The log folder.
     dir: PathBuf,
+    /// The file name without `.log`.
     stem: &'static str,
+    /// The current file; None when it could not be opened.
     file: Option<File>,
+    /// Bytes in the current file.
     size: u64,
 }
 
 impl Sink {
+    /// The path of file `n`: 0 is the current one, 1 the newest rotated one.
     fn path(&self, n: usize) -> PathBuf {
         if n == 0 {
             self.dir.join(format!("{}.log", self.stem))
@@ -86,9 +92,14 @@ impl Sink {
         }
     }
 
+    /// Open (or create) the current file for appending.
     fn open(&mut self) {
         let path = self.path(0);
-        self.file = OpenOptions::new().create(true).append(true).open(&path).ok();
+        self.file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .ok();
         self.size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     }
 
@@ -102,6 +113,7 @@ impl Sink {
         self.open();
     }
 
+    /// Append a line, rotating first if it would push the file past [`MAX_FILE_BYTES`].
     fn write(&mut self, line: &str) {
         if self.size > 0 && self.size + line.len() as u64 > MAX_FILE_BYTES {
             self.rotate();
@@ -116,11 +128,14 @@ impl Sink {
 
 /// The global logger: filters by level and writes formatted lines to the [`Sink`].
 struct FileLogger {
+    /// Where records go; None without a config dir.
     sink: Mutex<Option<Sink>>,
+    /// Also print records to stderr (debug builds).
     echo: bool,
 }
 
 impl FileLogger {
+    /// Records of this crate pass at any level; other crates' only up to `warn`.
     fn allows(&self, metadata: &Metadata) -> bool {
         let own = metadata.target().starts_with(env!("CARGO_CRATE_NAME"));
         own || metadata.level() <= OTHER_CRATES_MAX.min(log::max_level())
@@ -162,6 +177,7 @@ impl Log for FileLogger {
     }
 }
 
+/// The installed logger.
 static LOGGER: OnceLock<FileLogger> = OnceLock::new();
 
 /// The folder the log files go to, given the app's config dir.
@@ -211,9 +227,11 @@ pub fn set_level(setting: Option<&str>) {
         .and_then(|v| parse_level(&v))
         .or_else(|| setting.and_then(parse_level))
         .unwrap_or(DEFAULT_LEVEL);
-    if level != log::max_level() {
-        log::set_max_level(level);
-        log::info!("log level set to {level}");
+    let before = log::max_level();
+    log::set_max_level(level);
+    // The first call (from `init`) is reported by the start line instead.
+    if before != LevelFilter::Off && before != level {
+        log::info!("log level changed from {before} to {level}");
     }
 }
 

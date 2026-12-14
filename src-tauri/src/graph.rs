@@ -15,9 +15,11 @@ use crate::git;
 /// Hash of the pseudo row for uncommitted changes at the top of the graph.
 pub const WORK_TREE: &str = "worktree";
 
+/// A branch, tag or HEAD label on a graph row.
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct RefLabel {
+    /// The short ref name, e.g. `main` or `origin/main`.
     pub name: String,
     /// `head` (checked-out branch or detached HEAD), `local`, `remote` or `tag`.
     pub kind: String,
@@ -36,33 +38,49 @@ pub struct StashRow {
     pub branch: Option<String>,
 }
 
+/// One row of the history graph: a commit (or stash) and the lines drawn around it.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
+    /// The full hash.
     pub hash: String,
+    /// Parent hashes, first parent first.
     pub parents: Vec<String>,
+    /// The author's name.
     pub author: String,
+    /// The author's email.
     pub email: String,
+    /// Author date, unix seconds.
     pub time: i64,
+    /// The subject line.
     pub subject: String,
     /// The message has more than its subject line.
     pub has_body: bool,
+    /// The column of the commit's dot.
     pub col: usize,
+    /// Lines in the row's top half, as `[from column, to column]`.
     pub top: Vec<[usize; 2]>,
+    /// Lines in the row's bottom half, as `[from column, to column]`.
     pub bottom: Vec<[usize; 2]>,
     /// Columns whose line in the top or bottom half is dotted (a stash's line to its base).
     pub dotted_top: Vec<usize>,
+    /// Columns whose bottom-half line is dotted.
     pub dotted_bottom: Vec<usize>,
+    /// Branch, tag and HEAD labels on the commit.
     pub refs: Vec<RefLabel>,
     /// A folded merge: how many commits it hides.
     pub folded: Option<usize>,
+    /// Set when the row is a stash rather than a commit.
     pub stash: Option<StashRow>,
 }
 
+/// The history graph: rows in topological order, newest first.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Graph {
+    /// The rows.
     pub rows: Vec<Row>,
+    /// The widest row's column count.
     pub max_cols: usize,
     /// The log was cut off at the limit; older history is not shown.
     pub truncated: bool,
@@ -70,6 +88,7 @@ pub struct Graph {
 
 /// Lane assignment for commits given in topological order (children before parents).
 pub struct Layout {
+    /// The lanes, by column; None for a free column.
     lanes: Vec<Option<Lane>>,
     /// The default branch's tip while it is not placed yet: column 0 waits for it.
     trunk: Option<String>,
@@ -78,15 +97,23 @@ pub struct Layout {
 /// A lane waiting for a commit; dotted while it is a stash's line to its base.
 #[derive(Clone)]
 struct Lane {
+    /// The commit the lane waits for.
     hash: String,
+    /// The lane is a stash's dotted line to its base.
     dotted: bool,
 }
 
+/// Where a commit goes and which lines its row draws (see [`Row`]).
 pub struct Placement {
+    /// The column of the dot.
     pub col: usize,
+    /// Lines in the top half, `[from, to]`.
     pub top: Vec<[usize; 2]>,
+    /// Lines in the bottom half, `[from, to]`.
     pub bottom: Vec<[usize; 2]>,
+    /// Columns whose top-half line is dotted.
     pub dotted_top: Vec<usize>,
+    /// Columns whose bottom-half line is dotted.
     pub dotted_bottom: Vec<usize>,
 }
 
@@ -97,6 +124,7 @@ impl Default for Layout {
 }
 
 impl Layout {
+    /// An empty layout.
     pub fn new() -> Self {
         Layout {
             lanes: Vec::new(),
@@ -112,10 +140,13 @@ impl Layout {
         }
     }
 
+    /// Whether lane `i` waits for `hash`.
     fn waits_for(&self, i: usize, hash: &str) -> bool {
         self.lanes[i].as_ref().is_some_and(|l| l.hash == hash)
     }
 
+    /// A free column (not `except`), opening a new one when none is free; column 0 stays
+    /// reserved while the trunk is not placed.
     fn free_lane(&mut self, except: usize) -> usize {
         let reserved = self.trunk.is_some();
         if reserved && self.lanes.is_empty() {
@@ -228,6 +259,7 @@ impl Layout {
     }
 }
 
+/// Branch, tag and HEAD labels by the commit they point at.
 fn ref_labels(repo: &Path) -> HashMap<String, Vec<RefLabel>> {
     let mut map: HashMap<String, Vec<RefLabel>> = HashMap::new();
     let Some(out) = git::try_run(
@@ -304,13 +336,21 @@ pub fn load(repo: &Path, limit: usize) -> Result<Graph, String> {
 
 /// One commit from the log, before layout.
 struct Commit {
+    /// The full hash.
     hash: String,
+    /// Parent hashes.
     parents: Vec<String>,
+    /// The author's name.
     author: String,
+    /// The author's email.
     email: String,
+    /// Author date, unix seconds.
     time: i64,
+    /// The subject line.
     subject: String,
+    /// The message has more than its subject line.
     has_body: bool,
+    /// Set for a stash.
     stash: Option<StashRow>,
 }
 
@@ -436,6 +476,8 @@ fn insert_stashes(commits: &mut Vec<Commit>, stashes: Vec<(Commit, String)>) {
     }
 }
 
+/// Load and lay out up to `limit` commits of every branch (and stashes, if asked), folding
+/// the merges in `opts.folded`. A repository without commits gives an empty graph.
 pub fn load_with(repo: &Path, limit: usize, opts: &Options) -> Result<Graph, String> {
     let has_commits = git::try_run(repo, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_some()
         || git::try_run(
@@ -591,30 +633,45 @@ pub fn load_with(repo: &Path, limit: usize, opts: &Options) -> Result<Graph, Str
     })
 }
 
+/// A file changed by a commit.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct FileChange {
     /// Single letter: A, M, D, R, C, T.
     pub status: String,
+    /// The path after the change.
     pub path: String,
+    /// The path before a rename or copy.
     pub old_path: Option<String>,
+    /// Lines added and deleted; None when they could not be counted.
     pub lines: Option<crate::numstat::LineCount>,
 }
 
+/// What the commit panel shows about one commit.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitDetail {
+    /// The full hash.
     pub hash: String,
+    /// Parent hashes.
     pub parents: Vec<String>,
+    /// The author's name.
     pub author: String,
+    /// The author's email.
     pub email: String,
+    /// Author date, unix seconds.
     pub time: i64,
+    /// The committer's name.
     pub committer: String,
+    /// Commit date, unix seconds.
     pub commit_time: i64,
+    /// The full message.
     pub message: String,
+    /// The files it changed, against its first parent.
     pub files: Vec<FileChange>,
 }
 
+/// Parse `git diff --name-status -z` output.
 fn parse_name_status(out: &str) -> Vec<FileChange> {
     let mut parts = out.split('\0').filter(|s| !s.is_empty());
     let mut files = Vec::new();
@@ -647,6 +704,8 @@ pub fn is_stash(repo: &Path, hash: &str) -> bool {
         .is_some_and(|out| out.lines().any(|l| l.trim() == hash))
 }
 
+/// The commit panel's view of a commit: message, people, dates and changed files with line
+/// counts.
 pub fn detail(repo: &Path, hash: &str) -> Result<CommitDetail, String> {
     let out = git::run(
         repo,

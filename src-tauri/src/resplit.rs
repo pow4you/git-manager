@@ -23,41 +23,53 @@ use crate::reshape::{PlanCommit, current_branch, ensure_clean, ensure_idle, rev}
 use crate::undo::{self, RefChange};
 use crate::{branches, git, merge};
 
+/// A branch to split, for the Resplit board.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
+    /// The branch to split.
     pub branch: String,
     /// Ref the new branches are cut from, as given or chosen (e.g. `origin/main`).
     pub base_ref: String,
     /// Its current commit; `create` refuses if the base moved in the meantime.
     pub base: String,
+    /// The subject of the base commit.
     pub base_subject: String,
     /// Commits of `branch` that are not on the base, oldest first.
     pub commits: Vec<PlanCommit>,
     /// A branch name for each commit by the repository's naming rule, in the same order.
     pub names: Vec<String>,
+    /// The branch is checked out.
     pub checked_out: bool,
 }
 
+/// A new branch of the resplit and the commits it gets.
 #[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Group {
+    /// The new branch's name.
     pub name: String,
     /// Commits for this branch; they are applied in the source branch's order.
     pub commits: Vec<String>,
 }
 
+/// A commit that does not apply where the resplit puts it.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Conflict {
+    /// The commit's hash.
     pub hash: String,
+    /// Its subject line.
     pub subject: String,
+    /// The files that conflict.
     pub files: Vec<String>,
 }
 
+/// The check of one proposed branch.
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupPreview {
+    /// The branch name.
     pub name: String,
     /// Something wrong with the branch name.
     pub problem: Option<String>,
@@ -70,13 +82,19 @@ pub struct GroupPreview {
 
 /// Author identity and message of a commit, read from the raw object.
 struct CommitData {
+    /// Author name.
     name: String,
+    /// Author email.
     email: String,
+    /// Author date, as in the commit object (`<seconds> <offset>`).
     date: String,
+    /// The full message.
     message: String,
+    /// Parent hashes.
     parents: Vec<String>,
 }
 
+/// Read a commit object's author, message and parents.
 fn read_commit(repo: &Path, hash: &str) -> Result<CommitData, String> {
     let raw = git::run(repo, &["cat-file", "commit", hash])?;
     let (head, message) = raw.split_once("\n\n").unwrap_or((raw.as_str(), ""));
@@ -191,6 +209,8 @@ pub(crate) fn pick(
     Ok(Ok(new))
 }
 
+/// The ref to cut new branches from: the one given, else the remote default branch, else
+/// the local one.
 fn resolve_base(repo: &Path, base: Option<&str>) -> Result<String, String> {
     if let Some(b) = base {
         return Ok(b.to_string());
@@ -201,6 +221,8 @@ fn resolve_base(repo: &Path, base: Option<&str>) -> Result<String, String> {
         .ok_or_else(|| "Could not tell the default branch; choose a base.".to_string())
 }
 
+/// The commits of `branch` since it forked from the base, with a suggested branch name for
+/// each.
 pub fn load(repo: &Path, branch: &str, base: Option<&str>) -> Result<Source, String> {
     let base_ref = resolve_base(repo, base)?;
     let base_hash =
@@ -263,6 +285,8 @@ pub fn load(repo: &Path, branch: &str, base: Option<&str>) -> Result<Source, Str
     })
 }
 
+/// Why `name` cannot be used for a new branch of the resplit, if it cannot (`seen` holds the
+/// names already used in this resplit).
 pub(crate) fn name_problem(repo: &Path, name: &str, seen: &HashSet<String>) -> Option<String> {
     if name.trim().is_empty() {
         return Some("Give the branch a name.".into());
@@ -319,6 +343,8 @@ fn normalize(source: &Source, groups: &[Group]) -> Result<Vec<Group>, String> {
     Ok(out)
 }
 
+/// Apply each group's commits on the base in memory and report name problems and the first
+/// conflict.
 fn run_preview(
     repo: &Path,
     source: &Source,
@@ -386,6 +412,8 @@ pub struct Finish<'a> {
     pub into_children: bool,
 }
 
+/// Create the branches of a resplit, as one undoable operation; then delete the source
+/// branch, merge the new branches into `finish.merge_into`, or move it off, as asked.
 pub fn create(
     repo: &Path,
     branch: &str,
@@ -718,18 +746,24 @@ pub(crate) fn pick_dated(repo: &Path, hash: &str, onto: &str) -> Result<Result<S
     Ok(Ok(new.trim().to_string()))
 }
 
+/// The outcome of merging the new branches into a target.
 struct Merges {
+    /// The branch merged into.
     target: String,
+    /// Its tip before.
     before: String,
     /// New tip of the target; None when nothing was merged.
     after: Option<String>,
+    /// The target is checked out.
     checked_out: bool,
+    /// The branches merged so far.
     merged: Vec<String>,
     /// The branch whose merge conflicts, and the files.
     stopped: Option<(String, Vec<String>)>,
 }
 
 impl Merges {
+    /// One sentence on what was merged, out of `total` branches.
     fn summary(&self, total: usize) -> String {
         let t = &self.target;
         match &self.stopped {
@@ -774,6 +808,7 @@ fn pushed_to(repo: &Path, commit: &str) -> Option<String> {
     })
 }
 
+/// The files that differ between two commits.
 fn changed_files(repo: &Path, from: &str, to: &str) -> HashSet<String> {
     git::try_run(
         repo,
@@ -813,6 +848,7 @@ fn dirty_files(repo: &Path) -> Vec<String> {
     .collect()
 }
 
+/// Whether commit `a` is an ancestor of (or equal to) `b`.
 fn is_ancestor(repo: &Path, a: &str, b: &str) -> bool {
     git::run_status(repo, &["merge-base", "--is-ancestor", a, b]).is_ok_and(|(code, _)| code == 0)
 }

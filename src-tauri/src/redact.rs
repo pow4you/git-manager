@@ -70,6 +70,7 @@ pub fn truncate(text: &str, max: usize) -> String {
     format!("{}… [{} more bytes]", &text[..end], text.len() - end)
 }
 
+/// Mask one line (with its newline, if any).
 fn mask_line(line: &str) -> String {
     let (body, newline) = match line.strip_suffix('\n') {
         Some(b) => (b, "\n"),
@@ -107,9 +108,7 @@ fn mask_headers(line: &str) -> String {
             let Some(i) = lower[from..].find(scheme).map(|i| i + from + scheme.len()) else {
                 break;
             };
-            let len = out[i..]
-                .find(char::is_whitespace)
-                .unwrap_or(out.len() - i);
+            let len = out[i..].find(char::is_whitespace).unwrap_or(out.len() - i);
             if len >= 8 && &out[i..i + len] != MASK {
                 out.replace_range(i..i + len, MASK);
                 from = i + MASK.len();

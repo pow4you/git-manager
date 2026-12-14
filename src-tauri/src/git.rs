@@ -48,6 +48,7 @@ pub struct GitCall {
     pub output: String,
 }
 
+/// The history buffer, created on first use.
 fn history_store() -> &'static Mutex<VecDeque<GitCall>> {
     static STORE: OnceLock<Mutex<VecDeque<GitCall>>> = OnceLock::new();
     STORE.get_or_init(|| Mutex::new(VecDeque::with_capacity(HISTORY_LEN)))
@@ -106,8 +107,11 @@ pub fn only_reads(args: &[&str]) -> bool {
 
 /// What one invocation produced, for [`observe`].
 struct Observed<'a> {
+    /// The exit code, as in [`GitCall::exit_code`].
     exit_code: Option<i32>,
+    /// Everything git wrote to stdout.
     stdout: &'a [u8],
+    /// Everything git wrote to stderr.
     stderr: &'a [u8],
     /// Set when git could not be started or waited on.
     error: Option<&'a str>,

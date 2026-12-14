@@ -14,21 +14,25 @@ use crate::reshape::{
 use crate::resplit::pick;
 use crate::undo::{self, RefChange};
 
+/// `refs/heads/<name>`.
 fn head_ref(name: &str) -> String {
     format!("refs/heads/{name}")
 }
 
+/// Whether commit `a` is an ancestor of (or equal to) `b`.
 fn is_ancestor(repo: &Path, a: &str, b: &str) -> Result<bool, String> {
     let (code, _) = git::run_status(repo, &["merge-base", "--is-ancestor", a, b])?;
     Ok(code == 0)
 }
 
+/// A commit's subject line; empty if it cannot be read.
 fn subject(repo: &Path, hash: &str) -> String {
     git::try_run(repo, &["log", "-1", "--format=%s", hash])
         .map(|s| s.trim().to_string())
         .unwrap_or_default()
 }
 
+/// A commit's parent hashes.
 fn parents(repo: &Path, hash: &str) -> Result<Vec<String>, String> {
     let line = git::run(repo, &["rev-list", "--parents", "-n", "1", hash, "--"])?;
     Ok(line
@@ -38,6 +42,7 @@ fn parents(repo: &Path, hash: &str) -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// The full hash of the commit `what` names, or an error naming it.
 fn commit_id(repo: &Path, what: &str) -> Result<String, String> {
     rev(repo, &format!("{what}^{{commit}}")).ok_or_else(|| format!("{what} is not a commit."))
 }
@@ -86,6 +91,7 @@ pub fn branch_name_problem(repo: &Path, name: &str, except: Option<&str>) -> Opt
     None
 }
 
+/// [`branch_name_problem`] as a `Result`.
 fn check_name(repo: &Path, name: &str, except: Option<&str>) -> Result<(), String> {
     match branch_name_problem(repo, name, except) {
         Some(p) => Err(p),
@@ -116,6 +122,7 @@ pub fn create_branch(repo: &Path, name: &str, start: &str, switch: bool) -> Resu
     })
 }
 
+/// Rename a local branch, recorded in the undo log; refuses during a rebase or merge.
 pub fn rename_branch(repo: &Path, old: &str, new: &str) -> Result<String, String> {
     ensure_idle(repo)?;
     check_name(repo, new, Some(old))?;
@@ -163,13 +170,17 @@ pub struct CommitContext {
     pub branch: Option<String>,
     /// The commit is part of the checked-out branch's history.
     pub on_head: bool,
+    /// The commit is HEAD.
     pub is_head: bool,
     /// The commit is already on the default branch (local or remote).
     pub on_default: bool,
+    /// The commit has more than one parent.
     pub merge: bool,
+    /// The commit has no parent.
     pub root: bool,
 }
 
+/// The default branch's local and remote-tracking refs, those that exist.
 fn default_refs(repo: &Path) -> Vec<String> {
     let Ok(info) = branches::list(repo) else {
         return Vec::new();
@@ -184,6 +195,7 @@ fn default_refs(repo: &Path) -> Vec<String> {
     out
 }
 
+/// Where a commit sits relative to HEAD and the default branch, for the commit menu.
 pub fn commit_context(repo: &Path, hash: &str) -> Result<CommitContext, String> {
     let ps = parents(repo, hash)?;
     let head = rev(repo, "HEAD");
@@ -208,10 +220,13 @@ pub fn commit_context(repo: &Path, hash: &str) -> Result<CommitContext, String> 
     })
 }
 
+/// The tip of a local branch, or an error naming it.
 fn branch_tip(repo: &Path, name: &str) -> Result<String, String> {
     rev(repo, &head_ref(name)).ok_or_else(|| format!("{name} is not a local branch."))
 }
 
+/// Copy `hash` onto `onto` (see `resplit::pick`); conflicts become an error that names
+/// `target`.
 fn copy_onto(repo: &Path, hash: &str, onto: &str, target: &str) -> Result<String, String> {
     match pick(repo, hash, onto)? {
         Ok(c) => Ok(c),
