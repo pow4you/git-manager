@@ -102,9 +102,11 @@ export const useGraphSearchStore = defineStore("graphSearch", () => {
     history.selectAndReveal(list[current.value]);
   }
 
+  /** Loads older history down to the newest match below the loaded rows. */
   function loadOlder() {
     stepAfterReload = true;
-    void repo.loadMoreHistory();
+    const loaded = new Set((repo.graph?.rows ?? []).map((r) => r.hash));
+    void repo.loadMoreHistory([...(found.value ?? [])].filter((h) => !loaded.has(h)));
   }
 
   function setQuery(q: string) {

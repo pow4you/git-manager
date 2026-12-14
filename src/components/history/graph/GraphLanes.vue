@@ -2,7 +2,8 @@
 // Element: the lanes of one graph row, Fork-style: thin lines with square bends, a small dot for
 // a commit, a ring for a merge, a small box for a stash with a dotted line down to its base.
 // Turning lines are drawn first so the dots sit on top. The work tree row is dashed with a dashed
-// ring. The row is only as wide as its own lanes, so the message follows right after them.
+// ring. The row is only as wide as its own lanes, so the message follows right after them. A
+// commit where a shallow clone's history stops gets a dashed stub below its dot.
 import { computed } from "vue";
 import type { Row } from "@/api";
 import { WORK_TREE } from "@/api";
@@ -47,6 +48,13 @@ const color = computed(() => laneColor(props.row.col));
       <path class="straight" :d="l.p.straight" />
       <path v-if="l.p.turn" :d="l.p.turn" />
     </g>
+    <path
+      v-if="row.shallow"
+      class="straight"
+      :d="segmentPaths([row.col, row.col], 'bottom').straight"
+      :stroke="color"
+      stroke-dasharray="2 3"
+    />
     <circle
       v-if="isWorkTree"
       :cx="x"

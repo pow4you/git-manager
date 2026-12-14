@@ -50,6 +50,7 @@
     "starting": "starting {name}",
     "creating": "creating {target}",
     "pulling": "pulling",
+    "pullingBranch": "pulling {branch}",
     "updating": "updating from {other}",
     "merging": "merging into {target}",
     "reshaping": "reshaping",

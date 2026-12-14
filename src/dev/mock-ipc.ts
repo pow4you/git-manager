@@ -386,14 +386,16 @@ export function installMockIpc() {
           // With a time-boxed layout, yesterday's period branch is still open (to show Close).
           const layout = branchingFor(settings as unknown as Settings, repo.path).layout;
           const main = fixture.branches.branches[0];
-          const extra: (typeof main)[] =
+          const extra: (Omit<typeof main, "upstream" | "remote"> & { upstream: string | null; remote: string | null })[] =
             layout.kind === "timeboxed" && layout.period
               ? [{ ...main, branch: periodName(layout.period, layout, yesterday()), upstream: null, ahead: 0, behind: 0, isHead: false, merged: false, hash: "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00" }]
               : [];
           // `?folders` adds branch names with slashes, to see them grouped into folders.
           if (new URLSearchParams(location.search).has("folders")) {
             for (const name of ["feat/search", "feat/ui/underline", "feat/ui/flag", "fix/footer"]) {
-              extra.push({ ...main, branch: name, name, fullRef: `refs/heads/${name}`, upstream: null, ahead: 0, behind: 0, isHead: false, merged: false });
+              // feat/search tracks origin/feat/search and is behind it, to show Pull without switching.
+              const tracked = name === "feat/search";
+              extra.push({ ...main, branch: name, name, fullRef: `refs/heads/${name}`, upstream: tracked ? `origin/${name}` : null, ahead: 0, behind: tracked ? 3 : 0, isHead: false, merged: false });
             }
             const origin = fixture.branches.branches.find((b) => b.kind === "remote")!;
             for (const name of ["feat/search", "release/1.0", "release/1.1"]) {
@@ -430,6 +432,51 @@ export function installMockIpc() {
             tags: [],
           };
         }
+      case "list_worktrees": {
+        const parent = repo.path.replace(/[\\/][^\\/]+$/, "");
+        const head = fixture.branches.branches[0];
+        const side = fixture.branches.branches.find((b) => b.branch === "sliding-underline") ?? head;
+        if (a.repo !== repo.path && !String(a.repo).startsWith(`${repo.path}-`)) return [];
+        return [
+          { path: repo.path, name: repo.path.split(/[\\/]/).pop(), branch: head.branch, head: head.hash, main: true, current: a.repo === repo.path, bare: false, locked: null, missing: false, changes: fixture.status.length },
+          { path: `${repo.path}-sliding-underline`, name: `${repo.path.split(/[\\/]/).pop()}-sliding-underline`, branch: side.branch, head: side.hash, main: false, current: a.repo === `${repo.path}-sliding-underline`, bare: false, locked: null, missing: false, changes: 2 },
+          { path: `${parent}/hotfix-old`, name: "hotfix-old", branch: null, head: head.hash, main: false, current: false, bare: false, locked: null, missing: true, changes: null },
+        ];
+      }
+      case "worktree_changes":
+        return [" M src/App.vue", "?? notes.txt"];
+      case "worktree_default_path":
+        return `${repo.path}-${String(a.name).replace(/[^\w.-]+/g, "-")}`;
+      case "add_worktree":
+        await sleep(300);
+        return `Made a worktree in ${a.path}.`;
+      case "remove_worktree":
+        return `Removed the worktree ${a.path}.`;
+      case "prune_worktrees":
+        return "Forgot worktrees whose folders were gone.";
+      case "remote_tags":
+      case "refresh_remote_tags": {
+        if (cmd === "refresh_remote_tags") await sleep(600);
+        const [v2, v1] = mockTags();
+        return {
+          remotes: { origin: { [v1.name]: v1.hash, "v0.3.0": "f00df00df00df00df00df00df00df00df00df00d" } },
+          local: { [v1.name]: v1.hash, [v2.name]: v2.hash },
+          checked: Math.floor(Date.now() / 1000) - 300,
+          errors: {},
+        };
+      }
+      case "tag_name_problem":
+        return mockTags().some((x) => x.name === a.name) ? `A tag named ${a.name} already exists.` : null;
+      case "create_tag":
+        return `Tagged ${String(a.target).slice(0, 7)} as ${a.name}.`;
+      case "delete_tag":
+        return `Deleted the tag ${a.name}.`;
+      case "push_tag":
+        return `Pushed the tag ${a.name} to ${a.remote}.`;
+      case "push_all_tags":
+        return `Pushed the tags to ${a.remote}.`;
+      case "delete_remote_tag":
+        return `Deleted the tag ${a.name} on ${a.remote}.`;
       case "add_github_account":
         await sleep(900);
         return {
@@ -527,7 +574,8 @@ export function installMockIpc() {
           url: `https://github.com/${a.owner}/${a.name}`,
         };
       case "load_graph":
-        return mockGraph((a.folded as string[]) ?? [], a.stashes ? stashes : null);
+        // Always the whole graph from row 0, under a key that never repeats.
+        return { ...mockGraph((a.folded as string[]) ?? [], a.stashes ? stashes : null), key: String(Math.random()), from: 0 };
       case "search_commits": {
         const q = String(a.query ?? "").trim().toLowerCase();
         if (!q) return [];
@@ -902,6 +950,10 @@ export function installMockIpc() {
         return { branch: "main", other: "origin/main", ahead: 1, behind: 2, conflicts: ["src/search.ts"] };
       case "update_check":
         return { branch: "main", other: a.base, ahead: 3, behind: 4, conflicts: [] };
+      case "pull_branch":
+        console.info(cmd, a);
+        op = { ...idle, undo: cmd };
+        return `Pulled 2 commits from origin/${a.branch} into ${a.branch}. (mock)`;
       case "pull":
       case "update_from":
         console.info(cmd, a);

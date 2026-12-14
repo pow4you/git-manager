@@ -17,5 +17,7 @@ import schedule from "./schedule.json";
 import spread from "./spread.json";
 import stash from "./stash.json";
 import sync from "./sync.json";
+import tag from "./tag.json";
+import worktree from "./worktree.json";
 
-export default { branch, cleanup, clone, completeClone, commitTarget, createPr, merge, newRepo, parent, publish, redate, reshape, resplit, review, schedule, spread, stash, sync };
+export default { branch, cleanup, clone, completeClone, commitTarget, createPr, merge, newRepo, parent, publish, redate, reshape, resplit, review, schedule, spread, stash, sync, tag, worktree };

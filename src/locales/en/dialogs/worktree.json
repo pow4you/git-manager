@@ -1,0 +1,11 @@
+{
+  "title": "New worktree",
+  "explained": "A second folder with its own checked-out branch, from {start}. It shares this repository's history, branches and stashes.",
+  "newBranch": "Create a new branch for it",
+  "branchPlaceholder": "Branch name",
+  "taken": "{branch} is checked out already, and git checks a branch out in one folder only.",
+  "detached": "Without a new branch the folder starts on a detached HEAD.",
+  "folder": "Folder",
+  "openAfter": "Open it in this window afterwards",
+  "submit": "Create worktree"
+}

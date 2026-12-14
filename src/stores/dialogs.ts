@@ -19,6 +19,8 @@ export interface ConfirmOptions {
   /** The git command it runs, shown in the dialog. */
   command?: string;
   confirmLabel: string;
+  /** Lines shown in a small scrolling box, e.g. the changes a removal would lose. */
+  lines?: string[];
   danger?: boolean;
   note?: string;
 }
@@ -41,6 +43,10 @@ export interface DialogPayloads {
   commitTarget: { mode: "move" | "copy"; hash: string; subject: string };
   sync: { mode: "pull" | "update"; info: Divergence; bases?: string[] };
   stash: {};
+  /** `start`: a branch, tag or commit; `label` names a commit in the dialog. */
+  worktree: { start: string; label?: string };
+  /** `target`: the commit to tag; `label` names it in the dialog. */
+  tag: { target: string; label?: string };
   newRepo: {};
   clone: {};
   /** Fetch what a partial clone lacks: more history, all files, other folders, every branch. */

@@ -7,6 +7,7 @@ import CancelButton from "../shared/CancelButton.vue";
 import CommandLine from "../shared/CommandLine.vue";
 import ConflictFiles from "../shared/ConflictFiles.vue";
 import WarningNote from "../shared/WarningNote.vue";
+import ConfirmLines from "./ConfirmLines.vue";
 
 defineProps<{ request: DialogRequest<"confirm"> }>();
 </script>
@@ -15,6 +16,7 @@ defineProps<{ request: DialogRequest<"confirm"> }>();
   <DialogShell :title="request.title" @close="request.resolve(false)">
     <p>{{ request.message }}</p>
     <WarningNote v-if="request.warning">{{ request.warning }}</WarningNote>
+    <ConfirmLines v-if="request.lines?.length" :lines="request.lines" />
     <ConflictFiles v-if="request.conflicts?.files.length" v-bind="request.conflicts" />
     <CommandLine v-if="request.command">{{ request.command }}</CommandLine>
     <template #note>{{ request.note }}</template>

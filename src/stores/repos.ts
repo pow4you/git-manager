@@ -4,7 +4,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type { AddedRepo, RepoEntry } from "@/api";
 import { api, errorText } from "@/api";
 import { t } from "@/i18n";
-import { text, usePersisted } from "@/persisted";
+import { json, text, usePersisted } from "@/persisted";
 import { useGithubStore } from "./github";
 import { useHistoryStore } from "./history";
 import { useNoticesStore } from "./notices";
@@ -21,10 +21,17 @@ export const useReposStore = defineStore("repos", () => {
   /** New repositories and clones go next to the current one by default, e.g. WebstormProjects. */
   const defaultParent = computed(() => current.value?.path.replace(/[\\/][^\\/]+[\\/]?$/, "") ?? "");
 
-  /** Loads the list; returns the repository to open first. Throws. */
+  /** Worktrees opened from the sidebar; not in the list, but reopened on start like a repository. */
+  const worktrees = usePersisted<RepoEntry[]>("opened-worktrees", [], json());
+  function rememberWorktree(entry: RepoEntry) {
+    worktrees.value = [entry, ...worktrees.value.filter((w) => w.path !== entry.path)].slice(0, 20);
+  }
+
+  /** Loads the list; returns the repository (or opened worktree) to open first. Throws. */
   async function load(): Promise<RepoEntry | null> {
     list.value = await api.listRepos();
-    return list.value.find((r) => r.path === lastPath.value) ?? list.value[0] ?? null;
+    const last = lastPath.value;
+    return list.value.find((r) => r.path === last) ?? worktrees.value.find((w) => w.path === last) ?? list.value[0] ?? null;
   }
 
   function setCurrent(repo: RepoEntry | null) {
@@ -110,5 +117,5 @@ export const useReposStore = defineStore("repos", () => {
     useNoticesStore().say(t(key, { name: added.entry.name, path: added.entry.path }));
   }
 
-  return { list, current, defaultParent, load, setCurrent, pickFolder, addFolders, open, addAndOpen, addExisting, remove, created };
+  return { list, current, defaultParent, load, rememberWorktree, setCurrent, pickFolder, addFolders, open, addAndOpen, addExisting, remove, created };
 });

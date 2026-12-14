@@ -25,6 +25,8 @@ import ReviewSheet from "@/components/dialogs/review/ReviewSheet.vue";
 import ScheduleDialog from "@/components/dialogs/schedule/ScheduleDialog.vue";
 import StashDialog from "@/components/dialogs/stash/StashDialog.vue";
 import SyncDialog from "@/components/dialogs/sync/SyncDialog.vue";
+import TagDialog from "@/components/dialogs/tag/TagDialog.vue";
+import WorktreeDialog from "@/components/dialogs/worktree/WorktreeDialog.vue";
 
 const dialogs = useDialogsStore();
 const repo = useRepoStore();
@@ -49,6 +51,8 @@ const components: Record<DialogKind, Component> = {
   schedule: ScheduleDialog,
   stash: StashDialog,
   sync: SyncDialog,
+  tag: TagDialog,
+  worktree: WorktreeDialog,
 };
 
 /** Dialogs that also work without an open repository; the others wait for its branches. */
