@@ -1,22 +1,24 @@
 <script setup lang="ts">
-// Box: one line of the sidebar list, indented by its depth. Handlers and classes fall through.
-defineProps<{ depth?: number }>();
+// Box: one line of the sidebar list: a tree row (see TreeItem) with the sidebar's insets. Handlers
+// and classes fall through; the `fold` slot holds a parent branch's fold button.
+import TreeItem from "@/components/ui/tree/TreeItem.vue";
+
+// `open` stays unset (not false) on rows that do not fold.
+withDefaults(defineProps<{ depth?: number; open?: boolean; flat?: boolean }>(), { depth: 0, open: undefined });
 </script>
 
 <template>
-  <div class="branch" :style="{ '--depth': depth ?? 0 }"><slot /></div>
+  <TreeItem class="branch" :depth="depth" :open="open" :flat="flat">
+    <template v-if="$slots.fold" #fold><slot name="fold" /></template>
+    <slot />
+  </TreeItem>
 </template>
 
 <style scoped>
+/* Room on the left for the checked-out branch's dot. */
 .branch {
-  display: flex;
-  align-items: center;
-  gap: var(--s5);
-  padding: var(--s3) var(--s13) var(--s3) calc(var(--s21) + var(--depth, 0) * var(--s13));
-  cursor: default;
-}
-
-.branch:hover {
-  background: var(--bg-hover);
+  --tree-inset: var(--s13);
+  --tree-inset-end: var(--s13);
+  position: relative;
 }
 </style>

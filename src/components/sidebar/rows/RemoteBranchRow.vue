@@ -14,7 +14,7 @@ import BranchMoreButton from "../branch/BranchMoreButton.vue";
 import ChecksDot from "../branch/ChecksDot.vue";
 import PrBadge from "../branch/PrBadge.vue";
 import StatusTag from "../branch/StatusTag.vue";
-import RowName from "./RowName.vue";
+import RowName from "@/components/ui/RowName.vue";
 import SidebarRow from "./SidebarRow.vue";
 
 const props = defineProps<{ row: BranchTreeRow; nested: boolean }>();
@@ -28,6 +28,7 @@ const title = computed(() => `${b.value.name}\n${t("sidebar.lastCommit", { when:
 <template>
   <SidebarRow
     :depth="row.depth"
+    :flat="!nested"
     :title="title"
     @pointerdown="startDrag($event, { tags: ['branch'], id: b.name, label: b.name })"
     @click="history.showBranch(b)"
@@ -35,7 +36,6 @@ const title = computed(() => `${b.value.name}\n${t("sidebar.lastCommit", { when:
     @mouseleave="history.hover(null)"
     @contextmenu.prevent.stop="openBranchMenu(b, $event.clientX, $event.clientY)"
   >
-    <span v-if="nested" class="fold-space" />
     <RowName>{{ row.label }}</RowName>
     <StarButton
       :on="branches.isFavourite(b)"
@@ -51,12 +51,6 @@ const title = computed(() => `${b.value.name}\n${t("sidebar.lastCommit", { when:
 </template>
 
 <style scoped>
-.fold-space {
-  flex: none;
-  width: 0.875rem;
-  margin-right: calc(var(--s2) * -1);
-}
-
 .branch:hover .more {
   display: inline-flex;
   align-items: center;
