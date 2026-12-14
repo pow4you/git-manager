@@ -1,12 +1,12 @@
 <script setup lang="ts">
-// Box: one branch of a remote. Click shows it in History, right-click opens its menu; it can be
+// Box: one branch of a remote. Click shows it in History, double-click checks it out, right-click opens its menu; it can be
 // dragged onto a local branch to merge.
 import { computed } from "vue";
 import { relativeTime } from "@/api";
 import type { BranchTreeRow } from "@/branchTree";
 import { startDrag } from "@/drag";
 import { t } from "@/i18n";
-import { openBranchMenu } from "@/menus";
+import { openBranchMenu, switchToBranch } from "@/menus";
 import { useBranchesStore } from "@/stores/branches";
 import { useHistoryStore } from "@/stores/history";
 import StarButton from "@/components/ui/StarButton.vue";
@@ -32,6 +32,7 @@ const title = computed(() => `${b.value.name}\n${t("sidebar.lastCommit", { when:
     :title="title"
     @pointerdown="startDrag($event, { tags: ['branch'], id: b.name, label: b.name })"
     @click="history.showBranch(b)"
+    @dblclick="($event.target as HTMLElement).closest('button') || switchToBranch(b)"
     @mouseenter="history.hover(b.name)"
     @mouseleave="history.hover(null)"
     @contextmenu.prevent.stop="openBranchMenu(b, $event.clientX, $event.clientY)"

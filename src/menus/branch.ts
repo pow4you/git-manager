@@ -139,6 +139,16 @@ export function branchItems(b: Branch): MenuEntry[] {
           run: () => ops.pullWith(mode),
         })),
       });
+    // A branch that is not checked out anywhere can catch up with its remote in place.
+    else if (b.upstream && !elsewhere)
+      sync.push({
+        icon: ICONS.pull,
+        label: t("menus.branch.pullBranch"),
+        hint: t("menus.branch.pullBranchHint", { branch: name, upstream: b.upstream }),
+        command: `git fetch ${remoteBranch?.remote ?? "origin"} ${name}:${name}`,
+        disabled: b.ahead > 0 ? t("menus.branch.pullBranchAhead", { branch: name }) : false,
+        run: () => ops.pullBranch(name),
+      });
     // The checked-out feature branch can take in what happened on the default branch.
     const base = info.defaultRemoteBranch ?? def;
     if (b.isHead && def && name !== def && base)
@@ -351,6 +361,19 @@ export function openRefMenu(label: RefLabel, x: number, y: number) {
       ? list.find((x) => x.kind === "remote" && x.name === label.name)
       : list.find((x) => x.kind === "local" && x.branch === label.name);
   if (b) openBranchMenu(b, x, y);
+}
+
+/** Double-click on a branch row: switch to it. A branch checked out in another worktree opens that
+ * worktree; a remote branch switches to its local branch, made to track it if there is none yet. */
+export function switchToBranch(b: Branch) {
+  const ops = useOperationsStore();
+  const worktrees = useWorktreesStore();
+  const name = b.branch;
+  const elsewhere = worktrees.byBranch.get(name);
+  if (elsewhere) return void worktrees.open(elsewhere);
+  if (b.kind === "local" && b.isHead) return;
+  if (b.kind === "remote" && useRepoStore().branchInfo?.head === name) return;
+  ops.switchTo(name);
 }
 
 /** A branch dropped on a folder of local branches (or on the Local header): renamed into it with

@@ -395,14 +395,16 @@ export function installMockIpc() {
           // With a time-boxed layout, yesterday's period branch is still open (to show Close).
           const layout = branchingFor(settings as unknown as Settings, repo.path).layout;
           const main = fixture.branches.branches[0];
-          const extra: (typeof main)[] =
+          const extra: (Omit<typeof main, "upstream" | "remote"> & { upstream: string | null; remote: string | null })[] =
             layout.kind === "timeboxed" && layout.period
               ? [{ ...main, branch: periodName(layout.period, layout, yesterday()), upstream: null, ahead: 0, behind: 0, isHead: false, merged: false, hash: "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00" }]
               : [];
           // `?folders` adds branch names with slashes, to see them grouped into folders.
           if (new URLSearchParams(location.search).has("folders")) {
             for (const name of ["feat/search", "feat/ui/underline", "feat/ui/flag", "fix/footer"]) {
-              extra.push({ ...main, branch: name, name, fullRef: `refs/heads/${name}`, upstream: null, ahead: 0, behind: 0, isHead: false, merged: false });
+              // feat/search tracks origin/feat/search and is behind it, to show Pull without switching.
+              const tracked = name === "feat/search";
+              extra.push({ ...main, branch: name, name, fullRef: `refs/heads/${name}`, upstream: tracked ? `origin/${name}` : null, ahead: 0, behind: tracked ? 3 : 0, isHead: false, merged: false });
             }
             const origin = fixture.branches.branches.find((b) => b.kind === "remote")!;
             for (const name of ["feat/search", "release/1.0", "release/1.1"]) {
@@ -540,7 +542,8 @@ export function installMockIpc() {
           url: `https://github.com/${a.owner}/${a.name}`,
         };
       case "load_graph":
-        return mockGraph((a.folded as string[]) ?? [], a.stashes ? stashes : null);
+        // Always the whole graph from row 0, under a key that never repeats.
+        return { ...mockGraph((a.folded as string[]) ?? [], a.stashes ? stashes : null), key: String(Math.random()), from: 0 };
       case "search_commits": {
         const q = String(a.query ?? "").trim().toLowerCase();
         if (!q) return [];
@@ -915,6 +918,10 @@ export function installMockIpc() {
         return { branch: "main", other: "origin/main", ahead: 1, behind: 2, conflicts: ["src/search.ts"] };
       case "update_check":
         return { branch: "main", other: a.base, ahead: 3, behind: 4, conflicts: [] };
+      case "pull_branch":
+        console.info(cmd, a);
+        op = { ...idle, undo: cmd };
+        return `Pulled 2 commits from origin/${a.branch} into ${a.branch}. (mock)`;
       case "pull":
       case "update_from":
         console.info(cmd, a);

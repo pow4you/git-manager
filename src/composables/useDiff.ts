@@ -1,7 +1,7 @@
 import type { InjectionKey } from "vue";
 import { computed, inject, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from "vue";
 import type { FileDiff, FileStatus, Hunk, Selection } from "@/api";
-import { api } from "@/api";
+import { api, NOT_DOWNLOADED } from "@/api";
 import type { Token } from "@/highlight";
 import { languageFor, tokenize } from "@/highlight";
 import { t } from "@/i18n";
@@ -69,6 +69,10 @@ function createDiff(source: () => DiffSource) {
   /** For merge commits: the first parent the preview compares with. */
   const firstParent = ref<string | null>(null);
   const notText = ref(false);
+  /** A commit's file whose contents this partial clone has not downloaded. */
+  const notDownloaded = ref(false);
+  /** The Download button was pressed: the next load may fetch the contents. */
+  let download = false;
 
   const diff = ref<FileDiff | null>(null);
   const loading = ref(false);
@@ -82,10 +86,13 @@ function createDiff(source: () => DiffSource) {
     const { file, commit } = source();
     if (!repoPath || (!file && !commit)) return;
     loading.value = true;
+    notDownloaded.value = false;
+    const fetchContents = download;
+    download = false;
     try {
       let d: FileDiff;
       if (commit) {
-        const c = await api.commitFileDiff(repoPath, commit.hash, commit.path, commit.oldPath);
+        const c = await api.commitFileDiff(repoPath, commit.hash, commit.path, commit.oldPath, fetchContents);
         if (token !== loadToken) return;
         firstParent.value = c.firstParent;
         notText.value = !c.text;
@@ -107,7 +114,8 @@ function createDiff(source: () => DiffSource) {
     } catch (e) {
       if (token === loadToken) {
         diff.value = null;
-        notices.fail(e);
+        if (String(e).startsWith(NOT_DOWNLOADED)) notDownloaded.value = true;
+        else notices.fail(e);
       }
     } finally {
       if (token === loadToken) loading.value = false;
@@ -176,7 +184,8 @@ function createDiff(source: () => DiffSource) {
 
   const emptyMessage = computed(() => {
     const d = diff.value;
-    if (!d) return loading.value ? t("diff.loading") : "";
+    if (!d && loading.value) return t("diff.loading");
+    if (!d) return notDownloaded.value ? t("diff.empty.notDownloaded") : "";
     if (readonly.value) {
       if (d.tooLarge) return t("diff.empty.tooLargeCommit", { ide: settings.ideName });
       if (d.unstaged.binary) return t("diff.empty.binaryCommit");
@@ -277,6 +286,12 @@ function createDiff(source: () => DiffSource) {
   });
 
   /** Opens the file in the IDE, at a line. Not for a deleted file. */
+  /** Fetches the file's contents (one batch for both sides), then shows the diff. */
+  function downloadContents() {
+    download = true;
+    void load();
+  }
+
   function open(line?: number) {
     if (!deleted.value) void operations.openInIde(path.value, line);
   }
@@ -294,6 +309,8 @@ function createDiff(source: () => DiffSource) {
     words,
     sections,
     emptyMessage,
+    notDownloaded,
+    downloadContents,
     lineStaging,
     firstLine,
     section,
