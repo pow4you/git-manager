@@ -51,38 +51,53 @@ const repos = useReposStore();
   border-bottom: 0.0625rem solid var(--border);
 }
 
+/* Toolbar buttons are quiet: no fill until hovered, an icon before the label. */
 .toolbar > :deep(button),
-.toolbar :deep(.sync > button) {
-  min-height: var(--h-control);
+.sync > :deep(button) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s5);
+  height: var(--h-tool);
+  padding: 0 var(--s8);
+  background: transparent;
+}
+
+.toolbar > :deep(button:hover:not(:disabled)),
+.sync > :deep(button:hover:not(:disabled)) {
+  background: var(--btn-hover);
+}
+
+.toolbar > :deep(button.icon) {
+  width: var(--h-tool);
+  justify-content: center;
+  padding: 0;
+}
+
+.toolbar :deep(.ico) {
+  flex: none;
+  opacity: 0.8;
 }
 
 /* Fetch, Pull and Push read as one control: they are the three steps of staying in sync. */
 .sync {
   display: flex;
+  gap: var(--s2);
+  padding: var(--s2);
+  border-radius: calc(var(--radius) + var(--s2));
+  background: var(--btn-bg);
 }
 
 .sync > :deep(button) {
-  height: var(--h-control);
-  border-radius: 0;
+  height: calc(var(--h-tool) - 2 * var(--s2));
+  border-radius: var(--radius);
 }
 
-.sync > :deep(button:not(:first-child)) {
-  margin-left: -0.0625rem;
+.sync > :deep(button.primary),
+.sync > :deep(button.primary:hover:not(:disabled)) {
+  background: var(--accent);
 }
 
-.sync > :deep(button:first-child) {
-  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
-}
-
-.sync > :deep(button:last-child) {
-  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
-}
-
-.sync > :deep(button:only-child) {
-  border-radius: var(--radius-lg);
-}
-
-.spacer {
-  flex: 1;
+.sync > :deep(button.primary .ico) {
+  opacity: 1;
 }
 </style>

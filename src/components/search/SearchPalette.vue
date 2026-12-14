@@ -91,7 +91,7 @@ function hover(key: string) {
   padding: var(--s5);
   background: var(--bg);
   border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-pop);
 }
 

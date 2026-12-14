@@ -46,7 +46,7 @@ useEscapeLayer(() => !props.busy && emit("close"));
   background: var(--bg);
   color: var(--text);
   border: 0.0625rem solid var(--border);
-  border-radius: 0.625rem;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-dialog);
 }
 </style>
