@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::http::Client;
 use super::pipelines::Pipeline;
-use super::releases::{NewRelease, Release};
+use super::releases::{NewRelease, Release, ReleaseFile};
 use super::{Checks, ForgeRepo, NewAccount, NewRequest, Outcome, PullRequest, RemoteRepo, Tally};
 
 /// `/projects/<encoded path>`.
@@ -157,7 +157,29 @@ pub fn parse_release(r: &Value) -> Release {
             .unwrap_or("")
             .to_string(),
         url: r["_links"]["self"].as_str().unwrap_or("").to_string(),
+        files: parse_links(&r["assets"]["links"]),
     }
+}
+
+/// A release's asset links. The source archives (`assets.sources`) are GitLab's own and not
+/// listed. A link to a package file is downloaded through its `direct_asset_url` when it has one.
+pub fn parse_links(v: &Value) -> Vec<ReleaseFile> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .map(|l| ReleaseFile {
+            id: l["id"].as_u64().unwrap_or(0),
+            name: l["name"].as_str().unwrap_or("").to_string(),
+            size: None,
+            downloads: None,
+            url: l["direct_asset_url"]
+                .as_str()
+                .or_else(|| l["url"].as_str())
+                .unwrap_or("")
+                .to_string(),
+        })
+        .filter(|f| f.id != 0)
+        .collect()
 }
 
 /// Make (and so publish) a release of a tag the project already has.
@@ -369,6 +391,23 @@ pub(crate) fn avatar_url(client: &Client, login: &str) -> Option<String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn release_files_are_the_links_not_the_sources() {
+        let r = parse_release(&json!({ "tag_name": "v1.2", "name": "v1.2", "assets": {
+            "count": 3,
+            "sources": [{ "format": "zip", "url": "https://x/source.zip" }],
+            "links": [
+                { "id": 5, "name": "app.tar.gz", "url": "https://x/pkg/app.tar.gz",
+                  "direct_asset_url": "https://x/-/releases/v1.2/downloads/app.tar.gz", "link_type": "package" },
+                { "id": 6, "name": "docs", "url": "https://docs.example" },
+            ],
+        } }));
+        let names: Vec<&str> = r.files.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["app.tar.gz", "docs"]);
+        assert_eq!(r.files[0].url, "https://x/-/releases/v1.2/downloads/app.tar.gz");
+        assert_eq!((r.files[1].url.as_str(), r.files[1].size), ("https://docs.example", None));
+    }
 
     #[test]
     fn paths_are_encoded() {

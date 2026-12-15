@@ -30,6 +30,26 @@ pub struct Release {
     pub date: String,
     /// Its page.
     pub url: String,
+    /// The files handed out with it (GitHub assets, GitLab asset links), without the source
+    /// archives the forge adds itself. Missing in caches written before M35.
+    #[serde(default)]
+    pub files: Vec<ReleaseFile>,
+}
+
+/// One file of a release.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseFile {
+    /// The forge's id: the asset (GitHub) or the link (GitLab).
+    pub id: u64,
+    /// Its file name.
+    pub name: String,
+    /// Bytes (GitHub only; a GitLab link does not say).
+    pub size: Option<u64>,
+    /// How often it was downloaded (GitHub only).
+    pub downloads: Option<u64>,
+    /// Where it is downloaded from.
+    pub url: String,
 }
 
 /// Releases shown.

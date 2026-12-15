@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::http::Client;
 use super::pipelines::Pipeline;
-use super::releases::{NewRelease, Release};
+use super::releases::{NewRelease, Release, ReleaseFile};
 use super::{
     Checks, ForgeRepo, NewAccount, NewRequest, Outcome, PullRequest, RemoteRepo, Tally, gitlab,
 };
@@ -158,7 +158,25 @@ pub fn parse_release(r: &Value) -> Release {
             .unwrap_or("")
             .to_string(),
         url: r["html_url"].as_str().unwrap_or("").to_string(),
+        files: parse_assets(&r["assets"]),
     }
+}
+
+/// A release's uploaded assets; ones still uploading (state `new`) are left out.
+pub fn parse_assets(v: &Value) -> Vec<ReleaseFile> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter(|a| a["state"].as_str().unwrap_or("uploaded") == "uploaded")
+        .map(|a| ReleaseFile {
+            id: a["id"].as_u64().unwrap_or(0),
+            name: a["name"].as_str().unwrap_or("").to_string(),
+            size: a["size"].as_u64(),
+            downloads: a["download_count"].as_u64(),
+            url: a["browser_download_url"].as_str().unwrap_or("").to_string(),
+        })
+        .filter(|f| f.id != 0)
+        .collect()
 }
 
 /// Make a release of a tag that the repository already has; a draft unless `publish`.
@@ -477,6 +495,21 @@ mod tests {
             "prerelease": false, "published_at": null, "created_at": "2026-12-01T10:00:00Z",
             "html_url": "u" }));
         assert_eq!((r.name.as_str(), r.draft, r.date.as_str()), ("v1.2", true, "2026-12-01T10:00:00Z"));
+    }
+
+    #[test]
+    fn release_files_leave_out_unfinished_uploads() {
+        let r = parse_release(&json!({ "id": 9, "tag_name": "v1.2", "assets": [
+            { "id": 1, "name": "app_1.2_x64-setup.exe", "size": 4_200_000, "download_count": 12,
+              "state": "uploaded", "browser_download_url": "https://x/app.exe" },
+            { "id": 2, "name": "app_1.2_aarch64.dmg", "size": 10, "download_count": 0,
+              "state": "new", "browser_download_url": "https://x/app.dmg" },
+        ] }));
+        assert_eq!(r.files.len(), 1);
+        let f = &r.files[0];
+        assert_eq!((f.id, f.name.as_str(), f.size, f.downloads), (1, "app_1.2_x64-setup.exe", Some(4_200_000), Some(12)));
+        assert_eq!(f.url, "https://x/app.exe");
+        assert!(parse_release(&json!({ "id": 3, "tag_name": "v1" })).files.is_empty());
     }
 
     #[test]
