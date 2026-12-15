@@ -22,6 +22,9 @@ export function releaseItems(r: Release): MenuEntry[] {
     ...(r.draft
       ? [
           { icon: ICONS.publish, label: t("forge.menu.publish"), hint: t("forge.menu.publishHint"), run: () => void work.publish(r) },
+          ...(r.id
+            ? [{ icon: ICONS.attach, label: t("forge.menu.attachFiles"), hint: t("forge.menu.attachFilesHint"), run: () => work.attachFiles(r) }]
+            : []),
           "separator" as const,
         ]
       : []),

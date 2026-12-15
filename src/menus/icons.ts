@@ -13,6 +13,7 @@ import {
   Crosshair,
   CopyPlus,
   Download,
+  FilePlus2,
   Droplets,
   FileDiff,
   FolderGit2,
@@ -89,4 +90,5 @@ export const ICONS = {
   publish: Globe,
   release: PackageOpen,
   download: Download,
+  attach: FilePlus2,
 };

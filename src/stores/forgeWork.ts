@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import type { Checks, Pipeline, PullRequest, Release } from "@/api";
+import type { Checks, Pipeline, PullRequest, Release, ReleaseFile } from "@/api";
 import { api } from "@/api";
 import { t } from "@/i18n";
 import { useDialogsStore } from "./dialogs";
@@ -133,5 +133,28 @@ export const useForgeWorkStore = defineStore("forgeWork", () => {
     }
   }
 
-  return { checksOf, localBranchOf, fetchCommand, show, checkOut, runAgain, newRelease, publish, deleteDraft };
+  /** Attach files from this computer to a draft. */
+  function attachFiles(r: Release) {
+    dialogs.open("attachFiles", { release: r });
+  }
+
+  /** Delete one file of a draft, after asking. */
+  async function deleteFile(r: Release, f: ReleaseFile) {
+    const ok = await dialogs.confirm({
+      title: t("forge.deleteFile.title", { file: f.name }),
+      message: t("forge.deleteFile.message", { name: r.name }),
+      confirmLabel: t("forge.deleteFile.confirm"),
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteReleaseFile(path(), r.id, f.id);
+      notices.say(t("forge.deletedFile", { file: f.name }));
+      await github.load();
+    } catch (e) {
+      notices.fail(e);
+    }
+  }
+
+  return { checksOf, localBranchOf, fetchCommand, show, checkOut, runAgain, newRelease, publish, deleteDraft, attachFiles, deleteFile };
 });

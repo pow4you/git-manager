@@ -52,6 +52,12 @@
     "message": "The draft and its notes go; the tag {tag} stays.",
     "confirm": "Delete draft"
   },
+  "deleteFile": {
+    "title": "Delete {file}?",
+    "message": "It goes from the draft {name}; the file on this computer stays.",
+    "confirm": "Delete file"
+  },
+  "deletedFile": "Deleted {file}.",
   "published": "Published {name}.",
   "savedDraft": "Saved {name} as a draft. Publish it from its menu in Releases.",
   "deletedDraft": "Deleted the draft {name}.",
@@ -80,6 +86,10 @@
     "downloadHint": "Download the file in the browser",
     "fileLink": "File link",
     "fileCopyHint": "Copy the file's download address",
+    "attachFiles": "Attach files...",
+    "attachFilesHint": "Upload files from this computer to the draft",
+    "deleteFile": "Delete file...",
+    "deleteFileHint": "Remove the file from the draft; asks first",
     "publish": "Publish...",
     "publishHint": "Make the draft public; asks first",
     "deleteDraft": "Delete draft...",

@@ -1,6 +1,7 @@
 // The menu of a release's file in the Releases section.
 import type { Release, ReleaseFile } from "@/api";
 import { t } from "@/i18n";
+import { useForgeWorkStore } from "@/stores/forgeWork";
 import { useGithubStore } from "@/stores/github";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
@@ -8,7 +9,7 @@ import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 
-export function releaseFileItems(_r: Release, f: ReleaseFile): MenuEntry[] {
+export function releaseFileItems(r: Release, f: ReleaseFile): MenuEntry[] {
   const github = useGithubStore();
   const ops = useOperationsStore();
   return tidy([
@@ -20,6 +21,18 @@ export function releaseFileItems(_r: Release, f: ReleaseFile): MenuEntry[] {
       command: f.url,
       run: () => ops.copyText(f.url, t("menus.common.copied")),
     },
+    ...(r.draft && r.id
+      ? [
+          "separator" as const,
+          {
+            icon: ICONS.delete,
+            label: t("forge.menu.deleteFile"),
+            hint: t("forge.menu.deleteFileHint"),
+            danger: true,
+            run: () => void useForgeWorkStore().deleteFile(r, f),
+          },
+        ]
+      : []),
   ]);
 }
 

@@ -1,14 +1,17 @@
 <script setup lang="ts">
 // Box: make a release from a tag: its title, notes drafted from the commits since the tag before
-// it, and pre-release. GitHub saves it as a draft to publish later; GitLab publishes, after asking.
+// it, pre-release, and files to attach. GitHub saves it as a draft (then sends the files) to
+// publish later; GitLab publishes, after asking.
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
+import ReleaseFilesField from "../attachFiles/ReleaseFilesField.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import DialogCheck from "../shared/DialogCheck.vue";
 import DialogField from "../shared/DialogField.vue";
 import DialogInput from "../shared/DialogInput.vue";
 import DialogTextarea from "../shared/DialogTextarea.vue";
+import StopButton from "../shared/StopButton.vue";
 import { provideRelease } from "./release";
 import ReleaseStatus from "./ReleaseStatus.vue";
 import ReleaseTagLine from "./ReleaseTagLine.vue";
@@ -39,9 +42,11 @@ const rel = provideRelease(props.request);
       <DialogCheck v-if="rel.drafts" v-model="rel.prerelease" class="spaced" :disabled="rel.busy">
         {{ t("dialogs.release.prerelease") }}
       </DialogCheck>
+      <ReleaseFilesField v-if="rel.drafts" class="spaced" :disabled="rel.busy" />
     </template>
     <template #footer>
-      <CancelButton :busy="rel.busy" @click="rel.close" />
+      <StopButton v-if="rel.files.progress" @click="rel.files.stop" />
+      <CancelButton v-else :busy="rel.busy" @click="rel.close" />
       <button class="primary" :disabled="!rel.canCreate" @click="rel.submit">
         {{ rel.drafts ? t("dialogs.release.saveDraft") : t("dialogs.release.publishEllipsis") }}
       </button>

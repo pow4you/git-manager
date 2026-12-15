@@ -774,6 +774,22 @@ export interface AttachFiles {
   checksums: boolean;
 }
 
+/** A file picked to attach, as the attach check sees it. */
+export interface LocalFile {
+  path: string;
+  name: string;
+  size: number;
+  /** Last changed before the tag's commit was made. */
+  older: boolean;
+}
+
+/** Whether picked files can be built from the tag: HEAD is its commit, nothing tracked changed. */
+export interface AttachCheck {
+  headIsTag: boolean;
+  dirty: boolean;
+  files: LocalFile[];
+}
+
 /** How far an upload is (the `release-upload` event). */
 export interface UploadProgress {
   file: string;
@@ -1143,6 +1159,8 @@ export const api = {
   publishRelease: (repo: string, id: number) => invoke<Release>("publish_release", { repo, id }),
   deleteReleaseDraft: (repo: string, id: number) => invoke<null>("delete_release_draft", { repo, id }),
   attachReleaseFiles: (repo: string, attach: AttachFiles) => invoke<Release>("attach_release_files", { repo, attach }),
+  checkReleaseFiles: (repo: string, tag: string, paths: string[]) =>
+    invoke<AttachCheck>("check_release_files", { repo, tag, paths }),
   cancelReleaseUpload: () => invoke<null>("cancel_release_upload"),
   deleteReleaseFile: (repo: string, id: number, file: number) => invoke<Release>("delete_release_file", { repo, id, file }),
   getSettings: () => invoke<Settings>("get_settings"),
