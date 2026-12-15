@@ -12,6 +12,7 @@ import {
   Copy,
   Crosshair,
   CopyPlus,
+  Download,
   Droplets,
   FileDiff,
   FolderGit2,
@@ -87,4 +88,5 @@ export const ICONS = {
   runAgain: RotateCw,
   publish: Globe,
   release: PackageOpen,
+  download: Download,
 };

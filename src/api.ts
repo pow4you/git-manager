@@ -748,6 +748,19 @@ export interface Release {
   /** Published, or made for a draft (ISO 8601). */
   date: string;
   url: string;
+  /** The files handed out with it, without the forge's own source archives. */
+  files: ReleaseFile[];
+}
+
+/** One file of a release: a GitHub asset or a GitLab asset link. */
+export interface ReleaseFile {
+  id: number;
+  name: string;
+  /** Bytes; null on GitLab, whose links do not say. */
+  size: number | null;
+  /** Downloads so far; null on GitLab. */
+  downloads: number | null;
+  url: string;
 }
 
 export interface ReleaseDraft {

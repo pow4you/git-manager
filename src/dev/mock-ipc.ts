@@ -1073,9 +1073,17 @@ export function installMockIpc() {
             mockRun(38, "CI", "sliding-underline", "79d1fbcd", "canceled", 26 * 3600, 2 * 60),
           ],
           releases: [
-            { id: 3, tag: "v0.4.0", name: "v0.4.0", draft: true, prerelease: false, date: new Date(Date.now() - 3600e3).toISOString(), url: `${webUrl}/releases/tag/v0.4.0` },
-            { id: 2, tag: "v0.3.0", name: "Sliding underline", draft: false, prerelease: false, date: new Date(Date.now() - 9 * 86400e3).toISOString(), url: `${webUrl}/releases/tag/v0.3.0` },
-            { id: 1, tag: "v0.3.0-rc.1", name: "v0.3.0-rc.1", draft: false, prerelease: true, date: new Date(Date.now() - 12 * 86400e3).toISOString(), url: `${webUrl}/releases/tag/v0.3.0-rc.1` },
+            { id: 3, tag: "v0.4.0", name: "v0.4.0", draft: true, prerelease: false, date: new Date(Date.now() - 3600e3).toISOString(), url: `${webUrl}/releases/tag/v0.4.0`, files: [] },
+            {
+              id: 2, tag: "v0.3.0", name: "Sliding underline", draft: false, prerelease: false, date: new Date(Date.now() - 9 * 86400e3).toISOString(), url: `${webUrl}/releases/tag/v0.3.0`,
+              files: [
+                { id: 21, name: "git-manager_0.3.0_x64-setup.exe", size: 6_420_118, downloads: 48, url: `${webUrl}/releases/download/v0.3.0/git-manager_0.3.0_x64-setup.exe` },
+                { id: 22, name: "git-manager_0.3.0_aarch64.dmg", size: 9_870_331, downloads: 31, url: `${webUrl}/releases/download/v0.3.0/git-manager_0.3.0_aarch64.dmg` },
+                { id: 23, name: "git-manager_0.3.0_amd64.AppImage", size: 88_204_800, downloads: 9, url: `${webUrl}/releases/download/v0.3.0/git-manager_0.3.0_amd64.AppImage` },
+                { id: 24, name: "SHA256SUMS", size: 312, downloads: 1, url: `${webUrl}/releases/download/v0.3.0/SHA256SUMS` },
+              ],
+            },
+            { id: 1, tag: "v0.3.0-rc.1", name: "v0.3.0-rc.1", draft: false, prerelease: true, date: new Date(Date.now() - 12 * 86400e3).toISOString(), url: `${webUrl}/releases/tag/v0.3.0-rc.1`, files: [] },
           ],
           extrasError: null,
           checks: [
@@ -1120,13 +1128,13 @@ export function installMockIpc() {
       case "create_release": {
         console.info(cmd, a);
         const r = a.release as { tag: string; name: string; publish: boolean };
-        return { id: 9, tag: r.tag, name: r.name || r.tag, draft: !r.publish, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases` };
+        return { id: 9, tag: r.tag, name: r.name || r.tag, draft: !r.publish, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases`, files: [] };
       }
       case "publish_release":
       case "delete_release_draft":
         console.info(cmd, a);
         return cmd === "publish_release"
-          ? { id: a.id, tag: "v0.4.0", name: "v0.4.0", draft: false, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases` }
+          ? { id: a.id, tag: "v0.4.0", name: "v0.4.0", draft: false, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases`, files: [] }
           : null;
       case "create_pr":
         console.info(cmd, a);

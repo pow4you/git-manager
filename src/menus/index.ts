@@ -12,4 +12,5 @@ export * from "./remote";
 export * from "./pullRequest";
 export * from "./pipeline";
 export * from "./release";
+export * from "./releaseFile";
 export * from "./sidebarSections";
