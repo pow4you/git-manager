@@ -75,27 +75,29 @@ export function createFilesForm(repoPath: string, tag: Ref<string>, existing: ()
   let unlisten: UnlistenFn | null = null;
   onBeforeUnmount(() => unlisten?.());
 
-  /** Send the files to the release `id`; answers the release afterwards. */
-  async function upload(id: number): Promise<Release> {
+  /** Run `send`, a backend call that uploads these files, showing its progress meanwhile. */
+  async function track<T>(send: () => Promise<T>): Promise<T> {
     progress.value = { file: names.value[0] ?? "", index: 0, count: names.value.length, sent: 0, total: 0 };
     try {
       unlisten ??= await listen<UploadProgress>("release-upload", (e) => (progress.value = e.payload));
-      return await api.attachReleaseFiles(repoPath, {
-        id,
-        paths: paths.value,
-        replace: replaces.value.length > 0,
-        checksums: checksums.value,
-      });
+      return await send();
     } finally {
       progress.value = null;
     }
+  }
+
+  /** Send the files to the draft `id` (GitHub); answers the release afterwards. */
+  function upload(id: number): Promise<Release> {
+    return track(() =>
+      api.attachReleaseFiles(repoPath, { id, paths: paths.value, replace: replaces.value.length > 0, checksums: checksums.value }),
+    );
   }
 
   function stop() {
     void api.cancelReleaseUpload();
   }
 
-  return reactive({ paths, check, checking, checksums, progress, problem, names, replaces, twice, warnings, ready, add, remove, upload, stop });
+  return reactive({ paths, check, checking, checksums, progress, problem, names, replaces, twice, warnings, ready, add, remove, track, upload, stop });
 }
 
 export type FilesForm = ReturnType<typeof createFilesForm>;

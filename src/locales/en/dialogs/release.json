@@ -15,6 +15,7 @@
   "saveDraft": "Save draft",
   "publishEllipsis": "Publish...",
   "publish": "Publish",
+  "stoppedBefore": "Stopped. The release was not made; files already sent stay in the project's package registry.",
   "filesFailed": "The draft is saved, but its files are not all there: {error} Attach them from its menu in Releases.",
   "publishTitle": "Publish {name}?",
   "publishMessage": "Everyone who can see the repository sees it, and {forge} notifies those who watch releases."

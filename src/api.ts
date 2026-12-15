@@ -817,6 +817,9 @@ export interface NewRelease {
   notes: string;
   prerelease: boolean;
   publish: boolean;
+  /** GitLab: files sent to the package registry before the release is made, then linked. */
+  files?: string[];
+  checksums?: boolean;
 }
 
 export interface Checks {

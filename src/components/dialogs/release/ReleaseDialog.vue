@@ -42,7 +42,7 @@ const rel = provideRelease(props.request);
       <DialogCheck v-if="rel.drafts" v-model="rel.prerelease" class="spaced" :disabled="rel.busy">
         {{ t("dialogs.release.prerelease") }}
       </DialogCheck>
-      <ReleaseFilesField v-if="rel.drafts" class="spaced" :disabled="rel.busy" />
+      <ReleaseFilesField class="spaced" :disabled="rel.busy" />
     </template>
     <template #footer>
       <StopButton v-if="rel.files.progress" @click="rel.files.stop" />

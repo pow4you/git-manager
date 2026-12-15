@@ -1132,8 +1132,19 @@ export function installMockIpc() {
         };
       case "create_release": {
         console.info(cmd, a);
-        const r = a.release as { tag: string; name: string; publish: boolean };
-        return { id: 9, tag: r.tag, name: r.name || r.tag, draft: !r.publish, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases`, files: [] };
+        const r = a.release as { tag: string; name: string; publish: boolean; files?: string[]; checksums?: boolean };
+        // GitLab sends the files before the release is made; GitHub attaches them afterwards.
+        const names = [...(r.files ?? []).map(mockName), ...(r.files?.length && r.checksums ? ["SHA256SUMS"] : [])];
+        const files = [];
+        for (const [i, name] of names.entries()) {
+          const total = name === "SHA256SUMS" ? 312 : mockSize(r.files![i]);
+          for (let step = 0; step <= 4; step++) {
+            await emit("release-upload", { file: name, index: i, count: names.length, sent: Math.round((total * step) / 4), total });
+            await new Promise((done) => setTimeout(done, 250));
+          }
+          files.push({ id: nextFileId++, name, size: null, downloads: null, url: `${webUrl}/-/releases/${r.tag}/downloads/${name}` });
+        }
+        return { id: gitlab ? 0 : 9, tag: r.tag, name: r.name || r.tag, draft: !r.publish, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases`, files };
       }
       case "publish_release":
       case "delete_release_draft":

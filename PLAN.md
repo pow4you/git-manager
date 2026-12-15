@@ -2,7 +2,7 @@
 
 Status (2026-12-15): M35 (release files) is approved and comes next, ahead of Phase 8: a release's files, attaching built files from disk, and the build run behind a tag. It is the immediate work; nothing else is started before it.
 
-Status (2026-12-15, later): M35 started on the branch `M35`: steps 1 to 4 of its order of work are built (files on release rows, GitHub uploads, the Attach files dialog and Files in New release). GitLab uploads, the runs behind a tag, the draft-then-tag order and the publish question are next.
+Status (2026-12-15, later): M35 started on the branch `M35`: steps 1 to 5 of its order of work are built (files on release rows, GitHub uploads, the Attach files dialog, Files in New release, and GitLab uploads through the package registry). The runs behind a tag, the draft-then-tag order and the publish question are next.
 
 Status (2026-12-14, later): M24 (speed on big repositories) is built on a branch with a pull request, not merged: measurements, paged graph, commit-graph upkeep and safe reads in partial clones; see M24 for the numbers.
 
@@ -689,7 +689,8 @@ Checked with unit and fixture tests (a stub server for both forges, as in M25), 
 - Attach files... on a draft's menu, and a Files part in New release (GitHub): the draft is saved first, then the files are sent; when they fail, the dialog says the draft is saved and Save draft is disabled. Names already on the release are listed and the button says "Attach and replace". `SHA256SUMS` (sha2) lists the files sent.
 - Browser build: the mock file picker answers two builds, the check warns about all three things, and uploads step through progress.
 - Tried on real GitHub on 2026-12-15 (a test repository, in the desktop app): a draft with files from New release, Attach files and Delete file all worked.
-- Not done in steps 1 to 4: drag and drop of files (the window's drop overlay adds dropped folders as repositories, so the dialog needs its own handling first); GitLab uploads (step 5, refused with a message for now).
+- GitLab (step 5): New release shows Files too. The files go to the generic package registry first (`PUT /projects/:id/packages/generic/<project>/<tag>/<file>`; names, versions and files keep letters, digits and `._-+~`, anything else becomes `-`), then the release is made with `assets.links` to them (`link_type` package, `direct_asset_path` `/<file>`), so it is never public without them. Stop or a failure leaves the release unmade; files already sent stay in the registry. GitLab releases have no Attach files: they are public once made, so files are picked in New release. Checked against the stub (the tag goes to a local bare repository through `insteadOf`) and with `?gitlab` in the browser build; not yet on a real GitLab.
+- Not done in steps 1 to 5: drag and drop of files (the window's drop overlay adds dropped folders as repositories, so the dialog needs its own handling first); GitLab uploads (step 5, refused with a message for now).
 
 ## Phase 8: trust, then deeper history work (proposed 2026-12-14, not approved)
 

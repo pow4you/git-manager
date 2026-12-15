@@ -12,8 +12,9 @@ import { createFilesForm, provideFilesForm, STOPPED } from "../attachFiles/files
 import { dialogContext } from "../shared/dialogContext";
 
 /** New release: a tag, notes drafted from the commits since the tag before it, and saving it as a
- * draft (GitHub) or publishing it after asking (GitLab, which has no drafts). On GitHub, files
- * picked here are attached to the draft once it is saved. */
+ * draft (GitHub) or publishing it after asking (GitLab, which has no drafts). Files picked here
+ * are attached to the draft once it is saved (GitHub), or sent before the release is made, which
+ * then links them (GitLab). */
 function create(request: DialogRequest<"release">) {
   const dialogs = useDialogsStore();
   const github = useGithubStore();
@@ -87,13 +88,11 @@ function create(request: DialogRequest<"release">) {
     busy.value = true;
     error.value = null;
     try {
-      const r = await api.createRelease(repoPath, {
-        tag: tag.value,
-        name: name.value,
-        notes: notes.value,
-        prerelease: prerelease.value,
-        publish,
-      });
+      const fields = { tag: tag.value, name: name.value, notes: notes.value, prerelease: prerelease.value, publish };
+      const r =
+        publish && files.paths.length
+          ? await files.track(() => api.createRelease(repoPath, { ...fields, files: files.paths, checksums: files.checksums }))
+          : await api.createRelease(repoPath, fields);
       if (r.draft && files.paths.length) {
         try {
           await files.upload(r.id);
@@ -110,7 +109,8 @@ function create(request: DialogRequest<"release">) {
       useNoticesStore().say(t(r.draft ? "forge.savedDraft" : "forge.published", { name: r.name }), { url: r.url });
       await github.load();
     } catch (e) {
-      error.value = errorText(e);
+      const text = errorText(e);
+      error.value = text === STOPPED ? t("dialogs.release.stoppedBefore") : text;
     } finally {
       busy.value = false;
     }
