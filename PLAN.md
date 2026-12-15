@@ -2,7 +2,7 @@
 
 Status (2026-12-15): M35 (release files) is approved and comes next, ahead of Phase 8: a release's files, attaching built files from disk, and the build run behind a tag. It is the immediate work; nothing else is started before it.
 
-Status (2026-12-15, later): M35 started on the branch `M35`: steps 1 to 6 of its order of work are built (files on release rows, GitHub uploads, the Attach files dialog, Files in New release, GitLab uploads through the package registry, the runs behind a tag, the draft-then-tag order and the publish question). Step 7 (mock `?release-files`, screenshots, README) is left.
+Status (2026-12-15, later): M35 is built on the branch `M35`, not merged into main yet: files on release rows, GitHub uploads, the Attach files dialog, Files in New release, GitLab uploads through the package registry, the runs behind a tag, the draft-then-tag order, the publish question, `?release-files` mock data, screenshots and the how-to. Uploads were tried on real GitHub; GitLab uploads and the draft-then-tag order only against the stub and the browser build.
 
 Status (2026-12-14, later): M24 (speed on big repositories) is built on a branch with a pull request, not merged: measurements, paged graph, commit-graph upkeep and safe reads in partial clones; see M24 for the numbers.
 
@@ -76,7 +76,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M26 | Pull and merge requests, pipelines, releases | built, in review | M22, M25 |
 | M27 | Clone dialog with big-repository options | built, not merged | M24, M25 |
 | **Next (approved 2026-12-15)** | | | |
-| M35 | Release files: show, attach from disk, the build behind a tag | next | M26 |
+| M35 | Release files: show, attach from disk, the build behind a tag | built (branch `M35`) | M26 |
 | **Phase 8: trust, then deeper history work (proposed 2026-12-14, not approved)** | | | |
 | M28 | Tidy-up: shared mechanics, same components | proposed | M21 |
 | M29 | Sizing on the golden ratio | proposed | M28 |
@@ -693,7 +693,8 @@ Checked with unit and fixture tests (a stub server for both forges, as in M25), 
 - Runs behind a tag (step 6): drafts and the newest release (at most 3) carry the newest 5 runs their tag started (GitHub `actions/runs?branch=<tag>`, GitLab `pipelines?ref=<tag>`; failures there just leave none). A dot on the release row shows the newest one's state, its tooltip lists them, a click opens it; a running one keeps the forge polling like other runs.
 - Draft-then-tag (step 6): a GitHub draft of a tag that is only on this computer is saved first, with `target_commitish` the tag's commit, and the tag pushed right after, so a release workflow the push starts finds the draft. New release says so. If the push fails the draft stays and the error says so. Publishing and GitLab push the tag first as before.
 - Publish question (step 6): lists the draft's files, and warns when the newest run of its tag is still running or failed, else when it has no files.
-- Not done in steps 1 to 6: drag and drop of files (the window's drop overlay adds dropped folders as repositories, so the dialog needs its own handling first); GitLab uploads (step 5, refused with a message for now).
+- Docs (step 7): `?release-files` starts the draft v0.4.0 with three files; the screenshot scenes `releases`, `attach-files` and `publish-release` take `docs/images/releases.png`, `attach-files.png` and `publish-release.png`; HOW-TO-USE has "Releases and their files"; README has a highlight and the mock switches. The confirm dialog now shows its lines before its warning, so a list follows the sentence that introduces it.
+- Not done in M35: drag and drop of files (the window's drop overlay adds dropped folders as repositories, so the dialog needs its own handling first).
 
 ## Phase 8: trust, then deeper history work (proposed 2026-12-14, not approved)
 

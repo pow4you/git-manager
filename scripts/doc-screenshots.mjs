@@ -157,9 +157,10 @@ async function waitReady() {
   await sleep(700);
 }
 
-/** A fresh start per scene: the app remembers the view, drafts and sizes in localStorage. */
-async function load() {
-  await send("Page.navigate", { url: URL });
+/** A fresh start per scene: the app remembers the view, drafts and sizes in localStorage.
+ * `query` picks mock data, e.g. `?release-files`. */
+async function load(query = "") {
+  await send("Page.navigate", { url: URL + query });
   await waitReady();
   await js("localStorage.clear()");
   await send("Page.reload", { ignoreCache: false });
@@ -172,11 +173,13 @@ async function center(spec) {
   return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
 }
 
-async function click(spec, { button = "left", wait = 350 } = {}) {
+async function click(spec, { button = "left", wait = 350, double = false } = {}) {
   const { x, y } = await center(spec);
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
-  await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button, clickCount: 1 });
-  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button, clickCount: 1 });
+  for (const clickCount of double ? [1, 2] : [1]) {
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button, clickCount });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button, clickCount });
+  }
   await sleep(wait);
 }
 
@@ -216,6 +219,26 @@ async function shoot(name, items) {
 const tab = (label) => ({ sel: "nav.views button", text: label, contains: true });
 const btn = (label, extra = {}) => ({ sel: "button", text: label, ...extra });
 const sidebarRow = (name) => ({ sel: ".sidebar .branch .name", text: name, up: ".branch" });
+const releaseRow = (name) => ({ sel: ".sidebar .release .name", text: name, up: ".release" });
+const menuItem = (label) => ({ sel: "[role=menuitem], .menu button, .menu li", text: label, contains: true });
+
+/** The Releases section opened, with room made by folding the sections above it, and the draft
+ * v0.4.0 and v0.3.0 folded open to their files. */
+async function releasesOpen() {
+  const bar = (title) => ({ sel: ".sidebar .section-bar", text: title, contains: true });
+  const isOpen = (title) => js(`!!__doc.find(${JSON.stringify(bar(title))}).closest(".sidebar-section.open")`);
+  for (const title of ["Local", "Remote", "Worktrees", "Stashes", "Pull requests", "Pipelines"]) if (await isOpen(title)) await click(bar(title), { wait: 600 });
+  if (!(await isOpen("Releases"))) await click(bar("Releases"), { wait: 900 });
+  await click({ sel: ".sidebar .release .toggle", nth: 0 }, { wait: 300 });
+  await click({ sel: ".sidebar .release .toggle", nth: 1 }, { wait: 300 });
+}
+
+/** Scenes that need other mock data than the plain demo repository. */
+const queries = {
+  releases: "?release-files",
+  "attach-files": "?release-files",
+  "publish-release": "?release-files",
+};
 
 const scenes = {
   async overview() {
@@ -394,6 +417,41 @@ const scenes = {
     ]);
   },
 
+  async releases() {
+    await releasesOpen();
+    await shoot("releases", [
+      { n: 1, target: { sel: ".sidebar .release .badge", text: "draft" }, at: "left", pad: 2 },
+      { n: 2, target: [{ sel: ".sidebar .release .status-dot", nth: 1 }, { sel: ".sidebar .release .when", nth: 1 }], at: "right", pad: 3 },
+      { n: 3, target: [{ sel: ".sidebar .release-file", nth: 0 }, { sel: ".sidebar .release-file", nth: 2 }], at: "r" },
+      { n: 4, target: { sel: ".sidebar .release .toggle", nth: 1 }, at: "l", pad: 2 },
+    ]);
+  },
+
+  async "attach-files"() {
+    await releasesOpen();
+    await click(releaseRow("v0.4.0"), { button: "right", wait: 500 });
+    await click(menuItem("Attach files"), { wait: 800 });
+    await click({ sel: ".dialog .files-field button.link" }, { wait: 900 });
+    await click({ sel: ".dialog .files-field label.check input" }, { wait: 400 });
+    await shoot("attach-files", [
+      { n: 1, target: ".dialog .files-field .list", at: "tl" },
+      { n: 2, target: ".dialog .files-field .older", at: "b", pad: 2 },
+      { n: 3, target: ".dialog .files-field label.check", at: "left" },
+      { n: 4, target: ".dialog .files-field .warning", at: "left" },
+      { n: 5, target: ".dialog button.primary", at: "tr" },
+    ]);
+  },
+
+  async "publish-release"() {
+    await releasesOpen();
+    await click(releaseRow("v0.4.0"), { button: "right", wait: 500 });
+    await click(menuItem("Publish"), { wait: 800 });
+    await shoot("publish-release", [
+      { n: 1, target: ".dialog .lines", at: "left" },
+      { n: 2, target: ".dialog .warning", at: "left" },
+    ]);
+  },
+
   async "drip-feed"() {
     await click(sidebarRow("main"), { button: "right", wait: 500 });
     await click({ sel: "[role=menuitem], .menu button, .menu li", text: "Drip-feed", contains: true }, { wait: 900 });
@@ -443,7 +501,7 @@ try {
   for (const [name, run] of Object.entries(scenes)) {
     if (only.length && !only.includes(name)) continue;
     try {
-      await load();
+      await load(queries[name]);
       await run();
     } catch (e) {
       failed = true;

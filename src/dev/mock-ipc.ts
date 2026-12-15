@@ -220,6 +220,15 @@ export function installMockIpc() {
   let nextFileId = 100;
   const mockName = (p: string) => p.split(/[\\/]/).pop() ?? p;
   const mockSize = (p: string) => (mockName(p).endsWith(".exe") ? 6_420_118 : mockName(p).endsWith(".dmg") ? 9_870_331 : 48_211);
+  // `?release-files` starts the draft v0.4.0 with its build already attached.
+  if (new URLSearchParams(location.search).has("release-files"))
+    attached[3] = ["git-manager_0.4.0_x64-setup.exe", "git-manager_0.4.0_aarch64.dmg", "SHA256SUMS"].map((name) => ({
+      id: nextFileId++,
+      name,
+      size: name === "SHA256SUMS" ? 196 : mockSize(name),
+      downloads: 0,
+      url: `${webUrl}/releases/download/v0.4.0/${name}`,
+    }));
   let profiles = [
     { id: "p1", label: "Personal", name: "Demo User", email: "demo@example.invalid", login: "demo-user", host: forgeHost },
     { id: "p2", label: "Work", name: "Demo User", email: "demo@work.example.invalid", login: "demo-work", host: forgeHost },
