@@ -2,6 +2,8 @@
 
 Status (2026-12-15): M35 (release files) is approved and comes next, ahead of Phase 8: a release's files, attaching built files from disk, and the build run behind a tag. It is the immediate work; nothing else is started before it.
 
+Status (2026-12-15, later): M35 started on the branch `M35`: steps 1 to 4 of its order of work are built (files on release rows, GitHub uploads, the Attach files dialog and Files in New release). GitLab uploads, the runs behind a tag, the draft-then-tag order and the publish question are next.
+
 Status (2026-12-14, later): M24 (speed on big repositories) is built on a branch with a pull request, not merged: measurements, paged graph, commit-graph upkeep and safe reads in partial clones; see M24 for the numbers.
 
 Status (2026-12-14, M25): M25 (forge layer) is built on the branch `claude/project-thread-nhn36z`, not merged yet. `src-tauri/src/forge/` replaces `github.rs`: one module of plain functions per provider (`github.rs`, `gitlab.rs`) picked by a `match` on the host's kind; auth through GCM per host (`auth.rs`); one HTTP client per account with ETags and a pause while rate-limited (`http.rs`); the last good state per repo on disk (`cache.rs`), shown when a repo opens and, with its age, when the forge cannot be reached. GitLab: merge requests, pipeline jobs as checks, Create merge request (draft as `Draft:`), accounts with their private commit address, projects in the Clone list, profile pictures; subgroups work. Hosts other than github.com and gitlab.com are named in Settings, General, Hosts. Profiles have a host. Labels follow the host ("Open merge request !12"). While a shown check runs, the app asks again every 20 s, backing off to 2 minutes. Left for later: the GraphQL query for open PRs with `statusCheckRollup` (ETags already make repeat calls free), releases (with their UI in M26), publishing to GitLab, and GitLab authors' pictures in the graph. The frontend still says `github` in store and command names, to stay clear of the M22 to M24 branches; renaming is M28 tidy-up. Checked with unit and fixture tests (a stub GitLab server) and in the browser build with mock data (`?gitlab`); not yet against a real GitLab.
@@ -679,6 +681,14 @@ Order of work:
 7. Mock data for the browser build (`?release-files`), screenshots, README.
 
 Checked with unit and fixture tests (a stub server for both forges, as in M25), the browser build with mock data, and one real draft release on a test repository on each forge, deleted afterwards. git-manager has no release workflow of its own yet; one with tauri-action (Windows, macOS, Linux, uploading into the draft for the tag) is separate work and the first real test of step 5.
+
+**Built 2026-12-15** (branch `M35`; steps 1 to 4):
+- Files: `Release.files` from GitHub's `assets` (uploads still in progress left out) and GitLab's `assets.links` (`direct_asset_url` first; the source archives left out). Release rows fold open to them (name, size; downloads in the tooltip); the fold column shows on every row once any release has files, so names line up. File menu: Download, File link, Delete file... (drafts).
+- Upload: `Client::upload` streams the file with its own agent (connect 20 s, write 60 s, read 300 s; the API's 20 s cover a whole request) and a counting reader that reports progress and stops the request when Stop is pressed. GitHub: the release's `upload_url`, replace is delete then upload. Files sent before a failure or a stop stay on the draft. Attaching is refused on published releases.
+- Check (point 3): `check_release_files` answers whether HEAD is the tag's commit, whether tracked files have changes (`status --untracked-files=no`, so build output does not count), and which files were last changed before the tag's commit. The dialog shows these as warnings and still lets you attach.
+- Attach files... on a draft's menu, and a Files part in New release (GitHub): the draft is saved first, then the files are sent; when they fail, the dialog says the draft is saved and Save draft is disabled. Names already on the release are listed and the button says "Attach and replace". `SHA256SUMS` (sha2) lists the files sent.
+- Browser build: the mock file picker answers two builds, the check warns about all three things, and uploads step through progress.
+- Not done in steps 1 to 4: drag and drop of files (the window's drop overlay adds dropped folders as repositories, so the dialog needs its own handling first); GitLab uploads (step 5, refused with a message for now).
 
 ## Phase 8: trust, then deeper history work (proposed 2026-12-14, not approved)
 
