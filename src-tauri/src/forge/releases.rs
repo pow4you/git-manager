@@ -145,10 +145,20 @@ pub struct NewRelease {
     pub prerelease: bool,
     /// Publish now; otherwise it is saved as a draft (GitHub). GitLab always publishes.
     pub publish: bool,
+    /// Files from this computer to put on it. GitLab: sent to the package registry before the
+    /// release is made, which then links them. GitHub: ignored here; they are attached to the
+    /// saved draft with [`attach`].
+    #[serde(default)]
+    pub files: Vec<String>,
+    /// With `files`, add a `SHA256SUMS` file listing them.
+    #[serde(default)]
+    pub checksums: bool,
 }
 
-/// Create a release from a tag, pushing the tag first when the remote does not have it.
-pub fn create(repo: &Path, new: &NewRelease) -> Result<Release, String> {
+/// Create a release from a tag, pushing the tag first when the remote does not have it. On
+/// GitLab its files are uploaded first, reporting progress, so it is never public without them.
+pub fn create(repo: &Path, new: &NewRelease, progress: &mut dyn FnMut(UploadProgress)) -> Result<Release, String> {
+    CANCEL.store(false, Ordering::Relaxed);
     let (fr, client) = connect(repo)?;
     if fr.kind == Kind::Gitlab && !new.publish {
         return Err("GitLab has no draft releases: a release is public once it is made.".into());
@@ -168,7 +178,19 @@ pub fn create(repo: &Path, new: &NewRelease) -> Result<Release, String> {
     };
     match fr.kind {
         Kind::Github => github::create_release(&client, &fr, new, name),
-        Kind::Gitlab => gitlab::create_release(&client, &fr, new, name),
+        Kind::Gitlab => {
+            let out = Outgoing::new(&new.files, new.checksums && !new.files.is_empty())?;
+            let package = gitlab::package_part(&fr.name);
+            let version = gitlab::package_part(&new.tag);
+            let mut links = Vec::new();
+            out.send(progress, |file, len, body| {
+                let stored = gitlab::package_part(file);
+                let url = gitlab::upload_package(&client, &fr, &package, &version, &stored, len, body)?;
+                links.push(gitlab::AssetLink { name: file.to_string(), url, path: format!("/{stored}") });
+                Ok(())
+            })?;
+            gitlab::create_release(&client, &fr, new, name, &links)
+        }
     }
 }
 
@@ -229,85 +251,120 @@ pub struct Attach {
     pub checksums: bool,
 }
 
-/// Attach files from this computer to a draft release, one after the other, reporting each
-/// file's progress; [`cancel`] stops it. Files sent before a failure or a stop stay on the
+/// Files going to a release: those picked on this computer, then the checksum file when asked.
+struct Outgoing {
+    /// Path, name and size of each picked file.
+    files: Vec<(PathBuf, String, u64)>,
+    /// The `SHA256SUMS` text, when asked for.
+    sums: Option<Vec<u8>>,
+}
+
+impl Outgoing {
+    /// Read the picked files' names and sizes, refusing what is not a file or a name used
+    /// twice, and write the checksum text.
+    fn new(paths: &[String], checksums: bool) -> Result<Outgoing, String> {
+        let files: Vec<(PathBuf, String, u64)> = paths
+            .iter()
+            .map(|p| {
+                let path = PathBuf::from(p);
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .ok_or(format!("{p} is not a file."))?;
+                let meta = std::fs::metadata(&path).map_err(|e| format!("{name}: {e}"))?;
+                if !meta.is_file() {
+                    return Err(format!("{name} is not a file."));
+                }
+                Ok((path, name, meta.len()))
+            })
+            .collect::<Result<_, String>>()?;
+        let sums = if checksums {
+            let mut text = String::new();
+            for (path, name, _) in &files {
+                text += &format!("{}  {name}\n", sha256_of(path)?);
+            }
+            Some(text.into_bytes())
+        } else {
+            None
+        };
+        let out = Outgoing { files, sums };
+        let names = out.names();
+        for (i, n) in names.iter().enumerate() {
+            if names[..i].contains(n) {
+                return Err(format!("Two of the files are called {n}."));
+            }
+        }
+        Ok(out)
+    }
+
+    /// The names the release gets, the checksum file last.
+    fn names(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = self.files.iter().map(|(_, n, _)| n.as_str()).collect();
+        if self.sums.is_some() {
+            names.push(CHECKSUMS);
+        }
+        names
+    }
+
+    /// Send each file with `upload(name, size, body)`, one after the other, reporting progress;
+    /// [`cancel`] stops it between files and during one.
+    fn send(
+        &self,
+        progress: &mut dyn FnMut(UploadProgress),
+        mut upload: impl FnMut(&str, u64, Box<dyn Read + '_>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let count = self.names().len();
+        let stopped = || CANCEL.load(Ordering::Relaxed);
+        let mut bodies: Vec<(&str, u64, Box<dyn Read>)> = Vec::new();
+        for (path, name, len) in &self.files {
+            let f = std::fs::File::open(path).map_err(|e| format!("{name}: {e}"))?;
+            bodies.push((name, *len, Box::new(f)));
+        }
+        if let Some(text) = &self.sums {
+            bodies.push((CHECKSUMS, text.len() as u64, Box::new(std::io::Cursor::new(text.clone()))));
+        }
+        for (index, (name, len, body)) in bodies.into_iter().enumerate() {
+            if stopped() {
+                return Err("Stopped.".into());
+            }
+            let mut report = |sent: u64| {
+                progress(UploadProgress { file: name.to_string(), index, count, sent, total: len });
+                !stopped()
+            };
+            let body = super::http::Counted::new(body, &mut report);
+            upload(name, len, Box::new(body)).map_err(|e| if stopped() { "Stopped.".to_string() } else { e })?;
+            progress(UploadProgress { file: name.to_string(), index, count, sent: len, total: len });
+        }
+        Ok(())
+    }
+}
+
+/// Attach files from this computer to a draft release (GitHub), one after the other, reporting
+/// each file's progress; [`cancel`] stops it. Files sent before a failure or a stop stay on the
 /// release. Answers the release as it is afterwards.
 pub fn attach(repo: &Path, a: &Attach, progress: &mut dyn FnMut(UploadProgress)) -> Result<Release, String> {
     CANCEL.store(false, Ordering::Relaxed);
     let (fr, client) = connect(repo)?;
     if fr.kind == Kind::Gitlab {
-        return Err("Attaching files to GitLab releases is not built yet.".into());
+        return Err("GitLab releases are public once made; their files are picked in New release.".into());
     }
     let release = github::release(&client, &fr, a.id)?;
     if !release.draft {
         return Err(format!("{} is published; files are attached while it is a draft.", release.name));
     }
-    let files: Vec<(PathBuf, String, u64)> = a
-        .paths
-        .iter()
-        .map(|p| {
-            let path = PathBuf::from(p);
-            let name = path
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .ok_or(format!("{p} is not a file."))?;
-            let meta = std::fs::metadata(&path).map_err(|e| format!("{name}: {e}"))?;
-            if !meta.is_file() {
-                return Err(format!("{name} is not a file."));
-            }
-            Ok((path, name, meta.len()))
-        })
-        .collect::<Result<_, String>>()?;
-    let mut names: Vec<&str> = files.iter().map(|(_, n, _)| n.as_str()).collect();
-    if a.checksums {
-        names.push(CHECKSUMS);
-    }
-    for (i, n) in names.iter().enumerate() {
-        if names[..i].contains(n) {
-            return Err(format!("Two of the files are called {n}."));
-        }
-    }
+    let out = Outgoing::new(&a.paths, a.checksums)?;
+    let names = out.names();
     let taken: Vec<&ReleaseFile> = release.files.iter().filter(|f| names.contains(&f.name.as_str())).collect();
     if !taken.is_empty() && !a.replace {
         let list: Vec<&str> = taken.iter().map(|f| f.name.as_str()).collect();
         return Err(format!("The release already has {}.", list.join(", ")));
     }
-    let sums = if a.checksums {
-        let mut text = String::new();
-        for (path, name, _) in &files {
-            text += &format!("{}  {name}\n", sha256_of(path)?);
-        }
-        Some(text)
-    } else {
-        None
-    };
-    let count = names.len();
-    let stopped = || CANCEL.load(Ordering::Relaxed);
-    let mut send = |index: usize, name: &str, len: u64, body: Box<dyn Read>| -> Result<(), String> {
-        if stopped() {
-            return Err("Stopped.".into());
-        }
+    out.send(progress, |name, len, body| {
         if let Some(old) = taken.iter().find(|f| f.name == name) {
             github::delete_asset(&client, &fr, old.id)?;
         }
-        let mut report = |sent: u64| {
-            progress(UploadProgress { file: name.to_string(), index, count, sent, total: len });
-            !stopped()
-        };
-        let body = super::http::Counted::new(body, &mut report);
-        github::upload_asset(&client, &fr, a.id, name, len, body)
-            .map_err(|e| if stopped() { "Stopped.".to_string() } else { e })?;
-        progress(UploadProgress { file: name.to_string(), index, count, sent: len, total: len });
-        Ok(())
-    };
-    for (i, (path, name, len)) in files.iter().enumerate() {
-        let f = std::fs::File::open(path).map_err(|e| format!("{name}: {e}"))?;
-        send(i, name, *len, Box::new(f))?;
-    }
-    if let Some(text) = sums {
-        let bytes = text.into_bytes();
-        send(files.len(), CHECKSUMS, bytes.len() as u64, Box::new(std::io::Cursor::new(bytes)))?;
-    }
+        github::upload_asset(&client, &fr, a.id, name, len, body).map(|_| ())
+    })?;
     github::release(&client, &fr, a.id)
 }
 

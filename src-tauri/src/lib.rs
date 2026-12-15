@@ -1338,10 +1338,16 @@ async fn release_draft(repo: String, tag: String) -> Result<forge::releases::Rel
 /// the remote does not have it.
 #[tauri::command]
 async fn create_release(
+    app: AppHandle,
     repo: String,
     release: forge::releases::NewRelease,
 ) -> Result<forge::releases::Release, String> {
-    blocking(move || forge::releases::create(&PathBuf::from(repo), &release)).await
+    blocking(move || {
+        forge::releases::create(&PathBuf::from(repo), &release, &mut |p| {
+            let _ = app.emit("release-upload", p);
+        })
+    })
+    .await
 }
 
 /// Publish a draft release (GitHub).

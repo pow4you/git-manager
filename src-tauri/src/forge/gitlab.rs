@@ -182,21 +182,70 @@ pub fn parse_links(v: &Value) -> Vec<ReleaseFile> {
         .collect()
 }
 
-/// Make (and so publish) a release of a tag the project already has.
+/// A file in the package registry that a release links to.
+pub(crate) struct AssetLink {
+    /// The name shown on the release.
+    pub name: String,
+    /// The package file's download address.
+    pub url: String,
+    /// The release's own address for it (`/-/releases/<tag>/downloads<path>`).
+    pub path: String,
+}
+
+/// A package name, version or file name GitLab accepts: letters, digits and `._-+~`; anything
+/// else becomes `-`.
+pub fn package_part(s: &str) -> String {
+    let out: String = s
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || "._-+~".contains(c) { c } else { '-' })
+        .collect();
+    if out.is_empty() { "release".into() } else { out }
+}
+
+/// Upload a file to the project's generic package registry as `package`/`version`/`file`,
+/// `len` bytes read from `body`; answers its download address.
+pub(crate) fn upload_package(
+    client: &Client,
+    fr: &ForgeRepo,
+    package: &str,
+    version: &str,
+    file: &str,
+    len: u64,
+    body: impl std::io::Read,
+) -> Result<String, String> {
+    let url = format!(
+        "{}{}/packages/generic/{}/{}/{}",
+        client.host.api_base(),
+        base(fr),
+        encode(package),
+        encode(version),
+        encode(file)
+    );
+    client.upload("PUT", &url, len, body)?;
+    Ok(url)
+}
+
+/// Make (and so publish) a release of a tag the project already has, linking `links`.
 pub(crate) fn create_release(
     client: &Client,
     fr: &ForgeRepo,
     r: &NewRelease,
     name: &str,
+    links: &[AssetLink],
 ) -> Result<Release, String> {
-    let v = client.post(
-        &format!("{}/releases", base(fr)),
-        &serde_json::json!({
-            "tag_name": r.tag,
-            "name": name,
-            "description": r.notes,
-        }),
-    )?;
+    let mut body = serde_json::json!({
+        "tag_name": r.tag,
+        "name": name,
+        "description": r.notes,
+    });
+    if !links.is_empty() {
+        let list: Vec<Value> = links
+            .iter()
+            .map(|l| serde_json::json!({ "name": l.name, "url": l.url, "direct_asset_path": l.path, "link_type": "package" }))
+            .collect();
+        body["assets"] = serde_json::json!({ "links": list });
+    }
+    let v = client.post(&format!("{}/releases", base(fr)), &body)?;
     Ok(parse_release(&v))
 }
 
