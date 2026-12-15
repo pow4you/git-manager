@@ -688,6 +688,7 @@ Checked with unit and fixture tests (a stub server for both forges, as in M25), 
 - Check (point 3): `check_release_files` answers whether HEAD is the tag's commit, whether tracked files have changes (`status --untracked-files=no`, so build output does not count), and which files were last changed before the tag's commit. The dialog shows these as warnings and still lets you attach.
 - Attach files... on a draft's menu, and a Files part in New release (GitHub): the draft is saved first, then the files are sent; when they fail, the dialog says the draft is saved and Save draft is disabled. Names already on the release are listed and the button says "Attach and replace". `SHA256SUMS` (sha2) lists the files sent.
 - Browser build: the mock file picker answers two builds, the check warns about all three things, and uploads step through progress.
+- Tried on real GitHub on 2026-12-15 (a test repository, in the desktop app): a draft with files from New release, Attach files and Delete file all worked.
 - Not done in steps 1 to 4: drag and drop of files (the window's drop overlay adds dropped folders as repositories, so the dialog needs its own handling first); GitLab uploads (step 5, refused with a message for now).
 
 ## Phase 8: trust, then deeper history work (proposed 2026-12-14, not approved)
