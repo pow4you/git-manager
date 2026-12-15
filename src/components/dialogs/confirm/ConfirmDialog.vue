@@ -15,8 +15,8 @@ defineProps<{ request: DialogRequest<"confirm"> }>();
 <template>
   <DialogShell :title="request.title" @close="request.resolve(false)">
     <p>{{ request.message }}</p>
-    <WarningNote v-if="request.warning">{{ request.warning }}</WarningNote>
     <ConfirmLines v-if="request.lines?.length" :lines="request.lines" />
+    <WarningNote v-if="request.warning">{{ request.warning }}</WarningNote>
     <ConflictFiles v-if="request.conflicts?.files.length" v-bind="request.conflicts" />
     <CommandLine v-if="request.command">{{ request.command }}</CommandLine>
     <template #note>{{ request.note }}</template>

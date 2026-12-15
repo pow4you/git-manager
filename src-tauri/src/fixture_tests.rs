@@ -1514,7 +1514,16 @@ fn github_stub(sha: String) -> (String, std::sync::Arc<std::sync::Mutex<Vec<Stri
                         "published_at": "2026-12-14T11:00:00Z", "html_url": "u" }),
                 )
             } else if path == "/repos/lea/demo/releases/55" && method == "GET" {
-                ("200 OK", serde_json::json!({ "id": 55, "draft": true }))
+                let api = std::env::var("GIT_MANAGER_GITHUB_API").unwrap_or_default();
+                let upload_url = format!("{api}/uploads/repos/lea/demo/releases/55/assets{{?name,label}}");
+                ("200 OK", serde_json::json!({ "id": 55, "draft": true, "upload_url": upload_url }))
+            } else if method == "POST" && path.starts_with("/uploads/repos/lea/demo/releases/55/assets?name=") {
+                let name = path.rsplit('=').next().unwrap_or("");
+                (
+                    "201 Created",
+                    serde_json::json!({ "id": 900, "name": name, "size": body.len(), "download_count": 0,
+                        "state": "uploaded", "browser_download_url": format!("https://github.com/x/{name}") }),
+                )
             } else if path == "/repos/lea/demo/releases/55" && method == "DELETE" {
                 ("204 No Content", serde_json::Value::Null)
             } else if method == "POST" && path == "/repos/lea/demo/pulls" {
@@ -1689,9 +1698,38 @@ fn github_status_and_create_pr_use_the_pinned_account() {
         notes: d.notes.clone(),
         prerelease: false,
         publish: false,
+        files: vec![],
+        checksums: false,
     };
-    let r = forge::releases::create(&f.work, &new).unwrap();
+    let r = forge::releases::create(&f.work, &new, &mut |_| {}).unwrap();
     assert_eq!((r.id, r.name.as_str(), r.draft), (55, "v0.2", true));
+    // The tag was only here: the draft was saved first, naming the tag's commit, then pushed.
+    let made = seen.lock().unwrap().iter().find(|r| r.starts_with("POST /repos/lea/demo/releases")).cloned().unwrap();
+    let tagged = sh(&f.work, &["rev-parse", "v0.2^{commit}"]);
+    assert!(made.contains(&format!("\"target_commitish\":\"{tagged}\"")), "{made}");
+
+    // Files go to the draft's upload address, each with its progress, then SHA256SUMS.
+    let out = f.root.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join("app.zip"), "zip bytes").unwrap();
+    std::fs::write(out.join("app.exe"), "exe").unwrap();
+    let mut events = Vec::new();
+    let attach = forge::releases::Attach {
+        id: 55,
+        paths: vec![out.join("app.zip").to_string_lossy().into(), out.join("app.exe").to_string_lossy().into()],
+        replace: false,
+        checksums: true,
+    };
+    forge::releases::attach(&f.work, &attach, &mut |p| events.push((p.file, p.index, p.sent, p.total))).unwrap();
+    assert_eq!(events.last().unwrap(), &("SHA256SUMS".to_string(), 2, 148, 148));
+    assert!(events.contains(&("app.zip".to_string(), 0, 9, 9)));
+    let uploads: Vec<String> = seen.lock().unwrap().iter().filter(|r| r.starts_with("POST /uploads/")).cloned().collect();
+    assert_eq!(uploads.len(), 3, "{uploads:?}");
+    assert!(uploads[0].contains("?name=app.zip Bearer tok123 zip bytes"), "{}", uploads[0]);
+    let sums = &uploads[2];
+    assert!(sums.contains(&format!("{}  app.zip", forge::releases::sha256_of(&out.join("app.zip")).unwrap())), "{sums}");
+    let twice = forge::releases::Attach { paths: vec![attach.paths[0].clone(), attach.paths[0].clone()], ..attach };
+    assert!(forge::releases::attach(&f.work, &twice, &mut |_| {}).unwrap_err().contains("Two of the files"));
     assert!(!sh(&f.work, &["ls-remote", "--tags", remote.to_str().unwrap(), "v0.2"]).is_empty());
     assert!(!forge::releases::publish(&f.work, 55).unwrap().draft);
     forge::releases::delete_draft(&f.work, 55).unwrap();
@@ -1737,6 +1775,25 @@ fn gitlab_merge_requests_pipelines_and_the_disk_cache() {
             } else {
                 ("200 OK", serde_json::json!([mr(7, "Search box")]), Some("\"v1\""))
             }
+        } else if method == "PUT" && path.starts_with(&format!("{project}/packages/generic/demo/v3.0/")) {
+            ("201 Created", serde_json::json!({ "message": "201 Created" }), None)
+        } else if method == "POST" && path == format!("{project}/releases") {
+            let req: serde_json::Value = serde_json::from_str(body).unwrap();
+            let links: Vec<serde_json::Value> = req["assets"]["links"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .enumerate()
+                .map(|(i, l)| serde_json::json!({ "id": 40 + i, "name": l["name"], "url": l["url"],
+                    "direct_asset_url": format!("https://gitlab.com/team/web/demo/-/releases/v3.0/downloads{}", l["direct_asset_path"].as_str().unwrap_or("")) }))
+                .collect();
+            (
+                "201 Created",
+                serde_json::json!({ "tag_name": req["tag_name"], "name": req["name"], "released_at": "2026-12-15T10:00:00Z",
+                    "assets": { "links": links }, "_links": { "self": "https://gitlab.com/team/web/demo/-/releases/v3.0" } }),
+                None,
+            )
         } else if path == project {
             ("200 OK", serde_json::json!({ "default_branch": "main" }), None)
         } else if path.ends_with("/statuses?per_page=100") {
@@ -1782,11 +1839,55 @@ fn gitlab_merge_requests_pipelines_and_the_disk_cache() {
         "{posted}"
     );
 
+    // A release with files: they go to the package registry first, then the release links them.
+    // The tag is pushed to a local bare repository standing in for gitlab.com.
+    let bare = f.root.join("gl.git");
+    sh(&f.root, &["init", "-q", "--bare", bare.to_str().unwrap()]);
+    sh(&f.work, &["config", &format!("url.{}.insteadOf", bare.to_str().unwrap()), "git@gitlab.com:team/web/demo.git"]);
+    sh(&f.work, &["tag", "v3.0", "main"]);
+    let out = f.root.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join("My App.tar.gz"), "tarball").unwrap();
+    let new = forge::releases::NewRelease {
+        tag: "v3.0".into(),
+        name: String::new(),
+        notes: "Notes".into(),
+        prerelease: false,
+        publish: true,
+        files: vec![out.join("My App.tar.gz").to_string_lossy().into()],
+        checksums: true,
+    };
+    let mut sent = Vec::new();
+    let r = forge::releases::create(&f.work, &new, &mut |p| sent.push((p.file, p.sent))).unwrap();
+    assert!(sent.contains(&("My App.tar.gz".to_string(), 7)), "{sent:?}");
+    let files: Vec<(&str, &str)> = r.files.iter().map(|x| (x.name.as_str(), x.url.as_str())).collect();
+    assert_eq!(
+        files,
+        [
+            ("My App.tar.gz", "https://gitlab.com/team/web/demo/-/releases/v3.0/downloads/My-App.tar.gz"),
+            ("SHA256SUMS", "https://gitlab.com/team/web/demo/-/releases/v3.0/downloads/SHA256SUMS"),
+        ]
+    );
+    let log = seen.lock().unwrap().clone();
+    let puts: Vec<&String> = log.iter().filter(|r| r.starts_with("PUT ")).collect();
+    assert_eq!(puts.len(), 2, "{puts:?}");
+    assert!(puts[0].contains("/packages/generic/demo/v3.0/My-App.tar.gz Bearer glpat-tok tarball"), "{}", puts[0]);
+    let made = log.iter().rposition(|r| r.starts_with("POST /projects/team%2Fweb%2Fdemo/releases")).unwrap();
+    assert!(made > log.iter().rposition(|r| r.starts_with("PUT ")).unwrap(), "files go up before the release");
+    assert!(log[made].contains("\"link_type\":\"package\"") && log[made].contains(&format!("{base}/projects/")), "{}", log[made]);
+    assert!(!sh(&f.root, &["--git-dir", bare.to_str().unwrap(), "tag", "-l", "v3.0"]).is_empty());
+
     // When GitLab refuses, the last saved state stays on screen, marked stale.
     let host = forge::Host::named("gitlab.com").unwrap();
     forge::auth::forget(&host, "gl-login");
+    // The empty entry first keeps the machine's helpers (GCM) out, as above; without it GCM
+    // would be asked, and show its sign-in.
     sh(&f.work, &["config", "--unset-all", "credential.helper"]);
-    sh(&f.work, &["config", "credential.helper", "!f() { echo username=gl-login; echo password=wrong; }; f"]);
+    sh(&f.work, &["config", "credential.helper", ""]);
+    sh(
+        &f.work,
+        &["config", "--add", "credential.helper", "!f() { echo username=gl-login; echo password=wrong; }; f"],
+    );
     let failed = forge::status(&f.work, Some(&cache));
     assert!(failed.error.as_deref().unwrap().contains("did not accept"), "{:?}", failed.error);
     assert!(failed.stale);
@@ -3885,4 +3986,38 @@ fn a_partial_clone_can_be_completed_step_by_step() {
     assert!(sh(&clone, &["branch", "-r"]).contains("origin/feature/search"));
     let missing = sh(&clone, &["rev-list", "--objects", "--all", "--missing=print"]);
     assert!(!missing.lines().any(|l| l.starts_with('?')), "{missing}");
+}
+
+#[test]
+fn release_files_are_checked_against_the_tag() {
+    let f = fixture();
+    sh(&f.work, &["checkout", "-q", "main"]);
+    sh(&f.work, &["tag", "v2.0", "main"]);
+    let out = f.root.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let fresh = out.join("app-2.0.zip");
+    std::fs::write(&fresh, "built").unwrap();
+    let stale = out.join("app-1.9.zip");
+    std::fs::write(&stale, "old").unwrap();
+    let file = std::fs::File::options().write(true).open(&stale).unwrap();
+    file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000))
+        .unwrap();
+    drop(file);
+    let paths = [fresh.to_string_lossy().into_owned(), stale.to_string_lossy().into_owned()];
+
+    let c = forge::releases::check_files(&f.work, "v2.0", &paths).unwrap();
+    assert!(c.head_is_tag && !c.dirty);
+    let facts: Vec<(&str, u64, bool)> = c.files.iter().map(|x| (x.name.as_str(), x.size, x.older)).collect();
+    assert_eq!(facts, [("app-2.0.zip", 5, false), ("app-1.9.zip", 3, true)]);
+
+    // Untracked build output does not count as a change; a changed tracked file does.
+    std::fs::write(f.work.join("dist.bin"), "x").unwrap();
+    assert!(!forge::releases::check_files(&f.work, "v2.0", &paths).unwrap().dirty);
+    let tracked = sh(&f.work, &["ls-files"]).lines().next().unwrap().to_string();
+    std::fs::write(f.work.join(&tracked), "changed").unwrap();
+    assert!(forge::releases::check_files(&f.work, "v2.0", &paths).unwrap().dirty);
+
+    commit(&f.work, "later.txt", "later");
+    assert!(!forge::releases::check_files(&f.work, "v2.0", &paths).unwrap().head_is_tag);
+    assert!(forge::releases::check_files(&f.work, "v2.0", &[f.root.to_string_lossy().into_owned()]).is_err());
 }

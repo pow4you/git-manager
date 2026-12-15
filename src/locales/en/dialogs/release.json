@@ -7,6 +7,7 @@
   "since": "Notes list the {n} commit since {previous}. | Notes list the {n} commits since {previous}.",
   "all": "No earlier tag: notes list the {n} commit. | No earlier tag: notes list all {n} commits.",
   "notOnRemote": "{tag} is only on this computer; it is pushed to {remote} first ({command}).",
+  "notOnRemoteDraft": "{tag} is only on this computer; it is pushed to {remote} right after the draft is saved ({command}), so a release workflow it starts finds the draft.",
   "asDraft": "It is saved as a draft that only people who can push see. Publish it from its menu in Releases.",
   "public": "{forge} has no draft releases: it is public as soon as it is made.",
   "name": "Title",
@@ -15,6 +16,8 @@
   "saveDraft": "Save draft",
   "publishEllipsis": "Publish...",
   "publish": "Publish",
+  "stoppedBefore": "Stopped. The release was not made; files already sent stay in the project's package registry.",
+  "filesFailed": "The draft is saved, but its files are not all there: {error} Attach them from its menu in Releases.",
   "publishTitle": "Publish {name}?",
   "publishMessage": "Everyone who can see the repository sees it, and {forge} notifies those who watch releases."
 }

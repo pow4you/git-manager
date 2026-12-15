@@ -15,6 +15,7 @@ The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); t
 - [Branch names, default branch and layouts](#branch-names-default-branch-and-layouts)
 - [Working with a layout](#working-with-a-layout)
 - [Scheduling pushes](#scheduling-pushes)
+- [Releases and their files](#releases-and-their-files)
 - [Undo, drag and drop](#undo-drag-and-drop)
 - [Keyboard](#keyboard)
 
@@ -217,6 +218,33 @@ In an Environments layout, Promote merges the integration branch into testing an
 
 Queued items run while the app is open. While it is closed, a Windows scheduled task runs them every 5 minutes and removes itself when the queue is empty. Each push checks first that the branch is where it was when scheduled and never forces; a refused push stays in the Queue view with the reason.
 
+## Releases and their files
+
+The usual way to get build files onto a release is a workflow in the repository (GitHub Actions, GitLab CI) that builds when a tag is pushed and attaches its files. Git Manager shows how that went, and can attach files built on this computer when there is no such workflow.
+
+![Releases with their files and builds](images/releases.png)
+
+1. **Draft**: only people who can push see it. New release (the + on Releases) saves a GitHub release as a draft. When its tag is only on this computer, the draft is saved first and the tag pushed right after, so a release workflow the push starts finds the draft instead of making a second release.
+2. **Build**: the state of the newest run its tag started, a turning ring while it runs. The tooltip lists the runs; a click opens the newest. Shown for drafts and the newest release.
+3. **Files** of a release, with their size; the tooltip says how often each was downloaded. Double-click downloads one in the browser; right-click copies its link or, on a draft, deletes it.
+4. **Fold** a release open to its files. Folded, the number says how many it has.
+
+![Attaching files to a draft](images/attach-files.png)
+
+Attach files... in a draft's menu (or Files in New release) sends files from this computer:
+
+1. **Files** picked with Add files...; × takes one off the list.
+2. **Older than the tag**: the file was last changed before the tag's commit, so it may be an old build.
+3. **SHA256SUMS** adds a checksum file listing the files, so people can check their download.
+4. **Warnings** when the checked-out commit is not the tag's or there are uncommitted changes: files built here may not match the tag.
+5. **Attach** uploads them one after the other with their progress; Stop ends it, and files already sent stay on the draft. A file with the name of one already on the release replaces it.
+
+![Publishing a draft](images/publish-release.png)
+
+Publish... in a draft's menu asks first and lists the files it has (1). It warns (2) while its tag's build still runs, when that build failed, or when it has no files. Some repositories make published releases immutable, so check the files before publishing.
+
+GitLab has no drafts: a release is public as soon as it is made. Its files are picked in New release; they go to the project's package registry first, then the release is made with links to them, so it is never public without its files. To add files to a GitLab release later, use GitLab.
+
 ## Undo, drag and drop
 
 - **Undo** (toolbar) reverts the last operation that changed branches: reshape, resplit, merge, move, copy, revert, reset, new, renamed or deleted branches, Commit (all its commits and branches at once), spread dates. It works as long as nothing was committed on top since.
@@ -254,4 +282,4 @@ pnpm dev
 node scripts/doc-screenshots.mjs
 ```
 
-The script drives the installed Microsoft Edge headless against the dev server and writes `docs/images/*.png` at 2x. Pass scene names (`overview`, `graph`, `changes`, `review`, `commit-menu`, `branch-menu`, `resplit`, `layout-settings`, `layout-at-work`, `branch-picker`, `search`, `graph-search`, `drip-feed`) to take only those. `EDGE` points it at another Chromium browser.
+The script drives the installed Microsoft Edge headless against the dev server and writes `docs/images/*.png` at 2x. Pass scene names (`overview`, `graph`, `changes`, `review`, `commit-menu`, `branch-menu`, `resplit`, `layout-settings`, `layout-at-work`, `branch-picker`, `search`, `graph-search`, `drip-feed`, `releases`, `attach-files`, `publish-release`) to take only those. The release scenes load the demo data with `?release-files`, where the draft v0.4.0 already has files. `EDGE` points it at another Chromium browser.

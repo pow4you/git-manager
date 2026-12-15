@@ -1,0 +1,21 @@
+{
+  "title": "Attach files to {name}",
+  "intro": "Files from this computer go onto the draft, which stays a draft. Publish it once every file is there.",
+  "files": "Files",
+  "add": "Add files...",
+  "pick": "Files to attach",
+  "none": "No files yet.",
+  "remove": "Take it off the list",
+  "checksums": "Add {name}, a checksum file listing these files",
+  "notOnTag": "The checked-out commit is not {tag}: files built here may not be built from it.",
+  "dirty": "There are uncommitted changes to tracked files: files built here include them.",
+  "older": "{files} was last changed before {tag} was made: it may be an older build. | {files} were last changed before {tag} was made: they may be older builds.",
+  "olderMark": "older than the tag",
+  "twice": "Two of the files are called {names}; a release cannot hold both.",
+  "replaces": "The release already has {names}; attaching replaces it. | The release already has {names}; attaching replaces them.",
+  "progress": "Sending {file} ({n} of {count}): {sent} of {total}",
+  "attach": "Attach",
+  "attachReplace": "Attach and replace",
+  "stopped": "Stopped. Files sent before that stay on the draft.",
+  "done": "Attached a file to {name}. | Attached {n} files to {name}."
+}

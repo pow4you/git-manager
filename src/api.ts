@@ -748,6 +748,59 @@ export interface Release {
   /** Published, or made for a draft (ISO 8601). */
   date: string;
   url: string;
+  /** The files handed out with it, without the forge's own source archives. */
+  files: ReleaseFile[];
+  /** Workflow runs or pipelines its tag started, newest first; read for drafts and the newest
+   * release only. */
+  runs: Pipeline[];
+}
+
+/** One file of a release: a GitHub asset or a GitLab asset link. */
+export interface ReleaseFile {
+  id: number;
+  name: string;
+  /** Bytes; null on GitLab, whose links do not say. */
+  size: number | null;
+  /** Downloads so far; null on GitLab. */
+  downloads: number | null;
+  url: string;
+}
+
+/** Files from this computer to attach to a draft release. */
+export interface AttachFiles {
+  /** The release (GitHub's id). */
+  id: number;
+  paths: string[];
+  /** Replace files of the same name; otherwise such a name is refused. */
+  replace: boolean;
+  /** Add a SHA256SUMS file listing the files sent. */
+  checksums: boolean;
+}
+
+/** A file picked to attach, as the attach check sees it. */
+export interface LocalFile {
+  path: string;
+  name: string;
+  size: number;
+  /** Last changed before the tag's commit was made. */
+  older: boolean;
+}
+
+/** Whether picked files can be built from the tag: HEAD is its commit, nothing tracked changed. */
+export interface AttachCheck {
+  headIsTag: boolean;
+  dirty: boolean;
+  files: LocalFile[];
+}
+
+/** How far an upload is (the `release-upload` event). */
+export interface UploadProgress {
+  file: string;
+  /** Its place among the files (from 0), and how many there are. */
+  index: number;
+  count: number;
+  sent: number;
+  total: number;
 }
 
 export interface ReleaseDraft {
@@ -767,6 +820,9 @@ export interface NewRelease {
   notes: string;
   prerelease: boolean;
   publish: boolean;
+  /** GitLab: files sent to the package registry before the release is made, then linked. */
+  files?: string[];
+  checksums?: boolean;
 }
 
 export interface Checks {
@@ -1108,6 +1164,11 @@ export const api = {
   createRelease: (repo: string, release: NewRelease) => invoke<Release>("create_release", { repo, release }),
   publishRelease: (repo: string, id: number) => invoke<Release>("publish_release", { repo, id }),
   deleteReleaseDraft: (repo: string, id: number) => invoke<null>("delete_release_draft", { repo, id }),
+  attachReleaseFiles: (repo: string, attach: AttachFiles) => invoke<Release>("attach_release_files", { repo, attach }),
+  checkReleaseFiles: (repo: string, tag: string, paths: string[]) =>
+    invoke<AttachCheck>("check_release_files", { repo, tag, paths }),
+  cancelReleaseUpload: () => invoke<null>("cancel_release_upload"),
+  deleteReleaseFile: (repo: string, id: number, file: number) => invoke<Release>("delete_release_file", { repo, id, file }),
   getSettings: () => invoke<Settings>("get_settings"),
   saveSettings: (settings: Settings) => invoke<Settings>("save_settings", { settings }),
   detectIdes: (rescan = false) => invoke<Ide[]>("detect_ides", { rescan }),

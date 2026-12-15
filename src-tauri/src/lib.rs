@@ -1338,10 +1338,16 @@ async fn release_draft(repo: String, tag: String) -> Result<forge::releases::Rel
 /// the remote does not have it.
 #[tauri::command]
 async fn create_release(
+    app: AppHandle,
     repo: String,
     release: forge::releases::NewRelease,
 ) -> Result<forge::releases::Release, String> {
-    blocking(move || forge::releases::create(&PathBuf::from(repo), &release)).await
+    blocking(move || {
+        forge::releases::create(&PathBuf::from(repo), &release, &mut |p| {
+            let _ = app.emit("release-upload", p);
+        })
+    })
+    .await
 }
 
 /// Publish a draft release (GitHub).
@@ -1354,6 +1360,44 @@ async fn publish_release(repo: String, id: u64) -> Result<forge::releases::Relea
 #[tauri::command]
 async fn delete_release_draft(repo: String, id: u64) -> Result<(), String> {
     blocking(move || forge::releases::delete_draft(&PathBuf::from(repo), id)).await
+}
+
+/// Attach files from this computer to a draft release (GitHub), reporting each file's progress
+/// as `release-upload` events. [`cancel_release_upload`] stops it.
+#[tauri::command]
+async fn attach_release_files(
+    app: AppHandle,
+    repo: String,
+    attach: forge::releases::Attach,
+) -> Result<forge::releases::Release, String> {
+    blocking(move || {
+        forge::releases::attach(&PathBuf::from(repo), &attach, &mut |p| {
+            let _ = app.emit("release-upload", p);
+        })
+    })
+    .await
+}
+
+/// Look at files picked for the release of `tag`: sizes, and whether they can be from the tag.
+#[tauri::command]
+async fn check_release_files(
+    repo: String,
+    tag: String,
+    paths: Vec<String>,
+) -> Result<forge::releases::AttachCheck, String> {
+    blocking(move || forge::releases::check_files(&PathBuf::from(repo), &tag, &paths)).await
+}
+
+/// Stop the upload of release files that runs now.
+#[tauri::command]
+fn cancel_release_upload() {
+    forge::releases::cancel();
+}
+
+/// Delete one file of a draft release (GitHub).
+#[tauri::command]
+async fn delete_release_file(repo: String, id: u64, file: u64) -> Result<forge::releases::Release, String> {
+    blocking(move || forge::releases::delete_file(&PathBuf::from(repo), id, file)).await
 }
 
 /// Colors the native title bar like the toolbar (Windows 11).
@@ -1704,6 +1748,10 @@ pub fn run() {
             create_release,
             publish_release,
             delete_release_draft,
+            attach_release_files,
+            check_release_files,
+            cancel_release_upload,
+            delete_release_file,
             push_branch,
             pr_draft,
             create_pr,

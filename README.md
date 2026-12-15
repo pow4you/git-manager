@@ -15,6 +15,7 @@ Git Manager keeps the calm, plain-language feel of a simple Git GUI, but goes fu
 - **Reshape without memorising rebase.** Reorder, reword, squash, split or drop commits from the current branch, with the underlying Git command shown before you run an operation.
 - **Search everything.** `Ctrl+P` searches actions, branches, tags, stashes, commits, files, repositories and settings. `Ctrl+B` opens the branch picker; `Ctrl+F` searches the graph by message, author, SHA or path.
 - **GitHub without another login system.** Account profiles are pinned per repository and GitHub access reuses Git Credential Manager. Pull requests and CI status appear next to branches; repositories can be created, cloned and published from the app.
+- **Releases with their files.** Draft a release from a tag with notes from the commits since the last one, see the build its tag started, attach files built on this computer to a draft (with a SHA256SUMS file and a check that they match the tag), and publish once everything is there. GitLab files go through the package registry.
 - **Push now or later.** Queue a commit or push for a chosen time, or drip-feed a branch's unpushed commits one at a time at an interval or once a day.
 - **Your IDE stays in charge of editing.** JetBrains IDEs, VS Code, Cursor, Zed and Sublime Text are detected automatically, or you can configure a custom command. Files open at the relevant line.
 
@@ -91,7 +92,7 @@ The frontend can also run in a browser with recorded demo data:
 pnpm dev
 ```
 
-Then open <http://localhost:1420>. Outside Tauri, the UI uses the mock IPC layer in `src/dev/mock-ipc.ts`; staging and deleting only pretend to succeed there. This is also how the documentation screenshots are produced.
+Then open <http://localhost:1420>. Outside Tauri, the UI uses the mock IPC layer in `src/dev/mock-ipc.ts`; staging and deleting only pretend to succeed there. This is also how the documentation screenshots are produced. Add `?gitlab` to the address to see the demo repository as a GitLab project, `?partial` as a partial clone, and `?release-files` with files on the draft release.
 
 ## Tech stack
 

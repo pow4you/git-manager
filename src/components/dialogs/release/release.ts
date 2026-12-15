@@ -8,10 +8,13 @@ import { useGithubStore } from "@/stores/github";
 import { useNoticesStore } from "@/stores/notices";
 import { useReposStore } from "@/stores/repos";
 import { useTagsStore } from "@/stores/tags";
+import { createFilesForm, provideFilesForm, STOPPED } from "../attachFiles/files";
 import { dialogContext } from "../shared/dialogContext";
 
 /** New release: a tag, notes drafted from the commits since the tag before it, and saving it as a
- * draft (GitHub) or publishing it after asking (GitLab, which has no drafts). */
+ * draft (GitHub) or publishing it after asking (GitLab, which has no drafts). Files picked here
+ * are attached to the draft once it is saved (GitHub), or sent before the release is made, which
+ * then links them (GitLab). */
 function create(request: DialogRequest<"release">) {
   const dialogs = useDialogsStore();
   const github = useGithubStore();
@@ -33,6 +36,10 @@ function create(request: DialogRequest<"release">) {
   const loading = ref(false);
   const busy = ref(false);
   const error = ref<string | null>(null);
+  /** Files to attach once the draft is saved (GitHub). A new release has none yet. */
+  const files = provideFilesForm(createFilesForm(repoPath, tag, () => []));
+  /** The draft was saved but its files failed: saving again would make a second one. */
+  const saved = ref(false);
 
   let token = 0;
   watch(
@@ -62,7 +69,10 @@ function create(request: DialogRequest<"release">) {
   const hasRelease = computed(() => released.has(tag.value));
   /** GitHub keeps it as a draft; GitLab publishes on create. */
   const drafts = computed(() => draft.value?.drafts ?? github.status?.repo?.kind !== "gitlab");
-  const canCreate = computed(() => !busy.value && !loading.value && !!draft.value && !!tag.value && !hasRelease.value);
+  const filesOk = computed(() => !files.paths.length || files.ready);
+  const canCreate = computed(
+    () => !busy.value && !loading.value && !!draft.value && !!tag.value && !hasRelease.value && filesOk.value && !saved.value,
+  );
 
   async function submit() {
     if (!draft.value) return;
@@ -78,18 +88,29 @@ function create(request: DialogRequest<"release">) {
     busy.value = true;
     error.value = null;
     try {
-      const r = await api.createRelease(repoPath, {
-        tag: tag.value,
-        name: name.value,
-        notes: notes.value,
-        prerelease: prerelease.value,
-        publish,
-      });
+      const fields = { tag: tag.value, name: name.value, notes: notes.value, prerelease: prerelease.value, publish };
+      const r =
+        publish && files.paths.length
+          ? await files.track(() => api.createRelease(repoPath, { ...fields, files: files.paths, checksums: files.checksums }))
+          : await api.createRelease(repoPath, fields);
+      if (r.draft && files.paths.length) {
+        try {
+          await files.upload(r.id);
+        } catch (e) {
+          // The draft is saved; only the files are missing. Its menu can attach them again.
+          const text = errorText(e);
+          error.value = t("dialogs.release.filesFailed", { error: text === STOPPED ? t("dialogs.attachFiles.stopped") : text });
+          void github.load();
+          saved.value = true;
+          return;
+        }
+      }
       close();
       useNoticesStore().say(t(r.draft ? "forge.savedDraft" : "forge.published", { name: r.name }), { url: r.url });
       await github.load();
     } catch (e) {
-      error.value = errorText(e);
+      const text = errorText(e);
+      error.value = text === STOPPED ? t("dialogs.release.stoppedBefore") : text;
     } finally {
       busy.value = false;
     }
@@ -108,6 +129,7 @@ function create(request: DialogRequest<"release">) {
     error,
     hasRelease,
     drafts,
+    files,
     canCreate,
     close,
     submit,

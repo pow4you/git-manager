@@ -1,5 +1,9 @@
 # Git manager: plan
 
+Status (2026-12-15): M35 (release files) is approved and comes next, ahead of Phase 8: a release's files, attaching built files from disk, and the build run behind a tag. It is the immediate work; nothing else is started before it.
+
+Status (2026-12-15, later): M35 is built on the branch `M35`, not merged into main yet: files on release rows, GitHub uploads, the Attach files dialog, Files in New release, GitLab uploads through the package registry, the runs behind a tag, the draft-then-tag order, the publish question, `?release-files` mock data, screenshots and the how-to. Uploads were tried on real GitHub; GitLab uploads and the draft-then-tag order only against the stub and the browser build.
+
 Status (2026-12-14, later): M24 (speed on big repositories) is built on a branch with a pull request, not merged: measurements, paged graph, commit-graph upkeep and safe reads in partial clones; see M24 for the numbers.
 
 Status (2026-12-14, M25): M25 (forge layer) is built on the branch `claude/project-thread-nhn36z`, not merged yet. `src-tauri/src/forge/` replaces `github.rs`: one module of plain functions per provider (`github.rs`, `gitlab.rs`) picked by a `match` on the host's kind; auth through GCM per host (`auth.rs`); one HTTP client per account with ETags and a pause while rate-limited (`http.rs`); the last good state per repo on disk (`cache.rs`), shown when a repo opens and, with its age, when the forge cannot be reached. GitLab: merge requests, pipeline jobs as checks, Create merge request (draft as `Draft:`), accounts with their private commit address, projects in the Clone list, profile pictures; subgroups work. Hosts other than github.com and gitlab.com are named in Settings, General, Hosts. Profiles have a host. Labels follow the host ("Open merge request !12"). While a shown check runs, the app asks again every 20 s, backing off to 2 minutes. Left for later: the GraphQL query for open PRs with `statusCheckRollup` (ETags already make repeat calls free), releases (with their UI in M26), publishing to GitLab, and GitLab authors' pictures in the graph. The frontend still says `github` in store and command names, to stay clear of the M22 to M24 branches; renaming is M28 tidy-up. Checked with unit and fixture tests (a stub GitLab server) and in the browser build with mock data (`?gitlab`); not yet against a real GitLab.
@@ -71,6 +75,8 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M25 | Forge layer: GitHub and GitLab | built | M19 |
 | M26 | Pull and merge requests, pipelines, releases | built, in review | M22, M25 |
 | M27 | Clone dialog with big-repository options | built, not merged | M24, M25 |
+| **Next (approved 2026-12-15)** | | | |
+| M35 | Release files: show, attach from disk, the build behind a tag | built (branch `M35`) | M26 |
 | **Phase 8: trust, then deeper history work (proposed 2026-12-14, not approved)** | | | |
 | M28 | Tidy-up: shared mechanics, same components | proposed | M21 |
 | M29 | Sizing on the golden ratio | proposed | M28 |
@@ -640,6 +646,55 @@ Why this order:
 - M23 after M20 to M22, so the shortcut list covers their actions.
 - M26 needs the forge layer (M25) and the section layout (M22).
 - M27 needs GitLab repo lists (M25) and safe reads in partial clones (M24).
+
+## Next: release files (approved 2026-12-15)
+
+### M35: release files: show, attach from disk, the build behind a tag
+
+M26 makes releases with a title and notes, but a release usually exists to hand out built files (installers, archives), and the app cannot show or add them. Projects get those files onto a release in one of two ways, and the app supports both without building anything itself, since every project builds differently:
+- **A workflow (the usual way):** pushing the tag starts a CI run on the forge's machines, which builds for each platform from exactly the tagged commit and uploads the files into the release. The workflow is a file in the repository; only its output lands on the release.
+- **From this computer:** you build locally and upload the files. Fine for one platform and no signing; the risk is files built from something other than the tag.
+
+The flow the app is built around: the app makes the draft (with the drafted notes), the files arrive in it (from a workflow or from disk), you see them and the build's state, and you publish when everything is there. Publishing stays last: once published, people download it, and with GitHub's immutable releases switched on its files and tag can no longer change.
+
+1. **Show a release's files.** Each release row folds open to its files: name, size, download count, with Download, Copy link and (drafts only) Delete. Both list calls already return them (GitHub `assets`, GitLab `assets.links`), so no extra request. The automatic source archives are not listed as files.
+2. **Attach files from disk.** In the New release dialog (a Files field: Add files... and drag and drop) and in a draft's menu (Attach files...). Each file uploads with progress and can be stopped; a name that is already there asks whether to replace it. Optional "Add SHA256SUMS", a checksum file the app writes for the files it uploads.
+   - GitHub: `POST` the bytes to the release's `upload_url` (`uploads.github.com`, or `/api/uploads` on Enterprise) with the file's content type; up to 2 GiB per file, 1,000 per release. Replace is delete then upload.
+   - GitLab: releases hold links, not files. The file goes to the project's generic package registry (`PUT /projects/:id/packages/generic/<project>/<version>/<file>`), then the release gets a link to it (`POST /releases/:tag/assets/links`, `link_type` package or other). GitLab has no drafts, so in the dialog the files are uploaded before the release is made, and it is never public without them.
+   - The HTTP client only sends JSON today: uploads need a streamed body with progress, a long timeout and no ETag cache.
+3. **Check what is being uploaded.** Before uploading from disk, the app compares the repository with the tag: if HEAD is not the tag's commit, or there are uncommitted changes, it says so ("these files may not be built from v1.2.0") and asks. A file older than the tag's commit is pointed out too.
+4. **The build behind a tag.** A release row (and the dialog after saving) shows the workflow runs or pipelines started by its tag: running, failed (with Run failed jobs again, as in M26) or done, and the files as they arrive. The app asks again every 20 s while a run is going, as it does for checks. GitHub: `actions/runs?event=push&branch=<tag>` (a tag push reports the tag as `head_branch`); GitLab: `pipelines?ref=<tag>`.
+5. **Order with a workflow (GitHub).** Draft releases do not start workflows, so a release workflow starts on the tag push. If the tag is pushed before the draft exists, a workflow that makes its own release (tauri-action, GoReleaser and others do) makes a second one. So when the tag is only here, the app saves the draft first and pushes the tag after (M26 does it the other way round today). A tag already on the remote keeps today's order. The dialog says which happens.
+6. **Publish asks with the facts.** The publish question lists how many files the release has, and warns when a run for its tag is still going or failed, or when it has no files at all.
+
+Not in M35: running a project's build command from the app; writing workflow files for a project (a link to the forge's docs in the empty Files part instead); signing; editing release notes after saving (still open from M26).
+
+Things the release itself depends on, for the README's release steps rather than the app: version numbers in the project files must match the tag before tagging; unsigned Windows installers warn (SmartScreen) and unsigned macOS apps are blocked unless signed and notarized; file names should carry version, OS and architecture; a self-updating app needs updater files on the release too.
+
+Order of work:
+1. Backend: files in `Release` (GitHub and GitLab parsers), with fixture tests from real API answers.
+2. Rows fold open to their files; Download, Copy link, Delete (drafts).
+3. Streamed upload in `forge/http.rs`, GitHub upload and replace, progress events to the UI.
+4. Files field in the New release dialog and Attach files... on drafts, with the check from point 3 above and SHA256SUMS.
+5. GitLab: package registry upload plus link; files before the release in the dialog.
+6. Runs behind a tag on the release row; the draft-then-tag order; the publish question.
+7. Mock data for the browser build (`?release-files`), screenshots, README.
+
+Checked with unit and fixture tests (a stub server for both forges, as in M25), the browser build with mock data, and one real draft release on a test repository on each forge, deleted afterwards. git-manager has no release workflow of its own yet; one with tauri-action (Windows, macOS, Linux, uploading into the draft for the tag) is separate work and the first real test of step 5.
+
+**Built 2026-12-15** (branch `M35`; steps 1 to 4):
+- Files: `Release.files` from GitHub's `assets` (uploads still in progress left out) and GitLab's `assets.links` (`direct_asset_url` first; the source archives left out). Release rows fold open to them (name, size; downloads in the tooltip); the fold column shows on every row once any release has files, so names line up. File menu: Download, File link, Delete file... (drafts).
+- Upload: `Client::upload` streams the file with its own agent (connect 20 s, write 60 s, read 300 s; the API's 20 s cover a whole request) and a counting reader that reports progress and stops the request when Stop is pressed. GitHub: the release's `upload_url`, replace is delete then upload. Files sent before a failure or a stop stay on the draft. Attaching is refused on published releases.
+- Check (point 3): `check_release_files` answers whether HEAD is the tag's commit, whether tracked files have changes (`status --untracked-files=no`, so build output does not count), and which files were last changed before the tag's commit. The dialog shows these as warnings and still lets you attach.
+- Attach files... on a draft's menu, and a Files part in New release (GitHub): the draft is saved first, then the files are sent; when they fail, the dialog says the draft is saved and Save draft is disabled. Names already on the release are listed and the button says "Attach and replace". `SHA256SUMS` (sha2) lists the files sent.
+- Browser build: the mock file picker answers two builds, the check warns about all three things, and uploads step through progress.
+- Tried on real GitHub on 2026-12-15 (a test repository, in the desktop app): a draft with files from New release, Attach files and Delete file all worked.
+- GitLab (step 5): New release shows Files too. The files go to the generic package registry first (`PUT /projects/:id/packages/generic/<project>/<tag>/<file>`; names, versions and files keep letters, digits and `._-+~`, anything else becomes `-`), then the release is made with `assets.links` to them (`link_type` package, `direct_asset_path` `/<file>`), so it is never public without them. Stop or a failure leaves the release unmade; files already sent stay in the registry. GitLab releases have no Attach files: they are public once made, so files are picked in New release. Checked against the stub (the tag goes to a local bare repository through `insteadOf`) and with `?gitlab` in the browser build; not yet on a real GitLab.
+- Runs behind a tag (step 6): drafts and the newest release (at most 3) carry the newest 5 runs their tag started (GitHub `actions/runs?branch=<tag>`, GitLab `pipelines?ref=<tag>`; failures there just leave none). A dot on the release row shows the newest one's state, its tooltip lists them, a click opens it; a running one keeps the forge polling like other runs.
+- Draft-then-tag (step 6): a GitHub draft of a tag that is only on this computer is saved first, with `target_commitish` the tag's commit, and the tag pushed right after, so a release workflow the push starts finds the draft. New release says so. If the push fails the draft stays and the error says so. Publishing and GitLab push the tag first as before.
+- Publish question (step 6): lists the draft's files, and warns when the newest run of its tag is still running or failed, else when it has no files.
+- Docs (step 7): `?release-files` starts the draft v0.4.0 with three files; the screenshot scenes `releases`, `attach-files` and `publish-release` take `docs/images/releases.png`, `attach-files.png` and `publish-release.png`; HOW-TO-USE has "Releases and their files"; README has a highlight and the mock switches. The confirm dialog now shows its lines before its warning, so a list follows the sentence that introduces it.
+- Not done in M35: drag and drop of files (the window's drop overlay adds dropped folders as repositories, so the dialog needs its own handling first).
 
 ## Phase 8: trust, then deeper history work (proposed 2026-12-14, not approved)
 

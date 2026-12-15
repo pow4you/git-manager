@@ -215,6 +215,20 @@ export function installMockIpc() {
   const gitlab = new URLSearchParams(location.search).has("gitlab");
   const forgeHost = gitlab ? "gitlab.com" : "github.com";
   const webUrl = `https://${forgeHost}/demo-user/demo`;
+  /** Files attached in this session, by release id (the draft v0.4.0 starts empty). */
+  const attached: Record<number, { id: number; name: string; size: number | null; downloads: number | null; url: string }[]> = {};
+  let nextFileId = 100;
+  const mockName = (p: string) => p.split(/[\\/]/).pop() ?? p;
+  const mockSize = (p: string) => (mockName(p).endsWith(".exe") ? 6_420_118 : mockName(p).endsWith(".dmg") ? 9_870_331 : 48_211);
+  // `?release-files` starts the draft v0.4.0 with its build already attached.
+  if (new URLSearchParams(location.search).has("release-files"))
+    attached[3] = ["git-manager_0.4.0_x64-setup.exe", "git-manager_0.4.0_aarch64.dmg", "SHA256SUMS"].map((name) => ({
+      id: nextFileId++,
+      name,
+      size: name === "SHA256SUMS" ? 196 : mockSize(name),
+      downloads: 0,
+      url: `${webUrl}/releases/download/v0.4.0/${name}`,
+    }));
   let profiles = [
     { id: "p1", label: "Personal", name: "Demo User", email: "demo@example.invalid", login: "demo-user", host: forgeHost },
     { id: "p2", label: "Work", name: "Demo User", email: "demo@work.example.invalid", login: "demo-work", host: forgeHost },
@@ -1073,9 +1087,18 @@ export function installMockIpc() {
             mockRun(38, "CI", "sliding-underline", "79d1fbcd", "canceled", 26 * 3600, 2 * 60),
           ],
           releases: [
-            { id: 3, tag: "v0.4.0", name: "v0.4.0", draft: true, prerelease: false, date: new Date(Date.now() - 3600e3).toISOString(), url: `${webUrl}/releases/tag/v0.4.0` },
-            { id: 2, tag: "v0.3.0", name: "Sliding underline", draft: false, prerelease: false, date: new Date(Date.now() - 9 * 86400e3).toISOString(), url: `${webUrl}/releases/tag/v0.3.0` },
-            { id: 1, tag: "v0.3.0-rc.1", name: "v0.3.0-rc.1", draft: false, prerelease: true, date: new Date(Date.now() - 12 * 86400e3).toISOString(), url: `${webUrl}/releases/tag/v0.3.0-rc.1` },
+            { id: 3, tag: "v0.4.0", name: "v0.4.0", draft: true, prerelease: false, date: new Date(Date.now() - 3600e3).toISOString(), url: `${webUrl}/releases/tag/v0.4.0`, files: attached[3] ?? [], runs: [mockRun(42, "Release", "v0.4.0", "c0ffee01", "running", 3 * 60, 0)] },
+            {
+              id: 2, tag: "v0.3.0", name: "Sliding underline", draft: false, prerelease: false, date: new Date(Date.now() - 9 * 86400e3).toISOString(), url: `${webUrl}/releases/tag/v0.3.0`,
+              runs: [mockRun(33, "Release", "v0.3.0", "b5f8f02c", "success", 9 * 86400, 7 * 60)],
+              files: [
+                { id: 21, name: "git-manager_0.3.0_x64-setup.exe", size: 6_420_118, downloads: 48, url: `${webUrl}/releases/download/v0.3.0/git-manager_0.3.0_x64-setup.exe` },
+                { id: 22, name: "git-manager_0.3.0_aarch64.dmg", size: 9_870_331, downloads: 31, url: `${webUrl}/releases/download/v0.3.0/git-manager_0.3.0_aarch64.dmg` },
+                { id: 23, name: "git-manager_0.3.0_amd64.AppImage", size: 88_204_800, downloads: 9, url: `${webUrl}/releases/download/v0.3.0/git-manager_0.3.0_amd64.AppImage` },
+                { id: 24, name: "SHA256SUMS", size: 312, downloads: 1, url: `${webUrl}/releases/download/v0.3.0/SHA256SUMS` },
+              ],
+            },
+            { id: 1, tag: "v0.3.0-rc.1", name: "v0.3.0-rc.1", draft: false, prerelease: true, date: new Date(Date.now() - 12 * 86400e3).toISOString(), url: `${webUrl}/releases/tag/v0.3.0-rc.1`, files: [], runs: [] },
           ],
           extrasError: null,
           checks: [
@@ -1119,15 +1142,55 @@ export function installMockIpc() {
         };
       case "create_release": {
         console.info(cmd, a);
-        const r = a.release as { tag: string; name: string; publish: boolean };
-        return { id: 9, tag: r.tag, name: r.name || r.tag, draft: !r.publish, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases` };
+        const r = a.release as { tag: string; name: string; publish: boolean; files?: string[]; checksums?: boolean };
+        // GitLab sends the files before the release is made; GitHub attaches them afterwards.
+        const names = [...(r.files ?? []).map(mockName), ...(r.files?.length && r.checksums ? ["SHA256SUMS"] : [])];
+        const files = [];
+        for (const [i, name] of names.entries()) {
+          const total = name === "SHA256SUMS" ? 312 : mockSize(r.files![i]);
+          for (let step = 0; step <= 4; step++) {
+            await emit("release-upload", { file: name, index: i, count: names.length, sent: Math.round((total * step) / 4), total });
+            await new Promise((done) => setTimeout(done, 250));
+          }
+          files.push({ id: nextFileId++, name, size: null, downloads: null, url: `${webUrl}/-/releases/${r.tag}/downloads/${name}` });
+        }
+        return { id: gitlab ? 0 : 9, tag: r.tag, name: r.name || r.tag, draft: !r.publish, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases`, files, runs: [] };
       }
       case "publish_release":
       case "delete_release_draft":
         console.info(cmd, a);
         return cmd === "publish_release"
-          ? { id: a.id, tag: "v0.4.0", name: "v0.4.0", draft: false, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases` }
+          ? { id: a.id, tag: "v0.4.0", name: "v0.4.0", draft: false, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases`, files: [], runs: [] }
           : null;
+      case "check_release_files": {
+        // v0.4.0 is not checked out in the demo, and the .zip is an old build.
+        const paths = a.paths as string[];
+        return {
+          headIsTag: false,
+          dirty: true,
+          files: paths.map((p) => ({ path: p, name: mockName(p), size: mockSize(p), older: p.endsWith(".zip") })),
+        };
+      }
+      case "attach_release_files": {
+        const at = a.attach as { id: number; paths: string[]; replace: boolean; checksums: boolean };
+        const names = [...at.paths.map(mockName), ...(at.checksums ? ["SHA256SUMS"] : [])];
+        for (const [i, name] of names.entries()) {
+          const total = name === "SHA256SUMS" ? 312 : mockSize(at.paths[i]);
+          for (let step = 0; step <= 4; step++) {
+            await emit("release-upload", { file: name, index: i, count: names.length, sent: Math.round((total * step) / 4), total });
+            await new Promise((r) => setTimeout(r, 250));
+          }
+          const list = (attached[at.id] ??= []).filter((f) => f.name !== name);
+          list.push({ id: nextFileId++, name, size: total, downloads: 0, url: `${webUrl}/releases/download/v0.4.0/${name}` });
+          attached[at.id] = list;
+        }
+        return { id: at.id, tag: "v0.4.0", name: "v0.4.0", draft: true, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases/tag/v0.4.0`, files: attached[at.id], runs: [] };
+      }
+      case "delete_release_file":
+        attached[a.id as number] = (attached[a.id as number] ?? []).filter((f) => f.id !== a.file);
+        return { id: a.id, tag: "v0.4.0", name: "v0.4.0", draft: true, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases/tag/v0.4.0`, files: attached[a.id as number], runs: [] };
+      case "cancel_release_upload":
+        return null;
       case "create_pr":
         console.info(cmd, a);
         return {
@@ -1188,7 +1251,10 @@ export function installMockIpc() {
         return { hash: at.hash, subject: row?.subject ?? "", files: ["src/layout.ts"] };
       }
       case "plugin:dialog|open":
-        return null;
+        // Picking files (Attach files) answers two builds; picking a folder answers nothing.
+        return (a.options as { multiple?: boolean } | undefined)?.multiple
+          ? ["C:\\build\\git-manager_0.4.0_x64-setup.exe", "C:\\build\\git-manager_0.4.0_x64.zip"]
+          : null;
       default:
         throw new Error(`mock-ipc: no handler for ${cmd}`);
     }

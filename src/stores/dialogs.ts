@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import type { CommitPlan, Divergence, StepAction } from "@/api";
+import type { CommitPlan, Divergence, Release, StepAction } from "@/api";
 
 /** Reshape opened from a shortcut: one commit's action, or a new order from dragging in the graph. */
 export interface ReshapePreset {
@@ -54,6 +54,8 @@ export interface DialogPayloads {
   publish: {};
   /** `tag`: the tag to release; null picks the newest one without a release. */
   release: { tag: string | null };
+  /** Files from this computer onto a draft release. */
+  attachFiles: { release: Release };
   confirm: ConfirmOptions & { resolve: (ok: boolean) => void };
 }
 export type DialogKind = keyof DialogPayloads;
