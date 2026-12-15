@@ -36,6 +36,10 @@ pub struct Release {
     /// archives the forge adds itself. Missing in caches written before M35.
     #[serde(default)]
     pub files: Vec<ReleaseFile>,
+    /// The workflow runs or pipelines its tag started, newest first; read for drafts and the
+    /// newest release only (see [`WITH_RUNS`]).
+    #[serde(default)]
+    pub runs: Vec<super::pipelines::Pipeline>,
 }
 
 /// One file of a release.
@@ -59,10 +63,39 @@ const SHOWN: usize = 20;
 
 /// The repository's releases, newest first.
 pub(crate) fn load(client: &super::http::Client, fr: &super::ForgeRepo) -> Result<Vec<Release>, String> {
-    match fr.kind {
-        Kind::Github => github::releases(client, fr, SHOWN),
-        Kind::Gitlab => gitlab::releases(client, fr, SHOWN),
+    let mut list = match fr.kind {
+        Kind::Github => github::releases(client, fr, SHOWN)?,
+        Kind::Gitlab => gitlab::releases(client, fr, SHOWN)?,
+    };
+    for i in with_runs(&list) {
+        let r = &mut list[i];
+        // Actions or CI may be off: a release then simply shows no runs.
+        r.runs = match fr.kind {
+            Kind::Github => github::runs(client, fr, &r.tag, RUNS_PER_TAG),
+            Kind::Gitlab => gitlab::pipelines(client, fr, &r.tag, RUNS_PER_TAG),
+        }
+        .unwrap_or_default();
     }
+    Ok(list)
+}
+
+/// The most releases whose runs are read, each one more request (ETags make repeats free).
+pub const WITH_RUNS: usize = 3;
+/// Runs read per tag.
+const RUNS_PER_TAG: usize = 5;
+
+/// The releases a build matters for: drafts (their files may still be coming) and the newest
+/// release, at most [`WITH_RUNS`], as indexes into `list` (newest first).
+pub fn with_runs(list: &[Release]) -> Vec<usize> {
+    let mut out: Vec<usize> = (0..list.len()).filter(|&i| list[i].draft).collect();
+    if let Some(i) = list.iter().position(|r| !r.draft)
+        && !out.contains(&i)
+    {
+        out.push(i);
+    }
+    out.sort_unstable();
+    out.truncate(WITH_RUNS);
+    out
 }
 
 /// What the New release dialog starts from.
@@ -163,21 +196,36 @@ pub fn create(repo: &Path, new: &NewRelease, progress: &mut dyn FnMut(UploadProg
     if fr.kind == Kind::Gitlab && !new.publish {
         return Err("GitLab has no draft releases: a release is public once it is made.".into());
     }
-    rev(repo, &format!("refs/tags/{}", new.tag)).ok_or(format!("There is no tag {} here.", new.tag))?;
-    if !tag_on_remote(repo, &fr.remote, &new.tag)? {
+    let commit = rev(repo, &format!("refs/tags/{}^{{commit}}", new.tag))
+        .ok_or(format!("There is no tag {} here.", new.tag))?;
+    let push = || {
         git::run_env(
             repo,
             &["push", &fr.remote, &format!("refs/tags/{0}:refs/tags/{0}", new.tag)],
             &[],
-        )?;
-    }
+        )
+    };
     let name = if new.name.trim().is_empty() {
         new.tag.as_str()
     } else {
         new.name.trim()
     };
+    let on_remote = tag_on_remote(repo, &fr.remote, &new.tag)?;
+    // A GitHub draft of a tag that is only here is saved first and the tag pushed after, so a
+    // release workflow the push starts finds the draft instead of making its own release. The
+    // draft names the tag's commit, in case GitHub ever makes the tag itself.
+    if fr.kind == Kind::Github && !new.publish && !on_remote {
+        let r = github::create_release(&client, &fr, new, name, Some(&commit))?;
+        push().map_err(|e| {
+            format!("Saved the draft {}, but pushing the tag {} failed: {e}", r.name, new.tag)
+        })?;
+        return Ok(r);
+    }
+    if !on_remote {
+        push()?;
+    }
     match fr.kind {
-        Kind::Github => github::create_release(&client, &fr, new, name),
+        Kind::Github => github::create_release(&client, &fr, new, name, None),
         Kind::Gitlab => {
             let out = Outgoing::new(&new.files, new.checksums && !new.files.is_empty())?;
             let package = gitlab::package_part(&fr.name);
@@ -457,6 +505,29 @@ pub fn check_files(repo: &Path, tag: &str, paths: &[String]) -> Result<AttachChe
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn release(tag: &str, draft: bool) -> Release {
+        Release {
+            id: 1,
+            tag: tag.into(),
+            name: tag.into(),
+            draft,
+            prerelease: false,
+            date: String::new(),
+            url: String::new(),
+            files: vec![],
+            runs: vec![],
+        }
+    }
+
+    #[test]
+    fn runs_are_read_for_drafts_and_the_newest_release() {
+        let list = [release("v5", true), release("v4", false), release("v3", false)];
+        assert_eq!(with_runs(&list), [0, 1]);
+        let drafts: Vec<Release> = (0..5).map(|i| release(&format!("d{i}"), true)).collect();
+        assert_eq!(with_runs(&drafts), [0, 1, 2]);
+        assert!(with_runs(&[]).is_empty());
+    }
 
     #[test]
     fn checksums_are_hex_sha256() {

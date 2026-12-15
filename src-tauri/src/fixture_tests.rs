@@ -1703,6 +1703,10 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     };
     let r = forge::releases::create(&f.work, &new, &mut |_| {}).unwrap();
     assert_eq!((r.id, r.name.as_str(), r.draft), (55, "v0.2", true));
+    // The tag was only here: the draft was saved first, naming the tag's commit, then pushed.
+    let made = seen.lock().unwrap().iter().find(|r| r.starts_with("POST /repos/lea/demo/releases")).cloned().unwrap();
+    let tagged = sh(&f.work, &["rev-parse", "v0.2^{commit}"]);
+    assert!(made.contains(&format!("\"target_commitish\":\"{tagged}\"")), "{made}");
 
     // Files go to the draft's upload address, each with its progress, then SHA256SUMS.
     let out = f.root.join("out");

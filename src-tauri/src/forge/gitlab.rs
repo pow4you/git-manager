@@ -158,6 +158,7 @@ pub fn parse_release(r: &Value) -> Release {
             .to_string(),
         url: r["_links"]["self"].as_str().unwrap_or("").to_string(),
         files: parse_links(&r["assets"]["links"]),
+        runs: Vec::new(),
     }
 }
 

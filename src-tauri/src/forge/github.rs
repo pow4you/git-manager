@@ -159,6 +159,7 @@ pub fn parse_release(r: &Value) -> Release {
             .to_string(),
         url: r["html_url"].as_str().unwrap_or("").to_string(),
         files: parse_assets(&r["assets"]),
+        runs: Vec::new(),
     }
 }
 
@@ -179,23 +180,26 @@ pub fn parse_assets(v: &Value) -> Vec<ReleaseFile> {
         .collect()
 }
 
-/// Make a release of a tag that the repository already has; a draft unless `publish`.
+/// Make a release of a tag; a draft unless `publish`. `commit` is where GitHub makes the tag if
+/// it does not exist yet when the release is published (a draft saved before its tag is pushed).
 pub(crate) fn create_release(
     client: &Client,
     fr: &ForgeRepo,
     r: &NewRelease,
     name: &str,
+    commit: Option<&str>,
 ) -> Result<Release, String> {
-    let v = client.post(
-        &format!("{}/releases", base(fr)),
-        &serde_json::json!({
-            "tag_name": r.tag,
-            "name": name,
-            "body": r.notes,
-            "draft": !r.publish,
-            "prerelease": r.prerelease,
-        }),
-    )?;
+    let mut body = serde_json::json!({
+        "tag_name": r.tag,
+        "name": name,
+        "body": r.notes,
+        "draft": !r.publish,
+        "prerelease": r.prerelease,
+    });
+    if let Some(c) = commit {
+        body["target_commitish"] = c.into();
+    }
+    let v = client.post(&format!("{}/releases", base(fr)), &body)?;
     Ok(parse_release(&v))
 }
 
