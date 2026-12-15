@@ -750,6 +750,9 @@ export interface Release {
   url: string;
   /** The files handed out with it, without the forge's own source archives. */
   files: ReleaseFile[];
+  /** Workflow runs or pipelines its tag started, newest first; read for drafts and the newest
+   * release only. */
+  runs: Pipeline[];
 }
 
 /** One file of a release: a GitHub asset or a GitLab asset link. */

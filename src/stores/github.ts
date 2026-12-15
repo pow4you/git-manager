@@ -75,7 +75,8 @@ export const useGithubStore = defineStore("github", () => {
     clearTimeout(pollTimer);
     const running =
       status.value?.checks.some((c) => c.checks.state === "pending") ||
-      status.value?.pipelines?.some((p) => p.state === "running" || p.state === "queued");
+      status.value?.pipelines?.some((p) => p.state === "running" || p.state === "queued") ||
+      status.value?.releases?.some((r) => r.runs?.some((p) => p.state === "running" || p.state === "queued"));
     if (!running || status.value?.stale) {
       pollDelay = POLL_FIRST;
       return;

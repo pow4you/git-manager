@@ -1078,9 +1078,10 @@ export function installMockIpc() {
             mockRun(38, "CI", "sliding-underline", "79d1fbcd", "canceled", 26 * 3600, 2 * 60),
           ],
           releases: [
-            { id: 3, tag: "v0.4.0", name: "v0.4.0", draft: true, prerelease: false, date: new Date(Date.now() - 3600e3).toISOString(), url: `${webUrl}/releases/tag/v0.4.0`, files: attached[3] ?? [] },
+            { id: 3, tag: "v0.4.0", name: "v0.4.0", draft: true, prerelease: false, date: new Date(Date.now() - 3600e3).toISOString(), url: `${webUrl}/releases/tag/v0.4.0`, files: attached[3] ?? [], runs: [mockRun(42, "Release", "v0.4.0", "c0ffee01", "running", 3 * 60, 0)] },
             {
               id: 2, tag: "v0.3.0", name: "Sliding underline", draft: false, prerelease: false, date: new Date(Date.now() - 9 * 86400e3).toISOString(), url: `${webUrl}/releases/tag/v0.3.0`,
+              runs: [mockRun(33, "Release", "v0.3.0", "b5f8f02c", "success", 9 * 86400, 7 * 60)],
               files: [
                 { id: 21, name: "git-manager_0.3.0_x64-setup.exe", size: 6_420_118, downloads: 48, url: `${webUrl}/releases/download/v0.3.0/git-manager_0.3.0_x64-setup.exe` },
                 { id: 22, name: "git-manager_0.3.0_aarch64.dmg", size: 9_870_331, downloads: 31, url: `${webUrl}/releases/download/v0.3.0/git-manager_0.3.0_aarch64.dmg` },
@@ -1088,7 +1089,7 @@ export function installMockIpc() {
                 { id: 24, name: "SHA256SUMS", size: 312, downloads: 1, url: `${webUrl}/releases/download/v0.3.0/SHA256SUMS` },
               ],
             },
-            { id: 1, tag: "v0.3.0-rc.1", name: "v0.3.0-rc.1", draft: false, prerelease: true, date: new Date(Date.now() - 12 * 86400e3).toISOString(), url: `${webUrl}/releases/tag/v0.3.0-rc.1`, files: [] },
+            { id: 1, tag: "v0.3.0-rc.1", name: "v0.3.0-rc.1", draft: false, prerelease: true, date: new Date(Date.now() - 12 * 86400e3).toISOString(), url: `${webUrl}/releases/tag/v0.3.0-rc.1`, files: [], runs: [] },
           ],
           extrasError: null,
           checks: [
@@ -1144,13 +1145,13 @@ export function installMockIpc() {
           }
           files.push({ id: nextFileId++, name, size: null, downloads: null, url: `${webUrl}/-/releases/${r.tag}/downloads/${name}` });
         }
-        return { id: gitlab ? 0 : 9, tag: r.tag, name: r.name || r.tag, draft: !r.publish, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases`, files };
+        return { id: gitlab ? 0 : 9, tag: r.tag, name: r.name || r.tag, draft: !r.publish, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases`, files, runs: [] };
       }
       case "publish_release":
       case "delete_release_draft":
         console.info(cmd, a);
         return cmd === "publish_release"
-          ? { id: a.id, tag: "v0.4.0", name: "v0.4.0", draft: false, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases`, files: [] }
+          ? { id: a.id, tag: "v0.4.0", name: "v0.4.0", draft: false, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases`, files: [], runs: [] }
           : null;
       case "check_release_files": {
         // v0.4.0 is not checked out in the demo, and the .zip is an old build.
@@ -1174,11 +1175,11 @@ export function installMockIpc() {
           list.push({ id: nextFileId++, name, size: total, downloads: 0, url: `${webUrl}/releases/download/v0.4.0/${name}` });
           attached[at.id] = list;
         }
-        return { id: at.id, tag: "v0.4.0", name: "v0.4.0", draft: true, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases/tag/v0.4.0`, files: attached[at.id] };
+        return { id: at.id, tag: "v0.4.0", name: "v0.4.0", draft: true, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases/tag/v0.4.0`, files: attached[at.id], runs: [] };
       }
       case "delete_release_file":
         attached[a.id as number] = (attached[a.id as number] ?? []).filter((f) => f.id !== a.file);
-        return { id: a.id, tag: "v0.4.0", name: "v0.4.0", draft: true, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases/tag/v0.4.0`, files: attached[a.id as number] };
+        return { id: a.id, tag: "v0.4.0", name: "v0.4.0", draft: true, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases/tag/v0.4.0`, files: attached[a.id as number], runs: [] };
       case "cancel_release_upload":
         return null;
       case "create_pr":

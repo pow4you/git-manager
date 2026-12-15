@@ -35,7 +35,10 @@
     "hideFiles": "Hide its files",
     "downloads": "downloaded once | downloaded {n} times",
     "notDownloaded": "not downloaded yet",
-    "fileHint": "Double-click to download it in the browser"
+    "fileHint": "Double-click to download it in the browser",
+    "runsTitle": "Built by {tag}:",
+    "runLine": "{name} #{number}: {state}",
+    "runOpen": "Click to open the newest run"
   },
   "runAgain": {
     "title": "Run the failed jobs of {name} #{number} again?",
@@ -45,6 +48,10 @@
   "publish": {
     "title": "Publish {name}?",
     "message": "Everyone who can see the repository sees it, and {forge} notifies those who watch releases. Tag: {tag}.",
+    "files": "It has this file: | It has these {n} files:",
+    "noFiles": "It has no files yet: people get only the source code.",
+    "running": "{name} #{number}, started by {tag}, is still running: files it builds may not be there yet.",
+    "failed": "{name} #{number}, started by {tag}, failed: files it should have built may be missing.",
     "confirm": "Publish"
   },
   "deleteDraft": {

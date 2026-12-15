@@ -102,7 +102,11 @@ export const useForgeWorkStore = defineStore("forgeWork", () => {
   async function publish(r: Release) {
     const ok = await dialogs.confirm({
       title: t("forge.publish.title", { name: r.name }),
-      message: t("forge.publish.message", { forge: github.words.forge, tag: r.tag }),
+      message:
+        t("forge.publish.message", { forge: github.words.forge, tag: r.tag }) +
+        (r.files.length ? ` ${t("forge.publish.files", { n: r.files.length }, r.files.length)}` : ""),
+      lines: r.files.length ? r.files.map((f) => f.name) : undefined,
+      warning: publishWarning(r),
       confirmLabel: t("forge.publish.confirm"),
     });
     if (!ok) return;
@@ -113,6 +117,16 @@ export const useForgeWorkStore = defineStore("forgeWork", () => {
     } catch (e) {
       notices.fail(e);
     }
+  }
+
+  /** What the publish question warns about: a build of the tag still running or failed, no files. */
+  function publishWarning(r: Release): string | undefined {
+    const run = r.runs?.[0];
+    const facts = run && { name: run.name, number: run.number, tag: r.tag };
+    if (facts && (run.state === "running" || run.state === "queued" || run.state === "waiting")) return t("forge.publish.running", facts);
+    if (facts && run.state === "failure") return t("forge.publish.failed", facts);
+    if (!r.files.length) return t("forge.publish.noFiles");
+    return undefined;
   }
 
   /** Delete a draft, after asking; the tag stays. */

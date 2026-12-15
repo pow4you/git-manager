@@ -2,7 +2,7 @@
 
 Status (2026-12-15): M35 (release files) is approved and comes next, ahead of Phase 8: a release's files, attaching built files from disk, and the build run behind a tag. It is the immediate work; nothing else is started before it.
 
-Status (2026-12-15, later): M35 started on the branch `M35`: steps 1 to 5 of its order of work are built (files on release rows, GitHub uploads, the Attach files dialog, Files in New release, and GitLab uploads through the package registry). The runs behind a tag, the draft-then-tag order and the publish question are next.
+Status (2026-12-15, later): M35 started on the branch `M35`: steps 1 to 6 of its order of work are built (files on release rows, GitHub uploads, the Attach files dialog, Files in New release, GitLab uploads through the package registry, the runs behind a tag, the draft-then-tag order and the publish question). Step 7 (mock `?release-files`, screenshots, README) is left.
 
 Status (2026-12-14, later): M24 (speed on big repositories) is built on a branch with a pull request, not merged: measurements, paged graph, commit-graph upkeep and safe reads in partial clones; see M24 for the numbers.
 
@@ -690,7 +690,10 @@ Checked with unit and fixture tests (a stub server for both forges, as in M25), 
 - Browser build: the mock file picker answers two builds, the check warns about all three things, and uploads step through progress.
 - Tried on real GitHub on 2026-12-15 (a test repository, in the desktop app): a draft with files from New release, Attach files and Delete file all worked.
 - GitLab (step 5): New release shows Files too. The files go to the generic package registry first (`PUT /projects/:id/packages/generic/<project>/<tag>/<file>`; names, versions and files keep letters, digits and `._-+~`, anything else becomes `-`), then the release is made with `assets.links` to them (`link_type` package, `direct_asset_path` `/<file>`), so it is never public without them. Stop or a failure leaves the release unmade; files already sent stay in the registry. GitLab releases have no Attach files: they are public once made, so files are picked in New release. Checked against the stub (the tag goes to a local bare repository through `insteadOf`) and with `?gitlab` in the browser build; not yet on a real GitLab.
-- Not done in steps 1 to 5: drag and drop of files (the window's drop overlay adds dropped folders as repositories, so the dialog needs its own handling first); GitLab uploads (step 5, refused with a message for now).
+- Runs behind a tag (step 6): drafts and the newest release (at most 3) carry the newest 5 runs their tag started (GitHub `actions/runs?branch=<tag>`, GitLab `pipelines?ref=<tag>`; failures there just leave none). A dot on the release row shows the newest one's state, its tooltip lists them, a click opens it; a running one keeps the forge polling like other runs.
+- Draft-then-tag (step 6): a GitHub draft of a tag that is only on this computer is saved first, with `target_commitish` the tag's commit, and the tag pushed right after, so a release workflow the push starts finds the draft. New release says so. If the push fails the draft stays and the error says so. Publishing and GitLab push the tag first as before.
+- Publish question (step 6): lists the draft's files, and warns when the newest run of its tag is still running or failed, else when it has no files.
+- Not done in steps 1 to 6: drag and drop of files (the window's drop overlay adds dropped folders as repositories, so the dialog needs its own handling first); GitLab uploads (step 5, refused with a message for now).
 
 ## Phase 8: trust, then deeper history work (proposed 2026-12-14, not approved)
 

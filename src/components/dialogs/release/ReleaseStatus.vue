@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Element: what the release is made of: the commits since the previous tag, whether the tag still
-// has to be pushed, and whether it is kept as a draft or public at once.
+// has to be pushed (after the draft is saved, on GitHub), and whether it is kept as a draft or
+// public at once.
 import { t } from "@/i18n";
 import { useGithubStore } from "@/stores/github";
 import { useRelease } from "./release";
@@ -19,7 +20,11 @@ const github = useGithubStore();
           ? t("dialogs.release.since", { previous: rel.draft.previous }, rel.draft.commits)
           : t("dialogs.release.all", rel.draft.commits)
       }}
-      <i18n-t v-if="!rel.draft.onRemote" keypath="dialogs.release.notOnRemote" tag="span">
+      <i18n-t
+        v-if="!rel.draft.onRemote"
+        :keypath="rel.drafts ? 'dialogs.release.notOnRemoteDraft' : 'dialogs.release.notOnRemote'"
+        tag="span"
+      >
         <template #tag>{{ rel.tag }}</template>
         <template #remote>{{ rel.draft.remote }}</template>
         <template #command><span class="mono">git push {{ rel.draft.remote }} refs/tags/{{ rel.tag }}</span></template>

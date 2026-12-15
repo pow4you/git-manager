@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Box: one release: its title, marks for a draft or pre-release, and its date; one with files
-// folds open to them (how many shows while folded). Click shows its tag's commit in History,
-// double-click opens it on the forge, right-click opens its menu (Publish, Delete draft).
+// folds open to them (how many shows while folded); a dot shows the build its tag started.
+// Click shows its tag's commit in History, double-click opens it on the forge, right-click opens
+// its menu (Publish, Delete draft).
 import { computed } from "vue";
 import type { Release } from "@/api";
 import { relativeTime } from "@/api";
@@ -17,6 +18,7 @@ import { useTagsStore } from "@/stores/tags";
 import ItemCount from "@/components/ui/ItemCount.vue";
 import RowName from "@/components/ui/RowName.vue";
 import ReleaseFoldToggle from "./ReleaseFoldToggle.vue";
+import ReleaseRunDot from "./ReleaseRunDot.vue";
 import RowBadge from "./RowBadge.vue";
 import SidebarRow from "./SidebarRow.vue";
 
@@ -62,6 +64,7 @@ function show() {
     <RowBadge v-if="release.draft" tone="warn" :title="t('forge.release.draftTitle')">{{ t("forge.release.draft") }}</RowBadge>
     <RowBadge v-if="release.prerelease" tone="tag">{{ t("forge.release.prerelease") }}</RowBadge>
     <ItemCount v-if="release.files.length && !files.isOpen(release)" :count="release.files.length" />
+    <ReleaseRunDot v-if="release.runs?.length" :release="release" />
     <span class="when muted">{{ when }}</span>
   </SidebarRow>
 </template>
