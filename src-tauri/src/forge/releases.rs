@@ -4,7 +4,9 @@
 //! GitHub keeps a new release as a draft until it is published. GitLab has no drafts: a release
 //! is public the moment it is created, so the dialog asks before it does that.
 
-use std::path::Path;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -185,5 +187,230 @@ pub fn delete_draft(repo: &Path, id: u64) -> Result<(), String> {
     match fr.kind {
         Kind::Github => github::delete_draft(&client, &fr, id),
         Kind::Gitlab => Err("GitLab has no draft releases.".into()),
+    }
+}
+
+/// Set by Stop while files upload; reset when the next upload starts.
+pub static CANCEL: AtomicBool = AtomicBool::new(false);
+
+/// Stop the upload that runs now, if any.
+pub fn cancel() {
+    CANCEL.store(true, Ordering::Relaxed);
+}
+
+/// The name of the checksum file the app can add.
+pub const CHECKSUMS: &str = "SHA256SUMS";
+
+/// How far an upload is, sent as `release-upload` events.
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadProgress {
+    /// The file being sent.
+    pub file: String,
+    /// Its place among the files (from 0), and how many there are.
+    pub index: usize,
+    pub count: usize,
+    /// Bytes of this file sent, and its size.
+    pub sent: u64,
+    pub total: u64,
+}
+
+/// What to attach to a release.
+#[derive(Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Attach {
+    /// The release (GitHub's id).
+    pub id: u64,
+    /// Files on this computer.
+    pub paths: Vec<String>,
+    /// Replace files of the same name; otherwise such a name is refused.
+    pub replace: bool,
+    /// Add a `SHA256SUMS` file listing the files sent.
+    pub checksums: bool,
+}
+
+/// Attach files from this computer to a draft release, one after the other, reporting each
+/// file's progress; [`cancel`] stops it. Files sent before a failure or a stop stay on the
+/// release. Answers the release as it is afterwards.
+pub fn attach(repo: &Path, a: &Attach, progress: &mut dyn FnMut(UploadProgress)) -> Result<Release, String> {
+    CANCEL.store(false, Ordering::Relaxed);
+    let (fr, client) = connect(repo)?;
+    if fr.kind == Kind::Gitlab {
+        return Err("Attaching files to GitLab releases is not built yet.".into());
+    }
+    let release = github::release(&client, &fr, a.id)?;
+    if !release.draft {
+        return Err(format!("{} is published; files are attached while it is a draft.", release.name));
+    }
+    let files: Vec<(PathBuf, String, u64)> = a
+        .paths
+        .iter()
+        .map(|p| {
+            let path = PathBuf::from(p);
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .ok_or(format!("{p} is not a file."))?;
+            let meta = std::fs::metadata(&path).map_err(|e| format!("{name}: {e}"))?;
+            if !meta.is_file() {
+                return Err(format!("{name} is not a file."));
+            }
+            Ok((path, name, meta.len()))
+        })
+        .collect::<Result<_, String>>()?;
+    let mut names: Vec<&str> = files.iter().map(|(_, n, _)| n.as_str()).collect();
+    if a.checksums {
+        names.push(CHECKSUMS);
+    }
+    for (i, n) in names.iter().enumerate() {
+        if names[..i].contains(n) {
+            return Err(format!("Two of the files are called {n}."));
+        }
+    }
+    let taken: Vec<&ReleaseFile> = release.files.iter().filter(|f| names.contains(&f.name.as_str())).collect();
+    if !taken.is_empty() && !a.replace {
+        let list: Vec<&str> = taken.iter().map(|f| f.name.as_str()).collect();
+        return Err(format!("The release already has {}.", list.join(", ")));
+    }
+    let sums = if a.checksums {
+        let mut text = String::new();
+        for (path, name, _) in &files {
+            text += &format!("{}  {name}\n", sha256_of(path)?);
+        }
+        Some(text)
+    } else {
+        None
+    };
+    let count = names.len();
+    let stopped = || CANCEL.load(Ordering::Relaxed);
+    let mut send = |index: usize, name: &str, len: u64, body: Box<dyn Read>| -> Result<(), String> {
+        if stopped() {
+            return Err("Stopped.".into());
+        }
+        if let Some(old) = taken.iter().find(|f| f.name == name) {
+            github::delete_asset(&client, &fr, old.id)?;
+        }
+        let mut report = |sent: u64| {
+            progress(UploadProgress { file: name.to_string(), index, count, sent, total: len });
+            !stopped()
+        };
+        let body = super::http::Counted::new(body, &mut report);
+        github::upload_asset(&client, &fr, a.id, name, len, body)
+            .map_err(|e| if stopped() { "Stopped.".to_string() } else { e })?;
+        progress(UploadProgress { file: name.to_string(), index, count, sent: len, total: len });
+        Ok(())
+    };
+    for (i, (path, name, len)) in files.iter().enumerate() {
+        let f = std::fs::File::open(path).map_err(|e| format!("{name}: {e}"))?;
+        send(i, name, *len, Box::new(f))?;
+    }
+    if let Some(text) = sums {
+        let bytes = text.into_bytes();
+        send(files.len(), CHECKSUMS, bytes.len() as u64, Box::new(std::io::Cursor::new(bytes)))?;
+    }
+    github::release(&client, &fr, a.id)
+}
+
+/// The SHA-256 of a file, as lowercase hex.
+pub fn sha256_of(path: &Path) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut hash = Sha256::new();
+    let mut buf = vec![0u8; 1 << 16];
+    loop {
+        let n = f.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buf[..n]);
+    }
+    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Delete one file of a draft release (GitHub).
+pub fn delete_file(repo: &Path, id: u64, file: u64) -> Result<Release, String> {
+    let (fr, client) = connect(repo)?;
+    if fr.kind == Kind::Gitlab {
+        return Err("GitLab releases are public; remove their files on GitLab.".into());
+    }
+    let release = github::release(&client, &fr, id)?;
+    if !release.draft {
+        return Err(format!("{} is published; remove its files on GitHub if you mean to.", release.name));
+    }
+    github::delete_asset(&client, &fr, file)?;
+    github::release(&client, &fr, id)
+}
+
+/// A file picked to attach, with what the dialog shows about it.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalFile {
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+    /// Last changed before the tag's commit was made: likely built from something older.
+    pub older: bool,
+}
+
+/// What the attach dialog warns about: files built from this work tree match the tag only when
+/// HEAD is the tag's commit and nothing tracked is changed (untracked build output is fine).
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachCheck {
+    pub head_is_tag: bool,
+    pub dirty: bool,
+    pub files: Vec<LocalFile>,
+}
+
+/// Look at files picked for the release of `tag`; files that cannot be read are refused.
+pub fn check_files(repo: &Path, tag: &str, paths: &[String]) -> Result<AttachCheck, String> {
+    let target = format!("refs/tags/{tag}^{{commit}}");
+    let tag_commit = rev(repo, &target).ok_or(format!("There is no tag {tag} here."))?;
+    let head_is_tag = rev(repo, "HEAD^{commit}").as_deref() == Some(tag_commit.as_str());
+    let dirty = !git::run(repo, &["status", "--porcelain", "--untracked-files=no"])?
+        .trim()
+        .is_empty();
+    let made: u64 = git::run(repo, &["log", "-1", "--format=%ct", &target])?
+        .trim()
+        .parse()
+        .unwrap_or(0);
+    let files = paths
+        .iter()
+        .map(|p| {
+            let path = PathBuf::from(p);
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .ok_or(format!("{p} is not a file."))?;
+            let meta = std::fs::metadata(&path).map_err(|e| format!("{name}: {e}"))?;
+            if !meta.is_file() {
+                return Err(format!("{name} is not a file."));
+            }
+            let changed = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(u64::MAX, |d| d.as_secs());
+            Ok(LocalFile { path: p.clone(), name, size: meta.len(), older: changed < made })
+        })
+        .collect::<Result<_, String>>()?;
+    Ok(AttachCheck { head_is_tag, dirty, files })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checksums_are_hex_sha256() {
+        let dir = std::env::temp_dir().join(format!("gm-sha-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("abc.txt");
+        std::fs::write(&f, "abc").unwrap();
+        assert_eq!(
+            sha256_of(&f).unwrap(),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

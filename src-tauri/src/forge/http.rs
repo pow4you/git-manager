@@ -108,10 +108,12 @@ impl Client {
 
     /// A request to the API with the forge's headers and, when signed in, the token.
     fn request(&self, method: &str, path: &str) -> ureq::Request {
-        let req = self
-            .agent
-            .request(method, &format!("{}{path}", self.host.api_base()))
-            .set("User-Agent", "git-manager");
+        self.request_on(&self.agent, method, &format!("{}{path}", self.host.api_base()))
+    }
+
+    /// A request to any address of the forge (an upload host, say) through `agent`.
+    fn request_on(&self, agent: &ureq::Agent, method: &str, url: &str) -> ureq::Request {
+        let req = agent.request(method, url).set("User-Agent", "git-manager");
         let req = match self.host.kind {
             Kind::Github => req
                 .set("Accept", "application/vnd.github+json")
@@ -188,6 +190,35 @@ impl Client {
     pub(crate) fn delete(&self, path: &str) -> Result<(), String> {
         self.logged("DELETE", path, || self.request("DELETE", path).call())
             .map(|_| ())
+    }
+
+    /// Send a file's bytes to `url` (a full address: uploads can go to another host) with
+    /// `method`, `len` bytes long, parsed as JSON. The body streams from `body`, which reports
+    /// progress and stops the upload by failing a read. Uploads use their own agent: the API's
+    /// 20 seconds cover a whole request, too short for a big file.
+    pub(crate) fn upload(
+        &self,
+        method: &str,
+        url: &str,
+        len: u64,
+        body: impl std::io::Read,
+    ) -> Result<Value, String> {
+        static UPLOADS: LazyLock<ureq::Agent> = LazyLock::new(|| {
+            ureq::AgentBuilder::new()
+                .timeout_connect(Duration::from_secs(20))
+                .timeout_write(Duration::from_secs(60))
+                .timeout_read(Duration::from_secs(300))
+                .build()
+        });
+        match self.logged(method, url, || {
+            self.request_on(&UPLOADS, method, url)
+                .set("Content-Type", "application/octet-stream")
+                .set("Content-Length", &len.to_string())
+                .send(body)
+        })? {
+            Answer::Body(v, _) => Ok(v),
+            Answer::NotModified => Ok(Value::Null),
+        }
     }
 
     /// Send a request, unless the account is paused by the rate limit, and log it: method, path
@@ -282,6 +313,31 @@ impl Client {
             }
             Err(e) => Err(format!("Could not reach {label}: {e}")),
         }
+    }
+}
+
+/// A reader that tells `report` how many bytes it has handed on so far. When `report` answers
+/// false, the next read fails, which stops the request that reads from it.
+pub(crate) struct Counted<R, F> {
+    inner: R,
+    sent: u64,
+    report: F,
+}
+
+impl<R, F: FnMut(u64) -> bool> Counted<R, F> {
+    pub(crate) fn new(inner: R, report: F) -> Self {
+        Counted { inner, sent: 0, report }
+    }
+}
+
+impl<R: std::io::Read, F: FnMut(u64) -> bool> std::io::Read for Counted<R, F> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if !(self.report)(self.sent) {
+            return Err(std::io::Error::other("Stopped."));
+        }
+        let n = self.inner.read(buf)?;
+        self.sent += n as u64;
+        Ok(n)
     }
 }
 

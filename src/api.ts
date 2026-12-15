@@ -763,6 +763,27 @@ export interface ReleaseFile {
   url: string;
 }
 
+/** Files from this computer to attach to a draft release. */
+export interface AttachFiles {
+  /** The release (GitHub's id). */
+  id: number;
+  paths: string[];
+  /** Replace files of the same name; otherwise such a name is refused. */
+  replace: boolean;
+  /** Add a SHA256SUMS file listing the files sent. */
+  checksums: boolean;
+}
+
+/** How far an upload is (the `release-upload` event). */
+export interface UploadProgress {
+  file: string;
+  /** Its place among the files (from 0), and how many there are. */
+  index: number;
+  count: number;
+  sent: number;
+  total: number;
+}
+
 export interface ReleaseDraft {
   previous: string | null;
   notes: string;
@@ -1121,6 +1142,9 @@ export const api = {
   createRelease: (repo: string, release: NewRelease) => invoke<Release>("create_release", { repo, release }),
   publishRelease: (repo: string, id: number) => invoke<Release>("publish_release", { repo, id }),
   deleteReleaseDraft: (repo: string, id: number) => invoke<null>("delete_release_draft", { repo, id }),
+  attachReleaseFiles: (repo: string, attach: AttachFiles) => invoke<Release>("attach_release_files", { repo, attach }),
+  cancelReleaseUpload: () => invoke<null>("cancel_release_upload"),
+  deleteReleaseFile: (repo: string, id: number, file: number) => invoke<Release>("delete_release_file", { repo, id, file }),
   getSettings: () => invoke<Settings>("get_settings"),
   saveSettings: (settings: Settings) => invoke<Settings>("save_settings", { settings }),
   detectIdes: (rescan = false) => invoke<Ide[]>("detect_ides", { rescan }),

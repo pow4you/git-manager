@@ -218,6 +218,39 @@ pub(crate) fn delete_draft(client: &Client, fr: &ForgeRepo, id: u64) -> Result<(
     client.delete(&path)
 }
 
+/// One release, read again (its files and whether it is still a draft).
+pub(crate) fn release(client: &Client, fr: &ForgeRepo, id: u64) -> Result<Release, String> {
+    Ok(parse_release(&client.get(&format!("{}/releases/{id}", base(fr)))?))
+}
+
+/// Upload a file to a release as `name`, `len` bytes read from `body`. The upload address comes
+/// from the release (`upload_url`, a template like `…/assets{?name,label}`); on github.com it is
+/// `uploads.github.com`, on Enterprise the API host.
+pub(crate) fn upload_asset(
+    client: &Client,
+    fr: &ForgeRepo,
+    id: u64,
+    name: &str,
+    len: u64,
+    body: impl std::io::Read,
+) -> Result<ReleaseFile, String> {
+    let r = client.get(&format!("{}/releases/{id}", base(fr)))?;
+    let url = r["upload_url"]
+        .as_str()
+        .and_then(|u| u.split('{').next())
+        .filter(|u| !u.is_empty())
+        .ok_or("GitHub did not say where to upload the release's files.")?;
+    let v = client.upload("POST", &format!("{url}?name={}", gitlab::encode(name)), len, body)?;
+    parse_assets(&serde_json::json!([v]))
+        .pop()
+        .ok_or_else(|| format!("GitHub took {name} but did not describe it."))
+}
+
+/// Delete one file of a release.
+pub(crate) fn delete_asset(client: &Client, fr: &ForgeRepo, asset: u64) -> Result<(), String> {
+    client.delete(&format!("{}/releases/assets/{asset}", base(fr)))
+}
+
 /// The combined checks of one commit.
 pub(crate) fn checks(client: &Client, fr: &ForgeRepo, sha: &str) -> Result<Checks, String> {
     let runs = client.get(&format!(
