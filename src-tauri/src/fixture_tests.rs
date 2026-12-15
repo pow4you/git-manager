@@ -1785,8 +1785,14 @@ fn gitlab_merge_requests_pipelines_and_the_disk_cache() {
     // When GitLab refuses, the last saved state stays on screen, marked stale.
     let host = forge::Host::named("gitlab.com").unwrap();
     forge::auth::forget(&host, "gl-login");
+    // The empty entry first keeps the machine's helpers (GCM) out, as above; without it GCM
+    // would be asked, and show its sign-in.
     sh(&f.work, &["config", "--unset-all", "credential.helper"]);
-    sh(&f.work, &["config", "credential.helper", "!f() { echo username=gl-login; echo password=wrong; }; f"]);
+    sh(&f.work, &["config", "credential.helper", ""]);
+    sh(
+        &f.work,
+        &["config", "--add", "credential.helper", "!f() { echo username=gl-login; echo password=wrong; }; f"],
+    );
     let failed = forge::status(&f.work, Some(&cache));
     assert!(failed.error.as_deref().unwrap().contains("did not accept"), "{:?}", failed.error);
     assert!(failed.stale);
@@ -3885,4 +3891,38 @@ fn a_partial_clone_can_be_completed_step_by_step() {
     assert!(sh(&clone, &["branch", "-r"]).contains("origin/feature/search"));
     let missing = sh(&clone, &["rev-list", "--objects", "--all", "--missing=print"]);
     assert!(!missing.lines().any(|l| l.starts_with('?')), "{missing}");
+}
+
+#[test]
+fn release_files_are_checked_against_the_tag() {
+    let f = fixture();
+    sh(&f.work, &["checkout", "-q", "main"]);
+    sh(&f.work, &["tag", "v2.0", "main"]);
+    let out = f.root.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let fresh = out.join("app-2.0.zip");
+    std::fs::write(&fresh, "built").unwrap();
+    let stale = out.join("app-1.9.zip");
+    std::fs::write(&stale, "old").unwrap();
+    let file = std::fs::File::options().write(true).open(&stale).unwrap();
+    file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000))
+        .unwrap();
+    drop(file);
+    let paths = [fresh.to_string_lossy().into_owned(), stale.to_string_lossy().into_owned()];
+
+    let c = forge::releases::check_files(&f.work, "v2.0", &paths).unwrap();
+    assert!(c.head_is_tag && !c.dirty);
+    let facts: Vec<(&str, u64, bool)> = c.files.iter().map(|x| (x.name.as_str(), x.size, x.older)).collect();
+    assert_eq!(facts, [("app-2.0.zip", 5, false), ("app-1.9.zip", 3, true)]);
+
+    // Untracked build output does not count as a change; a changed tracked file does.
+    std::fs::write(f.work.join("dist.bin"), "x").unwrap();
+    assert!(!forge::releases::check_files(&f.work, "v2.0", &paths).unwrap().dirty);
+    let tracked = sh(&f.work, &["ls-files"]).lines().next().unwrap().to_string();
+    std::fs::write(f.work.join(&tracked), "changed").unwrap();
+    assert!(forge::releases::check_files(&f.work, "v2.0", &paths).unwrap().dirty);
+
+    commit(&f.work, "later.txt", "later");
+    assert!(!forge::releases::check_files(&f.work, "v2.0", &paths).unwrap().head_is_tag);
+    assert!(forge::releases::check_files(&f.work, "v2.0", &[f.root.to_string_lossy().into_owned()]).is_err());
 }
