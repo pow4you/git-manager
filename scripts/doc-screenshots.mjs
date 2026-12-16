@@ -267,14 +267,14 @@ const scenes = {
 
   async graph() {
     await click(tab("History"));
-    await click({ sel: ".graph .row button.fold", nth: 1 }, { wait: 700 });
+    await click({ sel: ".graph .row button.merge-fold", nth: 1 }, { wait: 700 });
     await click({ sel: ".graph .row .text", text: "Underline tweak" });
     await shoot("graph", [
       { n: 1, target: { sel: ".graph .bubble.head" }, at: "tl" },
       { n: 2, target: { sel: ".graph .bubble-wrap .host", nth: 0 }, at: "l" },
       { n: 3, target: { sel: ".graph .bubble.remote", nth: 0 }, at: "bl" },
       { n: 4, target: { sel: ".graph .row.stash", nth: 0 }, at: "l" },
-      { n: 5, target: { sel: ".graph button.fold.folded" }, at: "l" },
+      { n: 5, target: { sel: ".graph button.merge-fold.folded" }, at: "l" },
       { n: 6, target: { sel: ".graph .body-mark", nth: 0 }, at: "r", pad: 3 },
       { n: 7, target: [{ sel: ".graph-box .header .col.author" }, { sel: ".graph-box .header .col.date" }], at: "tr" },
     ]);

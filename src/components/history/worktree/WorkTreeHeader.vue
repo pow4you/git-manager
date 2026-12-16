@@ -1,33 +1,21 @@
 <script setup lang="ts">
-// Box: title, the operation in progress if any, the size of the changes, and Open Changes.
+// Box: title, what an operation in progress (rebase, merge...) needs if any, the size of the
+// changes, and Open Changes.
 import { t } from "@/i18n";
-import OpenChangesButton from "./OpenChangesButton.vue";
-import OperationNote from "./OperationNote.vue";
+import { useOperationsStore } from "@/stores/operations";
+import { useUiStore } from "@/stores/ui";
+import Button from "@/components/ui/Button.vue";
 import WorkTreeSummary from "./WorkTreeSummary.vue";
+
+const operations = useOperationsStore();
+const ui = useUiStore();
 </script>
 
 <template>
-  <header>
-    <h2>{{ t("history.workTreeDetail.title") }}</h2>
-    <OperationNote class="line" />
-    <WorkTreeSummary class="line" />
-    <OpenChangesButton />
+  <header class="pt-13 px-13 pb-8 border-b border-border">
+    <h2 class="mt-0 mx-0 mb-5 text-16 font-semibold">{{ t("history.workTreeDetail.title") }}</h2>
+    <p v-if="operations.message" class="mt-0 mx-0 mb-8 py-5 px-8 rounded-8 bg-bg-subtle">{{ operations.message }}</p>
+    <WorkTreeSummary class="mt-0 mx-0 mb-8" />
+    <Button variant="primary" @click="ui.show('changes')">{{ t("history.workTreeDetail.openChanges") }}</Button>
   </header>
 </template>
-
-<style scoped>
-header {
-  padding: var(--s13) var(--s13) var(--s8);
-  border-bottom: 0.0625rem solid var(--border);
-}
-
-h2 {
-  margin: 0 0 var(--s5);
-  font-size: var(--fs-md);
-  font-weight: 600;
-}
-
-.line {
-  margin: 0 0 var(--s8);
-}
-</style>

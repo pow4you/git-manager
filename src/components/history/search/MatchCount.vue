@@ -16,18 +16,9 @@ const text = computed(() => {
 </script>
 
 <template>
-  <span class="count" :title="search.truncated ? t('history.search.many', { n: search.matches.length + search.older }) : undefined">
+  <span
+    class="count min-w-[4.5rem] text-12 text-muted tabular-nums text-right whitespace-nowrap"
+    :title="search.truncated ? t('history.search.many', { n: search.matches.length + search.older }) : undefined">
     {{ text }}{{ search.truncated ? "+" : "" }}
   </span>
 </template>
-
-<style scoped>
-.count {
-  min-width: 4.5rem;
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
-}
-</style>

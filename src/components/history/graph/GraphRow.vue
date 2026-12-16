@@ -1,14 +1,21 @@
 <script setup lang="ts">
 // Box: one commit of the graph: lanes, branch labels, subject, author and date. Click selects it,
 // right-click opens its menu; it can be dragged onto a branch, or onto another commit of the
-// branch to reorder. While a graph search shows, rows that do not match are dimmed.
+// branch to reorder. While a graph search shows, rows that do not match are dimmed. On a merge, a
+// chevron folds away the commits that came in only through its other parents (and shows how many
+// it hides). When space runs out the message gives way first, down to a least width, and then the
+// lanes are cut off on the right; the author, hash and date columns keep their place either way.
 import { computed } from "vue";
 import type { Row } from "@/api";
-import { WORK_TREE } from "@/api";
+import { relativeTime, shortDateTime, WORK_TREE } from "@/api";
 import type { DropDetail } from "@/drag";
 import { startDrag } from "@/drag";
 import { t } from "@/i18n";
 import { openRowMenu, openStashMenu } from "@/menus";
+import AvatarImg from "@/components/ui/AvatarImg.vue";
+import Button from "@/components/ui/Button.vue";
+import FoldChevron from "@/components/ui/tree/FoldChevron.vue";
+import { useAuthorsStore } from "@/stores/authors";
 import { useGraphSearchStore } from "@/stores/graphSearch";
 import { useHistoryStore } from "@/stores/history";
 import { useOperationsStore } from "@/stores/operations";
@@ -17,10 +24,6 @@ import GraphLanes from "./GraphLanes.vue";
 import { bubbles } from "@/graphRefs";
 import { laneColor } from "./geometry";
 import RefBubble from "./RefBubble.vue";
-import RowAuthor from "./RowAuthor.vue";
-import RowDate from "./RowDate.vue";
-import MergeFold from "./MergeFold.vue";
-import RowSha from "./RowSha.vue";
 import RowText from "./RowText.vue";
 
 const props = defineProps<{ row: Row }>();
@@ -28,6 +31,7 @@ const history = useHistoryStore();
 const search = useGraphSearchStore();
 const operations = useOperationsStore();
 const repo = useRepoStore();
+const authors = useAuthorsStore();
 
 const isWorkTree = computed(() => props.row.hash === WORK_TREE);
 /** Commits of the checked-out branch can be dragged onto each other to reorder (two or more). */
@@ -52,6 +56,19 @@ const dimmed = computed(
     (!!history.highlighted && !history.highlighted.has(props.row.hash)),
 );
 
+const selected = computed(() => props.row.hash === history.selected);
+const matched = computed(() => search.active && search.isMatch(props.row.hash));
+const textClass = computed(() => [
+  "text flex-[1_0_7.5rem]",
+  matched.value && "font-semibold",
+  (isWorkTree.value || props.row.stash) && "italic",
+  isWorkTree.value && !selected.value && "text-muted",
+]);
+
+function toggleFold() {
+  repo.setFolded([props.row.hash], props.row.folded === null);
+}
+
 function drag(e: PointerEvent) {
   if (isWorkTree.value || props.row.stash) return;
   const tags = reorderable.value ? ["commit", "chain"] : ["commit"];
@@ -61,14 +78,11 @@ function drag(e: PointerEvent) {
 
 <template>
   <div
-    class="row"
-    :class="{
-      selected: row.hash === history.selected,
-      worktree: isWorkTree,
-      unmatched: dimmed,
-      stash: !!row.stash,
-      match: search.active && search.isMatch(row.hash),
-    }"
+    class="row flex overflow-x-clip overflow-y-visible items-center pr-13 cursor-default"
+    :class="[
+      selected ? 'selected bg-bg-selected shadow-[var(--selected-mark)]' : 'hover:bg-bg-hover',
+      { worktree: isWorkTree, 'unmatched *:opacity-35': dimmed, stash: !!row.stash, match: matched },
+    ]"
     :data-accept="reorderable ? 'chain' : undefined"
     :data-drop-id="row.hash"
     :data-hint-commit="t('history.graph.reorderHint')"
@@ -77,113 +91,48 @@ function drag(e: PointerEvent) {
     @pointerdown="drag"
     @gm-drop="operations.reorder(($event as CustomEvent<DropDetail>).detail.payload.id, row.hash)"
   >
-    <GraphLanes class="lanes-cell" :row="row" />
-    <div class="subject">
-      <MergeFold v-if="isMerge" :row="row" />
+    <GraphLanes class="min-w-0" :row="row" />
+    <div class="flex-1 min-w-[var(--min-message)] ml-8 pr-8 flex items-center gap-5 overflow-hidden">
+      <Button
+        v-if="isMerge"
+        variant="quiet"
+        class="merge-fold group/fold flex-none gap-px h-pill py-0 px-2 rounded-[0.25rem] text-10 text-muted hover:enabled:text-fg"
+        :class="row.folded !== null && 'folded bg-bg-subtle'"
+        :title="row.folded !== null ? t('history.graph.unfold', { n: row.folded }) : t('history.graph.fold')"
+        @click.stop="toggleFold"
+        @pointerdown.stop
+        @dblclick.stop
+      >
+        <FoldChevron class="group-hover/fold:text-inherit" :open="row.folded === null" />
+        <span v-if="row.folded !== null">+{{ row.folded }}</span>
+      </Button>
       <RefBubble
         v-for="b in bubbles(row.refs)"
         :key="b.kind + b.text"
-        class="ref"
+        class="min-w-[1.5rem] max-w-[10rem] overflow-hidden"
         :bubble="b"
         :color="laneColor(row.col)"
         @hover="history.hover"
       />
-      <RowText class="text" :row="row" />
-      <span v-if="row.stash?.branch" class="note muted">{{ t("history.graph.stashOn", { branch: row.stash.branch }) }}</span>
-      <span v-if="row.shallow" class="note muted" :title="t('history.graph.shallowTitle')">{{ t("history.graph.shallow") }}</span>
+      <RowText :class="textClass" :row="row" />
+      <span v-if="row.stash?.branch" class="flex-none text-10 whitespace-nowrap text-muted">
+        {{ t("history.graph.stashOn", { branch: row.stash.branch }) }}
+      </span>
+      <span v-if="row.shallow" class="flex-none text-10 whitespace-nowrap text-muted" :title="t('history.graph.shallowTitle')">
+        {{ t("history.graph.shallow") }}
+      </span>
     </div>
-    <RowAuthor :author="row.author" :email="row.email" />
-    <RowSha v-if="!isWorkTree && !row.stash" :hash="row.hash" />
-    <span v-else class="sha-space" />
-    <RowDate v-if="!isWorkTree" :time="row.time" />
-    <span v-else class="date-space" />
+    <div class="flex-none w-[var(--col-author)] px-8 flex items-center gap-5 min-w-0 text-muted" :title="row.email">
+      <AvatarImg v-if="row.author" :login="authors.loginOf(row.email)" :label="row.author" :size="1" />
+      <span class="truncate">{{ row.author }}</span>
+    </div>
+    <div v-if="!isWorkTree && !row.stash" class="flex-none w-[var(--col-sha)] px-8 overflow-hidden font-mono text-12 whitespace-nowrap text-muted">
+      {{ row.hash.slice(0, 7) }}
+    </div>
+    <span v-else class="flex-none w-[var(--col-sha)]" />
+    <div v-if="!isWorkTree" class="flex-none w-[var(--col-date)] pl-8 text-right truncate text-muted" :title="relativeTime(row.time)">
+      {{ shortDateTime(row.time) }}
+    </div>
+    <span v-else class="flex-none w-[var(--col-date)]" />
   </div>
 </template>
-
-<style scoped>
-.row {
-  display: flex;
-  /* Cut off sideways only: the lanes reach a pixel into the rows above and below. */
-  overflow-x: clip;
-  overflow-y: visible;
-  align-items: center;
-  padding-right: var(--s13);
-  cursor: default;
-}
-
-.row:hover {
-  background: var(--bg-hover);
-}
-
-.row.unmatched > * {
-  opacity: 0.35;
-}
-
-.row.match .text {
-  font-weight: 600;
-}
-
-.row.selected {
-  background: var(--bg-selected);
-  box-shadow: var(--selected-mark);
-}
-
-/* When space runs out the message gives way first, down to a least width, and then the lanes are
-   cut off on the right; the columns keep their place from the right edge either way. */
-.lanes-cell {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-.subject {
-  flex: 1;
-  min-width: var(--min-message);
-  margin-left: var(--s8);
-  padding-right: var(--s8);
-  display: flex;
-  align-items: center;
-  gap: var(--s5);
-  overflow: hidden;
-}
-
-/* Branch labels give way to the subject when space is short. */
-.ref {
-  flex: 0 1 auto;
-  min-width: 1.5rem;
-  max-width: 10rem;
-  overflow: hidden;
-}
-
-.text {
-  flex: 1 0 7.5rem;
-}
-
-.note {
-  flex: none;
-  font-size: var(--fs-xs);
-  white-space: nowrap;
-}
-
-.stash .text {
-  font-style: italic;
-}
-
-.worktree .text {
-  font-style: italic;
-  color: var(--text-muted);
-}
-
-.worktree.selected .text {
-  color: var(--text);
-}
-
-.sha-space {
-  flex: none;
-  width: var(--col-sha);
-}
-
-.date-space {
-  flex: none;
-  width: var(--col-date);
-}
-</style>

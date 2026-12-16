@@ -115,32 +115,33 @@ function onKey(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="graph-box" :style="boxStyle">
+  <div class="graph-box [--min-message:4rem] flex flex-col min-w-0 min-h-0 h-full overflow-hidden" :style="boxStyle">
     <GraphHeader />
     <div
       ref="scroller"
-      class="graph"
+      class="graph relative flex-1 min-h-0 overflow-auto outline-none"
       tabindex="0"
       @scroll="onScroll"
       @keydown="onKey"
     >
-      <div v-if="rows.length === 0" class="empty muted">
+      <div v-if="rows.length === 0" class="p-21 text-muted">
         {{ t("history.graph.empty") }}
       </div>
+      <!-- Rows are placed by translateY; only those in view exist. -->
       <div
-        class="spacer"
+        class="relative"
         :style="{ height: rows.length * ROW + (truncated ? ROW : 0) + 'px' }"
       >
         <GraphRow
           v-for="{ row, index } in visible"
           :key="row.hash"
-          class="placed"
+          class="absolute inset-x-0 h-row"
           :row="row"
           :style="{ transform: `translateY(${index * ROW}px)` }"
         />
         <div
           v-if="truncated"
-          class="placed more muted"
+          class="absolute inset-x-0 h-row flex items-center pl-13 italic text-muted cursor-default hover:bg-bg-hover"
           :style="{ transform: `translateY(${rows.length * ROW}px)` }"
           @click="repo.loadMoreHistory()"
         >
@@ -150,51 +151,3 @@ function onKey(e: KeyboardEvent) {
     </div>
   </div>
 </template>
-
-<style scoped>
-.graph-box {
-  --min-message: 4rem;
-  display: flex;
-  min-width: 0;
-  overflow: hidden;
-  flex-direction: column;
-  min-height: 0;
-  height: 100%;
-}
-
-.graph {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  outline: none;
-}
-
-.spacer {
-  position: relative;
-}
-
-/* Rows are placed by translateY; only those in view exist. */
-.placed {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: var(--row-height);
-}
-
-.more {
-  display: flex;
-  cursor: default;
-  align-items: center;
-  padding-left: var(--s13);
-  font-style: italic;
-}
-
-.more:hover {
-  background: var(--bg-hover);
-}
-
-.empty {
-  padding: var(--s21);
-}
-</style>

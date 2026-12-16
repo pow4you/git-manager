@@ -722,6 +722,8 @@ Rules (decided 2026-12-16):
 
 9. Done: the sidebar folder on classes, bottom-up (a class from a box loses to a child's own scoped rule, so the shared row parts in `ui/` went first: RowName, ItemCount, CountPill, UpstreamCount, StatusDot, AvatarImg, the tree row and its chevron, indent and folder). Single-use leaves merged into their parents (approved 2026-12-16): banners 10 → 5 files, sidebar 63 → 50. A sidebar row is the hover group `row`; the star and "..." show with `group-hover/row:`. `scripts/doc-screenshots.mjs` drives the new selects.
 
+10. Done: the history folder on classes (34 → 20 files), checked by diffing every element's computed style before and after in two states (a commit with a preview, the work tree with search open). On the way: the column titles now leave room for the graph's scrollbar (they sat 15 px off), tree rows carry their own background transition (it came from the global `.files li`), and FileTree's box is on classes.
+
 Next, one folder per pull request: the remaining buttons move to `ui/Button` with their folders, and the global `button` rules go once none are left; surfaces as `data-surface` on the sidebar and toolbar roots in place of the class remaps; then the folders (toolbar, sidebar, history, changes and diff, dialogs, settings), each with light and dark screenshots before and after; menus and the other eight selects on Reka; a new palette.
 
 Open: whether arbitrary values (`min-w-[16.25rem]`) are allowed for layout widths or get tokens.

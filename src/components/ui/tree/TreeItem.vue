@@ -26,7 +26,7 @@ const attrs = useAttrs();
 
 // The insets still read --tree-inset and --tree-inset-end, which rows not moved to classes set.
 const BASE =
-  "tree-item flex items-center gap-5 min-h-row pl-[var(--tree-inset,var(--s5))] pr-[var(--tree-inset-end,var(--s8))] cursor-default hover:bg-bg-hover";
+  "tree-item flex items-center gap-5 min-h-row pl-[var(--tree-inset,var(--s5))] pr-[var(--tree-inset-end,var(--s8))] cursor-default transition-[background-color] hover:bg-bg-hover";
 </script>
 
 <template>

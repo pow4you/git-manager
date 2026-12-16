@@ -28,28 +28,8 @@ const text = computed(() => (props.row.hash === WORK_TREE ? workTreeLabel.value 
 </script>
 
 <template>
-  <span class="row-text">
-    <span class="text">{{ text }}</span>
-    <CornerDownLeft v-if="row.hasBody" class="body-mark" :size="11" :title="t('history.graph.hasBody')" />
+  <span class="inline-flex items-center gap-5 min-w-0 truncate">
+    <span class="text truncate">{{ text }}</span>
+    <CornerDownLeft v-if="row.hasBody" class="body-mark flex-none text-muted" :size="11" :title="t('history.graph.hasBody')" />
   </span>
 </template>
-
-<style scoped>
-.row-text {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s5);
-  min-width: 0;
-}
-
-.text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.body-mark {
-  flex: none;
-  color: var(--text-muted);
-}
-</style>
