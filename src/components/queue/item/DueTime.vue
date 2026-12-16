@@ -13,11 +13,5 @@ const text = computed(() => (tick.value, `${formatWhen(props.item.due)} (${relat
 </script>
 
 <template>
-  <span><ClockIcon :size="12" class="clock" /> {{ text }}</span>
+  <span><ClockIcon :size="12" class="align-[-0.125rem]" /> {{ text }}</span>
 </template>
-
-<style scoped>
-.clock {
-  vertical-align: -0.125rem;
-}
-</style>
