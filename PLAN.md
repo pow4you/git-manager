@@ -716,7 +716,9 @@ Rules (decided 2026-12-16):
 5. Done: `ui/Select` on Reka's Select (list over the button, typeahead, `""` allowed as a value, Escape through the layer stack, not portaled so Settings' outside click and a dialog's focus trap count it as theirs). Used for Settings → Branches → Layout.
 6. Measured: Tailwind adds 1.2 KB gzipped CSS; Reka (Dialog and Select) adds 34 KB gzipped JS (719 → 824 KB minified), most of it shared internals the next parts reuse.
 
-Next, one folder per pull request: `ui/Button` with variants in place of the global `button` rules; surfaces as `data-surface` on the sidebar and toolbar roots in place of the class remaps; then the folders (toolbar, sidebar, history, changes and diff, dialogs, settings), each with light and dark screenshots before and after; menus and the other eight selects on Reka; a new palette.
+7. Done: `ui/Button` (variants on classes, colours mixed at the element so surfaces still apply) and `cn()` (tailwind-merge told our scale) so a box's class wins over a ui/ element's own. The global `button` rules skip it through `:not(:where([data-button]))`, which leaves their specificity as it was. `IconButton`, `AddButton`, `StarButton`, `DismissButton`, `CancelButton` and the Select's button are on it; icon buttons moved to the scale (24 → 21 px, the add button 20 → 21). The lockfile is back to pnpm 8's format, which the dev setup uses. How to move a component: `docs/styling.md`.
+
+Next, one folder per pull request: the remaining buttons move to `ui/Button` with their folders, and the global `button` rules go once none are left; surfaces as `data-surface` on the sidebar and toolbar roots in place of the class remaps; then the folders (toolbar, sidebar, history, changes and diff, dialogs, settings), each with light and dark screenshots before and after; menus and the other eight selects on Reka; a new palette.
 
 Open: whether arbitrary values (`min-w-[16.25rem]`) are allowed for layout widths or get tokens.
 
