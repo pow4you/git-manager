@@ -1,28 +1,22 @@
 <script setup lang="ts">
-// Box: the signed-in accounts' repositories, searchable, and what went wrong listing them.
+// Box: the signed-in accounts' repositories, searchable: those that match (at most 200), or
+// loading, or none; and what went wrong listing them.
 import { t } from "@/i18n";
 import DialogInput from "../shared/DialogInput.vue";
 import { useClone } from "./clone";
-import RepoList from "./RepoList.vue";
+import RepoOption from "./RepoOption.vue";
 
 const c = useClone();
 </script>
 
 <template>
-  <DialogInput v-model="c.query" class="search" :placeholder="t('dialogs.clone.search')" :disabled="c.busy" spellcheck="false" />
-  <RepoList />
-  <p v-for="e in c.listErrors" :key="e" class="problem">{{ e }}</p>
+  <DialogInput v-model="c.query" class="w-full box-border mb-5" :placeholder="t('dialogs.clone.search')" :disabled="c.busy" spellcheck="false" />
+  <div class="h-[13.75rem] overflow-auto mb-8 border border-border rounded-8" role="listbox">
+    <div v-if="c.loading" class="p-8 text-muted">{{ t("dialogs.clone.loading", { accounts: c.accounts.join(", ") }) }}</div>
+    <template v-else>
+      <RepoOption v-for="r in c.filtered" :key="r.fullName" :repo="r" />
+      <div v-if="!c.filtered.length" class="p-8 text-muted">{{ c.query ? t("dialogs.clone.noMatch") : t("dialogs.clone.noRepos") }}</div>
+    </template>
+  </div>
+  <p v-for="e in c.listErrors" :key="e" class="text-12 text-danger">{{ e }}</p>
 </template>
-
-<style scoped>
-.search {
-  width: 100%;
-  box-sizing: border-box;
-  margin-bottom: var(--s5);
-}
-
-.problem {
-  font-size: var(--fs-sm);
-  color: var(--danger);
-}
-</style>

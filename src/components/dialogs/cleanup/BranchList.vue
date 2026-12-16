@@ -1,33 +1,10 @@
 <script setup lang="ts">
-// Box: a bordered list of branches; its rows come in the slot.
+// Box: a bordered list of branches; its rows (<li>) come in the slot and get the row look here:
+// a line between them, a hover. A default only (:where), so a row's own classes win.
+const ROWS =
+  "[:where(&)>li]:flex [:where(&)>li]:items-center [:where(&)>li]:gap-8 [:where(&)>li]:py-5 [:where(&)>li]:px-8 [:where(&)>li]:cursor-default [:where(&)>li+li]:border-t [:where(&)>li+li]:border-border [:where(&)>li:hover]:bg-bg-hover";
 </script>
 
 <template>
-  <ul class="list"><slot /></ul>
+  <ul class="list-none m-0 p-0 border border-border rounded-8" :class="ROWS"><slot /></ul>
 </template>
-
-<style scoped>
-.list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
-}
-
-.list :slotted(li) {
-  display: flex;
-  align-items: center;
-  gap: var(--s8);
-  padding: var(--s5) var(--s8);
-  cursor: default;
-}
-
-.list :slotted(li + li) {
-  border-top: 0.0625rem solid var(--border);
-}
-
-.list :slotted(li:hover) {
-  background: var(--bg-hover);
-}
-</style>

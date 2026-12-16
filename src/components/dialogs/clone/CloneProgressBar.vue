@@ -14,63 +14,18 @@ const state = (p: ClonePhase) => {
   const at = order.value.indexOf(current.value);
   return i < at ? "done" : i === at ? "now" : "next";
 };
+const LOOK = { done: "text-muted before:content-['✓_']", now: "text-fg font-medium", next: "text-muted" };
 </script>
 
 <template>
-  <div class="progress">
-    <div class="bar"><div :style="{ width: `${progress.overall}%` }" /></div>
-    <ol class="phases small">
-      <li v-for="p in order" :key="p" :class="state(p)">
+  <div class="flex flex-col gap-5 mt-8">
+    <div class="h-5 rounded-[var(--s3)] bg-bg-hover overflow-hidden">
+      <div class="h-full bg-accent transition-[width] duration-333" :style="{ width: `${progress.overall}%` }" />
+    </div>
+    <ol class="flex gap-13 m-0 p-0 list-none text-12">
+      <li v-for="p in order" :key="p" :class="LOOK[state(p)]">
         {{ t(`dialogs.clone.phase.${p}`) + (state(p) === "now" && progress.percent ? ` ${progress.percent}%` : "") }}
       </li>
     </ol>
   </div>
 </template>
-
-<style scoped>
-.progress {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s5);
-  margin-top: var(--s8);
-}
-
-.bar {
-  height: var(--s5);
-  border-radius: var(--s3);
-  background: var(--bg-hover);
-  overflow: hidden;
-}
-
-.bar div {
-  height: 100%;
-  background: var(--accent);
-  transition: width var(--dur) var(--ease-out);
-}
-
-.phases {
-  display: flex;
-  gap: var(--s13);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.small {
-  font-size: var(--fs-sm);
-}
-
-.done,
-.next {
-  color: var(--text-muted);
-}
-
-.done::before {
-  content: "✓ ";
-}
-
-.now {
-  color: var(--text);
-  font-weight: 500;
-}
-</style>
