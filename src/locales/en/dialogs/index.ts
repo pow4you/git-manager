@@ -6,6 +6,7 @@ import clone from "./clone.json";
 import completeClone from "./completeClone.json";
 import commitTarget from "./commitTarget.json";
 import createPr from "./createPr.json";
+import feedback from "./feedback.json";
 import merge from "./merge.json";
 import newRepo from "./newRepo.json";
 import parent from "./parent.json";
@@ -22,4 +23,4 @@ import sync from "./sync.json";
 import tag from "./tag.json";
 import worktree from "./worktree.json";
 
-export default { attachFiles, branch, cleanup, clone, completeClone, commitTarget, createPr, merge, newRepo, parent, publish, redate, release, reshape, resplit, review, schedule, spread, stash, sync, tag, worktree };
+export default { attachFiles, branch, cleanup, clone, completeClone, commitTarget, createPr, feedback, merge, newRepo, parent, publish, redate, release, reshape, resplit, review, schedule, spread, stash, sync, tag, worktree };
