@@ -279,34 +279,13 @@
   --animate-spin: gm-spin var(--dur-loop) linear infinite;
 }
 
-/* ----- Global rules (legacy) -----
-   What follows styles elements from outside them. M36 moves it into the components, one folder at
-   a time; do not add to it. */
+/* ----- Base: what has no element of its own to carry it -----
+   The page, the sidebar's and toolbar's colours, form fields' focus ring, animations, and the
+   state classes drag.ts sets. Everything else is classes on the element (docs/styling.md); do not
+   add rules here that style a component from outside. */
 
 * {
   box-sizing: border-box;
-}
-
-/* The app's tooltip (see tooltip.ts): dark in both themes, left-aligned, first line as heading. */
-.app-tooltip {
-  position: fixed;
-  z-index: 10000;
-  max-width: min(32rem, calc(100vw - 1rem));
-  padding: var(--s5) var(--s8);
-  border: 0.0625rem solid rgb(255 255 255 / 0.1);
-  border-radius: 0.375rem;
-  background: #24292f;
-  color: #f6f8fa;
-  box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 0.3);
-  font: 0.75rem/1.4 var(--font);
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-  pointer-events: none;
-}
-
-.app-tooltip-rest {
-  margin-top: var(--s2);
-  color: #b1bac4;
 }
 
 html,
@@ -322,183 +301,6 @@ body {
   background: var(--bg);
   overflow: hidden;
   user-select: none;
-}
-
-/* ----- Buttons: the one button style of the app -----
-   Default: a raised surface with a clear edge, mixed from the surface's own text and background
-   colours (the sidebar and toolbar remap both), so it reads in either theme. One line only.
-   Variants, as classes on any <button>: .primary (the next step), .danger, .quiet (no fill or edge
-   until hovered, for buttons inside rows), .icon (square, icon only), .pressed (a toggle that is on
-   or a dropdown that is open), .tab (one of a row of choices: sidebar views, settings sections,
-   theme; the chosen one has .active and looks raised). Components add size and layout, never
-   their own colours. */
-button:not(:where([data-button])) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--s5);
-  font: inherit;
-  font-weight: 500;
-  color: var(--text);
-  background: color-mix(in srgb, var(--text) 2%, var(--bg));
-  border: 0.0625rem solid color-mix(in srgb, var(--text) 18%, transparent);
-  border-radius: var(--radius);
-  padding: var(--s5) var(--s13);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-button:not(:where([data-button])):hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text) 7%, var(--bg));
-  border-color: color-mix(in srgb, var(--text) 26%, transparent);
-}
-
-button:not(:where([data-button])):active:not(:disabled) {
-  background: color-mix(in srgb, var(--text) 11%, var(--bg));
-}
-
-button:not(:where([data-button])).quiet {
-  background: transparent;
-  border-color: transparent;
-}
-
-button:not(:where([data-button])).quiet:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text) 9%, transparent);
-  border-color: transparent;
-}
-
-button:not(:where([data-button])).pressed,
-button:not(:where([data-button])).pressed:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
-  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-  color: var(--accent);
-}
-
-button:not(:where([data-button])).tab {
-  background: transparent;
-  border-color: transparent;
-}
-
-button:not(:where([data-button])).tab:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-  border-color: transparent;
-}
-
-button:not(:where([data-button])).tab.active,
-button:not(:where([data-button])).tab.active:hover:not(:disabled) {
-  background: var(--bg);
-  border-color: color-mix(in srgb, var(--text) 18%, transparent);
-  font-weight: 600;
-}
-
-/* Icon-only buttons are square. */
-button:not(:where([data-button])).icon {
-  flex: none;
-  aspect-ratio: 1;
-  padding: 0;
-}
-
-button:not(:where([data-button])):disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-button:not(:where([data-button])).primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-contrast);
-  box-shadow: 0 0.0625rem 0.125rem rgb(0 0 0 / 0.12);
-}
-
-button:not(:where([data-button])).danger {
-  background: var(--danger);
-  border-color: var(--danger);
-  color: #fff;
-}
-
-/* Hover lightens the fill; the general hover background must not replace it. */
-button:not(:where([data-button])).primary:hover:not(:disabled),
-button:not(:where([data-button])).danger:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-
-button:not(:where([data-button])).primary:hover:not(:disabled) {
-  background-color: var(--accent);
-}
-
-button:not(:where([data-button])).danger:hover:not(:disabled) {
-  background-color: var(--danger);
-}
-
-button:not(:where([data-button])).link {
-  border: none;
-  background: none;
-  padding: 0;
-  color: var(--accent);
-}
-
-/* A default only (:where), so a field's own classes win. */
-:where(input[type="number"]) {
-  font: inherit;
-  color: inherit;
-  background: var(--bg);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--s2) var(--s5);
-  width: 4rem;
-}
-
-.muted {
-  color: var(--text-muted);
-}
-
-.mono {
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  font-size: var(--fs-xs);
-  line-height: var(--h-pill);
-  padding: 0 var(--s5);
-  border-radius: calc(var(--h-pill) / 2);
-  white-space: nowrap;
-  vertical-align: middle;
-}
-
-.badge.local {
-  background: var(--badge-local);
-  color: var(--badge-local-text);
-}
-
-.badge.remote {
-  background: var(--badge-remote);
-  color: var(--badge-remote-text);
-}
-
-.badge.head {
-  background: var(--badge-head);
-  color: var(--badge-head-text);
-}
-
-.badge.tag {
-  background: var(--badge-tag);
-  color: var(--badge-tag-text);
-}
-
-.badge.merged,
-.badge.stale,
-.badge.muted {
-  background: var(--bg-hover);
-  color: var(--text-muted);
-}
-
-/* Something to look at: a missing folder, a tag that differs, a remote that could not be reached. */
-.badge.warn {
-  background: var(--diff-del);
-  color: var(--text);
 }
 
 /* ----- Surfaces: the sidebar and toolbar remap the general tokens to their own ----- */
@@ -546,7 +348,6 @@ button:not(:where([data-button])).link {
 
 /* ----- Motion: short and responsive; nothing waits on an animation ----- */
 
-button:not(:where([data-button])),
 input,
 select {
   transition:
@@ -557,39 +358,10 @@ select {
     transform var(--dur-fast) ease;
 }
 
-button:not(:where([data-button])):active:not(:disabled) {
-  transform: scale(0.97);
-}
-
 input:focus-visible,
-select:focus-visible,
-button:not(:where([data-button])):focus-visible {
+select:focus-visible {
   outline: 0.125rem solid var(--accent);
   outline-offset: 0.0625rem;
-}
-
-.row,
-.files li,
-.branch {
-  transition: background-color var(--dur-fast) ease;
-}
-
-/* The search palette's backdrop; dialogs use animate-fade and animate-pop on DialogFrame. */
-.backdrop {
-  animation: gm-fade var(--dur) ease-out;
-}
-
-.menu {
-  animation: gm-drop var(--dur-fast) var(--ease-out);
-  transform-origin: top left;
-}
-
-.view-enter {
-  animation: gm-fade-up var(--dur) var(--ease-out);
-}
-
-.unsaved {
-  animation: gm-drop var(--dur) var(--ease-out);
 }
 
 @keyframes gm-fade {
@@ -646,6 +418,9 @@ body.dragging * {
   outline-offset: -0.125rem;
   background: var(--bg-hover);
 }
+
+/* ----- Global rules (legacy) -----
+   Rules that styled elements from outside. M36 moved them all onto the elements; keep it empty. */
 
 /* Tailwind's classes come last, so a class on an element wins over a global rule of the same
    specificity. Only src/ is scanned for class names. */

@@ -25,8 +25,8 @@ function close() {
       :title="diff.source.commit?.oldPath ? `${diff.source.commit.oldPath} -> ${diff.path}` : diff.path"
       >{{ diff.path }}</span
     >
-    <span v-if="diff.conflicted" class="badge">{{ t("diff.conflictTag") }}</span>
-    <span v-if="diff.readonly && diff.firstParent" class="badge" :title="t('diff.mergeTagTitle')">{{ t("diff.mergeTag") }}</span>
+    <span v-if="diff.conflicted" class="inline-flex items-center px-5 rounded-[calc(var(--h-pill)/2)] text-10 leading-pill whitespace-nowrap align-middle">{{ t("diff.conflictTag") }}</span>
+    <span v-if="diff.readonly && diff.firstParent" class="inline-flex items-center px-5 rounded-[calc(var(--h-pill)/2)] text-10 leading-pill whitespace-nowrap align-middle" :title="t('diff.mergeTagTitle')">{{ t("diff.mergeTag") }}</span>
     <OpenFileButton />
     <Button v-if="diff.source.closable" icon class="p-5" :title="t('diff.close')" :aria-label="t('diff.closeLabel')" @click="close">
       <XIcon :size="14" aria-hidden="true" />

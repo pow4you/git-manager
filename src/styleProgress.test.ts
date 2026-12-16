@@ -18,8 +18,8 @@ const LEFT = {
   slotted: 0,
   /** Native <button>s, styled by the global button rules; ui/Button is the one button (the 2 left are in it). */
   nativeButtons: 2,
-  /** Rules in style.css below "Global rules (legacy)". */
-  globalRules: 47,
+  /** Rules in style.css below "Global rules (legacy)"; the base above it is the page, surfaces and animations. */
+  globalRules: 0,
 };
 
 const vue = import.meta.glob<string>(["./**/*.vue"], { query: "?raw", import: "default", eager: true });

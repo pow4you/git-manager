@@ -26,10 +26,10 @@ const ui = useUiStore();
   >
     <!-- sidebar : detail : graph = 1 : φ : φ³ (see --sidebar-width and --detail-width) -->
     <BranchSidebar />
-    <SettingsView v-if="ui.view === 'settings'" class="col-span-2 view-enter" />
-    <QueueView v-if="ui.view === 'queue'" class="col-span-2 view-enter" />
-    <ChangesView v-if="ui.view === 'changes'" class="col-span-2 view-enter" />
-    <GitLogView v-if="ui.view === 'log'" class="col-span-2 view-enter" />
+    <SettingsView v-if="ui.view === 'settings'" class="col-span-2 animate-fade-up" />
+    <QueueView v-if="ui.view === 'queue'" class="col-span-2 animate-fade-up" />
+    <ChangesView v-if="ui.view === 'changes'" class="col-span-2 animate-fade-up" />
+    <GitLogView v-if="ui.view === 'log'" class="col-span-2 animate-fade-up" />
     <HistoryView v-if="ui.view === 'history'" />
   </main>
 </template>

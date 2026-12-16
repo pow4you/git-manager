@@ -31,7 +31,7 @@ const open = ref(false);
         </template>
       </ToolbarButton>
     </template>
-    <div class="menu absolute top-[calc(100%_+_0.25rem)] left-0 z-20 w-[min(23.75rem,96vw)] max-h-[60vh] overflow-auto p-5 bg-bg border border-border rounded-8 shadow-pop">
+    <div class="menu animate-drop origin-top-left absolute top-[calc(100%_+_0.25rem)] left-0 z-20 w-[min(23.75rem,96vw)] max-h-[60vh] overflow-auto p-5 bg-bg border border-border rounded-8 shadow-pop">
       <RepoMenuItem v-for="r in repos.list" :key="r.path" :repo="r" />
       <div v-if="repos.list.length === 0" class="py-5 px-8 text-muted">{{ t("toolbar.repo.empty") }}</div>
       <div class="flex gap-5 mt-5 pt-5 px-5 pb-2 border-t border-border">

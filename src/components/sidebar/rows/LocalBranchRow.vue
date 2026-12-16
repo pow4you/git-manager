@@ -101,7 +101,7 @@ const title = computed(() => {
     <Button
       v-if="repo.groupCounts[b.branch]"
       variant="quiet"
-      class="badge groups shrink-0 py-0 px-5 rounded-full text-10 leading-pill bg-bg border-border text-accent hover:enabled:bg-bg-hover"
+      class="groups shrink-0 py-0 px-5 rounded-full align-middle text-10 leading-pill bg-bg border-border text-accent hover:enabled:bg-bg-hover"
       :title="t('sidebar.groupsTitle', { n: repo.groupCounts[b.branch] })"
       @click.stop="operations.resplit(b.branch)"
     >

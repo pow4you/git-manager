@@ -29,7 +29,7 @@ const WHO = "text-12 text-muted truncate";
         profile.login ? t("settings.accounts.github", { login: profile.login, host: profile.host }) : t("settings.accounts.noGithub")
       }}</span>
     </div>
-    <span v-if="inUse" class="badge local">{{ t("settings.accounts.inUse") }}</span>
+    <span v-if="inUse" class="inline-flex items-center px-5 rounded-[calc(var(--h-pill)/2)] text-10 leading-pill whitespace-nowrap align-middle bg-badge-local text-badge-local-text">{{ t("settings.accounts.inUse") }}</span>
     <Button
       v-else
       variant="primary"
