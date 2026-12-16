@@ -28,6 +28,15 @@
       "light": "Light",
       "dark": "Dark"
     },
+    "palette": "Colours",
+    "palettes": {
+      "classic": "Classic",
+      "graphite": "Graphite",
+      "paper": "Paper",
+      "harbor": "Harbor",
+      "violet": "Violet"
+    },
+    "paletteHint": "Each palette has a light and a dark version; the theme above picks which.",
     "stale": "Stale remote branches",
     "staleBefore": "no commits for",
     "staleAfter": "days",

@@ -895,6 +895,8 @@ export interface RepoChange {
 }
 
 export type ThemePref = "system" | "light" | "dark";
+/** The colour palette (src/palettes.css); "classic" is the one the app started with. */
+export type PalettePref = "classic" | "graphite" | "paper" | "harbor" | "violet";
 
 export interface Settings {
   staleDays: number;
@@ -903,6 +905,7 @@ export interface Settings {
   /** Fetch every remote this often while the window has focus; 0 turns automatic fetching off. */
   fetchMinutes: number;
   theme: ThemePref;
+  palette: PalettePref;
   ide: IdeChoice | null;
   repoIde: Record<string, IdeChoice>;
   /** Default branch, naming and layout per repository, keyed by its path. */

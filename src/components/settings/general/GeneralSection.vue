@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Box: General: theme (System, Light or Dark, saved at once), when remote branches count as stale, staying in sync (background fetch,
+// Box: General: theme (System, Light or Dark) and colour palette, both saved at once; when remote branches count as stale, staying in sync (background fetch,
 // reloading on focus), which hosts run GitHub or GitLab, what the history graph shows, and how
 // much goes into the log files.
 import { t } from "@/i18n";
@@ -15,6 +15,7 @@ import { useSettingsStore } from "@/stores/settings";
 import { useSettingsFormStore } from "@/stores/settingsForm";
 import ForgeHostsRow from "./ForgeHostsRow.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
+import { PALETTES } from "@/theme";
 
 const form = useSettingsFormStore();
 const settings = useSettingsStore();
@@ -44,6 +45,37 @@ const LOG_LEVELS: LogLevel[] = ["", "error", "warn", "info", "debug", "trace"];
           {{ t(`settings.general.themes.${th}`) }}
         </Button>
       </span>
+    </SettingRow>
+    <SettingRow :label="t('settings.general.palette')" div>
+      <span class="flex flex-wrap gap-8" role="radiogroup" :aria-label="t('settings.general.palette')">
+        <!-- Each preview carries its own data-palette, so it shows that palette's colours. -->
+        <Button
+          v-for="p in PALETTES"
+          :key="p"
+          variant="quiet"
+          role="radio"
+          :aria-checked="settings.values.palette === p"
+          class="flex-col items-start gap-5 h-auto p-5 border-border aria-checked:border-accent aria-checked:shadow-[0_0_0_0.0625rem_var(--accent)]"
+          @click="form.update({ palette: p })"
+        >
+          <span
+            :data-palette="p"
+            class="flex w-[5.5625rem] h-34 overflow-hidden rounded-8 border border-border bg-bg"
+            aria-hidden="true"
+          >
+            <span class="w-21 bg-surface-sidebar border-r border-(--sidebar-border)" />
+            <span class="flex flex-col flex-auto min-w-0">
+              <span class="h-8 bg-surface-toolbar border-b border-(--toolbar-border)" />
+              <span class="flex flex-auto items-center gap-3 px-5">
+                <span class="size-5 rounded-full bg-accent" />
+                <span class="h-3 flex-auto rounded-full bg-muted" />
+              </span>
+            </span>
+          </span>
+          {{ t(`settings.general.palettes.${p}`) }}
+        </Button>
+      </span>
+      <SettingHint>{{ t("settings.general.paletteHint") }}</SettingHint>
     </SettingRow>
     <SettingRow :label="t('settings.general.stale')">
       <span>

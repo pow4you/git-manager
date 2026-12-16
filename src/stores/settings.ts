@@ -4,7 +4,7 @@ import type { Settings } from "@/api";
 import { api } from "@/api";
 import { t } from "@/i18n";
 import { readStored } from "@/persisted";
-import { THEME_KEY, setTheme, themeCodec } from "@/theme";
+import { PALETTE_KEY, THEME_KEY, paletteCodec, setPalette, setTheme, themeCodec } from "@/theme";
 import { useNoticesStore } from "./notices";
 import { useReposStore } from "./repos";
 
@@ -19,6 +19,7 @@ export const useSettingsStore = defineStore("settings", () => {
     githubOnFocus: true,
     fetchMinutes: 10,
     theme: readStored(THEME_KEY, "system", themeCodec),
+    palette: readStored(PALETTE_KEY, "classic", paletteCodec),
     ide: null,
     repoIde: {},
     repoBranching: {},
@@ -32,6 +33,7 @@ export const useSettingsStore = defineStore("settings", () => {
   const ideName = ref(t("settings.ideFallback"));
 
   watch(() => values.value.theme, setTheme);
+  watch(() => values.value.palette, setPalette);
 
   /** Throws, so the caller can report it together with the repository list. */
   async function load() {

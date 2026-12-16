@@ -1,19 +1,22 @@
-:root {
+/* The classic palette; the others are in palettes.css. An element with data-palette="classic"
+   inside another palette (a preview in Settings) gets these colours back. */
+:root,
+[data-palette="classic"] {
   --bg: #ffffff;
   --bg-subtle: #f3f6fa;
   --bg-hover: #e9eef5;
   --bg-selected: #e1ecfb;
   --border: #d5dde7;
   --text: #1f2328;
-  --text-muted: #656d76;
-  --accent: #2f6fdb;
+  --text-muted: #5d656e;
+  --accent: #2c69d2;
   --danger: #cf222e;
   --ok: #1a7f37;
   --badge-local: #ddf4ff;
   --badge-local-text: #0550ae;
   --badge-remote: #eaeef2;
   --badge-remote-text: #424a53;
-  --badge-head: #2f6fdb;
+  --badge-head: #2c69d2;
   --badge-head-text: #ffffff;
   --badge-tag: #fff8c5;
   --badge-tag-text: #7d4e00;
@@ -56,6 +59,10 @@
   --toolbar-hover: var(--bg-hover);
   --toolbar-border: #cfd8e3;
   --toolbar-control: var(--bg);
+  /* The colour scheme (scrollbars, form controls) of the sidebar and toolbar: dark where a
+     palette gives them a dark surface in light mode. */
+  --sidebar-scheme: light;
+  --toolbar-scheme: light;
   /* ----- Motion: every duration is one of four steps (checked by src/styleRules.test.ts) ----- */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur-fast: 111ms; /* hover, press, folds, menus */
@@ -106,7 +113,8 @@
   color-scheme: light;
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+:root[data-theme="dark"] [data-palette="classic"] {
   color-scheme: dark;
   --warn: #d29922;
   --backdrop: rgb(0 0 0 / 0.5);
@@ -118,8 +126,9 @@
   --bg-selected: #172a46;
   --border: #263040;
   --text: #e6edf3;
-  --text-muted: #8d96a0;
+  --text-muted: #939ca6;
   --accent: #5b9cf6;
+  --accent-contrast: #0b0f15;
   --danger: #f85149;
   --ok: #3fb950;
   --badge-local: #12304f;
@@ -151,6 +160,8 @@
   --sidebar-selected: #1b3050;
   --sidebar-border: #232d3c;
   --toolbar-border: #263142;
+  --sidebar-scheme: dark;
+  --toolbar-scheme: dark;
 }
 
 /* ----- Tailwind classes: the vocabulary for styling an element where it is (M36) -----
@@ -223,6 +234,8 @@
   --color-tab-hover: color-mix(in srgb, var(--text) 6%, transparent);
   --color-pressed: color-mix(in srgb, var(--accent) 14%, var(--bg));
   --color-pressed-edge: color-mix(in srgb, var(--accent) 40%, transparent);
+  /* Accent with a quarter of the text colour: on the pressed tint plain accent drops below 4.5:1. */
+  --color-pressed-text: color-mix(in srgb, var(--accent) 75%, var(--text));
 
   --spacing-0: 0;
   --spacing-px: 0.0625rem;
@@ -316,6 +329,7 @@ body {
   --border: var(--sidebar-border);
   color: var(--text);
   background: var(--surface-sidebar);
+  color-scheme: var(--sidebar-scheme);
 }
 
 [data-surface="toolbar"] {
@@ -326,6 +340,7 @@ body {
   --border: var(--toolbar-border);
   color: var(--text);
   background: var(--surface-toolbar);
+  color-scheme: var(--toolbar-scheme);
 }
 
 [data-surface="page"] {
@@ -335,6 +350,7 @@ body {
   --bg-hover: var(--page-hover);
   --border: var(--page-border);
   color: var(--text);
+  color-scheme: var(--page-scheme);
 }
 
 :root,
@@ -344,6 +360,14 @@ body {
   --page-bg: var(--bg);
   --page-hover: var(--bg-hover);
   --page-border: var(--border);
+}
+
+:root {
+  --page-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --page-scheme: dark;
 }
 
 /* ----- Motion: short and responsive; nothing waits on an animation ----- */
