@@ -15,30 +15,22 @@ const ui = useUiStore();
 </script>
 
 <template>
-  <main v-if="repos.current" class="panes" :class="{ 'no-detail': ui.view === 'history' && ui.detailHidden }">
+  <main
+    v-if="repos.current"
+    class="flex-1 min-h-0 grid"
+    :class="
+      ui.view === 'history' && ui.detailHidden
+        ? 'grid-cols-[var(--sidebar-width)_minmax(0,1fr)]'
+        : 'grid-cols-[var(--sidebar-width)_minmax(0,1fr)_var(--detail-width)]'
+    "
+  >
+    <!-- sidebar : detail : graph = 1 : φ : φ³ (see --sidebar-width and --detail-width) -->
     <BranchSidebar />
-    <SettingsView v-if="ui.view === 'settings'" class="span-2 view-enter" />
-    <QueueView v-if="ui.view === 'queue'" class="span-2 view-enter" />
-    <ChangesView v-if="ui.view === 'changes'" class="span-2 view-enter" />
-    <GitLogView v-if="ui.view === 'log'" class="span-2 view-enter" />
+    <SettingsView v-if="ui.view === 'settings'" class="col-span-2 view-enter" />
+    <QueueView v-if="ui.view === 'queue'" class="col-span-2 view-enter" />
+    <ChangesView v-if="ui.view === 'changes'" class="col-span-2 view-enter" />
+    <GitLogView v-if="ui.view === 'log'" class="col-span-2 view-enter" />
     <HistoryView v-if="ui.view === 'history'" />
   </main>
 </template>
 
-<style scoped>
-.panes {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  /* sidebar : detail : graph = 1 : φ : φ³ (see --sidebar-width and --detail-width) */
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--detail-width);
-}
-
-.panes.no-detail {
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
-}
-
-.span-2 {
-  grid-column: span 2;
-}
-</style>

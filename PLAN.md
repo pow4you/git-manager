@@ -741,6 +741,10 @@ Rules (decided 2026-12-16):
 
 19. Done: the Git log on classes, 3 → 2 components (GitLogHeader into GitLogView). Each command's line is a quiet Button laid out as a grid; a failure colours its status and command, the command a failure link points to is tinted and marked. Matched the computed styles of four states (as is, the failed command open and marked, all repositories, empty), light and dark; hover checked with real input. The mock gives its commands new times on every 3-second read, and an open row is keyed by its time, so a snapshot of an open row needs the reload paused.
 
+20. Done: search, app, the last of ui, and App.vue on classes. Search 4 → 2 (ResultRow and ResultIcon into ResultGroup; the palette finds the highlighted result by `aria-selected`, not a class); Panes' grid and `col-span-2`; the drag label, the folder-drop overlay and Welcome; Dropdown and MatchText (`hit` kept as a name for the doc screenshots). Matched the computed styles of nine states exactly, light and dark (the drag label and folder-drop overlay switched on from the console). Every component outside the toolbar is now free of `<style>` blocks, `:deep`, `:slotted` and native buttons; what is left (19 style blocks, 6 `:deep`, 9 native buttons) is all in toolbar/.
+
+Next: the toolbar once it is free; then the global rules in style.css that only the old markup still uses (`button:not([data-button])` and its variants, `.muted`, `.mono`, `.row`, `.files li`, `.badge`), each removed when nothing matches it any more.
+
 Next, one folder per pull request: the remaining buttons move to `ui/Button` with their folders, and the global `button` rules go once none are left; surfaces as `data-surface` on the sidebar and toolbar roots in place of the class remaps; then the folders (toolbar, sidebar, history, changes and diff, dialogs, settings), each with light and dark screenshots before and after; menus and the other eight selects on Reka; a new palette.
 
 Open: whether arbitrary values (`min-w-[16.25rem]`) are allowed for layout widths or get tokens.

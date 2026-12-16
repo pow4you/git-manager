@@ -18,7 +18,7 @@ useEscapeLayer(() => search.close());
 // Keep the highlighted result in view.
 watch(
   () => search.active,
-  () => void nextTick(() => list.value?.querySelector(".result.active")?.scrollIntoView({ block: "nearest" })),
+  () => void nextTick(() => list.value?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" })),
 );
 
 function pick(r: Result, el: Element | null | undefined) {
@@ -31,7 +31,7 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === "ArrowUp") search.move(-1);
   else if (e.key === "Enter") {
     const r = search.active && search.resultOf(search.active);
-    if (r) pick(r, list.value?.querySelector(".result.active"));
+    if (r) pick(r, list.value?.querySelector("[aria-selected=true]"));
   } else return;
   e.preventDefault();
 }
@@ -45,16 +45,22 @@ function hover(key: string) {
 </script>
 
 <template>
-  <div class="backdrop" @mousedown.self="search.close()">
-    <div class="palette" role="dialog" :aria-label="t('search.title')">
+  <div
+    class="fixed inset-0 z-30 flex justify-center items-start pt-[12vh] bg-[rgb(0_0_0/0.12)]"
+    @mousedown.self="search.close()"
+  >
+    <div
+      class="palette flex flex-col w-[min(40rem,94vw)] max-h-[70vh] p-5 bg-bg border border-border rounded-13 shadow-pop"
+      role="dialog"
+      :aria-label="t('search.title')">
       <FilterInput
         :model-value="search.query"
-        class="field"
+        class="mb-5 p-8 text-16"
         :placeholder="t('search.placeholder')"
         @update:model-value="search.setQuery"
         @keydown="onKey"
       />
-      <div ref="list" class="list" role="listbox">
+      <div ref="list" class="min-h-0 overflow-auto" role="listbox">
         <ResultGroup
           v-for="g in search.groups"
           :key="g.kind"
@@ -64,50 +70,10 @@ function hover(key: string) {
           @hover="hover"
           @more="search.expand(g.kind)"
         />
-        <div v-if="search.commitsLoading && search.query.trim()" class="note">{{ t("search.searchingCommits") }}</div>
-        <div v-else-if="!search.groups.length" class="note">{{ t("search.nothing") }}</div>
+        <div v-if="search.commitsLoading && search.query.trim()" class="py-5 px-8 text-muted">{{ t("search.searchingCommits") }}</div>
+        <div v-else-if="!search.groups.length" class="py-5 px-8 text-muted">{{ t("search.nothing") }}</div>
       </div>
     </div>
   </div>
 </template>
 
-<style scoped>
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  padding-top: 12vh;
-  background: rgb(0 0 0 / 0.12);
-}
-
-.palette {
-  display: flex;
-  flex-direction: column;
-  width: min(40rem, 94vw);
-  max-height: 70vh;
-  padding: var(--s5);
-  background: var(--bg);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-pop);
-}
-
-.field {
-  margin-bottom: var(--s5);
-  padding: var(--s8) var(--s8);
-  font-size: var(--fs-md);
-}
-
-.list {
-  min-height: 0;
-  overflow: auto;
-}
-
-.note {
-  padding: var(--s5) var(--s8);
-  color: var(--text-muted);
-}
-</style>

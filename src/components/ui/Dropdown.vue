@@ -22,14 +22,9 @@ onBeforeUnmount(() => document.removeEventListener("mousedown", onDocClick));
 </script>
 
 <template>
-  <div ref="root" class="dropdown">
+  <div ref="root" class="relative">
     <slot name="button" />
     <slot v-if="open" />
   </div>
 </template>
 
-<style scoped>
-.dropdown {
-  position: relative;
-}
-</style>

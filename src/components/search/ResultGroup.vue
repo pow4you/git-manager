@@ -1,10 +1,23 @@
 <script setup lang="ts">
 // Box: one kind of search result: a header, its results, and "N more" when some are hidden.
-// Clicking "N more" leaves the cursor in the search field.
+// A result is its kind's icon (a file gets its file-type icon), the label with the matched letters
+// bold (a folder muted), and a muted detail on the right. Clicking "N more" leaves the cursor in
+// the search field.
+import {
+  ArchiveIcon,
+  FolderGit2Icon,
+  GitBranchIcon,
+  GitCommitHorizontalIcon,
+  SettingsIcon,
+  TagIcon,
+  ZapIcon,
+} from "lucide-vue-next";
 import type { MessageKey } from "@/i18n";
 import { t } from "@/i18n";
 import type { Result, ResultGroup, ResultKind } from "@/stores/search";
-import ResultRow from "./ResultRow.vue";
+import FileIcon from "@/components/files/row/FileIcon.vue";
+import Button from "@/components/ui/Button.vue";
+import MatchText from "@/components/ui/MatchText.vue";
 
 defineProps<{ group: ResultGroup; active: string | null }>();
 const emit = defineEmits<{ pick: [result: Result, el: HTMLElement]; hover: [key: string]; more: [] }>();
@@ -20,48 +33,50 @@ const TITLES: Record<ResultKind, MessageKey> = {
   repo: "search.groups.repo",
   setting: "search.groups.setting",
 };
+const ICONS = {
+  action: ZapIcon,
+  branch: GitBranchIcon,
+  tag: TagIcon,
+  stash: ArchiveIcon,
+  commit: GitCommitHorizontalIcon,
+  repo: FolderGit2Icon,
+  setting: SettingsIcon,
+} as const;
 </script>
 
 <template>
-  <section class="group">
-    <h4>{{ t(TITLES[group.kind]) }}</h4>
-    <ResultRow
+  <section class="[&+&]:mt-5">
+    <h4 class="mt-5 mx-8 mb-2 text-10 font-semibold uppercase tracking-[0.04em] text-muted">{{ t(TITLES[group.kind]) }}</h4>
+    <div
       v-for="r in group.results"
       :key="r.result.key"
-      :result="r.result"
-      :positions="r.positions"
-      :active="active === `${group.kind}|${r.result.key}`"
+      class="flex items-center gap-8 min-h-[1.75rem] py-2 px-8 rounded-[0.25rem] cursor-default"
+      :class="{ 'bg-bg-hover': active === `${group.kind}|${r.result.key}`, 'text-muted': !!r.result.disabled }"
+      role="option"
+      :aria-selected="active === `${group.kind}|${r.result.key}`"
+      :title="typeof r.result.disabled === 'string' ? r.result.disabled : undefined"
       @click="emit('pick', r.result, $event.currentTarget as HTMLElement)"
       @mousemove="emit('hover', `${group.kind}|${r.result.key}`)"
-    />
-    <button v-if="group.more" class="more" @mousedown.prevent @click="emit('more')">{{ t("search.more", group.more) }}</button>
+    >
+      <span class="inline-flex flex-none items-center justify-center w-[1rem] text-muted">
+        <FileIcon v-if="r.result.kind === 'file'" :path="r.result.label" />
+        <component :is="ICONS[r.result.kind]" v-else :size="14" aria-hidden="true" />
+      </span>
+      <MatchText :text="r.result.label" :positions="r.positions" :dim="r.result.dim" />
+      <span
+        v-if="r.result.detail"
+        class="detail flex-[0_1_auto] ml-auto pl-13 max-w-[50%] truncate text-10 text-muted"
+        >{{ r.result.detail }}</span
+      >
+    </div>
+    <Button
+      v-if="group.more"
+      variant="link"
+      class="mt-0 mr-0 mb-2 ml-34 py-2 px-5 border border-transparent text-12 hover:underline"
+      @mousedown.prevent
+      @click="emit('more')"
+    >
+      {{ t("search.more", group.more) }}
+    </Button>
   </section>
 </template>
-
-<style scoped>
-.group + .group {
-  margin-top: var(--s5);
-}
-
-h4 {
-  margin: var(--s5) var(--s8) var(--s2);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-}
-
-.more {
-  margin: 0 0 var(--s2) var(--s34);
-  padding: var(--s2) var(--s5);
-  font-size: var(--fs-sm);
-  border-color: transparent;
-  background: transparent;
-  color: var(--accent);
-}
-
-.more:hover {
-  text-decoration: underline;
-}
-</style>

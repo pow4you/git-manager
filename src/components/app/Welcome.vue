@@ -7,10 +7,10 @@ import NewRepoButton from "@/components/toolbar/repo/NewRepoButton.vue";
 </script>
 
 <template>
-  <main class="welcome">
-    <h1>{{ t("app.welcome.title") }}</h1>
-    <p class="muted">{{ t("app.welcome.text") }}</p>
-    <div class="actions">
+  <main class="flex-1 flex flex-col items-center justify-center gap-8">
+    <h1 class="m-0 text-26">{{ t("app.welcome.title") }}</h1>
+    <p class="text-muted">{{ t("app.welcome.text") }}</p>
+    <div class="flex gap-5">
       <AddExistingButton class="primary" />
       <NewRepoButton />
       <CloneRepoButton />
@@ -18,23 +18,3 @@ import NewRepoButton from "@/components/toolbar/repo/NewRepoButton.vue";
   </main>
 </template>
 
-<style scoped>
-.welcome {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--s8);
-}
-
-h1 {
-  margin: 0;
-  font-size: var(--fs-xl);
-}
-
-.actions {
-  display: flex;
-  gap: var(--s5);
-}
-</style>

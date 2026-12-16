@@ -401,11 +401,11 @@ const scenes = {
     await sleep(500);
     await shoot("search", [
       { n: 1, target: ".palette input", at: "tl" },
-      { n: 2, target: { sel: ".palette .group", nth: 1 }, at: "left" },
-      { n: 3, target: { sel: ".palette .result .hit", nth: 1 }, at: "tr", pad: 3 },
-      { n: 4, target: { sel: ".palette .group", nth: 3 }, at: "left" },
-      { n: 5, target: { sel: ".palette .result .detail", nth: 3 }, at: "tr", pad: 3 },
-      { n: 6, target: { sel: ".palette .group", nth: 4 }, at: "left" },
+      { n: 2, target: { sel: ".palette section", nth: 1 }, at: "left" },
+      { n: 3, target: { sel: ".palette [role=option] .hit", nth: 1 }, at: "tr", pad: 3 },
+      { n: 4, target: { sel: ".palette section", nth: 3 }, at: "left" },
+      { n: 5, target: { sel: ".palette [role=option] .detail", nth: 3 }, at: "tr", pad: 3 },
+      { n: 6, target: { sel: ".palette section", nth: 4 }, at: "left" },
     ]);
   },
 
