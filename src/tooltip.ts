@@ -1,7 +1,9 @@
 // Tooltips for every `title` in the app, drawn by us instead of the system: the desktop app's
 // native ones center each line and look nothing like the rest of the UI. While an element is
 // hovered its title is moved aside (so the native tooltip stays away) and put back on leave.
-// The first line reads as a heading, the rest is muted.
+// The first line reads as a heading, the rest is muted. Floating UI places it: below the element
+// from the pointer on, above when there is no room below, and always inside the window.
+import { computePosition, flip, offset, shift } from "@floating-ui/dom";
 
 const DELAY = 500;
 /** Moving from one tooltip to the next within this time shows the next at once. */
@@ -49,14 +51,24 @@ function render() {
 /** Below the element, starting at the pointer; above it when there is no room below. */
 function place() {
   if (!target) return;
-  const box = target.getBoundingClientRect();
-  const w = tip.offsetWidth;
-  const h = tip.offsetHeight;
-  const x = Math.max(MARGIN, Math.min(pointer.x - 12, innerWidth - w - MARGIN));
-  let y = box.bottom + GAP;
-  if (y + h > innerHeight - MARGIN) y = Math.max(MARGIN, box.top - GAP - h);
-  tip.style.left = `${x}px`;
-  tip.style.top = `${y}px`;
+  const el = target;
+  const x = pointer.x - 12;
+  // The element's own height, narrowed to where the pointer is, so the tip starts there.
+  const anchor = {
+    getBoundingClientRect: () => {
+      const box = el.getBoundingClientRect();
+      return { x, y: box.top, left: x, right: x, top: box.top, bottom: box.bottom, width: 0, height: box.height };
+    },
+  };
+  void computePosition(anchor, tip, {
+    strategy: "fixed",
+    placement: "bottom-start",
+    middleware: [offset(GAP), flip({ padding: MARGIN }), shift({ padding: MARGIN })],
+  }).then(({ x: left, y: top }) => {
+    if (target !== el) return;
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  });
 }
 
 function show() {
