@@ -27,6 +27,7 @@ export const useSettingsStore = defineStore("settings", () => {
     graphStashes: true,
     logLevel: "",
     forgeHosts: {},
+    offerReports: true,
   });
   const staleDays = computed(() => values.value.staleDays);
   /** Label for every "Open in ..." button. */
