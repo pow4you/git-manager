@@ -1,10 +1,10 @@
 <script setup lang="ts">
-// Box: a rebase, merge or other operation in progress: what it needs, Continue and Abort.
-// Red while files are in conflict.
+// Box: a rebase, merge or other operation in progress: what it needs, Continue (once it is ready)
+// and Abort (puts the branch back). Red while files are in conflict.
+import { t } from "@/i18n";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
-import AbortButton from "./AbortButton.vue";
-import ContinueButton from "./ContinueButton.vue";
+import Button from "@/components/ui/Button.vue";
 
 const operations = useOperationsStore();
 const repo = useRepoStore();
@@ -18,8 +18,17 @@ const repo = useRepoStore();
   >
     <span>{{ operations.message }}</span>
     <span class="flex shrink-0 gap-5">
-      <ContinueButton />
-      <AbortButton />
+      <Button
+        variant="primary"
+        :disabled="operations.busy || !operations.canContinue"
+        :title="operations.canContinue ? t('banners.continueTitle') : t('banners.notReady')"
+        @click="operations.continueOp"
+      >
+        {{ t("banners.continue") }}
+      </Button>
+      <Button :disabled="operations.busy" :title="t('banners.abortTitle')" @click="operations.abortOp">
+        {{ t("banners.abort") }}
+      </Button>
     </span>
   </div>
 </template>
