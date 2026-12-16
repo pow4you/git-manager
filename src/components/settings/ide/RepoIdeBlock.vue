@@ -11,7 +11,7 @@ const form = useSettingsFormStore();
 </script>
 
 <template>
-  <div class="ide-block">
+  <div class="pt-5 px-0 pb-8">
     <SubTitle>{{ t("settings.ide.forRepo", { repo: form.repoName }) }}</SubTitle>
     <IdeSelect
       :empty="t('settings.ide.useDefault')"
@@ -23,8 +23,3 @@ const form = useSettingsFormStore();
   </div>
 </template>
 
-<style scoped>
-.ide-block {
-  padding: var(--s5) 0 var(--s8);
-}
-</style>

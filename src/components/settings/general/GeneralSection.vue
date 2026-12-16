@@ -1,23 +1,24 @@
 <script setup lang="ts">
-// Box: General: theme, when remote branches count as stale, staying in sync (background fetch,
+// Box: General: theme (System, Light or Dark, saved at once), when remote branches count as stale, staying in sync (background fetch,
 // reloading on focus), which hosts run GitHub or GitLab, what the history graph shows, and how
 // much goes into the log files.
 import { t } from "@/i18n";
+import type { LogLevel, Settings } from "@/api";
+import Button from "@/components/ui/Button.vue";
 import CheckRow from "../fields/CheckRow.vue";
 import DraftInput from "../fields/DraftInput.vue";
 import SectionTitle from "../fields/SectionTitle.vue";
 import SettingHint from "../fields/SettingHint.vue";
 import SettingRow from "../fields/SettingRow.vue";
 import SettingSelect from "../fields/SettingSelect.vue";
-import type { LogLevel } from "@/api";
 import { useSettingsStore } from "@/stores/settings";
 import { useSettingsFormStore } from "@/stores/settingsForm";
 import ForgeHostsRow from "./ForgeHostsRow.vue";
-import ThemeSwitch from "./ThemeSwitch.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
 
 const form = useSettingsFormStore();
 const settings = useSettingsStore();
+const THEMES: Settings["theme"][] = ["system", "light", "dark"];
 const LOG_LEVELS: LogLevel[] = ["", "error", "warn", "info", "debug", "trace"];
 </script>
 
@@ -25,7 +26,24 @@ const LOG_LEVELS: LogLevel[] = ["", "error", "warn", "info", "debug", "trace"];
   <section>
     <SectionTitle>{{ t("settings.sections.general") }}</SectionTitle>
     <SettingRow :label="t('settings.general.theme')" div>
-      <ThemeSwitch />
+      <span
+        class="inline-flex justify-self-start p-2 gap-2 border border-border rounded-8 bg-bg-subtle"
+        role="radiogroup"
+        :aria-label="t('settings.general.theme')"
+      >
+        <Button
+          v-for="th in THEMES"
+          :key="th"
+          variant="tab"
+          role="radio"
+          :aria-checked="settings.values.theme === th"
+          :active="settings.values.theme === th"
+          class="py-2 px-13"
+          @click="form.update({ theme: th })"
+        >
+          {{ t(`settings.general.themes.${th}`) }}
+        </Button>
+      </span>
     </SettingRow>
     <SettingRow :label="t('settings.general.stale')">
       <span>

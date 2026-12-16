@@ -351,11 +351,11 @@ const scenes = {
     await choose({ sel: ".settings [role=combobox]", nth: 1 }, "timeboxed");
     await shoot("layout-settings", [
       { n: 1, target: { sel: ".settings section [role=combobox]", nth: 0 }, at: "tl" },
-      { n: 2, target: { sel: ".settings input.mono", nth: 0 }, at: "tl" },
+      { n: 2, target: { sel: ".settings input.font-mono", nth: 0 }, at: "tl" },
       { n: 3, target: ".settings .examples", at: "tl" },
       { n: 4, target: { sel: ".settings section [role=combobox]", nth: 1 }, at: "tl" },
       { n: 5, target: { sel: ".settings section [role=combobox]", nth: 3 }, at: "tl" },
-      { n: 6, target: { sel: ".settings .row .mono", text: "main, day/", contains: true }, at: "left" },
+      { n: 6, target: { sel: ".settings .font-mono", text: "main, day/", contains: true }, at: "left" },
     ]);
   },
 

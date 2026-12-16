@@ -5,7 +5,7 @@ defineProps<{ disabled?: boolean }>();
 </script>
 
 <template>
-  <label class="row">
+  <label class="flex items-center gap-8 my-8 mx-0">
     <input
       type="checkbox"
       :checked="checked"
@@ -15,12 +15,3 @@ defineProps<{ disabled?: boolean }>();
     <span><slot /></span>
   </label>
 </template>
-
-<style scoped>
-.row {
-  display: flex;
-  align-items: center;
-  gap: var(--s8);
-  margin: var(--s8) 0;
-}
-</style>

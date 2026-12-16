@@ -4,15 +4,5 @@ defineProps<{ error?: boolean }>();
 </script>
 
 <template>
-  <p :class="error ? 'error' : 'muted'"><slot /></p>
+  <p class="text-12" :class="error ? 'text-danger' : 'text-muted'"><slot /></p>
 </template>
-
-<style scoped>
-p {
-  font-size: var(--fs-sm);
-}
-
-.error {
-  color: var(--danger);
-}
-</style>

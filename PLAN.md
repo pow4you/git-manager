@@ -733,6 +733,8 @@ Rules (decided 2026-12-16):
 
 15. Done: schedule (8 → 2 files) and redate (5 → 2) on classes, checked the same way plus the drip-feed variant. The dialogs folder and `ui/dialog` are now free of `<style>` blocks, `:deep`, `:slotted` and native buttons: 167 components became 76 over the four dialog commits.
 
+16. Done: settings on classes, 62 → 34 components. Single-use buttons, rows and lists went into their sections (the section nav into SettingsView, the branch-name and layout rows into BranchesSection and LayoutFields, the profile's parts into ProfileItem); CardTitle was SubTitle under another name. Checked against computed styles of nine states (every section, the profile and sign-in forms, a custom IDE, the full layout, the unsaved banner and both messages), light and dark. Two rules that never applied now do: `mono` inputs (pattern, testing, production, custom command) lost their font to the input's own `font: inherit`, and the host kind select's `min-width: 7rem` never reached the button inside ui/Select.
+
 Next, one folder per pull request: the remaining buttons move to `ui/Button` with their folders, and the global `button` rules go once none are left; surfaces as `data-surface` on the sidebar and toolbar roots in place of the class remaps; then the folders (toolbar, sidebar, history, changes and diff, dialogs, settings), each with light and dark screenshots before and after; menus and the other eight selects on Reka; a new palette.
 
 Open: whether arbitrary values (`min-w-[16.25rem]`) are allowed for layout widths or get tokens.

@@ -5,7 +5,8 @@ import { computed } from "vue";
 import { t } from "@/i18n";
 import { useSettingsStore } from "@/stores/settings";
 import { useProfilesStore } from "@/stores/profiles";
-import CardTitle from "./CardTitle.vue";
+import Button from "@/components/ui/Button.vue";
+import SubTitle from "../fields/SubTitle.vue";
 import CardActions from "./CardActions.vue";
 import CardField from "./CardField.vue";
 import EditCard from "./EditCard.vue";
@@ -18,8 +19,8 @@ const hosts = computed(() => ["github.com", "gitlab.com", ...Object.keys(setting
 
 <template>
   <EditCard @submit.prevent="profiles.addAccount">
-    <CardTitle>{{ t("settings.accounts.addTitle") }}</CardTitle>
-    <p class="muted">{{ t("settings.accounts.addIntro") }}</p>
+    <SubTitle>{{ t("settings.accounts.addTitle") }}</SubTitle>
+    <p class="m-0 text-muted">{{ t("settings.accounts.addIntro") }}</p>
     <CardField
       v-model="profiles.hostHint"
       :label="t('settings.accounts.hostField')"
@@ -37,12 +38,12 @@ const hosts = computed(() => ["github.com", "gitlab.com", ...Object.keys(setting
       spellcheck="false"
       :disabled="profiles.signingIn"
     />
-    <p v-if="profiles.signingIn" class="muted">{{ t("settings.accounts.waiting") }}</p>
+    <p v-if="profiles.signingIn" class="m-0 text-muted">{{ t("settings.accounts.waiting") }}</p>
     <CardActions>
-      <button type="button" :disabled="profiles.signingIn" @click="profiles.showSignIn = false">
+      <Button type="button" :disabled="profiles.signingIn" @click="profiles.showSignIn = false">
         {{ t("settings.accounts.cancel") }}
-      </button>
-      <button type="submit" class="primary" :disabled="profiles.signingIn">{{ t("settings.accounts.signIn") }}</button>
+      </Button>
+      <Button type="submit" variant="primary" :disabled="profiles.signingIn">{{ t("settings.accounts.signIn") }}</Button>
     </CardActions>
   </EditCard>
 </template>

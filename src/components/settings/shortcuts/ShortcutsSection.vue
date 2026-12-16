@@ -10,36 +10,16 @@ import SettingNote from "../fields/SettingNote.vue";
   <section>
     <SectionTitle>{{ t("settings.sections.shortcuts") }}</SectionTitle>
     <SettingNote>{{ t("settings.shortcuts.note") }}</SettingNote>
-    <dl>
+    <dl class="grid grid-cols-[max-content_1fr] gap-y-5 gap-x-13 mt-13 mx-0 mb-0">
       <template v-for="id in SHORTCUT_IDS" :key="id">
-        <dt><kbd>{{ shortcutLabel(id) }}</kbd></dt>
-        <dd>{{ t(`settings.shortcuts.${id}`) }}</dd>
+        <dt>
+          <kbd
+            class="inline-block min-w-pill py-0 px-5 border border-border rounded-(--s5) bg-bg-subtle font-mono text-12 leading-line"
+            >{{ shortcutLabel(id) }}</kbd
+          >
+        </dt>
+        <dd class="m-0">{{ t(`settings.shortcuts.${id}`) }}</dd>
       </template>
     </dl>
   </section>
 </template>
-
-<style scoped>
-dl {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--s5) var(--s13);
-  margin: var(--s13) 0 0;
-}
-
-dd {
-  margin: 0;
-}
-
-kbd {
-  display: inline-block;
-  min-width: var(--h-pill);
-  padding: 0 var(--s5);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--s5);
-  background: var(--bg-subtle);
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-  line-height: var(--h-line);
-}
-</style>
