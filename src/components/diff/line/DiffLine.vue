@@ -30,7 +30,9 @@ const KIND = {
 
 const lineClass = computed(() =>
   cn(
-    "line relative grid grid-cols-[1.5rem_2.5rem_2.5rem_0.875rem_1fr] font-mono text-12 leading-[var(--h-line)]",
+    "line relative grid",
+    diff.readonly ? "grid-cols-[2.5rem_2.5rem_0.875rem_1fr]" : "grid-cols-[1.5rem_2.5rem_2.5rem_0.875rem_1fr]",
+    "font-mono text-12 leading-[var(--h-line)]",
     KIND[line.value?.kind ?? " "] ?? "ctx",
     diff.picking(props.section, props.hunk, props.index) && "picking bg-bg-selected",
   ),
