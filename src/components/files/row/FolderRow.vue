@@ -31,19 +31,8 @@ const open = computed(() => !tree.collapsed.has(props.row.key));
     <TreeCheckbox v-if="tree.checkable" :files="props.row.files" folder />
     <FolderLabel :open="open">{{ props.row.label }}</FolderLabel>
     <LineCounts :lines="sumLines(props.row.files)" />
-    <span class="status-space" />
-    <span v-if="tree.openable" class="open-space" />
+    <span class="flex-none w-[0.875rem]" />
+    <span v-if="tree.openable" class="flex-none w-[1.5rem]" />
   </TreeItem>
 </template>
 
-<style scoped>
-.status-space {
-  flex: none;
-  width: 0.875rem;
-}
-
-.open-space {
-  flex: none;
-  width: 1.5rem;
-}
-</style>

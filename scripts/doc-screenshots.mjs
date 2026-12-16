@@ -282,9 +282,9 @@ const scenes = {
 
   async changes() {
     await click(tab("Changes"), { wait: 600 });
-    await click({ sel: ".changes li.row.file .name", text: "search.ts" }, { wait: 700 });
-    await click({ sel: ".changes li.row.file .name", text: "helper.ts", up: "li" }, { wait: 300 });
-    await click({ sel: ".changes li.row.file .name", text: "search.ts" }, { wait: 700 });
+    await click({ sel: ".changes li.file .name", text: "search.ts" }, { wait: 700 });
+    await click({ sel: ".changes li.file .name", text: "helper.ts", up: "li" }, { wait: 300 });
+    await click({ sel: ".changes li.file .name", text: "search.ts" }, { wait: 700 });
     await shoot("changes", [
       { n: 1, target: { sel: ".changes ul.tree" }, at: "tl", pad: 2 },
       { n: 2, target: { sel: "button.split" }, at: "tr" },

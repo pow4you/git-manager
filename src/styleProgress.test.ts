@@ -11,13 +11,13 @@ import { describe, expect, it } from "vitest";
  */
 const LEFT = {
   /** Components with a <style> block of their own. */
-  styleBlocks: 41,
+  styleBlocks: 33,
   /** A parent styling inside a child component. */
-  deep: 7,
+  deep: 6,
   /** A component styling what it is given in its slot. */
   slotted: 0,
   /** Native <button>s, styled by the global button rules; ui/Button is the one button. */
-  nativeButtons: 13,
+  nativeButtons: 12,
   /** Rules in style.css below "Global rules (legacy)". */
   globalRules: 47,
 };

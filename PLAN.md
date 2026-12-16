@@ -737,6 +737,8 @@ Rules (decided 2026-12-16):
 
 17. Done: queue on classes, 22 → 8 components. The view takes its header, scheduler note and three sections (SectionHead became a class list), the card takes the kind icon and the label every card started with, and the failed and scheduled cards their own buttons; CancelButton (two cards) and DueTime (its tick) stay. A card's state colour is a class from outside through cn. Matched the computed styles of four states (as is, a step running, a failed drip-feed step, empty) exactly, light and dark.
 
+18. Done: files on classes, 8 → 6 components. FileRow takes the status letter and the Open button (a quiet icon Button, shown on the hovered and selected row through `group/row`). The outline on the selected row while the tree has keyboard focus moved from FileTree's `:deep(.tree-item.active)` onto the row itself (`group-focus-visible/tree:`). FileIcon, LineCounts and TreeCheckbox stay (used twice or more). Matched the computed styles of Changes and the commit detail exactly, light and dark; hover and keyboard focus checked with real input. The screenshot script's `li.row.file` had matched nothing since rows moved to TreeItem; it is `li.file` now.
+
 Next, one folder per pull request: the remaining buttons move to `ui/Button` with their folders, and the global `button` rules go once none are left; surfaces as `data-surface` on the sidebar and toolbar roots in place of the class remaps; then the folders (toolbar, sidebar, history, changes and diff, dialogs, settings), each with light and dark screenshots before and after; menus and the other eight selects on Reka; a new palette.
 
 Open: whether arbitrary values (`min-w-[16.25rem]`) are allowed for layout widths or get tokens.
