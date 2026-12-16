@@ -5,6 +5,7 @@ import { onBeforeUnmount, onMounted } from "vue";
 import type { RepoEntry } from "./api";
 import { useAutoSync } from "./composables/useAutoSync";
 import { useSettingsDismiss } from "./composables/useSettingsDismiss";
+import { useFeedbackStore } from "./stores/feedback";
 import { useNoticesStore } from "./stores/notices";
 import { useQueueStore } from "./stores/queue";
 import { useReposStore } from "./stores/repos";
@@ -53,6 +54,7 @@ onMounted(async () => {
   } catch (e) {
     notices.fail(e);
   }
+  void useFeedbackStore().checkCrashes();
   await repos.open(first);
 });
 onBeforeUnmount(() => unlistenQueue?.());

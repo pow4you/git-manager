@@ -1,8 +1,10 @@
 import { createApp } from "vue";
+import type { Pinia } from "pinia";
 import { createPinia } from "pinia";
 import { i18n } from "./i18n";
 import App from "./App.vue";
 import { api } from "./api";
+import { useFeedbackStore } from "./stores/feedback";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./style.css";
@@ -10,14 +12,18 @@ import "./palettes.css";
 import "./theme";
 import "./tooltip";
 
-/** Uncaught errors and rejected promises go to the backend's log file. */
-function logUncaught() {
+/** Uncaught errors and rejected promises go to the backend's log file, and can be reported. */
+function logUncaught(pinia: Pinia) {
+  const record = (message: string) => {
+    void api.logFrontend("error", message);
+    useFeedbackStore(pinia).recordError(message, "uncaught");
+  };
   window.addEventListener("error", (e) => {
-    void api.logFrontend("error", `uncaught: ${e.message} at ${e.filename}:${e.lineno}:${e.colno}`);
+    record(`uncaught: ${e.message} at ${e.filename}:${e.lineno}:${e.colno}`);
   });
   window.addEventListener("unhandledrejection", (e) => {
     const r: unknown = e.reason;
-    void api.logFrontend("error", `unhandled rejection: ${r instanceof Error ? (r.stack ?? r.message) : String(r)}`);
+    record(`unhandled rejection: ${r instanceof Error ? (r.stack ?? r.message) : String(r)}`);
   });
 }
 
@@ -27,8 +33,9 @@ async function boot() {
     const { installMockIpc } = await import("./dev/mock-ipc");
     installMockIpc();
   }
-  logUncaught();
-  createApp(App).use(createPinia()).use(i18n).mount("#app");
+  const pinia = createPinia();
+  logUncaught(pinia);
+  createApp(App).use(pinia).use(i18n).mount("#app");
 }
 
 void boot();
