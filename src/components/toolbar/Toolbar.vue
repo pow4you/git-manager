@@ -30,7 +30,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
 </script>
 
 <template>
-  <header class="toolbar @container/toolbar flex flex-none items-center gap-5 h-bar px-13 border-b border-border">
+  <header data-surface="toolbar" class="@container/toolbar flex flex-none items-center gap-5 h-bar px-13 border-b border-border">
     <RepoSwitcher />
     <BranchSwitcher v-if="repos.current" />
     <div class="flex-1" />

@@ -63,7 +63,7 @@ function openOptions(e: MouseEvent) {
 <template>
   <div
     ref="root"
-    class="menu animate-drop origin-top-left absolute top-[calc(100%_+_0.25rem)] left-[0.5rem] z-20 flex flex-col w-[min(28rem,96vw)] max-h-[70vh] p-5 bg-bg border border-border rounded-8 shadow-pop"
+    class="menu animate-drop origin-(--reka-popover-content-transform-origin) z-20 flex flex-col w-[min(28rem,96vw)] max-h-[70vh] p-5 bg-bg border border-border rounded-8 shadow-pop"
   >
     <div class="flex gap-5 mt-2 mx-2 mb-5">
       <FilterInput

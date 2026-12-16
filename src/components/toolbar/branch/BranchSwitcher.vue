@@ -15,13 +15,13 @@ const picker = usePickerStore();
 </script>
 
 <template>
-  <Dropdown v-model:open="picker.open" class="switcher pl-8 border-l border-border">
+  <!-- Opening clears the search (picker.show). -->
+  <Dropdown :open="picker.open" class="switcher pl-8 border-l border-border" @update:open="(o) => (o ? picker.show() : picker.close())">
     <template #button>
       <ToolbarButton
         class="flex-[0_1_auto] max-w-[22rem]"
         :open="picker.open"
         :title="t('toolbar.branch.title', { branch: operations.headLabel, shortcut: shortcutLabel('branchPicker') })"
-        @click="picker.toggle()"
       >
         <!-- The label goes first when the toolbar runs out of room. -->
         <template #lead>

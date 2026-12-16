@@ -1,11 +1,21 @@
+<script lang="ts">
+/** Whether the last input was a key rather than the pointer: a menu opened from the keyboard gets
+ *  the focus on its first item, wherever the focus was (the search palette may be gone by then). */
+let keyboard = false;
+document.addEventListener("keydown", () => (keyboard = true), true);
+document.addEventListener("pointerdown", () => (keyboard = false), true);
+</script>
+
 <script setup lang="ts">
 // Box: the one context menu for every right-click (commits, the uncommitted-changes row, stashes,
-// branches). Each item has a line icon, and may have variant chips or a submenu; its tooltip says
-// in plain words what it does and the git command it runs, or why it is disabled. Floating UI keeps
-// it on screen: it opens at the pointer, upwards near the bottom edge and leftwards near the right
-// one. Closes on Escape, a click outside, or when the window loses focus.
-import { computePosition, flip, shift } from "@floating-ui/dom";
-import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+// branches) and every "..." button. Each item has a line icon, and may have variant chips or a
+// submenu; its tooltip says in plain words what it does and the git command it runs, or why it is
+// disabled. Behaviour is Reka UI's menu: it opens at the pointer and stays on screen, ↑ ↓ and typing
+// move between items, submenus open on hover and stay open on the way to them. Escape goes through
+// our layer stack (src/layers.ts) and puts the focus back where it was; a click outside, or the
+// window losing focus, closes it too.
+import { DropdownMenuContent, DropdownMenuRoot } from "reka-ui";
+import { onBeforeUnmount, onMounted } from "vue";
 import type { MenuEntry } from "@/menus/types";
 import { t } from "@/i18n";
 import { useEscapeLayer } from "@/layers";
@@ -14,55 +24,60 @@ import MenuList from "./menu/MenuList.vue";
 const props = defineProps<{ x: number; y: number; title?: string; items: MenuEntry[] }>();
 const emit = defineEmits<{ close: [] }>();
 
-const el = ref<HTMLElement | null>(null);
-const list = ref<InstanceType<typeof MenuList> | null>(null);
-const pos = ref({ left: props.x, top: props.y, up: false });
-
 /** The pointer, as the point the menu opens from. */
 const pointer = {
-  getBoundingClientRect: () => ({ x: props.x, y: props.y, left: props.x, right: props.x, top: props.y, bottom: props.y, width: 0, height: 0 }),
+  getBoundingClientRect: () => DOMRect.fromRect({ x: props.x, y: props.y, width: 0, height: 0 }),
 };
-
-onMounted(async () => {
-  await nextTick();
-  if (el.value) {
-    const { x, y, placement } = await computePosition(pointer, el.value, {
-      strategy: "fixed",
-      placement: "bottom-start",
-      middleware: [flip({ padding: 4 }), shift({ padding: 4, crossAxis: true })],
-    });
-    pos.value = { left: x, top: y, up: placement.startsWith("top") };
-  }
-  list.value?.focusFirst();
-  window.addEventListener("mousedown", onOutside, true);
-  window.addEventListener("blur", close);
-  window.addEventListener("resize", close);
-});
-onBeforeUnmount(() => {
-  window.removeEventListener("mousedown", onOutside, true);
-  window.removeEventListener("blur", close);
-  window.removeEventListener("resize", close);
-});
+/** What had the focus: Escape goes back to it. */
+const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+const fromKeyboard = keyboard;
 
 function close() {
   emit("close");
 }
-function onOutside(e: MouseEvent) {
-  if (!el.value?.contains(e.target as Node)) close();
+useEscapeLayer(() => {
+  close();
+  if (opener?.isConnected) opener.focus({ preventScroll: true });
+});
+
+function onOpen(e: Event) {
+  if (!fromKeyboard) return;
+  e.preventDefault();
+  const content = e.target as HTMLElement;
+  content.focus({ preventScroll: true });
+  // A frame later, so a dialog that opened the menu (the search palette) has let go of the focus.
+  requestAnimationFrame(() => content.querySelector<HTMLElement>("[role^=menuitem]:not([data-disabled])")?.focus());
 }
-useEscapeLayer(close);
+
+onMounted(() => {
+  window.addEventListener("blur", close);
+  window.addEventListener("resize", close);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("blur", close);
+  window.removeEventListener("resize", close);
+});
 </script>
 
 <template>
-  <div
-    ref="el"
-    class="context-menu fixed z-40 flex flex-col min-w-[15rem] max-w-[min(26rem,96vw)] p-5 bg-bg text-fg border border-border rounded-8 shadow-pop animate-drop"
-    :class="pos.up ? 'origin-bottom-left' : 'origin-top-left'"
-    :style="{ left: `${pos.left}px`, top: `${pos.top}px` }"
-    @contextmenu.prevent
-  >
-    <div v-if="title" class="py-5 px-8 text-10 text-muted truncate">{{ title }}</div>
-    <MenuList v-if="items.length" ref="list" :items="items" />
-    <div v-else class="py-5 px-8 text-muted">{{ t("menus.empty") }}</div>
-  </div>
+  <DropdownMenuRoot :open="true" :modal="false" @update:open="(open) => !open && close()">
+    <DropdownMenuContent
+      class="context-menu z-40 flex flex-col min-w-[15rem] max-w-[min(26rem,96vw)] p-5 bg-bg text-fg border border-border rounded-8 shadow-pop outline-none animate-drop origin-(--reka-dropdown-menu-content-transform-origin)"
+      :reference="pointer"
+      side="bottom"
+      align="start"
+      :collision-padding="4"
+      sticky="always"
+      prioritize-position
+      :aria-label="title"
+      @open-auto-focus="onOpen"
+      @close-auto-focus="(e: Event) => e.preventDefault()"
+      @escape-key-down="(e: KeyboardEvent) => e.preventDefault()"
+      @contextmenu.prevent
+    >
+      <div v-if="title" class="py-5 px-8 text-10 text-muted truncate">{{ title }}</div>
+      <MenuList v-if="items.length" :items="items" />
+      <div v-else class="py-5 px-8 text-muted">{{ t("menus.empty") }}</div>
+    </DropdownMenuContent>
+  </DropdownMenuRoot>
 </template>

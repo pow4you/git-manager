@@ -1,15 +1,20 @@
 <script setup lang="ts">
 // Box: search everything (Ctrl+P), floating over the window: one field, then the search store's
-// groups. Up and Down move, Enter picks, Escape or a click outside closes.
+// groups. Up and Down move, Enter picks, Escape or a click outside closes. Behaviour is Reka UI's
+// Dialog, as for every dialog: the focus stays inside and goes back where it was, unless what was
+// picked opened a menu.
+import { DialogContent, DialogRoot } from "reka-ui";
 import { nextTick, ref, watch } from "vue";
 import { t } from "@/i18n";
 import { useEscapeLayer } from "@/layers";
 import type { Result } from "@/stores/search";
+import { useMenuStore } from "@/stores/menu";
 import { useSearchStore } from "@/stores/search";
 import FilterInput from "@/components/ui/FilterInput.vue";
 import ResultGroup from "./ResultGroup.vue";
 
 const search = useSearchStore();
+const menu = useMenuStore();
 const list = ref<HTMLElement | null>(null);
 const hovered = ref<string | null>(null);
 
@@ -45,14 +50,15 @@ function hover(key: string) {
 </script>
 
 <template>
-  <div
-    class="fixed inset-0 z-30 flex justify-center items-start pt-[12vh] bg-[rgb(0_0_0/0.12)]"
-    @mousedown.self="search.close()"
-  >
-    <div
-      class="palette flex flex-col w-[min(40rem,94vw)] max-h-[70vh] p-5 bg-bg border border-border rounded-13 shadow-pop"
-      role="dialog"
-      :aria-label="t('search.title')">
+  <DialogRoot :open="true" @update:open="(open) => !open && search.close()">
+    <div class="fixed inset-0 z-30 flex justify-center items-start pt-[12vh] bg-[rgb(0_0_0/0.12)]">
+    <DialogContent
+      class="palette flex flex-col w-[min(40rem,94vw)] max-h-[70vh] p-5 bg-bg border border-border rounded-13 shadow-pop outline-none"
+      :aria-label="t('search.title')"
+      :aria-describedby="undefined"
+      @escape-key-down="(e: KeyboardEvent) => e.preventDefault()"
+      @close-auto-focus="(e: Event) => menu.current && e.preventDefault()"
+    >
       <FilterInput
         :model-value="search.query"
         class="mb-5 p-8 text-16"
@@ -73,7 +79,8 @@ function hover(key: string) {
         <div v-if="search.commitsLoading && search.query.trim()" class="py-5 px-8 text-muted">{{ t("search.searchingCommits") }}</div>
         <div v-else-if="!search.groups.length" class="py-5 px-8 text-muted">{{ t("search.nothing") }}</div>
       </div>
+    </DialogContent>
     </div>
-  </div>
+  </DialogRoot>
 </template>
 

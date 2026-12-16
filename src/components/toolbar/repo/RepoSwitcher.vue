@@ -20,7 +20,7 @@ const open = ref(false);
   <Dropdown v-model:open="open">
     <template #button>
       <!-- Toolbar padding (13 px) + gap (8 px) + this = the sidebar edge, where the next separator sits. -->
-      <ToolbarButton class="w-[calc(var(--sidebar-width)_-_var(--s13)_-_var(--s8))]" :open="open" @click="open = !open">
+      <ToolbarButton class="w-[calc(var(--sidebar-width)_-_var(--s13)_-_var(--s8))]" :open="open">
         <!-- The label goes first when the toolbar runs out of room. -->
         <template #lead>
           <span class="flex-none text-10 font-normal text-muted @max-[60rem]/toolbar:hidden">{{ t("toolbar.repo.label") }}</span>
@@ -31,7 +31,7 @@ const open = ref(false);
         </template>
       </ToolbarButton>
     </template>
-    <div class="menu animate-drop origin-top-left absolute top-[calc(100%_+_0.25rem)] left-0 z-20 w-[min(23.75rem,96vw)] max-h-[60vh] overflow-auto p-5 bg-bg border border-border rounded-8 shadow-pop">
+    <div class="menu animate-drop origin-(--reka-popover-content-transform-origin) z-20 w-[min(23.75rem,96vw)] max-h-[60vh] overflow-auto p-5 bg-bg border border-border rounded-8 shadow-pop">
       <RepoMenuItem v-for="r in repos.list" :key="r.path" :repo="r" />
       <div v-if="repos.list.length === 0" class="py-5 px-8 text-muted">{{ t("toolbar.repo.empty") }}</div>
       <div class="flex gap-5 mt-5 pt-5 px-5 pb-2 border-t border-border">

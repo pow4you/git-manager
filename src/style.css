@@ -303,9 +303,11 @@ body {
   user-select: none;
 }
 
-/* ----- Surfaces: the sidebar and toolbar remap the general tokens to their own ----- */
+/* ----- Surfaces: the sidebar and toolbar remap the general tokens to their own -----
+   data-surface="sidebar" or "toolbar" on their root; a popup inside one (the toolbar's dropdowns)
+   is data-surface="page", back on the page's colours. */
 
-.sidebar {
+[data-surface="sidebar"] {
   --text: var(--sidebar-text);
   --text-muted: var(--sidebar-muted);
   --bg: var(--sidebar-control);
@@ -316,7 +318,7 @@ body {
   background: var(--surface-sidebar);
 }
 
-.toolbar {
+[data-surface="toolbar"] {
   --text: var(--toolbar-text);
   --text-muted: var(--toolbar-muted);
   --bg: var(--toolbar-control);
@@ -326,9 +328,7 @@ body {
   background: var(--surface-toolbar);
 }
 
-/* Popups opened from the toolbar or sidebar keep the normal surface. */
-.toolbar .menu,
-.sidebar .menu {
+[data-surface="page"] {
   --text: var(--page-text);
   --text-muted: var(--page-muted);
   --bg: var(--page-bg);
