@@ -22,7 +22,8 @@ const emit = defineEmits<{ close: [] }>();
 <template>
   <DialogFrame :label="label ?? title" :busy="busy" :width="width" @close="emit('close')">
     <DialogHeader :title="title"><slot name="head" /></DialogHeader>
-    <div class="body">
+    <!-- Paragraphs in the body are spaced unless they set their own margin. -->
+    <div class="overflow-auto pt-5 px-21 pb-13 [:where(&)_p]:mt-0 [:where(&)_p]:mb-8">
       <slot />
     </div>
     <DialogError :error="error" />
@@ -32,15 +33,3 @@ const emit = defineEmits<{ close: [] }>();
     </DialogFooter>
   </DialogFrame>
 </template>
-
-<style scoped>
-.body {
-  overflow: auto;
-  padding: var(--s5) var(--s21) var(--s13);
-}
-
-/* Paragraphs in the body; a part with its own margin keeps it. */
-:where(.body) :deep(p) {
-  margin: 0 0 var(--s8);
-}
-</style>

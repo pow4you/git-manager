@@ -17,17 +17,5 @@ watch(value, (v) => {
 </script>
 
 <template>
-  <input ref="el" v-model="value" type="text" />
+  <input ref="el" v-model="value" type="text" class="py-5 px-8 font-[family-name:inherit] text-[length:inherit] leading-[inherit] text-inherit bg-bg border border-border rounded-8 select-text" />
 </template>
-
-<style scoped>
-input {
-  font: inherit;
-  color: inherit;
-  background: var(--bg);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--s5) var(--s8);
-  user-select: text;
-}
-</style>

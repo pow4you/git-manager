@@ -1,23 +1,29 @@
 <script setup lang="ts">
-// Box: make a release from a tag: its title, notes drafted from the commits since the tag before
-// it, pre-release, and files to attach. GitHub saves it as a draft (then sends the files) to
-// publish later; GitLab publishes, after asking.
+// Box: make a release from a tag (chosen in the head): its title, notes drafted from the commits
+// since the tag before it, pre-release, and files to attach. Above the fields, what the release is
+// made of: the commits since the previous tag, whether the tag still has to be pushed (after the
+// draft is saved, on GitHub), and whether it is kept as a draft or public at once. GitHub saves it
+// as a draft (then sends the files) to publish later; GitLab publishes, after asking.
 import { t } from "@/i18n";
+import { useGithubStore } from "@/stores/github";
 import type { DialogRequest } from "@/stores/dialogs";
+import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
+import SelectOption from "@/components/ui/SelectOption.vue";
 import ReleaseFilesField from "../attachFiles/ReleaseFilesField.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import DialogCheck from "../shared/DialogCheck.vue";
 import DialogField from "../shared/DialogField.vue";
 import DialogInput from "../shared/DialogInput.vue";
 import DialogTextarea from "../shared/DialogTextarea.vue";
+import HeadSelect from "../shared/HeadSelect.vue";
 import StopButton from "../shared/StopButton.vue";
 import { provideRelease } from "./release";
-import ReleaseStatus from "./ReleaseStatus.vue";
-import ReleaseTagLine from "./ReleaseTagLine.vue";
 
 const props = defineProps<{ request: DialogRequest<"release"> }>();
 const rel = provideRelease(props.request);
+const github = useGithubStore();
+const STATUS = "mt-8 mx-0 mb-0";
 </script>
 
 <template>
@@ -29,33 +35,57 @@ const rel = provideRelease(props.request);
     :width="37.5"
     @close="rel.close"
   >
-    <template #head><ReleaseTagLine /></template>
-    <p v-if="!rel.choices.length" class="muted">{{ t("dialogs.release.noTags") }}</p>
-    <ReleaseStatus />
+    <template #head>
+      <i18n-t keypath="dialogs.release.fromTag" tag="label">
+        <template #tag>
+          <HeadSelect v-model="rel.tag" :disabled="rel.busy">
+            <SelectOption v-for="x in rel.choices" :key="x" :value="x">{{ x }}</SelectOption>
+          </HeadSelect>
+        </template>
+      </i18n-t>
+    </template>
+    <p v-if="!rel.choices.length" class="text-muted">{{ t("dialogs.release.noTags") }}</p>
+    <p v-if="rel.loading" :class="[STATUS, 'text-muted']">{{ t("dialogs.release.checking") }}</p>
+    <p v-else-if="rel.hasRelease" :class="[STATUS, 'text-danger']">{{ t("dialogs.release.exists", { tag: rel.tag }) }}</p>
+    <template v-else-if="rel.draft">
+      <p :class="[STATUS, 'text-muted']">
+        {{
+          rel.draft.previous
+            ? t("dialogs.release.since", { previous: rel.draft.previous }, rel.draft.commits)
+            : t("dialogs.release.all", rel.draft.commits)
+        }}
+        <i18n-t
+          v-if="!rel.draft.onRemote"
+          :keypath="rel.drafts ? 'dialogs.release.notOnRemoteDraft' : 'dialogs.release.notOnRemote'"
+          tag="span"
+        >
+          <template #tag>{{ rel.tag }}</template>
+          <template #remote>{{ rel.draft.remote }}</template>
+          <template #command><span class="font-mono text-12">git push {{ rel.draft.remote }} refs/tags/{{ rel.tag }}</span></template>
+        </i18n-t>
+      </p>
+      <p :class="[STATUS, 'text-muted']">
+        {{ rel.drafts ? t("dialogs.release.asDraft", { ...github.words }) : t("dialogs.release.public", { ...github.words }) }}
+      </p>
+    </template>
     <template v-if="!rel.loading && rel.draft && !rel.hasRelease">
-      <DialogField class="spaced" :label="t('dialogs.release.name')">
+      <DialogField class="mt-8 mb-0" :label="t('dialogs.release.name')">
         <DialogInput v-model="rel.name" :disabled="rel.busy" />
       </DialogField>
-      <DialogField class="spaced" :label="t('dialogs.release.notes')">
+      <DialogField class="mt-8 mb-0" :label="t('dialogs.release.notes')">
         <DialogTextarea v-model="rel.notes" rows="8" :disabled="rel.busy" @input="rel.touched = true" />
       </DialogField>
-      <DialogCheck v-if="rel.drafts" v-model="rel.prerelease" class="spaced" :disabled="rel.busy">
+      <DialogCheck v-if="rel.drafts" v-model="rel.prerelease" class="mt-8" :disabled="rel.busy">
         {{ t("dialogs.release.prerelease") }}
       </DialogCheck>
-      <ReleaseFilesField class="spaced" :disabled="rel.busy" />
+      <ReleaseFilesField class="mt-8" :disabled="rel.busy" />
     </template>
     <template #footer>
       <StopButton v-if="rel.files.progress" @click="rel.files.stop" />
       <CancelButton v-else :busy="rel.busy" @click="rel.close" />
-      <button class="primary" :disabled="!rel.canCreate" @click="rel.submit">
+      <Button variant="primary" :disabled="!rel.canCreate" @click="rel.submit">
         {{ rel.drafts ? t("dialogs.release.saveDraft") : t("dialogs.release.publishEllipsis") }}
-      </button>
+      </Button>
     </template>
   </DialogShell>
 </template>
-
-<style scoped>
-.spaced {
-  margin: var(--s8) 0 0;
-}
-</style>

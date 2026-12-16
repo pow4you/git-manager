@@ -439,7 +439,7 @@ const scenes = {
     await releasesOpen();
     await click(releaseRow("v0.4.0"), { button: "right", wait: 500 });
     await click(menuItem("Attach files"), { wait: 800 });
-    await click({ sel: ".dialog .files-field button.link" }, { wait: 900 });
+    await click({ sel: ".dialog .files-field button:is(.link,[data-variant=link])" }, { wait: 900 });
     await click({ sel: ".dialog .files-field label.check input" }, { wait: 400 });
     await shoot("attach-files", [
       { n: 1, target: ".dialog .files-field .list", at: "tl" },

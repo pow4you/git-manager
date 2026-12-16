@@ -1,33 +1,52 @@
 <script setup lang="ts">
 // Box: make a worktree: another folder with its own checked-out branch, sharing this repository.
+// Whether it gets a new branch, and its name: a branch that is checked out already (here or in
+// another worktree) cannot be checked out twice, so then a new one is needed. The folder is next
+// to the repository as `<repo>-<branch>` until edited.
+import { computed } from "vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
+import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import CommandLine from "../shared/CommandLine.vue";
 import DialogCheck from "../shared/DialogCheck.vue";
+import DialogInput from "../shared/DialogInput.vue";
+import FieldHint from "../shared/FieldHint.vue";
+import FolderField from "../shared/FolderField.vue";
 import { provideWorktree } from "./worktree";
-import WorktreeBranchField from "./WorktreeBranchField.vue";
-import WorktreeFolderField from "./WorktreeFolderField.vue";
 
 const props = defineProps<{ request: DialogRequest<"worktree"> }>();
 const wt = provideWorktree(props.request);
+const folder = computed({ get: () => wt.folder, set: (v: string) => wt.editFolder(v) });
 </script>
 
 <template>
   <DialogShell :title="t('dialogs.worktree.title')" :busy="wt.busy" :error="wt.error" @close="wt.close">
     <form id="worktree-form" @submit.prevent="wt.submit">
-      <p class="muted">{{ t("dialogs.worktree.explained", { start: wt.label }) }}</p>
-      <WorktreeBranchField />
-      <WorktreeFolderField />
+      <p class="text-muted">{{ t("dialogs.worktree.explained", { start: wt.label }) }}</p>
+      <div class="flex flex-col gap-5 mb-8">
+        <DialogCheck v-model="wt.newBranch" :disabled="wt.busy || wt.taken">{{ t("dialogs.worktree.newBranch") }}</DialogCheck>
+        <DialogInput
+          v-if="wt.newBranch"
+          v-model="wt.branchName"
+          autoselect
+          spellcheck="false"
+          :placeholder="t('dialogs.worktree.branchPlaceholder')"
+          :disabled="wt.busy"
+        />
+        <FieldHint v-if="wt.taken">{{ t("dialogs.worktree.taken", { branch: wt.start }) }}</FieldHint>
+        <FieldHint v-else-if="wt.detached && !wt.newBranch">{{ t("dialogs.worktree.detached") }}</FieldHint>
+      </div>
+      <FolderField v-model="folder" :label="t('dialogs.worktree.folder')" :disabled="wt.busy" />
       <DialogCheck v-model="wt.openAfter" :disabled="wt.busy">{{ t("dialogs.worktree.openAfter") }}</DialogCheck>
       <CommandLine>{{ wt.command }}</CommandLine>
     </form>
     <template #footer>
       <CancelButton :busy="wt.busy" @click="wt.close" />
-      <button class="primary" type="submit" form="worktree-form" :disabled="wt.busy || !!wt.problem">
+      <Button variant="primary" type="submit" form="worktree-form" :disabled="wt.busy || !!wt.problem">
         {{ t("dialogs.worktree.submit") }}
-      </button>
+      </Button>
     </template>
   </DialogShell>
 </template>

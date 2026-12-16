@@ -1,27 +1,17 @@
 <script setup lang="ts">
 // Box: a dialog's buttons (slot) on the right, a small note (slot `note`) taking the room left,
-// and options (slot `start`) before it.
+// and options (slot `start`) before it. The dialog may change its padding with a class.
+import { useAttrs } from "vue";
+import { cn } from "@/cn";
+
+defineOptions({ inheritAttrs: false });
+const attrs = useAttrs();
 </script>
 
 <template>
-  <footer>
+  <footer v-bind="{ ...attrs, class: cn('flex items-center gap-8 py-13 px-21 border-t border-border', attrs.class) }">
     <slot name="start" />
-    <span class="note muted"><slot name="note" /></span>
+    <span class="flex-1 text-12 text-muted"><slot name="note" /></span>
     <slot />
   </footer>
 </template>
-
-<style scoped>
-footer {
-  display: flex;
-  align-items: center;
-  gap: var(--s8);
-  padding: var(--s13) var(--s21);
-  border-top: 0.0625rem solid var(--border);
-}
-
-.note {
-  flex: 1;
-  font-size: var(--fs-sm);
-}
-</style>

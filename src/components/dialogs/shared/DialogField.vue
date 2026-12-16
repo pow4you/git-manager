@@ -1,24 +1,17 @@
 <script setup lang="ts">
-// Box: a labelled field of a dialog: the label above, the control (slot) under it.
+// Box: a labelled field of a dialog: the label above, the control (slot) under it. Spaced from
+// what follows unless the dialog sets another margin.
+import { useAttrs } from "vue";
+import { cn } from "@/cn";
+
+defineOptions({ inheritAttrs: false });
 defineProps<{ label: string }>();
+const attrs = useAttrs();
 </script>
 
 <template>
-  <label class="field">
-    <span class="muted">{{ label }}</span>
+  <label v-bind="{ ...attrs, class: cn('flex flex-col gap-5 mb-8', attrs.class) }">
+    <span class="text-muted">{{ label }}</span>
     <slot />
   </label>
 </template>
-
-<style scoped>
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s5);
-}
-
-/* Spacing is the dialog's to change. */
-:where(.field) {
-  margin-bottom: var(--s8);
-}
-</style>

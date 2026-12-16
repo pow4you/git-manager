@@ -13,9 +13,11 @@ const percent = computed(() => {
 </script>
 
 <template>
-  <div class="upload">
-    <div class="bar"><div :style="{ width: `${percent}%` }" /></div>
-    <span class="muted small">
+  <div class="flex flex-col gap-5">
+    <div class="h-5 rounded-[var(--s3)] bg-bg-hover overflow-hidden">
+      <div class="h-full bg-accent transition-[width] duration-333" :style="{ width: `${percent}%` }" />
+    </div>
+    <span class="text-12 text-muted">
       {{
         t("dialogs.attachFiles.progress", {
           file: progress.file,
@@ -28,28 +30,3 @@ const percent = computed(() => {
     </span>
   </div>
 </template>
-
-<style scoped>
-.upload {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s5);
-}
-
-.bar {
-  height: var(--s5);
-  border-radius: var(--s3);
-  background: var(--bg-hover);
-  overflow: hidden;
-}
-
-.bar div {
-  height: 100%;
-  background: var(--accent);
-  transition: width var(--dur) var(--ease-out);
-}
-
-.small {
-  font-size: var(--fs-sm);
-}
-</style>

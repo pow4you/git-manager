@@ -3,12 +3,5 @@
 </script>
 
 <template>
-  <p class="hint muted"><slot /></p>
+  <p class="m-2 text-12 text-muted"><slot /></p>
 </template>
-
-<style scoped>
-.hint {
-  margin: var(--s2);
-  font-size: var(--fs-sm);
-}
-</style>

@@ -6,6 +6,7 @@ import { XIcon } from "lucide-vue-next";
 import { formatSize } from "@/cloneOptions";
 import { t } from "@/i18n";
 import FileIcon from "@/components/files/row/FileIcon.vue";
+import Button from "@/components/ui/Button.vue";
 import RowName from "@/components/ui/RowName.vue";
 import { useFilesForm } from "./files";
 
@@ -17,51 +18,21 @@ const info = computed(() => f.check?.files.find((x) => x.path === props.path) ??
 </script>
 
 <template>
-  <li class="picked" :title="path">
+  <li class="flex items-center gap-5 min-h-row py-0 pr-5 pl-8 [&+&]:border-t [&+&]:border-border" :title="path">
     <FileIcon :path="name" />
     <RowName>{{ name }}</RowName>
-    <span v-if="info?.older" class="older">{{ t("dialogs.attachFiles.olderMark") }}</span>
-    <span class="size muted">{{ info ? formatSize(info.size) : "" }}</span>
-    <button type="button" class="remove" :disabled="disabled" :title="t('dialogs.attachFiles.remove')" @click="f.remove(path)">
+    <span v-if="info?.older" class="older flex-none text-10 text-warn">{{ t("dialogs.attachFiles.olderMark") }}</span>
+    <span class="flex-none text-10 text-muted tabular-nums">{{ info ? formatSize(info.size) : "" }}</span>
+    <Button
+      variant="quiet"
+      icon
+      type="button"
+      class="p-3 border-0 text-muted hover:enabled:bg-transparent hover:enabled:text-fg"
+      :disabled="disabled"
+      :title="t('dialogs.attachFiles.remove')"
+      @click="f.remove(path)"
+    >
       <XIcon :size="14" />
-    </button>
+    </Button>
   </li>
 </template>
-
-<style scoped>
-.picked {
-  display: flex;
-  align-items: center;
-  gap: var(--s5);
-  min-height: var(--row-height);
-  padding: 0 var(--s5) 0 var(--s8);
-}
-
-.picked + .picked {
-  border-top: 1px solid var(--border);
-}
-
-.older {
-  flex: none;
-  font-size: var(--fs-xs);
-  color: var(--warn);
-}
-
-.size {
-  flex: none;
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.remove {
-  display: inline-flex;
-  padding: var(--s3);
-  border: none;
-  background: none;
-  color: var(--text-muted);
-}
-
-.remove:hover:not(:disabled) {
-  color: var(--text);
-}
-</style>

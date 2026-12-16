@@ -29,54 +29,18 @@ function toggle(name: string, on: boolean) {
 <template>
   <div class="folder-picker">
     <FilterInput v-if="folders.folders.length > 13" v-model="query" :placeholder="t('dialogs.clone.folders.filter')" />
-    <ul class="list">
+    <ul class="mt-5 mx-0 mb-8 p-0 list-none max-h-[calc(var(--row-height)*11)] overflow-auto border border-border rounded-8">
       <li v-for="f in shown" :key="f.name">
-        <label class="row">
+        <label class="flex items-center gap-5 h-row py-0 px-8 hover:bg-bg-hover">
           <input type="checkbox" :checked="picked.includes(f.name)" :disabled="disabled" @change="toggle(f.name, ($event.target as HTMLInputElement).checked)" />
           <FolderGlyph :open="picked.includes(f.name)" />
-          <span class="name">{{ f.name }}</span>
+          <span class="flex-1 min-w-0 truncate">{{ f.name }}</span>
           <ItemCount :count="f.files" />
         </label>
       </li>
     </ul>
-    <p class="muted small">
+    <p class="text-12 text-muted">
       {{ t("dialogs.clone.folders.writes", { files: files.toLocaleString(), total: total.toLocaleString() }) }}
     </p>
   </div>
 </template>
-
-<style scoped>
-.list {
-  margin: var(--s5) 0 var(--s8);
-  padding: 0;
-  list-style: none;
-  max-height: calc(var(--row-height) * 11);
-  overflow: auto;
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  gap: var(--s5);
-  height: var(--row-height);
-  padding: 0 var(--s8);
-}
-
-.row:hover {
-  background: var(--bg-hover);
-}
-
-.name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.small {
-  font-size: var(--fs-sm);
-}
-</style>

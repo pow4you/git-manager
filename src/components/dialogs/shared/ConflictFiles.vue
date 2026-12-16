@@ -7,21 +7,10 @@ defineProps<{ message: string; files: string[] }>();
 </script>
 
 <template>
-  <WarningNote class="conflicts">
+  <WarningNote class="my-8">
     <p>{{ message }}</p>
-    <ul>
-      <li v-for="f in files" :key="f" class="mono">{{ f }}</li>
+    <ul class="m-0 pl-21">
+      <li v-for="f in files" :key="f" class="font-mono text-12">{{ f }}</li>
     </ul>
   </WarningNote>
 </template>
-
-<style scoped>
-.conflicts {
-  margin: var(--s8) 0;
-}
-
-ul {
-  margin: 0;
-  padding-left: var(--s21);
-}
-</style>

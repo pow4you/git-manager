@@ -437,7 +437,8 @@ button:not(:where([data-button])).link {
   color: var(--accent);
 }
 
-input[type="number"] {
+/* A default only (:where), so a field's own classes win. */
+:where(input[type="number"]) {
   font: inherit;
   color: inherit;
   background: var(--bg);
