@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Element: name, email and GitHub account, each with the git config it comes from.
+// Element: name, email and GitHub or GitLab account, each with the git config it comes from.
 import { computed } from "vue";
 import { t } from "@/i18n";
 import { useGithubStore } from "@/stores/github";
@@ -12,7 +12,7 @@ const rows = computed(() => {
   return [
     { label: t("settings.accounts.name"), s: id.name },
     { label: t("settings.accounts.email"), s: id.email },
-    { label: t("settings.accounts.login"), s: id.login },
+    { label: t("settings.accounts.login", { host: id.host }), s: id.login },
   ];
 });
 
@@ -37,8 +37,8 @@ const scopeText = (scope: string) =>
 dl {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 0.125rem 0.75rem;
-  margin: 0 0 0.5rem;
+  gap: var(--s2) var(--s13);
+  margin: 0 0 var(--s8);
 }
 
 dt {
@@ -51,6 +51,6 @@ dd {
 }
 
 .scope {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
 }
 </style>

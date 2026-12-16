@@ -40,7 +40,7 @@ const s = useSchedule();
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
 }
 
 th {
@@ -53,7 +53,7 @@ th {
 
 th,
 td {
-  padding: 0.25rem 0.5rem;
+  padding: var(--s5) var(--s8);
   border-bottom: 0.0625rem solid var(--border);
 }
 

@@ -1,7 +1,9 @@
 // Messages of the dialogs, one file per dialog.
+import attachFiles from "./attachFiles.json";
 import branch from "./branch.json";
 import cleanup from "./cleanup.json";
 import clone from "./clone.json";
+import completeClone from "./completeClone.json";
 import commitTarget from "./commitTarget.json";
 import createPr from "./createPr.json";
 import merge from "./merge.json";
@@ -9,6 +11,7 @@ import newRepo from "./newRepo.json";
 import parent from "./parent.json";
 import publish from "./publish.json";
 import redate from "./redate.json";
+import release from "./release.json";
 import reshape from "./reshape.json";
 import resplit from "./resplit.json";
 import review from "./review.json";
@@ -16,5 +19,7 @@ import schedule from "./schedule.json";
 import spread from "./spread.json";
 import stash from "./stash.json";
 import sync from "./sync.json";
+import tag from "./tag.json";
+import worktree from "./worktree.json";
 
-export default { branch, cleanup, clone, commitTarget, createPr, merge, newRepo, parent, publish, redate, reshape, resplit, review, schedule, spread, stash, sync };
+export default { attachFiles, branch, cleanup, clone, completeClone, commitTarget, createPr, merge, newRepo, parent, publish, redate, release, reshape, resplit, review, schedule, spread, stash, sync, tag, worktree };

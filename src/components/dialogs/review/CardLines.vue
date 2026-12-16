@@ -11,24 +11,24 @@ const fixed = computed(() => r.unitOf(props.card).whole);
 </script>
 
 <template>
-  <div class="lines" :class="{ fixed }">
+  <div class="lines" :class="{ whole: fixed }">
     <CardLine v-for="(l, k) in r.shownLines(card)" :key="l.id || k" :card="card" :line="l" />
   </div>
 </template>
 
 <style scoped>
 .lines {
-  margin: 0.125rem 0 0;
+  margin: var(--s2) 0 0;
   overflow-x: auto;
   font-family: var(--mono);
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   line-height: 1.45;
   background: var(--bg-subtle);
   border-radius: var(--radius);
-  padding: 0.125rem 0;
+  padding: var(--s2) 0;
 }
 
-.lines.fixed :deep(.line) {
+.lines.whole :deep(.line) {
   cursor: default;
 }
 </style>

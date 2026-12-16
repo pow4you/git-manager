@@ -10,18 +10,28 @@ use serde::{Deserialize, Serialize};
 use crate::branching::{self, RepoBranching};
 use crate::ide::{self, IdeChoice};
 
+/// Default for [`Settings::stale_days`].
 fn default_stale_days() -> u32 {
     90
 }
 
+/// Fork's default (PLAN.md M24).
+fn default_fetch_minutes() -> u32 {
+    10
+}
+
+/// Serde default for settings that start on.
 fn yes() -> bool {
     true
 }
 
+/// Default for [`Settings::theme`].
 fn system() -> String {
     "system".into()
 }
 
+/// Everything in Settings, as saved in `settings.json`. Missing keys load as their defaults,
+/// so files from older versions keep working.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -34,6 +44,10 @@ pub struct Settings {
     /// Also reload PRs and checks on focus (at most every two minutes).
     #[serde(default = "yes")]
     pub github_on_focus: bool,
+    /// Fetch every remote this often while the window has focus; 0 turns automatic fetching
+    /// off, including the quick check for remote changes on focus and every minute.
+    #[serde(default = "default_fetch_minutes")]
+    pub fetch_minutes: u32,
     /// `system`, `light` or `dark`.
     #[serde(default = "system")]
     pub theme: String,
@@ -52,6 +66,15 @@ pub struct Settings {
     /// Stashes as rows of their own in the graph (they stay in the sidebar either way).
     #[serde(default = "yes")]
     pub graph_stashes: bool,
+    /// How much goes into the log files: `error`, `warn`, `info`, `debug` or `trace`. Empty
+    /// means the build's default (`info`, `debug` in development builds). The
+    /// `GIT_MANAGER_LOG` environment variable overrides it.
+    #[serde(default)]
+    pub log_level: String,
+    /// What runs on hosts other than github.com and gitlab.com (GitHub Enterprise, self-hosted
+    /// GitLab): host name to `github` or `gitlab`. Hosts are never guessed.
+    #[serde(default)]
+    pub forge_hosts: BTreeMap<String, String>,
 }
 
 impl Default for Settings {
@@ -60,20 +83,26 @@ impl Default for Settings {
             stale_days: default_stale_days(),
             refresh_on_focus: true,
             github_on_focus: true,
+            fetch_minutes: default_fetch_minutes(),
             theme: system(),
             ide: None,
             repo_ide: BTreeMap::new(),
             repo_branching: BTreeMap::new(),
             author_pictures: true,
             graph_stashes: true,
+            log_level: String::new(),
+            forge_hosts: BTreeMap::new(),
         }
     }
 }
 
+/// The settings file in the config dir.
 fn store(dir: &Path) -> PathBuf {
     dir.join("settings.json")
 }
 
+/// Read the settings; a missing or unreadable file gives the defaults, and missing keys keep
+/// their defaults.
 pub fn load(dir: &Path) -> Settings {
     fs::read_to_string(store(dir))
         .ok()
@@ -81,12 +110,19 @@ pub fn load(dir: &Path) -> Settings {
         .unwrap_or_default()
 }
 
+/// Validate and write the settings, dropping empty per-repo overrides. Returns what was saved.
 pub fn save(dir: &Path, s: &Settings) -> Result<Settings, String> {
     if !(1..=3650).contains(&s.stale_days) {
         return Err("Stale age must be between 1 and 3650 days.".into());
     }
+    if s.fetch_minutes > 1440 {
+        return Err("Fetch interval must be between 0 and 1440 minutes.".into());
+    }
     if !["system", "light", "dark"].contains(&s.theme.as_str()) {
         return Err(format!("Unknown theme \"{}\".", s.theme));
+    }
+    if !s.log_level.is_empty() && crate::logging::parse_level(&s.log_level).is_none() {
+        return Err(format!("Unknown log level \"{}\".", s.log_level));
     }
     let mut s = s.clone();
     // Drop overrides without a usable IDE, and branching rules left at their defaults.
@@ -95,12 +131,35 @@ pub fn save(dir: &Path, s: &Settings) -> Result<Settings, String> {
     if let Some(p) = s.repo_branching.values().find_map(branching::problem) {
         return Err(p);
     }
+    s.forge_hosts = clean_hosts(&s.forge_hosts)?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let text = serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?;
     fs::write(store(dir), text).map_err(|e| e.to_string())?;
     Ok(s)
 }
 
+/// Host rules with lower-case host names, empty rows dropped; an odd host or kind is refused.
+fn clean_hosts(rules: &BTreeMap<String, String>) -> Result<BTreeMap<String, String>, String> {
+    let mut out = BTreeMap::new();
+    for (host, kind) in rules {
+        let host = host.trim().trim_start_matches("https://").trim_end_matches('/').to_lowercase();
+        if host.is_empty() {
+            continue;
+        }
+        if host.contains(['/', '@', ' ']) {
+            return Err(format!("\"{host}\" is not a host name."));
+        }
+        let kind = kind.trim().to_lowercase();
+        if kind != "github" && kind != "gitlab" {
+            return Err(format!("Choose GitHub or GitLab for {host}."));
+        }
+        out.insert(host, kind);
+    }
+    Ok(out)
+}
+
+/// Whether two repo paths name the same folder (slashes and a trailing slash ignored; case
+/// ignored on Windows).
 fn same_path(a: &str, b: &str) -> bool {
     let norm = |p: &str| p.replace('\\', "/").trim_end_matches('/').to_string();
     if cfg!(windows) {
@@ -114,11 +173,13 @@ fn same_path(a: &str, b: &str) -> bool {
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolvedIde {
+    /// The IDE to use; None when nothing is chosen or installed.
     pub choice: Option<IdeChoice>,
     /// `repo`, `default` or `detected`; `none` when nothing is installed or chosen.
     pub source: String,
 }
 
+/// The IDE for `repo`: its own override, else the global choice, else the first detected IDE.
 pub fn resolve(s: &Settings, repo: &str, detected: &[ide::Ide]) -> ResolvedIde {
     if let Some((_, c)) = s.repo_ide.iter().find(|(k, _)| same_path(k, repo)) {
         return ResolvedIde {
@@ -185,6 +246,11 @@ mod tests {
             ..s.clone()
         };
         assert!(save(&dir, &blue).is_err());
+        let loud = Settings {
+            log_level: "loud".into(),
+            ..s.clone()
+        };
+        assert!(save(&dir, &loud).is_err());
         assert_eq!(load(&dir).theme, "system");
         s.ide = Some(choice("vscode"));
         s.repo_ide.insert("C:/work/card".into(), choice("webstorm"));

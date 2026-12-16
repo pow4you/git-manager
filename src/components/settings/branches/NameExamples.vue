@@ -20,12 +20,12 @@ const messages = nameExamples();
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 0.125rem;
+  gap: var(--s2);
 }
 
 li {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--s8);
   flex-wrap: wrap;
 }
 </style>

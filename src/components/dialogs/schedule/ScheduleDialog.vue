@@ -3,6 +3,7 @@
 // drip-feed how far apart, with the plan), and Queue.
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
+import { DialogTitle } from "reka-ui";
 import DialogFrame from "@/components/ui/dialog/DialogFrame.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import DailyRow from "./DailyRow.vue";
@@ -20,7 +21,7 @@ const s = provideSchedule(props.request);
 <template>
   <DialogFrame :label="s.title" :busy="s.busy" :width="s.mode === 'drip' ? 40 : 30" :vh="90" @close="s.close">
     <form class="sheet" :class="s.mode" @submit.prevent="s.queue">
-      <h2>{{ s.title }}</h2>
+      <DialogTitle as="h2">{{ s.title }}</DialogTitle>
       <ScheduleExplained />
       <StartRow />
       <p v-if="s.tooEarly" class="error">{{ t("dialogs.schedule.tooEarly") }}</p>
@@ -43,14 +44,14 @@ const s = provideSchedule(props.request);
 .sheet {
   display: flex;
   flex-direction: column;
-  gap: 0.625rem;
+  gap: var(--s8);
   min-height: 0;
-  padding: 1.125rem 1.25rem 0.875rem;
+  padding: var(--s21) var(--s21) var(--s13);
 }
 
 h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--fs-md);
 }
 
 .sheet :deep(p) {
@@ -65,7 +66,7 @@ h2 {
   background: var(--bg);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 0.1875rem 0.375rem;
+  padding: var(--s3) var(--s5);
 }
 
 .error {
@@ -76,7 +77,7 @@ h2 {
 footer {
   display: flex;
   justify-content: flex-end;
-  gap: 0.5rem;
-  margin-top: 0.25rem;
+  gap: var(--s8);
+  margin-top: var(--s5);
 }
 </style>

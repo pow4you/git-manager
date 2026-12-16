@@ -14,6 +14,8 @@ const form = useSettingsFormStore();
     <dd>{{ form.about.gitVersion }}</dd>
     <dt>{{ t("settings.about.configDir") }}</dt>
     <dd class="mono">{{ form.about.configDir }}</dd>
+    <dt>{{ t("settings.about.logDir") }}</dt>
+    <dd class="mono">{{ form.about.logDir }}</dd>
     <dt>{{ t("settings.about.undoLog") }}</dt>
     <dd><span class="mono">.git/git-manager/</span> {{ t("settings.about.undoLogWhere") }}</dd>
   </dl>
@@ -23,7 +25,7 @@ const form = useSettingsFormStore();
 dl {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 0.375rem 1rem;
+  gap: var(--s5) var(--s13);
 }
 
 dt {

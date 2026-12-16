@@ -25,6 +25,31 @@ const idle = {
   undo: null as string | null,
 };
 
+/** A few git commands as the backend would log them, one of them failed. */
+function mockGitLog() {
+  const now = Date.now();
+  const repo = fixture.repo;
+  const calls: [string, number, number | null, boolean, string][] = [
+    ["status --porcelain=v2 -z --branch", 18, 0, false, ""],
+    ["for-each-ref --format=%(refname) refs/heads refs/remotes", 9, 0, false, ""],
+    ["ls-remote --heads origin", 412, 0, false, ""],
+    ["fetch --prune origin", 1310, 0, true, "From https://***@github.com/demo/git-manager\n * [new branch] feature -> origin/feature"],
+    ["switch feature", 64, 0, true, "Switched to branch 'feature'"],
+    ["push origin feature", 2104, 1, true, "To https://github.com/demo/git-manager\n ! [rejected] feature -> feature (fetch first)\nerror: failed to push some refs"],
+    ["log --format=%H%x1f%P -n 2000 --branches --remotes --tags", 141, 0, false, ""],
+  ];
+  const other: [string, number, number | null, boolean, string][] = [["fetch --prune origin", 880, 0, true, ""]];
+  return [...other, ...calls].map(([args, durationMs, exitCode, changes, output], i) => ({
+    startedMs: now - (calls.length + 1 - i) * 37_000,
+    durationMs,
+    repo: i < other.length ? "C:/Users/demo/other-repo" : repo,
+    args,
+    exitCode,
+    changes,
+    output,
+  }));
+}
+
 /** The three commits of the demo's "mixed" branch, oldest first. */
 function mixedCommits(): Row[] {
   const byHash = new Map(fixture.graph.rows.map((r) => [r.hash, r]));
@@ -180,9 +205,33 @@ function byParent(row: Row): Row {
 export function installMockIpc() {
   const repo = { path: fixture.repo, name: "demo (mock)" };
   let op = { ...idle };
+  // `?partial` shows the demo repository as a shallow, blobless, single-branch, sparse clone.
+  const partialDemo = new URLSearchParams(location.search).has("partial");
+  const mockClone: { remote: string; shallowSince: string | null; filter: string | null; singleBranch: string | null; folders: string[] | null } = partialDemo
+    ? { remote: "origin", shallowSince: "2025-03-02", filter: "blob:none", singleBranch: "main", folders: ["docs", "src"] }
+    : { remote: "origin", shallowSince: null, filter: null, singleBranch: null, folders: null };
+  let mockCancel = false;
+  // `?gitlab` in the address shows the demo repository as a GitLab project.
+  const gitlab = new URLSearchParams(location.search).has("gitlab");
+  const forgeHost = gitlab ? "gitlab.com" : "github.com";
+  const webUrl = `https://${forgeHost}/demo-user/demo`;
+  /** Files attached in this session, by release id (the draft v0.4.0 starts empty). */
+  const attached: Record<number, { id: number; name: string; size: number | null; downloads: number | null; url: string }[]> = {};
+  let nextFileId = 100;
+  const mockName = (p: string) => p.split(/[\\/]/).pop() ?? p;
+  const mockSize = (p: string) => (mockName(p).endsWith(".exe") ? 6_420_118 : mockName(p).endsWith(".dmg") ? 9_870_331 : 48_211);
+  // `?release-files` starts the draft v0.4.0 with its build already attached.
+  if (new URLSearchParams(location.search).has("release-files"))
+    attached[3] = ["git-manager_0.4.0_x64-setup.exe", "git-manager_0.4.0_aarch64.dmg", "SHA256SUMS"].map((name) => ({
+      id: nextFileId++,
+      name,
+      size: name === "SHA256SUMS" ? 196 : mockSize(name),
+      downloads: 0,
+      url: `${webUrl}/releases/download/v0.4.0/${name}`,
+    }));
   let profiles = [
-    { id: "p1", label: "Personal", name: "Demo User", email: "demo@example.invalid", login: "demo-user" },
-    { id: "p2", label: "Work", name: "Demo User", email: "demo@work.example.invalid", login: "demo-work" },
+    { id: "p1", label: "Personal", name: "Demo User", email: "demo@example.invalid", login: "demo-user", host: forgeHost },
+    { id: "p2", label: "Work", name: "Demo User", email: "demo@work.example.invalid", login: "demo-work", host: forgeHost },
   ];
   let inUse = "p1";
   // A second repository without any remote, to show Publish.
@@ -278,12 +327,15 @@ export function installMockIpc() {
     staleDays: 90,
     refreshOnFocus: true,
     githubOnFocus: true,
+    fetchMinutes: 10,
     theme: "system",
     ide: null as null | { id: string; name: string; path: string | null; command: string | null },
     repoIde: {} as Record<string, { id: string; name: string; path: string | null; command: string | null }>,
     repoBranching: {} as Settings["repoBranching"],
     authorPictures: true,
     graphStashes: true,
+    logLevel: "" as Settings["logLevel"],
+    forgeHosts: {} as Settings["forgeHosts"],
   };
   // A rough copy of the backend's naming rule (branching.rs), enough for the mock.
   const VERBS: Record<string, string> = { add: "feat", fix: "fix", update: "chore", bump: "chore", document: "docs", test: "test", refactor: "refactor", rename: "refactor", tweak: "feat" };
@@ -316,7 +368,22 @@ export function installMockIpc() {
   const identity = () => {
     const p = profiles.find((x) => x.id === inUse);
     const set = (value: string | undefined) => ({ value: value ?? null, scope: value ? "local" : null });
-    return { name: set(p?.name), email: set(p?.email), login: set(p?.login || undefined), profile: p?.id ?? null };
+    return { name: set(p?.name), email: set(p?.email), login: set(p?.login || undefined), host: forgeHost, profile: p?.id ?? null };
+  };
+  /** A pipeline run that started `ago` seconds ago and took `took` seconds (0: still running). */
+  const mockRun = (number: number, name: string, branch: string, sha: string, state: string, ago: number, took: number) => {
+    const start = Date.now() - ago * 1000;
+    return {
+      id: 9000 + number,
+      number,
+      name,
+      branch,
+      sha,
+      state,
+      url: `${webUrl}/actions/runs/${9000 + number}`,
+      startedAt: new Date(start).toISOString(),
+      updatedAt: new Date(took ? start + took * 1000 : Date.now()).toISOString(),
+    };
   };
   const checks = (state: string, passed: number, failed: number, pending: number) => ({
     state,
@@ -348,14 +415,16 @@ export function installMockIpc() {
           // With a time-boxed layout, yesterday's period branch is still open (to show Close).
           const layout = branchingFor(settings as unknown as Settings, repo.path).layout;
           const main = fixture.branches.branches[0];
-          const extra: (typeof main)[] =
+          const extra: (Omit<typeof main, "upstream" | "remote"> & { upstream: string | null; remote: string | null })[] =
             layout.kind === "timeboxed" && layout.period
               ? [{ ...main, branch: periodName(layout.period, layout, yesterday()), upstream: null, ahead: 0, behind: 0, isHead: false, merged: false, hash: "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00" }]
               : [];
           // `?folders` adds branch names with slashes, to see them grouped into folders.
           if (new URLSearchParams(location.search).has("folders")) {
             for (const name of ["feat/search", "feat/ui/underline", "feat/ui/flag", "fix/footer"]) {
-              extra.push({ ...main, branch: name, name, fullRef: `refs/heads/${name}`, upstream: null, ahead: 0, behind: 0, isHead: false, merged: false });
+              // feat/search tracks origin/feat/search and is behind it, to show Pull without switching.
+              const tracked = name === "feat/search";
+              extra.push({ ...main, branch: name, name, fullRef: `refs/heads/${name}`, upstream: tracked ? `origin/${name}` : null, ahead: 0, behind: tracked ? 3 : 0, isHead: false, merged: false });
             }
             const origin = fixture.branches.branches.find((b) => b.kind === "remote")!;
             for (const name of ["feat/search", "release/1.0", "release/1.1"]) {
@@ -392,9 +461,55 @@ export function installMockIpc() {
             tags: [],
           };
         }
+      case "list_worktrees": {
+        const parent = repo.path.replace(/[\\/][^\\/]+$/, "");
+        const head = fixture.branches.branches[0];
+        const side = fixture.branches.branches.find((b) => b.branch === "sliding-underline") ?? head;
+        if (a.repo !== repo.path && !String(a.repo).startsWith(`${repo.path}-`)) return [];
+        return [
+          { path: repo.path, name: repo.path.split(/[\\/]/).pop(), branch: head.branch, head: head.hash, main: true, current: a.repo === repo.path, bare: false, locked: null, missing: false, changes: fixture.status.length },
+          { path: `${repo.path}-sliding-underline`, name: `${repo.path.split(/[\\/]/).pop()}-sliding-underline`, branch: side.branch, head: side.hash, main: false, current: a.repo === `${repo.path}-sliding-underline`, bare: false, locked: null, missing: false, changes: 2 },
+          { path: `${parent}/hotfix-old`, name: "hotfix-old", branch: null, head: head.hash, main: false, current: false, bare: false, locked: null, missing: true, changes: null },
+        ];
+      }
+      case "worktree_changes":
+        return [" M src/App.vue", "?? notes.txt"];
+      case "worktree_default_path":
+        return `${repo.path}-${String(a.name).replace(/[^\w.-]+/g, "-")}`;
+      case "add_worktree":
+        await sleep(300);
+        return `Made a worktree in ${a.path}.`;
+      case "remove_worktree":
+        return `Removed the worktree ${a.path}.`;
+      case "prune_worktrees":
+        return "Forgot worktrees whose folders were gone.";
+      case "remote_tags":
+      case "refresh_remote_tags": {
+        if (cmd === "refresh_remote_tags") await sleep(600);
+        const [v2, v1] = mockTags();
+        return {
+          remotes: { origin: { [v1.name]: v1.hash, "v0.3.0": "f00df00df00df00df00df00df00df00df00df00d" } },
+          local: { [v1.name]: v1.hash, [v2.name]: v2.hash },
+          checked: Math.floor(Date.now() / 1000) - 300,
+          errors: {},
+        };
+      }
+      case "tag_name_problem":
+        return mockTags().some((x) => x.name === a.name) ? `A tag named ${a.name} already exists.` : null;
+      case "create_tag":
+        return `Tagged ${String(a.target).slice(0, 7)} as ${a.name}.`;
+      case "delete_tag":
+        return `Deleted the tag ${a.name}.`;
+      case "push_tag":
+        return `Pushed the tag ${a.name} to ${a.remote}.`;
+      case "push_all_tags":
+        return `Pushed the tags to ${a.remote}.`;
+      case "delete_remote_tag":
+        return `Deleted the tag ${a.name} on ${a.remote}.`;
       case "add_github_account":
         await sleep(900);
         return {
+          host: (a.host as string) || "github.com",
           login: (a.login as string) || "demo-new",
           name: "Demo New",
           noreply: `4242+${(a.login as string) || "demo-new"}@users.noreply.github.com`,
@@ -417,25 +532,66 @@ export function installMockIpc() {
         await sleep(500);
         return {
           repos: [
-            { fullName: "demo-user/card", cloneUrl: "https://github.com/demo-user/card.git", description: "Personal site", private: false, fork: false, pushedAt: new Date(Date.now() - 2 * 864e5).toISOString(), account: "demo-user" },
-            { fullName: "demo-user/git-manager", cloneUrl: "https://github.com/demo-user/git-manager.git", description: "Desktop Git manager", private: true, fork: false, pushedAt: new Date(Date.now() - 5 * 864e5).toISOString(), account: "demo-user" },
-            { fullName: "demo-org/radial-menu", cloneUrl: "https://github.com/demo-org/radial-menu.git", description: "Radial menu for Vue, React and Svelte", private: false, fork: false, pushedAt: new Date(Date.now() - 40 * 864e5).toISOString(), account: "demo-work" },
-            { fullName: "demo-work/upstream-lib", cloneUrl: "https://github.com/demo-work/upstream-lib.git", description: "", private: false, fork: true, pushedAt: new Date(Date.now() - 400 * 864e5).toISOString(), account: "demo-work" },
+            { host: "github.com", fullName: "demo-user/card", cloneUrl: "https://github.com/demo-user/card.git", description: "Personal site", private: false, fork: false, pushedAt: new Date(Date.now() - 2 * 864e5).toISOString(), account: "demo-user", size: 2_400_000 },
+            { host: "github.com", fullName: "demo-user/git-manager", cloneUrl: "https://github.com/demo-user/git-manager.git", description: "Desktop Git manager", private: true, fork: false, pushedAt: new Date(Date.now() - 5 * 864e5).toISOString(), account: "demo-user", size: 1_480_000_000 },
+            { host: "github.com", fullName: "demo-org/radial-menu", cloneUrl: "https://github.com/demo-org/radial-menu.git", description: "Radial menu for Vue, React and Svelte", private: false, fork: false, pushedAt: new Date(Date.now() - 40 * 864e5).toISOString(), account: "demo-work" },
+            { host: "github.com", fullName: "demo-work/upstream-lib", cloneUrl: "https://github.com/demo-work/upstream-lib.git", description: "", private: false, fork: true, pushedAt: new Date(Date.now() - 400 * 864e5).toISOString(), account: "demo-work" },
           ],
           errors: [],
         };
       case "clone_repo": {
         console.info(cmd, a);
-        for (const [phase, from, span] of [["Receiving objects", 10, 75], ["Resolving deltas", 85, 10]] as const)
-          for (let pct = 0; pct <= 100; pct += 20) {
+        mockCancel = false;
+        for (const [phase, from, span] of [["Counting objects", 0, 5], ["Receiving objects", 10, 75], ["Resolving deltas", 85, 10], ["Updating files", 95, 5]] as const)
+          for (let pct = 0; pct <= 100; pct += 10) {
+            if (mockCancel) throw "Stopped.";
             await emit("clone-progress", { phase, percent: pct, overall: Math.round(from + (span * pct) / 100) });
-            await sleep(120);
+            await sleep(phase === "Receiving objects" ? 250 : 80);
           }
         const folder = (a.folder as string) || (a.url as string).split("/").pop()!.replace(/\.git$/, "");
         const entry = { path: `${(a.parent as string).replace(/[\\/]+$/, "")}/${folder}`, name: folder };
         repoList = [...repoList, entry];
         return { repos: repoList, entry };
       }
+      case "cancel_clone":
+        mockCancel = true;
+        return null;
+      case "remote_heads":
+        await sleep(400);
+        return { default: "main", branches: ["main", "dev", "release/2.0", "gh-pages"] };
+      case "clone_folders":
+        await sleep(200);
+        return {
+          rootFiles: 7,
+          folders: [
+            { name: "docs", files: 412 },
+            { name: "packages", files: 18_240 },
+            { name: "scripts", files: 36 },
+            { name: "src", files: 2_913 },
+            { name: "tests", files: 5_102 },
+            { name: "third_party", files: 61_877 },
+          ],
+          chosen: mockClone.folders,
+        };
+      case "set_clone_folders":
+      case "complete_clone":
+        console.info(cmd, a);
+        mockCancel = false;
+        for (let pct = 0; pct <= 100; pct += 10) {
+          if (mockCancel) throw "Stopped.";
+          await emit("clone-progress", { phase: cmd === "set_clone_folders" ? "Updating files" : "Receiving objects", percent: pct, overall: pct });
+          await sleep(150);
+        }
+        if (cmd === "set_clone_folders") mockClone.folders = (a.folders as string[] | null) ?? null;
+        else if (a.action === "history") mockClone.shallowSince = a.more === "all" ? null : "2024-03-02";
+        else if (a.action === "files") mockClone.filter = null;
+        else if (a.action === "branches") mockClone.singleBranch = null;
+        return null;
+      case "clone_state":
+        return { ...mockClone };
+      case "clone_size":
+        await sleep(300);
+        return { full: 1_480_000_000, local: 212_000_000 };
       case "publish_info":
         await sleep(300);
         return { owners: [a.login, "demo-org"], name: "scratch", branch: "main", remote: "origin" };
@@ -447,7 +603,8 @@ export function installMockIpc() {
           url: `https://github.com/${a.owner}/${a.name}`,
         };
       case "load_graph":
-        return mockGraph((a.folded as string[]) ?? [], a.stashes ? stashes : null);
+        // Always the whole graph from row 0, under a key that never repeats.
+        return { ...mockGraph((a.folded as string[]) ?? [], a.stashes ? stashes : null), key: String(Math.random()), from: 0 };
       case "search_commits": {
         const q = String(a.query ?? "").trim().toLowerCase();
         if (!q) return [];
@@ -536,6 +693,11 @@ export function installMockIpc() {
         return `Restored (mock)`;
       case "fetch_all":
         return "";
+      case "background_fetch":
+        return false;
+      case "watch_repo":
+      case "unwatch_repo":
+        return null;
       case "working_status":
         return statusWithLines();
       case "file_diff":
@@ -817,6 +979,10 @@ export function installMockIpc() {
         return { branch: "main", other: "origin/main", ahead: 1, behind: 2, conflicts: ["src/search.ts"] };
       case "update_check":
         return { branch: "main", other: a.base, ahead: 3, behind: 4, conflicts: [] };
+      case "pull_branch":
+        console.info(cmd, a);
+        op = { ...idle, undo: cmd };
+        return `Pulled 2 commits from origin/${a.branch} into ${a.branch}. (mock)`;
       case "pull":
       case "update_from":
         console.info(cmd, a);
@@ -866,10 +1032,14 @@ export function installMockIpc() {
       case "use_profile":
         inUse = a.id as string;
         return identity();
+      case "cached_forge_status":
+        return null;
       case "github_status":
-        if (a.repo !== repo.path) return { repo: null, login: identity().login.value, prs: [], checks: [], error: null };
+        if (a.repo !== repo.path) return { repo: null, login: identity().login.value, prs: [], checks: [], error: null, fetchedAt: null, stale: false };
         return {
-          repo: { owner: "demo-user", name: "demo", remote: "origin", webUrl: "https://github.com/demo-user/demo" },
+          repo: { kind: gitlab ? "gitlab" : "github", host: forgeHost, owner: "demo-user", name: "demo", remote: "origin", webUrl },
+          fetchedAt: Math.floor(Date.now() / 1000),
+          stale: false,
           login: identity().login.value,
           defaultBranch: "main",
           prs: [
@@ -882,8 +1052,55 @@ export function installMockIpc() {
               base: "main",
               draft: false,
               author: "demo-user",
+              fork: false,
+              review: "approved",
+            },
+            {
+              number: 14,
+              title: "Keyboard focus ring on the branch picker",
+              url: `${webUrl}/pull/14`,
+              head: "focus-ring",
+              headSha: "c0ffee00",
+              base: "main",
+              draft: false,
+              author: "lea-v",
+              fork: true,
+              review: "changes",
+            },
+            {
+              number: 15,
+              title: "Release notes builder",
+              url: `${webUrl}/pull/15`,
+              head: "snyk-upgrade-1",
+              headSha: "38eaa05b",
+              base: "main",
+              draft: true,
+              author: "demo-user",
+              fork: false,
+              review: "waiting",
             },
           ],
+          pipelines: [
+            mockRun(41, "CI", "sliding-underline", "79d1fbcd", "running", 3 * 60, 0),
+            mockRun(40, "CI", "main", "b5f8f02c", "success", 2 * 3600, 4 * 60 + 12),
+            mockRun(39, "Release", "main", "b5f8f02c", "failure", 2 * 3600 + 30, 58),
+            mockRun(38, "CI", "sliding-underline", "79d1fbcd", "canceled", 26 * 3600, 2 * 60),
+          ],
+          releases: [
+            { id: 3, tag: "v0.4.0", name: "v0.4.0", draft: true, prerelease: false, date: new Date(Date.now() - 3600e3).toISOString(), url: `${webUrl}/releases/tag/v0.4.0`, files: attached[3] ?? [], runs: [mockRun(42, "Release", "v0.4.0", "c0ffee01", "running", 3 * 60, 0)] },
+            {
+              id: 2, tag: "v0.3.0", name: "Sliding underline", draft: false, prerelease: false, date: new Date(Date.now() - 9 * 86400e3).toISOString(), url: `${webUrl}/releases/tag/v0.3.0`,
+              runs: [mockRun(33, "Release", "v0.3.0", "b5f8f02c", "success", 9 * 86400, 7 * 60)],
+              files: [
+                { id: 21, name: "git-manager_0.3.0_x64-setup.exe", size: 6_420_118, downloads: 48, url: `${webUrl}/releases/download/v0.3.0/git-manager_0.3.0_x64-setup.exe` },
+                { id: 22, name: "git-manager_0.3.0_aarch64.dmg", size: 9_870_331, downloads: 31, url: `${webUrl}/releases/download/v0.3.0/git-manager_0.3.0_aarch64.dmg` },
+                { id: 23, name: "git-manager_0.3.0_amd64.AppImage", size: 88_204_800, downloads: 9, url: `${webUrl}/releases/download/v0.3.0/git-manager_0.3.0_amd64.AppImage` },
+                { id: 24, name: "SHA256SUMS", size: 312, downloads: 1, url: `${webUrl}/releases/download/v0.3.0/SHA256SUMS` },
+              ],
+            },
+            { id: 1, tag: "v0.3.0-rc.1", name: "v0.3.0-rc.1", draft: false, prerelease: true, date: new Date(Date.now() - 12 * 86400e3).toISOString(), url: `${webUrl}/releases/tag/v0.3.0-rc.1`, files: [], runs: [] },
+          ],
+          extrasError: null,
           checks: [
             { branch: "main", sha: "b5f8f02c", checks: checks("success", 3, 0, 0) },
             { branch: "sliding-underline", sha: "79d1fbcd", checks: checks("pending", 2, 0, 1) },
@@ -905,6 +1122,75 @@ export function installMockIpc() {
           onRemote: false,
           remote: "origin",
         };
+      case "fetch_request_head":
+        console.info(cmd, a);
+        return "38eaa05b";
+      case "check_out_fork_request":
+        console.info(cmd, a);
+        return `Checked out #${a.number as number} as pr-${a.number as number} (mock).`;
+      case "run_pipeline_again":
+        console.info(cmd, a);
+        return "GitHub runs the failed jobs again (mock).";
+      case "release_draft":
+        return {
+          previous: "v0.3.0",
+          notes: "Changes since v0.3.0:\n\n" + mixedCommits().map((c) => `- ${c.subject}`).join("\n"),
+          commits: mixedCommits().length,
+          onRemote: false,
+          remote: "origin",
+          drafts: !gitlab,
+        };
+      case "create_release": {
+        console.info(cmd, a);
+        const r = a.release as { tag: string; name: string; publish: boolean; files?: string[]; checksums?: boolean };
+        // GitLab sends the files before the release is made; GitHub attaches them afterwards.
+        const names = [...(r.files ?? []).map(mockName), ...(r.files?.length && r.checksums ? ["SHA256SUMS"] : [])];
+        const files = [];
+        for (const [i, name] of names.entries()) {
+          const total = name === "SHA256SUMS" ? 312 : mockSize(r.files![i]);
+          for (let step = 0; step <= 4; step++) {
+            await emit("release-upload", { file: name, index: i, count: names.length, sent: Math.round((total * step) / 4), total });
+            await new Promise((done) => setTimeout(done, 250));
+          }
+          files.push({ id: nextFileId++, name, size: null, downloads: null, url: `${webUrl}/-/releases/${r.tag}/downloads/${name}` });
+        }
+        return { id: gitlab ? 0 : 9, tag: r.tag, name: r.name || r.tag, draft: !r.publish, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases`, files, runs: [] };
+      }
+      case "publish_release":
+      case "delete_release_draft":
+        console.info(cmd, a);
+        return cmd === "publish_release"
+          ? { id: a.id, tag: "v0.4.0", name: "v0.4.0", draft: false, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases`, files: [], runs: [] }
+          : null;
+      case "check_release_files": {
+        // v0.4.0 is not checked out in the demo, and the .zip is an old build.
+        const paths = a.paths as string[];
+        return {
+          headIsTag: false,
+          dirty: true,
+          files: paths.map((p) => ({ path: p, name: mockName(p), size: mockSize(p), older: p.endsWith(".zip") })),
+        };
+      }
+      case "attach_release_files": {
+        const at = a.attach as { id: number; paths: string[]; replace: boolean; checksums: boolean };
+        const names = [...at.paths.map(mockName), ...(at.checksums ? ["SHA256SUMS"] : [])];
+        for (const [i, name] of names.entries()) {
+          const total = name === "SHA256SUMS" ? 312 : mockSize(at.paths[i]);
+          for (let step = 0; step <= 4; step++) {
+            await emit("release-upload", { file: name, index: i, count: names.length, sent: Math.round((total * step) / 4), total });
+            await new Promise((r) => setTimeout(r, 250));
+          }
+          const list = (attached[at.id] ??= []).filter((f) => f.name !== name);
+          list.push({ id: nextFileId++, name, size: total, downloads: 0, url: `${webUrl}/releases/download/v0.4.0/${name}` });
+          attached[at.id] = list;
+        }
+        return { id: at.id, tag: "v0.4.0", name: "v0.4.0", draft: true, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases/tag/v0.4.0`, files: attached[at.id], runs: [] };
+      }
+      case "delete_release_file":
+        attached[a.id as number] = (attached[a.id as number] ?? []).filter((f) => f.id !== a.file);
+        return { id: a.id, tag: "v0.4.0", name: "v0.4.0", draft: true, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases/tag/v0.4.0`, files: attached[a.id as number], runs: [] };
+      case "cancel_release_upload":
+        return null;
       case "create_pr":
         console.info(cmd, a);
         return {
@@ -934,9 +1220,41 @@ export function installMockIpc() {
         console.info(cmd, a);
         return null;
       case "about_info":
-        return { version: "0.1.0", gitVersion: "2.45.1.windows.1", configDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager" };
-      case "plugin:dialog|open":
+        return { version: "0.1.0", gitVersion: "2.45.1.windows.1", configDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager", logDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager/logs" };
+      case "log_frontend":
         return null;
+      case "git_log":
+        return mockGitLog();
+      case "open_log_folder":
+        console.info(cmd);
+        return null;
+      case "check_commit_targets": {
+        // The demo pretends that main and prideflag-copy conflict, and that moving breaks the next commit.
+        const targets = (a.targets as string[]).map((target) => ({
+          target,
+          files: target === "main" || target === "prideflag-copy" ? ["src/api.ts", "README.md"] : [],
+        }));
+        const replay = a.moving ? { hash: String(a.hash), subject: "Follow-up that needs it", files: ["src/layout.ts"] } : null;
+        return { targets, replay, refusal: null };
+      }
+      case "check_revert":
+        return ["src/App.vue"];
+      case "check_reshape": {
+        // The demo pretends a new order stops at the first commit that changed place.
+        const kept = (a.steps as { hash: string; action: string }[]).filter((s) => s.action !== "drop");
+        const original = mixedCommits()
+          .map((r) => r.hash)
+          .filter((h) => kept.some((k) => k.hash === h));
+        const at = kept.find((s, i) => original[i] !== s.hash);
+        if (!at) return null;
+        const row = fixture.graph.rows.find((r) => r.hash === at.hash);
+        return { hash: at.hash, subject: row?.subject ?? "", files: ["src/layout.ts"] };
+      }
+      case "plugin:dialog|open":
+        // Picking files (Attach files) answers two builds; picking a folder answers nothing.
+        return (a.options as { multiple?: boolean } | undefined)?.multiple
+          ? ["C:\\build\\git-manager_0.4.0_x64-setup.exe", "C:\\build\\git-manager_0.4.0_x64.zip"]
+          : null;
       default:
         throw new Error(`mock-ipc: no handler for ${cmd}`);
     }

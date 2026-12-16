@@ -31,7 +31,7 @@
   "created": "Created {target} from {source}.",
   "switched": "Switched to {branch}.",
   "merged": "Merged {source} into {target}.",
-  "prOpened": "Opened pull request #{number}: {title}",
+  "prOpened": "Opened {request} {sign}{number}: {title}",
   "upToDate": "{branch} is up to date with {other}.",
   "upToDateAhead": "{branch} is up to date with {other} ({ahead} to push).",
   "copied": "Copied the {what}.",
@@ -50,6 +50,7 @@
     "starting": "starting {name}",
     "creating": "creating {target}",
     "pulling": "pulling",
+    "pullingBranch": "pulling {branch}",
     "updating": "updating from {other}",
     "merging": "merging into {target}",
     "reshaping": "reshaping",
@@ -82,7 +83,8 @@
     "messageMerge": "A new commit on {branch} undoes \"{subject}\", compared with its first parent. History is not rewritten.",
     "currentBranch": "the current branch",
     "confirm": "Revert",
-    "note": "Conflicts stop for your IDE, then Continue."
+    "note": "Conflicts stop for your IDE, then Continue.",
+    "conflicts": "Conflicts expected in {n} file. The revert will stop so you can resolve them in {ide}, then Continue. | Conflicts expected in {n} files. The revert will stop so you can resolve them in {ide}, then Continue."
   },
   "reset": {
     "title": "Reset {branch} to {hash}?",

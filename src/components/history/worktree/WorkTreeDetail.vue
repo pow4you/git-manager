@@ -24,13 +24,13 @@ import WorkTreeHeader from "./WorkTreeHeader.vue";
 }
 
 .files-head {
-  padding: 0.5rem 1rem 0.25rem;
-  font-size: 0.75rem;
+  padding: var(--s8) var(--s13) var(--s5);
+  font-size: var(--fs-sm);
 }
 
 .files {
   flex: 1;
   min-height: 0;
-  padding-bottom: 0.5rem;
+  padding-bottom: var(--s8);
 }
 </style>

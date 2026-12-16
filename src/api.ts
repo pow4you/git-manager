@@ -49,6 +49,39 @@ export interface Tag {
   annotated: boolean;
 }
 
+/** One worktree of the repository (`git worktree list`). */
+export interface Worktree {
+  path: string;
+  /** The folder's name. */
+  name: string;
+  /** The checked-out branch; null when detached or bare. */
+  branch: string | null;
+  head: string | null;
+  /** The repository's own folder; cannot be removed. */
+  main: boolean;
+  /** The worktree open in the app. */
+  current: boolean;
+  bare: boolean;
+  /** Locked with `git worktree lock`: the reason, empty when none was given. */
+  locked: string | null;
+  /** The folder is gone. */
+  missing: boolean;
+  /** Uncommitted changes; null when the folder could not be read. */
+  changes: number | null;
+}
+
+/** What tags the remotes had when last asked (`git ls-remote --tags`), and the local ones. */
+export interface RemoteTags {
+  /** Remote name to tag name to object. */
+  remotes: Record<string, Record<string, string>>;
+  /** Local tag name to object. */
+  local: Record<string, string>;
+  /** When the remotes were asked, unix seconds; 0 when never. */
+  checked: number;
+  /** Remotes that could not be reached on the last check. */
+  errors: Record<string, string>;
+}
+
 /** A commit found by `searchCommits`. */
 /** Graph search: the matching commits, in no order. */
 export interface GraphSearch {
@@ -94,11 +127,34 @@ export interface Row {
   folded: number | null;
   /** A stash shown as a row above the commit it was made on. */
   stash: { name: string; branch: string | null } | null;
+  /** A shallow clone's history stops at this commit: its parents were not downloaded. */
+  shallow?: boolean;
 }
 
 export interface Graph {
   rows: Row[];
   maxCols: number;
+  truncated: boolean;
+}
+
+/** What a graph request holds and asks for. */
+export interface GraphRequest {
+  /** Rows wanted in all. */
+  want: number;
+  /** The rows held: while their key still holds, only rows after them come back. */
+  have?: { key: string; rows: number } | null;
+  /** Load until one of these commits is a row (plus some rows below it). */
+  until?: string[];
+}
+
+/** Rows of the graph from `from` on: keep the rows held before `from`, drop the rest. */
+export interface GraphPage {
+  /** Names what the rows were laid out from (ref tips, HEAD, uncommitted changes, folds, stashes). */
+  key: string;
+  from: number;
+  rows: Row[];
+  maxCols: number;
+  /** Older commits exist below the last row. */
   truncated: boolean;
 }
 
@@ -237,6 +293,36 @@ export interface Step {
   hash: string;
   action: StepAction;
   message: string | null;
+}
+
+/** A step that would stop on a conflict, from the conflict check before acting (M23). */
+export interface StepConflict {
+  hash: string;
+  subject: string;
+  files: string[];
+}
+
+/** What moving or copying one commit would run into, per target branch. */
+export interface CommitTargetCheck {
+  targets: { target: string; files: string[] }[];
+  /** Move only: a later commit of the checked-out branch that would no longer apply. */
+  replay: StepConflict | null;
+  /** Move only: why the move refuses whatever the target (a merge follows the commit). */
+  refusal: string | null;
+}
+
+/** One git command the app ran, as the backend logged it (masked). */
+export interface GitCall {
+  /** Milliseconds since the Unix epoch. */
+  startedMs: number;
+  durationMs: number;
+  repo: string;
+  args: string;
+  /** null when git could not start or was killed. */
+  exitCode: number | null;
+  /** Changes refs, the index, the work tree or config; false for plain reads. */
+  changes: boolean;
+  output: string;
 }
 
 export interface SplitInfo {
@@ -452,6 +538,8 @@ export interface Profile {
   name: string;
   email: string;
   login: string;
+  /** The host the login is on, e.g. github.com or gitlab.com. */
+  host: string;
 }
 
 export interface Setting {
@@ -463,6 +551,8 @@ export interface Identity {
   name: Setting;
   email: Setting;
   login: Setting;
+  /** The host whose login is read: the repository's forge, else github.com. */
+  host: string;
   profile: string | null;
 }
 
@@ -494,8 +584,9 @@ export interface Stash {
   time: number;
 }
 
-/** A GitHub account that was just signed in to, before it becomes a profile. */
+/** A GitHub or GitLab account that was just signed in to, before it becomes a profile. */
 export interface NewAccount {
+  host: string;
   login: string;
   name: string;
   noreply: string;
@@ -508,6 +599,7 @@ export interface AddedRepo {
 }
 
 export interface RemoteRepo {
+  host: string;
   fullName: string;
   cloneUrl: string;
   description: string;
@@ -516,11 +608,69 @@ export interface RemoteRepo {
   pushedAt: string;
   /** Signed-in account that lists it; used to clone it. */
   account: string;
+  /** About what a full clone downloads, in bytes, when the forge says. */
+  size?: number | null;
 }
 
 export interface RemoteRepoList {
   repos: RemoteRepo[];
   errors: string[];
+}
+
+/** The clone dialog's options; all unset is everything, as plain `git clone` (`cloning::Options`). */
+export interface CloneOptions {
+  /** Only the last N commits of each branch (`--depth`). */
+  depth: number | null;
+  /** Only commits since this date, `YYYY-MM-DD` (`--shallow-since`). */
+  since: string | null;
+  /** File contents downloaded when needed (`--filter=blob:none`). */
+  blobless: boolean;
+  /** Only this branch (`--single-branch --branch`). */
+  branch: string | null;
+  /** Top-level files only at first; folders picked next (`--sparse`). */
+  sparse: boolean;
+  /** Submodules too (`--recurse-submodules`). */
+  submodules: boolean;
+}
+
+/** The branches of a repository before cloning it. */
+export interface RemoteHeads {
+  default: string | null;
+  /** The default first, then by name. */
+  branches: string[];
+}
+
+/** Top-level folders with file counts, and which are checked out now. */
+export interface CloneFolders {
+  rootFiles: number;
+  folders: { name: string; files: number }[];
+  /** Picked folders checked out now; null when every folder is. */
+  chosen: string[] | null;
+}
+
+/** What a clone holds less of than the whole repository; all null for a full clone. */
+export interface CloneState {
+  remote: string;
+  /** History stops at this date (`YYYY-MM-DD`). */
+  shallowSince: string | null;
+  /** File contents are downloaded when needed (the partial clone filter, e.g. `blob:none`). */
+  filter: string | null;
+  /** Only this branch is fetched. */
+  singleBranch: string | null;
+  /** Picked folders are checked out; null when every folder is. */
+  folders: string[] | null;
+}
+
+/** How much more history a shallow clone fetches. */
+export type MoreHistory = "year" | "commits" | "all";
+
+/** What completes a clone in the This clone part. */
+export type CloneAction = "history" | "files" | "branches";
+
+/** About what Download all files fetches: the forge's size of the whole repository, and the clone's. */
+export interface SizeEstimate {
+  full: number | null;
+  local: number;
 }
 
 export interface CloneProgress {
@@ -539,7 +689,13 @@ export interface PublishInfo {
 /** Hash of the graph's pseudo row for uncommitted changes. */
 export const WORK_TREE = "worktree";
 
+export type ForgeKind = "github" | "gitlab";
+
+/** The repository on GitHub or GitLab that a remote points to. */
 export interface GithubRepo {
+  kind: ForgeKind;
+  host: string;
+  /** User or organization; on GitLab the namespace, which may hold subgroups. */
   owner: string;
   name: string;
   remote: string;
@@ -555,6 +711,118 @@ export interface PullRequest {
   base: string;
   draft: boolean;
   author: string;
+  /** The head branch lives in a fork; it is fetched as `pull/<n>/head` to show or check out. */
+  fork: boolean;
+  /** Where review stands. */
+  review: ReviewState;
+}
+
+/** `changes`: changes requested; `waiting`: reviewers asked, no verdict yet. */
+export type ReviewState = "approved" | "changes" | "waiting" | "none";
+
+/** One pipeline run: a GitHub Actions workflow run or a GitLab pipeline. */
+export interface Pipeline {
+  id: number;
+  number: number;
+  /** The workflow's name (GitLab: the pipeline's name, else what started it). */
+  name: string;
+  branch: string;
+  sha: string;
+  state: PipelineState;
+  url: string;
+  /** ISO 8601. */
+  startedAt: string;
+  /** ISO 8601; its end once it has finished. */
+  updatedAt: string;
+}
+
+export type PipelineState = "queued" | "running" | "waiting" | "success" | "failure" | "canceled" | "skipped";
+
+export interface Release {
+  /** GitHub's id; 0 on GitLab, where the tag names the release. */
+  id: number;
+  tag: string;
+  name: string;
+  draft: boolean;
+  prerelease: boolean;
+  /** Published, or made for a draft (ISO 8601). */
+  date: string;
+  url: string;
+  /** The files handed out with it, without the forge's own source archives. */
+  files: ReleaseFile[];
+  /** Workflow runs or pipelines its tag started, newest first; read for drafts and the newest
+   * release only. */
+  runs: Pipeline[];
+}
+
+/** One file of a release: a GitHub asset or a GitLab asset link. */
+export interface ReleaseFile {
+  id: number;
+  name: string;
+  /** Bytes; null on GitLab, whose links do not say. */
+  size: number | null;
+  /** Downloads so far; null on GitLab. */
+  downloads: number | null;
+  url: string;
+}
+
+/** Files from this computer to attach to a draft release. */
+export interface AttachFiles {
+  /** The release (GitHub's id). */
+  id: number;
+  paths: string[];
+  /** Replace files of the same name; otherwise such a name is refused. */
+  replace: boolean;
+  /** Add a SHA256SUMS file listing the files sent. */
+  checksums: boolean;
+}
+
+/** A file picked to attach, as the attach check sees it. */
+export interface LocalFile {
+  path: string;
+  name: string;
+  size: number;
+  /** Last changed before the tag's commit was made. */
+  older: boolean;
+}
+
+/** Whether picked files can be built from the tag: HEAD is its commit, nothing tracked changed. */
+export interface AttachCheck {
+  headIsTag: boolean;
+  dirty: boolean;
+  files: LocalFile[];
+}
+
+/** How far an upload is (the `release-upload` event). */
+export interface UploadProgress {
+  file: string;
+  /** Its place among the files (from 0), and how many there are. */
+  index: number;
+  count: number;
+  sent: number;
+  total: number;
+}
+
+export interface ReleaseDraft {
+  previous: string | null;
+  notes: string;
+  commits: number;
+  /** The forge remote has the tag; when not, it is pushed first. */
+  onRemote: boolean;
+  remote: string;
+  /** GitHub keeps new releases as drafts; GitLab publishes them right away. */
+  drafts: boolean;
+}
+
+export interface NewRelease {
+  tag: string;
+  name: string;
+  notes: string;
+  prerelease: boolean;
+  publish: boolean;
+  /** GitLab: files sent to the package registry before the release is made, then linked. */
+  files?: string[];
+  checksums?: boolean;
 }
 
 export interface Checks {
@@ -576,9 +844,19 @@ export interface GithubStatus {
   login: string | null;
   prs: PullRequest[];
   checks: BranchChecks[];
-  /** The repository's default branch on GitHub. */
+  /** The repository's default branch on the forge. */
   defaultBranch: string | null;
   error: string | null;
+  /** When requests and checks were read (Unix seconds). */
+  fetchedAt: number | null;
+  /** They come from the copy saved on disk, not from the forge just now. */
+  stale: boolean;
+  /** Recent runs on the checked-out and the default branch, newest first. */
+  pipelines?: Pipeline[];
+  /** Releases, newest first. */
+  releases?: Release[];
+  /** Why pipelines or releases could not be loaded. */
+  extrasError?: string | null;
 }
 
 export interface PrDraft {
@@ -607,12 +885,23 @@ export interface IdeChoice {
   command: string | null;
 }
 
+/** The `repo-changed` event: what changed in the open repository outside the app. */
+export interface RepoChange {
+  repo: string;
+  /** Branches, HEAD or an operation's state: reload everything. */
+  refs: boolean;
+  /** Files or the index: reload the changes only. */
+  worktree: boolean;
+}
+
 export type ThemePref = "system" | "light" | "dark";
 
 export interface Settings {
   staleDays: number;
   refreshOnFocus: boolean;
   githubOnFocus: boolean;
+  /** Fetch every remote this often while the window has focus; 0 turns automatic fetching off. */
+  fetchMinutes: number;
   theme: ThemePref;
   ide: IdeChoice | null;
   repoIde: Record<string, IdeChoice>;
@@ -622,7 +911,13 @@ export interface Settings {
   authorPictures: boolean;
   /** Stashes as rows of their own in the graph. */
   graphStashes: boolean;
+  /** How much goes into the log files; empty means the build's default. */
+  logLevel: LogLevel;
+  /** Hosts other than github.com and gitlab.com, and what runs there. */
+  forgeHosts: Record<string, ForgeKind>;
 }
+
+export type LogLevel = "" | "error" | "warn" | "info" | "debug" | "trace";
 
 export type LayoutKind = "" | "simple" | "environments" | "timeboxed" | "custom";
 export type Period = "" | "day" | "week" | "sprint";
@@ -659,15 +954,50 @@ export interface AboutInfo {
   version: string;
   gitVersion: string;
   configDir: string;
+  /** Where the log files are. */
+  logDir: string;
 }
+
+/** The start of the error of a read that needs file contents a partial clone has not downloaded (`git::NOT_DOWNLOADED`). */
+export const NOT_DOWNLOADED = "not-downloaded";
 
 export const api = {
   listRepos: () => invoke<RepoEntry[]>("list_repos"),
   addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
   removeRepo: (path: string) => invoke<RepoEntry[]>("remove_repo", { path }),
   listBranches: (repo: string) => invoke<BranchInfo>("list_branches", { repo }),
-  loadGraph: (repo: string, limit: number, folded: string[], stashes: boolean) =>
-    invoke<Graph>("load_graph", { repo, limit, folded, stashes }),
+  listWorktrees: (repo: string) => invoke<Worktree[]>("list_worktrees", { repo }),
+  /** `git status` lines of a worktree, shown before removing it; ignored files last, as `!! path`. */
+  worktreeChanges: (path: string) => invoke<string[]>("worktree_changes", { path }),
+  worktreeDefaultPath: (repo: string, name: string) => invoke<string>("worktree_default_path", { repo, name }),
+  addWorktree: (repo: string, path: string, start: string, newBranch: string | null) =>
+    invoke<string>("add_worktree", { repo, path, start, newBranch }),
+  /** `seen`: the changes the user was shown; removal stops if they differ now. */
+  removeWorktree: (repo: string, path: string, force: boolean, seen: string[] = []) =>
+    invoke<string>("remove_worktree", { repo, path, force, seen }),
+  pruneWorktrees: (repo: string) => invoke<string>("prune_worktrees", { repo }),
+  /** The cached answer of the remotes; no network. */
+  remoteTags: (repo: string) => invoke<RemoteTags>("remote_tags", { repo }),
+  /** Asks every remote for its tags. */
+  refreshRemoteTags: (repo: string) => invoke<RemoteTags>("refresh_remote_tags", { repo }),
+  tagNameProblem: (repo: string, name: string) => invoke<string | null>("tag_name_problem", { repo, name }),
+  createTag: (repo: string, name: string, target: string, message: string) =>
+    invoke<string>("create_tag", { repo, name, target, message }),
+  deleteTag: (repo: string, name: string) => invoke<string>("delete_tag", { repo, name }),
+  pushTag: (repo: string, remote: string, name: string) => invoke<string>("push_tag", { repo, remote, name }),
+  pushAllTags: (repo: string, remote: string) => invoke<string>("push_all_tags", { repo, remote }),
+  deleteRemoteTag: (repo: string, remote: string, name: string) => invoke<string>("delete_remote_tag", { repo, remote, name }),
+  /** A page of the graph; see `GraphRequest` and `GraphPage`. */
+  loadGraph: (repo: string, req: GraphRequest, folded: string[], stashes: boolean) =>
+    invoke<GraphPage>("load_graph", {
+      repo,
+      want: req.want,
+      haveKey: req.have?.key ?? null,
+      haveRows: req.have?.rows ?? null,
+      until: req.until ?? null,
+      folded,
+      stashes,
+    }),
   /** Commits whose message or author contains the text, or that it names by SHA; newest first. */
   searchCommits: (repo: string, query: string, limit?: number) =>
     invoke<CommitHit[]>("search_commits", { repo, query, limit }),
@@ -684,9 +1014,19 @@ export const api = {
   restoreBranch: (repo: string, target: Target) =>
     invoke<string>("restore_branch", { repo, target }),
   fetchAll: (repo: string) => invoke<string>("fetch_all", { repo }),
+  /**
+   * Fetches without being asked: every remote with `full`, else only remotes whose branches moved
+   * (a quick `ls-remote` first). True when a remote-tracking branch changed. Skips quietly while
+   * an operation, `index.lock` or another fetch is in the way.
+   */
+  backgroundFetch: (repo: string, full: boolean) => invoke<boolean>("background_fetch", { repo, full }),
+  /** Watches the repository for outside changes; `repo-changed` events follow. */
+  watchRepo: (repo: string) => invoke<void>("watch_repo", { repo }),
+  unwatchRepo: () => invoke<void>("unwatch_repo"),
   workingStatus: (repo: string) => invoke<FileStatus[]>("working_status", { repo }),
-  commitFileDiff: (repo: string, hash: string, path: string, oldPath: string | null) =>
-    invoke<CommitFileDiff>("commit_file_diff", { repo, hash, path, oldPath }),
+  /** Fails with an error starting with `NOT_DOWNLOADED` in a partial clone that lacks the contents, unless `download`. */
+  commitFileDiff: (repo: string, hash: string, path: string, oldPath: string | null, download = false) =>
+    invoke<CommitFileDiff>("commit_file_diff", { repo, hash, path, oldPath, download }),
   fileDiff: (repo: string, path: string, untracked: boolean) =>
     invoke<FileDiff>("file_diff", { repo, path, untracked }),
   applyLines: (repo: string, path: string, untracked: boolean, section: "staged" | "unstaged", selections: Selection[]) =>
@@ -721,11 +1061,16 @@ export const api = {
   moveCommit: (repo: string, hash: string, target: string) => invoke<string>("move_commit", { repo, hash, target }),
   copyCommit: (repo: string, hash: string, target: string) =>
     invoke<OperationState>("copy_commit", { repo, hash, target }),
+  checkCommitTargets: (repo: string, hash: string, targets: string[], moving: boolean) =>
+    invoke<CommitTargetCheck>("check_commit_targets", { repo, hash, targets, moving }),
+  checkRevert: (repo: string, hash: string) => invoke<string[]>("check_revert", { repo, hash }),
+  checkReshape: (repo: string, base: string, steps: Step[]) =>
+    invoke<StepConflict | null>("check_reshape", { repo, base, steps }),
   revertCommit: (repo: string, hash: string) => invoke<OperationState>("revert_commit", { repo, hash }),
   resetTo: (repo: string, hash: string, mode: ResetMode) => invoke<string>("reset_to", { repo, hash, mode }),
   checkoutCommit: (repo: string, hash: string) => invoke<string>("checkout_commit", { repo, hash }),
-  addGithubAccount: (login: string) => invoke<NewAccount>("add_github_account", { login }),
-  githubAvatar: (login: string) => invoke<string | null>("github_avatar", { login }),
+  addGithubAccount: (host: string, login: string) => invoke<NewAccount>("add_github_account", { host, login }),
+  githubAvatar: (login: string, host?: string) => invoke<string | null>("github_avatar", { login, host }),
   /** GitHub logins for the authors of these rows (`[hash, email]`), keyed by lower-case email. */
   authorLogins: (repo: string, rows: [string, string][]) =>
     invoke<Record<string, string>>("author_logins", { repo, rows }),
@@ -733,13 +1078,25 @@ export const api = {
   createRepo: (parent: string, name: string, gitignore: string | null, readme: boolean, profile: string | null) =>
     invoke<AddedRepo>("create_repo", { parent, name, gitignore, readme, profile }),
   remoteRepos: () => invoke<RemoteRepoList>("remote_repos"),
-  cloneRepo: (url: string, parent: string, folder: string, login: string | null) =>
-    invoke<AddedRepo>("clone_repo", { url, parent, folder, login }),
+  cloneRepo: (url: string, parent: string, folder: string, login: string | null, options: CloneOptions) =>
+    invoke<AddedRepo>("clone_repo", { url, parent, folder, login, options }),
+  /** Stops the clone, or This clone's fetch, that runs; a stopped clone's folder is removed. */
+  cancelClone: () => invoke<void>("cancel_clone"),
+  remoteHeads: (url: string, login: string | null) => invoke<RemoteHeads>("remote_heads", { url, login }),
+  cloneFolders: (repo: string) => invoke<CloneFolders>("clone_folders", { repo }),
+  /** Check out these top-level folders only; null: every folder. */
+  setCloneFolders: (repo: string, folders: string[] | null) => invoke<void>("set_clone_folders", { repo, folders }),
+  cloneState: (repo: string) => invoke<CloneState>("clone_state", { repo }),
+  cloneSize: (repo: string) => invoke<SizeEstimate>("clone_size", { repo }),
+  completeClone: (repo: string, action: CloneAction, more?: MoreHistory) =>
+    invoke<void>("complete_clone", { repo, action, more: more ?? null }),
   publishInfo: (repo: string, login: string) => invoke<PublishInfo>("publish_info", { repo, login }),
   publishRepo: (repo: string, login: string, owner: string, name: string, description: string, isPrivate: boolean) =>
     invoke<{ message: string; url: string }>("publish_repo", { repo, login, owner, name, description, private: isPrivate }),
   pullCheck: (repo: string) => invoke<Divergence>("pull_check", { repo }),
   pull: (repo: string, mode: "ff" | "merge" | "rebase") => invoke<string>("pull", { repo, mode }),
+  /** Fast-forward a branch that is not checked out to its upstream, without switching. */
+  pullBranch: (repo: string, branch: string) => invoke<string>("pull_branch", { repo, branch }),
   updateCheck: (repo: string, base: string) => invoke<Divergence>("update_check", { repo, base }),
   updateFrom: (repo: string, base: string, mode: "merge" | "rebase") => invoke<string>("update_from", { repo, base, mode }),
   stashList: (repo: string) => invoke<Stash[]>("stash_list", { repo }),
@@ -794,17 +1151,35 @@ export const api = {
   repoIdentity: (repo: string) => invoke<Identity>("repo_identity", { repo }),
   useProfile: (repo: string, id: string) => invoke<Identity>("use_profile", { repo, id }),
   githubStatus: (repo: string) => invoke<GithubStatus>("github_status", { repo }),
+  cachedForgeStatus: (repo: string) => invoke<GithubStatus | null>("cached_forge_status", { repo }),
   githubSignIn: (repo: string) => invoke<null>("github_sign_in", { repo }),
   pushBranch: (repo: string, branch: string) => invoke<string>("push_branch", { repo, branch }),
   prDraft: (repo: string, head: string, base: string) => invoke<PrDraft>("pr_draft", { repo, head, base }),
   createPr: (repo: string, head: string, base: string, title: string, body: string, draft: boolean) =>
     invoke<PullRequest>("create_pr", { repo, head, base, title, body, draft }),
+  fetchRequestHead: (repo: string, number: number) => invoke<string>("fetch_request_head", { repo, number }),
+  checkOutForkRequest: (repo: string, number: number) => invoke<string>("check_out_fork_request", { repo, number }),
+  runPipelineAgain: (repo: string, id: number) => invoke<string>("run_pipeline_again", { repo, id }),
+  releaseDraft: (repo: string, tag: string) => invoke<ReleaseDraft>("release_draft", { repo, tag }),
+  createRelease: (repo: string, release: NewRelease) => invoke<Release>("create_release", { repo, release }),
+  publishRelease: (repo: string, id: number) => invoke<Release>("publish_release", { repo, id }),
+  deleteReleaseDraft: (repo: string, id: number) => invoke<null>("delete_release_draft", { repo, id }),
+  attachReleaseFiles: (repo: string, attach: AttachFiles) => invoke<Release>("attach_release_files", { repo, attach }),
+  checkReleaseFiles: (repo: string, tag: string, paths: string[]) =>
+    invoke<AttachCheck>("check_release_files", { repo, tag, paths }),
+  cancelReleaseUpload: () => invoke<null>("cancel_release_upload"),
+  deleteReleaseFile: (repo: string, id: number, file: number) => invoke<Release>("delete_release_file", { repo, id, file }),
   getSettings: () => invoke<Settings>("get_settings"),
   saveSettings: (settings: Settings) => invoke<Settings>("save_settings", { settings }),
   detectIdes: (rescan = false) => invoke<Ide[]>("detect_ides", { rescan }),
   resolveIde: (repo: string) => invoke<ResolvedIde>("resolve_ide", { repo }),
   testIde: (repo: string, choice: IdeChoice) => invoke<null>("test_ide", { repo, choice }),
   aboutInfo: () => invoke<AboutInfo>("about_info"),
+  /** Writes a line to the backend's log file. Never throws. */
+  gitLog: () => invoke<GitCall[]>("git_log"),
+  openLogFolder: () => invoke<void>("open_log_folder"),
+  logFrontend: (level: "error" | "warn" | "info", message: string) =>
+    invoke<void>("log_frontend", { level, message }).catch(() => undefined),
   openInIde: (repo: string, file?: string, line?: number) =>
     invoke<null>("open_in_ide", { repo, file: file ?? null, line: line ?? null }),
 };

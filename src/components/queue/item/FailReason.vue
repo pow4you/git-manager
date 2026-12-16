@@ -11,8 +11,8 @@ defineProps<{ item: QueueItem }>();
 
 <style scoped>
 .reason {
-  margin-top: 0.125rem;
-  font-size: 0.75rem;
+  margin-top: var(--s2);
+  font-size: var(--fs-sm);
   color: var(--danger);
   white-space: pre-wrap;
   user-select: text;

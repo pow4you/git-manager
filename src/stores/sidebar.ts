@@ -2,11 +2,20 @@ import { defineStore } from "pinia";
 import { computed } from "vue";
 import type { Branch } from "@/api";
 import { branchTree, hasFolds } from "@/branchTree";
+import { fuzzyFind } from "@/fuzzy";
 import type { TreeRow } from "@/branchTree";
 import type { Role } from "@/layout";
 import { usePersisted } from "@/persisted";
 import { useBranchesStore } from "./branches";
 import { useRepoStore } from "./repo";
+import { useSidebarSectionsStore } from "./sidebarSections";
+
+/** The items whose text matches the filter, in their own order; all of them for an empty one. */
+export function filterList<T>(query: string, items: readonly T[], text: (item: T) => string): T[] {
+  if (!query.trim()) return [...items];
+  const hits = new Set(fuzzyFind(query, items, { text }).map((m) => m.item));
+  return items.filter((i) => hits.has(i));
+}
 
 export interface LocalSectionData {
   /** The layout role of its branches; null for the one "Local" list without a layout. */
@@ -29,17 +38,30 @@ const ORDER: Role[] = ["production", "testing", "integration", "work", "feature"
 export const useSidebarStore = defineStore("sidebar", () => {
   const repo = useRepoStore();
   const order = useBranchesStore();
+  const sections = useSidebarSectionsStore();
+  const filtering = computed(() => !!sections.filter.trim());
 
   /** Folded parent branches and folder keys. */
   const foldedList = usePersisted<string[]>("folded-branches", []);
-  const folded = computed(() => new Set(foldedList.value));
+  const storedFolds = computed(() => new Set(foldedList.value));
+  /** While filtering every folder and parent is open, so matches inside show. */
+  const folded = computed(() => (filtering.value ? new Set<string>() : storedFolds.value));
   function toggleFold(key: string) {
-    const next = new Set(folded.value);
+    const next = new Set(storedFolds.value);
     if (!next.delete(key)) next.add(key);
     foldedList.value = [...next];
   }
 
-  const local = computed(() => repo.branchInfo?.branches.filter((b) => b.kind === "local") ?? []);
+  const allLocal = computed(() => repo.branchInfo?.branches.filter((b) => b.kind === "local") ?? []);
+  const local = computed(() => filterList(sections.filter, allLocal.value, (b) => b.branch));
+  /** Remote branches matching the filter on their full name, so `origin/x` finds them. */
+  const remote = computed(() =>
+    filterList(
+      sections.filter,
+      (repo.branchInfo?.branches ?? []).filter((b) => b.kind === "remote" && b.remote),
+      (b) => b.name,
+    ),
+  );
 
   /** Local branches by role under a layout, else one "Local" list. */
   const localSections = computed<LocalSectionData[]>(() => {
@@ -51,15 +73,15 @@ export const useSidebarStore = defineStore("sidebar", () => {
     const r = repo.roles;
     if (!r) return [withRows(null, local.value)];
     return ORDER.map((role) => ({ role, branches: local.value.filter((b) => r.roleOf(b.branch) === role) }))
-      .filter((s) => s.branches.length || (s.role === "work" && r.period) || s.role === "feature")
+      .filter((s) => s.branches.length || (!filtering.value && ((s.role === "work" && r.period) || s.role === "feature")))
       .map((s) => withRows(s.role, s.branches));
   });
 
   /** Remote branches, one section per remote. */
   const remoteSections = computed<RemoteSectionData[]>(() => {
     const groups = new Map<string, Branch[]>();
-    for (const b of repo.branchInfo?.branches ?? []) {
-      if (b.kind !== "remote" || !b.remote) continue;
+    for (const b of remote.value) {
+      if (!b.remote) continue;
       if (!groups.has(b.remote)) groups.set(b.remote, []);
       groups.get(b.remote)!.push(b);
     }
@@ -69,5 +91,5 @@ export const useSidebarStore = defineStore("sidebar", () => {
     });
   });
 
-  return { folded, toggleFold, localSections, remoteSections };
+  return { folded, toggleFold, filtering, local, remote, localSections, remoteSections };
 });

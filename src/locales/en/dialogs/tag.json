@@ -1,0 +1,10 @@
+{
+  "title": "New tag",
+  "explained": "Tag {commit}.",
+  "name": "Name",
+  "namePlaceholder": "v1.0.0",
+  "annotated": "Annotated, with a message (recommended for releases)",
+  "message": "Message",
+  "push": "Push it to {remote}",
+  "submit": "Create tag"
+}

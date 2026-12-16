@@ -49,10 +49,10 @@ const r = provideReview(props.request);
 
 <style scoped>
 .head {
-  padding-bottom: 0.5rem;
+  padding-bottom: var(--s8);
 }
 
 .head :deep(h2) {
-  margin-bottom: 0.25rem;
+  margin-bottom: var(--s5);
 }
 </style>

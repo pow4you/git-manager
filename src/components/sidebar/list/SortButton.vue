@@ -12,26 +12,19 @@ function open(e: MouseEvent) {
 </script>
 
 <template>
-  <button class="sort" :title="t('sidebar.sort.button')" :aria-label="t('sidebar.sort.button')" @click="open">
+  <button class="sort quiet icon" :title="t('sidebar.sort.button')" :aria-label="t('sidebar.sort.button')" @click="open">
     <ArrowDownWideNarrowIcon :size="13" aria-hidden="true" />
   </button>
 </template>
 
 <style scoped>
 .sort {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 1.25rem;
   height: 1.25rem;
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
   color: var(--text-muted);
 }
 
 .sort:hover {
   color: var(--accent);
-  background: var(--bg-hover);
 }
 </style>

@@ -10,6 +10,7 @@ import BranchesSection from "./branches/BranchesSection.vue";
 import GeneralSection from "./general/GeneralSection.vue";
 import IdeSection from "./ide/IdeSection.vue";
 import SectionNav from "./nav/SectionNav.vue";
+import ShortcutsSection from "./shortcuts/ShortcutsSection.vue";
 import SettingsMessage from "./SettingsMessage.vue";
 import UnsavedChanges from "./UnsavedChanges.vue";
 
@@ -29,6 +30,7 @@ onMounted(form.start);
       <BranchesSection v-show="ui.settingsSection === 'branches'" />
       <IdeSection v-show="ui.settingsSection === 'ide'" />
       <AccountsSection v-show="ui.settingsSection === 'accounts'" />
+      <ShortcutsSection v-show="ui.settingsSection === 'shortcuts'" />
       <AboutSection v-show="ui.settingsSection === 'about'" />
     </div>
   </div>
@@ -43,7 +45,7 @@ onMounted(form.start);
 
 .content {
   overflow: auto;
-  padding: 0.75rem 1.5rem 1.5rem;
+  padding: var(--s13) var(--s21) var(--s21);
   max-width: 47.5rem;
 }
 </style>

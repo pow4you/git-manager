@@ -17,6 +17,7 @@ use crate::undo::{self, RefChange};
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Divergence {
+    /// The checked-out branch.
     pub branch: String,
     /// The other side, e.g. `origin/feature` or `origin/main`.
     pub other: String,
@@ -28,6 +29,7 @@ pub struct Divergence {
     pub conflicts: Vec<String>,
 }
 
+/// How many commits only `a` has and only `b` has (`rev-list --left-right --count`).
 fn counts(repo: &Path, a: &str, b: &str) -> Result<(usize, usize), String> {
     let out = git::run(
         repo,
@@ -37,6 +39,8 @@ fn counts(repo: &Path, a: &str, b: &str) -> Result<(usize, usize), String> {
     Ok((it.next().unwrap_or(0), it.next().unwrap_or(0)))
 }
 
+/// Compare HEAD with `other_ref` (shown as `other`): ahead, behind and, when both moved, the
+/// files a merge would conflict in.
 fn divergence(
     repo: &Path,
     branch: &str,
@@ -60,6 +64,7 @@ fn divergence(
     })
 }
 
+/// The upstream of `branch` (e.g. `origin/feature`), or an error saying there is none.
 fn upstream(repo: &Path, branch: &str) -> Result<String, String> {
     git::try_run(
         repo,
@@ -90,6 +95,79 @@ pub fn pull_check(repo: &Path) -> Result<Divergence, String> {
         git::run(repo, &["fetch", "--prune", &remote])?;
     }
     divergence(repo, &branch, &up, "@{upstream}")
+}
+
+/// Pull a branch that is not checked out, without switching to it: fetch its remote, then move
+/// the branch to its upstream when that is a fast-forward (`git fetch <remote>` and
+/// `git update-ref`, the same as `git fetch <remote> <branch>:<branch>`). Nothing in the work tree
+/// changes. Refuses the checked-out branch (use Pull), a branch checked out in another worktree,
+/// and a branch that has its own commits (switch to it to merge or rebase). Recorded for Undo.
+pub fn pull_branch(repo: &Path, branch: &str) -> Result<String, String> {
+    ensure_idle(repo)?;
+    if current_branch(repo).ok().as_deref() == Some(branch) {
+        return Err(format!("{branch} is checked out here. Use Pull."));
+    }
+    if let Some(w) = crate::worktrees::checked_out_elsewhere(repo, branch) {
+        return Err(format!(
+            "{branch} is checked out in {}. Pull it there, so its files move too.",
+            w.path
+        ));
+    }
+    let up = git::try_run(
+        repo,
+        &[
+            "rev-parse",
+            "--abbrev-ref",
+            "--symbolic-full-name",
+            &format!("{branch}@{{upstream}}"),
+        ],
+    )
+    .map(|s| s.trim().to_string())
+    .filter(|s| !s.is_empty())
+    .ok_or_else(|| format!("{branch} has no upstream branch yet. Push it first."))?;
+    let remote = git::try_run(
+        repo,
+        &["config", "--get", &format!("branch.{branch}.remote")],
+    )
+    .map(|s| s.trim().to_string())
+    .unwrap_or_else(|| "origin".into());
+    if remote != "." {
+        git::run(repo, &["fetch", "--prune", &remote])?;
+    }
+    let full = format!("refs/heads/{branch}");
+    let before = rev(repo, &full).ok_or_else(|| format!("There is no branch {branch}."))?;
+    let after = rev(repo, &format!("{branch}@{{upstream}}"))
+        .ok_or_else(|| format!("{up} is gone from the remote."))?;
+    let (ahead, behind) = counts(repo, &full, &after)?;
+    if behind == 0 {
+        return Ok(format!("{branch} is up to date with {up}."));
+    }
+    if ahead > 0 {
+        return Err(format!(
+            "{branch} and {up} have diverged ({ahead} and {behind} commits). Switch to {branch} to merge or rebase."
+        ));
+    }
+    // The old value makes git refuse if the branch moved since we looked.
+    git::run(
+        repo,
+        &[
+            "update-ref",
+            "-m",
+            &format!("pull: fast-forward {branch} to {up}"),
+            &full,
+            &after,
+            &before,
+        ],
+    )?;
+    undo::record(
+        repo,
+        &format!("Pull {up} into {branch}"),
+        vec![RefChange::branch(branch, Some(before), Some(after))],
+    )?;
+    Ok(format!(
+        "Pulled {behind} {} from {up} into {branch}.",
+        if behind == 1 { "commit" } else { "commits" }
+    ))
 }
 
 /// `mode`: `ff` (only fast-forward), `merge` or `rebase`.
@@ -147,6 +225,7 @@ fn base_ref(repo: &Path, base: &str) -> Result<String, String> {
     Err(format!("{base} is not a branch."))
 }
 
+/// Compare the checked-out branch with `base` (Update from).
 pub fn update_check(repo: &Path, base: &str) -> Result<Divergence, String> {
     let branch = current_branch(repo)?;
     let r = base_ref(repo, base)?;
@@ -182,6 +261,7 @@ pub fn update_from(repo: &Path, base: &str, mode: &str) -> Result<String, String
 
 // ----- stash -----
 
+/// One entry of the stash list.
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Stash {
@@ -189,12 +269,15 @@ pub struct Stash {
     pub hash: String,
     /// `stash@{n}` right now.
     pub name: String,
+    /// The message it was saved with.
     pub message: String,
     /// Branch it was made on.
     pub branch: Option<String>,
+    /// When it was made, unix seconds.
     pub time: i64,
 }
 
+/// The stash list, newest first; empty when there are no stashes.
 pub fn stash_list(repo: &Path) -> Result<Vec<Stash>, String> {
     let out = git::try_run(repo, &["stash", "list", "--format=%H%x1f%gd%x1f%gs%x1f%ct"])
         .unwrap_or_default();
@@ -227,6 +310,7 @@ pub fn stash_list(repo: &Path) -> Result<Vec<Stash>, String> {
         .collect())
 }
 
+/// The stash with this commit id, or an error asking to reload.
 fn find(repo: &Path, hash: &str) -> Result<Stash, String> {
     stash_list(repo)?
         .into_iter()
@@ -271,6 +355,7 @@ pub fn stash_save(repo: &Path, message: &str, untracked: bool) -> Result<Stash, 
         .ok_or_else(|| "The stash was not created.".into())
 }
 
+/// Files with unresolved conflicts.
 fn conflicted(repo: &Path) -> Vec<String> {
     git::try_run(repo, &["diff", "--name-only", "--diff-filter=U"])
         .map(|s| s.lines().map(str::to_string).collect())
@@ -303,6 +388,7 @@ pub fn stash_apply(repo: &Path, hash: &str, pop: bool) -> Result<String, String>
     }
 }
 
+/// Drop a stash; returns it so that it can be restored with [`stash_restore`].
 pub fn stash_drop(repo: &Path, hash: &str) -> Result<Stash, String> {
     let s = find(repo, hash)?;
     git::run(repo, &["stash", "drop", "-q", &s.name])?;
@@ -322,4 +408,84 @@ pub fn stash_restore(
     };
     git::run(repo, &["stash", "store", "-m", &subject, hash])?;
     Ok(format!("Restored the stash \"{message}\"."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::process::Command;
+
+    fn sh(dir: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .output()
+            .expect("git");
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    /// A remote with `main` and `feat`, and a clone that tracks both and has `main` checked out.
+    fn setup(name: &str) -> (PathBuf, PathBuf) {
+        let root =
+            std::env::temp_dir().join(format!("git-manager-pull-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let origin = root.join("origin");
+        std::fs::create_dir_all(&origin).unwrap();
+        sh(&origin, &["init", "-q", "-b", "main"]);
+        sh(&origin, &["config", "user.name", "T"]);
+        sh(&origin, &["config", "user.email", "t@example.com"]);
+        sh(&origin, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        sh(&origin, &["branch", "feat"]);
+        let app = root.join("app");
+        sh(&root, &["clone", "-q", origin.to_str().unwrap(), "app"]);
+        sh(&app, &["config", "user.name", "T"]);
+        sh(&app, &["config", "user.email", "t@example.com"]);
+        sh(&app, &["branch", "--track", "feat", "origin/feat"]);
+        sh(&origin, &["switch", "-q", "feat"]);
+        sh(&origin, &["commit", "-q", "--allow-empty", "-m", "two"]);
+        sh(&origin, &["commit", "-q", "--allow-empty", "-m", "three"]);
+        (origin, app)
+    }
+
+    #[test]
+    fn pulls_a_branch_that_is_not_checked_out() {
+        let (origin, app) = setup("ff");
+        let head = sh(&app, &["rev-parse", "HEAD"]);
+        let msg = pull_branch(&app, "feat").unwrap();
+        assert!(msg.contains("2 commits"), "{msg}");
+        assert_eq!(
+            sh(&app, &["rev-parse", "feat"]),
+            sh(&origin, &["rev-parse", "feat"])
+        );
+        assert_eq!(sh(&app, &["rev-parse", "HEAD"]), head);
+        assert_eq!(sh(&app, &["branch", "--show-current"]), "main");
+        assert!(pull_branch(&app, "feat").unwrap().contains("up to date"));
+        undo::undo_last(&app).unwrap();
+        assert_eq!(sh(&app, &["rev-parse", "feat"]), head);
+    }
+
+    #[test]
+    fn refuses_diverged_and_checked_out_branches() {
+        let (_origin, app) = setup("refuse");
+        assert!(pull_branch(&app, "main").unwrap_err().contains("Use Pull"));
+        sh(&app, &["switch", "-q", "feat"]);
+        sh(&app, &["commit", "-q", "--allow-empty", "-m", "mine"]);
+        sh(&app, &["switch", "-q", "main"]);
+        let before = sh(&app, &["rev-parse", "feat"]);
+        assert!(pull_branch(&app, "feat").unwrap_err().contains("diverged"));
+        assert_eq!(sh(&app, &["rev-parse", "feat"]), before);
+        sh(&app, &["branch", "solo"]);
+        assert!(
+            pull_branch(&app, "solo")
+                .unwrap_err()
+                .contains("no upstream")
+        );
+    }
 }

@@ -17,12 +17,15 @@ export const useSettingsStore = defineStore("settings", () => {
     staleDays: 90,
     refreshOnFocus: true,
     githubOnFocus: true,
+    fetchMinutes: 10,
     theme: readStored(THEME_KEY, "system", themeCodec),
     ide: null,
     repoIde: {},
     repoBranching: {},
     authorPictures: true,
     graphStashes: true,
+    logLevel: "",
+    forgeHosts: {},
   });
   const staleDays = computed(() => values.value.staleDays);
   /** Label for every "Open in ..." button. */

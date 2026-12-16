@@ -19,14 +19,14 @@ const diff = useDiff();
 .hunk-head {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.1875rem 0.375rem;
+  gap: var(--s8);
+  padding: var(--s3) var(--s5);
   background: var(--bg-subtle);
   border-bottom: 0.0625rem solid var(--border);
 }
 
 .hunk-head.readonly {
-  padding-left: 0.625rem;
+  padding-left: var(--s8);
 }
 
 .header {

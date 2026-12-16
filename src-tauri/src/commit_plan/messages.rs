@@ -6,15 +6,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::units::{Block, Changes, Kind, is_manifest, last_part};
 use crate::suggest::{self, FileSummary, Status, Suggestion, Touched, and_list, file_name, topic};
 
+/// The longest summary line a suggestion uses.
 const SUMMARY_MAX: usize = 72;
 /// Lines listed in a commit's description.
 const DESCRIBE_MAX: usize = 25;
 
 
+/// `s` when it fits in a summary line.
 fn fits(s: String) -> Option<String> {
     (s.len() <= SUMMARY_MAX).then_some(s)
 }
 
+/// The files of some paths by name (`a.ts, b.ts and c.ts`), or a count past three.
 fn files_phrase(paths: &[&str]) -> String {
     let names: Vec<String> = dedup(paths.iter().map(|p| file_name(p).to_string()));
     if names.len() > 3 {
@@ -24,6 +27,7 @@ fn files_phrase(paths: &[&str]) -> String {
     }
 }
 
+/// Items in first-seen order without repeats.
 fn dedup(items: impl Iterator<Item = String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for i in items {
@@ -34,6 +38,7 @@ fn dedup(items: impl Iterator<Item = String>) -> Vec<String> {
     out
 }
 
+/// A version without range operators or a `v` prefix (`^3.5` → `3.5`).
 fn clean_version(v: &str) -> &str {
     v.trim_start_matches(['^', '~', '=', '>', '<', ' ', 'v'])
 }
@@ -68,6 +73,7 @@ fn dependency_line(text: &str) -> Option<(String, String)> {
     looks_like_version(v).then(|| (name.to_string(), v.to_string()))
 }
 
+/// `Bump vue to 3.5` style summaries when the blocks are dependency changes in manifests.
 fn dependency_summary(ch: &Changes, blocks: &[&Block]) -> Option<String> {
     let mut plus: BTreeMap<String, String> = BTreeMap::new();
     let mut minus: BTreeMap<String, String> = BTreeMap::new();
@@ -213,6 +219,7 @@ fn move_summary(blocks: &[&Block]) -> Option<String> {
     fits(format!("Move {what} to {}", and_list(&targets))).or_else(|| fits(format!("Move {what}")))
 }
 
+/// `Rename a to b` when most code blocks make the same rename.
 fn rename_summary(blocks: &[&Block]) -> Option<String> {
     let code: Vec<&&Block> = blocks
         .iter()
@@ -276,6 +283,7 @@ fn definer_summary(blocks: &[&Block]) -> Option<String> {
         .or_else(|| fits(format!("Add {what} and use {it} in {} files", users.len())))
 }
 
+/// What happened to each file of the blocks (added, removed, changed), in order.
 fn file_summaries(ch: &Changes, blocks: &[&Block]) -> Vec<FileSummary> {
     let mut by_file: Vec<(usize, Touched, bool)> = Vec::new();
     for b in blocks {

@@ -18,10 +18,10 @@ defineProps<{ item: QueueItem }>();
 <style scoped>
 .item {
   display: flex;
-  gap: 0.625rem;
+  gap: var(--s8);
   align-items: flex-start;
-  padding: 0.5rem 0.625rem;
-  margin-bottom: 0.375rem;
+  padding: var(--s8) var(--s8);
+  margin-bottom: var(--s5);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   background: var(--bg);
@@ -40,7 +40,7 @@ defineProps<{ item: QueueItem }>();
 }
 
 .kind {
-  margin-top: 0.125rem;
+  margin-top: var(--s2);
 }
 
 .main {
@@ -50,7 +50,7 @@ defineProps<{ item: QueueItem }>();
 
 .actions {
   display: flex;
-  gap: 0.375rem;
+  gap: var(--s5);
   flex: none;
 }
 </style>

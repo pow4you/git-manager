@@ -3,7 +3,7 @@
 // that float over everything: drag ghost, folder drop, context menu and dialogs.
 import { onBeforeUnmount, onMounted } from "vue";
 import type { RepoEntry } from "./api";
-import { useRefreshOnFocus } from "./composables/useRefreshOnFocus";
+import { useAutoSync } from "./composables/useAutoSync";
 import { useSettingsDismiss } from "./composables/useSettingsDismiss";
 import { useNoticesStore } from "./stores/notices";
 import { useQueueStore } from "./stores/queue";
@@ -12,6 +12,7 @@ import { useSettingsStore } from "./stores/settings";
 import { usePickerStore } from "./stores/picker";
 import { useSearchStore } from "./stores/search";
 import { useGraphSearchStore } from "./stores/graphSearch";
+import { appShortcuts } from "./menus/app";
 import { useShortcuts } from "./shortcuts";
 import DialogHost from "@/components/app/DialogHost.vue";
 import FolderDropOverlay from "@/components/app/FolderDropOverlay.vue";
@@ -28,9 +29,11 @@ const queue = useQueueStore();
 const repos = useReposStore();
 const settings = useSettingsStore();
 
-useRefreshOnFocus();
+useAutoSync();
 const search = useSearchStore();
 useShortcuts({
+  // Most run the same actions as the picker and search everything, with the same checks.
+  ...appShortcuts(() => !!repos.current),
   branchPicker: () => repos.current && usePickerStore().toggle(),
   search: () => repos.current && search.toggle(),
   graphSearch: () => repos.current && useGraphSearchStore().show(),

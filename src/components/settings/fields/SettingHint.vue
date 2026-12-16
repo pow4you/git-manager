@@ -9,7 +9,7 @@ defineProps<{ error?: boolean }>();
 
 <style scoped>
 .hint {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
 }
 
 .error {

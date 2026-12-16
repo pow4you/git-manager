@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Box: reshape a branch: what it builds on, its commits as steps, what stands in the way, a
-// summary of the changes, and Apply.
+// Box: reshape a branch: what it builds on, its commits as steps, what stands in the way, where
+// it would stop on a conflict, a summary of the changes, and Apply.
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import DialogError from "@/components/ui/dialog/DialogError.vue";
@@ -10,6 +10,7 @@ import DialogHeader from "@/components/ui/dialog/DialogHeader.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import PlanBase from "./PlanBase.vue";
 import ReshapeProblems from "./ReshapeProblems.vue";
+import ReshapeStop from "./ReshapeStop.vue";
 import { provideReshape } from "./reshape";
 import StepList from "./StepList.vue";
 
@@ -26,6 +27,7 @@ const r = provideReshape(props.request);
       <div v-if="r.loading" class="muted">{{ t("dialogs.reshape.loading") }}</div>
       <StepList v-else />
       <ReshapeProblems />
+      <ReshapeStop />
     </div>
     <DialogError :error="r.error" />
     <DialogFooter>
@@ -40,16 +42,16 @@ const r = provideReshape(props.request);
 
 <style scoped>
 .head {
-  padding-bottom: 0.5rem;
+  padding-bottom: var(--s8);
 }
 
 .head :deep(h2) {
-  margin-bottom: 0.25rem;
+  margin-bottom: var(--s5);
 }
 
 .body {
   flex: 1;
   overflow: auto;
-  padding: 0.25rem 1.25rem 0.75rem;
+  padding: var(--s5) var(--s21) var(--s13);
 }
 </style>

@@ -30,7 +30,7 @@ export function t(key: MessageKey, params?: Params | number, plural?: number): s
   return params ? g.t(key, params) : g.t(key);
 }
 
-/** The same function for components, so templates read `t("toolbar.fetch")`. */
+/** The same function for components, so templates read `t("toolbar.sync")`. */
 export function useT() {
   return t;
 }

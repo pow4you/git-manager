@@ -66,14 +66,14 @@ const title = computed(() =>
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--s5);
 }
 
 .main {
   flex: 1 1 auto;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--s8);
   min-width: 0;
   text-align: left;
   border-color: transparent;
@@ -120,19 +120,19 @@ const title = computed(() =>
 .chips {
   flex: none;
   display: inline-flex;
-  margin-right: 0.25rem;
+  margin-right: var(--s5);
   border: 0.0625rem solid var(--border);
   border-radius: 0.3125rem;
   overflow: hidden;
 }
 
 .chip {
-  padding: 0 0.375rem;
+  padding: 0 var(--s5);
   border: none;
   border-radius: 0;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   line-height: 1.25rem;
 }
 
@@ -163,7 +163,7 @@ const title = computed(() =>
   left: 100%;
   z-index: 1;
   min-width: 12rem;
-  padding: 0.25rem;
+  padding: var(--s5);
   background: var(--bg);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);

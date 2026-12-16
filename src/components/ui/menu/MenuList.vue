@@ -118,7 +118,7 @@ defineExpose({ focusFirst });
 
 .separator {
   height: 0.0625rem;
-  margin: 0.25rem 0.375rem;
+  margin: var(--s5) var(--s5);
   background: var(--border);
 }
 </style>

@@ -34,7 +34,7 @@ const pieces = computed(() => {
 <style scoped>
 .code {
   white-space: pre;
-  padding-right: 0.75rem;
+  padding-right: var(--s13);
   font-family: inherit;
   user-select: text;
 }

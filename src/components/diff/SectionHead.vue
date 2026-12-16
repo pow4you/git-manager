@@ -25,10 +25,10 @@ h3 {
   z-index: 1;
   display: flex;
   align-items: baseline;
-  gap: 0.625rem;
+  gap: var(--s8);
   margin: 0;
-  padding: 0.375rem 0.75rem;
-  font-size: 0.75rem;
+  padding: var(--s5) var(--s13);
+  font-size: var(--fs-sm);
   font-weight: 600;
   background: var(--bg-subtle);
   border-bottom: 0.0625rem solid var(--border);

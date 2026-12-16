@@ -16,16 +16,21 @@ use crate::reshape::{
 use crate::resplit::{commit_tree, merge_trees};
 use crate::undo::{self, RefChange};
 
+/// What merging one branch into another would do, for the Merge dialog.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct MergePreview {
+    /// The branch to merge, local (`feature`) or remote-tracking (`origin/feature`).
     pub source: String,
+    /// The local branch that receives the merge.
     pub target: String,
     /// Commits of `source` that `target` does not have yet.
     pub commits: usize,
+    /// `target` already contains every commit of `source`.
     pub already_merged: bool,
     /// Files that would conflict; empty when the merge is clean.
     pub conflicts: Vec<String>,
+    /// `target` is checked out, so the merge runs in the work tree (and may stop for conflicts).
     pub target_checked_out: bool,
     /// Default merge commit message.
     pub message: String,
@@ -63,6 +68,8 @@ pub(crate) fn default_message(repo: &Path, source_ref: &str, source: &str, targe
     }
 }
 
+/// Count the commits to merge and find conflicts with `git merge-tree`, without touching
+/// any ref or the work tree.
 pub fn preview(repo: &Path, source: &str, target: &str) -> Result<MergePreview, String> {
     let sref = source_ref(repo, source)?;
     let tref = format!("refs/heads/{target}");
@@ -89,6 +96,9 @@ pub fn preview(repo: &Path, source: &str, target: &str) -> Result<MergePreview, 
     })
 }
 
+/// Merge `source` into `target` with a merge commit (`--no-ff`), recorded in the undo log.
+/// A checked-out target merges in the work tree and may stop for conflicts; any other target
+/// merges in memory and refuses when there are conflicts.
 pub fn merge(
     repo: &Path,
     source: &str,
@@ -160,5 +170,11 @@ pub fn merge(
 /// remote one exists (git's own `switch` guess).
 pub fn switch(repo: &Path, branch: &str) -> Result<(), String> {
     ensure_idle(repo)?;
+    if let Some(w) = crate::worktrees::checked_out_elsewhere(repo, branch) {
+        return Err(format!(
+            "{branch} is checked out in the worktree {}. Open that worktree instead, or check out another branch there first.",
+            w.path
+        ));
+    }
     git::run(repo, &["switch", branch]).map(|_| ())
 }

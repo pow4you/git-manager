@@ -30,8 +30,8 @@ const warning = computed(() => r.warning(props.card, props.col));
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 0.1875rem;
-  padding: 0.375rem 0.5rem;
+  gap: var(--s3);
+  padding: var(--s5) var(--s8);
   background: var(--bg);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
@@ -42,12 +42,12 @@ const warning = computed(() => r.warning(props.card, props.col));
 }
 
 .reason {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
 }
 
 .warn-text {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   color: var(--warn);
 }
 </style>

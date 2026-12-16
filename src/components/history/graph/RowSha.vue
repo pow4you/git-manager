@@ -11,10 +11,10 @@ defineProps<{ hash: string }>();
 .sha {
   flex: none;
   width: var(--col-sha);
-  padding: 0 0.5rem;
+  padding: 0 var(--s8);
   overflow: hidden;
   font-family: var(--mono);
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   white-space: nowrap;
 }
 </style>

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Element: brings the upstream branch into the checked-out one; shows how many commits are behind.
 // Hidden while the repository has no GitHub remote yet (Publish is shown instead).
+import { ArrowDownToLineIcon } from "lucide-vue-next";
+import ToolbarButton from "../ToolbarButton.vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import { useGithubStore } from "@/stores/github";
@@ -22,12 +24,15 @@ const title = computed(() => {
 </script>
 
 <template>
-  <button
+  <ToolbarButton
     v-if="repo.headBranch && !github.canPublish"
+    :icon="ArrowDownToLineIcon"
     :disabled="operations.busy || repo.opBlocked || !repo.headBranch.upstream"
+    :label="t('toolbar.pull')"
+    collapse="late"
     :title="title"
     @click="operations.pull"
   >
-    {{ t("toolbar.pull") }}<ToolbarCount v-if="repo.headBranch.behind">&darr;{{ repo.headBranch.behind }}</ToolbarCount>
-  </button>
+    <template #trail><ToolbarCount v-if="repo.headBranch.behind">&darr;{{ repo.headBranch.behind }}</ToolbarCount></template>
+  </ToolbarButton>
 </template>

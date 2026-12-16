@@ -67,7 +67,7 @@ useEscapeLayer(close);
   flex-direction: column;
   min-width: 15rem;
   max-width: min(26rem, 96vw);
-  padding: 0.25rem;
+  padding: var(--s5);
   background: var(--bg);
   color: var(--text);
   border: 0.0625rem solid var(--border);
@@ -82,14 +82,14 @@ useEscapeLayer(close);
 }
 
 .menu-title {
-  padding: 0.25rem 0.5rem;
-  font-size: 0.6875rem;
+  padding: var(--s5) var(--s8);
+  font-size: var(--fs-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .empty {
-  padding: 0.25rem 0.5rem;
+  padding: var(--s5) var(--s8);
 }
 </style>

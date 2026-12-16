@@ -10,9 +10,12 @@ use std::path::Path;
 use crate::git;
 use crate::reshape::rev;
 
+/// The branch config key (`branch.<name>.gm-parent`) that holds a branch's parent.
 const PARENT: &str = "gm-parent";
+/// The branch config key (`branch.<name>.gm-branch-off`) that turns child branches off.
 const BRANCH_OFF: &str = "gm-branch-off";
 
+/// The parent branches and branch-off choices of one repository, as read from its config.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Nesting {
     /// Child to parent, as stored; the parent may no longer exist.
@@ -43,6 +46,7 @@ impl Nesting {
     }
 }
 
+/// Read every branch's parent and branch-off choice from the repository's local config.
 pub fn load(repo: &Path) -> Nesting {
     let mut n = Nesting::default();
     let pattern = format!(r"^branch\..*\.({PARENT}|{BRANCH_OFF})$");
@@ -72,10 +76,13 @@ pub fn load(repo: &Path) -> Nesting {
     n
 }
 
+/// Whether `refs/heads/<name>` exists.
 fn local_exists(repo: &Path, name: &str) -> bool {
     rev(repo, &format!("refs/heads/{name}")).is_some()
 }
 
+/// Set `branch.<branch>.<var>` in the local config, or unset it with None (unsetting a key
+/// that is not set is fine).
 fn config_set(repo: &Path, branch: &str, var: &str, value: Option<&str>) -> Result<(), String> {
     let key = format!("branch.{branch}.{var}");
     match value {

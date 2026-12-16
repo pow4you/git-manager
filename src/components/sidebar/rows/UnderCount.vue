@@ -1,15 +1,10 @@
 <script setup lang="ts">
 // Element: how many branches a folded parent or folder holds.
+import ItemCount from "@/components/ui/ItemCount.vue";
+
 defineProps<{ count: number }>();
 </script>
 
 <template>
-  <span class="under muted">{{ count }}</span>
+  <ItemCount :count="count" />
 </template>
-
-<style scoped>
-.under {
-  flex: none;
-  font-size: 0.75rem;
-}
-</style>

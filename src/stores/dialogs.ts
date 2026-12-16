@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import type { CommitPlan, Divergence, StepAction } from "@/api";
+import type { CommitPlan, Divergence, Release, StepAction } from "@/api";
 
 /** Reshape opened from a shortcut: one commit's action, or a new order from dragging in the graph. */
 export interface ReshapePreset {
@@ -14,9 +14,13 @@ export interface ConfirmOptions {
   title: string;
   message: string;
   warning?: string;
+  /** Files the conflict check expects to conflict, under a sentence on what happens then. */
+  conflicts?: { message: string; files: string[] };
   /** The git command it runs, shown in the dialog. */
   command?: string;
   confirmLabel: string;
+  /** Lines shown in a small scrolling box, e.g. the changes a removal would lose. */
+  lines?: string[];
   danger?: boolean;
   note?: string;
 }
@@ -39,9 +43,19 @@ export interface DialogPayloads {
   commitTarget: { mode: "move" | "copy"; hash: string; subject: string };
   sync: { mode: "pull" | "update"; info: Divergence; bases?: string[] };
   stash: {};
+  /** `start`: a branch, tag or commit; `label` names a commit in the dialog. */
+  worktree: { start: string; label?: string };
+  /** `target`: the commit to tag; `label` names it in the dialog. */
+  tag: { target: string; label?: string };
   newRepo: {};
   clone: {};
+  /** Fetch what a partial clone lacks: more history, all files, other folders, every branch. */
+  completeClone: { action: "history" | "files" | "folders" | "branches" };
   publish: {};
+  /** `tag`: the tag to release; null picks the newest one without a release. */
+  release: { tag: string | null };
+  /** Files from this computer onto a draft release. */
+  attachFiles: { release: Release };
   confirm: ConfirmOptions & { resolve: (ok: boolean) => void };
 }
 export type DialogKind = keyof DialogPayloads;

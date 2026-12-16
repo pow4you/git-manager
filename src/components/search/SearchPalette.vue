@@ -88,17 +88,17 @@ function hover(key: string) {
   flex-direction: column;
   width: min(40rem, 94vw);
   max-height: 70vh;
-  padding: 0.375rem;
+  padding: var(--s5);
   background: var(--bg);
   border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-pop);
 }
 
 .field {
-  margin-bottom: 0.25rem;
-  padding: 0.4375rem 0.625rem;
-  font-size: 0.9375rem;
+  margin-bottom: var(--s5);
+  padding: var(--s8) var(--s8);
+  font-size: var(--fs-md);
 }
 
 .list {
@@ -107,7 +107,7 @@ function hover(key: string) {
 }
 
 .note {
-  padding: 0.375rem 0.5rem;
+  padding: var(--s5) var(--s8);
   color: var(--text-muted);
 }
 </style>

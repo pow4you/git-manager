@@ -16,12 +16,12 @@ const plan = useCommitPlanStore();
 <template>
   <form class="commit" @submit.prevent="plan.commit(true)" @keydown.enter.ctrl.prevent="plan.commit(true)">
     <div class="summary-row">
-      <SummaryInput class="grow" />
+      <SummaryInput class="wide" />
       <SuggestButton />
     </div>
     <DescriptionInput />
     <div class="commit-row">
-      <CommitButton class="grow" />
+      <CommitButton class="wide" />
       <CommitLaterButton />
     </div>
     <OrRule />
@@ -33,19 +33,21 @@ const plan = useCommitPlanStore();
 .commit {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
-  padding: 0.625rem 0.75rem;
+  gap: var(--s5);
+  padding: var(--s8) var(--s13);
   border-top: 0.0625rem solid var(--border);
   background: var(--bg-subtle);
+  /* The file list above and this form split the column φ : 1; the form grows past that only to fit. */
+  min-height: 38.2%;
 }
 
 .summary-row,
 .commit-row {
   display: flex;
-  gap: 0.375rem;
+  gap: var(--s5);
 }
 
-.grow {
+.wide {
   flex: 1;
   min-width: 0;
 }

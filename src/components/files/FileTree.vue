@@ -81,8 +81,13 @@ watch(
 .tree {
   list-style: none;
   margin: 0;
-  padding: 0.125rem 0;
+  padding: var(--s2) 0;
   overflow: auto;
   outline: none;
+}
+
+.tree:focus-visible :deep(.tree-item.active) {
+  outline: 0.0625rem solid var(--accent);
+  outline-offset: -0.0625rem;
 }
 </style>

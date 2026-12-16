@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // Box: the profile being made or edited: label, commit name and email (with the new account's
-// addresses offered), GitHub login; Cancel and Save.
+// addresses offered), login and its host (github.com, gitlab.com or a named host); Cancel and Save.
+import { computed } from "vue";
 import { t } from "@/i18n";
+import { useSettingsStore } from "@/stores/settings";
 import { useProfilesStore } from "@/stores/profiles";
 import CardTitle from "./CardTitle.vue";
 import CardActions from "./CardActions.vue";
@@ -9,6 +11,9 @@ import CardField from "./CardField.vue";
 import EditCard from "./EditCard.vue";
 
 const profiles = useProfilesStore();
+const settings = useSettingsStore();
+/** github.com, gitlab.com and the hosts named in Settings. */
+const hosts = computed(() => ["github.com", "gitlab.com", ...Object.keys(settings.values.forgeHosts)]);
 </script>
 
 <template>
@@ -35,6 +40,16 @@ const profiles = useProfilesStore();
       :placeholder="t('settings.accounts.loginPlaceholder')"
       spellcheck="false"
     />
+    <CardField
+      v-if="profiles.editing.login"
+      v-model="profiles.editing.host"
+      :label="t('settings.accounts.hostField')"
+      list="profile-hosts"
+      spellcheck="false"
+    />
+    <datalist id="profile-hosts">
+      <option v-for="h in hosts" :key="h" :value="h" />
+    </datalist>
     <CardActions>
       <button type="button" :disabled="profiles.busy" @click="profiles.edit(null)">{{ t("settings.accounts.cancel") }}</button>
       <button type="submit" class="primary" :disabled="profiles.busy">{{ t("settings.accounts.saveProfile") }}</button>

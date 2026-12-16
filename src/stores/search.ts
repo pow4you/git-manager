@@ -56,6 +56,7 @@ const SECTIONS: Record<SettingsSection, MessageKey> = {
   branches: "settings.sections.branches",
   ide: "settings.sections.ide",
   accounts: "settings.sections.accounts",
+  shortcuts: "settings.sections.shortcuts",
   about: "settings.sections.about",
 };
 
@@ -217,12 +218,13 @@ export const useSearchStore = defineStore("search", () => {
     })),
   );
 
-  /** A commit picked: History, with it selected (its details show even when it is older than the
-   * loaded graph). */
-  function showCommit(hash: string) {
+  /** A commit picked: History, with it selected, loading older pages down to it (its details
+   * show even when the graph does not have it). */
+  async function showCommit(hash: string) {
     ui.show("history");
+    const shown = await repo.loadUntil(hash);
     history.selectAndReveal(hash);
-    if (!repo.graph?.rows.some((r) => r.hash === hash)) notices.say(t("search.olderThanLoaded"));
+    if (!shown) notices.say(t("search.olderThanLoaded"));
   }
 
   /** Earlier picks rank first: up to 0.3 for the newest. */

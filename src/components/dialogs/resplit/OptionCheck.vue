@@ -15,6 +15,6 @@ defineProps<{ disabled?: boolean }>();
 .delete {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--s5);
 }
 </style>

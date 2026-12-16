@@ -13,7 +13,7 @@ defineProps<{ direction: "ahead" | "behind"; count: number }>();
 
 <style scoped>
 .count {
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }

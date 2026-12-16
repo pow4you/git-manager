@@ -8,7 +8,7 @@ defineProps<{ branch: Branch }>();
 </script>
 
 <template>
-  <button class="more" :title="t('sidebar.more')" @click.stop="openBranchMenu(branch, $event.clientX, $event.clientY)">
+  <button class="more quiet" :title="t('sidebar.more')" @click.stop="openBranchMenu(branch, $event.clientX, $event.clientY)">
     ...
   </button>
 </template>
@@ -17,10 +17,8 @@ defineProps<{ branch: Branch }>();
 /* Hidden until the row is hovered; the row shows it. */
 .more {
   display: none;
-  padding: 0 0.3125rem;
-  font-size: 0.6875rem;
+  padding: 0 var(--s5);
+  font-size: var(--fs-xs);
   line-height: 1rem;
-  border-color: transparent;
-  background: transparent;
 }
 </style>

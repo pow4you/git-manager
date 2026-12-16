@@ -8,17 +8,17 @@
 
 <style scoped>
 :where(.warning) {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--s8);
 }
 
 .warning {
-  padding: 0.5rem 0.75rem;
+  padding: var(--s8) var(--s13);
   border-radius: var(--radius);
   background: var(--diff-del);
 }
 
 .warning :slotted(p) {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--s8);
 }
 
 .warning :slotted(p:last-child) {

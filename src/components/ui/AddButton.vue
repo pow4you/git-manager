@@ -6,27 +6,21 @@ defineProps<{ title: string; label: string; disabled?: boolean }>();
 </script>
 
 <template>
-  <button class="add" :disabled="disabled" :title="title" :aria-label="label">
+  <button class="add quiet icon" :disabled="disabled" :title="title" :aria-label="label">
     <PlusIcon :size="13" aria-hidden="true" />
   </button>
 </template>
 
 <style scoped>
+/* The app's .quiet .icon button, small and muted, for section headers. */
 .add {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 1.25rem;
   height: 1.25rem;
-  margin-right: -0.375rem;
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
+  margin-right: calc(var(--s5) * -1);
   color: var(--text-muted);
 }
 
 .add:hover:not(:disabled) {
   color: var(--accent);
-  background: var(--bg-hover);
 }
 </style>

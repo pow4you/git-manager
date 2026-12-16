@@ -6,45 +6,54 @@ import { t } from "@/i18n";
 import { useOperationsStore } from "@/stores/operations";
 import { usePickerStore } from "@/stores/picker";
 import { shortcutLabel } from "@/shortcuts";
+import ToolbarButton from "../ToolbarButton.vue";
 
 const operations = useOperationsStore();
 const picker = usePickerStore();
 </script>
 
 <template>
-  <button class="current" :title="t('toolbar.branch.title', { branch: operations.headLabel, shortcut: shortcutLabel('branchPicker') })" @click="picker.toggle()">
-    <span class="label muted">{{ t("toolbar.branch.label") }}</span>
+  <ToolbarButton
+    class="current"
+    :open="picker.open"
+    :title="t('toolbar.branch.title', { branch: operations.headLabel, shortcut: shortcutLabel('branchPicker') })"
+    @click="picker.toggle()"
+  >
+    <template #lead><span class="label">{{ t("toolbar.branch.label") }}</span></template>
     <span class="name">{{ operations.headLabel }}</span>
-    <ChevronDownIcon class="caret muted" :size="14" :stroke-width="2" aria-hidden="true" />
-  </button>
+    <template #trail><ChevronDownIcon class="caret" :size="14" :stroke-width="2" aria-hidden="true" /></template>
+  </ToolbarButton>
 </template>
 
 <style scoped>
 .current {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
+  flex: 0 1 auto;
   max-width: 22rem;
-  min-width: 0;
-  border-color: transparent;
-  background: transparent;
 }
 
 .label {
-  font-size: 0.6875rem;
-  white-space: nowrap;
+  flex: none;
+  /* The label goes first when the toolbar runs out of room. */
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-muted);
 }
 
 .name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
   font-weight: 600;
 }
 
 .caret {
   flex: none;
-  align-self: center;
+  opacity: 0.7;
+}
+
+@container toolbar (max-width: 60rem) {
+  .label {
+    display: none;
+  }
 }
 </style>

@@ -26,22 +26,22 @@ const win = defineModel<SpreadWindow>({ required: true });
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.875rem;
+  gap: var(--s8) var(--s13);
 }
 
 label {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--s5);
 }
 
 .days {
   display: inline-flex;
-  gap: 0.375rem;
+  gap: var(--s5);
 }
 
 .day {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
 }
 
 input {
@@ -50,7 +50,7 @@ input {
   background: var(--bg);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 0.125rem 0.3125rem;
+  padding: var(--s2) var(--s5);
 }
 
 .num {

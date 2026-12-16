@@ -26,12 +26,12 @@ const form = useSettingsFormStore();
 }
 
 td {
-  padding: 0.1875rem 0.75rem 0.1875rem 0;
+  padding: var(--s3) var(--s13) var(--s3) 0;
   vertical-align: top;
 }
 
 .path {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   word-break: break-all;
 }
 </style>

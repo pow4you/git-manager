@@ -1,0 +1,8 @@
+#!/bin/sh
+# Time the reads Git Manager makes when it opens a repository (M24 step 1).
+# Usage: scripts/bench <repo>...
+# Builds the release binary and runs it with --bench; see src-tauri/src/bench.rs.
+set -e
+cd "$(dirname "$0")/.."
+cargo build --release --manifest-path src-tauri/Cargo.toml
+exec src-tauri/target/release/git-manager --bench "$@"

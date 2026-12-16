@@ -25,7 +25,7 @@ defineProps<{ row: ReshapeRow; index: number }>();
 .row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--s8);
 }
 
 .handle {
@@ -48,7 +48,7 @@ defineProps<{ row: ReshapeRow; index: number }>();
 }
 
 .when {
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   white-space: nowrap;
 }
 </style>

@@ -42,13 +42,13 @@ watch(
 .who {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--s8);
 }
 
 dl {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 0.125rem 0.75rem;
+  gap: var(--s2) var(--s13);
   margin: 0;
 }
 </style>

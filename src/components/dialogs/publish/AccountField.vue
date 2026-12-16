@@ -13,7 +13,7 @@ const p = usePublish();
   <DialogField :label="t('dialogs.publish.account')">
     <span class="row">
       <AvatarImg :login="p.account" :size="1.25" />
-      <DialogSelect v-model="p.account" class="grow" :disabled="p.busy || !p.accounts.length">
+      <DialogSelect v-model="p.account" class="wide" :disabled="p.busy || !p.accounts.length">
         <option v-for="a in p.accounts" :key="a" :value="a">{{ a }}</option>
       </DialogSelect>
     </span>
@@ -24,10 +24,10 @@ const p = usePublish();
 .row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--s8);
 }
 
-.grow {
+.wide {
   flex: 1;
 }
 </style>

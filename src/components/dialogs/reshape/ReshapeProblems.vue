@@ -13,8 +13,8 @@ const r = useReshape();
 
 <style scoped>
 .problems {
-  margin: 0.625rem 0 0;
-  padding-left: 1.125rem;
+  margin: var(--s8) 0 0;
+  padding-left: var(--s21);
   color: var(--danger);
 }
 </style>

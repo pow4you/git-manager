@@ -33,12 +33,12 @@ input {
   background: var(--bg);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 0.25rem 0.5rem;
+  padding: var(--s5) var(--s8);
   user-select: text;
 }
 
 .num {
   width: 4.5rem;
-  margin: 0 0.25rem;
+  margin: 0 var(--s5);
 }
 </style>

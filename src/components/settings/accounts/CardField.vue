@@ -18,7 +18,7 @@ label {
   display: grid;
   grid-template-columns: 8.75rem 1fr;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--s8);
 }
 
 input {
@@ -27,7 +27,7 @@ input {
   background: var(--bg);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 0.25rem 0.5rem;
+  padding: var(--s5) var(--s8);
   user-select: text;
 }
 </style>

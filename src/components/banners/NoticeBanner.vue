@@ -24,8 +24,8 @@ const notices = useNoticesStore();
 .notice-bar {
   display: flex;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.375rem 0.75rem;
+  gap: var(--s13);
+  padding: var(--s5) var(--s13);
   border-bottom: 0.0625rem solid var(--border);
   background: var(--diff-add);
   user-select: text;

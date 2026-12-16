@@ -27,11 +27,11 @@ const isStash = computed(() => repo.stashes.some((s) => s.hash === props.commit.
 
 <style scoped>
 header {
-  padding: 0.875rem 1rem 0.625rem;
+  padding: var(--s13) var(--s13) var(--s8);
   border-bottom: 0.0625rem solid var(--border);
 }
 
 .actions {
-  margin-top: 0.625rem;
+  margin-top: var(--s8);
 }
 </style>

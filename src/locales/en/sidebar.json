@@ -12,13 +12,28 @@
     "integration": "Integration",
     "work": "Work",
     "feature": "Features",
-    "stashes": "Stashes"
+    "stashes": "Stashes",
+    "remote": "Remote",
+    "worktrees": "Worktrees",
+    "pulls": "Pull requests",
+    "merges": "Merge requests",
+    "pipelines": "Pipelines",
+    "releases": "Releases",
+    "tags": "Tags"
   },
   "empty": {
     "local": "No local branches.",
     "work": "None yet.",
     "feature": "No feature branches.",
-    "stashes": "No stashes."
+    "stashes": "No stashes.",
+    "noMatches": "Nothing matches.",
+    "remote": "No remote branches.",
+    "worktrees": "Only this folder. Make another from a branch or commit menu, or with +.",
+    "pulls": "No open pull requests.",
+    "merges": "No open merge requests.",
+    "pipelines": "No runs on these branches yet.",
+    "releases": "No releases.",
+    "tags": "No tags."
   },
   "newBranch": "New branch...",
   "newBranchLabel": "New branch",
@@ -48,8 +63,9 @@
   "promoteTitle": "Merge {branch} into {target} with a merge commit",
   "groups": "{n} changes",
   "groupsTitle": "Its commits fall into {n} independent changes. Click to put them on separate branches.",
-  "pr": "#{number} {title}, by {author}",
-  "prDraft": "#{number} {title} (draft), by {author}",
+  "pr": "{sign}{number} {title}, by {author}",
+  "forgeAge": "Showing what it said {when}.",
+  "prDraft": "{sign}{number} {title} (draft), by {author}",
   "checks": {
     "failed": "{n} failed",
     "pending": "{n} running",
@@ -76,5 +92,67 @@
     "recent": "Recently used",
     "committed": "Recently committed",
     "name": "By name"
-  }
+  },
+  "thisClone": {
+    "title": "This clone",
+    "history": "Since {date}",
+    "fetchMore": "Fetch more",
+    "files": "Files when needed",
+    "downloadAll": "Download",
+    "folders": "{n} folder | {n} folders",
+    "topOnly": "Top-level files only",
+    "changeFolders": "Change",
+    "branch": "Only {branch}",
+    "fetchBranches": "Fetch all"
+  },
+  "sectionBar": {
+    "hint": "Click to fold, double-click to give it the whole height",
+    "restore": "Double-click to give the other sections their room back"
+  },
+  "resizeSection": "Drag to resize; double-click for the natural height",
+  "filter": {
+    "placeholder": "Filter",
+    "clear": "Clear the filter"
+  },
+  "sectionsMenu": "Sections",
+  "newWorktree": "New worktree...",
+  "newWorktreeLabel": "New worktree",
+  "prune": "Forget {n} missing | Forget {n} missing",
+  "pruneTitle": "Forget worktrees whose folders are gone (git worktree prune)",
+  "newTag": "Tag the checked-out commit...",
+  "newTagLabel": "New tag",
+  "checkTags": "Ask the remotes which tags they have (git ls-remote --tags)",
+  "checkTagsWhen": "Ask the remotes which tags they have (git ls-remote --tags). Last asked {when}.",
+  "worktree": {
+    "onBranch": "On {branch}",
+    "detached": "Detached HEAD",
+    "current": "Open in this window",
+    "openHint": "Double-click to open it in this window",
+    "changes": "{n} change | {n} changes",
+    "changesTitle": "{n} uncommitted change | {n} uncommitted changes",
+    "locked": "locked",
+    "missing": "missing",
+    "missingTitle": "The folder is gone. Remove it from the list in its menu.",
+    "branchElsewhere": "{branch} is checked out in the worktree {path}. Double-click to open it."
+  },
+  "tag": {
+    "localOnly": "local",
+    "localOnlyTitle": "Only here: not pushed to {remote}",
+    "remoteOnly": "remote",
+    "remoteOnlyTitle": "Only on {remote}: not fetched here",
+    "differs": "differs",
+    "differsTitle": "{remote} has a tag of this name on another commit",
+    "annotated": "Annotated tag",
+    "lightweight": "Lightweight tag"
+  },
+  "pull": {
+    "branches": "{head} into {base}",
+    "by": "By {author}",
+    "openHint": "Double-click to open it on {forge}",
+    "draft": "draft"
+  },
+  "checkTagsFailed": "The last check could not reach:",
+  "dropIntoFolder": "Move into {folder}/ (git branch -m)",
+  "dropToTop": "Move out of its folder (git branch -m)",
+  "checkTagsUnreachable": "unreachable"
 }

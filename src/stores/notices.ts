@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import { errorText } from "@/api";
+import { api, errorText } from "@/api";
 
 /** A button shown next to one notice, and only while that notice is. */
 export interface NoticeAction {
@@ -12,6 +12,8 @@ export interface NoticeAction {
 /** The error bar and the notice bar under the toolbar. */
 export const useNoticesStore = defineStore("notices", () => {
   const error = ref<string | null>(null);
+  /** When the error was shown (ms), so the Git log can find the command behind it. */
+  const errorAt = ref(0);
   const notice = ref<string | null>(null);
   /** "Open on GitHub" next to the notice. */
   const url = ref<string | null>(null);
@@ -27,6 +29,9 @@ export const useNoticesStore = defineStore("notices", () => {
   /** Shows an error: a message, or anything thrown by the backend. */
   function fail(e: unknown) {
     error.value = errorText(e);
+    errorAt.value = Date.now();
+    // Every error the user sees also goes to the log file.
+    void api.logFrontend("error", error.value);
   }
 
   function clearError() {
@@ -43,5 +48,5 @@ export const useNoticesStore = defineStore("notices", () => {
     dismissNotice();
   }
 
-  return { error, notice, url, action, say, fail, clearError, dismissNotice, clear };
+  return { error, errorAt, notice, url, action, say, fail, clearError, dismissNotice, clear };
 });

@@ -25,16 +25,16 @@ import NewRepoButton from "@/components/toolbar/repo/NewRepoButton.vue";
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: var(--s8);
 }
 
 h1 {
   margin: 0;
-  font-size: 1.125rem;
+  font-size: var(--fs-xl);
 }
 
 .actions {
   display: flex;
-  gap: 0.375rem;
+  gap: var(--s5);
 }
 </style>

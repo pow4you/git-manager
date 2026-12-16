@@ -7,10 +7,12 @@ import type { DialogKind } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
+import AttachFilesDialog from "@/components/dialogs/attachFiles/AttachFilesDialog.vue";
 import BranchDialog from "@/components/dialogs/branch/BranchDialog.vue";
 import CleanupDialog from "@/components/dialogs/cleanup/CleanupDialog.vue";
 import CloneDialog from "@/components/dialogs/clone/CloneDialog.vue";
 import CommitTargetDialog from "@/components/dialogs/commitTarget/CommitTargetDialog.vue";
+import CompleteCloneDialog from "@/components/dialogs/completeClone/CompleteCloneDialog.vue";
 import ConfirmDialog from "@/components/dialogs/confirm/ConfirmDialog.vue";
 import CreatePrDialog from "@/components/dialogs/createPr/CreatePrDialog.vue";
 import MergeDialog from "@/components/dialogs/merge/MergeDialog.vue";
@@ -18,21 +20,26 @@ import NewRepoDialog from "@/components/dialogs/newRepo/NewRepoDialog.vue";
 import ParentDialog from "@/components/dialogs/parent/ParentDialog.vue";
 import PublishDialog from "@/components/dialogs/publish/PublishDialog.vue";
 import RedateDialog from "@/components/dialogs/redate/RedateDialog.vue";
+import ReleaseDialog from "@/components/dialogs/release/ReleaseDialog.vue";
 import ReshapeDialog from "@/components/dialogs/reshape/ReshapeDialog.vue";
 import ResplitDialog from "@/components/dialogs/resplit/ResplitDialog.vue";
 import ReviewSheet from "@/components/dialogs/review/ReviewSheet.vue";
 import ScheduleDialog from "@/components/dialogs/schedule/ScheduleDialog.vue";
 import StashDialog from "@/components/dialogs/stash/StashDialog.vue";
 import SyncDialog from "@/components/dialogs/sync/SyncDialog.vue";
+import TagDialog from "@/components/dialogs/tag/TagDialog.vue";
+import WorktreeDialog from "@/components/dialogs/worktree/WorktreeDialog.vue";
 
 const dialogs = useDialogsStore();
 const repo = useRepoStore();
 const repos = useReposStore();
 
 const components: Record<DialogKind, Component> = {
+  attachFiles: AttachFilesDialog,
   branch: BranchDialog,
   cleanup: CleanupDialog,
   clone: CloneDialog,
+  completeClone: CompleteCloneDialog,
   commitTarget: CommitTargetDialog,
   confirm: ConfirmDialog,
   createPr: CreatePrDialog,
@@ -41,12 +48,15 @@ const components: Record<DialogKind, Component> = {
   parent: ParentDialog,
   publish: PublishDialog,
   redate: RedateDialog,
+  release: ReleaseDialog,
   reshape: ReshapeDialog,
   resplit: ResplitDialog,
   review: ReviewSheet,
   schedule: ScheduleDialog,
   stash: StashDialog,
   sync: SyncDialog,
+  tag: TagDialog,
+  worktree: WorktreeDialog,
 };
 
 /** Dialogs that also work without an open repository; the others wait for its branches. */

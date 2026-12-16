@@ -1,5 +1,5 @@
-import { computed, reactive, ref } from "vue";
-import type { OperationState } from "@/api";
+import { computed, onMounted, reactive, ref } from "vue";
+import type { CommitTargetCheck, OperationState } from "@/api";
 import { api } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
@@ -8,6 +8,7 @@ import { useNoticesStore } from "@/stores/notices";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
+import { useSettingsStore } from "@/stores/settings";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 
 /** Move or copy one commit: the target branch, what that does, and doing it. */
@@ -26,6 +27,34 @@ function create(request: DialogRequest<"commitTarget">) {
   );
   const target = ref(targets.value.find((b) => b !== current.value) ?? targets.value[0] ?? "");
 
+  // Conflict check before acting: every target is tried in memory once, when the dialog opens.
+  // Submitting waits for it; if the check itself fails, the action stays possible, since the
+  // backend refuses a move or copy that would conflict anyway.
+  const check = ref<CommitTargetCheck | null>(null);
+  const checking = ref(true);
+  onMounted(async () => {
+    const path = repos.current?.path;
+    if (path && targets.value.length)
+      check.value = await api.checkCommitTargets(path, hash, targets.value, mode === "move").catch(() => null);
+    checking.value = false;
+  });
+  /** Files that conflict when the commit lands on `b`; empty while unchecked or clean. */
+  const conflictsOn = (b: string) => check.value?.targets.find((c) => c.target === b)?.files ?? [];
+  const conflicts = computed(() => {
+    const refusal = check.value?.refusal;
+    if (refusal) return { files: [] as string[], refuses: true, message: refusal };
+    const files = conflictsOn(target.value);
+    if (files.length) {
+      // Only a copy onto the checked-out branch runs in the work tree and can stop for them.
+      const key = mode === "copy" && target.value === current.value ? "conflictsHere" : "conflictsElsewhere";
+      return { files, refuses: key === "conflictsElsewhere", message: t(`dialogs.commitTarget.${key}`, { target: target.value, ide: useSettingsStore().ideName }, files.length) };
+    }
+    const replay = check.value?.replay;
+    if (replay)
+      return { files: replay.files, refuses: true, message: t("dialogs.commitTarget.replayConflicts", { subject: replay.subject, current: current.value ?? "" }, replay.files.length) };
+    return null;
+  });
+
   const explanation = computed(() => {
     if (mode === "move")
       return t("dialogs.commitTarget.moveExplained", { subject, target: target.value, current: current.value ?? "" });
@@ -43,7 +72,7 @@ function create(request: DialogRequest<"commitTarget">) {
   const close = () => dialogs.close(request);
   async function submit() {
     const path = repos.current?.path;
-    if (!target.value || busy.value || !path) return;
+    if (!target.value || busy.value || checking.value || !path || conflicts.value?.refuses) return;
     await run(async () => {
       let message: string;
       let state: OperationState | null = null;
@@ -60,7 +89,23 @@ function create(request: DialogRequest<"commitTarget">) {
     });
   }
 
-  return reactive({ busy, error, mode, short, subject, current, targets, target, explanation, command, close, submit });
+  return reactive({
+    busy,
+    error,
+    mode,
+    short,
+    subject,
+    current,
+    targets,
+    target,
+    checking,
+    conflictsOn,
+    conflicts,
+    explanation,
+    command,
+    close,
+    submit,
+  });
 }
 
 const context = dialogContext<ReturnType<typeof create>>("commitTarget");

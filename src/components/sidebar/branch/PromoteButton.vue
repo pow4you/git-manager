@@ -35,8 +35,8 @@ const target = computed(() => {
 <style scoped>
 .row-action {
   flex: none;
-  padding: 0 0.375rem;
-  font-size: 0.6875rem;
+  padding: 0 var(--s5);
+  font-size: var(--fs-xs);
   line-height: 1rem;
   font-weight: 500;
 }

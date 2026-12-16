@@ -20,8 +20,8 @@ const preview = computed(() => r.previews.get(props.column.id));
 
 <style scoped>
 .status {
-  margin: 0.125rem;
-  font-size: 0.75rem;
+  margin: var(--s2);
+  font-size: var(--fs-sm);
 }
 
 .bad {

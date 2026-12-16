@@ -1,0 +1,11 @@
+{
+  "remove": {
+    "title": "Remove worktree {name}?",
+    "message": "The folder {path} is deleted, and git forgets the worktree.",
+    "messageChanges": "{name} has {n} uncommitted change. Removing the worktree deletes its folder and throws it away. | {name} has {n} uncommitted changes. Removing the worktree deletes its folder and throws them away.",
+    "confirm": "Remove",
+    "confirmChanges": "Remove and lose the changes",
+    "noteBranch": "The branch {branch} and its commits stay.",
+    "messageIgnored": "{name} has no uncommitted changes, but the ignored files below are deleted with its folder."
+  }
+}

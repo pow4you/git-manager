@@ -35,7 +35,7 @@ const newTime = computed(() => r.times[props.index - r.startIndex]);
 
 <style scoped>
 td {
-  padding: 0.25rem 0.5rem;
+  padding: var(--s5) var(--s8);
   border-bottom: 0.0625rem solid var(--border);
 }
 
@@ -45,7 +45,7 @@ input {
   background: var(--bg);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 0.125rem 0.3125rem;
+  padding: var(--s2) var(--s5);
 }
 
 tr.kept td {

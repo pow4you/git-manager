@@ -1,5 +1,5 @@
 {
-  "olderThanLoaded": "{branch} points to a commit older than the loaded history.",
+  "olderThanLoaded": "{branch} points to a commit that the graph does not show.",
   "workTree": "Uncommitted changes ({n} file, +{added} -{deleted}) | Uncommitted changes ({n} files, +{added} -{deleted})",
   "detail": {
     "loading": "Loading...",
@@ -20,7 +20,8 @@
   "previewHint": "Click a file to preview it",
   "graph": {
     "empty": "No commits yet.",
-    "truncated": "Older history not shown ({n} most recent commits). Click to load more.",
+    "truncated": "Older history not loaded yet ({n} most recent commits). Click to load more.",
+    "loadingOlder": "Loading older commits...",
     "refTitle": "{name} (double-click to check out, right-click for branch actions, drag onto a branch to merge)",
     "reorderHint": "Reorder here in Reshape...",
     "remoteTitle": "Also on {remote}, at the same commit",
@@ -30,7 +31,9 @@
     "fold": "Fold this merge: hide the commits it brought in (←)",
     "unfold": "Show the {n} commits this merge brought in (→)",
     "foldedRef": "{name}: inside the folded merge",
-    "stashOn": "on {branch}"
+    "stashOn": "on {branch}",
+    "shallow": "history stops here",
+    "shallowTitle": "This clone is shallow: older commits were not downloaded"
   },
   "workTreeDetail": {
     "title": "Uncommitted changes",

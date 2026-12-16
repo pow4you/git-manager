@@ -9,8 +9,8 @@
 <style scoped>
 .kind {
   flex: none;
-  padding: 0 0.3125rem;
-  font-size: 0.625rem;
+  padding: 0 var(--s5);
+  font-size: var(--fs-xs);
   line-height: 0.9375rem;
   border-radius: 0.5rem;
   background: var(--bg-subtle);

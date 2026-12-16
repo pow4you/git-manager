@@ -25,8 +25,8 @@ const s = useSync();
 .choices {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 0.5rem 0.75rem;
-  margin: 0.5rem 0 0;
+  gap: var(--s8) var(--s13);
+  margin: var(--s8) 0 0;
 }
 
 dt {
@@ -35,14 +35,14 @@ dt {
 
 dd {
   display: grid;
-  gap: 0.125rem;
+  gap: var(--s2);
   margin: 0;
 }
 
 .command {
-  margin: 0.5rem 0 0;
+  margin: var(--s8) 0 0;
   font-family: var(--mono);
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }

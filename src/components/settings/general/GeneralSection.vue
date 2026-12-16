@@ -1,18 +1,23 @@
 <script setup lang="ts">
-// Box: General: theme, when remote branches count as stale, reloading on focus, and what the
-// history graph shows.
+// Box: General: theme, when remote branches count as stale, staying in sync (background fetch,
+// reloading on focus), which hosts run GitHub or GitLab, what the history graph shows, and how
+// much goes into the log files.
 import { t } from "@/i18n";
 import CheckRow from "../fields/CheckRow.vue";
 import DraftInput from "../fields/DraftInput.vue";
 import SectionTitle from "../fields/SectionTitle.vue";
 import SettingHint from "../fields/SettingHint.vue";
 import SettingRow from "../fields/SettingRow.vue";
+import SettingSelect from "../fields/SettingSelect.vue";
+import type { LogLevel } from "@/api";
 import { useSettingsStore } from "@/stores/settings";
 import { useSettingsFormStore } from "@/stores/settingsForm";
+import ForgeHostsRow from "./ForgeHostsRow.vue";
 import ThemeSwitch from "./ThemeSwitch.vue";
 
 const form = useSettingsFormStore();
 const settings = useSettingsStore();
+const LOG_LEVELS: LogLevel[] = ["", "error", "warn", "info", "debug", "trace"];
 </script>
 
 <template>
@@ -29,6 +34,14 @@ const settings = useSettingsStore();
       </span>
       <SettingHint>{{ t("settings.general.staleHint") }}</SettingHint>
     </SettingRow>
+    <SettingRow :label="t('settings.general.fetch')">
+      <span>
+        {{ t("settings.general.fetchBefore") }}
+        <DraftInput field="fetchMinutes" num min="0" max="1440" />
+        {{ t("settings.general.fetchAfter") }}
+      </span>
+      <SettingHint>{{ t("settings.general.fetchHint") }}</SettingHint>
+    </SettingRow>
     <CheckRow
       :model-value="settings.values.refreshOnFocus"
       @update:model-value="form.update({ refreshOnFocus: $event })"
@@ -40,6 +53,7 @@ const settings = useSettingsStore();
       @update:model-value="form.update({ githubOnFocus: $event })"
       >{{ t("settings.general.githubOnFocus") }}</CheckRow
     >
+    <ForgeHostsRow />
     <CheckRow
       :model-value="settings.values.authorPictures"
       @update:model-value="form.update({ authorPictures: $event })"
@@ -50,5 +64,14 @@ const settings = useSettingsStore();
       @update:model-value="form.update({ graphStashes: $event })"
       >{{ t("settings.general.graphStashes") }}</CheckRow
     >
+    <SettingRow :label="t('settings.general.logLevel')">
+      <SettingSelect
+        :value="settings.values.logLevel"
+        @change="form.update({ logLevel: ($event.target as HTMLSelectElement).value as LogLevel })"
+      >
+        <option v-for="l in LOG_LEVELS" :key="l" :value="l">{{ t(`settings.general.logLevels.${l || "default"}`) }}</option>
+      </SettingSelect>
+      <SettingHint>{{ t("settings.general.logLevelHint") }}</SettingHint>
+    </SettingRow>
   </section>
 </template>

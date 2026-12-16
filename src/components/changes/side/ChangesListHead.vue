@@ -20,8 +20,8 @@ const repo = useRepoStore();
 .list-head {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
+  gap: var(--s8);
+  padding: var(--s8) var(--s13);
   border-bottom: 0.0625rem solid var(--border);
   font-weight: 600;
 }

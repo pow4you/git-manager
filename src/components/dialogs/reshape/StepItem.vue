@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Box: one commit as a step: its line, its message when it gets one, and the split note. Dragged
+// Box: one commit as a step: its line, its message when it gets one, the split note,
+// and a mark when the conflict check expects it to stop. Dragged
 // by the row; a row dropped on it takes its place.
 import { startDrag, type DropDetail } from "@/drag";
 import { t } from "@/i18n";
@@ -22,7 +23,7 @@ function onDrop(e: Event) {
 
 <template>
   <li
-    :class="row.action"
+    :class="[row.action, { stops: r.stop?.hash === row.hash }]"
     data-accept="reshape-row"
     :data-drop-id="row.hash"
     :data-hint-reshape-row="t('dialogs.reshape.moveTo', { n: index + 1 })"
@@ -30,6 +31,7 @@ function onDrop(e: Event) {
     @gm-drop="onDrop"
   >
     <StepLine :row="row" :index="index" />
+    <p v-if="r.stop?.hash === row.hash" class="note stop">{{ t("dialogs.reshape.stopsHere", r.stop.files.length) }}</p>
     <StepMessage v-if="r.showsMessage(index)" :row="row" />
     <p v-if="row.action === 'split'" class="note muted">{{ t("dialogs.reshape.splitNote") }}</p>
   </li>
@@ -38,7 +40,7 @@ function onDrop(e: Event) {
 <style scoped>
 li {
   display: grid;
-  padding: 0.375rem 0.625rem;
+  padding: var(--s5) var(--s8);
   background: var(--bg);
 }
 
@@ -46,12 +48,20 @@ li + li {
   border-top: 0.0625rem solid var(--border);
 }
 
+li.stops {
+  box-shadow: inset 0.1875rem 0 0 var(--danger);
+}
+
+.stop {
+  color: var(--danger);
+}
+
 li.squash {
-  padding-left: 1.75rem;
+  padding-left: var(--s34);
 }
 
 .note {
-  margin: 0.25rem 0 0 2.25rem;
-  font-size: 0.75rem;
+  margin: var(--s5) 0 0 var(--s34);
+  font-size: var(--fs-sm);
 }
 </style>

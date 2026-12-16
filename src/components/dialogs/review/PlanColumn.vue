@@ -24,13 +24,13 @@ const r = useReview();
   flex: 0 0 22.5rem;
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
-  padding: 0.5rem;
+  gap: var(--s5);
+  padding: var(--s8);
   overflow-y: auto;
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-subtle);
-  transition: box-shadow 333ms;
+  transition: box-shadow var(--dur);
 }
 
 /* Pinned at the left so it stays in view however many commits there are. The first shadow

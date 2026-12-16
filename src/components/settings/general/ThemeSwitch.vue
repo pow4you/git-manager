@@ -18,8 +18,8 @@ import ThemeOption from "./ThemeOption.vue";
   justify-self: start;
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 0.125rem;
-  gap: 0.125rem;
+  padding: var(--s2);
+  gap: var(--s2);
   background: var(--bg-subtle);
 }
 </style>

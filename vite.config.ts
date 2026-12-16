@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
 import vue from "@vitejs/plugin-vue";
+import tailwindcss from "@tailwindcss/vite";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
 // @ts-expect-error type error without @types/node package
@@ -125,7 +126,7 @@ function fileIcons(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [vue(), fileIcons(), holdDuringGitOperations()],
+  plugins: [vue(), tailwindcss(), fileIcons(), holdDuringGitOperations()],
   resolve: { alias: { "@": path.resolve("src") } },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

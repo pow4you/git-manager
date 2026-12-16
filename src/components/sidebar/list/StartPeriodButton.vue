@@ -34,8 +34,8 @@ const period = computed(() => {
 /* Sits in an uppercase section header; the label keeps its own case. */
 .start {
   flex: none;
-  padding: 0 0.375rem;
-  font-size: 0.6875rem;
+  padding: 0 var(--s5);
+  font-size: var(--fs-xs);
   line-height: 1rem;
   text-transform: none;
   letter-spacing: 0;

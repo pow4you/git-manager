@@ -1,6 +1,6 @@
 {
   "dismiss": "Dismiss",
-  "openOnGithub": "Open on GitHub",
+  "openOnGithub": "Open on {forge}",
   "stray": "{branch} has {n} commit that {upstream} does not have, and {branch} is protected. | {branch} has {n} commits that {upstream} does not have, and {branch} is protected.",
   "moveToBranches": "Move to branches",
   "moveToBranchesTitle": "Open the resplit board with these commits grouped into branches",

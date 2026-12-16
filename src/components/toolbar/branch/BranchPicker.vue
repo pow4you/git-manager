@@ -27,7 +27,7 @@ watch(
 // Keep the highlighted row in view.
 watch(
   () => picker.active?.key,
-  () => void nextTick(() => list.value?.querySelector(".row.active")?.scrollIntoView({ block: "nearest" })),
+  () => void nextTick(() => list.value?.querySelector(".row.highlighted")?.scrollIntoView({ block: "nearest" })),
 );
 
 function onKey(e: KeyboardEvent) {
@@ -40,7 +40,7 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === "ArrowRight" && atEnd && row?.kind === "folder" && !row.open) picker.toggleFold(row.key);
   else if (e.key === "ArrowLeft" && input.selectionStart === 0 && row?.kind === "folder" && row.open) picker.toggleFold(row.key);
   else if (e.key === "ArrowRight" && atEnd && row?.kind === "branch") {
-    const box = list.value?.querySelector(".row.active")?.getBoundingClientRect();
+    const box = list.value?.querySelector(".row.highlighted")?.getBoundingClientRect();
     if (box) picker.openBranchMenu(row.b, box.right + 4, box.top);
   } else return;
   e.preventDefault();
@@ -49,10 +49,10 @@ function onKey(e: KeyboardEvent) {
 
 <template>
   <div ref="root" class="menu">
-    <div class="head">
+    <div class="picker-head">
       <FilterInput
         :model-value="picker.query"
-        class="filter"
+        class="query"
         :placeholder="t('toolbar.branch.filter')"
         @update:model-value="picker.setQuery"
         @keydown="onKey"
@@ -79,7 +79,7 @@ function onKey(e: KeyboardEvent) {
           :label="row.label"
           :path="row.path"
           :count="row.count"
-          :depth="row.depth"
+          :depth="row.depth + 1"
           :open="row.open"
           :active="row === picker.active"
           @click="picker.pick(row)"
@@ -89,7 +89,7 @@ function onKey(e: KeyboardEvent) {
           :b="row.b"
           :text="row.text"
           :dim="row.dim"
-          :depth="row.depth"
+          :depth="row.depth + 1"
           :positions="row.positions"
           :active="row === picker.active"
           @click="picker.pick(row)"
@@ -97,6 +97,7 @@ function onKey(e: KeyboardEvent) {
         <PickerTagRow
           v-else
           :tag="row.tag"
+          :depth="1"
           :positions="row.positions"
           :active="row === picker.active"
           @click="picker.pick(row)"
@@ -121,16 +122,16 @@ function onKey(e: KeyboardEvent) {
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-pop);
-  padding: 0.25rem;
+  padding: var(--s5);
 }
 
-.head {
+.picker-head {
   display: flex;
-  gap: 0.25rem;
-  margin: 0.125rem 0.125rem 0.25rem;
+  gap: var(--s5);
+  margin: var(--s2) var(--s2) var(--s5);
 }
 
-.filter {
+.query {
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -141,7 +142,7 @@ function onKey(e: KeyboardEvent) {
 }
 
 .none {
-  padding: 0.375rem 0.5rem;
+  padding: var(--s5) var(--s8);
   color: var(--text-muted);
 }
 </style>

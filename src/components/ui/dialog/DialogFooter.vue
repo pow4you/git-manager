@@ -15,13 +15,13 @@
 footer {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.75rem 1.25rem;
+  gap: var(--s8);
+  padding: var(--s13) var(--s21);
   border-top: 0.0625rem solid var(--border);
 }
 
 .note {
   flex: 1;
-  font-size: 0.75rem;
+  font-size: var(--fs-sm);
 }
 </style>

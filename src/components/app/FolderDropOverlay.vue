@@ -41,7 +41,7 @@ onBeforeUnmount(() => unlisten?.());
   place-items: center;
   background: var(--backdrop);
   color: var(--text);
-  font-size: 1rem;
+  font-size: var(--fs-md);
   font-weight: 600;
   pointer-events: none;
 }

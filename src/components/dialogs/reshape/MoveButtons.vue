@@ -26,11 +26,11 @@ const r = useReshape();
 <style scoped>
 .moves {
   display: flex;
-  gap: 0.125rem;
+  gap: var(--s2);
 }
 
 .mini {
-  padding: 0 0.375rem;
-  font-size: 0.75rem;
+  padding: 0 var(--s5);
+  font-size: var(--fs-sm);
 }
 </style>

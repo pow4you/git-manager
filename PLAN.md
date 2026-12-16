@@ -1,5 +1,15 @@
 # Git manager: plan
 
+Status (2026-12-15): M35 (release files) is approved and comes next, ahead of Phase 8: a release's files, attaching built files from disk, and the build run behind a tag. It is the immediate work; nothing else is started before it.
+
+Status (2026-12-15, later): M35 is built on the branch `M35`, not merged into main yet: files on release rows, GitHub uploads, the Attach files dialog, Files in New release, GitLab uploads through the package registry, the runs behind a tag, the draft-then-tag order, the publish question, `?release-files` mock data, screenshots and the how-to. Uploads were tried on real GitHub; GitLab uploads and the draft-then-tag order only against the stub and the browser build.
+
+Status (2026-12-14, later): M24 (speed on big repositories) is built on a branch with a pull request, not merged: measurements, paged graph, commit-graph upkeep and safe reads in partial clones; see M24 for the numbers.
+
+Status (2026-12-14, M25): M25 (forge layer) is built on the branch `claude/project-thread-nhn36z`, not merged yet. `src-tauri/src/forge/` replaces `github.rs`: one module of plain functions per provider (`github.rs`, `gitlab.rs`) picked by a `match` on the host's kind; auth through GCM per host (`auth.rs`); one HTTP client per account with ETags and a pause while rate-limited (`http.rs`); the last good state per repo on disk (`cache.rs`), shown when a repo opens and, with its age, when the forge cannot be reached. GitLab: merge requests, pipeline jobs as checks, Create merge request (draft as `Draft:`), accounts with their private commit address, projects in the Clone list, profile pictures; subgroups work. Hosts other than github.com and gitlab.com are named in Settings, General, Hosts. Profiles have a host. Labels follow the host ("Open merge request !12"). While a shown check runs, the app asks again every 20 s, backing off to 2 minutes. Left for later: the GraphQL query for open PRs with `statusCheckRollup` (ETags already make repeat calls free), releases (with their UI in M26), publishing to GitLab, and GitLab authors' pictures in the graph. The frontend still says `github` in store and command names, to stay clear of the M22 to M24 branches; renaming is M28 tidy-up. Checked with unit and fixture tests (a stub GitLab server) and in the browser build with mock data (`?gitlab`); not yet against a real GitLab.
+
+Status (2026-12-14): M19, M20 and M21 are merged into main (`42e51f8`); the M6 shakedown is still pending. Ideas from a brainstorm on 2026-12-13/14 (a survey of other git tools and a list of history-rewriting features) are sorted into Phase 8 below as proposals, M28 to M34, plus a list of later ideas and the questions they raise. Nothing in Phase 8 is approved, and where it goes in the order is open. Rotating log files for the Rust backend are being added on a separate branch; M23's git log builds on them.
+
 Status (2026-12-11, later): Phase 7 (M20 to M27) approved: execution compared with Git Revenge, GitVolt, Fork and GitKraken, plus forge sections, worktrees, tags, clone options, and keyboard and search. The graph look follows Fork. Approved 2026-12-11. On 2026-12-12 M20 (find anything: branch picker, search, favourites) was put first and the rest moved up one; it can start now that M19 is done.
 
 Status (2026-12-12, night): M21 is done on the branch `M21` (which has M20), not merged yet. Built: metro colours, square bends, Fork dots and rings, the default branch held in column 0, branch bubbles with host marks and hover highlight, message after each row's own lanes with ↩ for a body, columns (author picture, SHA, local date) with dragged widths, folded merges (Rust layout without the hidden commits; a stash whose base is folded sits above the merge), stash rows with dotted lines and their own detail, and one context menu with icons, variant chips, submenus and keys, whose variants also show in search everything. Reset gained Soft and Hard in the backend (Hard refuses with uncommitted changes; Undo restores). Left out as the spec says, because the app does not offer them yet: Create tag, cherry-pick and revert without commit, worktrees, compare a stash with the uncommitted changes; GitLab pictures wait for M25. Pictures use the login from noreply addresses (`avatars.githubusercontent.com/<login>`, the M11 cache) rather than `u/<id>`. Not done yet: the side-by-side check against Fork on this repository, and any run in the desktop app; checked in the browser build with mock data, whose layout is a TypeScript copy of the Rust one (`src/dev/mockLayout.ts`).
@@ -24,7 +34,9 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 - GitHub auth (GitLab the same way from M25): HTTPS through Git Credential Manager. Each repo is pinned to an account with `credential.https://github.com.username`; the API token is read with `git credential fill` and kept in memory only. No keychain storage, no OAuth app (decided 2026-12-09).
 - Diffs are shown read-only in the app; editing and conflict resolution happen in your IDE (WebStorm by default, selectable globally and per repo from M6).
 - Every operation that moves or deletes refs goes through the undo log (one click back, as long as nothing was committed on top since).
+- Undo is local only (decided 2026-12-13): it puts back the local refs the last operation changed and never touches the remote. A queued push can be cancelled before it runs; once a push has gone out, undoing locally leaves the branch diverged from its upstream, and the next push is refused rather than forced. The fix for something already pushed is a new commit or a revert.
 - Plain-language labels ("Update from main", "Merge into main", "Delete merged branches"), with the git command shown on hover.
+- Sizes follow the golden ratio (decided 2026-12-14): 13 px base, type in steps of √φ, Fibonacci spacing, rows 27 px, controls 34, toolbar 55, and panes sidebar : detail : graph = 1 : φ : φ³. The tokens are at the top of `src/style.css`; the design is in a Claude design canvas.
 
 ## Roadmap
 
@@ -53,16 +65,26 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | **Phase 5: one commit button** | | | |
 | M18 | Commit splits and branches in one step | merged | M16 |
 | **Phase 6: UI overhaul** | | | |
-| M19 | Components, Pinia stores, strings in i18n | done on `M19`, not merged yet | M18 |
+| M19 | Components, Pinia stores, strings in i18n | merged | M18 |
 | **Phase 7: execution** | | | |
-| M20 | Find anything: branch picker, search, favourites | done on `M20`, not merged yet | M19 |
-| M21 | Graph and menus: Fork-style rows, square bends, stash rows, context menus | done on `M21`, not merged yet | M19 |
-| M22 | Sidebar sections, worktrees, tags | planned | M19 |
-| M23 | Shortcuts, git log, conflict check | planned | M19 |
-| M24 | Speed on big repositories | planned | M19 |
-| M25 | Forge layer: GitHub and GitLab | planned | M19 |
-| M26 | Pull and merge requests, pipelines, releases | planned | M22, M25 |
-| M27 | Clone dialog with big-repository options | planned | M24, M25 |
+| M20 | Find anything: branch picker, search, favourites | merged | M19 |
+| M21 | Graph and menus: Fork-style rows, square bends, stash rows, context menus | merged | M19 |
+| M22 | Sidebar sections, worktrees, tags | in review (graph parts left) | M19 |
+| M23 | Shortcuts, git log, conflict check | built, in review | M19 |
+| M24 | Speed on big repositories | built, not merged | M19 |
+| M25 | Forge layer: GitHub and GitLab | built | M19 |
+| M26 | Pull and merge requests, pipelines, releases | built, in review | M22, M25 |
+| M27 | Clone dialog with big-repository options | built, not merged | M24, M25 |
+| **Next (approved 2026-12-15)** | | | |
+| M35 | Release files: show, attach from disk, the build behind a tag | built (branch `M35`) | M26 |
+| **Phase 8: trust, then deeper history work (proposed 2026-12-14, not approved)** | | | |
+| M28 | Tidy-up: shared mechanics, same components | proposed | M21 |
+| M29 | Sizing on the golden ratio | proposed | M28 |
+| M30 | Absorb fixes into earlier commits, patch diffs after rewrites | proposed | M18 |
+| M31 | Recovery timeline: snapshots of uncommitted work, operation log, lost commits | proposed | M21 |
+| M32 | Change IDs that survive rewrites, with a history per change | proposed | M31 |
+| M33 | Regroup commits with a model, with proof that nothing changed | proposed | M17, M18 |
+| M34 | Stack sync and stack checks | proposed | M22, M24, M26 |
 
 Why this order:
 - Phase 1 makes the app usable every day without WebStorm's git window: seeing changes in full, acting on commits, staying in sync. Phase 2 adds what you need once per repository. Phase 3 speeds up work the app can already do.
@@ -98,6 +120,16 @@ Why this order:
    - Every "Open in WebStorm" button becomes "Open in <chosen IDE>", including conflicted files in the operation bar.
    - A "Test" button opens the current repo in the chosen IDE and shows the error if it fails.
 3. Shakedown on real repositories: run the app on card and the other repos in `WebstormProjects` and fix what breaks or feels clumsy. Confirm in particular: opening files in the IDE, the GCM sign-in and PR/CI loading, and graph speed on card's full history.
+
+   Testing sheet (added 2026-12-14), answered in one line such as `1✓ 2✓ 3✓ 4✓ 5✗ 6: slow scroll`:
+   1. card, full history: the graph loads and scrolls without feeling sluggish.
+   2. Another repo in `WebstormProjects`: opens and switches cleanly, the graph looks right.
+   3. Open in IDE: a file opens in the chosen IDE at the clicked line.
+   4. The Git Credential Manager sign-in works in the real app.
+   5. Pull requests and CI status load.
+   6. Anything that broke, lagged or felt awkward.
+
+   The brainstorm's view was that features have run ahead of this check; see the ordering question under Open questions. The backend log files (2026-12-14) should make failures found here easier to report.
 
 ### M7: look and feel, logo
 
@@ -436,7 +468,7 @@ Components follow the M19 box rule: a search field, a result group, a result row
 - Storage: favourites and the sort choice are UI state, kept with `usePersisted` (M19): `favourites:<repo path>` holds only what differs from the defaults (stars added, default branches unstarred), so a renamed default branch is starred without a migration.
 - Actions: the menus in `src/menus/` are per item (branch, commit, stash). Global actions (fetch, pull, push, commit, stash, new branch, reshape, clean up, open in the IDE, settings, switch view) get one list in `src/menus/app.ts` with label, git command, shortcut and run; the picker and the palette read it. Icons and variants come with M21.
 - Checkout of a tag or commit: `commits.rs` already has `git switch --detach`; the picker reuses it.
-- Keys: the app has no global shortcuts yet. `src/shortcuts.ts` holds the keymap in one place (Ctrl+B, Ctrl+P, Ctrl+F now; M23 adds the rest) and ignores keys typed in text fields.
+- Keys: `src/shortcuts.ts` holds the keymap in one place (Ctrl+B, Ctrl+P, Ctrl+F; M23 added the rest). Every shortcut uses Ctrl, so it also works in text fields.
 - Refresh: `repo.refresh()` reloads branches on every refresh, so the reflog read (bounded to 2,500 entries) runs there too; commit search and the file list are only read while the palette is open.
 - Tests: Rust parsing gets fixture tests as usual. The matching wrapper and the sort order are TypeScript, which has no tests yet: add vitest as a dev dependency with `pnpm test`.
 - Strings go to `src/locales/en/toolbar.json` (picker) and a new `search.json`.
@@ -457,7 +489,7 @@ Each step leaves the app working; checked with `pnpm build`, `cargo test`, the d
 
 The model is Fork's history list (decided 2026-12-11): thin lines, small dots, coloured branch bubbles, merges that fold away, pictures in the author column and not in the graph. Two changes from Fork: 90° bends with rounded corners in place of its curves, and the Vienna metro colours.
 
-1. Lane colours, in this order: red, purple, orange, green, turquoise, brown, pink, light green, blue. Lane 0 (the trunk) is red, like U1. Starting values, tuned for contrast in both themes (dark theme one step lighter): red `#e3000f`, purple `#a762a3`, orange `#ee7d00`, green `#009540`, turquoise `#00a3a8`, brown `#9d6930`, pink `#e5007d`, light green `#8dc63f`, blue `#0072bc`. They replace `--lane-0` to `--lane-7` in `style.css`, and `LANE_COLORS` becomes 9. Changed 2026-12-12 to the colours of Wiener Linien's network map (CMYK, SWOP profile: U1 `#e5332d`, U2 `#a4659d`, U3 `#f07e2e`, U4 `#09925c`, U5 `#058986`, U6 `#93673a`, pink `#f38ea6`, light green `#bdd133`, blue `#0391c7`), each at its OKLab hue with the lightness range halved around 0.60 (dark 0.74), 15 % more chroma, and moved to 3:1 contrast on white (4.5:1 on the dark background) where needed; light `#e50012 #a35a9b #d56600 #008e58 #008784 #98662f #d86885 #8c9c00 #0087ba`, dark `#ff7164 #d084c8 #ff9655 #2abd7c #2bb5b1 #c5905a #ff9bb2 #bfd500 #17b4f5`. An equal lightness for all lanes was tried first and dropped: it turned the pastel lines grey and the brown into a second orange.
+1. Lane colours, in this order: red, purple, orange, green, turquoise, brown, pink, light green, blue. Lane 0 (the trunk) is red, like U1. Starting values, tuned for contrast in both themes (dark theme one step lighter): red `#e3000f`, purple `#a762a3`, orange `#ee7d00`, green `#009540`, turquoise `#00a3a8`, brown `#9d6930`, pink `#e5007d`, light green `#8dc63f`, blue `#0072bc`. They replace `--lane-0` to `--lane-7` in `style.css`, and `LANE_COLORS` becomes 9. Changed 2026-12-12 to the colours of Wiener Linien's network map (CMYK, SWOP profile: U1 `#e5332d`, U2 `#a4659d`, U3 `#f07e2e`, U4 `#09925c`, U5 `#058986`, U6 `#93673a`, pink `#f38ea6`, light green `#bdd133`, blue `#0391c7`), each at its OKLab hue with the lightness range halved around 0.60 (dark 0.74), 15 % more chroma, and moved to 3:1 contrast on white (4.5:1 on the dark background) where needed; light `#e50012 #a35a9b #d56600 #008e58 #008784 #98662f #d86885 #8c9c00 #0087ba`, dark `#ff7164 #d084c8 #ff9655 #2abd7c #2bb5b1 #c5905a #ff9bb2 #bfd500 #17b4f5`. An equal lightness for all lanes was tried first and dropped: it turned the pastel lines grey and the brown into a second orange. Changed again 2026-12-13 (on main in `42e51f8`): back to warmer colours sampled from the map, because the compressed lightness made neighbouring lanes too alike and U2 lost its own purple; S-Bahn blue is the vivid `#009fe3`. Light `#cf0c1a #a1669e #e37e14 #0e8e43 #448a92 #976938 #dd99b0 #c0d58a #009fe3`, dark `#f2303c #b98ab6 #ee9335 #2bb673 #5baab3 #bd874e #dd99b0 #c0d58a #26b6f5`. The values come from a JPEG, so they may be a little off the source; still to check in the desktop app that the pink and light green lanes stay visible on white.
 2. Lines change column with a 90° bend: a line leaves a node along the node's row, then turns into its lane with a rounded corner (about a third of the row height). Pass-through lines stay vertical. The Rust layout already gives `[from, to]` per half row; `segmentPath` and the draw order (horizontal runs under the nodes) change.
 3. Line width and nodes as in Fork: lines about 2 px, a commit is a small filled dot (about 3 px radius), a merge is a ring in its lane colour with a chevron for folding (step 5). The uncommitted-changes row keeps its dashed ring.
 4. The default branch (M16 setting, else `origin/HEAD`) keeps column 0. The lane layout reserves it before placing other tips.
@@ -517,24 +549,51 @@ Tags:
 1. Local tags sorted by version (`--sort=-v:refname`); remote tags from `git ls-remote --tags` on each fetch, cached; marks for local-only and remote-only.
 2. Create on a commit (commit menu, + in the section): annotated by default with a prefilled message; push one tag; delete locally and on the remote through the undo log.
 
+Status 2026-12-14 (branch `claude/project-thread-25ozhy`, in review):
+- Built: the section stack (Local, Remote, Worktrees, Stashes, Pull requests, Tags) with chevron, count and actions in each header; each open section scrolls on its own and keeps at least its header and a few rows; dragging a section's lower edge sets its height, double-click on the edge restores it; open/closed, hidden sections and heights are kept per repository. Clicking a header folds it, double-clicking gives it the whole height and again restores. The sidebar's "..." button and a right-click on any header hide and show sections and restore heights. One filter box over all sections, fuzzy as elsewhere; `origin/x` finds remote branches; counts show matches; folders open while filtering. Pull requests shows the open PRs from GitHub and is hidden without a GitHub remote. Rows of the new sections have menus ending in "Show in graph", and so does the branch menu. Remote names in the Remote section have a menu (Push all tags, Copy name, the GitHub link). Added on request 2026-12-14: dragging a local branch onto a folder of local branches renames it into that folder (`git branch -m M25 claude/M25`, undoable); dropping it on the Local section outside the rows moves it out of its folder. Also on request: double-clicking a branch row switches to it (a branch checked out in another worktree opens that worktree; a remote branch checks out its local branch), and the branch menu has "Pull without switching" for a branch that is not checked out: it fetches and fast-forwards the branch to its upstream (`git fetch` + `git update-ref` with the old value, undoable), and refuses when the branch has its own commits or is checked out in another worktree.
+- Worktrees built: 1 (list with changes, locked and missing), 2 (New worktree from the branch, commit and tag menus and the + in the section; folder `<repo>-<branch>` next to the main one; a new branch is optional, and required when the branch is checked out already), 3 (double-click or "Open in this window" switches the window), 5 (a branch checked out elsewhere has a folder mark; its menu offers "Open worktree" instead of Switch, and `switch_branch` refuses with the folder named before git does), 6 (Remove lists the changes and asks before `--force`; locked ones are refused; missing ones are forgotten with `git worktree prune`), 7 (drafts are keyed by folder path and the undo log lives in the worktree's own git dir, so both are per worktree already).
+- Tags built: 1 (local tags by version, newest first; `git ls-remote --tags` after each Sync and full background fetch and on the section's refresh button, cached in `<git dir>/git-manager/remote-tags.json`; marks for local only, remote only and a tag that points elsewhere on the remote), 2 (Create from the commit menu and the +, annotated by default with the message following the name, the next patch version suggested; push one tag or all; delete locally through the undo log, delete on a remote after a confirmation that says it cannot be undone and keeps the local tag).
+- Left for a follow-up, because they change how the graph is loaded and laid out, which M24 is reworking: hiding branches from the graph with the "N hidden" note, "Only this branch", and the dashed rows of other worktrees in the graph (worktree item 4). Also left: listing worktrees under their repository in the repository switcher (toolbar is being restyled in parallel), Copy URL for remotes without GitHub, "Use as the main remote" and "Remove" for remotes. Pipelines and Releases come with M26.
+
 ### M23: shortcuts, git log, conflict check
 
 Fork and GitKraken both lean on the keyboard. The pickers and search are in M20; this makes the remaining actions reachable from the keyboard and shows what they ran.
 
 1. Shortcuts: fetch, pull, push, commit, stash, new branch, select HEAD (Ctrl+0), switch Changes and History, open in the IDE, show or hide the detail pane. Settings lists them with M20's Ctrl+B, Ctrl+P and Ctrl+F; no rebinding.
-2. Git log: a panel listing the git commands the app ran this session (the last 1,000, as GitVolt keeps) with time, duration, exit code and output, like Fork's Activity Manager. A failed operation's notice links to its entry. Credentials and tokens in URLs are masked.
+2. Git log: a panel listing the git commands the app ran this session (the last 1,000, as GitVolt keeps) with time, duration, exit code and output, like Fork's Activity Manager. A failed operation's notice links to its entry. Credentials and tokens in URLs are masked. Changed 2026-12-14: the Rust backend is getting rotating log files (separate branch, in progress), so the panel builds on that log instead of keeping its own record: the backend logs each git command with the fields above, and the panel shows those entries. Earlier sessions then stay readable after a restart, and "Open log folder" gives a file to attach to a bug report. Masking happens once, where the entry is written. Open: whether the panel reads the files or a ring buffer the logger fills next to them.
 3. Conflict check before acting (Fork): reshape, move and copy commits, cherry-pick and revert first run their steps in memory with `git merge-tree --write-tree` and mark the ones that would stop on a conflict, as "Update from main" already does.
+
+Built 2026-12-14 (branch `claude/project-thread-81iryd`):
+- Shortcuts: `src/shortcuts.ts` holds the whole keymap. Keys follow WebStorm where it has the action: Ctrl+K commit, Ctrl+Shift+K push, Ctrl+T pull; then Ctrl+Shift+F sync, Ctrl+Shift+S stash, Ctrl+Shift+B new branch, Ctrl+0 select HEAD, Ctrl+1/2/3 Changes, History, Queue, Ctrl+L git log, Ctrl+Shift+O open in the IDE, Ctrl+J show or hide the detail pane. Each runs the same entry of `appActions()` as the picker and the palette, so a disabled action says why instead of running. Settings has a Shortcuts section that lists them; no rebinding.
+- Git log: decided to read the ring buffer the logger already fills (`git::history()`, the last 1,000 calls, masked once where they are written) rather than parse the files; the files stay for earlier sessions and "Open log folder". The panel is a view in place of the main panes (Ctrl+L, the palette, or "Show in git log" on an error), not a sidebar tab, so the sidebar keeps its three tabs. Filters: this repository only (default), hide reads, text. The error bar links to the last command that changed something and failed within 5 seconds before the error; errors the app raises itself get no link.
+- Conflict check: `precheck.rs` runs each step as the three-way merge git would (`merge-tree --write-tree`, with `commit-tree` so the next step can build on it) and stops at the first conflict, since later steps depend on how it is resolved. Move and copy mark conflicting branches in the dialog and in the drop menu; a move whose later commits would no longer apply says so before anything runs. Revert lists the files in its confirmation. Reshape marks the step it will stop on, checked again 250 ms after each change. Copy onto the checked-out branch and revert only warn (they stop for the IDE); in-memory moves and copies are refused up front, as the backend would refuse them anyway.
+- Not done here: the undo gap. In-memory operations (move, copy, resplit, redate, the commit plan) move refs first and write the undo entry after, so a crash in between leaves a change that Undo does not know. A fix is a write-ahead entry (written before the refs move, reconciled on the next load by comparing each ref with its before and after), which touches every caller of `undo::record` (17 places); it does not fit the conflict check and is left for its own change. Reshape, merge and other work-tree operations are not affected: `pending.json` is written before they start.
 
 ### M24: speed on big repositories
 
 Measured on this repo, a mid-size public repo (about 50,000 commits) and a partial clone of the Linux kernel. Targets: graph on screen within 300 ms of opening, an outside commit visible within 1 s, the sidebar's forge data from cache within 100 ms.
 
-1. Measure first: `scripts/bench` times each IPC call (log, layout, status, branches, numstat) on the three repos. Whether to read through gitoxide (GitVolt) is decided from these numbers; the default is to stay on the git CLI.
-2. Paged graph: first page of 2,000 commits, the next when scrolling near the end, searching, or jumping to a commit. The lane layout carries on from its saved lane vector instead of starting over. The last walk is cached per repo, keyed by the ref tips; a refresh that moved no ref reloads only the uncommitted-changes row.
-3. File watcher (`notify` crate) on the open repo: `.git` (HEAD, index, refs, packed-refs, operation files) and the work tree, without `.git/objects` and ignored folders. 150 ms debounce, at most 1 s while events keep coming. A ref change reloads graph and sidebar; a work-tree change reloads status only. Past 20,000 folders it falls back to refresh on focus, as now.
-4. Reads run with `GIT_OPTIONAL_LOCKS=0`, so they never fight the IDE or a terminal over `index.lock`.
-5. Background fetch: every 10 minutes by default, as in Fork (setting, 0 turns it off), only while the window has focus, no operation runs and no other fetch is running, with `--prune`.
-6. Shallow and partial clones (also needed by M27): reads run with `GIT_NO_LAZY_FETCH=1`. A missing file shows "Not downloaded" with Download in the preview; when many are missing (a large commit preview, the commit engine's symbol reads), they are fetched in one batch after asking. The shallow edge from `.git/shallow` is drawn as a dashed "history stops here" row.
+1. Measure first: `scripts/bench` times each IPC call (log, layout, status, branches, numstat) on the three repos. Whether to read through gitoxide (GitVolt) is decided from these numbers; the default is to stay on the git CLI. **Done 2026-12-14:** `scripts/bench <repo>...` (the app binary with `--bench`) runs each read the app makes when a repository opens, five times, and prints the fastest and median time with the git calls behind each step. Measured on git/git (86,674 commits) and a `--filter=blob:none` clone of the Linux kernel (1.5 million commits), 4-core Linux container:
+
+   | | before, fresh clone | before, with a commit-graph file | after |
+   |---|---|---|---|
+   | Linux: graph, first rows | 18.4 s (5,000 rows) | 3.9 s (5,000 rows) | 0.49 s (2,000 rows) |
+   | Linux: sidebar branches | 32.7 s | 0.07 s | 0.10 s |
+   | Linux: next 2,000 rows | (all again) | (all again) | 0.39 s |
+   | Linux: refresh, nothing moved | 18.4 s, 10.9 MB to the UI | 3.9 s, 10.9 MB | 0.21 s, no rows |
+   | git/git: graph, first rows | 1.4 s (5,000 rows) | 0.42 s (5,000 rows) | 0.46 s (2,000 rows) |
+   | git/git: sidebar branches | 1.8 s | 0.05 s | 0.05 s |
+   | git/git: refresh, nothing moved | 1.4 s, 10.6 MB | 0.42 s, 10.6 MB | 0.11 s, no rows |
+
+   Medians of five runs. What was slow was git walking the whole history, not the CLI: `--topo-order` and `for-each-ref --merged` without a commit-graph file, and old tags as walk starts. So the app stays on the git CLI; gitoxide is not needed for this. The first graph page is still above the 300 ms target on the two big repos: about half is `git status` for the uncommitted-changes row (run alongside) and the check for tags outside the branches.
+2. Paged graph: first page of 2,000 commits, the next when scrolling near the end, searching, or jumping to a commit. The lane layout carries on from its saved lane vector instead of starting over. The last walk is cached per repo, keyed by the ref tips; a refresh that moved no ref reloads only the uncommitted-changes row. **Done 2026-12-14** (`graph::page`): the frontend sends the key and count of the rows it holds and gets only rows after them; a refresh that moved nothing gets none, and a change to the uncommitted row, folds or stashes lays the cached commits out again without asking git. Pages load 200 rows before the end of the list. Graph search ("N older"), a branch clicked in the sidebar and a commit picked in search everything load pages down to the commit. Two things are only as complete as the loaded pages: a folded merge's count of hidden commits, and the greyed labels it takes from them. Also done:
+   - Tags that HEAD and the default branch already contain are no longer walk starts (old tags made `--topo-order` read the whole history: 3.6 s instead of 44 ms on Linux); other tags still are.
+   - The commit-graph file is brought up to date once per session per repository, in the background (`git commit-graph write --reachable --split`; 21 s once on Linux, 1 s on git/git), unless the clone is shallow or `core.commitGraph` is off. A fresh clone has none, and the app's background fetches start no maintenance. New 2026-12-14, not in the plan before: it writes a file in `.git/objects/info`, as `git gc` would.
+3. File watcher (`notify` crate) on the open repo: `.git` (HEAD, index, refs, packed-refs, operation files) and the work tree, without `.git/objects` and ignored folders. 150 ms debounce, at most 1 s while events keep coming. A ref change reloads graph and sidebar; a work-tree change reloads status only. Past 20,000 folders it falls back to refresh on focus, as now. **Done 2026-12-14** (`watch.rs`), except the 20,000-folder fallback: when the watcher cannot start (the system's watch limit, say) the app reloads on focus only.
+4. Reads run with `GIT_OPTIONAL_LOCKS=0`, so they never fight the IDE or a terminal over `index.lock`. **Done 2026-12-14:** every git call runs with it; it also keeps the app's own reads from waking the watcher.
+5. Background fetch: every 10 minutes by default, as in Fork (setting, 0 turns it off), only while the window has focus, no operation runs and no other fetch is running, with `--prune`. **Done 2026-12-14** (`autosync.rs`, `useAutoSync`), with a quick check on top: on focus and every minute, `git ls-remote --heads` compares each remote's branch tips with `refs/remotes`, and only remotes that moved are fetched, so a pull request merged on GitHub shows up within seconds. Background fetches skip while an operation runs, `index.lock` is held or another fetch runs; they write no `FETCH_HEAD`, start no auto-maintenance and open no sign-in window. The Settings value is in minutes; 0 turns the quick check off too.
+   Decided 2026-12-14: Fetch and Refresh are one Sync button (fetch every remote, reload, PRs and checks), since the app keeps itself current and the split asked the user to know which one talks to the remote. Pull and Push stay separate because they move the branch.
+6. Shallow and partial clones (also needed by M27): reads run with `GIT_NO_LAZY_FETCH=1`. A missing file shows "Not downloaded" with Download in the preview; when many are missing (a large commit preview, the commit engine's symbol reads), they are fetched in one batch after asking. The shallow edge from `.git/shallow` is drawn as a dashed "history stops here" row. **Mostly done 2026-12-14:** reads that show history or contents (`log`, `show`, `diff`, `cat-file` and the like) run with `GIT_NO_LAZY_FETCH=1` (git 2.44 and later; older git downloads as before), operations such as in-memory merges still download. A commit file's preview shows "Not downloaded" with Download, which fetches both sides in one go; the commit panel lists files without renames when finding them would need contents. The oldest commit of a shallow clone has a dashed stub and "history stops here". Not done: asking before a batch download for a large commit preview or the commit engine's symbol reads (they fail as "not downloaded" for now), and the clone dialog that makes such clones (M27).
 
 ### M25: forge layer: GitHub and GitLab
 
@@ -551,6 +610,15 @@ Measured on this repo, a mid-size public repo (about 50,000 commits) and a parti
 2. Pipelines: recent runs on the current and the default branch (GitHub Actions runs, GitLab pipelines) with state, name, branch, duration and age; a spinner while running. Open in browser; Run again on failed ones, after asking.
 3. Releases: tag, draft or pre-release, date. New release from a tag: notes drafted from the commits since the previous tag (the PR description builder), saved as a draft; publishing asks first, since it is public.
 
+Built 2026-12-14 (branch `claude/project-thread-4rrf5f`, on top of M22):
+- Requests: every open one, also from forks (marked "fork"). Rows show author, number, title, fork, draft, review (approved, changes, waiting; from who was asked plus GitHub's reviews or GitLab's approvals, for the first 20) and a checks dot (found by head commit). Click selects the head in History; when it is not here it is fetched (`git fetch <remote> pull/<n>/head`, GitLab `merge-requests/<n>/head`) to `refs/pull/<remote>/<n>`, outside `refs/remotes` so `--prune` leaves it and it is not listed as a remote branch. The graph walks `refs/pull/*`; heads of closed requests are deleted on the next load. Check out: own branches switch; fork requests become `pr-<n>` (an existing `pr-<n>` is fast-forwarded through the undo log, or left alone if it has its own commits).
+- Pipelines: the last 10 runs on the checked-out and on the default branch each, newest 15 shown, with a turning ring while running and the app asking again every 20 s as for checks. Run failed jobs again asks first (GitHub `rerun-failed-jobs`, GitLab `retry`).
+- Releases: newest 20; + or "New release from this tag" in the tag menu. Notes are the commit list since the previous tag (`git describe --tags --abbrev=0 <tag>^`, the PR body builder). A tag only here is pushed first, and the dialog says so with the command. GitHub saves a draft; Publish and Delete draft in its menu ask first. GitLab has no drafts, so its dialog says the release is public at once and asks before making it.
+- Pipelines and releases failing (Actions or CI off, no access) do not hide requests and checks; the reason shows in the empty Pipelines section.
+- Not done: the GraphQL query for open PRs with `statusCheckRollup` (ETags keep the REST calls free), editing release notes after saving, GitLab pipeline durations from the single-pipeline call (the list's created and updated times stand in).
+
+Proposed 2026-12-14: stacked pull requests (a PR per child branch, each targeting the branch below) belong with M34 rather than here.
+
 ### M27: clone dialog with big-repository options
 
 Git Revenge's layout on the M11 dialog:
@@ -562,6 +630,14 @@ Git Revenge's layout on the M11 dialog:
 
 Checked by cloning a large public repo with each option, and by browsing a partial clone without triggering downloads (M24 step 6).
 
+**Built 2026-12-14** (`cloning.rs`, `dialogs/clone/`, `dialogs/completeClone/`, `sidebar/thisClone/`):
+- Options part folded under the folder fields, summary line ("Everything, the same as plain git clone", or "last 50 commits · files when needed · only main"), and the full size from the forge list when it says (GitHub `size`; GitLab `statistics.repository_size`, members with Reporter and up). The command under the dialog is built by `src/cloneOptions.ts`, the real one by `cloning::Options::args`; both have the same test cases.
+- History limits add `--no-single-branch` unless one branch is picked, since `--depth` alone clones one branch. Submodules follow the other options (`--shallow-submodules`, `--also-filter-submodules`).
+- Folders: changed from `--no-checkout --sparse` to `--sparse` alone. A `--no-checkout` clone has an empty index, so `git status` lists every file as deleted until the folders are picked; with `--sparse` the clone is whole at every step (top-level files), and closing the folders step keeps it that way. The step lists top-level folders with file counts (`git ls-tree -r`) and how many files the checkout writes; Check out runs `git sparse-checkout set --cone`, Every folder `git sparse-checkout disable`.
+- Progress by phase (connecting, receiving, resolving, checking out). Stop kills git with its helpers (process group on Unix, `taskkill /T` on Windows) and removes the half-made folder.
+- This clone (sidebar, only when the clone lacks something; read from the clone's own config and `.git/shallow`, so clones made elsewhere show it too): Fetch more (a year further back than the shallow boundary, 1,000 commits, or `--unshallow`), Download (drops `partialclonefilter` and runs `git fetch --refetch`, git 2.36+; the filter is put back if it fails or is stopped; the estimate is the forge's size less `git count-objects`), Change folders, Fetch all (`git remote set-branches <remote> '*'`). Each opens a dialog with the commands first.
+- Checked with unit tests, a fixture test that clones a local repository with every option and completes it step by step, and in the browser build with mock data (`?partial` shows a partial clone). Not yet: a large public repository in the desktop app, and browsing it without downloads, which needs M24 (PR 10).
+
 Why this order:
 - M20 first (decided 2026-12-12): finding and picking branches and commits is needed now. It needs only M19, and it brings the fuzzy matching, favourites and sorting that the sidebar (M22) reuses.
 - UI first (decided 2026-12-11): M20 to M23 change what you see and touch and need nothing but M19. The plumbing (M24 speed, M25 forge layer) follows, then the two UI milestones that need it (M26, M27).
@@ -571,6 +647,174 @@ Why this order:
 - M26 needs the forge layer (M25) and the section layout (M22).
 - M27 needs GitLab repo lists (M25) and safe reads in partial clones (M24).
 
+## Next: release files (approved 2026-12-15)
+
+### M35: release files: show, attach from disk, the build behind a tag
+
+M26 makes releases with a title and notes, but a release usually exists to hand out built files (installers, archives), and the app cannot show or add them. Projects get those files onto a release in one of two ways, and the app supports both without building anything itself, since every project builds differently:
+- **A workflow (the usual way):** pushing the tag starts a CI run on the forge's machines, which builds for each platform from exactly the tagged commit and uploads the files into the release. The workflow is a file in the repository; only its output lands on the release.
+- **From this computer:** you build locally and upload the files. Fine for one platform and no signing; the risk is files built from something other than the tag.
+
+The flow the app is built around: the app makes the draft (with the drafted notes), the files arrive in it (from a workflow or from disk), you see them and the build's state, and you publish when everything is there. Publishing stays last: once published, people download it, and with GitHub's immutable releases switched on its files and tag can no longer change.
+
+1. **Show a release's files.** Each release row folds open to its files: name, size, download count, with Download, Copy link and (drafts only) Delete. Both list calls already return them (GitHub `assets`, GitLab `assets.links`), so no extra request. The automatic source archives are not listed as files.
+2. **Attach files from disk.** In the New release dialog (a Files field: Add files... and drag and drop) and in a draft's menu (Attach files...). Each file uploads with progress and can be stopped; a name that is already there asks whether to replace it. Optional "Add SHA256SUMS", a checksum file the app writes for the files it uploads.
+   - GitHub: `POST` the bytes to the release's `upload_url` (`uploads.github.com`, or `/api/uploads` on Enterprise) with the file's content type; up to 2 GiB per file, 1,000 per release. Replace is delete then upload.
+   - GitLab: releases hold links, not files. The file goes to the project's generic package registry (`PUT /projects/:id/packages/generic/<project>/<version>/<file>`), then the release gets a link to it (`POST /releases/:tag/assets/links`, `link_type` package or other). GitLab has no drafts, so in the dialog the files are uploaded before the release is made, and it is never public without them.
+   - The HTTP client only sends JSON today: uploads need a streamed body with progress, a long timeout and no ETag cache.
+3. **Check what is being uploaded.** Before uploading from disk, the app compares the repository with the tag: if HEAD is not the tag's commit, or there are uncommitted changes, it says so ("these files may not be built from v1.2.0") and asks. A file older than the tag's commit is pointed out too.
+4. **The build behind a tag.** A release row (and the dialog after saving) shows the workflow runs or pipelines started by its tag: running, failed (with Run failed jobs again, as in M26) or done, and the files as they arrive. The app asks again every 20 s while a run is going, as it does for checks. GitHub: `actions/runs?event=push&branch=<tag>` (a tag push reports the tag as `head_branch`); GitLab: `pipelines?ref=<tag>`.
+5. **Order with a workflow (GitHub).** Draft releases do not start workflows, so a release workflow starts on the tag push. If the tag is pushed before the draft exists, a workflow that makes its own release (tauri-action, GoReleaser and others do) makes a second one. So when the tag is only here, the app saves the draft first and pushes the tag after (M26 does it the other way round today). A tag already on the remote keeps today's order. The dialog says which happens.
+6. **Publish asks with the facts.** The publish question lists how many files the release has, and warns when a run for its tag is still going or failed, or when it has no files at all.
+
+Not in M35: running a project's build command from the app; writing workflow files for a project (a link to the forge's docs in the empty Files part instead); signing; editing release notes after saving (still open from M26).
+
+Things the release itself depends on, for the README's release steps rather than the app: version numbers in the project files must match the tag before tagging; unsigned Windows installers warn (SmartScreen) and unsigned macOS apps are blocked unless signed and notarized; file names should carry version, OS and architecture; a self-updating app needs updater files on the release too.
+
+Order of work:
+1. Backend: files in `Release` (GitHub and GitLab parsers), with fixture tests from real API answers.
+2. Rows fold open to their files; Download, Copy link, Delete (drafts).
+3. Streamed upload in `forge/http.rs`, GitHub upload and replace, progress events to the UI.
+4. Files field in the New release dialog and Attach files... on drafts, with the check from point 3 above and SHA256SUMS.
+5. GitLab: package registry upload plus link; files before the release in the dialog.
+6. Runs behind a tag on the release row; the draft-then-tag order; the publish question.
+7. Mock data for the browser build (`?release-files`), screenshots, README.
+
+Checked with unit and fixture tests (a stub server for both forges, as in M25), the browser build with mock data, and one real draft release on a test repository on each forge, deleted afterwards. git-manager has no release workflow of its own yet; one with tauri-action (Windows, macOS, Linux, uploading into the draft for the tag) is separate work and the first real test of step 5.
+
+**Built 2026-12-15** (branch `M35`; steps 1 to 4):
+- Files: `Release.files` from GitHub's `assets` (uploads still in progress left out) and GitLab's `assets.links` (`direct_asset_url` first; the source archives left out). Release rows fold open to them (name, size; downloads in the tooltip); the fold column shows on every row once any release has files, so names line up. File menu: Download, File link, Delete file... (drafts).
+- Upload: `Client::upload` streams the file with its own agent (connect 20 s, write 60 s, read 300 s; the API's 20 s cover a whole request) and a counting reader that reports progress and stops the request when Stop is pressed. GitHub: the release's `upload_url`, replace is delete then upload. Files sent before a failure or a stop stay on the draft. Attaching is refused on published releases.
+- Check (point 3): `check_release_files` answers whether HEAD is the tag's commit, whether tracked files have changes (`status --untracked-files=no`, so build output does not count), and which files were last changed before the tag's commit. The dialog shows these as warnings and still lets you attach.
+- Attach files... on a draft's menu, and a Files part in New release (GitHub): the draft is saved first, then the files are sent; when they fail, the dialog says the draft is saved and Save draft is disabled. Names already on the release are listed and the button says "Attach and replace". `SHA256SUMS` (sha2) lists the files sent.
+- Browser build: the mock file picker answers two builds, the check warns about all three things, and uploads step through progress.
+- Tried on real GitHub on 2026-12-15 (a test repository, in the desktop app): a draft with files from New release, Attach files and Delete file all worked.
+- GitLab (step 5): New release shows Files too. The files go to the generic package registry first (`PUT /projects/:id/packages/generic/<project>/<tag>/<file>`; names, versions and files keep letters, digits and `._-+~`, anything else becomes `-`), then the release is made with `assets.links` to them (`link_type` package, `direct_asset_path` `/<file>`), so it is never public without them. Stop or a failure leaves the release unmade; files already sent stay in the registry. GitLab releases have no Attach files: they are public once made, so files are picked in New release. Checked against the stub (the tag goes to a local bare repository through `insteadOf`) and with `?gitlab` in the browser build; not yet on a real GitLab.
+- Runs behind a tag (step 6): drafts and the newest release (at most 3) carry the newest 5 runs their tag started (GitHub `actions/runs?branch=<tag>`, GitLab `pipelines?ref=<tag>`; failures there just leave none). A dot on the release row shows the newest one's state, its tooltip lists them, a click opens it; a running one keeps the forge polling like other runs.
+- Draft-then-tag (step 6): a GitHub draft of a tag that is only on this computer is saved first, with `target_commitish` the tag's commit, and the tag pushed right after, so a release workflow the push starts finds the draft. New release says so. If the push fails the draft stays and the error says so. Publishing and GitLab push the tag first as before.
+- Publish question (step 6): lists the draft's files, and warns when the newest run of its tag is still running or failed, else when it has no files.
+- Docs (step 7): `?release-files` starts the draft v0.4.0 with three files; the screenshot scenes `releases`, `attach-files` and `publish-release` take `docs/images/releases.png`, `attach-files.png` and `publish-release.png`; HOW-TO-USE has "Releases and their files"; README has a highlight and the mock switches. The confirm dialog now shows its lines before its warning, so a list follows the sentence that introduces it.
+- Not done in M35: drag and drop of files (the window's drop overlay adds dropped folders as repositories, so the dialog needs its own handling first).
+
+## Next: frontend rework v4 (started 2026-12-16)
+
+From the research doc "Design libraries for Git Manager" (2026-12-15): keep our own look, put Reka UI (headless) under the few `ui/` parts whose hard part is behaviour, and style with Tailwind 4 on our own tokens. The aim is that an element's look can be read where the element is: today one element's CSS is spread over global variables, `style.css`, parents (surface remaps, `:deep`) and its own scoped block, which makes it hard to edit the UI together.
+
+Rules (decided 2026-12-16):
+- An element's look is the classes on that element, plus the theme, plus at most one surface. No new global rules, no `:deep`, no parent styling a child.
+- Tailwind knows only our tokens (`@theme inline reference` in `src/style.css`): numbers are pixels on the golden-ratio scale (`p-13`, `gap-8`, `text-16`, `rounded-8`), named heights (`h-row`, `h-control`), named colours (`bg-bg-hover`, `text-muted`, `border-border`). Off-scale classes such as `p-4` or `text-lg` do not exist.
+- Motion takes 111, 333, 666 or 1333 ms: `--dur-fast` (hover, press, folds, menus), `--dur` (dialogs, views, banners, progress), `--dur-slow`, `--dur-loop` (spinners); in classes `duration-111` and so on. `src/styleRules.test.ts` fails on any other.
+- A class name a stylesheet styles is never also a Tailwind class (same test), so legacy names cannot pick up utilities by accident.
+- The colour palette is the tokens' values; a new palette changes `:root` and the dark set only.
+
+### M36: foundation: Tailwind on the tokens, Reka under dialogs and one select
+
+1. Done: Tailwind 4.3.5 (`@tailwindcss/vite`), only its utilities (no reset), unlayered and last in `style.css`, so a class beats a global rule of the same specificity. Only `src/` is scanned.
+2. Done: the theme mapped to the tokens; durations moved onto the four steps (menus and the press 111, dialogs and backdrop 333, spinners 1333).
+3. Done: legacy class names that were also Tailwind classes renamed (`grow` → `wide`, `collapse` → `narrow`, `fixed` → `whole`, `filter` → `query`, `table` → `rows`, `inline` → `field`/`clock`, `text-wrap` → `row-text`).
+4. Done: `DialogFrame` on Reka's Dialog, styled with classes only. Every dialog gains a focus trap, focus back to the opener, and the rest of the app hidden from screen readers; `autofocus` is honoured; Escape stays with `src/layers.ts`. `DialogHeader`'s title names the dialog.
+5. Done: `ui/Select` on Reka's Select (list over the button, typeahead, `""` allowed as a value, Escape through the layer stack, not portaled so Settings' outside click and a dialog's focus trap count it as theirs). Used for Settings → Branches → Layout.
+6. Measured: Tailwind adds 1.2 KB gzipped CSS; Reka (Dialog and Select) adds 34 KB gzipped JS (719 → 824 KB minified), most of it shared internals the next parts reuse.
+
+Next, one folder per pull request: `ui/Button` with variants in place of the global `button` rules; surfaces as `data-surface` on the sidebar and toolbar roots in place of the class remaps; then the folders (toolbar, sidebar, history, changes and diff, dialogs, settings), each with light and dark screenshots before and after; menus and the other eight selects on Reka; a new palette.
+
+Open: whether arbitrary values (`min-w-[16.25rem]`) are allowed for layout widths or get tokens.
+
+## Phase 8: trust, then deeper history work (proposed 2026-12-14, not approved)
+
+Sorted from a brainstorm on 2026-12-13/14: a survey of 46 features in other git tools and related version control systems (Jujutsu, Sapling, GitButler, git-branchless, Graphite, Git Town, git-absorb, mergiraf, Magit and others), a shortlist of ten history features, and a wilder list. Only what fits the app's direction is kept; the names from the brainstorm are dropped. These are proposals: the order is open, and nothing here moves M22 to M27.
+
+The direction behind it: history surgery that is far more powerful but still easy, because git is not a blockchain and its history can be rebuilt. The app already has most of the machinery (in-memory operations with `merge-tree` and temporary indexes, one `update-ref` transaction per operation, the evidence-based split blocks, conflict checks, the undo log, parent branches and the queue), so every milestone below reuses it rather than adding a second engine.
+
+Rules for everything that rewrites history (proposed):
+1. Plan first: show the resulting graph and the refs that will move before anything is written.
+2. Proof before applying: the final tree is the same where that is promised, or the patch diff, or a test result.
+3. One transaction, one undo step.
+4. A model only proposes a grouping or a plan over pieces the app cut; it never writes code. The app carries the plan out and checks it.
+5. Deleting hides with a record wherever possible, so nothing made by hand, committed or not, is lost by accident.
+6. Pushed commits are refused by rewriting features unless explicitly overridden; local commits can be rewritten freely.
+7. Stale plans, outdated diffs, moved refs and a changed work tree stop the operation cleanly.
+
+### M28: tidy-up: shared mechanics, same components
+
+Repeated mechanics are pulled into small helpers; components keep their names and stay small, since they are found with a component picker and edited by hand as well as with AI help. Deduplicate mechanics, not meaning.
+
+1. Rust: helpers for running a git command, a ref transaction (`update-ref --stdin`), recording an undo step, and reading `log` and `for-each-ref` output, which are repeated across modules.
+2. Async state: the hand-rolled `busy`, `loading`, `error` and stale-answer handling goes through `dialogTask()` or one small composable.
+3. CSS: the ellipsis trio (about 31 files) and the panel background, border and radius (about 26 files) become shared classes or tokens.
+4. Shared mechanics under the button wrappers (about 64 files), the field components repeated across dialogs and Settings, the review and resplit board columns and cards, and the queue and banner action rows. The named wrappers stay.
+
+Rules: no change in behaviour; tests pass after each step; small commits that can be reviewed one by one; no new layer unless it removes repeats in several places; prefer deleting code to moving it somewhere cleverer. The result is reported as lines deleted.
+
+### M29: sizing on the golden ratio
+
+From a design canvas made on 2026-12-14 (History, Changes and a ratio sheet), liked but not built. Base size 13 px; type sizes 10, 13, 16, 21, 26 and 34 (steps of √φ) with a line height of 21; spacing on Fibonacci steps (3, 5, 8, 13, 21, 34, 55); heights 16 for pills, 21 for diff lines, 27 for rows, 34 for controls and 55 for the toolbar; radius 5 and 8. Sidebar, detail and graph split as 1 : φ : φ³ (210, 340 and 890 px at 1440); in Changes, files to diff 1 : φ, and the file list over the commit box φ : 1. After M28, so the sizes land in shared tokens once. Open: the sidebar at 210 px is narrower than today's 240 (fallback minimum 233); the sync buttons grouped; the font.
+
+### M30: absorb fixes into earlier commits, patch diffs after rewrites
+
+1. Absorb (git-absorb, Sapling): staged changes go into the earlier commits of the branch they belong to, instead of a "fix typo" commit on top. Each block goes to the latest commit it cannot be moved past, using the split evidence (a block edits lines a commit added, or uses a name it added). A plan lists every block with its target commit and the reason; blocks can be dragged to another commit or left staged. Applied in memory as one undo step. Blocks with no target stay staged with the reason. Stops at merge commits and at other authors' commits unless overridden. Checked by absorbing a fix into the middle of a five-commit branch: the final tree is the same as committing it on top, and one Undo restores branch and index.
+2. Patch diffs (`git range-diff`): after reshape, resplit, regrouping or a pull that rebased, "What changed in the patches" pairs old and new commits and shows changed messages and hunks, without the noise of the move itself. Checked by rebasing a branch onto a new main with one real change: the patch diff shows exactly that change.
+3. Recorded conflict resolutions (`git rerere`), turned on inside the app and shown: a commit whose conflict was resolved from a recording gets a badge with the date it was recorded, that resolution can be undone on its own, and old recordings can be listed and deleted. Could be split off if 1 and 2 are enough.
+
+### M31: recovery timeline: snapshots of uncommitted work, operation log, lost commits
+
+Today Undo covers the last ref-changing operation only and nothing uncommitted. This makes every change to the repository a point on a timeline.
+
+1. Snapshots of uncommitted work (Magit's wip mode): the index and tracked work-tree changes are committed to hidden refs (`refs/git-manager/wip/...`) when idle, debounced, and before anything destructive (discard, hard reset, checkout over changes, branch delete). Untracked files only when turned on for the repository (open question).
+2. Operation log (Jujutsu, GitButler): every operation records all refs, HEAD and the latest snapshot. Changes made outside the app are noticed from moved refs and logged as such.
+3. Timeline: the graph as it was at any point, then restore everything or a single branch from then. Discard, hard reset and branch delete become recoverable.
+4. Lost commits (from Not scheduled): commits, branches and stashes reachable only from the reflog or not at all, listed with their message and date and restorable.
+5. Undo and Redo walk this log; the honest limits stay (nothing on the remote is touched).
+
+Checked by discarding changes, closing and reopening the app, and restoring them; and by restoring a branch deleted two operations ago without touching anything else. Open: storage budget and pruning.
+
+### M32: change IDs that survive rewrites, with a history per change
+
+Hashes change on every amend, rebase and split; a change ID does not (Jujutsu, Sapling, Gerrit). Starts with a short design step.
+
+1. The app gives each commit it makes an ID, stored in a commit trailer (or locally only, open question) plus a local table of every hash the change has had. Commits made elsewhere get a local ID when first seen.
+2. Splitting gives the parts new IDs linked to the original; copying keeps or forks the ID by a rule shown in the dialog.
+3. History per change: every version of a change, with the diff between versions; restore an older version, or a single file from it. Two diverged versions of one change are shown side by side instead of one silently winning.
+4. Pull requests, undo and later plans refer to change IDs.
+
+Checked by reshaping a commit three times: its ID, PR link and history follow it, and version 2 of just its test file can be restored. This is what first-class conflicts and stack sync would later build on.
+
+### M33: regroup commits with a model, with proof that nothing changed
+
+Pick a run of messy commits (such as fifteen "fix stuff" commits from an agent) and get a cleaner sequence with messages, with proof that the final tree is identical.
+
+1. The changes are cut into pieces with stable IDs (the split blocks; added, deleted, renamed and binary files whole). The model gets the pieces and returns a grouping: a message and piece IDs per commit. It never writes code.
+2. The plan is checked against the current diff and refused when stale; it is applied through a temporary index and one ref transaction. If anything fails, HEAD does not move.
+3. The confirmation shows a proof badge (final tree identical) and the patch diff from M30.
+4. Uses the model setting from M17 (local first); a provider of your own is an open question. Files excluded by an ignore file (like `.aiignore`) are never sent.
+
+Checked by regrouping 15 commits into 4: the final tree is byte-identical and it is one undo step. The deterministic grouping from M18 stays the default.
+
+### M34: stack sync and stack checks
+
+Builds on parent branches (M16), background fetch (M24), worktrees (M22) and pull requests (M26).
+
+1. After each fetch, every branch stack is trial-rebased in memory and marked "updates cleanly" or "would conflict with main in 2 files" (git-branchless).
+2. Sync (Graphite, Git Town): pulls the default branch, finds branches that were merged (squash merges too, by patch ID) and offers to delete them, rebases the rest onto it, updates their PRs. Previewed, one transaction, `--force-with-lease` only. Clean updates can go out through the queue. Branch kinds decide who takes part: normal branches sync, parked ones are left alone, prototype ones sync but never push.
+3. Check a stack: run the repository's test or build command on every commit in managed worktrees, in parallel where safe, cached per commit, command and a fingerprint of the lock files and toolchain versions (rerun when those change), without touching the work tree; mark each commit passed, failed or untested in the graph; a bisect mode names the first failing commit. A drip-feed refuses to push past a failing commit unless overridden.
+4. Stacked pull requests: each child branch's PR targets the branch below. Whether to use GitHub's own stack support depends on what GitHub offers at the time; check before building.
+
+Checked with three stacks after main moved: two update cleanly, the third is left alone with the reason; a stack with a broken middle commit is caught before pushing.
+
+### Later ideas from the brainstorm (not scheduled)
+
+- Conflicts as data (Jujutsu, GitButler): a rebase that conflicts still finishes, the conflict is stored in the commit and resolved later in any order, markers only appear on checkout, and pushing a conflicted commit is blocked. Paired with a structured, syntax-aware merge (mergiraf) inside the in-memory operations, with a review list of what it resolved. Needs M32. Resolution itself stays in the IDE.
+- A query bar for commit sets (`mine() & ~empty()`, `author(lea) & touches(src/auth)`), highlighting matches in the graph live, acting on the whole set, and saving queries as smart folders in the sidebar. Search finds; this selects.
+- A "my work" home view: my stacks with PR and CI state, trunk folded away, abandoned and rewritten commits shown as ghosts.
+- Virtual lanes (GitButler): two branches applied to one work tree at once, changes assigned to a lane, each lane committing on its own. Invasive; late if at all.
+- Removing a secret or a large file from all history, with a map from old to new hashes and a warning about clones and caches that still have it.
+- Agents as first-class: a lane or worktree per agent, its commits watched and regrouped (M33) before a PR.
+- Suggested cleanups prepared overnight by the queue and offered in the morning, never applied on their own.
+- A repository health panel (commit-graph, maintenance, partial clone, sparse checkout, FSMonitor) with timings before and after; joins `git maintenance` under Not scheduled.
+- Backing up local stacks and snapshots to hidden refs on a private remote, to pick up on another machine.
+
+Left out of the plan: vanity hashes, made-up intermediate commits, merging two repositories' histories, branches that change rules by phase, issues and reviews stored in git, large-file location tracking. Blame stays out of scope (the IDE has it).
+
 ## Not scheduled
 
 - Installer builds (`tauri build`) and first checks on macOS and Linux.
@@ -578,7 +822,8 @@ Why this order:
 - Forgejo and Gitea as a third forge provider.
 - `git maintenance` (Git Revenge suggests it past `gc.auto` 6,700 loose objects or 50 packs).
 - A trust prompt before opening a repo the app did not clone or create, listing hooks and risky config (Git Revenge).
-- From Fork and GitKraken: Redo next to Undo; co-author autocomplete in the commit box; a "lost commits" list from the reflog.
+- From Fork and GitKraken: Redo next to Undo; co-author autocomplete in the commit box. (The "lost commits" list from the reflog moved into the proposed M31, which would also cover Redo.)
+- A licence, if the project is to be open source, and a packaged release build; both suggested 2026-12-14, not decided.
 
 ## Out of scope
 
@@ -591,6 +836,16 @@ Why this order:
 
 ## Open questions
 
+From the 2026-12-14 brainstorm (Phase 8):
+- Order: does any of Phase 8 go before M22 to M27, and does the M6 shakedown come first? Suggestion: the shakedown and M28 (tidy-up) first, since the brainstorm found features ahead of real-world checks; M30 is small and fits anywhere; M31 and M32 are the foundation for the rest.
+- Licence: none yet; the README says the project is not open source for now.
+- Change IDs (M32): a trailer in the commit message from the start, or local only until the feature proves itself?
+- Snapshots (M31): untracked files included by default, or opt-in per repository? How much disk may the operation log use, and when is it pruned?
+- Regrouping with a model (M33): the local model from M17 first, a provider of your own (API key) first, or both behind one contract?
+- Golden ratio sizing (M29): sidebar 210 px or keep about 240 px.
+- Later ideas: is a structured merge tool (mergiraf) worth bundling or only detected; are virtual lanes worth the IDE seeing a tree that exists on no branch?
+
+Earlier:
 - None open. The app name stays "Git Manager" (decided 2026-12-09); the icon is a small transit map: three lines leave one station and split off to their own terminals, as resplit does with a branch.
 
 ## Appendix: original v1 design (2026-12-08)

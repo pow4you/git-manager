@@ -34,6 +34,7 @@ pub struct Split {
 /// Why a block joined its commit, when not by a link of its own.
 #[derive(Clone, Copy, PartialEq)]
 enum Joined {
+    /// A link of its own (a use, call, test or import) joined it.
     Link,
     /// Rule 4: no link, but every other change in its file is in that commit.
     ByFile,
@@ -41,6 +42,8 @@ enum Joined {
     Lone,
 }
 
+/// Order of a commit by what it holds: dependencies first, then code, tests, formatting,
+/// comments and docs.
 fn rank(kinds: &BTreeSet<Kind>) -> u8 {
     match kinds.iter().collect::<Vec<_>>().as_slice() {
         [Kind::Dependency] => 0,
@@ -52,6 +55,7 @@ fn rank(kinds: &BTreeSet<Kind>) -> u8 {
     }
 }
 
+/// The size of each group, keyed by its root.
 fn sizes(g: &mut Groups, n: usize) -> HashMap<usize, usize> {
     let mut out: HashMap<usize, usize> = HashMap::new();
     for i in 0..n {
@@ -60,6 +64,8 @@ fn sizes(g: &mut Groups, n: usize) -> HashMap<usize, usize> {
     out
 }
 
+/// Group the blocks into commits by their links (see the module docs for the rules), and
+/// say why each block is where it is.
 pub fn split(ch: &Changes, edges: &[Edge]) -> Split {
     let n = ch.blocks.len();
     let is_import = |i: usize| ch.blocks[i].import_for.is_some();
@@ -267,6 +273,7 @@ pub fn commit_needs(split: &Split, edges: &[Edge]) -> Vec<BTreeSet<usize>> {
 // ---------------------------------------------------------------------------------------------
 // Reasons
 
+/// The name an edge is about: the used or called symbol, else the target block's symbol.
 fn what(e: &Edge, ch: &Changes) -> String {
     match &e.why {
         Why::Uses(n) | Why::Calls(n) | Why::Tests(n) => n.clone(),
@@ -274,6 +281,7 @@ fn what(e: &Edge, ch: &Changes) -> String {
     }
 }
 
+/// One sentence per block on why it is in its commit, or why it is left out.
 fn reasons(
     ch: &Changes,
     edges: &[Edge],

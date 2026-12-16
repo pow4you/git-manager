@@ -19,30 +19,41 @@ use serde::{Deserialize, Serialize};
 use crate::undo::{self, RefChange};
 use crate::{branches, git};
 
+/// A commit on the Reshape board.
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanCommit {
+    /// The full hash.
     pub hash: String,
+    /// The subject line.
     pub subject: String,
+    /// The full message.
     pub message: String,
+    /// The author's name.
     pub author: String,
+    /// Author date, unix seconds.
     pub time: i64,
 }
 
+/// What the Reshape board shows: the branch's commits since a base.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Plan {
+    /// The checked-out branch.
     pub branch: String,
     /// Commit the reshaped commits sit on; it is not changed.
     pub base: String,
+    /// The subject of the base commit.
     pub base_subject: String,
     /// Oldest first, like a rebase todo.
     pub commits: Vec<PlanCommit>,
 }
 
+/// What to do with one commit, as the Reshape board left it.
 #[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Step {
+    /// The commit.
     pub hash: String,
     /// `pick`, `reword`, `squash` (into the previous kept commit), `split` or `drop`.
     pub action: String,
@@ -50,25 +61,36 @@ pub struct Step {
     pub message: Option<String>,
 }
 
+/// The commit being committed again in parts during a split.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct SplitInfo {
+    /// Its hash.
     pub hash: String,
+    /// Its subject line.
     pub subject: String,
+    /// Its full message, offered for the parts.
     pub message: String,
 }
 
+/// An operation git runs in the work tree that may stop, saved in `pending.json` until it
+/// finishes so that it can be recorded for Undo.
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 struct Pending {
+    /// The undo label.
     label: String,
+    /// The branch it runs on.
     branch: String,
+    /// The branch tip before.
     before: String,
     /// Number of `done` entries when the last `edit` stop was handled.
     handled_stops: usize,
+    /// Set while a split commit is being committed in parts.
     split: Option<SplitInfo>,
 }
 
+/// The operation in progress, for the operation bar.
 #[derive(Serialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct OperationState {
@@ -76,17 +98,23 @@ pub struct OperationState {
     pub kind: String,
     /// Branch the operation runs on (HEAD is detached during a rebase).
     pub branch: Option<String>,
+    /// Files with unresolved conflicts.
     pub conflicted: Vec<String>,
     /// Set while the user is committing a split commit in parts.
     pub split: Option<SplitInfo>,
+    /// Rebase steps done.
     pub done: usize,
+    /// Rebase steps in all.
     pub total: usize,
+    /// Tracked files with uncommitted changes.
     pub tracked_changes: usize,
+    /// Untracked files.
     pub untracked: usize,
     /// Label of the operation "Undo" would revert on the current branch.
     pub undo: Option<String>,
 }
 
+/// Now, in unix seconds.
 pub(crate) fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -94,34 +122,43 @@ pub(crate) fn now() -> i64 {
         .unwrap_or(0)
 }
 
+/// An absolute path inside the git dir (`git rev-parse --git-path`), which also works in
+/// linked worktrees.
 pub(crate) fn git_path(repo: &Path, name: &str) -> Result<PathBuf, String> {
     let p = PathBuf::from(git::run(repo, &["rev-parse", "--git-path", name])?.trim());
     Ok(if p.is_absolute() { p } else { repo.join(p) })
 }
 
+/// `<git dir>/git-manager`, where the undo log and pending operation live; created if
+/// needed.
 pub(crate) fn state_dir(repo: &Path) -> Result<PathBuf, String> {
     let dir = git_path(repo, "git-manager")?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
 }
 
+/// Read a JSON file; None when it is missing or does not parse.
 pub(crate) fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
 }
 
+/// Write a value as pretty JSON.
 pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     fs::write(path, text).map_err(|e| e.to_string())
 }
 
+/// The pending operation, if one is saved.
 fn load_pending(repo: &Path) -> Option<Pending> {
     read_json(&state_dir(repo).ok()?.join("pending.json"))
 }
 
+/// Save the pending operation.
 fn save_pending(repo: &Path, p: &Pending) -> Result<(), String> {
     write_json(&state_dir(repo)?.join("pending.json"), p)
 }
 
+/// Forget the pending operation.
 fn clear_pending(repo: &Path) {
     if let Ok(dir) = state_dir(repo) {
         let _ = fs::remove_file(dir.join("pending.json"));
@@ -142,16 +179,19 @@ pub(crate) fn track(repo: &Path, label: &str, branch: &str, before: &str) -> Res
     )
 }
 
+/// The full hash `what` resolves to; None when it does not resolve.
 pub(crate) fn rev(repo: &Path, what: &str) -> Option<String> {
     git::try_run(repo, &["rev-parse", "--verify", "--quiet", what]).map(|s| s.trim().to_string())
 }
 
+/// The checked-out branch; an error when HEAD is detached.
 pub fn current_branch(repo: &Path) -> Result<String, String> {
     git::try_run(repo, &["symbolic-ref", "--quiet", "--short", "HEAD"])
         .map(|s| s.trim().to_string())
         .ok_or_else(|| "HEAD is detached. Check out a branch first.".to_string())
 }
 
+/// Which operation is in progress: `rebase`, `merge`, `cherry-pick`, `revert` or `none`.
 pub(crate) fn kind_in_progress(repo: &Path) -> Result<&'static str, String> {
     let exists = |name: &str| git_path(repo, name).map(|p| p.exists());
     Ok(if exists("rebase-merge")? || exists("rebase-apply")? {
@@ -167,6 +207,7 @@ pub(crate) fn kind_in_progress(repo: &Path) -> Result<&'static str, String> {
     })
 }
 
+/// Refuse while a rebase, merge, cherry-pick or revert is in progress.
 pub(crate) fn ensure_idle(repo: &Path) -> Result<(), String> {
     match kind_in_progress(repo)? {
         "none" => Ok(()),
@@ -174,6 +215,7 @@ pub(crate) fn ensure_idle(repo: &Path) -> Result<(), String> {
     }
 }
 
+/// Refuse while tracked files have uncommitted changes.
 pub(crate) fn ensure_clean(repo: &Path) -> Result<(), String> {
     let out = git::run(repo, &["status", "--porcelain", "--untracked-files=no"])?;
     if out.trim().is_empty() {
@@ -183,6 +225,8 @@ pub(crate) fn ensure_clean(repo: &Path) -> Result<(), String> {
     }
 }
 
+/// The Reshape board for the checked-out branch: its commits since `base` (else since it
+/// forked from the default branch).
 pub fn load_plan(repo: &Path, base: Option<&str>) -> Result<Plan, String> {
     ensure_idle(repo)?;
     let branch = current_branch(repo)?;
@@ -260,6 +304,8 @@ pub fn load_plan(repo: &Path, base: Option<&str>) -> Result<Plan, String> {
     })
 }
 
+/// A path for a shell command in `GIT_SEQUENCE_EDITOR`, with forward slashes, in single
+/// quotes; refuses paths that contain a quote.
 fn quote(path: &Path) -> Result<String, String> {
     let s = path.to_string_lossy().replace('\\', "/");
     if s.contains('\'') {
@@ -322,6 +368,8 @@ pub fn build_todo(steps: &[Step], dir: &Path) -> Result<String, String> {
     Ok(lines.join("\n") + "\n")
 }
 
+/// Rewrite the branch with `git rebase -i` following the steps, as one undoable operation.
+/// May stop for conflicts or a split; the operation bar takes it from there.
 pub fn apply(
     repo: &Path,
     branch: &str,
@@ -418,6 +466,7 @@ pub(crate) fn finish_step(
     state(repo)
 }
 
+/// The lines of a rebase todo file, without comments and blank lines.
 fn todo_lines(path: &Path) -> Vec<String> {
     fs::read_to_string(path)
         .unwrap_or_default()
@@ -428,6 +477,7 @@ fn todo_lines(path: &Path) -> Vec<String> {
         .collect()
 }
 
+/// Files with unresolved conflicts.
 fn conflicted(repo: &Path) -> Vec<String> {
     git::try_run(repo, &["diff", "--name-only", "--diff-filter=U"])
         .map(|s| s.lines().map(str::to_string).collect())
@@ -479,6 +529,7 @@ fn finalize_pending(repo: &Path) -> Result<(), String> {
     )
 }
 
+/// The operation in progress; when none is, records a finished pending operation for Undo.
 pub fn state(repo: &Path) -> Result<OperationState, String> {
     let kind = kind_in_progress(repo)?;
     if kind == "none" {
@@ -516,6 +567,8 @@ pub fn state(repo: &Path) -> Result<OperationState, String> {
     Ok(s)
 }
 
+/// Continue the operation in progress (`--continue`); refuses a split that still has
+/// uncommitted changes.
 pub fn continue_op(repo: &Path) -> Result<OperationState, String> {
     let kind = kind_in_progress(repo)?;
     let args: &[&str] = match kind {
@@ -583,6 +636,7 @@ fn clear_untracked_for_abort(repo: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Abort the operation in progress (`--abort`).
 pub fn abort_op(repo: &Path) -> Result<OperationState, String> {
     if kind_in_progress(repo)? == "rebase" {
         clear_untracked_for_abort(repo)?;

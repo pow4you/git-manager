@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use crate::{branches, cleanup, find, github, graph, merge, profiles, resplit, undo};
+use crate::{branches, cleanup, cloning, find, forge, graph, merge, profiles, resplit, undo};
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -365,6 +365,129 @@ fn graph_folds_merges_and_shows_stash_rows() {
     assert!(detail.files.iter().any(|f| f.path == "new-idea.txt" && f.status == "A"));
     let diff =
         crate::changes::commit_file_diff(&f.work, &g.rows[s].hash, "new-idea.txt", None).unwrap();
+    assert!(!diff.section.hunks.is_empty());
+}
+
+#[test]
+fn graph_pages_carry_on_where_the_last_page_ended() {
+    let f = fixture();
+    // A longer history, so pages of 3 rows leave some over.
+    for i in 0..6 {
+        std::fs::write(f.work.join(format!("page-{i}.txt")), "x").unwrap();
+        sh(&f.work, &["add", "."]);
+        sh(&f.work, &["commit", "-q", "-m", &format!("page {i}")]);
+    }
+    let opts = graph::Options::default();
+    let all = graph::load_with(&f.work, 5000, &opts).unwrap();
+    graph::forget(&f.work);
+
+    let ask = |have: Option<(String, usize)>, want: usize, until: Vec<String>| {
+        graph::page(&f.work, &graph::Request { have, want, until }, &opts).unwrap()
+    };
+    let mut rows = Vec::new();
+    let first = ask(None, 3, vec![]);
+    assert_eq!((first.from, first.rows.len()), (0, 3));
+    assert!(first.truncated);
+    rows.extend(first.rows);
+    let mut key = first.key;
+    loop {
+        let next = ask(Some((key.clone(), rows.len())), rows.len() + 3, vec![]);
+        assert_eq!(next.key, key, "nothing moved, so the rows held stay valid");
+        assert_eq!(next.from, rows.len());
+        rows.extend(next.rows);
+        key = next.key;
+        if !next.truncated {
+            break;
+        }
+    }
+    let hashes = |r: &[graph::Row]| r.iter().map(|r| (r.hash.clone(), r.col, r.top.clone(), r.bottom.clone())).collect::<Vec<_>>();
+    assert_eq!(hashes(&rows), hashes(&all.rows), "paged rows match one long load");
+
+    // A refresh that moved nothing sends no rows.
+    let again = ask(Some((key.clone(), rows.len())), rows.len(), vec![]);
+    assert_eq!((again.from, again.rows.len(), again.key.clone()), (rows.len(), 0, key.clone()));
+
+    // Asking until a commit loads down to it, from a fresh start.
+    let initial = all.rows.last().unwrap().hash.clone();
+    graph::forget(&f.work);
+    let to = ask(None, 2, vec![initial.clone()]);
+    assert!(to.rows.iter().any(|r| r.hash == initial));
+
+    // A new commit moves a ref: the rows held are replaced.
+    std::fs::write(f.work.join("later.txt"), "x").unwrap();
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "later"]);
+    let moved = ask(Some((key.clone(), rows.len())), rows.len(), vec![]);
+    assert_ne!(moved.key, key);
+    assert_eq!(moved.from, 0);
+    assert_eq!(moved.rows[0].subject, "later");
+}
+
+#[test]
+fn graph_walks_tags_that_no_branch_contains() {
+    let f = fixture();
+    sh(&f.work, &["checkout", "-q", "--detach"]);
+    std::fs::write(f.work.join("release.txt"), "x").unwrap();
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "release only"]);
+    sh(&f.work, &["tag", "-a", "-m", "v9", "v9"]);
+    let tagged = sh(&f.work, &["rev-parse", "HEAD"]).trim().to_string();
+    // A tag of a tag, on another commit no branch has.
+    std::fs::write(f.work.join("nested.txt"), "x").unwrap();
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "nested only"]);
+    sh(&f.work, &["tag", "-a", "-m", "inner", "inner"]);
+    sh(&f.work, &["tag", "-a", "-m", "outer", "outer", "inner"]);
+    sh(&f.work, &["tag", "-d", "inner"]);
+    let nested = sh(&f.work, &["rev-parse", "HEAD"]).trim().to_string();
+    sh(&f.work, &["checkout", "-q", "main"]);
+    let g = graph::load(&f.work, 5000).unwrap();
+    let row = g.rows.iter().find(|r| r.hash == tagged).expect("the tag's commit is a row");
+    assert!(row.refs.iter().any(|l| l.name == "v9" && l.kind == "tag"));
+    assert!(g.rows.iter().any(|r| r.hash == nested), "a tag of a tag is walked too");
+}
+
+#[test]
+fn graph_marks_where_a_shallow_clone_stops() {
+    let f = fixture();
+    let url = format!("file://{}", f.work.display());
+    let dir = f.root.join("shallow");
+    sh(&f.root, &["clone", "-q", "--depth", "2", &url, dir.to_str().unwrap()]);
+    let g = graph::load(&dir, 5000).unwrap();
+    let edges: Vec<&graph::Row> = g.rows.iter().filter(|r| r.shallow).collect();
+    assert!(!edges.is_empty(), "the oldest downloaded commit is marked");
+    assert!(edges.iter().all(|r| r.parents.is_empty()));
+    let full = graph::load(&f.work, 5000).unwrap();
+    assert!(full.rows.iter().all(|r| !r.shallow));
+}
+
+#[test]
+fn a_partial_clone_shows_not_downloaded_until_asked() {
+    // GIT_NO_LAZY_FETCH needs git 2.44; older git downloads as before.
+    let version = sh(&std::env::temp_dir(), &["version"]);
+    let minor: u32 = version
+        .trim()
+        .trim_start_matches("git version 2.")
+        .split('.')
+        .next()
+        .and_then(|m| m.parse().ok())
+        .unwrap_or(0);
+    let f = fixture();
+    sh(&f.work, &["config", "uploadpack.allowFilter", "true"]);
+    let url = format!("file://{}", f.work.display());
+    let dir = f.root.join("partial");
+    sh(&f.root, &["clone", "-q", "--filter=blob:none", "--no-checkout", &url, dir.to_str().unwrap()]);
+    let first = sh(&dir, &["rev-list", "--max-parents=0", "HEAD"]).trim().to_string();
+    // The commit panel lists files without downloading them.
+    let detail = graph::detail(&dir, &first).unwrap();
+    assert_eq!(detail.files[0].path, "a.txt");
+    let diff = crate::changes::commit_file_diff(&dir, &first, "a.txt", None);
+    if minor >= 44 {
+        let err = diff.err().expect("contents are not downloaded");
+        assert!(crate::git::not_downloaded(&err), "{err}");
+    }
+    let diff = crate::git::with_downloads(|| crate::changes::commit_file_diff(&dir, &first, "a.txt", None))
+        .unwrap();
     assert!(!diff.section.hunks.is_empty());
 }
 
@@ -1215,6 +1338,7 @@ fn profile(label: &str, login: &str) -> profiles::Profile {
         name: format!("{label} Name"),
         email: format!("{}@example.invalid", label.to_lowercase()),
         login: login.into(),
+        host: "github.com".into(),
     }
 }
 
@@ -1262,19 +1386,25 @@ fn push_sets_upstream_and_never_forces() {
     let f = fixture();
     sh(&f.work, &["checkout", "-q", "-b", "fresh"]);
     commit(&f.work, "fresh.txt", "fresh work");
-    let msg = github::push(&f.work, "fresh").unwrap();
+    let msg = forge::push(&f.work, "fresh").unwrap();
     assert_eq!(msg, "Pushed fresh to origin.");
     assert_eq!(rev_of(&f, "origin/fresh"), rev_of(&f, "fresh"));
     assert_eq!(sh(&f.work, &["config", "branch.fresh.remote"]), "origin");
 
     // A rewritten branch is refused instead of overwriting the remote.
     sh(&f.work, &["commit", "-q", "--amend", "-m", "rewritten"]);
-    assert!(github::push(&f.work, "fresh").is_err());
+    assert!(forge::push(&f.work, "fresh").is_err());
     assert_ne!(rev_of(&f, "origin/fresh"), rev_of(&f, "fresh"));
 }
 
-/// A tiny HTTP server that plays the GitHub API. Returns its base URL and the requests seen.
-fn github_stub(sha: String) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+/// What a stubbed forge answers: status line, JSON body, and an ETag.
+type Reply = (&'static str, serde_json::Value, Option<&'static str>);
+
+/// A tiny HTTP server that plays a forge API: `respond(method, path, body, auth, if_none_match)`
+/// gives each answer. Returns its base URL and the requests seen (`method path auth body`).
+fn forge_stub(
+    respond: impl Fn(&str, &str, &str, &str, &str) -> Reply + Send + 'static,
+) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
     use std::io::{BufRead, BufReader, Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -1286,7 +1416,7 @@ fn github_stub(sha: String) -> (String, std::sync::Arc<std::sync::Mutex<Vec<Stri
             let mut reader = BufReader::new(stream.try_clone().unwrap());
             let mut first = String::new();
             reader.read_line(&mut first).unwrap();
-            let (mut len, mut auth) = (0usize, String::new());
+            let (mut len, mut auth, mut tag) = (0usize, String::new(), String::new());
             loop {
                 let mut line = String::new();
                 reader.read_line(&mut line).unwrap();
@@ -1301,15 +1431,36 @@ fn github_stub(sha: String) -> (String, std::sync::Arc<std::sync::Mutex<Vec<Stri
                 if lower.starts_with("authorization:") {
                     auth = line["authorization:".len()..].trim().to_string();
                 }
+                if lower.starts_with("if-none-match:") {
+                    tag = line["if-none-match:".len()..].trim().to_string();
+                }
             }
             let mut body = vec![0; len];
             reader.read_exact(&mut body).unwrap();
             let body = String::from_utf8_lossy(&body).to_string();
             let mut parts = first.split_whitespace();
             let (method, path) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
-            log.lock()
-                .unwrap()
-                .push(format!("{method} {path} {auth} {body}"));
+            log.lock().unwrap().push(format!("{method} {path} {auth} {body}"));
+            let (status, json, etag) = respond(method, path, &body, &auth, &tag);
+            let text = if status.starts_with("304") || json.is_null() {
+                String::new()
+            } else {
+                json.to_string()
+            };
+            let etag = etag.map(|e| format!("ETag: {e}\r\n")).unwrap_or_default();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\n{etag}Content-Length: {}\r\nConnection: close\r\n\r\n{text}",
+                text.len()
+            );
+        }
+    });
+    (base, seen)
+}
+
+/// A stub of the GitHub API for one repository, `lea/demo`, whose PR #7 heads at `sha`.
+fn github_stub(sha: String) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    forge_stub(move |method, path, body, auth, _| {
             let pr = |n: u64, title: &str| {
                 serde_json::json!({
                     "number": n, "title": title, "draft": false,
@@ -1324,6 +1475,57 @@ fn github_stub(sha: String) -> (String, std::sync::Arc<std::sync::Mutex<Vec<Stri
                     "401 Unauthorized",
                     serde_json::json!({ "message": "Bad credentials" }),
                 )
+            } else if path.starts_with("/repos/lea/demo/pulls/7/reviews") {
+                (
+                    "200 OK",
+                    serde_json::json!([{ "user": { "login": "rev" }, "state": "APPROVED" }]),
+                )
+            } else if path.starts_with("/repos/lea/demo/actions/runs?branch=") {
+                let branch = &path["/repos/lea/demo/actions/runs?branch=".len()..];
+                let branch = branch.split('&').next().unwrap_or("");
+                (
+                    "200 OK",
+                    serde_json::json!({ "workflow_runs": [{
+                        "id": if branch == "main" { 100 } else { 101 }, "run_number": 3, "name": "CI",
+                        "head_branch": branch, "head_sha": "abc", "status": "completed",
+                        "conclusion": if branch == "main" { "success" } else { "failure" },
+                        "html_url": "https://github.com/lea/demo/actions/runs/100",
+                        "run_started_at": if branch == "main" { "2026-12-01T10:00:00Z" } else { "2026-12-02T10:00:00Z" },
+                        "updated_at": "2026-12-02T10:03:00Z"
+                    }]}),
+                )
+            } else if method == "POST" && path == "/repos/lea/demo/actions/runs/101/rerun-failed-jobs" {
+                ("201 Created", serde_json::Value::Null)
+            } else if path == "/repos/lea/demo/releases?per_page=20" {
+                ("200 OK", serde_json::json!([]))
+            } else if method == "POST" && path == "/repos/lea/demo/releases" {
+                let req: serde_json::Value = serde_json::from_str(&body).unwrap();
+                (
+                    "201 Created",
+                    serde_json::json!({ "id": 55, "tag_name": req["tag_name"], "name": req["name"],
+                        "draft": req["draft"], "prerelease": false, "published_at": null,
+                        "created_at": "2026-12-14T10:00:00Z",
+                        "html_url": "https://github.com/lea/demo/releases/tag/v0.2" }),
+                )
+            } else if path == "/repos/lea/demo/releases/55" && method == "PATCH" {
+                (
+                    "200 OK",
+                    serde_json::json!({ "id": 55, "tag_name": "v0.2", "name": "v0.2", "draft": false,
+                        "published_at": "2026-12-14T11:00:00Z", "html_url": "u" }),
+                )
+            } else if path == "/repos/lea/demo/releases/55" && method == "GET" {
+                let api = std::env::var("GIT_MANAGER_GITHUB_API").unwrap_or_default();
+                let upload_url = format!("{api}/uploads/repos/lea/demo/releases/55/assets{{?name,label}}");
+                ("200 OK", serde_json::json!({ "id": 55, "draft": true, "upload_url": upload_url }))
+            } else if method == "POST" && path.starts_with("/uploads/repos/lea/demo/releases/55/assets?name=") {
+                let name = path.rsplit('=').next().unwrap_or("");
+                (
+                    "201 Created",
+                    serde_json::json!({ "id": 900, "name": name, "size": body.len(), "download_count": 0,
+                        "state": "uploaded", "browser_download_url": format!("https://github.com/x/{name}") }),
+                )
+            } else if path == "/repos/lea/demo/releases/55" && method == "DELETE" {
+                ("204 No Content", serde_json::Value::Null)
             } else if method == "POST" && path == "/repos/lea/demo/pulls" {
                 let req: serde_json::Value = serde_json::from_str(&body).unwrap();
                 ("201 Created", pr(8, req["title"].as_str().unwrap()))
@@ -1347,15 +1549,8 @@ fn github_stub(sha: String) -> (String, std::sync::Arc<std::sync::Mutex<Vec<Stri
                     serde_json::json!({ "message": "Not Found" }),
                 )
             };
-            let text = json.to_string();
-            let _ = write!(
-                stream,
-                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
-                text.len()
-            );
-        }
-    });
-    (base, seen)
+            (status, json, None)
+    })
 }
 
 #[test]
@@ -1394,7 +1589,7 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     );
 
     // Without a GitHub login the rest of the app works; PRs are just not loaded.
-    let st = github::status(&f.work);
+    let st = forge::status(&f.work, None);
     assert_eq!(
         st.repo.as_ref().map(|r| r.web_url.as_str()),
         Some("https://github.com/lea/demo")
@@ -1405,7 +1600,7 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     // SAFETY: only this test reads or writes this variable.
     unsafe { std::env::set_var("GIT_MANAGER_GITHUB_API", &base) };
     profiles::apply(&f.work, &profile("Work", "test-login")).unwrap();
-    let st = github::status(&f.work);
+    let st = forge::status(&f.work, None);
     assert!(st.error.is_none(), "{:?}", st.error);
     assert_eq!(st.login.as_deref(), Some("test-login"));
     assert_eq!(st.prs.len(), 1);
@@ -1422,14 +1617,14 @@ fn github_status_and_create_pr_use_the_pinned_account() {
         "mixed is not on the remote"
     );
 
-    let d = github::pr_draft(&f.work, "mixed", "main").unwrap();
+    let d = forge::pr_draft(&f.work, "mixed", "main").unwrap();
     assert_eq!((d.commits, d.unpushed, d.on_remote), (3, 3, false));
     assert_eq!(d.title, "Mixed");
     assert!(
         d.body
             .starts_with("- Search box using helper\n- Helper plus footer fix")
     );
-    let d = github::pr_draft(&f.work, "search", "main").unwrap();
+    let d = forge::pr_draft(&f.work, "search", "main").unwrap();
     assert_eq!((d.commits, d.unpushed, d.on_remote), (1, 0, true));
     assert_eq!(
         (d.title.as_str(), d.body.as_str()),
@@ -1437,9 +1632,9 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     );
 
     // A branch that is not pushed is refused before anything is sent.
-    let err = github::create_pr(&f.work, "mixed", "main", "Mixed", "", false).unwrap_err();
+    let err = forge::create_request(&f.work, "mixed", "main", "Mixed", "", false).unwrap_err();
     assert!(err.contains("Push mixed first"), "{err}");
-    let pr = github::create_pr(&f.work, "search", "main", "Search box", "Adds it", true).unwrap();
+    let pr = forge::create_request(&f.work, "search", "main", "Search box", "Adds it", true).unwrap();
     assert_eq!(pr.number, 8);
     assert_eq!(pr.title, "Search box");
     let posted = seen
@@ -1454,6 +1649,251 @@ fn github_status_and_create_pr_use_the_pinned_account() {
         "{posted}"
     );
     assert_eq!(rev_of(&f, "HEAD"), c3);
+
+    // M26: reviews, pipelines on the checked-out and the default branch.
+    assert_eq!(st.prs[0].review, "approved");
+    let runs: Vec<(u64, &str)> = st.pipelines.iter().map(|p| (p.id, p.state.as_str())).collect();
+    assert_eq!(runs, [(101, "failure"), (100, "success")], "{:?}", st.extras_error);
+    assert!(forge::pipelines::run_again(&f.work, 101).unwrap().contains("again"));
+
+    // A request from a fork: its head is fetched outside refs/remotes, shown in the graph,
+    // checked out as pr-4, and forgotten once the request is closed.
+    let remote = f.root.join("gh-remote.git");
+    sh(&f.root, &["init", "-q", "--bare", remote.to_str().unwrap()]);
+    sh(&f.work, &["checkout", "-q", "-b", "fork-work", "main"]);
+    commit(&f.work, "fork.txt", "From a fork");
+    let fork_tip = rev_of(&f, "HEAD");
+    sh(&f.work, &["push", "-q", remote.to_str().unwrap(), "HEAD:refs/pull/4/head"]);
+    sh(&f.work, &["checkout", "-q", "mixed"]);
+    sh(&f.work, &["branch", "-q", "-D", "fork-work"]);
+    let instead = format!("url.{}.insteadOf", remote.to_str().unwrap());
+    sh(&f.work, &["config", &instead, "https://github.com/lea/demo.git"]);
+    assert_eq!(forge::requests::fetch_head(&f.work, 4).unwrap(), fork_tip);
+    assert_eq!(rev_of(&f, "refs/pull/origin/4"), fork_tip);
+    let g = graph::load_with(&f.work, 100, &Default::default()).unwrap();
+    assert!(g.rows.iter().any(|r| r.hash == fork_tip), "the fetched head is in the graph");
+    let msg = forge::requests::check_out_fork(&f.work, 4).unwrap();
+    assert!(msg.contains("pr-4"), "{msg}");
+    assert_eq!(rev_of(&f, "HEAD"), fork_tip);
+    assert_eq!(sh(&f.work, &["symbolic-ref", "--short", "HEAD"]), "pr-4");
+    sh(&f.work, &["checkout", "-q", "mixed"]);
+    forge::status(&f.work, None);
+    assert!(
+        sh(&f.work, &["for-each-ref", "refs/pull/"]).is_empty(),
+        "closed requests' heads are deleted"
+    );
+
+    // Releases: notes from the commits since the previous tag; the tag is pushed first; the
+    // release is saved as a draft, then published or deleted.
+    sh(&f.work, &["tag", "v0.1", "main"]);
+    sh(&f.work, &["tag", "-a", "v0.2", "-m", "v0.2", "mixed"]);
+    let d = forge::releases::draft(&f.work, "v0.2").unwrap();
+    assert_eq!(d.previous.as_deref(), Some("v0.1"));
+    assert_eq!(d.commits, 3);
+    assert!(d.notes.starts_with("Changes since v0.1:\n\n- Underline tweak"), "{}", d.notes);
+    assert!(!d.on_remote && d.drafts);
+    let new = forge::releases::NewRelease {
+        tag: "v0.2".into(),
+        name: String::new(),
+        notes: d.notes.clone(),
+        prerelease: false,
+        publish: false,
+        files: vec![],
+        checksums: false,
+    };
+    let r = forge::releases::create(&f.work, &new, &mut |_| {}).unwrap();
+    assert_eq!((r.id, r.name.as_str(), r.draft), (55, "v0.2", true));
+    // The tag was only here: the draft was saved first, naming the tag's commit, then pushed.
+    let made = seen.lock().unwrap().iter().find(|r| r.starts_with("POST /repos/lea/demo/releases")).cloned().unwrap();
+    let tagged = sh(&f.work, &["rev-parse", "v0.2^{commit}"]);
+    assert!(made.contains(&format!("\"target_commitish\":\"{tagged}\"")), "{made}");
+
+    // Files go to the draft's upload address, each with its progress, then SHA256SUMS.
+    let out = f.root.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join("app.zip"), "zip bytes").unwrap();
+    std::fs::write(out.join("app.exe"), "exe").unwrap();
+    let mut events = Vec::new();
+    let attach = forge::releases::Attach {
+        id: 55,
+        paths: vec![out.join("app.zip").to_string_lossy().into(), out.join("app.exe").to_string_lossy().into()],
+        replace: false,
+        checksums: true,
+    };
+    forge::releases::attach(&f.work, &attach, &mut |p| events.push((p.file, p.index, p.sent, p.total))).unwrap();
+    assert_eq!(events.last().unwrap(), &("SHA256SUMS".to_string(), 2, 148, 148));
+    assert!(events.contains(&("app.zip".to_string(), 0, 9, 9)));
+    let uploads: Vec<String> = seen.lock().unwrap().iter().filter(|r| r.starts_with("POST /uploads/")).cloned().collect();
+    assert_eq!(uploads.len(), 3, "{uploads:?}");
+    assert!(uploads[0].contains("?name=app.zip Bearer tok123 zip bytes"), "{}", uploads[0]);
+    let sums = &uploads[2];
+    assert!(sums.contains(&format!("{}  app.zip", forge::releases::sha256_of(&out.join("app.zip")).unwrap())), "{sums}");
+    let twice = forge::releases::Attach { paths: vec![attach.paths[0].clone(), attach.paths[0].clone()], ..attach };
+    assert!(forge::releases::attach(&f.work, &twice, &mut |_| {}).unwrap_err().contains("Two of the files"));
+    assert!(!sh(&f.work, &["ls-remote", "--tags", remote.to_str().unwrap(), "v0.2"]).is_empty());
+    assert!(!forge::releases::publish(&f.work, 55).unwrap().draft);
+    forge::releases::delete_draft(&f.work, 55).unwrap();
+    assert!(seen.lock().unwrap().iter().any(|r| r.starts_with("DELETE /repos/lea/demo/releases/55")));
+}
+
+#[test]
+fn gitlab_merge_requests_pipelines_and_the_disk_cache() {
+    let (f, [c1, _, _]) = mixed_repo();
+    let main_tip = rev_of(&f, "main");
+    // origin is a project in a subgroup on gitlab.com that has main and search.
+    sh(&f.work, &["remote", "add", "origin", "git@gitlab.com:team/web/demo.git"]);
+    sh(&f.work, &["update-ref", "refs/remotes/origin/main", &main_tip]);
+    sh(&f.work, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+    sh(&f.work, &["branch", "search", &c1]);
+    sh(&f.work, &["update-ref", "refs/remotes/origin/search", &c1]);
+    sh(&f.work, &["config", "credential.helper", ""]);
+    sh(
+        &f.work,
+        &["config", "--add", "credential.helper", "!f() { echo username=gl-login; echo password=glpat-tok; }; f"],
+    );
+    let not_modified = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = not_modified.clone();
+    let sha = c1.clone();
+    let (base, seen) = forge_stub(move |method, path, body, auth, tag| {
+        let project = "/projects/team%2Fweb%2Fdemo";
+        let mr = |iid: u64, title: &str| {
+            serde_json::json!({
+                "iid": iid, "title": title, "web_url": format!("https://gitlab.com/team/web/demo/-/merge_requests/{iid}"),
+                "source_branch": "search", "target_branch": "main", "sha": sha, "draft": false,
+                "author": { "username": "gl-login" }, "source_project_id": 5, "target_project_id": 5
+            })
+        };
+        if auth != "Bearer glpat-tok" {
+            ("401 Unauthorized", serde_json::json!({ "message": "401 Unauthorized" }), None)
+        } else if method == "POST" && path == format!("{project}/merge_requests") {
+            let req: serde_json::Value = serde_json::from_str(body).unwrap();
+            ("201 Created", mr(8, req["title"].as_str().unwrap()), None)
+        } else if path == format!("{project}/merge_requests?state=opened&per_page=100") {
+            if tag == "\"v1\"" {
+                counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                ("304 Not Modified", serde_json::Value::Null, Some("\"v1\""))
+            } else {
+                ("200 OK", serde_json::json!([mr(7, "Search box")]), Some("\"v1\""))
+            }
+        } else if method == "PUT" && path.starts_with(&format!("{project}/packages/generic/demo/v3.0/")) {
+            ("201 Created", serde_json::json!({ "message": "201 Created" }), None)
+        } else if method == "POST" && path == format!("{project}/releases") {
+            let req: serde_json::Value = serde_json::from_str(body).unwrap();
+            let links: Vec<serde_json::Value> = req["assets"]["links"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .enumerate()
+                .map(|(i, l)| serde_json::json!({ "id": 40 + i, "name": l["name"], "url": l["url"],
+                    "direct_asset_url": format!("https://gitlab.com/team/web/demo/-/releases/v3.0/downloads{}", l["direct_asset_path"].as_str().unwrap_or("")) }))
+                .collect();
+            (
+                "201 Created",
+                serde_json::json!({ "tag_name": req["tag_name"], "name": req["name"], "released_at": "2026-12-15T10:00:00Z",
+                    "assets": { "links": links }, "_links": { "self": "https://gitlab.com/team/web/demo/-/releases/v3.0" } }),
+                None,
+            )
+        } else if path == project {
+            ("200 OK", serde_json::json!({ "default_branch": "main" }), None)
+        } else if path.ends_with("/statuses?per_page=100") {
+            let failing = path.contains(&sha);
+            let state = if failing { "failed" } else { "success" };
+            ("200 OK", serde_json::json!([{ "status": state, "target_url": "https://gitlab.com/j/1" }]), None)
+        } else {
+            ("404 Not Found", serde_json::json!({ "message": "404 Not Found" }), None)
+        }
+    });
+    // SAFETY: only this test reads or writes this variable.
+    unsafe { std::env::set_var("GIT_MANAGER_GITLAB_API", &base) };
+    let mut p = profile("Lab", "gl-login");
+    p.host = "gitlab.com".into();
+    profiles::apply(&f.work, &p).unwrap();
+    assert_eq!(sh(&f.work, &["config", "credential.https://gitlab.com.username"]), "gl-login");
+    let id = profiles::identity(&f.work, &[profiles::Profile { id: "p1".into(), ..p.clone() }]);
+    assert_eq!((id.host.as_str(), id.profile.as_deref()), ("gitlab.com", Some("p1")));
+
+    let cache = f.root.join("cache");
+    let st = forge::status(&f.work, Some(&cache));
+    assert!(st.error.is_none(), "{:?}", st.error);
+    let fr = st.repo.clone().unwrap();
+    assert_eq!((fr.kind, fr.owner.as_str(), fr.name.as_str()), (forge::Kind::Gitlab, "team/web", "demo"));
+    assert_eq!(fr.web_url, "https://gitlab.com/team/web/demo");
+    assert_eq!(st.default_branch.as_deref(), Some("main"));
+    assert_eq!((st.prs.len(), st.prs[0].number, st.prs[0].head.as_str()), (1, 7, "search"));
+    let by_branch: std::collections::HashMap<_, _> =
+        st.checks.iter().map(|c| (c.branch.as_str(), c.checks.state.as_str())).collect();
+    assert_eq!(by_branch.get("main"), Some(&"success"));
+    assert_eq!(by_branch.get("search"), Some(&"failure"));
+
+    // Asking again sends the ETag; the 304 gives the same merge requests.
+    let again = forge::status(&f.work, Some(&cache));
+    assert_eq!(not_modified.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(again.prs, st.prs);
+
+    let mr = forge::create_request(&f.work, "search", "main", "Search box", "Adds it", true).unwrap();
+    assert_eq!(mr.number, 8);
+    let posted = seen.lock().unwrap().iter().find(|r| r.starts_with("POST")).cloned().unwrap();
+    assert!(
+        posted.contains("\"source_branch\":\"search\"") && posted.contains("\"title\":\"Draft: Search box\""),
+        "{posted}"
+    );
+
+    // A release with files: they go to the package registry first, then the release links them.
+    // The tag is pushed to a local bare repository standing in for gitlab.com.
+    let bare = f.root.join("gl.git");
+    sh(&f.root, &["init", "-q", "--bare", bare.to_str().unwrap()]);
+    sh(&f.work, &["config", &format!("url.{}.insteadOf", bare.to_str().unwrap()), "git@gitlab.com:team/web/demo.git"]);
+    sh(&f.work, &["tag", "v3.0", "main"]);
+    let out = f.root.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join("My App.tar.gz"), "tarball").unwrap();
+    let new = forge::releases::NewRelease {
+        tag: "v3.0".into(),
+        name: String::new(),
+        notes: "Notes".into(),
+        prerelease: false,
+        publish: true,
+        files: vec![out.join("My App.tar.gz").to_string_lossy().into()],
+        checksums: true,
+    };
+    let mut sent = Vec::new();
+    let r = forge::releases::create(&f.work, &new, &mut |p| sent.push((p.file, p.sent))).unwrap();
+    assert!(sent.contains(&("My App.tar.gz".to_string(), 7)), "{sent:?}");
+    let files: Vec<(&str, &str)> = r.files.iter().map(|x| (x.name.as_str(), x.url.as_str())).collect();
+    assert_eq!(
+        files,
+        [
+            ("My App.tar.gz", "https://gitlab.com/team/web/demo/-/releases/v3.0/downloads/My-App.tar.gz"),
+            ("SHA256SUMS", "https://gitlab.com/team/web/demo/-/releases/v3.0/downloads/SHA256SUMS"),
+        ]
+    );
+    let log = seen.lock().unwrap().clone();
+    let puts: Vec<&String> = log.iter().filter(|r| r.starts_with("PUT ")).collect();
+    assert_eq!(puts.len(), 2, "{puts:?}");
+    assert!(puts[0].contains("/packages/generic/demo/v3.0/My-App.tar.gz Bearer glpat-tok tarball"), "{}", puts[0]);
+    let made = log.iter().rposition(|r| r.starts_with("POST /projects/team%2Fweb%2Fdemo/releases")).unwrap();
+    assert!(made > log.iter().rposition(|r| r.starts_with("PUT ")).unwrap(), "files go up before the release");
+    assert!(log[made].contains("\"link_type\":\"package\"") && log[made].contains(&format!("{base}/projects/")), "{}", log[made]);
+    assert!(!sh(&f.root, &["--git-dir", bare.to_str().unwrap(), "tag", "-l", "v3.0"]).is_empty());
+
+    // When GitLab refuses, the last saved state stays on screen, marked stale.
+    let host = forge::Host::named("gitlab.com").unwrap();
+    forge::auth::forget(&host, "gl-login");
+    // The empty entry first keeps the machine's helpers (GCM) out, as above; without it GCM
+    // would be asked, and show its sign-in.
+    sh(&f.work, &["config", "--unset-all", "credential.helper"]);
+    sh(&f.work, &["config", "credential.helper", ""]);
+    sh(
+        &f.work,
+        &["config", "--add", "credential.helper", "!f() { echo username=gl-login; echo password=wrong; }; f"],
+    );
+    let failed = forge::status(&f.work, Some(&cache));
+    assert!(failed.error.as_deref().unwrap().contains("did not accept"), "{:?}", failed.error);
+    assert!(failed.stale);
+    assert_eq!(failed.prs, st.prs);
+    assert!(failed.fetched_at.is_some());
+    forge::auth::forget(&host, "gl-login");
 }
 
 // ---- M8: line counts and commit file diffs ----
@@ -1870,7 +2310,7 @@ fn create_a_new_repository_with_a_first_commit() {
         name: "fresh",
         gitignore: Some("target/\n"),
         readme: true,
-        identity: Some(("Demo", "demo@example.invalid", "demo-login")),
+        identity: Some(("Demo", "demo@example.invalid", "demo-login", "")),
     })
     .unwrap();
     assert_eq!(sh(&made, &["branch", "--show-current"]), "main");
@@ -1896,7 +2336,7 @@ fn create_a_new_repository_with_a_first_commit() {
         name: "empty",
         gitignore: None,
         readme: false,
-        identity: Some(("Demo", "demo@example.invalid", "")),
+        identity: Some(("Demo", "demo@example.invalid", "", "")),
     })
     .unwrap();
     assert_eq!(sh(&empty, &["rev-list", "--count", "HEAD"]), "1");
@@ -1921,14 +2361,14 @@ fn clone_reports_progress_and_publish_pushes_to_the_new_remote() {
             .trim_start_matches('/')
     );
     let mut seen = Vec::new();
-    let cloned = hub::clone(&f.root, &url, "", None, &mut |p| seen.push(p)).unwrap();
+    let cloned = hub::clone(&f.root, &url, "", None, &Default::default(), &mut |p| seen.push(p)).unwrap();
     assert!(cloned.ends_with("origin"));
     assert_eq!(sh(&cloned, &["rev-parse", "HEAD"]), tip(&f, "origin/main"));
     assert!(
         seen.iter().any(|p| p.phase == "Receiving objects"),
         "{seen:?}"
     );
-    assert!(hub::clone(&f.root, &url, "origin", None, &mut |_| {}).is_err());
+    assert!(hub::clone(&f.root, &url, "origin", None, &Default::default(), &mut |_| {}).is_err());
 
     // Publishing: the remote part, against a new local bare repository.
     let made = hub::create_repo(&hub::NewRepo {
@@ -1936,7 +2376,7 @@ fn clone_reports_progress_and_publish_pushes_to_the_new_remote() {
         name: "to-publish",
         gitignore: None,
         readme: true,
-        identity: Some(("Demo", "demo@example.invalid", "")),
+        identity: Some(("Demo", "demo@example.invalid", "", "")),
     })
     .unwrap();
     let bare = f.root.join("published.git");
@@ -3405,4 +3845,179 @@ fn aborting_a_split_removes_its_untracked_files_only_when_unchanged() {
     assert_eq!(rev_of(&f, "HEAD"), tip);
     assert_eq!(on_branch(&f), "mixed");
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+}
+
+/// Conflict check before acting (M23): `topic` changes line 2 twice (the second change needs the
+/// first), `other` changes the same line its own way.
+fn precheck_repo() -> (Fixture, String, String) {
+    let f = plain_repo();
+    let set_line2 = |text: &str, msg: &str| {
+        let body = std::fs::read_to_string(f.work.join("f.txt")).unwrap();
+        let mut lines: Vec<&str> = body.lines().collect();
+        lines[1] = text;
+        std::fs::write(f.work.join("f.txt"), lines.join("\n") + "\n").unwrap();
+        sh(&f.work, &["commit", "-q", "-am", msg]);
+        sh(&f.work, &["rev-parse", "HEAD"])
+    };
+    sh(&f.work, &["checkout", "-q", "-b", "other"]);
+    set_line2("B", "other's line 2");
+    sh(&f.work, &["checkout", "-q", "-b", "topic", "main"]);
+    let a = set_line2("A", "line 2 is A");
+    let a2 = set_line2("AA", "line 2 is AA");
+    (f, a, a2)
+}
+
+#[test]
+fn precheck_finds_conflicts_without_changing_anything() {
+    use crate::precheck;
+    let (f, a, a2) = precheck_repo();
+    let head = sh(&f.work, &["rev-parse", "HEAD"]);
+    let refs = sh(&f.work, &["for-each-ref"]);
+
+    // Copy: clean onto main, conflicts onto other.
+    let check = precheck::commit_targets(
+        &f.work,
+        &a,
+        &["main".to_string(), "other".to_string()],
+        false,
+    )
+    .unwrap();
+    assert_eq!(check.targets[0].files, Vec::<String>::new());
+    assert_eq!(check.targets[1].files, vec!["f.txt".to_string()]);
+    assert_eq!(check.replay, None);
+
+    // Move to main: the later commit no longer applies without it.
+    let check = precheck::commit_targets(&f.work, &a, &["main".to_string()], true).unwrap();
+    let replay = check.replay.expect("the later commit conflicts");
+    assert_eq!(replay.hash, a2);
+    assert_eq!(replay.files, vec!["f.txt".to_string()]);
+    // Moving the tip leaves nothing to replay.
+    let check = precheck::commit_targets(&f.work, &a2, &["other".to_string()], true).unwrap();
+    assert_eq!(check.replay, None);
+
+    // Revert: the first change is built on, the last one is not.
+    assert_eq!(precheck::revert(&f.work, &a).unwrap(), vec!["f.txt".to_string()]);
+    assert!(precheck::revert(&f.work, &a2).unwrap().is_empty());
+
+    // Reshape: the same order is clean; swapping or dropping the first stops at the second.
+    let base = sh(&f.work, &["rev-parse", "main"]);
+    let same = [st(&a, "pick", None), st(&a2, "reword", None)];
+    assert_eq!(precheck::reshape(&f.work, &base, &same).unwrap(), None);
+    let swapped = [st(&a2, "pick", None), st(&a, "pick", None)];
+    let stop = precheck::reshape(&f.work, &base, &swapped).unwrap().unwrap();
+    assert_eq!((stop.hash, stop.subject), (a2.clone(), "line 2 is AA".to_string()));
+    let dropped = [st(&a, "drop", None), st(&a2, "pick", None)];
+    assert!(precheck::reshape(&f.work, &base, &dropped).unwrap().is_some());
+    let squashed = [st(&a, "pick", None), st(&a2, "squash", None)];
+    assert_eq!(precheck::reshape(&f.work, &base, &squashed).unwrap(), None);
+
+    // Nothing moved and the work tree is untouched.
+    assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), head);
+    assert_eq!(sh(&f.work, &["for-each-ref"]), refs);
+
+    // A merge after the commit: the move refuses, as `move_commit` does.
+    sh(&f.work, &["merge", "-q", "--no-ff", "-m", "merge other", "other", "-X", "ours"]);
+    let check = precheck::commit_targets(&f.work, &a, &["main".to_string()], true).unwrap();
+    assert!(check.refusal.is_some());
+    sh(&f.work, &["reset", "-q", "--hard", &head]);
+    assert_eq!(sh(&f.work, &["for-each-ref"]), refs);
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_partial_clone_can_be_completed_step_by_step() {
+    let f = fixture();
+    let origin = f.root.join("origin.git");
+    sh(&origin, &["config", "uploadpack.allowFilter", "true"]);
+    sh(&origin, &["config", "uploadpack.allowAnySHA1InWant", "true"]);
+    std::fs::create_dir_all(f.work.join("docs/deep")).unwrap();
+    std::fs::create_dir_all(f.work.join("src")).unwrap();
+    std::fs::write(f.work.join("docs/deep/a.md"), "a").unwrap();
+    std::fs::write(f.work.join("docs/b.md"), "b").unwrap();
+    std::fs::write(f.work.join("src/c.rs"), "c").unwrap();
+    sh(&f.work, &["add", "docs", "src"]);
+    sh(&f.work, &["commit", "-q", "-m", "folders"]);
+    commit(&f.work, "a.txt", "newest");
+    sh(&f.work, &["push", "-q", "origin", "main"]);
+    let url = format!(
+        "file:///{}",
+        origin.to_string_lossy().replace('\\', "/").trim_start_matches('/')
+    );
+    let options = cloning::Options {
+        depth: Some(1),
+        blobless: true,
+        branch: Some("main".into()),
+        sparse: true,
+        ..Default::default()
+    };
+    let clone = hub::clone(&f.root, &url, "partial", None, &options, &mut |_| {}).unwrap();
+
+    // Only the top-level files are checked out, and the clone says what it lacks.
+    assert!(clone.join("a.txt").exists());
+    assert!(!clone.join("docs").exists());
+    let st = cloning::state(&clone);
+    assert_eq!(st.remote, "origin");
+    assert!(st.shallow_since.is_some(), "{st:?}");
+    assert_eq!(st.filter.as_deref(), Some("blob:none"));
+    assert_eq!(st.single_branch.as_deref(), Some("main"));
+    assert_eq!(st.folders, Some(vec![]));
+
+    // Folders step.
+    let folders = cloning::folders(&clone).unwrap();
+    assert_eq!(folders.root_files, 3);
+    let names: Vec<(&str, usize)> = folders.folders.iter().map(|f| (f.name.as_str(), f.files)).collect();
+    assert_eq!(names, [("docs", 2), ("src", 1)]);
+    cloning::set_folders(&clone, Some(&["docs".to_string()]), &mut |_| {}).unwrap();
+    assert!(clone.join("docs/deep/a.md").exists());
+    assert!(!clone.join("src").exists());
+    assert_eq!(cloning::state(&clone).folders, Some(vec!["docs".to_string()]));
+
+    // The rest, one part at a time.
+    cloning::fetch_more(&clone, cloning::More::All, &mut |_| {}).unwrap();
+    cloning::fetch_every_branch(&clone, &mut |_| {}).unwrap();
+    cloning::download_all(&clone, &mut |_| {}).unwrap();
+    cloning::set_folders(&clone, None, &mut |_| {}).unwrap();
+    assert!(clone.join("src/c.rs").exists());
+    let st = cloning::state(&clone);
+    assert_eq!(
+        (st.shallow_since, st.filter, st.single_branch, st.folders),
+        (None, None, None, None)
+    );
+    assert!(sh(&clone, &["branch", "-r"]).contains("origin/feature/search"));
+    let missing = sh(&clone, &["rev-list", "--objects", "--all", "--missing=print"]);
+    assert!(!missing.lines().any(|l| l.starts_with('?')), "{missing}");
+}
+
+#[test]
+fn release_files_are_checked_against_the_tag() {
+    let f = fixture();
+    sh(&f.work, &["checkout", "-q", "main"]);
+    sh(&f.work, &["tag", "v2.0", "main"]);
+    let out = f.root.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let fresh = out.join("app-2.0.zip");
+    std::fs::write(&fresh, "built").unwrap();
+    let stale = out.join("app-1.9.zip");
+    std::fs::write(&stale, "old").unwrap();
+    let file = std::fs::File::options().write(true).open(&stale).unwrap();
+    file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000))
+        .unwrap();
+    drop(file);
+    let paths = [fresh.to_string_lossy().into_owned(), stale.to_string_lossy().into_owned()];
+
+    let c = forge::releases::check_files(&f.work, "v2.0", &paths).unwrap();
+    assert!(c.head_is_tag && !c.dirty);
+    let facts: Vec<(&str, u64, bool)> = c.files.iter().map(|x| (x.name.as_str(), x.size, x.older)).collect();
+    assert_eq!(facts, [("app-2.0.zip", 5, false), ("app-1.9.zip", 3, true)]);
+
+    // Untracked build output does not count as a change; a changed tracked file does.
+    std::fs::write(f.work.join("dist.bin"), "x").unwrap();
+    assert!(!forge::releases::check_files(&f.work, "v2.0", &paths).unwrap().dirty);
+    let tracked = sh(&f.work, &["ls-files"]).lines().next().unwrap().to_string();
+    std::fs::write(f.work.join(&tracked), "changed").unwrap();
+    assert!(forge::releases::check_files(&f.work, "v2.0", &paths).unwrap().dirty);
+
+    commit(&f.work, "later.txt", "later");
+    assert!(!forge::releases::check_files(&f.work, "v2.0", &paths).unwrap().head_is_tag);
+    assert!(forge::releases::check_files(&f.work, "v2.0", &[f.root.to_string_lossy().into_owned()]).is_err());
 }

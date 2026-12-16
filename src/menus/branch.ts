@@ -1,12 +1,17 @@
 // The branch menu, opened from the sidebar and from branch labels on graph rows.
 import type { Branch, RefLabel } from "@/api";
+import { api } from "@/api";
+import { nameInFolder } from "@/branchTree";
+import type { DropDetail } from "@/drag";
 import { t } from "@/i18n";
 import { useBranchesStore } from "@/stores/branches";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useGithubStore } from "@/stores/github";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
+import { useHistoryStore } from "@/stores/history";
 import { useRepoStore } from "@/stores/repo";
+import { useWorktreesStore } from "@/stores/worktrees";
 import { linkItem } from "./commit";
 import { prOf } from "./github";
 import { ICONS } from "./icons";
@@ -18,6 +23,7 @@ export function branchItems(b: Branch): MenuEntry[] {
   const github = useGithubStore();
   const dialogs = useDialogsStore();
   const ops = useOperationsStore();
+  const worktrees = useWorktreesStore();
   const info = repo.branchInfo;
   if (!info) return [];
   const head = info.head;
@@ -49,13 +55,16 @@ export function branchItems(b: Branch): MenuEntry[] {
   if (pr)
     forge.push({
       icon: ICONS.pullRequest,
-      label: t("menus.branch.openPr", { number: pr.number }),
+      label: t("menus.branch.openPr", { number: pr.number, ...github.words }),
       command: pr.url,
       run: () => github.open(pr.url),
     });
   if (gh && remoteBranch?.remote === gh.remote) {
-    const url = `${gh.webUrl}/tree/${remoteBranch.branch}`;
-    links.push(linkItem(t("menus.branch.link"), url, { copy: t("menus.branch.copyLinkHint"), open: t("menus.branch.openHint") }));
+    const url = github.webLink("tree", remoteBranch.branch) ?? "";
+    const words = github.words;
+    links.push(
+      linkItem(t("menus.branch.link"), url, { copy: t("menus.branch.copyLinkHint", { ...words }), open: t("menus.branch.openHint", { ...words }) }),
+    );
   }
 
   if (b.kind === "remote") {
@@ -102,7 +111,15 @@ export function branchItems(b: Branch): MenuEntry[] {
     const noRemote = remoteBranch ? false : t("menus.branch.noRemote", { branch: name });
     const checkedOut = b.isHead ? t("menus.branch.checkedOut", { branch: name }) : false;
 
-    if (!b.isHead)
+    const elsewhere = worktrees.byBranch.get(name);
+    if (elsewhere)
+      sync.push({
+        icon: ICONS.openWorktree,
+        label: t("menus.branch.openWorktree", { name: elsewhere.name }),
+        hint: t("menus.branch.openWorktreeHint", { branch: name, path: elsewhere.path }),
+        run: () => void worktrees.open(elsewhere),
+      });
+    else if (!b.isHead)
       sync.push({
         icon: ICONS.checkout,
         label: t("menus.branch.switchTo", { branch: name }),
@@ -121,6 +138,16 @@ export function branchItems(b: Branch): MenuEntry[] {
           command: mode === "ff" ? "git pull --ff-only" : `git pull --${mode === "rebase" ? "rebase" : "no-rebase"}`,
           run: () => ops.pullWith(mode),
         })),
+      });
+    // A branch that is not checked out anywhere can catch up with its remote in place.
+    else if (b.upstream && !elsewhere)
+      sync.push({
+        icon: ICONS.pull,
+        label: t("menus.branch.pullBranch"),
+        hint: t("menus.branch.pullBranchHint", { branch: name, upstream: b.upstream }),
+        command: `git fetch ${remoteBranch?.remote ?? "origin"} ${name}:${name}`,
+        disabled: b.ahead > 0 ? t("menus.branch.pullBranchAhead", { branch: name }) : false,
+        run: () => ops.pullBranch(name),
       });
     // The checked-out feature branch can take in what happened on the default branch.
     const base = info.defaultRemoteBranch ?? def;
@@ -197,6 +224,13 @@ export function branchItems(b: Branch): MenuEntry[] {
         run: () => dialogs.open("branch", { mode: "create", start: name, parent: name }),
       },
       {
+        icon: ICONS.openWorktree,
+        label: t("menus.branch.newWorktree"),
+        hint: t(b.isHead || elsewhere ? "menus.branch.newWorktreeTakenHint" : "menus.branch.newWorktreeHint", { branch: name }),
+        command: b.isHead || elsewhere ? `git worktree add -b <name> <folder> ${name}` : `git worktree add <folder> ${name}`,
+        run: () => worktrees.create(name),
+      },
+      {
         icon: ICONS.parent,
         label: t(parent ? "menus.branch.changeParent" : "menus.branch.putUnderParent"),
         command: `git config branch.${name}.gm-parent <parent>`,
@@ -214,9 +248,12 @@ export function branchItems(b: Branch): MenuEntry[] {
     if (!pr && gh && name !== def)
       forge.push({
         icon: ICONS.pullRequest,
-        label: t("menus.branch.createPr"),
-        hint: t("menus.branch.createPrHint"),
-        command: `POST /repos/${gh.owner}/${gh.name}/pulls`,
+        label: t("menus.branch.createPr", { ...github.words }),
+        hint: t("menus.branch.createPrHint", { ...github.words }),
+        command:
+          gh.kind === "gitlab"
+            ? `POST /projects/${encodeURIComponent(`${gh.owner}/${gh.name}`)}/merge_requests`
+            : `POST /repos/${gh.owner}/${gh.name}/pulls`,
         run: () => dialogs.open("createPr", { branch: name }),
       });
 
@@ -292,6 +329,12 @@ export function branchItems(b: Branch): MenuEntry[] {
     ...links,
     "separator",
     favouriteItem(b),
+    "separator",
+    {
+      icon: ICONS.showInGraph,
+      label: t("menus.common.showInGraph"),
+      run: () => useHistoryStore().showBranch(b),
+    },
   ]);
 }
 
@@ -318,4 +361,35 @@ export function openRefMenu(label: RefLabel, x: number, y: number) {
       ? list.find((x) => x.kind === "remote" && x.name === label.name)
       : list.find((x) => x.kind === "local" && x.branch === label.name);
   if (b) openBranchMenu(b, x, y);
+}
+
+/** Double-click on a branch row: switch to it. A branch checked out in another worktree opens that
+ * worktree; a remote branch switches to its local branch, made to track it if there is none yet. */
+export function switchToBranch(b: Branch) {
+  const ops = useOperationsStore();
+  const worktrees = useWorktreesStore();
+  const name = b.branch;
+  const elsewhere = worktrees.byBranch.get(name);
+  if (elsewhere) return void worktrees.open(elsewhere);
+  if (b.kind === "local" && b.isHead) return;
+  if (b.kind === "remote" && useRepoStore().branchInfo?.head === name) return;
+  ops.switchTo(name);
+}
+
+/** A branch dropped on a folder of local branches (or on the Local header): renamed into it with
+ * `git branch -m`, undoable like any rename. Remote branches and no-op drops do nothing. */
+export function dropIntoFolder(d: DropDetail, folder: string) {
+  const repo = useRepoStore();
+  const ops = useOperationsStore();
+  const branch = d.payload.id;
+  if (!repo.branchInfo?.branches.some((b) => b.kind === "local" && b.branch === branch)) return;
+  // Let go over a branch row (the dragged one itself, say): that is not a drop on the section.
+  if (!folder && document.elementFromPoint(d.x, d.y)?.closest("[data-drop-id]")) return;
+  const name = nameInFolder(branch, folder);
+  if (name === branch) return;
+  void ops.run(async (r) => {
+    const problem = await api.branchNameProblem(r, name, branch);
+    if (problem) throw new Error(problem);
+    return api.renameBranch(r, branch, name);
+  });
 }

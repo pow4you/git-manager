@@ -20,7 +20,7 @@ select {
   background: var(--bg);
   border: 0.0625rem solid var(--border);
   border-radius: var(--radius);
-  padding: 0.125rem 0.25rem;
+  padding: var(--s2) var(--s5);
   width: 10.5rem;
 }
 </style>

@@ -15,6 +15,7 @@ The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); t
 - [Branch names, default branch and layouts](#branch-names-default-branch-and-layouts)
 - [Working with a layout](#working-with-a-layout)
 - [Scheduling pushes](#scheduling-pushes)
+- [Releases and their files](#releases-and-their-files)
 - [Undo, drag and drop](#undo-drag-and-drop)
 - [Keyboard](#keyboard)
 
@@ -31,7 +32,7 @@ The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); t
 5. **Uncommitted changes.** A row on top of the graph on the checked-out branch's lane. Select it to see the changed files; "Open Changes" goes to the Changes view.
 6. **A commit.** Click to see its details, right-click for the [commit menu](#acting-on-a-commit).
 7. **Commit detail.** Author, date, parent and the changed files. Click a file to show its diff under the graph; Up and Down move between files, Escape closes it. "Open in WebStorm" (or your IDE) is on every file.
-8. **Toolbar.** Fetch; Pull and Push with the number of commits; Undo after an undoable operation; Reshape the current branch; Refresh; open the repository in your IDE.
+8. **Toolbar.** Sync (fetch every remote, reload, update pull requests and checks); Pull and Push with the number of commits; Undo after an undoable operation; Reshape the current branch; open the repository in your IDE. You rarely need Sync: the app watches the repository for changes from your IDE or a terminal, checks the remotes for new commits when you come back to the window and every minute, and fetches every remote every 10 minutes (Settings, General).
 9. **Settings.** Theme, IDE, accounts and the branch rules per repository.
 
 ## Reading the graph
@@ -57,7 +58,7 @@ Pictures come from GitHub: `...@users.noreply.github.com` addresses need no requ
 Click **Current branch** in the toolbar, or press Ctrl+B anywhere.
 
 1. **Search.** Type to filter actions and branches together. Letters do not have to be next to each other: `fsrc` finds `feat/src`. While you type, each group is one list with the best match first, the folder part of a name muted and the matched letters bold; favourites and recently used branches win close calls. Four or more hex digits also offer "Check out commit ...".
-2. **Actions:** Fetch, Pull, Push, Commit... (goes to Changes with the cursor in the summary) and New branch....
+2. **Actions:** Sync, Pull, Push, Commit... (goes to Changes with the cursor in the summary) and New branch....
 3. **Groups:** Recent (the checked-out branch and the last ones you checked out), Local, one per remote, and Tags. Click a header to fold it; Tags starts folded.
 4. **Star.** Favourites show a filled star; hover any branch and click to add or remove it.
 5. **Commits to push (↑) and pull (↓)**, and the branch's upstream.
@@ -217,6 +218,33 @@ In an Environments layout, Promote merges the integration branch into testing an
 
 Queued items run while the app is open. While it is closed, a Windows scheduled task runs them every 5 minutes and removes itself when the queue is empty. Each push checks first that the branch is where it was when scheduled and never forces; a refused push stays in the Queue view with the reason.
 
+## Releases and their files
+
+The usual way to get build files onto a release is a workflow in the repository (GitHub Actions, GitLab CI) that builds when a tag is pushed and attaches its files. Git Manager shows how that went, and can attach files built on this computer when there is no such workflow.
+
+![Releases with their files and builds](images/releases.png)
+
+1. **Draft**: only people who can push see it. New release (the + on Releases) saves a GitHub release as a draft. When its tag is only on this computer, the draft is saved first and the tag pushed right after, so a release workflow the push starts finds the draft instead of making a second release.
+2. **Build**: the state of the newest run its tag started, a turning ring while it runs. The tooltip lists the runs; a click opens the newest. Shown for drafts and the newest release.
+3. **Files** of a release, with their size; the tooltip says how often each was downloaded. Double-click downloads one in the browser; right-click copies its link or, on a draft, deletes it.
+4. **Fold** a release open to its files. Folded, the number says how many it has.
+
+![Attaching files to a draft](images/attach-files.png)
+
+Attach files... in a draft's menu (or Files in New release) sends files from this computer:
+
+1. **Files** picked with Add files...; × takes one off the list.
+2. **Older than the tag**: the file was last changed before the tag's commit, so it may be an old build.
+3. **SHA256SUMS** adds a checksum file listing the files, so people can check their download.
+4. **Warnings** when the checked-out commit is not the tag's or there are uncommitted changes: files built here may not match the tag.
+5. **Attach** uploads them one after the other with their progress; Stop ends it, and files already sent stay on the draft. A file with the name of one already on the release replaces it.
+
+![Publishing a draft](images/publish-release.png)
+
+Publish... in a draft's menu asks first and lists the files it has (1). It warns (2) while its tag's build still runs, when that build failed, or when it has no files. Some repositories make published releases immutable, so check the files before publishing.
+
+GitLab has no drafts: a release is public as soon as it is made. Its files are picked in New release; they go to the project's package registry first, then the release is made with links to them, so it is never public without its files. To add files to a GitLab release later, use GitLab.
+
 ## Undo, drag and drop
 
 - **Undo** (toolbar) reverts the last operation that changed branches: reshape, resplit, merge, move, copy, revert, reset, new, renamed or deleted branches, Commit (all its commits and branches at once), spread dates. It works as long as nothing was committed on top since.
@@ -230,10 +258,22 @@ Queued items run while the app is open. While it is closed, a Windows scheduled 
 - **Ctrl+B** opens the [branch picker](#switching-branches).
 - **Ctrl+P** opens [search everything](#search-everything).
 - **Ctrl+F** opens [graph search](#searching-the-graph).
+- **Ctrl+Shift+F** syncs, **Ctrl+T** pulls, **Ctrl+Shift+K** pushes, **Ctrl+K** starts a commit (as in WebStorm).
+- **Ctrl+Shift+S** stashes, **Ctrl+Shift+B** creates a branch, **Ctrl+Shift+O** opens the repository in your IDE.
+- **Ctrl+0** selects HEAD in History; **Ctrl+1**, **Ctrl+2** and **Ctrl+3** show Changes, History and Queue; **Ctrl+J** shows or hides the detail pane.
+- **Ctrl+L** opens the [git log](#git-log).
 - In the graph, **Up** and **Down** move the selection; on a merge, **Left** folds it and **Right** unfolds it.
 - In a menu, **Up** and **Down** move between items, **Left** and **Right** between chips and into or out of a submenu.
 
-On a Mac, Cmd takes the place of Ctrl. These work in text fields too.
+On a Mac, Cmd takes the place of Ctrl. These work in text fields too. Settings > Shortcuts lists them all.
+
+## Git log
+
+Ctrl+L, or "Show the git log" in search everything, shows every git command the app ran since it started, newest first: when, how long, how it ended and the command. Click a row for what git wrote. Passwords and tokens in URLs are masked. Filters keep it to the open repository (the default), hide commands that only read, or match text. When an action fails, the error bar has **Show in git log**, which opens the log on the command that failed. **Open log folder** opens the log files, which keep earlier sessions too; attach them to a bug report.
+
+## Conflicts are checked first
+
+Before move, copy, revert and Reshape change anything, the app runs their steps in memory with `git merge-tree` and says where they would stop on a conflict. The branch list in Move and Copy marks branches with "(conflicts)" and lists the files; Revert lists them in its confirmation; Reshape marks the step it will stop on. A copy onto the checked-out branch, a revert and a reshape still run and stop for you to resolve in your IDE; a move, or a copy onto a branch that is not checked out, is refused up front, with a note on where to do it instead.
 
 ## Updating the screenshots
 
@@ -242,4 +282,4 @@ pnpm dev
 node scripts/doc-screenshots.mjs
 ```
 
-The script drives the installed Microsoft Edge headless against the dev server and writes `docs/images/*.png` at 2x. Pass scene names (`overview`, `graph`, `changes`, `review`, `commit-menu`, `branch-menu`, `resplit`, `layout-settings`, `layout-at-work`, `branch-picker`, `search`, `graph-search`, `drip-feed`) to take only those. `EDGE` points it at another Chromium browser.
+The script drives the installed Microsoft Edge headless against the dev server and writes `docs/images/*.png` at 2x. Pass scene names (`overview`, `graph`, `changes`, `review`, `commit-menu`, `branch-menu`, `resplit`, `layout-settings`, `layout-at-work`, `branch-picker`, `search`, `graph-search`, `drip-feed`, `releases`, `attach-files`, `publish-release`) to take only those. The release scenes load the demo data with `?release-files`, where the draft v0.4.0 already has files. `EDGE` points it at another Chromium browser.

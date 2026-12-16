@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Box: a drip-feed of one commit a day at a time, weekends skipped or not.
 import { t } from "@/i18n";
-import ChoiceLabel from "./ChoiceLabel.vue";
+import ChoiceLabel from "../shared/ChoiceLabel.vue";
 import ScheduleRow from "./ScheduleRow.vue";
 import { useSchedule } from "./schedule";
 

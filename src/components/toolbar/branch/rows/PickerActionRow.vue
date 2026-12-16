@@ -23,7 +23,7 @@ defineProps<{ action: AppAction; positions: readonly number[]; active: boolean }
 <style scoped>
 .lead {
   flex: none;
-  width: 1rem;
+  width: var(--fold);
 }
 
 .disabled {
@@ -33,7 +33,7 @@ defineProps<{ action: AppAction; positions: readonly number[]; active: boolean }
 .shortcut {
   margin-left: auto;
   font: inherit;
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 </style>

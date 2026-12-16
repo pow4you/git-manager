@@ -14,7 +14,7 @@ const profiles = useProfilesStore();
 .info,
 .error {
   margin: 0;
-  padding: 0 0 0.5rem;
+  padding: 0 0 var(--s8);
   white-space: pre-wrap;
   user-select: text;
 }

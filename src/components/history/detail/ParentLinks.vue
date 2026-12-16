@@ -13,6 +13,6 @@ defineProps<{ parents: string[] }>();
 
 <style scoped>
 .parent + .parent {
-  margin-left: 0.5rem;
+  margin-left: var(--s8);
 }
 </style>
