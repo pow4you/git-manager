@@ -3,11 +3,5 @@
 </script>
 
 <template>
-  <div class="none muted"><slot /></div>
+  <div class="py-3 px-21 text-muted"><slot /></div>
 </template>
-
-<style scoped>
-.none {
-  padding: var(--s3) var(--s21);
-}
-</style>

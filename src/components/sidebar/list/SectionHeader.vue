@@ -5,23 +5,8 @@ defineProps<{ title: string }>();
 </script>
 
 <template>
-  <h3 :class="{ 'with-action': $slots.default }">
+  <h3 class="mt-5 mr-13 mb-3 ml-21 text-10 font-semibold text-muted" :class="{ 'flex items-center justify-between': $slots.default }">
     {{ title }}
     <slot />
   </h3>
 </template>
-
-<style scoped>
-h3 {
-  margin: var(--s5) var(--s13) var(--s3) var(--s21);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.with-action {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-</style>

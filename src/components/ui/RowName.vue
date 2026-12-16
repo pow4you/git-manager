@@ -4,15 +4,5 @@
 </script>
 
 <template>
-  <span class="name"><slot /></span>
+  <span class="name flex-1 min-w-0 truncate"><slot /></span>
 </template>
-
-<style scoped>
-.name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-</style>

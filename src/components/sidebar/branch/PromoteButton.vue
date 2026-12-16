@@ -5,6 +5,7 @@ import type { Branch } from "@/api";
 import { t } from "@/i18n";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
+import Button from "@/components/ui/Button.vue";
 
 const props = defineProps<{ branch: Branch }>();
 const repo = useRepoStore();
@@ -22,22 +23,12 @@ const target = computed(() => {
 </script>
 
 <template>
-  <button
+  <Button
     v-if="target"
-    class="mini row-action"
+    class="shrink-0 py-0 px-5 text-10 leading-[1rem]"
     :title="t('sidebar.promoteTitle', { branch: branch.branch, target })"
     @click.stop="operations.promote(branch.branch, target)"
   >
     {{ t("sidebar.promote") }}
-  </button>
+  </Button>
 </template>
-
-<style scoped>
-.row-action {
-  flex: none;
-  padding: 0 var(--s5);
-  font-size: var(--fs-xs);
-  line-height: 1rem;
-  font-weight: 500;
-}
-</style>

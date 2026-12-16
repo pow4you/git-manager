@@ -40,7 +40,7 @@ const title = computed(() =>
     @contextmenu.prevent.stop="openPullRequestMenu(pr, $event.clientX, $event.clientY)"
   >
     <AvatarImg :login="pr.author" :host="github.status?.repo?.host" :size="0.875" />
-    <span class="number muted">{{ github.words.sign }}{{ pr.number }}</span>
+    <span class="shrink-0 text-10 text-muted tabular-nums">{{ github.words.sign }}{{ pr.number }}</span>
     <RowName>{{ pr.title }}</RowName>
     <RowBadge v-if="pr.fork" :title="t('forge.forkTitle', { head: pr.head, branch: forkBranch(pr) })">{{ t("forge.fork") }}</RowBadge>
     <RowBadge v-if="pr.draft">{{ t("sidebar.pull.draft") }}</RowBadge>
@@ -48,11 +48,3 @@ const title = computed(() =>
     <ChecksSummaryDot v-if="checks" :checks="checks" />
   </SidebarRow>
 </template>
-
-<style scoped>
-.number {
-  flex: none;
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-}
-</style>

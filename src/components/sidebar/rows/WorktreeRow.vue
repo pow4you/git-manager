@@ -36,7 +36,6 @@ function show() {
 <template>
   <SidebarRow
     class="worktree-row"
-    :class="{ head: w.current, missing: w.missing }"
     flat
     :title="title"
     @click="show"
@@ -44,8 +43,8 @@ function show() {
     @contextmenu.prevent.stop="openWorktreeMenu(w, $event.clientX, $event.clientY)"
   >
     <HeadDot v-if="w.current" />
-    <RowName>{{ w.name }}</RowName>
-    <span class="on-branch muted">{{ w.branch ?? w.head?.slice(0, 7) ?? "" }}</span>
+    <RowName :class="{ 'font-semibold': w.current, 'text-muted line-through': w.missing }">{{ w.name }}</RowName>
+    <span class="shrink grow-0 min-w-0 max-w-[45%] truncate text-10 text-muted">{{ w.branch ?? w.head?.slice(0, 7) ?? "" }}</span>
     <RowBadge v-if="w.changes" :title="t('sidebar.worktree.changesTitle', { n: w.changes }, w.changes)">
       {{ t("sidebar.worktree.changes", { n: w.changes }, w.changes) }}
     </RowBadge>
@@ -53,25 +52,3 @@ function show() {
     <RowBadge v-if="w.missing" tone="warn" :title="t('sidebar.worktree.missingTitle')">{{ t("sidebar.worktree.missing") }}</RowBadge>
   </SidebarRow>
 </template>
-
-<style scoped>
-.head .name {
-  font-weight: 600;
-}
-
-
-.missing .name {
-  color: var(--text-muted);
-  text-decoration: line-through;
-}
-
-.on-branch {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 45%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-xs);
-}
-</style>

@@ -22,27 +22,12 @@ const title = computed(() => {
 </script>
 
 <template>
-  <a v-if="pr" class="pr" :class="{ draft: pr.draft }" :title="title" @click.stop="github.open(pr.url)"
+  <a
+    v-if="pr"
+    class="pr inline-flex items-center gap-3 text-10 tabular-nums cursor-pointer hover:underline"
+    :class="pr.draft ? 'text-muted' : 'text-accent'"
+    :title="title"
+    @click.stop="github.open(pr.url)"
     ><AvatarImg :login="pr.author" :host="github.status?.repo?.host" :size="0.75" />{{ github.words.sign }}{{ pr.number }}</a
   >
 </template>
-
-<style scoped>
-.pr {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s3);
-  font-size: var(--fs-xs);
-  color: var(--accent);
-  cursor: pointer;
-  font-variant-numeric: tabular-nums;
-}
-
-.pr.draft {
-  color: var(--text-muted);
-}
-
-.pr:hover {
-  text-decoration: underline;
-}
-</style>

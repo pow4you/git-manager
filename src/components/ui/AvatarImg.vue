@@ -33,26 +33,12 @@ const box = computed(() => ({ width: `${props.size}rem`, height: `${props.size}r
 </script>
 
 <template>
-  <img v-if="src" class="avatar" :src="src" :style="box" alt="" />
-  <span v-else class="avatar initials" :style="{ ...box, fontSize: `${size * 0.55}rem` }">
+  <img v-if="src" class="shrink-0 rounded-full align-middle" :src="src" :style="box" alt="" />
+  <span
+    v-else
+    class="inline-flex shrink-0 items-center justify-center rounded-full align-middle bg-bg-hover text-muted font-semibold leading-none"
+    :style="{ ...box, fontSize: `${size * 0.55}rem` }"
+  >
     {{ initials }}
   </span>
 </template>
-
-<style scoped>
-.avatar {
-  flex: none;
-  border-radius: 50%;
-  vertical-align: middle;
-}
-
-.initials {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg-hover);
-  color: var(--text-muted);
-  font-weight: 600;
-  line-height: 1;
-}
-</style>
