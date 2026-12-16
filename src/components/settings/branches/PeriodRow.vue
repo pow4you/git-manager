@@ -7,6 +7,7 @@ import { useSettingsFormStore } from "@/stores/settingsForm";
 import SettingHint from "../fields/SettingHint.vue";
 import SettingRow from "../fields/SettingRow.vue";
 import SettingSelect from "../fields/SettingSelect.vue";
+import SelectOption from "@/components/ui/SelectOption.vue";
 
 const form = useSettingsFormStore();
 </script>
@@ -14,13 +15,13 @@ const form = useSettingsFormStore();
 <template>
   <SettingRow :label="t('settings.branches.period')">
     <SettingSelect
-      :value="form.branching.layout.period || (form.branching.layout.kind === 'timeboxed' ? 'day' : '')"
-      @change="form.setPeriod(($event.target as HTMLSelectElement).value as Period)"
+      :model-value="form.branching.layout.period || (form.branching.layout.kind === 'timeboxed' ? 'day' : '')"
+      @update:model-value="form.setPeriod($event as Period)"
     >
-      <option v-if="form.branching.layout.kind === 'custom'" value="">{{ t("settings.branches.periodNone") }}</option>
-      <option value="day">{{ t("settings.branches.day", { name: form.periodExamples.day }) }}</option>
-      <option value="week">{{ t("settings.branches.week", { name: form.periodExamples.week }) }}</option>
-      <option value="sprint">{{ t("settings.branches.sprint", { name: form.periodExamples.sprint }) }}</option>
+      <SelectOption v-if="form.branching.layout.kind === 'custom'" value="">{{ t("settings.branches.periodNone") }}</SelectOption>
+      <SelectOption value="day">{{ t("settings.branches.day", { name: form.periodExamples.day }) }}</SelectOption>
+      <SelectOption value="week">{{ t("settings.branches.week", { name: form.periodExamples.week }) }}</SelectOption>
+      <SelectOption value="sprint">{{ t("settings.branches.sprint", { name: form.periodExamples.sprint }) }}</SelectOption>
     </SettingSelect>
     <SettingHint v-if="form.roles?.currentPeriod">{{
       t("settings.branches.thisPeriod", { name: form.roles.currentPeriod })

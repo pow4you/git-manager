@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Element: the drag handle on the left edge of a graph column's header. Dragging left widens the
-// column (the message column gives way).
+// column (the message column gives way). Its line is the column's left edge, where the column's
+// cells start in every row.
 import { t } from "@/i18n";
 
 const props = defineProps<{ width: number }>();
@@ -22,26 +23,7 @@ function start(e: PointerEvent) {
 </script>
 
 <template>
-  <span class="handle" role="separator" :title="t('history.columns.resize')" @pointerdown.prevent.stop="start" />
+  <span
+    class="absolute inset-y-0 left-0 w-8 cursor-col-resize after:absolute after:inset-y-[0.25rem] after:left-0 after:border-l after:border-border"
+    role="separator" :title="t('history.columns.resize')" @pointerdown.prevent.stop="start" />
 </template>
-
-<style scoped>
-.handle {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 0.5rem;
-  cursor: col-resize;
-}
-
-/* The line is the column's left edge, where its cells start in every row. */
-.handle::after {
-  content: "";
-  position: absolute;
-  top: 0.25rem;
-  bottom: 0.25rem;
-  left: 0;
-  border-left: 1px solid var(--border);
-}
-</style>

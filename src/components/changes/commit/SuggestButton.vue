@@ -4,6 +4,7 @@ import { WandSparklesIcon } from "lucide-vue-next";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import { useChangesStore } from "@/stores/changes";
+import Button from "@/components/ui/Button.vue";
 
 const changes = useChangesStore();
 
@@ -16,7 +17,7 @@ const title = computed(() => {
 </script>
 
 <template>
-  <button
+  <Button
     type="button"
     class="suggest"
     :disabled="changes.busy || changes.suggesting || blocked"
@@ -24,14 +25,5 @@ const title = computed(() => {
     @click="changes.suggest"
   >
     <WandSparklesIcon :size="14" /> {{ changes.suggesting ? t("changes.suggesting") : t("changes.suggest") }}
-  </button>
+  </Button>
 </template>
-
-<style scoped>
-.suggest {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s5);
-  white-space: nowrap;
-}
-</style>

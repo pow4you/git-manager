@@ -29,8 +29,9 @@ function reset() {
 </script>
 
 <template>
+  <!-- The ::before is a taller grab area than the visible line. -->
   <div
-    class="resizer"
+    class="relative shrink-0 h-px mt-2 mx-13 cursor-row-resize bg-border transition-colors hover:bg-accent active:bg-accent before:absolute before:inset-x-0 before:inset-y-[-0.25rem] before:z-1"
     role="separator"
     aria-orientation="horizontal"
     :title="t('sidebar.resizeSection')"
@@ -38,28 +39,3 @@ function reset() {
     @dblclick="reset"
   />
 </template>
-
-<style scoped>
-.resizer {
-  flex: none;
-  position: relative;
-  height: 0.0625rem;
-  margin: var(--s2) var(--s13) 0;
-  cursor: row-resize;
-  background: var(--border);
-  transition: background-color var(--dur-fast) ease;
-}
-
-/* A taller grab area than the visible line. */
-.resizer::before {
-  content: "";
-  position: absolute;
-  inset: -0.25rem 0;
-  z-index: 1;
-}
-
-.resizer:hover,
-.resizer:active {
-  background: var(--accent);
-}
-</style>

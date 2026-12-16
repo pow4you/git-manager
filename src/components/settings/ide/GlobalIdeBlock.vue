@@ -18,8 +18,8 @@ const settings = useSettingsStore();
     <SubTitle>{{ t("settings.ide.global") }}</SubTitle>
     <IdeSelect
       :empty="t('settings.ide.automatic', { name: form.fallbackName })"
-      :value="settings.values.ide?.id ?? ''"
-      @change="form.setGlobalIde(($event.target as HTMLSelectElement).value)"
+      :model-value="settings.values.ide?.id ?? ''"
+      @update:model-value="form.setGlobalIde($event)"
     />
     <MissingIdeNote :choice="settings.values.ide" />
     <template v-if="settings.values.ide?.id === 'custom'">

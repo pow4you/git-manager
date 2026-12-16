@@ -62,24 +62,7 @@ function show() {
   >
     <StatusDot :state="run.state" />
     <RowName>{{ run.name }}</RowName>
-    <span class="branch-name muted">{{ run.branch }}</span>
-    <span class="time muted">{{ duration }}</span>
+    <span class="shrink grow-0 max-w-[40%] truncate text-10 text-muted">{{ run.branch }}</span>
+    <span class="shrink-0 text-10 text-muted tabular-nums">{{ duration }}</span>
   </SidebarRow>
 </template>
-
-<style scoped>
-.branch-name {
-  flex: 0 1 auto;
-  max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-xs);
-}
-
-.time {
-  flex: none;
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-}
-</style>

@@ -20,23 +20,9 @@ const staged = computed(() => repo.files.filter((f) => f.staged !== "none").leng
 </script>
 
 <template>
-  <p class="muted">
+  <p class="text-muted">
     {{ t("history.workTreeDetail.files", repo.files.length) }}
-    <span class="add">+{{ totals.added }}</span> <span class="del">-{{ totals.deleted }}</span
+    <span class="font-mono text-12 text-ok">+{{ totals.added }}</span> <span class="font-mono text-12 text-danger">-{{ totals.deleted }}</span
     ><template v-if="staged">{{ t("history.workTreeDetail.staged", { n: staged }) }}</template>
   </p>
 </template>
-
-<style scoped>
-.add {
-  color: var(--ok);
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-}
-
-.del {
-  color: var(--danger);
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-}
-</style>

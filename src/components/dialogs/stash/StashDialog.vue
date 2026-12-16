@@ -1,13 +1,16 @@
 <script setup lang="ts">
-// Box: stash the uncommitted changes with a message, optionally with untracked files.
+// Box: stash the uncommitted changes with a message (empty takes git's default, named after the
+// branch), optionally with untracked files (only when there are any).
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
+import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import CommandLine from "../shared/CommandLine.vue";
+import DialogCheck from "../shared/DialogCheck.vue";
+import DialogField from "../shared/DialogField.vue";
+import DialogInput from "../shared/DialogInput.vue";
 import { provideStash } from "./stash";
-import StashMessageField from "./StashMessageField.vue";
-import UntrackedCheck from "./UntrackedCheck.vue";
 
 const props = defineProps<{ request: DialogRequest<"stash"> }>();
 const stash = provideStash(props.request);
@@ -16,14 +19,21 @@ const stash = provideStash(props.request);
 <template>
   <DialogShell :title="t('dialogs.stash.title')" :busy="stash.busy" :error="stash.error" @close="stash.close">
     <form id="stash-form" @submit.prevent="stash.submit">
-      <p class="muted">{{ t("dialogs.stash.explained") }}</p>
-      <StashMessageField />
-      <UntrackedCheck />
+      <p class="text-muted">{{ t("dialogs.stash.explained") }}</p>
+      <DialogField :label="t('dialogs.stash.message')">
+        <DialogInput
+          v-model="stash.message"
+          autofocus
+          :placeholder="stash.branch ? t('dialogs.stash.placeholderBranch', { branch: stash.branch }) : t('dialogs.stash.placeholder')"
+          :disabled="stash.busy"
+        />
+      </DialogField>
+      <DialogCheck v-model="stash.untracked" :disabled="stash.busy || !stash.hasUntracked">{{ t("dialogs.stash.untracked") }}</DialogCheck>
       <CommandLine>{{ stash.command }}</CommandLine>
     </form>
     <template #footer>
       <CancelButton :busy="stash.busy" @click="stash.close" />
-      <button class="primary" type="submit" form="stash-form" :disabled="stash.busy">{{ t("dialogs.stash.submit") }}</button>
+      <Button variant="primary" type="submit" form="stash-form" :disabled="stash.busy">{{ t("dialogs.stash.submit") }}</Button>
     </template>
   </DialogShell>
 </template>

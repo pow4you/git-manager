@@ -9,80 +9,30 @@ const props = withDefaults(defineProps<{ state: string; title?: string; clickabl
 });
 const emit = defineEmits<{ open: [] }>();
 
-/** The colour family of a state, whichever forge named it. */
+/** The colour of a state, whichever forge named it. Running or queued: a ring with a gap that turns. */
 const tone = computed(() => {
   switch (props.state) {
     case "success":
-      return "ok";
+      return "bg-ok";
     case "failure":
-      return "bad";
+      return "bg-danger";
     case "pending":
     case "waiting":
-      return "wait";
+      return "bg-warn";
     case "running":
     case "queued":
-      return "busy";
+      return "border-2 border-warn border-r-transparent animate-spin motion-reduce:animate-none";
     default:
-      return "off";
+      return "bg-muted opacity-50";
   }
 });
 </script>
 
 <template>
   <span
-    class="status-dot"
-    :class="[tone, { clickable }]"
+    class="status-dot shrink-0 size-8 rounded-full box-border"
+    :class="[tone, { 'cursor-pointer': clickable }]"
     :title="title"
     @click="clickable && ($event.stopPropagation(), emit('open'))"
   />
 </template>
-
-<style scoped>
-.status-dot {
-  flex: none;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  box-sizing: border-box;
-}
-
-.clickable {
-  cursor: pointer;
-}
-
-.ok {
-  background: var(--ok);
-}
-
-.bad {
-  background: var(--danger);
-}
-
-.wait {
-  background: var(--warn);
-}
-
-.off {
-  background: var(--text-muted);
-  opacity: 0.5;
-}
-
-/* Running or queued: a ring with a gap that turns. */
-.busy {
-  border: 0.125rem solid var(--warn);
-  border-right-color: transparent;
-  animation: status-dot-turn var(--dur-loop) linear infinite;
-}
-
-@keyframes status-dot-turn {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .busy {
-    animation: none;
-  }
-}
-</style>

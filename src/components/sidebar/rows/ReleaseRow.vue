@@ -65,13 +65,6 @@ function show() {
     <RowBadge v-if="release.prerelease" tone="tag">{{ t("forge.release.prerelease") }}</RowBadge>
     <ItemCount v-if="release.files.length && !files.isOpen(release)" :count="release.files.length" />
     <ReleaseRunDot v-if="release.runs?.length" :release="release" />
-    <span class="when muted">{{ when }}</span>
+    <span class="when shrink-0 text-10 text-muted">{{ when }}</span>
   </SidebarRow>
 </template>
-
-<style scoped>
-.when {
-  flex: none;
-  font-size: var(--fs-xs);
-}
-</style>

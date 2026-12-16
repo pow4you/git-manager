@@ -10,31 +10,13 @@ const diff = useDiff();
 </script>
 
 <template>
-  <h3 v-if="diff.section(props.name)?.title || !diff.readonly">
+  <h3
+    v-if="diff.section(props.name)?.title || !diff.readonly"
+    class="sticky top-0 z-1 flex items-baseline gap-8 m-0 py-5 px-13 text-12 font-semibold bg-bg-subtle border-b border-border"
+  >
     {{ diff.section(props.name)?.title }}
-    <span class="muted hint">{{
+    <span class="text-muted font-normal">{{
       diff.lineStaging ? (props.name === "staged" ? t("diff.hintUnstage") : t("diff.hintStage")) : ""
     }}</span>
   </h3>
 </template>
-
-<style scoped>
-h3 {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: baseline;
-  gap: var(--s8);
-  margin: 0;
-  padding: var(--s5) var(--s13);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  background: var(--bg-subtle);
-  border-bottom: 0.0625rem solid var(--border);
-}
-
-.hint {
-  font-weight: normal;
-}
-</style>

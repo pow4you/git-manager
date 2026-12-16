@@ -3,8 +3,11 @@
 // as fill. The checked-out branch has a check and bold text; a remote branch at the same commit is
 // a host mark in front; a remote-only branch has the mark inside; a tag is neutral with a tag icon.
 // Double-click checks the branch out, right-click opens its menu; a branch can be dragged onto
-// another, and a branch or commit dropped on a local one merges, moves or copies.
+// another, and a branch or commit dropped on a local one merges, moves or copies. The bubble is a
+// flex box; the name inside it is what gets the ellipsis. The row gives the bubble its least and
+// largest width.
 import { computed } from "vue";
+import { cn } from "@/cn";
 import { Check, Cloud, Github, Tag } from "lucide-vue-next";
 import type { DropDetail } from "@/drag";
 import { startDrag } from "@/drag";
@@ -25,6 +28,17 @@ const isLocal = computed(() => props.bubble.kind === "local" || props.bubble.kin
 const isRemote = computed(() => props.bubble.kind === "remote");
 /** The remote's host mark: GitHub when it is the repository's GitHub remote. */
 const hostIcon = (remote: string) => (github.status?.repo?.remote === remote.split("/")[0] ? Github : Cloud);
+const BASE =
+  "bubble inline-flex items-center gap-3 min-w-0 text-10 leading-[0.875rem] px-5 border border-[var(--c)] rounded-8 bg-[color-mix(in_srgb,var(--c)_14%,var(--bg))] text-fg whitespace-nowrap";
+const KIND: Record<string, string> = {
+  head: "head font-bold",
+  local: "local",
+  remote: "remote bg-bg text-muted",
+  tag: "tag border-border bg-bg-subtle text-muted",
+};
+const bubbleClass = computed(() =>
+  cn(BASE, KIND[props.bubble.kind] ?? props.bubble.kind, props.bubble.label.folded && "folded opacity-55 border-dashed"),
+);
 const title = computed(() => {
   if (props.bubble.label.folded) return t("history.graph.foldedRef", { name: name.value });
   if (isTag.value) return name.value;
@@ -49,17 +63,16 @@ function checkout() {
 </script>
 
 <template>
-  <span class="bubble-wrap">
+  <span class="bubble-wrap inline-flex items-center gap-2">
     <component
       :is="hostIcon(bubble.remote)"
       v-if="bubble.remote"
-      class="host"
+      class="host flex-none text-muted"
       :size="12"
       :title="t('history.graph.remoteTitle', { remote: bubble.remote })"
     />
     <span
-      class="bubble"
-      :class="[bubble.kind, { folded: bubble.label.folded }]"
+      :class="bubbleClass"
       :style="{ '--c': color }"
       :title="title"
       :data-accept="isLocal ? 'branch commit' : undefined"
@@ -73,70 +86,10 @@ function checkout() {
       @mouseleave="$emit('hover', null)"
       @gm-drop.stop="dropOnBranch(($event as CustomEvent<DropDetail>).detail, name)"
     >
-      <Check v-if="bubble.kind === 'head'" class="icon" :size="11" :aria-label="t('history.graph.checkedOut')" />
-      <component :is="hostIcon(name)" v-else-if="isRemote" class="icon" :size="11" />
-      <Tag v-else-if="isTag" class="icon" :size="11" />
-      <span class="name">{{ bubble.text }}</span>
+      <Check v-if="bubble.kind === 'head'" class="flex-none" :size="11" :aria-label="t('history.graph.checkedOut')" />
+      <component :is="hostIcon(name)" v-else-if="isRemote" class="flex-none" :size="11" />
+      <Tag v-else-if="isTag" class="flex-none" :size="11" />
+      <span class="min-w-0 overflow-hidden text-ellipsis">{{ bubble.text }}</span>
     </span>
   </span>
 </template>
-
-<style scoped>
-.bubble-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  min-width: 0;
-}
-
-.host {
-  flex: none;
-  color: var(--text-muted);
-}
-
-.bubble {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s3);
-  min-width: 0;
-  font-size: var(--fs-xs);
-  line-height: 0.875rem;
-  padding: 0 var(--s5);
-  border: 1px solid var(--c);
-  border-radius: 0.5rem;
-  background: color-mix(in srgb, var(--c) 14%, var(--bg));
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.bubble.head {
-  font-weight: 700;
-}
-
-.bubble.remote {
-  background: var(--bg);
-  color: var(--text-muted);
-}
-
-.bubble.tag {
-  border-color: var(--border);
-  background: var(--bg-subtle);
-  color: var(--text-muted);
-}
-
-.icon {
-  flex: none;
-}
-
-.bubble.folded {
-  opacity: 0.55;
-  border-style: dashed;
-}
-
-/* The bubble is a flex box; the name inside it is what gets the ellipsis. */
-.name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-</style>

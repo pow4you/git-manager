@@ -24,24 +24,9 @@ const style = computed(() => {
 </script>
 
 <template>
-  <section class="sidebar-section" :class="{ open }" :style="style" :data-section="id">
+  <section class="sidebar-section flex flex-col min-h-row" :class="{ open }" :style="style" :data-section="id">
     <SectionBar :id="id" :title="title" :count="count"><slot name="actions" /></SectionBar>
-    <div v-if="open" class="rows"><slot /></div>
+    <div v-if="open" class="flex-auto min-h-0 overflow-auto pb-3"><slot /></div>
     <SectionResizer v-if="open && !sections.maximized" :id="id" />
   </section>
 </template>
-
-<style scoped>
-.sidebar-section {
-  display: flex;
-  flex-direction: column;
-  min-height: var(--row-height);
-}
-
-.rows {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  padding-bottom: var(--s3);
-}
-</style>

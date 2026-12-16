@@ -3,13 +3,5 @@
 </script>
 
 <template>
-  <label class="choice"><slot /></label>
+  <label class="flex items-center gap-5"><slot /></label>
 </template>
-
-<style scoped>
-.choice {
-  display: flex;
-  align-items: center;
-  gap: var(--s5);
-}
-</style>

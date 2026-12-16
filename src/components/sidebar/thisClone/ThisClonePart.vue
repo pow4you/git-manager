@@ -12,7 +12,7 @@ const dialogs = useDialogsStore();
 </script>
 
 <template>
-  <section v-if="clone.partial && clone.state" class="this-clone">
+  <section v-if="clone.partial && clone.state" class="border-t border-border pb-5">
     <SectionHeader :title="t('sidebar.thisClone.title')" />
     <ThisCloneLine
       v-if="clone.state.shallowSince"
@@ -41,10 +41,3 @@ const dialogs = useDialogsStore();
     />
   </section>
 </template>
-
-<style scoped>
-.this-clone {
-  border-top: 0.0625rem solid var(--border);
-  padding-bottom: var(--s5);
-}
-</style>

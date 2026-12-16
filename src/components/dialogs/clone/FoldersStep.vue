@@ -13,7 +13,7 @@ const command = computed(() => `git sparse-checkout set --cone ${c.picked.join("
 
 <template>
   <p>{{ t("dialogs.clone.folders.intro", { name: c.added?.entry.name ?? "" }) }}</p>
-  <p v-if="!c.folders" class="muted">{{ t("dialogs.clone.folders.loading") }}</p>
+  <p v-if="!c.folders" class="text-muted">{{ t("dialogs.clone.folders.loading") }}</p>
   <FolderPicker v-else v-model="c.picked" :folders="c.folders" :disabled="c.busy" />
   <CloneProgressBar v-if="c.progress" :progress="c.progress" :phases="['receive', 'checkout']" />
   <CommandLine v-else>{{ command }}</CommandLine>

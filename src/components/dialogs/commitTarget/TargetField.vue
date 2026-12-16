@@ -5,6 +5,7 @@ import { t } from "@/i18n";
 import DialogField from "../shared/DialogField.vue";
 import DialogSelect from "../shared/DialogSelect.vue";
 import { useCommitTarget } from "./commitTarget";
+import SelectOption from "@/components/ui/SelectOption.vue";
 
 const c = useCommitTarget();
 
@@ -18,9 +19,9 @@ function label(b: string): string {
 <template>
   <DialogField :label="t('dialogs.commitTarget.branch')">
     <DialogSelect v-model="c.target" :disabled="c.busy">
-      <option v-for="b in c.targets" :key="b" :value="b">
+      <SelectOption v-for="b in c.targets" :key="b" :value="b">
         {{ label(b) }}
-      </option>
+      </SelectOption>
     </DialogSelect>
   </DialogField>
 </template>

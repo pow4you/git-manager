@@ -7,6 +7,7 @@ import { computed } from "vue";
 import { t } from "@/i18n";
 import { useChangesStore } from "@/stores/changes";
 import { useCommitPlanStore } from "@/stores/commitPlan";
+import Button from "@/components/ui/Button.vue";
 
 const changes = useChangesStore();
 const plan = useCommitPlanStore();
@@ -37,19 +38,7 @@ const title = computed(() => {
 </script>
 
 <template>
-  <button type="button" class="split" :disabled="!plan.canSplit" :title="title" @click="plan.suggestSplit">
+  <Button type="button" class="split flex [overflow-wrap:anywhere] leading-[1.3]" :disabled="!plan.canSplit" :title="title" @click="plan.suggestSplit">
     <SplitIcon :size="14" /> {{ text }}
-  </button>
+  </Button>
 </template>
-
-<style scoped>
-/* A plain button, as wide as the form; the name of a new branch may wrap. */
-.split {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--s5);
-  overflow-wrap: anywhere;
-  line-height: 1.3;
-}
-</style>

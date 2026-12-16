@@ -2,13 +2,13 @@
 // Box: move or copy one commit to another local branch.
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
+import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import CommandLine from "../shared/CommandLine.vue";
 import ConflictFiles from "../shared/ConflictFiles.vue";
 import WarningNote from "../shared/WarningNote.vue";
 import { provideCommitTarget } from "./commitTarget";
-import CommitTargetSubmit from "./CommitTargetSubmit.vue";
 import TargetField from "./TargetField.vue";
 
 const props = defineProps<{ request: DialogRequest<"commitTarget"> }>();
@@ -22,7 +22,7 @@ const c = provideCommitTarget(props.request);
     :error="c.error"
     @close="c.close"
   >
-    <p class="muted">{{ c.subject }}</p>
+    <p class="text-muted">{{ c.subject }}</p>
     <TargetField v-if="c.targets.length" />
     <WarningNote v-else>{{ t("dialogs.commitTarget.noOtherBranch") }}</WarningNote>
     <p v-if="c.target">{{ c.explanation }}</p>
@@ -32,7 +32,13 @@ const c = provideCommitTarget(props.request);
     <template #note>{{ t("common.undoNote") }}</template>
     <template #footer>
       <CancelButton :busy="c.busy" @click="c.close" />
-      <CommitTargetSubmit />
+      <Button variant="primary" :disabled="c.busy || c.checking || !c.target || c.conflicts?.refuses" @click="c.submit">
+        {{
+          c.busy
+            ? t("common.working")
+            : t(c.mode === "move" ? "dialogs.commitTarget.moveTo" : "dialogs.commitTarget.copyTo", { target: c.target })
+        }}
+      </Button>
     </template>
   </DialogShell>
 </template>

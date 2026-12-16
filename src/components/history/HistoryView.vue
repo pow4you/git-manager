@@ -13,7 +13,7 @@ const ui = useUiStore();
 </script>
 
 <template>
-  <HistoryMain class="view-enter" />
+  <HistoryMain class="animate-fade-up" />
   <template v-if="!ui.detailHidden">
     <WorkTreeDetail v-if="history.selected === WORK_TREE" />
     <CommitDetail v-else />

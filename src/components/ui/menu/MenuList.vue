@@ -90,9 +90,9 @@ defineExpose({ focusFirst });
 </script>
 
 <template>
-  <ul ref="el" class="menu-list" role="menu" @keydown="onKey">
+  <ul ref="el" class="flex flex-col m-0 p-0 list-none" role="menu" @keydown="onKey">
     <template v-for="(item, i) in items" :key="i">
-      <li v-if="item === 'separator'" class="separator" role="separator" />
+      <li v-if="item === 'separator'" class="h-px m-5 bg-border" role="separator" />
       <MenuRow
         v-else
         :item="item"
@@ -106,19 +106,3 @@ defineExpose({ focusFirst });
     </template>
   </ul>
 </template>
-
-<style scoped>
-.menu-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.separator {
-  height: 0.0625rem;
-  margin: var(--s5) var(--s5);
-  background: var(--border);
-}
-</style>

@@ -1,27 +1,15 @@
 <script setup lang="ts">
-// Element: a warning on a red background; its content comes in the slot.
+// Element: a warning on a red background; its content comes in the slot. Spaced from what follows
+// unless the dialog sets another margin; paragraphs in it are spaced, the last one not.
+import { useAttrs } from "vue";
+import { cn } from "@/cn";
+
+defineOptions({ inheritAttrs: false });
+const attrs = useAttrs();
+const BASE =
+  "warning mb-8 py-8 px-13 rounded-8 bg-diff-del [:where(&)_p]:mt-0 [:where(&)_p]:mx-0 [:where(&)_p]:mb-8 [:where(&)_p:last-child]:mb-0";
 </script>
 
 <template>
-  <div class="warning"><slot /></div>
+  <div v-bind="{ ...attrs, class: cn(BASE, attrs.class) }"><slot /></div>
 </template>
-
-<style scoped>
-:where(.warning) {
-  margin: 0 0 var(--s8);
-}
-
-.warning {
-  padding: var(--s8) var(--s13);
-  border-radius: var(--radius);
-  background: var(--diff-del);
-}
-
-.warning :slotted(p) {
-  margin: 0 0 var(--s8);
-}
-
-.warning :slotted(p:last-child) {
-  margin: 0;
-}
-</style>

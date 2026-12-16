@@ -4,15 +4,5 @@ defineProps<{ error?: string | null }>();
 </script>
 
 <template>
-  <p v-if="error" class="error">{{ error }}</p>
+  <p v-if="error" class="m-0 pt-0 px-21 pb-8 text-danger whitespace-pre-wrap select-text">{{ error }}</p>
 </template>
-
-<style scoped>
-.error {
-  color: var(--danger);
-  margin: 0;
-  padding: 0 var(--s21) var(--s8);
-  white-space: pre-wrap;
-  user-select: text;
-}
-</style>

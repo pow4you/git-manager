@@ -4,18 +4,5 @@ const value = defineModel<string>({ required: true });
 </script>
 
 <template>
-  <textarea v-model="value" />
+  <textarea v-model="value" class="py-5 px-8 font-[family-name:inherit] text-[length:inherit] leading-[inherit] text-inherit bg-bg border border-border rounded-8 resize-y select-text" />
 </template>
-
-<style scoped>
-textarea {
-  font: inherit;
-  color: inherit;
-  background: var(--bg);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--s5) var(--s8);
-  resize: vertical;
-  user-select: text;
-}
-</style>

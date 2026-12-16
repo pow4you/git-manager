@@ -51,19 +51,12 @@ function show() {
 <template>
   <SidebarRow
     class="tag"
-    :class="{ absent: !row.hash }"
     flat
     :title="title"
     @click="show"
     @contextmenu.prevent.stop="openTagMenu(row, $event.clientX, $event.clientY)"
   >
-    <RowName>{{ row.name }}</RowName>
+    <RowName :class="{ 'text-muted': !row.hash }">{{ row.name }}</RowName>
     <RowBadge v-if="mark" :tone="mark.tone" :title="mark.title">{{ mark.text }}</RowBadge>
   </SidebarRow>
 </template>
-
-<style scoped>
-.absent .name {
-  color: var(--text-muted);
-}
-</style>

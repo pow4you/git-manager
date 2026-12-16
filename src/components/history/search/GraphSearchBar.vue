@@ -8,6 +8,7 @@ import { t } from "@/i18n";
 import { useEscapeLayer } from "@/layers";
 import { useGraphSearchStore } from "@/stores/graphSearch";
 import FilterInput from "@/components/ui/FilterInput.vue";
+import Button from "@/components/ui/Button.vue";
 import IconButton from "@/components/ui/IconButton.vue";
 import MatchCount from "./MatchCount.vue";
 
@@ -30,10 +31,10 @@ function onKey(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div ref="root" class="bar" role="search">
+  <div ref="root" class="bar flex items-center gap-5 py-5 px-8 border-b border-border bg-bg" role="search">
     <FilterInput
       :model-value="search.query"
-      class="field"
+      class="flex-[1_1_14rem] min-w-[8rem]"
       :placeholder="t('history.search.placeholder')"
       @update:model-value="search.setQuery"
       @keydown="onKey"
@@ -45,45 +46,15 @@ function onKey(e: KeyboardEvent) {
     <IconButton :title="t('history.search.next')" :disabled="!search.matches.length" @click="search.step(1)">
       <ChevronDownIcon :size="14" aria-hidden="true" />
     </IconButton>
-    <label class="diffs" :title="t('history.search.inDiffsTitle')">
+    <label class="diffs inline-flex items-center gap-5 text-12 text-muted whitespace-nowrap" :title="t('history.search.inDiffsTitle')">
       <input v-model="search.diffs" type="checkbox" />
       {{ t("history.search.inDiffs") }}
     </label>
-    <button v-if="search.older" class="link older" :title="t('history.search.olderTitle')" @click="search.loadOlder">
+    <Button v-if="search.older" variant="link" class="text-12" :title="t('history.search.olderTitle')" @click="search.loadOlder">
       {{ t("history.search.older", search.older) }}
-    </button>
+    </Button>
     <IconButton :title="t('history.search.close')" @click="search.close">
       <XIcon :size="14" aria-hidden="true" />
     </IconButton>
   </div>
 </template>
-
-<style scoped>
-.bar {
-  display: flex;
-  align-items: center;
-  gap: var(--s5);
-  padding: var(--s5) var(--s8);
-  border-bottom: 0.0625rem solid var(--border);
-  background: var(--bg);
-}
-
-.field {
-  flex: 1 1 14rem;
-  min-width: 8rem;
-}
-
-.diffs {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s5);
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.older {
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-}
-</style>

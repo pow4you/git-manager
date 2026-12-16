@@ -1,15 +1,23 @@
 <script setup lang="ts">
 // Box: publish a local repository: create it on GitHub, add it as a remote, push the current
-// branch. The form first, then the confirmation.
+// branch. The form first (the account, with its avatar; owner, name, description, visibility),
+// then the confirmation: what will be created, visibility first (in red when public), and what
+// happens after. Submit continues to the confirmation, then creates the repository.
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
+import AvatarImg from "@/components/ui/AvatarImg.vue";
+import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
+import SelectOption from "@/components/ui/SelectOption.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import CommandLine from "../shared/CommandLine.vue";
-import PublishConfirm from "./PublishConfirm.vue";
-import PublishFields from "./PublishFields.vue";
+import DialogCheck from "../shared/DialogCheck.vue";
+import DialogField from "../shared/DialogField.vue";
+import DialogInput from "../shared/DialogInput.vue";
+import DialogSelect from "../shared/DialogSelect.vue";
+import FieldHint from "../shared/FieldHint.vue";
+import WarningNote from "../shared/WarningNote.vue";
 import { providePublish } from "./publish";
-import PublishSubmit from "./PublishSubmit.vue";
 
 const props = defineProps<{ request: DialogRequest<"publish"> }>();
 const p = providePublish(props.request);
@@ -18,8 +26,44 @@ const p = providePublish(props.request);
 <template>
   <DialogShell :title="t('dialogs.publish.title')" :busy="p.busy" :error="p.error" :width="32.5" @close="p.close">
     <form id="publish-form" @submit.prevent="p.submit">
-      <PublishFields v-if="!p.confirming" />
-      <PublishConfirm v-else />
+      <template v-if="!p.confirming">
+        <DialogField :label="t('dialogs.publish.account')">
+          <span class="flex items-center gap-8">
+            <AvatarImg :login="p.account" :size="1.25" />
+            <DialogSelect v-model="p.account" class="flex-1" :disabled="p.busy || !p.accounts.length">
+              <SelectOption v-for="a in p.accounts" :key="a" :value="a">{{ a }}</SelectOption>
+            </DialogSelect>
+          </span>
+        </DialogField>
+        <DialogField :label="t('dialogs.publish.owner')">
+          <DialogSelect v-model="p.owner" :disabled="p.busy || !p.info">
+            <SelectOption v-for="o in p.info?.owners ?? []" :key="o" :value="o">
+              {{ o === p.account ? t("dialogs.publish.you", { owner: o }) : o }}
+            </SelectOption>
+          </DialogSelect>
+        </DialogField>
+        <DialogField :label="t('dialogs.publish.name')">
+          <DialogInput v-model="p.name" spellcheck="false" :disabled="p.busy || !p.info" />
+          <FieldHint v-if="p.nameProblem" problem>{{ p.nameProblem }}</FieldHint>
+        </DialogField>
+        <DialogField :label="t('dialogs.publish.description')">
+          <DialogInput v-model="p.description" :disabled="p.busy || !p.info" />
+        </DialogField>
+        <DialogCheck v-model="p.isPrivate" :disabled="p.busy || !p.info">{{ t("dialogs.publish.private") }}</DialogCheck>
+      </template>
+      <template v-else>
+        <i18n-t v-if="p.isPrivate" keypath="dialogs.publish.confirmPrivate" tag="p">
+          <template #visibility><strong>{{ t("dialogs.publish.visibilityPrivate") }}</strong></template>
+          <template #name><strong>{{ p.full }}</strong></template>
+        </i18n-t>
+        <WarningNote v-else>
+          <i18n-t keypath="dialogs.publish.confirmPublic" tag="p">
+            <template #visibility><strong>{{ t("dialogs.publish.visibilityPublic") }}</strong></template>
+            <template #name><strong>{{ p.full }}</strong></template>
+          </i18n-t>
+        </WarningNote>
+        <p>{{ t("dialogs.publish.then", { remote: p.info?.remote ?? "", branch: p.info?.branch ?? "" }) }}</p>
+      </template>
       <CommandLine v-if="p.info">
         POST {{ p.owner === p.account ? "/user/repos" : `/orgs/${p.owner}/repos` }}, git remote add {{ p.info.remote }}, git
         config --local credential.https://github.com.username {{ p.account }}, git push --set-upstream {{ p.info.remote }}
@@ -27,11 +71,19 @@ const p = providePublish(props.request);
       </CommandLine>
     </form>
     <template #footer>
-      <button v-if="p.confirming" type="button" :disabled="p.busy" @click="p.confirming = false">
+      <Button v-if="p.confirming" type="button" :disabled="p.busy" @click="p.confirming = false">
         {{ t("dialogs.publish.back") }}
-      </button>
+      </Button>
       <CancelButton v-else :busy="p.busy" @click="p.close" />
-      <PublishSubmit />
+      <Button variant="primary" type="submit" form="publish-form" :disabled="!p.ready || p.busy">
+        {{
+          p.busy
+            ? t("dialogs.publish.publishing")
+            : p.confirming
+              ? t(p.isPrivate ? "dialogs.publish.createPrivate" : "dialogs.publish.createPublic")
+              : t("dialogs.publish.continue")
+        }}
+      </Button>
     </template>
   </DialogShell>
 </template>

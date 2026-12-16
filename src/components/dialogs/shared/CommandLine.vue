@@ -3,15 +3,5 @@
 </script>
 
 <template>
-  <p class="command"><slot /></p>
+  <p class="mt-8 mx-0 mb-0 font-mono text-12 text-muted [overflow-wrap:anywhere]"><slot /></p>
 </template>
-
-<style scoped>
-.command {
-  margin: var(--s8) 0 0;
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
-}
-</style>

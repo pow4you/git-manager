@@ -20,7 +20,7 @@ const kind = computed({
 
 <template>
   <SettingRow :label="t('settings.branches.layout')">
-    <Select v-model="kind" class="min-w-[16.25rem]" :options="options" :label="t('settings.branches.layout')" />
+    <Select v-model="kind" class="justify-self-start min-w-[16.25rem] px-8" :options="options" :label="t('settings.branches.layout')" />
     <SettingHint>{{ t(`settings.branches.hints.${form.branching.layout.kind || "none"}`) }}</SettingHint>
   </SettingRow>
 </template>

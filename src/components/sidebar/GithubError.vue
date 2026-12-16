@@ -15,19 +15,7 @@ const age = computed(() => {
 </script>
 
 <template>
-  <p v-if="github.status?.error" class="gh-error" :title="github.status.error">
+  <p v-if="github.status?.error" class="m-0 mb-8 text-10 text-muted line-clamp-3" :title="github.status.error">
     {{ github.status.error }}<template v-if="age"> {{ age }}</template>
   </p>
 </template>
-
-<style scoped>
-.gh-error {
-  margin: 0 0 var(--s8);
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-</style>

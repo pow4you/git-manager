@@ -5,6 +5,7 @@ import { useRepoStore } from "@/stores/repo";
 import { useSettingsFormStore } from "@/stores/settingsForm";
 import SettingRow from "../fields/SettingRow.vue";
 import SettingSelect from "../fields/SettingSelect.vue";
+import SelectOption from "@/components/ui/SelectOption.vue";
 
 const form = useSettingsFormStore();
 const repo = useRepoStore();
@@ -13,17 +14,17 @@ const repo = useRepoStore();
 <template>
   <SettingRow :label="t('settings.branches.integration')">
     <SettingSelect
-      :value="form.branching.layout.integration"
-      @change="form.saveLayout({ integration: ($event.target as HTMLSelectElement).value })"
+      :model-value="form.branching.layout.integration"
+      @update:model-value="form.saveLayout({ integration: $event })"
     >
-      <option value="">
+      <SelectOption value="">
         {{
           repo.branchInfo?.defaultBranch
             ? t("settings.branches.theDefaultNamed", { branch: repo.branchInfo.defaultBranch })
             : t("settings.branches.theDefault")
         }}
-      </option>
-      <option v-for="b in form.localBranches" :key="b" :value="b">{{ b }}</option>
+      </SelectOption>
+      <SelectOption v-for="b in form.localBranches" :key="b" :value="b">{{ b }}</SelectOption>
     </SettingSelect>
   </SettingRow>
 </template>

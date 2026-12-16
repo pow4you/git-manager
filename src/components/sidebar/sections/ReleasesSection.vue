@@ -3,25 +3,30 @@
 // marked, each folding open to its files; + makes one from a tag.
 import { computed } from "vue";
 import { t } from "@/i18n";
+import { useForgeWorkStore } from "@/stores/forgeWork";
 import { useGithubStore } from "@/stores/github";
 import { releaseKey, useReleaseFilesStore } from "@/stores/releaseFiles";
 import { filterList } from "@/stores/sidebar";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
 import EmptyNote from "../list/EmptyNote.vue";
-import NewReleaseButton from "../list/NewReleaseButton.vue";
 import ReleaseFileRow from "../rows/ReleaseFileRow.vue";
 import ReleaseRow from "../rows/ReleaseRow.vue";
 import SidebarSection from "./SidebarSection.vue";
+import AddButton from "@/components/ui/AddButton.vue";
 
 const github = useGithubStore();
 const sections = useSidebarSectionsStore();
 const files = useReleaseFilesStore();
+const work = useForgeWorkStore();
 const shown = computed(() => filterList(sections.filter, github.status?.releases ?? [], (r) => `${r.name} ${r.tag}`));
 </script>
 
 <template>
   <SidebarSection id="releases" :title="t('sidebar.sections.releases')" :count="shown.length">
-    <template #actions><NewReleaseButton /></template>
+    <template #actions>
+      <!-- A release from a tag, notes drafted from its commits. -->
+      <AddButton :title="t('forge.newRelease')" :label="t('forge.newReleaseLabel')" @click="work.newRelease()" />
+    </template>
     <template v-for="r in shown" :key="releaseKey(r)">
       <ReleaseRow :release="r" />
       <template v-if="files.isOpen(r)">

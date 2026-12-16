@@ -197,8 +197,16 @@ async function key(name, { spec = null, ctrl = false, shift = false, times = 1, 
   await sleep(wait);
 }
 
+// Selects are ui/Select (Reka UI): open the list as a click would, then choose the option by its value.
 async function choose(spec, value) {
-  await js(`(() => { const el = __doc.find(${JSON.stringify(spec)}); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await js(`(async () => {
+    const el = __doc.find(${JSON.stringify(spec)});
+    el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }));
+    await new Promise((r) => setTimeout(r, 300));
+    const item = document.querySelector(${JSON.stringify(`[role=option][data-value="${value}"]`)});
+    item.focus();
+    item.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  })()`);
   await sleep(500);
 }
 
@@ -259,14 +267,14 @@ const scenes = {
 
   async graph() {
     await click(tab("History"));
-    await click({ sel: ".graph .row button.fold", nth: 1 }, { wait: 700 });
+    await click({ sel: ".graph .row button.merge-fold", nth: 1 }, { wait: 700 });
     await click({ sel: ".graph .row .text", text: "Underline tweak" });
     await shoot("graph", [
       { n: 1, target: { sel: ".graph .bubble.head" }, at: "tl" },
       { n: 2, target: { sel: ".graph .bubble-wrap .host", nth: 0 }, at: "l" },
       { n: 3, target: { sel: ".graph .bubble.remote", nth: 0 }, at: "bl" },
       { n: 4, target: { sel: ".graph .row.stash", nth: 0 }, at: "l" },
-      { n: 5, target: { sel: ".graph button.fold.folded" }, at: "l" },
+      { n: 5, target: { sel: ".graph button.merge-fold.folded" }, at: "l" },
       { n: 6, target: { sel: ".graph .body-mark", nth: 0 }, at: "r", pad: 3 },
       { n: 7, target: [{ sel: ".graph-box .header .col.author" }, { sel: ".graph-box .header .col.date" }], at: "tr" },
     ]);
@@ -283,7 +291,7 @@ const scenes = {
       { n: 3, target: { sel: ".diff .hunk-head", nth: 0 }, at: "tl" },
       { n: 4, target: { sel: ".diff .gutter", nth: 1 }, at: "left", pad: 2 },
       { n: 5, target: [{ sel: "input.summary" }, { sel: "button.suggest" }], at: "tl" },
-      { n: 6, target: [{ sel: ".commit-row button.primary" }, btn("Later...")], at: "bl" },
+      { n: 6, target: [{ sel: ".commit-row button:is(.primary,[data-variant=primary])" }, btn("Later...")], at: "bl" },
     ]);
   },
 
@@ -295,8 +303,8 @@ const scenes = {
       { n: 2, target: { sel: ".dialog .lane-head", nth: 1 }, at: "tl" },
       { n: 3, target: { sel: ".dialog .lane section.column article.card", nth: 0 }, at: "l" },
       { n: 4, target: { sel: ".dialog .lane section.column .reason", nth: 0 }, at: "right", pad: 2 },
-      { n: 5, target: { sel: ".dialog .lane .col-head select.move", nth: 1 }, at: "right" },
-      { n: 6, target: { sel: ".dialog button.primary" }, at: "tl" },
+      { n: 5, target: { sel: ".dialog .lane .col-head [role=combobox]", nth: 1 }, at: "right" },
+      { n: 6, target: { sel: ".dialog button:is(.primary,[data-variant=primary])" }, at: "tl" },
     ]);
   },
 
@@ -327,26 +335,26 @@ const scenes = {
   async resplit() {
     await click({ sel: ".sidebar .badge.groups" }, { wait: 1200 });
     await shoot("resplit", [
-      { n: 1, target: { sel: ".dialog p select", nth: 0 }, at: "bl" },
+      { n: 1, target: { sel: ".dialog p [role=combobox]", nth: 0 }, at: "bl" },
       { n: 2, target: { sel: ".dialog section.column.out" }, at: "tl" },
       { n: 3, target: { sel: ".dialog input.name", nth: 0 }, at: "tl" },
       { n: 4, target: { sel: ".dialog .status", nth: 0 }, at: "left", pad: 2 },
       { n: 5, target: ".dialog .side", at: "tr" },
       { n: 6, target: [{ sel: ".dialog label.delete", nth: 0 }, { sel: ".dialog label.delete", nth: 1 }], at: "tl" },
-      { n: 7, target: { sel: ".dialog button.primary" }, at: "tr" },
+      { n: 7, target: { sel: ".dialog button:is(.primary,[data-variant=primary])" }, at: "tr" },
     ]);
   },
 
   async "layout-settings"() {
     await click(".toolbar button.icon");
     await click({ sel: ".settings nav button", text: "Branches" });
-    await choose({ sel: ".settings select", nth: 1 }, "timeboxed");
+    await choose({ sel: ".settings [role=combobox]", nth: 1 }, "timeboxed");
     await shoot("layout-settings", [
-      { n: 1, target: { sel: ".settings section select", nth: 0 }, at: "tl" },
+      { n: 1, target: { sel: ".settings section [role=combobox]", nth: 0 }, at: "tl" },
       { n: 2, target: { sel: ".settings input.mono", nth: 0 }, at: "tl" },
       { n: 3, target: ".settings .examples", at: "tl" },
-      { n: 4, target: { sel: ".settings section select", nth: 1 }, at: "tl" },
-      { n: 5, target: { sel: ".settings section select", nth: 3 }, at: "tl" },
+      { n: 4, target: { sel: ".settings section [role=combobox]", nth: 1 }, at: "tl" },
+      { n: 5, target: { sel: ".settings section [role=combobox]", nth: 3 }, at: "tl" },
       { n: 6, target: { sel: ".settings .row .mono", text: "main, day/", contains: true }, at: "left" },
     ]);
   },
@@ -354,7 +362,7 @@ const scenes = {
   async "layout-at-work"() {
     await click(".toolbar button.icon");
     await click({ sel: ".settings nav button", text: "Branches" });
-    await choose({ sel: ".settings select", nth: 1 }, "timeboxed");
+    await choose({ sel: ".settings [role=combobox]", nth: 1 }, "timeboxed");
     await click(".toolbar button.icon");
     await click(btn("Refresh"), { wait: 800 });
     await click(tab("Changes"));
@@ -366,7 +374,7 @@ const scenes = {
       { n: 3, target: btn("Start today's branch", { contains: true }), at: "right" },
       { n: 4, target: btn("Close"), at: "right" },
       { n: 5, target: { sel: ".sidebar .badge.groups" }, at: "right" },
-      { n: 6, target: { sel: ".commit-row button.primary" }, at: "tl" },
+      { n: 6, target: { sel: ".commit-row button:is(.primary,[data-variant=primary])" }, at: "tl" },
     ]);
   },
 
@@ -431,14 +439,14 @@ const scenes = {
     await releasesOpen();
     await click(releaseRow("v0.4.0"), { button: "right", wait: 500 });
     await click(menuItem("Attach files"), { wait: 800 });
-    await click({ sel: ".dialog .files-field button.link" }, { wait: 900 });
+    await click({ sel: ".dialog .files-field button:is(.link,[data-variant=link])" }, { wait: 900 });
     await click({ sel: ".dialog .files-field label.check input" }, { wait: 400 });
     await shoot("attach-files", [
       { n: 1, target: ".dialog .files-field .list", at: "tl" },
       { n: 2, target: ".dialog .files-field .older", at: "b", pad: 2 },
       { n: 3, target: ".dialog .files-field label.check", at: "left" },
       { n: 4, target: ".dialog .files-field .warning", at: "left" },
-      { n: 5, target: ".dialog button.primary", at: "tr" },
+      { n: 5, target: ".dialog button:is(.primary,[data-variant=primary])", at: "tr" },
     ]);
   },
 
@@ -459,7 +467,7 @@ const scenes = {
       { n: 1, target: { sel: ".dialog input", nth: 0 }, at: "tr" },
       { n: 2, target: [{ sel: ".dialog label", text: "Every", contains: true }, { sel: ".dialog label", text: "Once a day", contains: true }], at: "left" },
       { n: 3, target: ".dialog table", at: "tl" },
-      { n: 4, target: ".dialog button.primary", at: "tr" },
+      { n: 4, target: ".dialog button:is(.primary,[data-variant=primary])", at: "tr" },
     ]);
   },
 };

@@ -1,14 +1,15 @@
 <script setup lang="ts">
 // Box: the graph search bar while open, the graph, and below it, when a file is previewed, a
-// divider and the preview. Escape closes the preview.
+// divider and the preview (an uncommitted file, editable like in Changes, or a file of the selected
+// commit). Escape closes the preview.
 import { computed } from "vue";
 import { useEscapeLayer } from "@/layers";
 import { number, usePersisted } from "@/persisted";
 import { useGraphSearchStore } from "@/stores/graphSearch";
 import { useHistoryStore } from "@/stores/history";
+import DiffView from "@/components/diff/DiffView.vue";
 import SplitDivider from "@/components/ui/SplitDivider.vue";
 import GraphView from "./graph/GraphView.vue";
-import PreviewPane from "./preview/PreviewPane.vue";
 import GraphSearchBar from "./search/GraphSearchBar.vue";
 
 const history = useHistoryStore();
@@ -25,26 +26,13 @@ const rows = computed(() => {
 </script>
 
 <template>
-  <div class="middle" :style="rows">
+  <div class="grid grid-cols-[minmax(0,1fr)] min-h-0 min-w-0 *:min-h-0" :style="rows">
     <GraphSearchBar v-if="search.open" />
     <GraphView />
     <template v-if="history.previewOpen">
       <SplitDivider v-model="split" />
-      <PreviewPane />
+      <DiffView v-if="history.workTreeFile" class="animate-fade-up" :file="history.workTreeFile" closable />
+      <DiffView v-else-if="history.preview" class="animate-fade-up" :commit="history.preview" closable />
     </template>
   </div>
 </template>
-
-<style scoped>
-.middle {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr);
-  grid-template-columns: minmax(0, 1fr);
-  min-height: 0;
-  min-width: 0;
-}
-
-.middle > * {
-  min-height: 0;
-}
-</style>

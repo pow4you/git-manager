@@ -28,7 +28,7 @@ function dblclick() {
 
 <template>
   <div
-    class="section-bar"
+    class="section-bar flex shrink-0 items-center gap-3 h-row pr-13 pl-3 text-10 font-semibold uppercase tracking-[0.04em] text-muted cursor-default select-none hover:text-fg"
     role="button"
     tabindex="0"
     :aria-expanded="sections.isOpen(id)"
@@ -39,43 +39,8 @@ function dblclick() {
     @contextmenu.prevent.stop="openSectionsMenu($event.clientX, $event.clientY, props.id)"
   >
     <FoldChevron :open="sections.isOpen(id)" />
-    <span class="title">{{ title }}</span>
+    <span class="whitespace-nowrap">{{ title }}</span>
     <ItemCount :count="count" />
-    <span class="actions" @click.stop @dblclick.stop><slot /></span>
+    <span class="inline-flex items-center gap-2 ml-auto normal-case tracking-normal" @click.stop @dblclick.stop><slot /></span>
   </div>
 </template>
-
-<style scoped>
-.section-bar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  height: var(--row-height);
-  padding: 0 var(--s13) 0 var(--s3);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-  cursor: default;
-  user-select: none;
-}
-
-.section-bar:hover {
-  color: var(--text);
-}
-
-.title {
-  white-space: nowrap;
-}
-
-.actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  margin-left: auto;
-  text-transform: none;
-  letter-spacing: 0;
-}
-</style>

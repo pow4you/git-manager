@@ -15,19 +15,10 @@ const w = computed(() => (props.branch.kind === "local" ? worktrees.byBranch.get
 <template>
   <span
     v-if="w"
-    class="worktree-tag"
+    class="inline-flex shrink-0 items-center text-accent"
     :title="t('sidebar.worktree.branchElsewhere', { branch: branch.branch, path: w.path })"
     @dblclick.stop="worktrees.open(w)"
   >
     <FolderGit2Icon :size="12" aria-hidden="true" />
   </span>
 </template>
-
-<style scoped>
-.worktree-tag {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  color: var(--accent);
-}
-</style>

@@ -2,6 +2,7 @@
 // Box: a folder path with Browse, which opens the system folder picker.
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { t } from "@/i18n";
+import Button from "@/components/ui/Button.vue";
 import DialogField from "./DialogField.vue";
 import DialogInput from "./DialogInput.vue";
 
@@ -16,21 +17,9 @@ async function browse() {
 
 <template>
   <DialogField :label="label">
-    <span class="row">
-      <DialogInput v-model="model" class="wide" spellcheck="false" :disabled="disabled" />
-      <button type="button" :disabled="disabled" @click="browse">{{ t("common.browse") }}</button>
+    <span class="flex gap-5">
+      <DialogInput v-model="model" class="flex-1 min-w-0" spellcheck="false" :disabled="disabled" />
+      <Button type="button" :disabled="disabled" @click="browse">{{ t("common.browse") }}</Button>
     </span>
   </DialogField>
 </template>
-
-<style scoped>
-.row {
-  display: flex;
-  gap: var(--s5);
-}
-
-.wide {
-  flex: 1;
-  min-width: 0;
-}
-</style>

@@ -1,27 +1,11 @@
 <script setup lang="ts">
-// Box: the small heading over a list, with links after it (slot).
+// Box: the small heading over a list, with links after it (slot; give them `text-12 font-normal`).
 defineProps<{ title: string }>();
 </script>
 
 <template>
-  <h3>
+  <h3 class="flex items-baseline gap-8 mt-13 mx-0 mb-5 text-12 font-semibold">
     {{ title }}
     <slot />
   </h3>
 </template>
-
-<style scoped>
-h3 {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s8);
-  margin: var(--s13) 0 var(--s5);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-}
-
-h3 :slotted(.link) {
-  font-size: var(--fs-sm);
-  font-weight: normal;
-}
-</style>

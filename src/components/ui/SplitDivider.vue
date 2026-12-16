@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Element: a horizontal bar between two rows of its parent; dragging it sets the top row's share
-// of the parent's height (v-model, 0.15 to 0.85).
+// of the parent's height (v-model, 0.15 to 0.85). It can be grabbed a little above and below the
+// line it draws.
 import { t } from "@/i18n";
 
 const ratio = defineModel<number>({ required: true });
@@ -23,27 +24,7 @@ function start(e: PointerEvent) {
 </script>
 
 <template>
-  <div class="divider" role="separator" aria-orientation="horizontal" :title="t('history.resize')" @pointerdown.prevent="start" />
+  <div
+    class="relative cursor-row-resize bg-border transition-colors hover:bg-accent active:bg-accent before:absolute before:inset-x-0 before:inset-y-[-0.25rem] before:z-1"
+    role="separator" aria-orientation="horizontal" :title="t('history.resize')" @pointerdown.prevent="start" />
 </template>
-
-<style scoped>
-.divider {
-  position: relative;
-  cursor: row-resize;
-  background: var(--border);
-  transition: background-color var(--dur-fast) ease;
-}
-
-/* A taller grab area than the visible line. */
-.divider::before {
-  content: "";
-  position: absolute;
-  inset: -0.25rem 0;
-  z-index: 1;
-}
-
-.divider:hover,
-.divider:active {
-  background: var(--accent);
-}
-</style>

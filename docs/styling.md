@@ -8,6 +8,36 @@ Components are styled with Tailwind classes on the element itself (since M36), s
 
 Behaviour that is tedious to get right by hand comes from [Reka UI](https://reka-ui.com) (headless, no CSS of its own): `ui/dialog/DialogFrame` uses its Dialog (focus trap, focus back to the opener) and `ui/Select` its Select. Escape stays with `src/layers.ts`, so the newest menu, list or dialog closes first.
 
+Selects are `ui/Select` with `SelectOption`s in the slot (or an `options` list); menus are `ui/ContextMenu`, and it and the tooltip are placed by [Floating UI](https://floating-ui.com) so they stay on screen.
+
+`ui/Button` is the app's one button: `variant` (default, primary, danger, quiet, tab, link), `icon` (square), `pressed` (a toggle that is on, an open dropdown) and `active` (the chosen tab). A ui/ element joins its own classes with the box's through `cn()` (`src/cn.ts`, tailwind-merge), so the later class of a kind wins and a box can resize or recolour a button with a plain class. The global `button` rules in `style.css` skip it and stay only for the buttons not moved yet.
+
+## Moving a component to classes
+
+One folder at a time; each step leaves the app looking the same. Go bottom-up: a class a box puts on a child loses to that child's own `<style scoped>` rule (it is more specific), so move the shared parts a folder uses (in `ui/`) first. The other way round is safe: a parent not moved yet still wins over a child already on classes.
+
+1. Buttons: `<button class="primary">` becomes `<Button variant="primary">` (`quiet`, `danger`, `tab` with `active`, `link`; `.icon` is the `icon` prop, `.pressed` the `pressed` prop). `type`, `title`, `disabled` and `@click` pass through.
+2. Each rule of the `<style scoped>` block becomes classes on the element it styles, using the table below. Hover is `hover:`, `:disabled` is `disabled:`, a state class is `:class="{ 'text-accent': on }"`.
+3. A rule that reaches into a child (`:deep(...)`, `.row:hover .star`) becomes a class or prop on the child itself; a parent's hover can be `group` on the parent and `group-hover:` on the child. The one exception is a default for content that comes in a slot, such as the spacing of paragraphs in a dialog's body: it is written as `[:where(&)_p]:mb-8` on the box, which matches with no weight (`:where`), so any class on the paragraph itself still wins. A shared part whose margin a dialog may change takes `cn()` like the ui/ elements (DialogField, WarningNote, DialogHeader, DialogFooter).
+4. Merge a component into its parent when it is used in one place only, is one or a few elements with no logic beyond a click handler or a translated string, and its name says nothing the markup doesn't. Boxes that arrange children, anything reused and anything with real logic stay their own file.
+5. Delete the `<style>` block when it is empty. Keep a class name that `scripts/doc-screenshots.mjs` or a not-yet-moved parent still selects (a hook), and drop it once nothing does.
+6. Check: `vitest run` (the style rules), and the screen in light and dark. `src/styleProgress.test.ts` counts what is still away from its element (`<style>` blocks, `:deep`, `:slotted`, native buttons, global rules); a count may only go down, and the test names the number to lower when you have moved something.
+
+| Was | Class |
+| --- | --- |
+| `var(--s2)` … `var(--s55)` | `p-2` … `p-55`, also `m-`, `gap-`, `w-`, `h-`, `inset-`; negative `-mr-5` |
+| `var(--fs-xs)` `--fs-sm` `--fs` `--fs-md` `--fs-lg` `--fs-xl` | `text-10` `text-12` `text-13` `text-16` `text-21` `text-26` |
+| `var(--h-pill)` `--h-line` `--row-height` `--h-control` `--h-bar` | `h-pill` `h-line` `h-row` `h-control` `h-bar` (`size-`, `leading-` too) |
+| `var(--radius)` `var(--radius-lg)` | `rounded-8` `rounded-13` |
+| `var(--text)` `--text-muted` `--accent` `--danger` `--ok` `--warn` | `text-fg` `text-muted` `text-accent` `text-danger` `text-ok` `text-warn` |
+| `var(--bg)` `--bg-subtle` `--bg-hover` `--bg-selected` | `bg-bg` `bg-bg-subtle` `bg-bg-hover` `bg-bg-selected` |
+| `border: 0.0625rem solid var(--border)` | `border border-border` (`border-t`, `border-b` …) |
+| overflow hidden, ellipsis, nowrap | `truncate` |
+| `font-family: var(--mono)`, `font-weight: 600` | `font-mono`, `font-semibold` |
+| `transition: … var(--dur-fast)` | `transition` (111 ms by default), or `duration-333` |
+
+A value off the scale (a fixed width, say) can be written as `min-w-[16.25rem]` while we decide whether it earns a token.
+
 File type icons come from [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) (MIT, the `material-icon-theme` package). A small Vite plugin in `vite.config.ts` turns its manifest into a lookup by file name and extension (`virtual:file-icons`, loaded on first use) and serves the SVGs from `/file-icons/`, copying only the file icons (about 640, 1.6 MB) and the license into the build; `src/fileIcons.ts` matches names the way VS Code does and picks the light variants in the light theme.
 
 The app icon's source is `app-icon.svg`; regenerate every size with `npx -y pnpm@8.15.9 tauri icon app-icon.svg` (then delete the `android` and `ios` folders it adds).
