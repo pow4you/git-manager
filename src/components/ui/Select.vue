@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// Element: a choice from a list. Closed it looks like our buttons; open, the list sits over it with
-// the chosen option under the pointer. Arrow keys, Home and End, and typing the first letters work
-// as in a native select. Behaviour from Reka UI's Select; Escape goes through our layer stack
-// (src/layers.ts), so it closes the list and not the view behind it. An option may be "" (none).
+// Element: a choice from a list. Closed it is one of our buttons (ui/Button); open, the list sits
+// over it with the chosen option under the pointer. Arrow keys, Home and End, and typing the first
+// letters work as in a native select. Behaviour from Reka UI's Select; Escape goes through our layer
+// stack (src/layers.ts), so it closes the list and not the view behind it. An option may be "" (none).
 import { CheckIcon, ChevronDownIcon } from "lucide-vue-next";
 import {
   SelectContent,
@@ -16,6 +16,7 @@ import {
 } from "reka-ui";
 import { ref } from "vue";
 import { useEscapeLayer } from "@/layers";
+import Button from "./Button.vue";
 
 // Classes and attributes from the box (a width, say) go on the button.
 defineOptions({ inheritAttrs: false });
@@ -36,9 +37,11 @@ const fromKey = (k: unknown) => (k === NONE ? "" : String(k));
 
 <template>
   <SelectRoot v-model:open="open" :model-value="toKey(value)" :disabled="disabled" @update:model-value="(k) => (value = fromKey(k))">
-    <SelectTrigger class="justify-between font-normal" :aria-label="label" v-bind="$attrs">
-      <SelectValue class="truncate" />
-      <ChevronDownIcon class="shrink-0 text-muted" :size="14" aria-hidden="true" />
+    <SelectTrigger as-child>
+      <Button class="justify-between font-normal" :aria-label="label" v-bind="$attrs">
+        <SelectValue class="truncate" />
+        <ChevronDownIcon class="shrink-0 text-muted" :size="14" aria-hidden="true" />
+      </Button>
     </SelectTrigger>
     <!-- Not portaled: the list stays inside what opened it (Settings, a dialog), so their own
          outside-click and focus rules count it as theirs. Reka places it fixed, so nothing clips it. -->

@@ -28,6 +28,7 @@
   --lane-7: #c0d58a; /* S45 */
   --lane-8: #009fe3; /* S blue */
   --status-modified: #9a6700;
+  --star: #e0a100; /* a favourite */
   --status-renamed: #8250df;
   --diff-add: #e6ffec;
   --diff-del: #ffebe9;
@@ -196,6 +197,7 @@
   --color-badge-tag: var(--badge-tag);
   --color-badge-tag-text: var(--badge-tag-text);
   --color-status-modified: var(--status-modified);
+  --color-star: var(--star);
   --color-status-renamed: var(--status-renamed);
   --color-diff-add: var(--diff-add);
   --color-diff-del: var(--diff-del);
@@ -210,6 +212,17 @@
   --color-lane-6: var(--lane-6);
   --color-lane-7: var(--lane-7);
   --color-lane-8: var(--lane-8);
+  /* Buttons (ui/Button): mixed from the surface's own text and background, so a button reads on
+     the sidebar and toolbar as well as on the panes. */
+  --color-btn: color-mix(in srgb, var(--text) 2%, var(--bg));
+  --color-btn-hover: color-mix(in srgb, var(--text) 7%, var(--bg));
+  --color-btn-active: color-mix(in srgb, var(--text) 11%, var(--bg));
+  --color-btn-edge: color-mix(in srgb, var(--text) 18%, transparent);
+  --color-btn-edge-hover: color-mix(in srgb, var(--text) 26%, transparent);
+  --color-quiet-hover: color-mix(in srgb, var(--text) 9%, transparent);
+  --color-tab-hover: color-mix(in srgb, var(--text) 6%, transparent);
+  --color-pressed: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  --color-pressed-edge: color-mix(in srgb, var(--accent) 40%, transparent);
 
   --spacing-0: 0;
   --spacing-px: 0.0625rem;
@@ -253,6 +266,7 @@
   --shadow-btn: var(--btn-shadow);
   --shadow-pop: var(--shadow-pop);
   --shadow-dialog: var(--shadow-dialog);
+  --shadow-primary: 0 0.0625rem 0.125rem rgb(0 0 0 / 0.12);
 
   --ease-out: var(--ease-out);
   --default-transition-duration: var(--dur-fast);
@@ -317,7 +331,7 @@ body {
    or a dropdown that is open), .tab (one of a row of choices: sidebar views, settings sections,
    theme; the chosen one has .active and looks raised). Components add size and layout, never
    their own colours. */
-button {
+button:not(:where([data-button])) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -333,89 +347,89 @@ button {
   cursor: pointer;
 }
 
-button:hover:not(:disabled) {
+button:not(:where([data-button])):hover:not(:disabled) {
   background: color-mix(in srgb, var(--text) 7%, var(--bg));
   border-color: color-mix(in srgb, var(--text) 26%, transparent);
 }
 
-button:active:not(:disabled) {
+button:not(:where([data-button])):active:not(:disabled) {
   background: color-mix(in srgb, var(--text) 11%, var(--bg));
 }
 
-button.quiet {
+button:not(:where([data-button])).quiet {
   background: transparent;
   border-color: transparent;
 }
 
-button.quiet:hover:not(:disabled) {
+button:not(:where([data-button])).quiet:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text) 9%, transparent);
   border-color: transparent;
 }
 
-button.pressed,
-button.pressed:hover:not(:disabled) {
+button:not(:where([data-button])).pressed,
+button:not(:where([data-button])).pressed:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 14%, var(--bg));
   border-color: color-mix(in srgb, var(--accent) 40%, transparent);
   color: var(--accent);
 }
 
-button.tab {
+button:not(:where([data-button])).tab {
   background: transparent;
   border-color: transparent;
 }
 
-button.tab:hover:not(:disabled) {
+button:not(:where([data-button])).tab:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text) 6%, transparent);
   border-color: transparent;
 }
 
-button.tab.active,
-button.tab.active:hover:not(:disabled) {
+button:not(:where([data-button])).tab.active,
+button:not(:where([data-button])).tab.active:hover:not(:disabled) {
   background: var(--bg);
   border-color: color-mix(in srgb, var(--text) 18%, transparent);
   font-weight: 600;
 }
 
 /* Icon-only buttons are square. */
-button.icon {
+button:not(:where([data-button])).icon {
   flex: none;
   aspect-ratio: 1;
   padding: 0;
 }
 
-button:disabled {
+button:not(:where([data-button])):disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-button.primary {
+button:not(:where([data-button])).primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-contrast);
   box-shadow: 0 0.0625rem 0.125rem rgb(0 0 0 / 0.12);
 }
 
-button.danger {
+button:not(:where([data-button])).danger {
   background: var(--danger);
   border-color: var(--danger);
   color: #fff;
 }
 
 /* Hover lightens the fill; the general hover background must not replace it. */
-button.primary:hover:not(:disabled),
-button.danger:hover:not(:disabled) {
+button:not(:where([data-button])).primary:hover:not(:disabled),
+button:not(:where([data-button])).danger:hover:not(:disabled) {
   filter: brightness(1.08);
 }
 
-button.primary:hover:not(:disabled) {
+button:not(:where([data-button])).primary:hover:not(:disabled) {
   background-color: var(--accent);
 }
 
-button.danger:hover:not(:disabled) {
+button:not(:where([data-button])).danger:hover:not(:disabled) {
   background-color: var(--danger);
 }
 
-button.link {
+button:not(:where([data-button])).link {
   border: none;
   background: none;
   padding: 0;
@@ -530,7 +544,7 @@ input[type="number"] {
 
 /* ----- Motion: short and responsive; nothing waits on an animation ----- */
 
-button,
+button:not(:where([data-button])),
 input,
 select {
   transition:
@@ -541,13 +555,13 @@ select {
     transform var(--dur-fast) ease;
 }
 
-button:active:not(:disabled) {
+button:not(:where([data-button])):active:not(:disabled) {
   transform: scale(0.97);
 }
 
 input:focus-visible,
 select:focus-visible,
-button:focus-visible {
+button:not(:where([data-button])):focus-visible {
   outline: 0.125rem solid var(--accent);
   outline-offset: 0.0625rem;
 }
