@@ -16,7 +16,7 @@ const r = useReview();
     <CommitHead :group="group" />
     <input
       v-model="group.summary"
-      class="summary"
+      class="font-semibold font-[family-name:inherit] text-[length:inherit] leading-[inherit] text-inherit bg-bg border border-border rounded-8 p-5 resize-y select-text"
       :placeholder="t('dialogs.review.summary')"
       :disabled="r.busy"
       :aria-label="t('dialogs.review.summaryAria')"
@@ -24,6 +24,7 @@ const r = useReview();
     />
     <textarea
       v-model="group.description"
+      class="font-[family-name:inherit] leading-[inherit] text-inherit bg-bg border border-border rounded-8 p-5 resize-y select-text text-12 [field-sizing:content] min-h-[3lh] max-h-[11lh] overflow-y-auto"
       rows="3"
       :placeholder="t('dialogs.review.description')"
       :disabled="r.busy"
@@ -34,29 +35,3 @@ const r = useReview();
     <BlockCard v-for="card in r.sorted(group.cards)" :key="card.key" :card="card" :col="group.id" />
   </PlanColumn>
 </template>
-
-<style scoped>
-.summary,
-textarea {
-  font: inherit;
-  color: inherit;
-  background: var(--bg);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--s5) var(--s5);
-  resize: vertical;
-  user-select: text;
-}
-
-.summary {
-  font-weight: 600;
-}
-
-textarea {
-  font-size: var(--fs-sm);
-  field-sizing: content;
-  min-height: 3lh;
-  max-height: 11lh;
-  overflow-y: auto;
-}
-</style>

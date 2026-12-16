@@ -14,8 +14,8 @@ function onDrop(e: Event) {
 
 <template>
   <section
-    class="column"
-    :class="{ out: target === 'out', bad }"
+    class="column flex-[0_0_15rem] flex flex-col gap-5 p-8 overflow-y-auto border rounded-8 bg-bg-subtle"
+    :class="[bad ? 'border-danger' : 'border-border', { 'out border-dashed': target === 'out' }]"
     data-accept="resplit-card"
     :data-hint-resplit-card="hint"
     @gm-drop="onDrop"
@@ -23,25 +23,3 @@ function onDrop(e: Event) {
     <slot />
   </section>
 </template>
-
-<style scoped>
-.column {
-  flex: 0 0 15rem;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s5);
-  padding: var(--s8);
-  overflow-y: auto;
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-subtle);
-}
-
-.column.out {
-  border-style: dashed;
-}
-
-.column.bad {
-  border-color: var(--danger);
-}
-</style>

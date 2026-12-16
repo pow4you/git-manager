@@ -1,57 +1,54 @@
 <script setup lang="ts">
-// Box: reshape a branch: what it builds on, its commits as steps, what stands in the way, where
-// it would stop on a conflict, a summary of the changes, and Apply.
+// Box: reshape a branch: the commit it builds on, its commits as steps (oldest first, in their
+// new order), why they cannot be applied as they are, the step the conflict check expects to stop
+// on and its files, a summary of the changes, and Apply.
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
+import { useSettingsStore } from "@/stores/settings";
+import Button from "@/components/ui/Button.vue";
 import DialogError from "@/components/ui/dialog/DialogError.vue";
 import DialogFooter from "@/components/ui/dialog/DialogFooter.vue";
 import DialogFrame from "@/components/ui/dialog/DialogFrame.vue";
 import DialogHeader from "@/components/ui/dialog/DialogHeader.vue";
 import CancelButton from "../shared/CancelButton.vue";
-import PlanBase from "./PlanBase.vue";
-import ReshapeProblems from "./ReshapeProblems.vue";
-import ReshapeStop from "./ReshapeStop.vue";
+import ConflictFiles from "../shared/ConflictFiles.vue";
 import { provideReshape } from "./reshape";
-import StepList from "./StepList.vue";
+import StepItem from "./StepItem.vue";
 
 const props = defineProps<{ request: DialogRequest<"reshape"> }>();
 const r = provideReshape(props.request);
+const settings = useSettingsStore();
 </script>
 
 <template>
   <DialogFrame :label="t('dialogs.reshape.aria')" :busy="r.busy" :width="47.5" @close="r.close">
-    <DialogHeader class="head" :title="r.plan ? t('dialogs.reshape.title', { branch: r.plan.branch }) : t('dialogs.reshape.aria')">
-      <PlanBase />
+    <DialogHeader class="pb-8" :title="r.plan ? t('dialogs.reshape.title', { branch: r.plan.branch }) : t('dialogs.reshape.aria')">
+      <i18n-t v-if="r.plan" keypath="dialogs.reshape.onTop" tag="p" class="text-muted">
+        <template #base><span class="font-mono text-12">{{ r.plan.base.slice(0, 8) }}</span></template>
+        <template #subject>{{ r.plan.baseSubject }}</template>
+      </i18n-t>
     </DialogHeader>
-    <div class="body">
-      <div v-if="r.loading" class="muted">{{ t("dialogs.reshape.loading") }}</div>
-      <StepList v-else />
-      <ReshapeProblems />
-      <ReshapeStop />
+    <div class="flex-1 overflow-auto pt-5 px-21 pb-13">
+      <div v-if="r.loading" class="text-muted">{{ t("dialogs.reshape.loading") }}</div>
+      <ol v-else class="list-none m-0 p-0 border border-border rounded-8">
+        <StepItem v-for="(row, i) in r.rows" :key="row.hash" :row="row" :index="i" />
+      </ol>
+      <ul v-if="r.problems.length" class="mt-8 mx-0 mb-0 pl-21 text-danger">
+        <li v-for="p in r.problems" :key="p">{{ p }}</li>
+      </ul>
+      <ConflictFiles
+        v-if="r.stop"
+        :message="t('dialogs.reshape.stops', { subject: r.stop.subject, ide: settings.ideName }, r.stop.files.length)"
+        :files="r.stop.files"
+      />
     </div>
     <DialogError :error="r.error" />
     <DialogFooter>
       <template #note>{{ (r.plan ? r.summary + " " : "") + t("common.undoNote") }}</template>
       <CancelButton :busy="r.busy" @click="r.close" />
-      <button class="primary" :disabled="!r.canApply" @click="r.apply">
+      <Button variant="primary" :disabled="!r.canApply" @click="r.apply">
         {{ r.busy ? t("dialogs.reshape.applying") : t("dialogs.reshape.apply") }}
-      </button>
+      </Button>
     </DialogFooter>
   </DialogFrame>
 </template>
-
-<style scoped>
-.head {
-  padding-bottom: var(--s8);
-}
-
-.head :deep(h2) {
-  margin-bottom: var(--s5);
-}
-
-.body {
-  flex: 1;
-  overflow: auto;
-  padding: var(--s5) var(--s21) var(--s13);
-}
-</style>

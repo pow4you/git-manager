@@ -3,6 +3,7 @@
 // them), once the board applies.
 import { computed } from "vue";
 import { t } from "@/i18n";
+import Button from "@/components/ui/Button.vue";
 import { useResplit } from "./resplit";
 
 const r = useResplit();
@@ -17,12 +18,12 @@ const label = computed(() => {
 </script>
 
 <template>
-  <button
-    class="primary"
+  <Button
+    variant="primary"
     :disabled="r.busy || r.loading || r.checking || !r.filled.length || r.problems"
     :title="t('dialogs.resplit.createTitle', { names: r.filled.map((c) => c.name).join(', ') })"
     @click="r.submit"
   >
     {{ label }}
-  </button>
+  </Button>
 </template>
