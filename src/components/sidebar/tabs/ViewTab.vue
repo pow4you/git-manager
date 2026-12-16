@@ -3,33 +3,20 @@
 import type { MainView } from "@/stores/ui";
 import { useUiStore } from "@/stores/ui";
 import CountPill from "@/components/ui/CountPill.vue";
+import Button from "@/components/ui/Button.vue";
 
 defineProps<{ view: MainView; label: string; title?: string; count?: number }>();
 const ui = useUiStore();
 </script>
 
 <template>
-  <button :class="{ active: ui.view === view }" :title="title" @click="ui.show(view)">
+  <Button
+    variant="quiet"
+    class="relative overflow-visible min-w-0 px-2 hover:enabled:bg-transparent hover:enabled:text-accent"
+    :class="{ 'font-semibold': ui.view === view }"
+    :title="title"
+    @click="ui.show(view)"
+  >
     {{ label }}<CountPill v-if="count" :count="count" />
-  </button>
+  </Button>
 </template>
-
-<style scoped>
-button {
-  position: relative;
-  overflow: visible;
-  padding-inline: var(--s2);
-  white-space: nowrap;
-  border-color: transparent;
-  background: transparent;
-}
-
-button:hover:not(:disabled) {
-  background: transparent;
-  color: var(--accent);
-}
-
-button.active {
-  font-weight: 600;
-}
-</style>

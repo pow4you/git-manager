@@ -35,14 +35,6 @@ const title = computed(() => {
   >
     <FileIcon :path="file.name" />
     <RowName>{{ file.name }}</RowName>
-    <span class="size muted">{{ size }}</span>
+    <span class="shrink-0 text-10 text-muted tabular-nums">{{ size }}</span>
   </SidebarRow>
 </template>
-
-<style scoped>
-.size {
-  flex: none;
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-}
-</style>

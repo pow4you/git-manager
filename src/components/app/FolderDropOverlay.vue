@@ -29,20 +29,6 @@ onBeforeUnmount(() => unlisten?.());
 </script>
 
 <template>
-  <div v-if="over" class="folder-drop">{{ t("app.folderDrop") }}</div>
+  <div v-if="over" class="fixed inset-0 z-90 grid place-items-center bg-(--backdrop) text-fg text-16 font-semibold pointer-events-none">{{ t("app.folderDrop") }}</div>
 </template>
 
-<style scoped>
-.folder-drop {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  display: grid;
-  place-items: center;
-  background: var(--backdrop);
-  color: var(--text);
-  font-size: var(--fs-md);
-  font-weight: 600;
-  pointer-events: none;
-}
-</style>

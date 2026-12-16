@@ -59,7 +59,7 @@ onBeforeUnmount(() => unlistenQueue?.());
 </script>
 
 <template>
-  <div class="app">
+  <div class="flex flex-col h-full">
     <Toolbar />
     <Banners />
     <Panes v-if="repos.current" />
@@ -72,10 +72,3 @@ onBeforeUnmount(() => unlistenQueue?.());
   </div>
 </template>
 
-<style scoped>
-.app {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-</style>

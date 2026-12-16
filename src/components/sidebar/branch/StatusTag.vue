@@ -5,6 +5,7 @@ import type { Branch } from "@/api";
 import { t } from "@/i18n";
 import { useRepoStore } from "@/stores/repo";
 import { useSettingsStore } from "@/stores/settings";
+import RowBadge from "../rows/RowBadge.vue";
 
 const props = defineProps<{ branch: Branch }>();
 const repo = useRepoStore();
@@ -25,5 +26,5 @@ const tag = computed<{ kind: "stale" | "merged"; text: string; title?: string } 
 </script>
 
 <template>
-  <span v-if="tag" class="badge" :class="tag.kind" :title="tag.title">{{ tag.text }}</span>
+  <RowBadge v-if="tag" :title="tag.title">{{ tag.text }}</RowBadge>
 </template>

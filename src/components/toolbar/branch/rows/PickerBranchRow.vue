@@ -2,16 +2,17 @@
 // Box: a branch in the picker: a branch icon or the favourite star, the name (matched letters
 // bold), ahead and behind, the upstream muted, and › to the branch menu. The checked-out branch
 // is bold.
-import { GitBranchIcon } from "lucide-vue-next";
+import { ChevronRightIcon, GitBranchIcon } from "lucide-vue-next";
 import { computed } from "vue";
 import type { Branch } from "@/api";
 import { relativeTime } from "@/api";
 import { t } from "@/i18n";
 import { useBranchesStore } from "@/stores/branches";
+import { usePickerStore } from "@/stores/picker";
+import Button from "@/components/ui/Button.vue";
 import MatchText from "@/components/ui/MatchText.vue";
 import StarButton from "@/components/ui/StarButton.vue";
 import UpstreamCount from "@/components/ui/UpstreamCount.vue";
-import BranchMenuArrow from "./BranchMenuArrow.vue";
 import PickerRow from "./PickerRow.vue";
 
 const props = defineProps<{
@@ -23,6 +24,7 @@ const props = defineProps<{
   active: boolean;
 }>();
 const branches = useBranchesStore();
+const picker = usePickerStore();
 
 const favourite = computed(() => branches.isFavourite(props.b));
 const title = computed(() => {
@@ -34,78 +36,47 @@ const title = computed(() => {
       : `git switch ${b.branch}`;
   return `${what}\n${t("sidebar.lastCommit", { when: relativeTime(b.lastCommit) })}`;
 });
+
+/** › opens the branch menu beside it. */
+function openMenu(e: MouseEvent) {
+  const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  picker.openBranchMenu(props.b, box.right + 4, box.top);
+}
 </script>
 
 <template>
-  <PickerRow :depth="depth" :active="active" :class="{ head: b.isHead, fav: favourite }" :title="title">
-    <span class="lead">
-      <GitBranchIcon class="icon" :size="13" aria-hidden="true" />
+  <PickerRow :depth="depth" :active="active" :title="title">
+    <!-- The icon and the star share one place: the star shows when on, or while the row is hovered. -->
+    <span class="relative inline-flex flex-none items-center justify-center w-fold h-fold">
+      <GitBranchIcon class="text-muted" :class="favourite ? 'invisible' : 'group-hover/row:invisible'" :size="13" aria-hidden="true" />
       <StarButton
+        class="absolute inset-0"
         :on="favourite"
         :title="t(favourite ? 'sidebar.star.remove' : 'sidebar.star.add')"
         @click.stop="branches.toggleFavourite(b)"
       />
     </span>
-    <MatchText class="name" :text="text" :positions="positions" :dim="dim" />
-    <UpstreamCount v-if="b.ahead" direction="ahead" :count="b.ahead" />
-    <UpstreamCount v-if="b.behind" direction="behind" :count="b.behind" />
-    <span v-if="b.upstream" class="upstream">{{ b.upstream }}</span>
-    <BranchMenuArrow :branch="b" />
+    <MatchText :class="b.isHead && 'font-semibold'" :text="text" :positions="positions" :dim="dim" />
+    <!-- Whatever comes first after the name goes to the right. -->
+    <UpstreamCount v-if="b.ahead" class="count ml-auto" direction="ahead" :count="b.ahead" />
+    <UpstreamCount v-if="b.behind" class="count" :class="!b.ahead && 'ml-auto'" direction="behind" :count="b.behind" />
+    <span
+      v-if="b.upstream"
+      class="upstream pl-8 max-w-[45%] truncate text-10 text-muted"
+      :class="!b.ahead && !b.behind && 'ml-auto'"
+      >{{ b.upstream }}</span
+    >
+    <!-- Hidden until the row is hovered or highlighted. -->
+    <Button
+      variant="quiet"
+      icon
+      class="arrow size-[1.125rem] text-muted hover:text-fg invisible group-hover/row:visible group-aria-selected/row:visible"
+      :class="!b.ahead && !b.behind && !b.upstream && 'ml-auto'"
+      :title="t('toolbar.branch.menu')"
+      :aria-label="t('toolbar.branch.menu')"
+      @click.stop="openMenu"
+    >
+      <ChevronRightIcon :size="13" aria-hidden="true" />
+    </Button>
   </PickerRow>
 </template>
-
-<style scoped>
-/* The icon and the star share one place: the star shows when on, or while the row is hovered. */
-.lead {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  width: var(--fold);
-  height: var(--fold);
-  align-items: center;
-  justify-content: center;
-}
-
-.lead .star {
-  position: absolute;
-  inset: 0;
-}
-
-.icon {
-  color: var(--text-muted);
-}
-
-.fav .icon,
-.row:hover .icon {
-  visibility: hidden;
-}
-
-.row:hover .star {
-  visibility: visible;
-}
-
-.row:hover .arrow,
-.row.highlighted .arrow {
-  visibility: visible;
-}
-
-.head .name {
-  font-weight: 600;
-}
-
-.upstream {
-  padding-left: var(--s8);
-  max-width: 45%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
-}
-
-.name + .count,
-.name + .upstream,
-.name + .arrow {
-  margin-left: auto;
-}
-</style>

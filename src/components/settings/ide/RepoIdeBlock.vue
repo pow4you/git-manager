@@ -11,20 +11,15 @@ const form = useSettingsFormStore();
 </script>
 
 <template>
-  <div class="ide-block">
+  <div class="pt-5 px-0 pb-8">
     <SubTitle>{{ t("settings.ide.forRepo", { repo: form.repoName }) }}</SubTitle>
     <IdeSelect
       :empty="t('settings.ide.useDefault')"
-      :value="form.repoChoice?.id ?? ''"
-      @change="form.setRepoIde(($event.target as HTMLSelectElement).value)"
+      :model-value="form.repoChoice?.id ?? ''"
+      @update:model-value="form.setRepoIde($event)"
     />
     <MissingIdeNote :choice="form.repoChoice" />
     <CustomCommandRows v-if="form.repoChoice?.id === 'custom'" scope="repo" />
   </div>
 </template>
 
-<style scoped>
-.ide-block {
-  padding: var(--s5) 0 var(--s8);
-}
-</style>

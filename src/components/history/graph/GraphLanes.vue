@@ -3,7 +3,9 @@
 // a commit, a ring for a merge, a small box for a stash with a dotted line down to its base.
 // Turning lines are drawn first so the dots sit on top. The work tree row is dashed with a dashed
 // ring. The row is only as wide as its own lanes, so the message follows right after them. A
-// commit where a shallow clone's history stops gets a dashed stub below its dot.
+// commit where a shallow clone's history stops gets a dashed stub below its dot. The svg is a pixel
+// taller than the row at each end (BLEED), so lanes overlap the rows next to them; straight runs
+// snap to whole device pixels, so rows join without seams or darker overlaps.
 import { computed } from "vue";
 import type { Row } from "@/api";
 import { WORK_TREE } from "@/api";
@@ -34,7 +36,7 @@ const color = computed(() => laneColor(props.row.col));
 
 <template>
   <svg
-    class="lanes"
+    class="-my-px"
     :width="lanesWidth(row)"
     :height="ROW + 2 * BLEED"
     :viewBox="`0 ${-BLEED} ${lanesWidth(row)} ${ROW + 2 * BLEED}`"
@@ -45,13 +47,15 @@ const color = computed(() => laneColor(props.row.col));
       :stroke="l.color"
       :stroke-dasharray="l.dotted ? '2 3' : undefined"
     >
-      <path class="straight" :d="l.p.straight" />
-      <path v-if="l.p.turn" :d="l.p.turn" />
+      <path :d="l.p.straight" fill="none" stroke-width="2" shape-rendering="crispEdges" />
+      <path v-if="l.p.turn" :d="l.p.turn" fill="none" stroke-width="2" stroke-linecap="round" />
     </g>
     <path
       v-if="row.shallow"
-      class="straight"
       :d="segmentPaths([row.col, row.col], 'bottom').straight"
+      fill="none"
+      stroke-width="2"
+      shape-rendering="crispEdges"
       :stroke="color"
       stroke-dasharray="2 3"
     />
@@ -65,35 +69,11 @@ const color = computed(() => laneColor(props.row.col));
       stroke-width="1.5"
       stroke-dasharray="2.4 1.6"
     />
-    <g v-else-if="row.stash" class="stash" :stroke="color" stroke-width="1.5" fill="var(--bg)">
+    <g v-else-if="row.stash" :stroke="color" stroke-width="1.5" fill="var(--bg)">
       <rect :x="x - 4.5" :y="ROW / 2 - 3" width="9" height="7" rx="1" />
-      <path :d="`M${x - 5.5} ${ROW / 2 - 3}h11`" />
+      <path :d="`M${x - 5.5} ${ROW / 2 - 3}h11`" fill="none" stroke-linecap="round" />
     </g>
     <circle v-else-if="isMerge" :cx="x" :cy="ROW / 2" r="3.5" fill="var(--bg)" :stroke="color" stroke-width="2" />
     <circle v-else :cx="x" :cy="ROW / 2" r="3.25" :fill="color" />
   </svg>
 </template>
-
-<style scoped>
-/* One pixel taller than the row at each end (BLEED), so lanes overlap the rows next to them. */
-.lanes {
-  flex: none;
-  margin: -1px 0;
-}
-
-.lanes path {
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-
-/* Lane runs snap to whole device pixels, so rows join without seams or darker overlaps. */
-.lanes path.straight {
-  stroke-linecap: butt;
-  shape-rendering: crispEdges;
-}
-
-.lanes .stash path {
-  stroke-width: 1.5;
-}
-</style>

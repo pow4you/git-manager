@@ -1,54 +1,64 @@
 <script setup lang="ts">
-// Box: the message and the two ways to commit: Commit to the checked-out branch (Enter in the
-// summary, Ctrl+Enter in either field) or Later, and Split into commits on their branches.
+// Box: the message (summary and description) and the two ways to commit: Commit to the checked-out
+// branch (Enter in the summary, Ctrl+Enter in either field) or Later, which queues it for a set
+// time (not while splitting); and, after an "or", Split into commits on their branches. The file
+// list above and this form split the column φ : 1; the form grows past that only to fit.
+import { t } from "@/i18n";
+import { useChangesStore } from "@/stores/changes";
 import { useCommitPlanStore } from "@/stores/commitPlan";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useRepoStore } from "@/stores/repo";
+import Button from "@/components/ui/Button.vue";
 import CommitButton from "./CommitButton.vue";
-import CommitLaterButton from "./CommitLaterButton.vue";
-import DescriptionInput from "./DescriptionInput.vue";
-import OrRule from "./OrRule.vue";
 import SuggestButton from "./SuggestButton.vue";
 import SuggestSplitButton from "./SuggestSplitButton.vue";
 import SummaryInput from "./SummaryInput.vue";
 
+const changes = useChangesStore();
+const dialogs = useDialogsStore();
 const plan = useCommitPlanStore();
+const repo = useRepoStore();
+
+function later() {
+  dialogs.open("schedule", { mode: "commit", branch: repo.branchInfo?.head ?? "", message: changes.fullMessage() });
+}
+
+/** The rule on each side of "or". */
+const RULE = "flex-1 border-t border-[color-mix(in_srgb,var(--text-muted)_55%,transparent)]";
 </script>
 
 <template>
-  <form class="commit" @submit.prevent="plan.commit(true)" @keydown.enter.ctrl.prevent="plan.commit(true)">
-    <div class="summary-row">
-      <SummaryInput class="grow" />
+  <form
+    class="flex flex-col gap-5 py-8 px-13 border-t border-border bg-bg-subtle min-h-[38.2%]"
+    @submit.prevent="plan.commit(true)"
+    @keydown.enter.ctrl.prevent="plan.commit(true)"
+  >
+    <div class="flex gap-5">
+      <SummaryInput class="flex-1 min-w-0" />
       <SuggestButton />
     </div>
-    <DescriptionInput />
-    <div class="commit-row">
-      <CommitButton class="grow" />
-      <CommitLaterButton />
+    <textarea
+      v-model="changes.description"
+      class="flex-1 field-sizing-content min-h-[5lh] max-h-[9lh] overflow-y-auto py-5 px-8 font-[family-name:inherit] text-[length:inherit] leading-[inherit] text-inherit bg-bg border border-border rounded-8 resize-y select-text"
+      :placeholder="t('changes.description')"
+      rows="4"
+      :disabled="changes.busy"
+    />
+    <div class="commit-row flex gap-5">
+      <CommitButton class="flex-1 min-w-0" />
+      <Button
+        v-if="!plan.splitting"
+        type="button"
+        :disabled="!plan.canCommit || !plan.branch || !changes.summary.trim()"
+        :title="t('changes.commit.laterTitle')"
+        @click="later"
+      >
+        {{ t("changes.commit.later") }}
+      </Button>
     </div>
-    <OrRule />
+    <div class="flex items-center gap-8 my-2 text-10 text-muted" aria-hidden="true">
+      <span :class="RULE" />{{ t("changes.or") }}<span :class="RULE" />
+    </div>
     <SuggestSplitButton />
   </form>
 </template>
-
-<style scoped>
-.commit {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s5);
-  padding: var(--s8) var(--s13);
-  border-top: 0.0625rem solid var(--border);
-  background: var(--bg-subtle);
-  /* The file list above and this form split the column φ : 1; the form grows past that only to fit. */
-  min-height: 38.2%;
-}
-
-.summary-row,
-.commit-row {
-  display: flex;
-  gap: var(--s5);
-}
-
-.grow {
-  flex: 1;
-  min-width: 0;
-}
-</style>

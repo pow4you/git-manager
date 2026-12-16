@@ -1,7 +1,9 @@
 // Tooltips for every `title` in the app, drawn by us instead of the system: the desktop app's
 // native ones center each line and look nothing like the rest of the UI. While an element is
 // hovered its title is moved aside (so the native tooltip stays away) and put back on leave.
-// The first line reads as a heading, the rest is muted.
+// The first line reads as a heading, the rest is muted. Floating UI places it: below the element
+// from the pointer on, above when there is no room below, and always inside the window.
+import { computePosition, flip, offset, shift } from "@floating-ui/dom";
 
 const DELAY = 500;
 /** Moving from one tooltip to the next within this time shows the next at once. */
@@ -10,7 +12,9 @@ const GAP = 6;
 const MARGIN = 8;
 
 const tip = document.createElement("div");
-tip.className = "app-tooltip";
+// Dark in both themes, left-aligned, the first line as heading.
+tip.className =
+  "app-tooltip fixed z-10000 max-w-[min(32rem,calc(100vw_-_1rem))] py-5 px-8 border border-[rgb(255_255_255/0.1)] rounded-[0.375rem] bg-[#24292f] text-[#f6f8fa] shadow-[0_0.25rem_0.75rem_rgb(0_0_0/0.3)] font-[family-name:var(--font)] text-[0.75rem]/[1.4] font-normal whitespace-pre-line [overflow-wrap:anywhere] pointer-events-none";
 tip.setAttribute("role", "tooltip");
 tip.hidden = true;
 
@@ -34,12 +38,11 @@ function render() {
   const [head, ...rest] = text.split("\n");
   tip.replaceChildren();
   const h = document.createElement("div");
-  h.className = "app-tooltip-head";
-  h.textContent = head;
+    h.textContent = head;
   tip.append(h);
   if (rest.length) {
     const r = document.createElement("div");
-    r.className = "app-tooltip-rest";
+    r.className = "mt-2 text-[#b1bac4]";
     r.textContent = rest.join("\n");
     tip.append(r);
   }
@@ -49,14 +52,24 @@ function render() {
 /** Below the element, starting at the pointer; above it when there is no room below. */
 function place() {
   if (!target) return;
-  const box = target.getBoundingClientRect();
-  const w = tip.offsetWidth;
-  const h = tip.offsetHeight;
-  const x = Math.max(MARGIN, Math.min(pointer.x - 12, innerWidth - w - MARGIN));
-  let y = box.bottom + GAP;
-  if (y + h > innerHeight - MARGIN) y = Math.max(MARGIN, box.top - GAP - h);
-  tip.style.left = `${x}px`;
-  tip.style.top = `${y}px`;
+  const el = target;
+  const x = pointer.x - 12;
+  // The element's own height, narrowed to where the pointer is, so the tip starts there.
+  const anchor = {
+    getBoundingClientRect: () => {
+      const box = el.getBoundingClientRect();
+      return { x, y: box.top, left: x, right: x, top: box.top, bottom: box.bottom, width: 0, height: box.height };
+    },
+  };
+  void computePosition(anchor, tip, {
+    strategy: "fixed",
+    placement: "bottom-start",
+    middleware: [offset(GAP), flip({ padding: MARGIN }), shift({ padding: MARGIN })],
+  }).then(({ x: left, y: top }) => {
+    if (target !== el) return;
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  });
 }
 
 function show() {

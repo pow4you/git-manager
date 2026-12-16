@@ -21,36 +21,15 @@ const scopeText = (scope: string) =>
 </script>
 
 <template>
-  <dl>
+  <dl class="grid grid-cols-[max-content_1fr] gap-y-2 gap-x-13 mt-0 mx-0 mb-8">
     <template v-for="r in rows" :key="r.label">
-      <dt>{{ r.label }}</dt>
-      <dd>
+      <dt class="text-muted">{{ r.label }}</dt>
+      <dd class="m-0 select-text">
         <span v-if="r.s.value">{{ r.s.value }}</span>
-        <span v-else class="muted">{{ t("settings.accounts.notSet") }}</span>
-        <span v-if="r.s.scope" class="muted scope">{{ " " + t("settings.accounts.from", { scope: scopeText(r.s.scope) }) }}</span>
+        <span v-else class="text-muted">{{ t("settings.accounts.notSet") }}</span>
+        <span v-if="r.s.scope" class="text-muted text-12">{{ " " + t("settings.accounts.from", { scope: scopeText(r.s.scope) }) }}</span>
       </dd>
     </template>
   </dl>
 </template>
 
-<style scoped>
-dl {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--s2) var(--s13);
-  margin: 0 0 var(--s8);
-}
-
-dt {
-  color: var(--text-muted);
-}
-
-dd {
-  margin: 0;
-  user-select: text;
-}
-
-.scope {
-  font-size: var(--fs-sm);
-}
-</style>

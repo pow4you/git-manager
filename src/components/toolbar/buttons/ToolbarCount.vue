@@ -1,17 +1,8 @@
 <script setup lang="ts">
-// Element: the small count on Pull and Push (commits to pull or push, or "new").
+// Element: the small count on Pull and Push (commits to pull or push, or "new"). Muted by opacity,
+// so it reads on Push's accent fill too.
 </script>
 
 <template>
-  <span class="count"><slot /></span>
+  <span class="text-10 tabular-nums opacity-70"><slot /></span>
 </template>
-
-<style scoped>
-.count {
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-  /* Muted by opacity, so it reads on Push's accent fill too. */
-  color: inherit;
-  opacity: 0.7;
-}
-</style>

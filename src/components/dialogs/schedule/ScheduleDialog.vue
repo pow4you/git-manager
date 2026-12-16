@@ -1,82 +1,100 @@
 <script setup lang="ts">
-// Box: schedule a push, a drip-feed of commits, or a commit: what happens, when (and for a
-// drip-feed how far apart, with the plan), and Queue.
+// Box: schedule a push, a drip-feed of commits, or a commit: what will be queued (for a commit,
+// its message too), when it runs (when the drip-feed starts), and for a drip-feed how far apart
+// (a fixed interval in minutes or hours, or one commit a day, weekends skipped or not) with each
+// unpushed commit and the time it is pushed; and Queue.
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
+import { formatWhen } from "@/when";
+import { DialogTitle } from "reka-ui";
+import Button from "@/components/ui/Button.vue";
+import Select from "@/components/ui/Select.vue";
+import SelectOption from "@/components/ui/SelectOption.vue";
 import DialogFrame from "@/components/ui/dialog/DialogFrame.vue";
 import CancelButton from "../shared/CancelButton.vue";
-import DailyRow from "./DailyRow.vue";
-import DripPlan from "./DripPlan.vue";
-import IntervalRow from "./IntervalRow.vue";
-import QueueSubmit from "./QueueSubmit.vue";
+import ChoiceLabel from "../shared/ChoiceLabel.vue";
 import { provideSchedule } from "./schedule";
-import ScheduleExplained from "./ScheduleExplained.vue";
-import StartRow from "./StartRow.vue";
+import ScheduleRow from "./ScheduleRow.vue";
 
 const props = defineProps<{ request: DialogRequest<"schedule"> }>();
 const s = provideSchedule(props.request);
+
+/** The look of every control in this dialog. */
+const INPUT = "py-3 px-5 font-[family-name:inherit] text-[length:inherit] leading-[inherit] text-inherit bg-bg border border-border rounded-8";
+const CELL = "py-5 px-8 border-b border-border";
 </script>
 
 <template>
   <DialogFrame :label="s.title" :busy="s.busy" :width="s.mode === 'drip' ? 40 : 30" :vh="90" @close="s.close">
-    <form class="sheet" :class="s.mode" @submit.prevent="s.queue">
-      <h2>{{ s.title }}</h2>
-      <ScheduleExplained />
-      <StartRow />
-      <p v-if="s.tooEarly" class="error">{{ t("dialogs.schedule.tooEarly") }}</p>
-      <template v-if="s.mode === 'drip'">
-        <IntervalRow />
-        <DailyRow />
-        <p v-if="s.loading" class="muted">{{ t("dialogs.schedule.reading") }}</p>
-        <DripPlan v-else-if="s.source?.commits.length" />
+    <form class="flex flex-col gap-8 min-h-0 pt-21 px-21 pb-13" @submit.prevent="s.queue">
+      <DialogTitle as="h2" class="m-0 text-16">{{ s.title }}</DialogTitle>
+      <p v-if="s.mode === 'push'" class="m-0 text-muted">{{ t("dialogs.schedule.pushExplained", { branch: s.branch }) }}</p>
+      <i18n-t v-else-if="s.mode === 'drip'" keypath="dialogs.schedule.dripExplained" tag="p" class="m-0 text-muted">
+        <template #command><span class="font-mono text-12">git push &lt;remote&gt; &lt;commit&gt;:{{ s.branch }}</span></template>
+        <template #branch>{{ s.branch }}</template>
+      </i18n-t>
+      <template v-else>
+        <p class="m-0 text-muted">{{ t("dialogs.schedule.commitExplained", { branch: s.branch }) }}</p>
+        <blockquote class="m-0 py-5 px-8 whitespace-pre-wrap border-l-[0.1875rem] border-border bg-bg-subtle max-h-[7.5rem] overflow-auto">{{
+          s.message
+        }}</blockquote>
       </template>
-      <p v-if="s.error" class="error">{{ s.error }}</p>
-      <footer>
+      <ScheduleRow label>
+        <span class="min-w-[2.5rem]">{{ s.mode === "drip" ? t("dialogs.schedule.start") : t("dialogs.schedule.at") }}</span>
+        <input v-model="s.start" type="datetime-local" :class="INPUT" :disabled="s.busy" required />
+      </ScheduleRow>
+      <p v-if="s.tooEarly" class="m-0 text-danger whitespace-pre-wrap">{{ t("dialogs.schedule.tooEarly") }}</p>
+      <template v-if="s.mode === 'drip'">
+        <ScheduleRow>
+          <ChoiceLabel><input v-model="s.spacing" type="radio" value="interval" :class="INPUT" /> {{ t("dialogs.schedule.every") }}</ChoiceLabel>
+          <input v-model.number="s.every" type="number" min="1" class="w-[4rem]" :class="INPUT" :disabled="s.spacing !== 'interval'" />
+          <Select v-model="s.unit" :disabled="s.spacing !== 'interval'">
+            <SelectOption value="minutes">{{ t("dialogs.schedule.minutes") }}</SelectOption>
+            <SelectOption value="hours">{{ t("dialogs.schedule.hours") }}</SelectOption>
+          </Select>
+        </ScheduleRow>
+        <ScheduleRow>
+          <ChoiceLabel><input v-model="s.spacing" type="radio" value="daily" :class="INPUT" /> {{ t("dialogs.schedule.daily") }}</ChoiceLabel>
+          <input v-model="s.dailyAt" type="time" :class="INPUT" :disabled="s.spacing !== 'daily'" />
+          <ChoiceLabel>
+            <input v-model="s.skipWeekends" type="checkbox" :class="INPUT" :disabled="s.spacing !== 'daily'" /> {{ t("dialogs.schedule.skipWeekends") }}
+          </ChoiceLabel>
+        </ScheduleRow>
+        <p v-if="s.loading" class="m-0 text-muted">{{ t("dialogs.schedule.reading") }}</p>
+        <div v-else-if="s.source?.commits.length" class="min-h-0 overflow-auto max-h-[17.5rem] border border-border rounded-8">
+          <table class="w-full border-collapse text-12">
+            <thead>
+              <tr>
+                <th v-for="h in ['#', t('dialogs.schedule.commit'), t('dialogs.schedule.pushAt')]" :key="h" class="sticky top-0 text-left font-semibold bg-bg-subtle" :class="CELL">
+                  {{ h }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(c, i) in s.source?.commits ?? []" :key="c.hash">
+                <td class="text-muted" :class="CELL">{{ i + 1 }}</td>
+                <td class="max-w-[20rem] truncate" :class="CELL">
+                  <span class="font-mono text-12 text-muted">{{ c.hash.slice(0, 7) }}</span> {{ c.subject }}
+                </td>
+                <td class="whitespace-nowrap" :class="CELL">{{ s.dues[i] ? formatWhen(s.dues[i]) : "" }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+      <p v-if="s.error" class="m-0 text-danger whitespace-pre-wrap">{{ s.error }}</p>
+      <footer class="flex justify-end gap-8 mt-5">
         <CancelButton :busy="s.busy" @click="s.close" />
-        <QueueSubmit />
+        <Button variant="primary" type="submit" :disabled="!s.canQueue">
+          {{
+            s.busy
+              ? t("dialogs.schedule.queuing")
+              : s.mode === "drip"
+                ? t("dialogs.schedule.queueDrip", s.dues.length)
+                : t("dialogs.schedule.queue")
+          }}
+        </Button>
       </footer>
     </form>
   </DialogFrame>
 </template>
-
-<style scoped>
-.sheet {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s8);
-  min-height: 0;
-  padding: var(--s21) var(--s21) var(--s13);
-}
-
-h2 {
-  margin: 0;
-  font-size: var(--fs-md);
-}
-
-.sheet :deep(p) {
-  margin: 0;
-}
-
-/* The look of every control in this dialog. */
-.sheet :deep(input),
-.sheet :deep(select) {
-  font: inherit;
-  color: inherit;
-  background: var(--bg);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--s3) var(--s5);
-}
-
-.error {
-  color: var(--danger);
-  white-space: pre-wrap;
-}
-
-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--s8);
-  margin-top: var(--s5);
-}
-</style>

@@ -8,23 +8,10 @@ import ViewTabs from "./tabs/ViewTabs.vue";
 </script>
 
 <template>
-  <aside class="sidebar">
+  <aside data-surface="sidebar" class="flex flex-col min-h-0 border-r border-border">
     <ViewTabs />
-    <SidebarSections class="list" />
+    <SidebarSections class="flex-1" />
     <ThisClonePart />
     <SidebarFooter />
   </aside>
 </template>
-
-<style scoped>
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  border-right: 0.0625rem solid var(--border);
-}
-
-.list {
-  flex: 1;
-}
-</style>

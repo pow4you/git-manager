@@ -31,17 +31,6 @@ const title = computed(() => {
     @contextmenu.prevent.stop="openStashMenu(stash, $event.clientX, $event.clientY)"
   >
     <RowName>{{ stash.message }}</RowName>
-    <span class="when muted">{{ stash.branch ?? "" }}</span>
+    <span class="shrink-0 max-w-[40%] truncate text-10 text-muted">{{ stash.branch ?? "" }}</span>
   </SidebarRow>
 </template>
-
-<style scoped>
-.when {
-  flex: none;
-  max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-xs);
-}
-</style>

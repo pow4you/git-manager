@@ -4,48 +4,28 @@
 import { t } from "@/i18n";
 import { useSettingsFormStore } from "@/stores/settingsForm";
 import { useUiStore } from "@/stores/ui";
+import Button from "@/components/ui/Button.vue";
 
 const form = useSettingsFormStore();
 const ui = useUiStore();
 </script>
 
 <template>
-  <div v-if="ui.settingsBlocked && form.dirtyWhere.length" class="unsaved" role="alert">
+  <div
+    v-if="ui.settingsBlocked && form.dirtyWhere.length"
+    class="flex justify-between items-start gap-13 mt-0 mx-0 mb-13 py-8 px-13 border border-danger rounded-8 bg-diff-del"
+    role="alert"
+  >
     <div>
       <strong>{{ t("settings.unsaved.title") }}</strong>
-      <ul>
+      <ul class="mt-5 mx-0 mb-0 pl-21">
         <li v-for="w in form.dirtyWhere" :key="w">{{ w }}</li>
       </ul>
     </div>
-    <div class="actions">
-      <button class="primary" @click="form.saveAndLeave">{{ t("settings.unsaved.saveAndClose") }}</button>
-      <button @click="form.discardAndLeave">{{ t("settings.unsaved.discard") }}</button>
-      <button @click="ui.settingsBlocked = false">{{ t("settings.unsaved.keepEditing") }}</button>
+    <div class="flex gap-5 shrink-0">
+      <Button variant="primary" @click="form.saveAndLeave">{{ t("settings.unsaved.saveAndClose") }}</Button>
+      <Button @click="form.discardAndLeave">{{ t("settings.unsaved.discard") }}</Button>
+      <Button @click="ui.settingsBlocked = false">{{ t("settings.unsaved.keepEditing") }}</Button>
     </div>
   </div>
 </template>
-
-<style scoped>
-.unsaved {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--s13);
-  margin: 0 0 var(--s13);
-  padding: var(--s8) var(--s13);
-  border: 0.0625rem solid var(--danger);
-  border-radius: var(--radius);
-  background: var(--diff-del);
-}
-
-ul {
-  margin: var(--s5) 0 0;
-  padding-left: var(--s21);
-}
-
-.actions {
-  display: flex;
-  gap: var(--s5);
-  flex-shrink: 0;
-}
-</style>

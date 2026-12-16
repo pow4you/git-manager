@@ -5,6 +5,7 @@ import type { CommitDetail } from "@/api";
 import { t } from "@/i18n";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
+import Button from "@/components/ui/Button.vue";
 
 const props = defineProps<{ commit: CommitDetail }>();
 const repo = useRepoStore();
@@ -16,7 +17,7 @@ const disabled = computed(
 </script>
 
 <template>
-  <button :disabled="disabled" :title="t('history.detail.reshapeTitle')" @click="operations.reshape(`${commit.hash}^`)">
+  <Button :disabled="disabled" :title="t('history.detail.reshapeTitle')" @click="operations.reshape(`${commit.hash}^`)">
     {{ t("history.detail.reshapeFromHere") }}
-  </button>
+  </Button>
 </template>

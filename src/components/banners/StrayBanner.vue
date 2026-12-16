@@ -1,17 +1,18 @@
 <script setup lang="ts">
-// Box: a protected branch has commits its upstream does not: offers to move them to branches.
+// Box: a protected branch has commits its upstream does not: offers to move them to branches
+// (opens Resplit with the stray commits grouped into branches).
 import { t } from "@/i18n";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import DismissButton from "@/components/ui/DismissButton.vue";
-import MoveToBranchesButton from "./MoveToBranchesButton.vue";
+import Button from "@/components/ui/Button.vue";
 
 const operations = useOperationsStore();
 const repo = useRepoStore();
 </script>
 
 <template>
-  <div v-if="repo.strayCommits && !operations.message" class="stray-bar">
+  <div v-if="repo.strayCommits && !operations.message" class="stray-bar flex items-center justify-between gap-13 py-8 px-13 border-b border-border bg-badge-local text-badge-local-text">
     <span>{{
       t(
         "banners.stray",
@@ -19,28 +20,11 @@ const repo = useRepoStore();
         repo.strayCommits.ahead,
       )
     }}</span>
-    <span class="actions">
-      <MoveToBranchesButton />
+    <span class="flex shrink-0 gap-5">
+      <Button variant="primary" :title="t('banners.moveToBranchesTitle')" @click="operations.moveStrayCommits">
+        {{ t("banners.moveToBranches") }}
+      </Button>
       <DismissButton @click="repo.dismissStray" />
     </span>
   </div>
 </template>
-
-<style scoped>
-.stray-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s13);
-  padding: var(--s8) var(--s13);
-  background: var(--badge-local);
-  color: var(--badge-local-text);
-  border-bottom: 0.0625rem solid var(--border);
-}
-
-.actions {
-  display: flex;
-  gap: var(--s5);
-  flex: none;
-}
-</style>

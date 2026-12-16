@@ -5,6 +5,7 @@ import type { Release } from "@/api";
 import { t } from "@/i18n";
 import { useReleaseFilesStore } from "@/stores/releaseFiles";
 import FoldChevron from "@/components/ui/tree/FoldChevron.vue";
+import Button from "@/components/ui/Button.vue";
 
 const props = defineProps<{ release: Release }>();
 const files = useReleaseFilesStore();
@@ -18,20 +19,7 @@ const title = computed(() =>
 </script>
 
 <template>
-  <button class="toggle" :aria-expanded="open" :title="title" @click.stop="files.toggle(release)" @pointerdown.stop>
-    <FoldChevron :open="open" />
-  </button>
+  <Button variant="quiet" class="toggle p-0 border-0 group/fold hover:enabled:bg-transparent" :aria-expanded="open" :title="title" @click.stop="files.toggle(release)" @pointerdown.stop>
+    <FoldChevron class="group-hover/fold:text-fg" :open="open" />
+  </Button>
 </template>
-
-<style scoped>
-.toggle {
-  display: inline-flex;
-  padding: 0;
-  border: none;
-  background: none;
-}
-
-.toggle:hover :deep(.fold) {
-  color: var(--text);
-}
-</style>

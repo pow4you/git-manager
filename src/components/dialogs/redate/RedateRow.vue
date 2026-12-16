@@ -11,59 +11,26 @@ const props = defineProps<{ commit: RedateCommit; index: number }>();
 const r = useRedate();
 const kept = computed(() => props.index < r.startIndex);
 const newTime = computed(() => r.times[props.index - r.startIndex]);
+const CELL = "py-5 px-8 border-b border-border";
 </script>
 
 <template>
-  <tr :class="{ kept }">
-    <td>
+  <tr>
+    <td :class="[CELL, { 'text-muted': kept }]">
       <input
         v-model="r.startIndex"
         type="radio"
         :value="index"
+        class="py-2 px-5 font-[family-name:inherit] text-[length:inherit] leading-[inherit] text-inherit bg-bg border border-border rounded-8"
         :disabled="r.busy"
         :aria-label="t('dialogs.redate.startAt', { subject: commit.subject })"
       />
     </td>
-    <td class="subject">
-      <span class="mono muted">{{ commit.hash.slice(0, 7) }}</span> {{ commit.subject
-      }}<span v-if="commit.merge" class="bad">{{ " " + t("dialogs.redate.merge") }}</span>
+    <td class="max-w-[21.25rem] truncate" :class="[CELL, { 'text-muted': kept }]">
+      <span class="font-mono text-12 text-muted">{{ commit.hash.slice(0, 7) }}</span> {{ commit.subject
+      }}<span v-if="commit.merge" class="text-danger">{{ " " + t("dialogs.redate.merge") }}</span>
     </td>
-    <td class="when muted">{{ formatWhen(commit.authorTime) }}</td>
-    <td class="when">{{ kept ? t("dialogs.redate.unchanged") : newTime ? formatWhen(newTime, true) : "" }}</td>
+    <td class="whitespace-nowrap text-muted" :class="CELL">{{ formatWhen(commit.authorTime) }}</td>
+    <td class="whitespace-nowrap" :class="[CELL, { 'text-muted': kept }]">{{ kept ? t("dialogs.redate.unchanged") : newTime ? formatWhen(newTime, true) : "" }}</td>
   </tr>
 </template>
-
-<style scoped>
-td {
-  padding: var(--s5) var(--s8);
-  border-bottom: 0.0625rem solid var(--border);
-}
-
-input {
-  font: inherit;
-  color: inherit;
-  background: var(--bg);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--s2) var(--s5);
-}
-
-tr.kept td {
-  color: var(--text-muted);
-}
-
-.subject {
-  max-width: 21.25rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.when {
-  white-space: nowrap;
-}
-
-.bad {
-  color: var(--danger);
-}
-</style>

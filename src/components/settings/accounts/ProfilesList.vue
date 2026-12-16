@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// Box: the profiles, then adding one: from a GitHub account or without.
+// Box: the profiles, then adding one: Add GitHub account (signing in), or Add profile without
+// signing in while no profile is open.
 import { t } from "@/i18n";
 import { useProfilesStore } from "@/stores/profiles";
-import CardTitle from "./CardTitle.vue";
+import Button from "@/components/ui/Button.vue";
+import SubTitle from "../fields/SubTitle.vue";
 import AddAccountForm from "./AddAccountForm.vue";
-import AddActions from "./AddActions.vue";
 import ProfileItem from "./ProfileItem.vue";
 
 const profiles = useProfilesStore();
@@ -12,26 +13,23 @@ const profiles = useProfilesStore();
 
 <template>
   <section>
-    <CardTitle>{{ t("settings.accounts.profiles") }}</CardTitle>
-    <ul class="profiles">
+    <SubTitle>{{ t("settings.accounts.profiles") }}</SubTitle>
+    <ul class="list-none mt-0 mx-0 mb-8 p-0 border border-border rounded-8">
       <ProfileItem v-for="p in profiles.profiles" :key="p.id" :profile="p" />
-      <li v-if="!profiles.profiles.length" class="none muted">{{ t("settings.accounts.none") }}</li>
+      <li v-if="!profiles.profiles.length" class="p-8 text-muted">{{ t("settings.accounts.none") }}</li>
     </ul>
-    <AddActions v-if="!profiles.showSignIn" />
+    <div v-if="!profiles.showSignIn" class="flex gap-5">
+      <Button
+        :disabled="profiles.busy || profiles.signingIn"
+        :title="t('settings.accounts.addAccountTitle')"
+        @click="profiles.showSignIn = true"
+      >
+        {{ t("settings.accounts.addAccount") }}
+      </Button>
+      <Button v-if="!profiles.editing" :disabled="profiles.busy || profiles.signingIn" @click="profiles.startNew">
+        {{ t("settings.accounts.addProfile") }}
+      </Button>
+    </div>
     <AddAccountForm v-else />
   </section>
 </template>
-
-<style scoped>
-.profiles {
-  list-style: none;
-  margin: 0 0 var(--s8);
-  padding: 0;
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
-}
-
-.none {
-  padding: var(--s8) var(--s8);
-}
-</style>

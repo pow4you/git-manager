@@ -6,12 +6,5 @@ defineProps<{ open: boolean }>();
 </script>
 
 <template>
-  <component :is="open ? FolderOpenIcon : FolderIcon" class="folder-icon" :size="14" aria-hidden="true" />
+  <component :is="open ? FolderOpenIcon : FolderIcon" class="shrink-0 text-muted" :size="14" aria-hidden="true" />
 </template>
-
-<style scoped>
-.folder-icon {
-  flex: none;
-  color: var(--text-muted);
-}
-</style>

@@ -9,6 +9,8 @@ import { useSettingsFormStore } from "@/stores/settingsForm";
 import SettingHint from "../fields/SettingHint.vue";
 import SettingRow from "../fields/SettingRow.vue";
 import SettingSelect from "../fields/SettingSelect.vue";
+import Button from "@/components/ui/Button.vue";
+import SelectOption from "@/components/ui/SelectOption.vue";
 
 const form = useSettingsFormStore();
 const settings = useSettingsStore();
@@ -44,58 +46,27 @@ function add() {
 
 <template>
   <SettingRow :label="t('settings.general.hosts')" div>
-    <div class="hosts">
-      <div v-for="[host, kind] in rules" :key="host" class="line">
-        <span class="host">{{ host }}</span>
+    <div class="flex flex-col gap-5">
+      <div v-for="[host, kind] in rules" :key="host" class="flex items-center gap-8">
+        <span class="min-w-[13rem]">{{ host }}</span>
         <SettingSelect
-          class="kind"
-          :value="kind"
-          @change="setKind(host, ($event.target as HTMLSelectElement).value as ForgeKind)"
+          class="min-w-[7rem]"
+          :model-value="kind"
+          @update:model-value="setKind(host, $event as ForgeKind)"
         >
-          <option v-for="k in KINDS" :key="k.kind" :value="k.kind">{{ k.label }}</option>
+          <SelectOption v-for="k in KINDS" :key="k.kind" :value="k.kind">{{ k.label }}</SelectOption>
         </SettingSelect>
-        <button type="button" class="quiet" @click="remove(host)">{{ t("settings.general.removeHost", { host }) }}</button>
+        <Button type="button" variant="quiet" @click="remove(host)">{{ t("settings.general.removeHost", { host }) }}</Button>
       </div>
-      <form class="line" @submit.prevent="add">
-        <input v-model="newHost" class="host-input" :placeholder="t('settings.general.hostName')" spellcheck="false" />
-        <SettingSelect class="kind" :value="newKind" @change="newKind = ($event.target as HTMLSelectElement).value as ForgeKind">
-          <option v-for="k in KINDS" :key="k.kind" :value="k.kind">{{ k.label }}</option>
+      <form class="flex items-center gap-8" @submit.prevent="add">
+        <input v-model="newHost" class="py-5 px-8 min-w-[13rem] font-[family-name:inherit] text-[length:inherit] leading-[inherit] text-inherit bg-bg border border-border rounded-8" :placeholder="t('settings.general.hostName')" spellcheck="false" />
+        <SettingSelect class="min-w-[7rem]" :model-value="newKind" @update:model-value="newKind = $event as ForgeKind">
+          <SelectOption v-for="k in KINDS" :key="k.kind" :value="k.kind">{{ k.label }}</SelectOption>
         </SettingSelect>
-        <button type="submit" :disabled="!newHost.trim()">{{ t("settings.general.addHost") }}</button>
+        <Button type="submit" :disabled="!newHost.trim()">{{ t("settings.general.addHost") }}</Button>
       </form>
     </div>
     <SettingHint>{{ t("settings.general.hostsHint") }}</SettingHint>
   </SettingRow>
 </template>
 
-<style scoped>
-.hosts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s5);
-}
-
-.line {
-  display: flex;
-  align-items: center;
-  gap: var(--s8);
-}
-
-.host {
-  min-width: 13rem;
-}
-
-.host-input {
-  font: inherit;
-  color: inherit;
-  background: var(--bg);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--s5) var(--s8);
-  min-width: 13rem;
-}
-
-.kind {
-  min-width: 7rem;
-}
-</style>

@@ -2,6 +2,7 @@
 // Element: opens Clone a repository.
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
+import Button from "@/components/ui/Button.vue";
 import { useDropdown } from "@/components/ui/dropdown";
 
 const dialogs = useDialogsStore();
@@ -14,5 +15,5 @@ function clone() {
 </script>
 
 <template>
-  <button :title="t('toolbar.repo.cloneTitle')" @click="clone">{{ t("toolbar.repo.clone") }}</button>
+  <Button :title="t('toolbar.repo.cloneTitle')" @click="clone">{{ t("toolbar.repo.clone") }}</Button>
 </template>

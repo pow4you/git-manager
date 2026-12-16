@@ -4,16 +4,5 @@ defineProps<{ problem?: boolean }>();
 </script>
 
 <template>
-  <span :class="problem ? 'problem' : 'hint muted'"><slot /></span>
+  <span class="text-12" :class="problem ? 'text-danger' : 'text-muted'"><slot /></span>
 </template>
-
-<style scoped>
-.hint {
-  font-size: var(--fs-sm);
-}
-
-.problem {
-  font-size: var(--fs-sm);
-  color: var(--danger);
-}
-</style>

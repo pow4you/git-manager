@@ -1,9 +1,11 @@
 <script setup lang="ts">
-// Box: one repository in the list: name and path; a click opens it, Remove takes it off the list.
+// Box: one repository in the list: name and path; a click opens it, Remove (shown on hover) takes
+// it off the list and leaves the folder as it is.
 import type { RepoEntry } from "@/api";
+import { t } from "@/i18n";
 import { useReposStore } from "@/stores/repos";
+import Button from "@/components/ui/Button.vue";
 import { useDropdown } from "@/components/ui/dropdown";
-import RemoveRepoButton from "./RemoveRepoButton.vue";
 
 const props = defineProps<{ repo: RepoEntry }>();
 const repos = useReposStore();
@@ -16,46 +18,16 @@ function open() {
 </script>
 
 <template>
-  <div class="item" :class="{ active: repo.path === repos.current?.path }" :title="repo.path" @click="open">
-    <span class="item-name">{{ repo.name }}</span>
-    <span class="item-path muted">{{ repo.path }}</span>
-    <RemoveRepoButton class="remove" :repo="repo" />
+  <div class="group/item grid grid-cols-[1fr_auto] py-5 px-8 rounded-[0.25rem] cursor-default hover:bg-bg-hover" :title="repo.path" @click="open">
+    <span :class="repo.path === repos.current?.path && 'font-semibold'">{{ repo.name }}</span>
+    <span class="col-start-1 truncate text-10 text-muted">{{ repo.path }}</span>
+    <Button
+      variant="link"
+      class="col-start-2 row-[1/span_2] self-center invisible group-hover/item:visible text-12"
+      :title="t('toolbar.repo.removeTitle')"
+      @click.stop="repos.remove(repo)"
+    >
+      {{ t("toolbar.repo.remove") }}
+    </Button>
   </div>
 </template>
-
-<style scoped>
-.item {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  padding: var(--s5) var(--s8);
-  border-radius: 0.25rem;
-  cursor: default;
-}
-
-.item:hover {
-  background: var(--bg-hover);
-}
-
-.item.active .item-name {
-  font-weight: 600;
-}
-
-.item-path {
-  grid-column: 1;
-  font-size: var(--fs-xs);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.remove {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  align-self: center;
-  visibility: hidden;
-}
-
-.item:hover .remove {
-  visibility: visible;
-}
-</style>

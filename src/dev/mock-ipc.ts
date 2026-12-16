@@ -329,6 +329,7 @@ export function installMockIpc() {
     githubOnFocus: true,
     fetchMinutes: 10,
     theme: "system",
+    palette: "classic" as Settings["palette"],
     ide: null as null | { id: string; name: string; path: string | null; command: string | null },
     repoIde: {} as Record<string, { id: string; name: string; path: string | null; command: string | null }>,
     repoBranching: {} as Settings["repoBranching"],

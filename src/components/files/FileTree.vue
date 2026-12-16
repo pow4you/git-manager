@@ -69,7 +69,7 @@ watch(
 </script>
 
 <template>
-  <ul ref="el" class="tree" tabindex="0" role="tree" @keydown="onKey">
+  <ul ref="el" class="tree group/tree list-none m-0 py-2 px-0 overflow-auto outline-none" tabindex="0" role="tree" @keydown="onKey">
     <template v-for="row in rows" :key="row.kind + row.key">
       <FolderRow v-if="row.kind === 'folder'" :row="row" />
       <FileRow v-else :row="row" />
@@ -77,17 +77,3 @@ watch(
   </ul>
 </template>
 
-<style scoped>
-.tree {
-  list-style: none;
-  margin: 0;
-  padding: var(--s2) 0;
-  overflow: auto;
-  outline: none;
-}
-
-.tree:focus-visible :deep(.tree-item.active) {
-  outline: 0.0625rem solid var(--accent);
-  outline-offset: -0.0625rem;
-}
-</style>

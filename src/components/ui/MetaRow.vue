@@ -4,18 +4,6 @@ defineProps<{ label: string; title?: string }>();
 </script>
 
 <template>
-  <dt>{{ label }}</dt>
-  <dd :title="title"><slot /></dd>
+  <dt class="text-muted">{{ label }}</dt>
+  <dd class="m-0 overflow-hidden text-ellipsis" :title="title"><slot /></dd>
 </template>
-
-<style scoped>
-dt {
-  color: var(--text-muted);
-}
-
-dd {
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-</style>

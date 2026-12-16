@@ -7,25 +7,7 @@ defineProps<{ open: boolean }>();
 </script>
 
 <template>
-  <span class="fold" :class="{ open }" aria-hidden="true"><ChevronRightIcon :size="14" /></span>
+  <span class="fold inline-flex shrink-0 items-center justify-center size-fold text-muted" aria-hidden="true"
+    ><ChevronRightIcon class="transition-transform" :class="{ 'rotate-90': open }" :size="14"
+  /></span>
 </template>
-
-<style scoped>
-.fold {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--fold);
-  height: var(--fold);
-  color: var(--text-muted);
-}
-
-.fold svg {
-  transition: transform var(--dur-fast) var(--ease-out);
-}
-
-.fold.open svg {
-  transform: rotate(90deg);
-}
-</style>

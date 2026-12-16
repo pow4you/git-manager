@@ -5,32 +5,9 @@ defineProps<{ label: string }>();
 </script>
 
 <template>
-  <div class="option" role="group" :aria-label="label">
-    <span class="label muted">{{ label }}</span>
-    <div class="choices"><slot /></div>
-    <span v-if="$slots.hint" class="hint muted"><slot name="hint" /></span>
+  <div class="grid grid-cols-[calc(var(--s34)+var(--s55))_1fr] gap-x-13 gap-y-3 items-center" role="group" :aria-label="label">
+    <span class="text-muted">{{ label }}</span>
+    <div class="flex flex-wrap items-center gap-y-5 gap-x-13 min-h-control"><slot /></div>
+    <span v-if="$slots.hint" class="col-start-2 text-12 text-muted"><slot name="hint" /></span>
   </div>
 </template>
-
-<style scoped>
-.option {
-  display: grid;
-  grid-template-columns: calc(var(--s34) + var(--s55)) 1fr;
-  column-gap: var(--s13);
-  row-gap: var(--s3);
-  align-items: center;
-}
-
-.choices {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s5) var(--s13);
-  min-height: var(--h-control);
-}
-
-.hint {
-  grid-column: 2;
-  font-size: var(--fs-sm);
-}
-</style>

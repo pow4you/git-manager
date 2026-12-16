@@ -4,6 +4,7 @@ import { computed } from "vue";
 import { t } from "@/i18n";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
+import Button from "@/components/ui/Button.vue";
 
 const repo = useRepoStore();
 const operations = useOperationsStore();
@@ -15,9 +16,10 @@ const period = computed(() => {
 </script>
 
 <template>
-  <button
+  <!-- Sits in an uppercase section header; the label keeps its own case. -->
+  <Button
     v-if="repo.roles && !repo.roles.hasCurrentPeriod"
-    class="mini start"
+    class="shrink-0 py-0 px-5 text-10 leading-[1rem] normal-case tracking-normal"
     :title="
       t('sidebar.startPeriodTitle', {
         branch: repo.roles.currentPeriod ?? '',
@@ -27,18 +29,5 @@ const period = computed(() => {
     @click="operations.startPeriod()"
   >
     {{ t("sidebar.startPeriod", { period }) }}
-  </button>
+  </Button>
 </template>
-
-<style scoped>
-/* Sits in an uppercase section header; the label keeps its own case. */
-.start {
-  flex: none;
-  padding: 0 var(--s5);
-  font-size: var(--fs-xs);
-  line-height: 1rem;
-  text-transform: none;
-  letter-spacing: 0;
-  font-weight: 500;
-}
-</style>

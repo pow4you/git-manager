@@ -28,27 +28,10 @@ const PARTS: Record<SectionId, Component> = {
 </script>
 
 <template>
-  <div class="sidebar-sections">
+  <div class="flex flex-col min-h-0">
     <SidebarFilter />
-    <div class="stack">
+    <div class="flex flex-1 flex-col min-h-0 overflow-hidden pb-5">
       <component :is="PARTS[id]" v-for="id in sections.visible" :key="id" />
     </div>
   </div>
 </template>
-
-<style scoped>
-.sidebar-sections {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.stack {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding-bottom: var(--s5);
-}
-</style>

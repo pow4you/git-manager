@@ -3,22 +3,19 @@
 import type { Branch } from "@/api";
 import { t } from "@/i18n";
 import { openBranchMenu } from "@/menus";
+import Button from "@/components/ui/Button.vue";
 
 defineProps<{ branch: Branch }>();
 </script>
 
 <template>
-  <button class="more quiet" :title="t('sidebar.more')" @click.stop="openBranchMenu(branch, $event.clientX, $event.clientY)">
+  <!-- Hidden until the row is hovered. -->
+  <Button
+    variant="quiet"
+    class="more hidden group-hover/row:inline-flex py-0 px-5 text-10 leading-[1rem]"
+    :title="t('sidebar.more')"
+    @click.stop="openBranchMenu(branch, $event.clientX, $event.clientY)"
+  >
     ...
-  </button>
+  </Button>
 </template>
-
-<style scoped>
-/* Hidden until the row is hovered; the row shows it. */
-.more {
-  display: none;
-  padding: 0 var(--s5);
-  font-size: var(--fs-xs);
-  line-height: 1rem;
-}
-</style>

@@ -7,30 +7,9 @@ import WorkTreeHeader from "./WorkTreeHeader.vue";
 </script>
 
 <template>
-  <aside class="detail">
+  <aside class="detail flex flex-col min-h-0 min-w-0 border-l border-border">
     <WorkTreeHeader />
-    <div class="files-head muted">{{ t("history.previewHint") }}</div>
-    <WorkTreeFiles class="files" />
+    <div class="pt-8 px-13 pb-5 text-12 text-muted">{{ t("history.previewHint") }}</div>
+    <WorkTreeFiles class="flex-1 min-h-0 pb-8" />
   </aside>
 </template>
-
-<style scoped>
-.detail {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  border-left: 0.0625rem solid var(--border);
-}
-
-.files-head {
-  padding: var(--s8) var(--s13) var(--s5);
-  font-size: var(--fs-sm);
-}
-
-.files {
-  flex: 1;
-  min-height: 0;
-  padding-bottom: var(--s8);
-}
-</style>

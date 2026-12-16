@@ -1,16 +1,26 @@
 <script setup lang="ts">
 // Element: one item of a context menu: a line icon, the label, and on the right either variant
-// chips or the arrow of a submenu. Clicking the label runs the default chip (drawn as selected);
-// clicking a chip runs that one. A destructive item's icon turns red on hover. The submenu, when
-// open, is passed in the slot and shown beside the item.
-import { computed } from "vue";
+// chips (a small segmented control) or the arrow of a submenu. Choosing the label runs the default
+// chip (drawn as selected); clicking a chip runs that one. → and ← move between the label and its
+// chips, ↑ and ↓ from a chip go on to the next item. A destructive item's icon turns red while it is
+// highlighted (focused: Reka moves the focus with the mouse too). The item, the choice and the
+// submenu are Reka UI's; the chips are ours.
 import { CheckIcon, ChevronRight } from "lucide-vue-next";
+import {
+  DropdownMenuCheckboxItem,
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from "reka-ui";
+import { computed } from "vue";
 import type { MenuItem } from "@/menus/types";
 import { tooltip } from "@/menus/types";
 import { useMenuStore } from "@/stores/menu";
+import Button from "@/components/ui/Button.vue";
+import MenuList from "./MenuList.vue";
 
-const props = defineProps<{ item: MenuItem; lead: boolean; open: boolean }>();
-defineEmits<{ activate: []; hover: [] }>();
+const props = defineProps<{ item: MenuItem; lead: boolean }>();
 const menu = useMenuStore();
 
 const variants = computed(() => props.item.variants ?? []);
@@ -20,153 +30,97 @@ const disabled = computed(() => !!props.item.disabled || (variants.value.length 
 const title = computed(() =>
   chosen.value && !props.item.disabled ? (tooltip(chosen.value) ?? tooltip(props.item)) : tooltip(props.item),
 );
+
+/** Runs the item: its default chip, else its own action. */
+function run() {
+  if (chosen.value) return menu.runVariant(props.item, chosen.value);
+  menu.close();
+  props.item.run?.();
+}
+
+const ITEM =
+  "group flex flex-auto items-center justify-start gap-8 min-w-0 py-5 px-13 border border-transparent rounded-8 font-medium whitespace-nowrap text-left cursor-pointer outline-none transition focus:bg-bg-hover data-disabled:opacity-50 data-disabled:cursor-default";
+const PANEL =
+  "z-10 flex flex-col min-w-[12rem] p-5 bg-bg text-fg border border-border rounded-8 shadow-pop outline-none animate-drop origin-(--reka-dropdown-menu-sub-content-transform-origin)";
+
+/** → and ← between the label and the chips that apply; ↑ and ↓ from a chip to the item above or below. */
+function onKey(e: KeyboardEvent) {
+  const target = e.target as HTMLElement;
+  const row = e.currentTarget as HTMLElement;
+  const stops = [...row.querySelectorAll<HTMLElement>("[role^=menuitem], .chip:not(:disabled)")];
+  const at = stops.indexOf(target);
+  if (at < 0) return;
+  if (e.key === "ArrowRight" && at < stops.length - 1) stops[at + 1].focus();
+  else if (e.key === "ArrowLeft" && at > 0) stops[at - 1].focus();
+  else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && at > 0) {
+    const list = row.closest("[role=menu]");
+    const items = [...(list?.querySelectorAll<HTMLElement>("[role^=menuitem]:not([data-disabled])") ?? [])].filter(
+      (i) => i.closest("[role=menu]") === list,
+    );
+    const i = items.indexOf(stops[0]);
+    items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+  } else return;
+  e.preventDefault();
+  e.stopPropagation();
+}
 </script>
 
 <template>
-  <li class="row" :class="{ open }" @mouseenter="$emit('hover')">
-    <button
-      class="main"
-      :role="item.checked === undefined ? 'menuitem' : 'menuitemradio'"
-      :aria-checked="item.checked"
-      :aria-haspopup="item.submenu ? 'menu' : undefined"
-      :aria-expanded="item.submenu ? open : undefined"
-      :class="{ destructive: item.danger }"
+  <DropdownMenuSub v-if="item.submenu">
+    <DropdownMenuSubTrigger :class="[ITEM, 'data-[state=open]:bg-bg-hover']" :disabled="disabled" :title="title">
+      <span v-if="lead" class="inline-flex shrink-0 w-[0.875rem] text-muted">
+        <component :is="item.icon" v-if="item.icon" :size="14" aria-hidden="true" />
+      </span>
+      <span class="flex-1 min-w-0 truncate">{{ item.label }}</span>
+      <ChevronRight class="shrink-0 text-muted" :size="13" aria-hidden="true" />
+    </DropdownMenuSubTrigger>
+    <!-- Its first item level with this one: up by the submenu's padding and border. -->
+    <DropdownMenuSubContent
+      :class="PANEL"
+      :side-offset="6"
+      :align-offset="-6"
+      :collision-padding="4"
+      sticky="always"
+      prioritize-position
+      @escape-key-down="(e: KeyboardEvent) => e.preventDefault()"
+    >
+      <MenuList :items="item.submenu" />
+    </DropdownMenuSubContent>
+  </DropdownMenuSub>
+  <div v-else class="flex items-center gap-5" @keydown="onKey">
+    <component
+      :is="item.checked === undefined ? DropdownMenuItem : DropdownMenuCheckboxItem"
+      v-bind="item.checked === undefined ? {} : { modelValue: item.checked }"
+      :class="ITEM"
       :disabled="disabled"
       :title="title"
-      @click="$emit('activate')"
+      @select="run"
     >
-      <span v-if="lead" class="lead">
-        <CheckIcon v-if="item.checked" class="check" :size="13" aria-hidden="true" />
+      <span v-if="lead" class="inline-flex shrink-0 w-[0.875rem] text-muted" :class="{ 'group-focus:text-danger': item.danger }">
+        <CheckIcon v-if="item.checked" class="text-accent" :size="13" aria-hidden="true" />
         <component :is="item.icon" v-else-if="item.icon" :size="14" aria-hidden="true" />
       </span>
-      <span class="label">{{ item.label }}</span>
-      <ChevronRight v-if="item.submenu" class="arrow" :size="13" aria-hidden="true" />
-    </button>
-    <span v-if="variants.length" class="chips" role="group" :aria-label="item.label">
-      <button
+      <span class="flex-1 min-w-0 truncate">{{ item.label }}</span>
+    </component>
+    <span
+      v-if="variants.length"
+      class="chips inline-flex shrink-0 mr-5 border border-border rounded-[0.3125rem] overflow-hidden"
+      role="group"
+      :aria-label="item.label"
+    >
+      <Button
         v-for="v in variants"
         :key="v.label"
-        class="chip"
-        :class="{ chosen: v === chosen }"
+        variant="quiet"
+        tabindex="-1"
+        class="chip py-0 px-5 rounded-none border-0 border-l border-l-border first:border-l-0 text-10 leading-[1.25rem] text-muted hover:enabled:bg-bg-hover hover:enabled:text-fg focus-visible:bg-bg-hover focus-visible:text-fg focus-visible:outline-0 disabled:opacity-45"
+        :class="{ 'bg-bg-selected text-fg font-semibold': v === chosen }"
         :disabled="!!item.disabled || !!v.disabled"
         :title="item.disabled ? tooltip(item) : tooltip(v)"
         @click="menu.runVariant(item, v)"
       >
         {{ v.label }}
-      </button>
+      </Button>
     </span>
-    <div v-if="item.submenu && open" class="side">
-      <slot />
-    </div>
-  </li>
+  </div>
 </template>
-
-<style scoped>
-.row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--s5);
-}
-
-.main {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--s8);
-  min-width: 0;
-  text-align: left;
-  border-color: transparent;
-  background: transparent;
-  white-space: nowrap;
-}
-
-.main:hover:not(:disabled),
-.main:focus-visible,
-.row.open > .main {
-  background: var(--bg-hover);
-  outline: none;
-}
-
-.lead {
-  flex: none;
-  display: inline-flex;
-  width: 0.875rem;
-  color: var(--text-muted);
-}
-
-.check {
-  color: var(--accent);
-}
-
-.main.destructive:hover:not(:disabled) .lead,
-.main.destructive:focus-visible .lead {
-  color: var(--danger);
-}
-
-.label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.arrow {
-  flex: none;
-  color: var(--text-muted);
-}
-
-/* A small segmented control. */
-.chips {
-  flex: none;
-  display: inline-flex;
-  margin-right: var(--s5);
-  border: 0.0625rem solid var(--border);
-  border-radius: 0.3125rem;
-  overflow: hidden;
-}
-
-.chip {
-  padding: 0 var(--s5);
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-  line-height: 1.25rem;
-}
-
-.chip + .chip {
-  border-left: 0.0625rem solid var(--border);
-}
-
-.chip.chosen {
-  background: var(--bg-selected);
-  color: var(--text);
-  font-weight: 600;
-}
-
-.chip:hover:not(:disabled),
-.chip:focus-visible {
-  background: var(--bg-hover);
-  color: var(--text);
-  outline: none;
-}
-
-.chip:disabled {
-  opacity: 0.45;
-}
-
-.side {
-  position: absolute;
-  top: -0.3125rem;
-  left: 100%;
-  z-index: 1;
-  min-width: 12rem;
-  padding: var(--s5);
-  background: var(--bg);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-pop);
-}
-</style>

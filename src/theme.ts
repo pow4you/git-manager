@@ -1,8 +1,9 @@
-import type { ThemePref } from "./api";
+import type { PalettePref, ThemePref } from "./api";
 import { oneOf, readStored, writeStored } from "./persisted";
 
-// The effective theme is `data-theme` on <html>: "light" or "dark". index.html sets it before the
-// first paint from the last preference; this module follows the setting and the system.
+// The effective theme is `data-theme` on <html>: "light" or "dark"; the palette is `data-palette`
+// (src/palettes.css). index.html sets both before the first paint from the last preferences; this
+// module follows the settings and the system.
 
 const media = window.matchMedia("(prefers-color-scheme: dark)");
 /** The stored preference, as plain text (index.html reads the same key before the first paint). */
@@ -11,9 +12,17 @@ export const themeCodec = oneOf<ThemePref>(["system", "light", "dark"]);
 
 let pref: ThemePref = readStored(THEME_KEY, "system", themeCodec);
 
+/** The palettes, in the order Settings shows them; "classic" is the tokens in style.css. */
+export const PALETTES: readonly PalettePref[] = ["classic", "graphite", "paper", "harbor", "violet"];
+export const PALETTE_KEY = "palette";
+export const paletteCodec = oneOf<PalettePref>(PALETTES);
+
+let palette: PalettePref = readStored(PALETTE_KEY, "classic", paletteCodec);
+
 function apply() {
   const dark = pref === "dark" || (pref === "system" && media.matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.documentElement.dataset.palette = palette;
   void colorTitleBar();
 }
 
@@ -48,6 +57,13 @@ export function setTheme(next: ThemePref) {
   writeStored(THEME_KEY, next, themeCodec);
   apply();
   void applyWindow();
+}
+
+export function setPalette(next: PalettePref) {
+  if (next === palette) return;
+  palette = next;
+  writeStored(PALETTE_KEY, next, paletteCodec);
+  apply();
 }
 
 media.addEventListener("change", apply);

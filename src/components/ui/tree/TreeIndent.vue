@@ -5,37 +5,13 @@ defineProps<{ depth: number; lit?: readonly boolean[] }>();
 </script>
 
 <template>
-  <span v-if="depth > 0" class="guides" aria-hidden="true"
-    ><span v-for="i in depth" :key="i" class="guide" :class="{ lit: !!lit?.[i - 1] }"
+  <!-- A level is a chevron plus the row's gap, so a child's chevron sits under its parent's icon.
+       The negative margin takes back the gap the row puts after the indent. -->
+  <span v-if="depth > 0" class="flex shrink-0 self-stretch -mr-5" aria-hidden="true"
+    ><span
+      v-for="i in depth"
+      :key="i"
+      class="relative w-[calc(var(--fold)+var(--s5))] before:absolute before:inset-y-0 before:left-[calc(var(--fold)/2)] before:w-px"
+      :class="lit?.[i - 1] ? 'before:bg-muted' : 'before:bg-border'"
   /></span>
 </template>
-
-<style scoped>
-/* A level is a chevron plus the row's gap, so a child's chevron sits under its parent's icon. The
-   negative margin takes back the gap the row puts after the indent. */
-.guides {
-  flex: none;
-  display: flex;
-  align-self: stretch;
-  margin-right: calc(var(--s5) * -1);
-}
-
-.guide {
-  position: relative;
-  width: calc(var(--fold) + var(--s5));
-}
-
-.guide::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--fold) / 2);
-  width: 0.0625rem;
-  background: var(--border);
-}
-
-.guide.lit::before {
-  background: var(--text-muted);
-}
-</style>

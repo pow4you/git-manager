@@ -30,6 +30,14 @@ fn system() -> String {
     "system".into()
 }
 
+/// Default for [`Settings::palette`].
+fn classic() -> String {
+    "classic".into()
+}
+
+/// The palettes the frontend has (src/palettes.css).
+const PALETTES: [&str; 5] = ["classic", "graphite", "paper", "harbor", "violet"];
+
 /// Everything in Settings, as saved in `settings.json`. Missing keys load as their defaults,
 /// so files from older versions keep working.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -51,6 +59,9 @@ pub struct Settings {
     /// `system`, `light` or `dark`.
     #[serde(default = "system")]
     pub theme: String,
+    /// The colour palette: `classic`, `graphite`, `paper`, `harbor` or `violet`.
+    #[serde(default = "classic")]
+    pub palette: String,
     /// Global IDE; `None` means WebStorm if installed, else the first IDE found.
     #[serde(default)]
     pub ide: Option<IdeChoice>,
@@ -85,6 +96,7 @@ impl Default for Settings {
             github_on_focus: true,
             fetch_minutes: default_fetch_minutes(),
             theme: system(),
+            palette: classic(),
             ide: None,
             repo_ide: BTreeMap::new(),
             repo_branching: BTreeMap::new(),
@@ -120,6 +132,9 @@ pub fn save(dir: &Path, s: &Settings) -> Result<Settings, String> {
     }
     if !["system", "light", "dark"].contains(&s.theme.as_str()) {
         return Err(format!("Unknown theme \"{}\".", s.theme));
+    }
+    if !PALETTES.contains(&s.palette.as_str()) {
+        return Err(format!("Unknown palette \"{}\".", s.palette));
     }
     if !s.log_level.is_empty() && crate::logging::parse_level(&s.log_level).is_none() {
         return Err(format!("Unknown log level \"{}\".", s.log_level));
@@ -246,12 +261,18 @@ mod tests {
             ..s.clone()
         };
         assert!(save(&dir, &blue).is_err());
+        let neon = Settings {
+            palette: "neon".into(),
+            ..s.clone()
+        };
+        assert!(save(&dir, &neon).is_err());
         let loud = Settings {
             log_level: "loud".into(),
             ..s.clone()
         };
         assert!(save(&dir, &loud).is_err());
         assert_eq!(load(&dir).theme, "system");
+        assert_eq!(load(&dir).palette, "classic");
         s.ide = Some(choice("vscode"));
         s.repo_ide.insert("C:/work/card".into(), choice("webstorm"));
         save(&dir, &s).unwrap();

@@ -3,11 +3,5 @@
 </script>
 
 <template>
-  <div class="meta muted"><slot /></div>
+  <div class="text-12 text-muted"><slot /></div>
 </template>
-
-<style scoped>
-.meta {
-  font-size: var(--fs-sm);
-}
-</style>

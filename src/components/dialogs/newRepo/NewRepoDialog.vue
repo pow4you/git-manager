@@ -1,16 +1,21 @@
 <script setup lang="ts">
-// Box: a new local repository: git init -b main, optional .gitignore and README, a first commit.
+// Box: a new local repository: git init -b main, optional .gitignore (a template from GitHub) and
+// README, a first commit with a profile or the global git identity. The name shows the full path
+// it gets, or why it cannot be used.
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
+import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
+import SelectOption from "@/components/ui/SelectOption.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import CommandLine from "../shared/CommandLine.vue";
 import DialogCheck from "../shared/DialogCheck.vue";
+import DialogField from "../shared/DialogField.vue";
+import DialogInput from "../shared/DialogInput.vue";
+import DialogSelect from "../shared/DialogSelect.vue";
+import FieldHint from "../shared/FieldHint.vue";
 import FolderField from "../shared/FolderField.vue";
-import GitignoreField from "./GitignoreField.vue";
 import { provideNewRepo } from "./newRepo";
-import ProfileField from "./ProfileField.vue";
-import RepoNameField from "./RepoNameField.vue";
 
 const props = defineProps<{ request: DialogRequest<"newRepo"> }>();
 const r = provideNewRepo(props.request);
@@ -25,10 +30,25 @@ const r = provideNewRepo(props.request);
         :picker-title="t('dialogs.newRepo.pickerTitle')"
         :disabled="r.busy"
       />
-      <RepoNameField />
-      <GitignoreField />
+      <DialogField :label="t('dialogs.newRepo.name')">
+        <DialogInput v-model="r.name" autofocus spellcheck="false" placeholder="my-project" :disabled="r.busy" />
+        <FieldHint v-if="r.nameProblem" problem>{{ r.nameProblem }}</FieldHint>
+        <FieldHint v-else-if="r.name.trim()" class="font-mono [overflow-wrap:anywhere]">{{ r.target }}</FieldHint>
+      </DialogField>
+      <DialogField :label="t('dialogs.newRepo.gitignore')">
+        <DialogSelect v-model="r.gitignore" :disabled="r.busy || !r.templates.length">
+          <SelectOption value="">{{ t("dialogs.newRepo.none") }}</SelectOption>
+          <SelectOption v-for="tpl in r.templates" :key="tpl" :value="tpl">{{ tpl }}</SelectOption>
+        </DialogSelect>
+        <FieldHint v-if="r.templateError">{{ t("dialogs.newRepo.templatesFailed", { error: r.templateError }) }}</FieldHint>
+      </DialogField>
       <DialogCheck v-model="r.readme" :disabled="r.busy">{{ t("dialogs.newRepo.readme") }}</DialogCheck>
-      <ProfileField class="profile" />
+      <DialogField class="mt-8" :label="t('dialogs.newRepo.commitAs')">
+        <DialogSelect v-model="r.profile" :disabled="r.busy">
+          <SelectOption value="">{{ t("dialogs.newRepo.globalIdentity") }}</SelectOption>
+          <SelectOption v-for="p in r.profiles" :key="p.id" :value="p.id">{{ p.label }}: {{ p.name }} &lt;{{ p.email }}&gt;</SelectOption>
+        </DialogSelect>
+      </DialogField>
       <CommandLine>
         git init -b main{{ r.chosen ? `, profile ${r.chosen.label}` : "" }}{{ r.gitignore ? `, .gitignore (${r.gitignore})` : ""
         }}{{ r.readme ? ", README.md" : "" }}, git commit -m "Initial commit"
@@ -37,15 +57,9 @@ const r = provideNewRepo(props.request);
     <template #note>{{ t("dialogs.newRepo.note") }}</template>
     <template #footer>
       <CancelButton :busy="r.busy" @click="r.close" />
-      <button class="primary" type="submit" form="new-repo-form" :disabled="!r.canSubmit">
+      <Button variant="primary" type="submit" form="new-repo-form" :disabled="!r.canSubmit">
         {{ r.busy ? t("dialogs.newRepo.creating") : t("dialogs.newRepo.create") }}
-      </button>
+      </Button>
     </template>
   </DialogShell>
 </template>
-
-<style scoped>
-.profile {
-  margin-top: var(--s8);
-}
-</style>

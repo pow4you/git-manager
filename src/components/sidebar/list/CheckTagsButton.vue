@@ -21,24 +21,7 @@ const title = computed(() => {
 
 <template>
   <RowBadge v-if="tags.errors.length" tone="warn" :title="title">{{ t("sidebar.checkTagsUnreachable") }}</RowBadge>
-  <IconButton class="check" :class="{ spinning: tags.checking }" :title="title" :disabled="tags.checking" @click="tags.check()">
-    <RefreshCwIcon :size="12" aria-hidden="true" />
+  <IconButton :title="title" :disabled="tags.checking" @click="tags.check()">
+    <RefreshCwIcon :class="{ 'animate-spin': tags.checking }" :size="12" aria-hidden="true" />
   </IconButton>
 </template>
-
-<style scoped>
-.check {
-  width: 1.25rem;
-  height: 1.25rem;
-}
-
-.spinning svg {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-</style>

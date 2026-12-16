@@ -8,11 +8,5 @@ defineProps<{ open: boolean }>();
 
 <template>
   <FolderGlyph :open="open" />
-  <RowName class="folder-name"><slot /></RowName>
+  <RowName class="text-muted"><slot /></RowName>
 </template>
-
-<style scoped>
-.folder-name {
-  color: var(--text-muted);
-}
-</style>

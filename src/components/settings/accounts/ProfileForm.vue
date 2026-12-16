@@ -5,7 +5,8 @@ import { computed } from "vue";
 import { t } from "@/i18n";
 import { useSettingsStore } from "@/stores/settings";
 import { useProfilesStore } from "@/stores/profiles";
-import CardTitle from "./CardTitle.vue";
+import Button from "@/components/ui/Button.vue";
+import SubTitle from "../fields/SubTitle.vue";
 import CardActions from "./CardActions.vue";
 import CardField from "./CardField.vue";
 import EditCard from "./EditCard.vue";
@@ -18,7 +19,7 @@ const hosts = computed(() => ["github.com", "gitlab.com", ...Object.keys(setting
 
 <template>
   <EditCard v-if="profiles.editing" @submit.prevent="profiles.save">
-    <CardTitle>{{ profiles.editing.id ? t("settings.accounts.editTitle") : t("settings.accounts.newTitle") }}</CardTitle>
+    <SubTitle>{{ profiles.editing.id ? t("settings.accounts.editTitle") : t("settings.accounts.newTitle") }}</SubTitle>
     <CardField
       v-model="profiles.editing.label"
       :label="t('settings.accounts.labelField')"
@@ -51,8 +52,8 @@ const hosts = computed(() => ["github.com", "gitlab.com", ...Object.keys(setting
       <option v-for="h in hosts" :key="h" :value="h" />
     </datalist>
     <CardActions>
-      <button type="button" :disabled="profiles.busy" @click="profiles.edit(null)">{{ t("settings.accounts.cancel") }}</button>
-      <button type="submit" class="primary" :disabled="profiles.busy">{{ t("settings.accounts.saveProfile") }}</button>
+      <Button type="button" :disabled="profiles.busy" @click="profiles.edit(null)">{{ t("settings.accounts.cancel") }}</Button>
+      <Button type="submit" variant="primary" :disabled="profiles.busy">{{ t("settings.accounts.saveProfile") }}</Button>
     </CardActions>
   </EditCard>
 </template>

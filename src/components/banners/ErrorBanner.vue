@@ -6,6 +6,7 @@ import { t } from "@/i18n";
 import { useGitLogStore } from "@/stores/gitLog";
 import { useNoticesStore } from "@/stores/notices";
 import DismissButton from "@/components/ui/DismissButton.vue";
+import Button from "@/components/ui/Button.vue";
 
 const notices = useNoticesStore();
 const gitLog = useGitLogStore();
@@ -23,31 +24,11 @@ watch(
 </script>
 
 <template>
-  <div v-if="notices.error" class="error-bar">
+  <div v-if="notices.error" class="flex justify-between gap-13 py-5 px-13 text-danger border-b border-border whitespace-pre-wrap select-text animate-arrive">
     <span>{{ notices.error }}</span>
-    <span class="actions">
-      <button v-if="failed" class="link" @click="gitLog.showCall(failed)">{{ t("gitLog.showInLog") }}</button>
+    <span class="flex shrink-0 items-start gap-8">
+      <Button v-if="failed" variant="link" @click="gitLog.showCall(failed)">{{ t("gitLog.showInLog") }}</Button>
       <DismissButton @click="notices.clearError" />
     </span>
   </div>
 </template>
-
-<style scoped>
-.error-bar {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--s13);
-  padding: var(--s5) var(--s13);
-  color: var(--danger);
-  border-bottom: 0.0625rem solid var(--border);
-  white-space: pre-wrap;
-  user-select: text;
-}
-
-.actions {
-  display: flex;
-  flex: none;
-  align-items: flex-start;
-  gap: var(--s8);
-}
-</style>

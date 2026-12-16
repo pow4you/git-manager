@@ -1,45 +1,34 @@
 <script setup lang="ts">
-// Box: a rebase, merge or other operation in progress: what it needs, Continue and Abort.
-// Red while files are in conflict.
+// Box: a rebase, merge or other operation in progress: what it needs, Continue (once it is ready)
+// and Abort (puts the branch back). Red while files are in conflict.
+import { t } from "@/i18n";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
-import AbortButton from "./AbortButton.vue";
-import ContinueButton from "./ContinueButton.vue";
+import Button from "@/components/ui/Button.vue";
 
 const operations = useOperationsStore();
 const repo = useRepoStore();
 </script>
 
 <template>
-  <div v-if="operations.message" class="op-bar" :class="{ conflict: repo.op?.conflicted.length }">
+  <div
+    v-if="operations.message"
+    class="flex items-center justify-between gap-13 py-8 px-13 border-b border-border"
+    :class="repo.op?.conflicted.length ? 'bg-diff-del text-fg' : 'bg-badge-local text-badge-local-text'"
+  >
     <span>{{ operations.message }}</span>
-    <span class="actions">
-      <ContinueButton />
-      <AbortButton />
+    <span class="flex shrink-0 gap-5">
+      <Button
+        variant="primary"
+        :disabled="operations.busy || !operations.canContinue"
+        :title="operations.canContinue ? t('banners.continueTitle') : t('banners.notReady')"
+        @click="operations.continueOp"
+      >
+        {{ t("banners.continue") }}
+      </Button>
+      <Button :disabled="operations.busy" :title="t('banners.abortTitle')" @click="operations.abortOp">
+        {{ t("banners.abort") }}
+      </Button>
     </span>
   </div>
 </template>
-
-<style scoped>
-.op-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s13);
-  padding: var(--s8) var(--s13);
-  background: var(--badge-local);
-  color: var(--badge-local-text);
-  border-bottom: 0.0625rem solid var(--border);
-}
-
-.op-bar.conflict {
-  background: var(--diff-del);
-  color: var(--text);
-}
-
-.actions {
-  display: flex;
-  gap: var(--s5);
-  flex: none;
-}
-</style>

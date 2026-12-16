@@ -5,15 +5,5 @@ defineProps<{ count: number }>();
 </script>
 
 <template>
-  <span class="item-count">{{ count }}</span>
+  <span class="shrink-0 text-10 font-normal text-muted tabular-nums">{{ count }}</span>
 </template>
-
-<style scoped>
-.item-count {
-  flex: none;
-  font-size: var(--fs-xs);
-  font-weight: 400;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-</style>

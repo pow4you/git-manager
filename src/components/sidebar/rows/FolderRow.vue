@@ -9,7 +9,7 @@ import { dropIntoFolder } from "@/menus";
 import { useSidebarStore } from "@/stores/sidebar";
 import FolderLabel from "@/components/ui/tree/FolderLabel.vue";
 import SidebarRow from "./SidebarRow.vue";
-import UnderCount from "./UnderCount.vue";
+import ItemCount from "@/components/ui/ItemCount.vue";
 
 const props = defineProps<{ row: FolderTreeRow; remote?: string }>();
 const sidebar = useSidebarStore();
@@ -33,6 +33,6 @@ const title = computed(() => {
     @gm-drop="dropIntoFolder(($event as CustomEvent<DropDetail>).detail, row.path)"
   >
     <FolderLabel :open="row.open">{{ row.label }}</FolderLabel>
-    <UnderCount v-if="!row.open" :count="row.count" />
+    <ItemCount v-if="!row.open" :count="row.count" />
   </SidebarRow>
 </template>

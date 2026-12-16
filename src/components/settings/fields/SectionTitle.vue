@@ -3,12 +3,5 @@
 </script>
 
 <template>
-  <h2><slot /></h2>
+  <h2 class="mt-5 mx-0 mb-13 text-16"><slot /></h2>
 </template>
-
-<style scoped>
-h2 {
-  margin: var(--s5) 0 var(--s13);
-  font-size: var(--fs-md);
-}
-</style>

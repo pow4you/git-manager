@@ -1,20 +1,10 @@
 <script setup lang="ts">
-// Element: a select of Settings; the options come in the slot.
+// Element: a select of Settings (ui/Select); the options come in the slot as SelectOption.
+import Select from "@/components/ui/Select.vue";
+
+const value = defineModel<string>({ required: true });
 </script>
 
 <template>
-  <select><slot /></select>
+  <Select v-model="value" class="justify-self-start min-w-[16.25rem] px-8"><slot /></Select>
 </template>
-
-<style scoped>
-select {
-  font: inherit;
-  color: inherit;
-  background: var(--bg);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--s5) var(--s8);
-  user-select: text;
-  min-width: 16.25rem;
-}
-</style>

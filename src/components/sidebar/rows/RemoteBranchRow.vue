@@ -50,14 +50,3 @@ const title = computed(() => `${b.value.name}\n${t("sidebar.lastCommit", { when:
     <StatusTag :branch="b" />
   </SidebarRow>
 </template>
-
-<style scoped>
-.branch:hover .more {
-  display: inline-flex;
-  align-items: center;
-}
-
-.branch:hover .star {
-  visibility: visible;
-}
-</style>

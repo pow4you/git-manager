@@ -15,29 +15,13 @@ const more = computed(() => r.unitOf(props.card).moreLines);
 </script>
 
 <template>
-  <div class="card-tools">
+  <div class="flex gap-5 items-center">
     <CardMoveSelect :card="card" :col="col" />
     <MiniButton v-if="picked" @click="r.clearSelection(card.key)">{{ t("dialogs.review.clearSelection") }}</MiniButton>
-    <span class="spacer" />
+    <span class="flex-1" />
     <MiniButton v-if="total > COLLAPSED_LINES" @click="r.toggleExpanded(card.key)">
       {{ open ? t("dialogs.review.fewerLines") : t("dialogs.review.allLines", { n: total }) }}
     </MiniButton>
-    <span v-if="col !== OUT && more && open" class="muted small">{{ t("dialogs.review.moreNotShown", { n: more }) }}</span>
+    <span v-if="col !== OUT && more && open" class="text-12 text-muted">{{ t("dialogs.review.moreNotShown", { n: more }) }}</span>
   </div>
 </template>
-
-<style scoped>
-.card-tools {
-  display: flex;
-  gap: var(--s5);
-  align-items: center;
-}
-
-.spacer {
-  flex: 1;
-}
-
-.small {
-  font-size: var(--fs-sm);
-}
-</style>

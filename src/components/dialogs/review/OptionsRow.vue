@@ -3,16 +3,5 @@
 </script>
 
 <template>
-  <div class="options"><slot /></div>
+  <div class="flex flex-wrap items-center gap-y-5 gap-x-13 py-8 px-21 border-t border-border"><slot /></div>
 </template>
-
-<style scoped>
-.options {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s5) var(--s13);
-  padding: var(--s8) var(--s21);
-  border-top: 0.0625rem solid var(--border);
-}
-</style>

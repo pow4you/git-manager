@@ -20,72 +20,20 @@ function clone() {
 
 <template>
   <div
-    class="repo"
+    class="grid grid-cols-[1fr_auto] gap-x-8 gap-y-0 py-5 px-8 cursor-default [&+&]:border-t [&+&]:border-border"
     role="option"
     :aria-selected="selected"
-    :class="{ selected }"
+    :class="selected ? 'bg-bg-hover shadow-[inset_0.125rem_0_0_var(--accent)]' : 'hover:bg-bg-hover'"
     @click="!c.busy && c.pick(repo)"
     @dblclick="!c.busy && clone()"
   >
-    <span class="repo-name">
+    <span class="inline-flex items-center gap-5 font-medium">
       {{ repo.fullName }}
-      <LockIcon v-if="repo.private" :size="12" class="muted" :aria-label="t('dialogs.clone.private')" />
-      <GitForkIcon v-if="repo.fork" :size="12" class="muted" :aria-label="t('dialogs.clone.fork')" />
+      <LockIcon v-if="repo.private" :size="12" class="text-muted" :aria-label="t('dialogs.clone.private')" />
+      <GitForkIcon v-if="repo.fork" :size="12" class="text-muted" :aria-label="t('dialogs.clone.fork')" />
     </span>
-    <span class="when muted">{{ age(repo.pushedAt) }}</span>
-    <span v-if="repo.description" class="desc muted">{{ repo.description }}</span>
-    <span v-if="c.accounts.length > 1" class="via muted"><AvatarImg :login="repo.account" :host="repo.host" :size="0.75" /> {{ repo.account }}</span>
+    <span class="text-10 text-right text-muted">{{ age(repo.pushedAt) }}</span>
+    <span v-if="repo.description" class="col-start-1 text-12 truncate text-muted">{{ repo.description }}</span>
+    <span v-if="c.accounts.length > 1" class="inline-flex items-center justify-end gap-3 col-start-2 text-10 text-right text-muted"><AvatarImg :login="repo.account" :host="repo.host" :size="0.75" /> {{ repo.account }}</span>
   </div>
 </template>
-
-<style scoped>
-.repo {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0 var(--s8);
-  padding: var(--s5) var(--s8);
-  cursor: default;
-}
-
-.repo + .repo {
-  border-top: 0.0625rem solid var(--border);
-}
-
-.repo:hover {
-  background: var(--bg-hover);
-}
-
-.repo.selected {
-  background: var(--accent-subtle, var(--bg-hover));
-  box-shadow: inset 0.125rem 0 0 var(--accent);
-}
-
-.repo-name {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s5);
-  font-weight: 500;
-}
-
-.when,
-.via {
-  font-size: var(--fs-xs);
-  text-align: right;
-}
-
-.via {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--s3);
-  grid-column: 2;
-}
-
-.desc {
-  grid-column: 1;
-  font-size: var(--fs-sm);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-</style>

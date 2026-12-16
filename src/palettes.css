@@ -1,0 +1,422 @@
+/* Palettes besides the classic one (the tokens at the top of style.css). Settings › General picks
+   one; it is `data-palette` on <html>, set before the first paint by index.html and kept in sync
+   by src/theme.ts. Every palette sets the same tokens in light and in dark, so nothing of light
+   shows through in dark. An element with its own `data-palette` (the previews in Settings) takes
+   that palette's colours. Sizes, timing, shadows and the graph lanes stay the same in all of them.
+   Text is at least 4.5:1 on every surface it sits on. */
+
+/* ----- Graphite: neutral greys with no tint, an indigo accent ----- */
+
+[data-palette="graphite"] {
+  --bg: #ffffff;
+  --bg-subtle: #f7f7f8;
+  --bg-hover: #efeff1;
+  --bg-selected: #ebeafd;
+  --border: #e3e3e7;
+  --text: #18181b;
+  --text-muted: #61616a;
+  --accent: #4f46e5;
+  --accent-contrast: #ffffff;
+  --danger: #d1242f;
+  --ok: #1a7f37;
+  --warn: #b58100;
+  --status-modified: #93600a;
+  --status-renamed: #7c3aed;
+  --badge-local: #eeedfd;
+  --badge-local-text: #3f37c9;
+  --badge-remote: #efeff1;
+  --badge-remote-text: #45454c;
+  --badge-head: #4f46e5;
+  --badge-head-text: #ffffff;
+  --badge-tag: #fdf4d8;
+  --badge-tag-text: #7a5300;
+  --diff-add: #e8f7ec;
+  --diff-del: #fdecec;
+  --diff-add-word: #a8e6b8;
+  --diff-del-word: #f8b4b6;
+  --surface-toolbar: #f1f1f3;
+  --surface-sidebar: #f6f6f7;
+  --sidebar-text: var(--text);
+  --sidebar-muted: var(--text-muted);
+  --sidebar-hover: #ececef;
+  --sidebar-selected: #e6e5fb;
+  --sidebar-border: #e3e3e7;
+  --sidebar-control: var(--bg);
+  --sidebar-scheme: light;
+  --toolbar-text: var(--text);
+  --toolbar-muted: var(--text-muted);
+  --toolbar-hover: #e6e6ea;
+  --toolbar-border: #dfdfe4;
+  --toolbar-control: #ffffff;
+  --toolbar-scheme: light;
+}
+
+:root[data-theme="dark"][data-palette="graphite"],
+:root[data-theme="dark"] [data-palette="graphite"] {
+  --bg: #0e0e10;
+  --bg-subtle: #151518;
+  --bg-hover: #1d1d21;
+  --bg-selected: #23224a;
+  --border: #27272c;
+  --text: #ededf0;
+  --text-muted: #90909a;
+  --accent: #8b85ff;
+  --accent-contrast: #0e0e10;
+  --danger: #ff6369;
+  --ok: #4ccb6b;
+  --warn: #e0a83a;
+  --status-modified: #e0a83a;
+  --status-renamed: #b392f0;
+  --badge-local: #24234a;
+  --badge-local-text: #b4b0ff;
+  --badge-remote: #222227;
+  --badge-remote-text: #b5b5bd;
+  --badge-head: #8b85ff;
+  --badge-head-text: #0e0e10;
+  --badge-tag: #3a2f0e;
+  --badge-tag-text: #f0c45a;
+  --diff-add: rgb(76 203 107 / 0.15);
+  --diff-del: rgb(255 99 105 / 0.15);
+  --diff-add-word: rgb(76 203 107 / 0.45);
+  --diff-del-word: rgb(255 99 105 / 0.45);
+  --surface-toolbar: #131316;
+  --surface-sidebar: #111113;
+  --sidebar-text: var(--text);
+  --sidebar-muted: var(--text-muted);
+  --sidebar-hover: #1b1b1f;
+  --sidebar-selected: #22213f;
+  --sidebar-border: #222227;
+  --sidebar-control: var(--bg);
+  --sidebar-scheme: dark;
+  --toolbar-text: var(--text);
+  --toolbar-muted: var(--text-muted);
+  --toolbar-hover: #1d1d21;
+  --toolbar-border: #24242a;
+  --toolbar-control: #0e0e10;
+  --toolbar-scheme: dark;
+}
+
+/* ----- Paper: warm off-white and stone greys, a deep teal accent ----- */
+
+[data-palette="paper"] {
+  --bg: #fdfcf9;
+  --bg-subtle: #f6f3ec;
+  --bg-hover: #eeeae0;
+  --bg-selected: #dff0ef;
+  --border: #e4ded1;
+  --text: #22201b;
+  --text-muted: #665f53;
+  --accent: #0f6f77;
+  --accent-contrast: #ffffff;
+  --danger: #b42318;
+  --ok: #3d7a12;
+  --warn: #b07a00;
+  --status-modified: #8f5a00;
+  --status-renamed: #7a4fb5;
+  --badge-local: #dcefef;
+  --badge-local-text: #0b5961;
+  --badge-remote: #eeeae0;
+  --badge-remote-text: #4a453c;
+  --badge-head: #0f6f77;
+  --badge-head-text: #ffffff;
+  --badge-tag: #f7ebc9;
+  --badge-tag-text: #7a4f00;
+  --diff-add: #eaf4dc;
+  --diff-del: #fbe6e1;
+  --diff-add-word: #c9e3a6;
+  --diff-del-word: #f4bcae;
+  --surface-toolbar: #f2eee5;
+  --surface-sidebar: #f5f2ea;
+  --sidebar-text: var(--text);
+  --sidebar-muted: var(--text-muted);
+  --sidebar-hover: #ece8dd;
+  --sidebar-selected: #dcebe7;
+  --sidebar-border: #e2dccf;
+  --sidebar-control: var(--bg);
+  --sidebar-scheme: light;
+  --toolbar-text: var(--text);
+  --toolbar-muted: var(--text-muted);
+  --toolbar-hover: #e9e4d8;
+  --toolbar-border: #e0d9ca;
+  --toolbar-control: #fdfcf9;
+  --toolbar-scheme: light;
+}
+
+:root[data-theme="dark"][data-palette="paper"],
+:root[data-theme="dark"] [data-palette="paper"] {
+  --bg: #161512;
+  --bg-subtle: #1c1a17;
+  --bg-hover: #25231f;
+  --bg-selected: #17363a;
+  --border: #322f29;
+  --text: #ede8dd;
+  --text-muted: #a39d90;
+  --accent: #4cc2c4;
+  --accent-contrast: #10201f;
+  --danger: #f2735f;
+  --ok: #8cc657;
+  --warn: #e0a64a;
+  --status-modified: #e0a64a;
+  --status-renamed: #c29be8;
+  --badge-local: #173a3c;
+  --badge-local-text: #8fe0e0;
+  --badge-remote: #2a2823;
+  --badge-remote-text: #c9c3b6;
+  --badge-head: #4cc2c4;
+  --badge-head-text: #10201f;
+  --badge-tag: #3b2f12;
+  --badge-tag-text: #ecc66e;
+  --diff-add: rgb(140 198 87 / 0.14);
+  --diff-del: rgb(242 115 95 / 0.15);
+  --diff-add-word: rgb(140 198 87 / 0.42);
+  --diff-del-word: rgb(242 115 95 / 0.45);
+  --surface-toolbar: #1d1b17;
+  --surface-sidebar: #1a1815;
+  --sidebar-text: var(--text);
+  --sidebar-muted: var(--text-muted);
+  --sidebar-hover: #24221d;
+  --sidebar-selected: #1c3a3c;
+  --sidebar-border: #2e2b25;
+  --sidebar-control: var(--bg);
+  --sidebar-scheme: dark;
+  --toolbar-text: var(--text);
+  --toolbar-muted: var(--text-muted);
+  --toolbar-hover: #27241f;
+  --toolbar-border: #302d27;
+  --toolbar-control: #161512;
+  --toolbar-scheme: dark;
+}
+
+/* ----- Harbor: a dark navy toolbar and sidebar around light content, in both modes ----- */
+
+[data-palette="harbor"] {
+  --bg: #ffffff;
+  --bg-subtle: #f4f6f9;
+  --bg-hover: #eaeef4;
+  --bg-selected: #dcecfb;
+  --border: #dde3eb;
+  --text: #172033;
+  --text-muted: #5b6577;
+  --accent: #0b6fd1;
+  --accent-contrast: #ffffff;
+  --danger: #c8232c;
+  --ok: #16803c;
+  --warn: #b77900;
+  --status-modified: #946200;
+  --status-renamed: #7b4fd6;
+  --badge-local: #dcecfb;
+  --badge-local-text: #0a5aa8;
+  --badge-remote: #eaeef4;
+  --badge-remote-text: #3d4657;
+  --badge-head: #0b6fd1;
+  --badge-head-text: #ffffff;
+  --badge-tag: #fff2c8;
+  --badge-tag-text: #7a5000;
+  --diff-add: #e3f6e8;
+  --diff-del: #fde8e8;
+  --diff-add-word: #a9e3b9;
+  --diff-del-word: #f7b5b5;
+  --surface-toolbar: #0f1d33;
+  --surface-sidebar: #13233b;
+  --sidebar-text: #e3eaf4;
+  --sidebar-muted: #aebdd1;
+  --sidebar-hover: #1b2f4c;
+  --sidebar-selected: #24466f;
+  --sidebar-border: #20324c;
+  --sidebar-control: #0d1a2e;
+  --sidebar-scheme: dark;
+  --toolbar-text: #e8eef7;
+  --toolbar-muted: #9fb0c7;
+  --toolbar-hover: #22365a;
+  --toolbar-border: #2a3d5a;
+  --toolbar-control: #1a2b45;
+  --toolbar-scheme: dark;
+}
+
+:root[data-theme="dark"][data-palette="harbor"],
+:root[data-theme="dark"] [data-palette="harbor"] {
+  --bg: #0b111b;
+  --bg-subtle: #101826;
+  --bg-hover: #172133;
+  --bg-selected: #15304f;
+  --border: #1f2b3d;
+  --text: #e4ebf5;
+  --text-muted: #8b98ab;
+  --accent: #4aa3ff;
+  --accent-contrast: #06121f;
+  --danger: #ff6b6b;
+  --ok: #45c46e;
+  --warn: #e6a83c;
+  --status-modified: #e6a83c;
+  --status-renamed: #a98bf5;
+  --badge-local: #133154;
+  --badge-local-text: #8cc4ff;
+  --badge-remote: #1c2738;
+  --badge-remote-text: #b3c0d2;
+  --badge-head: #4aa3ff;
+  --badge-head-text: #06121f;
+  --badge-tag: #3a2c08;
+  --badge-tag-text: #f0c060;
+  --diff-add: rgb(69 196 110 / 0.15);
+  --diff-del: rgb(255 107 107 / 0.15);
+  --diff-add-word: rgb(69 196 110 / 0.45);
+  --diff-del-word: rgb(255 107 107 / 0.45);
+  --surface-toolbar: #060c16;
+  --surface-sidebar: #08101c;
+  --sidebar-text: var(--text);
+  --sidebar-muted: #a0adc0;
+  --sidebar-hover: #121c2d;
+  --sidebar-selected: #16345a;
+  --sidebar-border: #18243a;
+  --sidebar-control: var(--bg);
+  --sidebar-scheme: dark;
+  --toolbar-text: var(--text);
+  --toolbar-muted: var(--text-muted);
+  --toolbar-hover: #142036;
+  --toolbar-border: #1a263a;
+  --toolbar-control: #0f1828;
+  --toolbar-scheme: dark;
+}
+
+/* ----- Violet: faintly lilac greys, an accent from the U2 line ----- */
+
+[data-palette="violet"] {
+  --bg: #ffffff;
+  --bg-subtle: #f8f6fa;
+  --bg-hover: #f0ecf4;
+  --bg-selected: #f1e6f2;
+  --border: #e6e0eb;
+  --text: #1e1a22;
+  --text-muted: #665e6d;
+  --accent: #8a4f87;
+  --accent-contrast: #ffffff;
+  --danger: #c42b3a;
+  --ok: #2e7d32;
+  --warn: #b07800;
+  --status-modified: #8f5d00;
+  --status-renamed: #5b5bd6;
+  --badge-local: #f3e6f2;
+  --badge-local-text: #6f3a6c;
+  --badge-remote: #f0ecf4;
+  --badge-remote-text: #4a4350;
+  --badge-head: #8a4f87;
+  --badge-head-text: #ffffff;
+  --badge-tag: #fbf0d0;
+  --badge-tag-text: #7a4f00;
+  --diff-add: #e7f5e9;
+  --diff-del: #fbe7ea;
+  --diff-add-word: #ade0b4;
+  --diff-del-word: #f5b5be;
+  --surface-toolbar: #f3eff6;
+  --surface-sidebar: #f7f4f9;
+  --sidebar-text: var(--text);
+  --sidebar-muted: var(--text-muted);
+  --sidebar-hover: #efe9f3;
+  --sidebar-selected: #ece0ee;
+  --sidebar-border: #e6dfeb;
+  --sidebar-control: var(--bg);
+  --sidebar-scheme: light;
+  --toolbar-text: var(--text);
+  --toolbar-muted: var(--text-muted);
+  --toolbar-hover: #e9e3ee;
+  --toolbar-border: #e2dbe8;
+  --toolbar-control: #ffffff;
+  --toolbar-scheme: light;
+}
+
+:root[data-theme="dark"][data-palette="violet"],
+:root[data-theme="dark"] [data-palette="violet"] {
+  --bg: #121014;
+  --bg-subtle: #18151b;
+  --bg-hover: #211d25;
+  --bg-selected: #33223a;
+  --border: #2b2630;
+  --text: #eee9f1;
+  --text-muted: #9a91a1;
+  --accent: #d29bd0;
+  --accent-contrast: #1e101e;
+  --danger: #ff6b7a;
+  --ok: #5cc46a;
+  --warn: #e3a94a;
+  --status-modified: #e3a94a;
+  --status-renamed: #9d9df5;
+  --badge-local: #38233a;
+  --badge-local-text: #e8b6e5;
+  --badge-remote: #26212a;
+  --badge-remote-text: #c4bbc9;
+  --badge-head: #d29bd0;
+  --badge-head-text: #1e101e;
+  --badge-tag: #3a2f10;
+  --badge-tag-text: #eec566;
+  --diff-add: rgb(92 196 106 / 0.15);
+  --diff-del: rgb(255 107 122 / 0.15);
+  --diff-add-word: rgb(92 196 106 / 0.45);
+  --diff-del-word: rgb(255 107 122 / 0.45);
+  --surface-toolbar: #17141a;
+  --surface-sidebar: #151217;
+  --sidebar-text: var(--text);
+  --sidebar-muted: var(--text-muted);
+  --sidebar-hover: #1f1a23;
+  --sidebar-selected: #34233b;
+  --sidebar-border: #27222b;
+  --sidebar-control: var(--bg);
+  --sidebar-scheme: dark;
+  --toolbar-text: var(--text);
+  --toolbar-muted: var(--text-muted);
+  --toolbar-hover: #211d25;
+  --toolbar-border: #29242e;
+  --toolbar-control: #121014;
+  --toolbar-scheme: dark;
+}
+
+/* Harbor's sidebar and toolbar are navy in light mode too: inside them the accent, tints and badges
+   are Harbor dark's, and a popup inside one (data-surface="page") goes back to light. */
+
+:root:not([data-theme="dark"])[data-palette="harbor"] [data-surface="sidebar"],
+:root:not([data-theme="dark"])[data-palette="harbor"] [data-surface="toolbar"] {
+  --bg-subtle: #101826;
+  --accent: #4aa3ff;
+  --accent-contrast: #06121f;
+  --danger: #ff6b6b;
+  --ok: #45c46e;
+  --warn: #e6a83c;
+  --status-modified: #e6a83c;
+  --status-renamed: #a98bf5;
+  --badge-local: #133154;
+  --badge-local-text: #8cc4ff;
+  --badge-remote: #1c2738;
+  --badge-remote-text: #b3c0d2;
+  --badge-head: #4aa3ff;
+  --badge-head-text: #06121f;
+  --badge-tag: #3a2c08;
+  --badge-tag-text: #f0c060;
+  --diff-add: rgb(69 196 110 / 0.15);
+  --diff-del: rgb(255 107 107 / 0.15);
+  --diff-add-word: rgb(69 196 110 / 0.45);
+  --diff-del-word: rgb(255 107 107 / 0.45);
+  --selected-mark: inset 0.1875rem 0 0 var(--accent);
+}
+
+:root:not([data-theme="dark"])[data-palette="harbor"] [data-surface="page"] {
+  --bg-subtle: #f4f6f9;
+  --accent: #0b6fd1;
+  --accent-contrast: #ffffff;
+  --danger: #c8232c;
+  --ok: #16803c;
+  --warn: #b77900;
+  --status-modified: #946200;
+  --status-renamed: #7b4fd6;
+  --badge-local: #dcecfb;
+  --badge-local-text: #0a5aa8;
+  --badge-remote: #eaeef4;
+  --badge-remote-text: #3d4657;
+  --badge-head: #0b6fd1;
+  --badge-head-text: #ffffff;
+  --badge-tag: #fff2c8;
+  --badge-tag-text: #7a5000;
+  --diff-add: #e3f6e8;
+  --diff-del: #fde8e8;
+  --diff-add-word: #a9e3b9;
+  --diff-del-word: #f7b5b5;
+  --selected-mark: inset 0.1875rem 0 0 var(--accent);
+}

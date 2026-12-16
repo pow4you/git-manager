@@ -1,15 +1,20 @@
 <script setup lang="ts">
 // Box: search everything (Ctrl+P), floating over the window: one field, then the search store's
-// groups. Up and Down move, Enter picks, Escape or a click outside closes.
+// groups. Up and Down move, Enter picks, Escape or a click outside closes. Behaviour is Reka UI's
+// Dialog, as for every dialog: the focus stays inside and goes back where it was, unless what was
+// picked opened a menu.
+import { DialogContent, DialogRoot } from "reka-ui";
 import { nextTick, ref, watch } from "vue";
 import { t } from "@/i18n";
 import { useEscapeLayer } from "@/layers";
 import type { Result } from "@/stores/search";
+import { useMenuStore } from "@/stores/menu";
 import { useSearchStore } from "@/stores/search";
 import FilterInput from "@/components/ui/FilterInput.vue";
 import ResultGroup from "./ResultGroup.vue";
 
 const search = useSearchStore();
+const menu = useMenuStore();
 const list = ref<HTMLElement | null>(null);
 const hovered = ref<string | null>(null);
 
@@ -18,7 +23,7 @@ useEscapeLayer(() => search.close());
 // Keep the highlighted result in view.
 watch(
   () => search.active,
-  () => void nextTick(() => list.value?.querySelector(".result.active")?.scrollIntoView({ block: "nearest" })),
+  () => void nextTick(() => list.value?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" })),
 );
 
 function pick(r: Result, el: Element | null | undefined) {
@@ -31,7 +36,7 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === "ArrowUp") search.move(-1);
   else if (e.key === "Enter") {
     const r = search.active && search.resultOf(search.active);
-    if (r) pick(r, list.value?.querySelector(".result.active"));
+    if (r) pick(r, list.value?.querySelector("[aria-selected=true]"));
   } else return;
   e.preventDefault();
 }
@@ -45,16 +50,23 @@ function hover(key: string) {
 </script>
 
 <template>
-  <div class="backdrop" @mousedown.self="search.close()">
-    <div class="palette" role="dialog" :aria-label="t('search.title')">
+  <DialogRoot :open="true" @update:open="(open) => !open && search.close()">
+    <div class="fixed inset-0 z-30 flex justify-center items-start pt-[12vh] bg-[rgb(0_0_0/0.12)]">
+    <DialogContent
+      class="palette flex flex-col w-[min(40rem,94vw)] max-h-[70vh] p-5 bg-bg border border-border rounded-13 shadow-pop outline-none"
+      :aria-label="t('search.title')"
+      :aria-describedby="undefined"
+      @escape-key-down="(e: KeyboardEvent) => e.preventDefault()"
+      @close-auto-focus="(e: Event) => menu.current && e.preventDefault()"
+    >
       <FilterInput
         :model-value="search.query"
-        class="field"
+        class="mb-5 p-8 text-16"
         :placeholder="t('search.placeholder')"
         @update:model-value="search.setQuery"
         @keydown="onKey"
       />
-      <div ref="list" class="list" role="listbox">
+      <div ref="list" class="min-h-0 overflow-auto" role="listbox">
         <ResultGroup
           v-for="g in search.groups"
           :key="g.kind"
@@ -64,50 +76,11 @@ function hover(key: string) {
           @hover="hover"
           @more="search.expand(g.kind)"
         />
-        <div v-if="search.commitsLoading && search.query.trim()" class="note">{{ t("search.searchingCommits") }}</div>
-        <div v-else-if="!search.groups.length" class="note">{{ t("search.nothing") }}</div>
+        <div v-if="search.commitsLoading && search.query.trim()" class="py-5 px-8 text-muted">{{ t("search.searchingCommits") }}</div>
+        <div v-else-if="!search.groups.length" class="py-5 px-8 text-muted">{{ t("search.nothing") }}</div>
       </div>
+    </DialogContent>
     </div>
-  </div>
+  </DialogRoot>
 </template>
 
-<style scoped>
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  padding-top: 12vh;
-  background: rgb(0 0 0 / 0.12);
-}
-
-.palette {
-  display: flex;
-  flex-direction: column;
-  width: min(40rem, 94vw);
-  max-height: 70vh;
-  padding: var(--s5);
-  background: var(--bg);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-pop);
-}
-
-.field {
-  margin-bottom: var(--s5);
-  padding: var(--s8) var(--s8);
-  font-size: var(--fs-md);
-}
-
-.list {
-  min-height: 0;
-  overflow: auto;
-}
-
-.note {
-  padding: var(--s5) var(--s8);
-  color: var(--text-muted);
-}
-</style>
