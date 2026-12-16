@@ -261,7 +261,7 @@ const scenes = {
       { n: 6, target: ".graph .row.selected", at: "l" },
       { n: 7, target: "section.detail", at: "bl" },
       { n: 8, target: [btn("Fetch"), btn("Open in WebStorm")], at: "bl" },
-      { n: 9, target: ".toolbar button.icon", at: "bl" },
+      { n: 9, target: ".toolbar button[aria-pressed]", at: "bl" },
     ]);
   },
 
@@ -346,7 +346,7 @@ const scenes = {
   },
 
   async "layout-settings"() {
-    await click(".toolbar button.icon");
+    await click(".toolbar button[aria-pressed]");
     await click({ sel: ".settings nav button", text: "Branches" });
     await choose({ sel: ".settings [role=combobox]", nth: 1 }, "timeboxed");
     await shoot("layout-settings", [
@@ -360,10 +360,10 @@ const scenes = {
   },
 
   async "layout-at-work"() {
-    await click(".toolbar button.icon");
+    await click(".toolbar button[aria-pressed]");
     await click({ sel: ".settings nav button", text: "Branches" });
     await choose({ sel: ".settings [role=combobox]", nth: 1 }, "timeboxed");
-    await click(".toolbar button.icon");
+    await click(".toolbar button[aria-pressed]");
     await click(btn("Refresh"), { wait: 800 });
     await click(tab("Changes"));
     await type({ sel: "input.summary" }, "Fix the footer on small screens");
@@ -384,12 +384,12 @@ const scenes = {
     // Past the five actions to the first branch, so its › shows.
     await key("ArrowDown", { times: 5 });
     await shoot("branch-picker", [
-      { n: 1, target: ".switcher .menu .head input", at: "tl" },
-      { n: 2, target: [{ sel: ".switcher .row", text: "Fetch" }, { sel: ".switcher .row", text: "New branch..." }], at: "right" },
-      { n: 3, target: { sel: ".switcher .group", text: "Recent", contains: true }, at: "right" },
-      { n: 4, target: { sel: ".switcher .row .star.on", nth: 0 }, at: "left", pad: 3 },
-      { n: 5, target: [{ sel: ".switcher .row .count", nth: 0 }, { sel: ".switcher .row .upstream", nth: 0 }], at: "bl" },
-      { n: 6, target: ".switcher .row.active .arrow", at: "right", pad: 3 },
+      { n: 1, target: ".switcher .menu input", at: "tl" },
+      { n: 2, target: [{ sel: ".switcher [role=option]", text: "Fetch" }, { sel: ".switcher [role=option]", text: "New branch..." }], at: "right" },
+      { n: 3, target: { sel: ".switcher [role=button]", text: "Recent", contains: true }, at: "right" },
+      { n: 4, target: { sel: ".switcher [role=option] .star[aria-pressed=true]", nth: 0 }, at: "left", pad: 3 },
+      { n: 5, target: [{ sel: ".switcher [role=option] .count", nth: 0 }, { sel: ".switcher [role=option] .upstream", nth: 0 }], at: "bl" },
+      { n: 6, target: ".switcher [aria-selected=true] .arrow", at: "right", pad: 3 },
       { n: 7, target: ".switcher .gear", at: "tr", pad: 2 },
     ]);
   },

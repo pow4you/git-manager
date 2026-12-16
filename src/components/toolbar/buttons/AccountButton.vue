@@ -33,20 +33,7 @@ const title = computed(() => {
     <template #lead>
       <AvatarImg :login="github.identity.login.value" :host="github.identity.host" :label="label" :size="1.125" />
     </template>
-    {{ label }}<span v-if="github.identity.login.value" class="login">@{{ github.identity.login.value }}</span>
+    {{ label }}<span v-if="github.identity.login.value" class="text-10 font-normal text-muted @max-[80rem]/toolbar:hidden">@{{ github.identity.login.value }}</span>
   </ToolbarButton>
 </template>
 
-<style scoped>
-.login {
-  font-size: var(--fs-xs);
-  font-weight: 400;
-  color: var(--text-muted);
-}
-
-@container toolbar (max-width: 80rem) {
-  .login {
-    display: none;
-  }
-}
-</style>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Box: one line of the branch picker: a tree row (see TreeItem), tinted while highlighted. Rows
 // without `open` leave out the fold column; their leading icon stands in it. Clicks and mouse
-// moves fall through to the list.
+// moves fall through to the list. Its children can show things on hover or while it is
+// highlighted with group-hover/row: and group-aria-selected/row:.
 import TreeItem from "@/components/ui/tree/TreeItem.vue";
 
 // `open` stays unset (not false) on rows that do not fold.
@@ -10,8 +11,8 @@ withDefaults(defineProps<{ depth?: number; active?: boolean; open?: boolean }>()
 
 <template>
   <TreeItem
-    class="row"
-    :class="{ highlighted: active }"
+    class="group/row pl-8 pr-5 rounded-[0.25rem]"
+    :class="active && 'bg-bg-hover'"
     :depth="depth"
     :open="open"
     :flat="open === undefined"
@@ -21,15 +22,3 @@ withDefaults(defineProps<{ depth?: number; active?: boolean; open?: boolean }>()
     <slot />
   </TreeItem>
 </template>
-
-<style scoped>
-.row {
-  --tree-inset: var(--s8);
-  --tree-inset-end: var(--s5);
-  border-radius: 0.25rem;
-}
-
-.row.highlighted {
-  background: var(--bg-hover);
-}
-</style>

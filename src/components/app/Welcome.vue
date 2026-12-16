@@ -11,7 +11,7 @@ import NewRepoButton from "@/components/toolbar/repo/NewRepoButton.vue";
     <h1 class="m-0 text-26">{{ t("app.welcome.title") }}</h1>
     <p class="text-muted">{{ t("app.welcome.text") }}</p>
     <div class="flex gap-5">
-      <AddExistingButton class="primary" />
+      <AddExistingButton variant="primary" />
       <NewRepoButton />
       <CloneRepoButton />
     </div>
