@@ -20,6 +20,10 @@ describe("cn", () => {
     expect(cn("font-[family-name:inherit] font-medium", "font-normal")).toBe("font-[family-name:inherit] font-normal");
   });
 
+  it("keeps a line height when a text size follows (our sizes set no line height)", () => {
+    expect(cn("leading-[inherit] text-13", "text-12")).toBe("leading-[inherit] text-12");
+  });
+
   it("joins Vue's class forms", () => {
     expect(cn("a", ["b", { c: true, d: false }], undefined)).toBe("a b c");
   });

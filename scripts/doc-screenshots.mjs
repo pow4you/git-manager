@@ -291,7 +291,7 @@ const scenes = {
       { n: 3, target: { sel: ".diff .hunk-head", nth: 0 }, at: "tl" },
       { n: 4, target: { sel: ".diff .gutter", nth: 1 }, at: "left", pad: 2 },
       { n: 5, target: [{ sel: "input.summary" }, { sel: "button.suggest" }], at: "tl" },
-      { n: 6, target: [{ sel: ".commit-row button.primary" }, btn("Later...")], at: "bl" },
+      { n: 6, target: [{ sel: ".commit-row button:is(.primary,[data-variant=primary])" }, btn("Later...")], at: "bl" },
     ]);
   },
 
@@ -304,7 +304,7 @@ const scenes = {
       { n: 3, target: { sel: ".dialog .lane section.column article.card", nth: 0 }, at: "l" },
       { n: 4, target: { sel: ".dialog .lane section.column .reason", nth: 0 }, at: "right", pad: 2 },
       { n: 5, target: { sel: ".dialog .lane .col-head [role=combobox]", nth: 1 }, at: "right" },
-      { n: 6, target: { sel: ".dialog button.primary" }, at: "tl" },
+      { n: 6, target: { sel: ".dialog button:is(.primary,[data-variant=primary])" }, at: "tl" },
     ]);
   },
 
@@ -341,7 +341,7 @@ const scenes = {
       { n: 4, target: { sel: ".dialog .status", nth: 0 }, at: "left", pad: 2 },
       { n: 5, target: ".dialog .side", at: "tr" },
       { n: 6, target: [{ sel: ".dialog label.delete", nth: 0 }, { sel: ".dialog label.delete", nth: 1 }], at: "tl" },
-      { n: 7, target: { sel: ".dialog button.primary" }, at: "tr" },
+      { n: 7, target: { sel: ".dialog button:is(.primary,[data-variant=primary])" }, at: "tr" },
     ]);
   },
 
@@ -374,7 +374,7 @@ const scenes = {
       { n: 3, target: btn("Start today's branch", { contains: true }), at: "right" },
       { n: 4, target: btn("Close"), at: "right" },
       { n: 5, target: { sel: ".sidebar .badge.groups" }, at: "right" },
-      { n: 6, target: { sel: ".commit-row button.primary" }, at: "tl" },
+      { n: 6, target: { sel: ".commit-row button:is(.primary,[data-variant=primary])" }, at: "tl" },
     ]);
   },
 
@@ -446,7 +446,7 @@ const scenes = {
       { n: 2, target: ".dialog .files-field .older", at: "b", pad: 2 },
       { n: 3, target: ".dialog .files-field label.check", at: "left" },
       { n: 4, target: ".dialog .files-field .warning", at: "left" },
-      { n: 5, target: ".dialog button.primary", at: "tr" },
+      { n: 5, target: ".dialog button:is(.primary,[data-variant=primary])", at: "tr" },
     ]);
   },
 
@@ -467,7 +467,7 @@ const scenes = {
       { n: 1, target: { sel: ".dialog input", nth: 0 }, at: "tr" },
       { n: 2, target: [{ sel: ".dialog label", text: "Every", contains: true }, { sel: ".dialog label", text: "Once a day", contains: true }], at: "left" },
       { n: 3, target: ".dialog table", at: "tl" },
-      { n: 4, target: ".dialog button.primary", at: "tr" },
+      { n: 4, target: ".dialog button:is(.primary,[data-variant=primary])", at: "tr" },
     ]);
   },
 };

@@ -10,29 +10,10 @@ const repo = useRepoStore();
 </script>
 
 <template>
-  <div class="left">
+  <div class="flex flex-col min-h-0 border-r border-border">
     <ChangesListHead />
-    <ChangesFiles class="files" />
-    <div v-if="!repo.files.length" class="clean muted">{{ t("changes.clean") }}</div>
+    <ChangesFiles class="flex-1 min-h-0" />
+    <div v-if="!repo.files.length" class="flex-1 p-13 text-muted">{{ t("changes.clean") }}</div>
     <CommitForm />
   </div>
 </template>
-
-<style scoped>
-.left {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  border-right: 0.0625rem solid var(--border);
-}
-
-.files {
-  flex: 1;
-  min-height: 0;
-}
-
-.clean {
-  flex: 1;
-  padding: var(--s13) var(--s13);
-}
-</style>

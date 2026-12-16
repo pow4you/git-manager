@@ -4,6 +4,7 @@ import { computed } from "vue";
 import { t } from "@/i18n";
 import { useChangesStore } from "@/stores/changes";
 import { useCommitPlanStore } from "@/stores/commitPlan";
+import Button from "@/components/ui/Button.vue";
 
 const changes = useChangesStore();
 const plan = useCommitPlanStore();
@@ -17,24 +18,13 @@ const text = computed(() => {
 </script>
 
 <template>
-  <button
-    class="primary"
+  <Button
+    variant="primary"
+    class="overflow-hidden text-ellipsis whitespace-nowrap"
     type="submit"
     :disabled="!plan.canCommit"
     :title="changes.stagedCount ? t('changes.commit.title') : t('changes.commit.nothingStaged')"
   >
     {{ text }}
-  </button>
+  </Button>
 </template>
-
-<style scoped>
-.primary {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-button:hover:not(:disabled) {
-  background-color: var(--accent) !important;
-}
-</style>

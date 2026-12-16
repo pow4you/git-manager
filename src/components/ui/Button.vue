@@ -40,7 +40,7 @@ function classes() {
 </script>
 
 <template>
-  <button data-button v-bind="{ ...attrs, class: classes() }">
+  <button data-button :data-variant="variant" v-bind="{ ...attrs, class: classes() }">
     <slot />
   </button>
 </template>

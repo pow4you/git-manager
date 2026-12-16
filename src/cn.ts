@@ -5,7 +5,8 @@ import { normalizeClass } from "vue";
 // over an earlier one of the same kind: cn("p-5 text-fg", "p-0 text-muted") is "p-0 text-muted".
 // A ui/ element puts its own classes first and the box's last, so a box can change a button's size
 // or colour with a plain class. tailwind-merge is told our scale (src/style.css, @theme), so it
-// knows text-13 is a size and text-muted a colour.
+// knows text-13 is a size and text-muted a colour. Our text sizes set only the size (no line
+// height, unlike Tailwind's own), so a size class does not replace a leading class.
 
 const twMerge = extendTailwindMerge({
   extend: {
@@ -17,6 +18,9 @@ const twMerge = extendTailwindMerge({
       leading: ["none", "phi", "line", "pill", "row"],
       animate: ["fade", "pop", "drop", "arrive", "fade-up", "spin"],
     },
+  },
+  override: {
+    conflictingClassGroups: { "font-size": [] },
   },
 });
 

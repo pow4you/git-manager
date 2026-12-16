@@ -20,21 +20,8 @@ watch(
   <input
     ref="input"
     v-model="changes.summary"
-    class="summary"
+    class="summary py-5 px-8 font-[family-name:inherit] text-[length:inherit] leading-[inherit] font-semibold text-inherit bg-bg border border-border rounded-8 select-text"
     :placeholder="t('changes.summary')"
     :disabled="changes.busy"
   />
 </template>
-
-<style scoped>
-.summary {
-  font: inherit;
-  font-weight: 600;
-  color: inherit;
-  background: var(--bg);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--s5) var(--s8);
-  user-select: text;
-}
-</style>

@@ -4,11 +4,5 @@ import { t } from "@/i18n";
 </script>
 
 <template>
-  <span class="eof muted" :title="t('diff.noNewlineTitle')">{{ " " + t("diff.noNewline") }}</span>
+  <span class="italic text-muted" :title="t('diff.noNewlineTitle')">{{ " " + t("diff.noNewline") }}</span>
 </template>
-
-<style scoped>
-.eof {
-  font-style: italic;
-}
-</style>
