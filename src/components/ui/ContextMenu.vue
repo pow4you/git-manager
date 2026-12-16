@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // Box: the one context menu for every right-click (commits, the uncommitted-changes row, stashes,
 // branches). Each item has a line icon, and may have variant chips or a submenu; its tooltip says
-// in plain words what it does and the git command it runs, or why it is disabled. Stays on
-// screen, and closes on Escape, a click outside, or when the window loses focus.
+// in plain words what it does and the git command it runs, or why it is disabled. Floating UI keeps
+// it on screen: it opens at the pointer, upwards near the bottom edge and leftwards near the right
+// one. Closes on Escape, a click outside, or when the window loses focus.
+import { computePosition, flip, shift } from "@floating-ui/dom";
 import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import type { MenuEntry } from "@/menus/types";
 import { t } from "@/i18n";
@@ -14,16 +16,22 @@ const emit = defineEmits<{ close: [] }>();
 
 const el = ref<HTMLElement | null>(null);
 const list = ref<InstanceType<typeof MenuList> | null>(null);
-const pos = ref({ left: props.x, top: props.y });
+const pos = ref({ left: props.x, top: props.y, up: false });
+
+/** The pointer, as the point the menu opens from. */
+const pointer = {
+  getBoundingClientRect: () => ({ x: props.x, y: props.y, left: props.x, right: props.x, top: props.y, bottom: props.y, width: 0, height: 0 }),
+};
 
 onMounted(async () => {
   await nextTick();
-  const box = el.value?.getBoundingClientRect();
-  if (box) {
-    // Keep the whole menu on screen; open upwards near the bottom edge.
-    const left = Math.max(4, Math.min(props.x, window.innerWidth - box.width - 4));
-    const top = props.y + box.height > window.innerHeight - 4 ? Math.max(4, props.y - box.height) : props.y;
-    pos.value = { left, top };
+  if (el.value) {
+    const { x, y, placement } = await computePosition(pointer, el.value, {
+      strategy: "fixed",
+      placement: "bottom-start",
+      middleware: [flip({ padding: 4 }), shift({ padding: 4, crossAxis: true })],
+    });
+    pos.value = { left: x, top: y, up: placement.startsWith("top") };
   }
   list.value?.focusFirst();
   window.addEventListener("mousedown", onOutside, true);
@@ -48,48 +56,13 @@ useEscapeLayer(close);
 <template>
   <div
     ref="el"
-    class="menu context-menu"
-    :class="{ flip: pos.left > 0 && pos.left + 560 > (el?.ownerDocument.defaultView?.innerWidth ?? 9999) }"
+    class="context-menu fixed z-40 flex flex-col min-w-[15rem] max-w-[min(26rem,96vw)] p-5 bg-bg text-fg border border-border rounded-8 shadow-pop animate-drop"
+    :class="pos.up ? 'origin-bottom-left' : 'origin-top-left'"
     :style="{ left: `${pos.left}px`, top: `${pos.top}px` }"
     @contextmenu.prevent
   >
-    <div v-if="title" class="menu-title muted">{{ title }}</div>
+    <div v-if="title" class="py-5 px-8 text-10 text-muted truncate">{{ title }}</div>
     <MenuList v-if="items.length" ref="list" :items="items" />
-    <div v-else class="muted empty">{{ t("menus.empty") }}</div>
+    <div v-else class="py-5 px-8 text-muted">{{ t("menus.empty") }}</div>
   </div>
 </template>
-
-<style scoped>
-.context-menu {
-  position: fixed;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  min-width: 15rem;
-  max-width: min(26rem, 96vw);
-  padding: var(--s5);
-  background: var(--bg);
-  color: var(--text);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-pop);
-}
-
-/* Near the right edge, submenus open to the left. */
-.context-menu.flip :deep(.side) {
-  left: auto;
-  right: 100%;
-}
-
-.menu-title {
-  padding: var(--s5) var(--s8);
-  font-size: var(--fs-xs);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.empty {
-  padding: var(--s5) var(--s8);
-}
-</style>
