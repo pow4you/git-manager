@@ -240,8 +240,9 @@ pub fn parse_level(name: &str) -> Option<LevelFilter> {
     name.trim().parse().ok()
 }
 
-/// Log every panic (thread, location, message, backtrace) at `error`, then run the previous
-/// hook. Call once, after [`init`].
+/// Log every panic (thread, location, message, backtrace) at `error`, write a crash file for a
+/// report ([`crate::feedback::record_crash`]), then run the previous hook. Call once, after
+/// [`init`].
 pub fn install_panic_hook() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
