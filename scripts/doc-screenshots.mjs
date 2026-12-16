@@ -197,8 +197,16 @@ async function key(name, { spec = null, ctrl = false, shift = false, times = 1, 
   await sleep(wait);
 }
 
+// Selects are ui/Select (Reka UI): open the list as a click would, then choose the option by its value.
 async function choose(spec, value) {
-  await js(`(() => { const el = __doc.find(${JSON.stringify(spec)}); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await js(`(async () => {
+    const el = __doc.find(${JSON.stringify(spec)});
+    el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }));
+    await new Promise((r) => setTimeout(r, 300));
+    const item = document.querySelector(${JSON.stringify(`[role=option][data-value="${value}"]`)});
+    item.focus();
+    item.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  })()`);
   await sleep(500);
 }
 
@@ -295,7 +303,7 @@ const scenes = {
       { n: 2, target: { sel: ".dialog .lane-head", nth: 1 }, at: "tl" },
       { n: 3, target: { sel: ".dialog .lane section.column article.card", nth: 0 }, at: "l" },
       { n: 4, target: { sel: ".dialog .lane section.column .reason", nth: 0 }, at: "right", pad: 2 },
-      { n: 5, target: { sel: ".dialog .lane .col-head select.move", nth: 1 }, at: "right" },
+      { n: 5, target: { sel: ".dialog .lane .col-head [role=combobox]", nth: 1 }, at: "right" },
       { n: 6, target: { sel: ".dialog button.primary" }, at: "tl" },
     ]);
   },
@@ -327,7 +335,7 @@ const scenes = {
   async resplit() {
     await click({ sel: ".sidebar .badge.groups" }, { wait: 1200 });
     await shoot("resplit", [
-      { n: 1, target: { sel: ".dialog p select", nth: 0 }, at: "bl" },
+      { n: 1, target: { sel: ".dialog p [role=combobox]", nth: 0 }, at: "bl" },
       { n: 2, target: { sel: ".dialog section.column.out" }, at: "tl" },
       { n: 3, target: { sel: ".dialog input.name", nth: 0 }, at: "tl" },
       { n: 4, target: { sel: ".dialog .status", nth: 0 }, at: "left", pad: 2 },
@@ -340,13 +348,13 @@ const scenes = {
   async "layout-settings"() {
     await click(".toolbar button.icon");
     await click({ sel: ".settings nav button", text: "Branches" });
-    await choose({ sel: ".settings select", nth: 1 }, "timeboxed");
+    await choose({ sel: ".settings [role=combobox]", nth: 1 }, "timeboxed");
     await shoot("layout-settings", [
-      { n: 1, target: { sel: ".settings section select", nth: 0 }, at: "tl" },
+      { n: 1, target: { sel: ".settings section [role=combobox]", nth: 0 }, at: "tl" },
       { n: 2, target: { sel: ".settings input.mono", nth: 0 }, at: "tl" },
       { n: 3, target: ".settings .examples", at: "tl" },
-      { n: 4, target: { sel: ".settings section select", nth: 1 }, at: "tl" },
-      { n: 5, target: { sel: ".settings section select", nth: 3 }, at: "tl" },
+      { n: 4, target: { sel: ".settings section [role=combobox]", nth: 1 }, at: "tl" },
+      { n: 5, target: { sel: ".settings section [role=combobox]", nth: 3 }, at: "tl" },
       { n: 6, target: { sel: ".settings .row .mono", text: "main, day/", contains: true }, at: "left" },
     ]);
   },
@@ -354,7 +362,7 @@ const scenes = {
   async "layout-at-work"() {
     await click(".toolbar button.icon");
     await click({ sel: ".settings nav button", text: "Branches" });
-    await choose({ sel: ".settings select", nth: 1 }, "timeboxed");
+    await choose({ sel: ".settings [role=combobox]", nth: 1 }, "timeboxed");
     await click(".toolbar button.icon");
     await click(btn("Refresh"), { wait: 800 });
     await click(tab("Changes"));

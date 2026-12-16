@@ -720,6 +720,8 @@ Rules (decided 2026-12-16):
 
 8. Done: the tooltip, the context menu and its submenus placed by Floating UI; every select on `ui/Select` (`SelectOption` in the slot); the banners folder on classes. `src/styleProgress.test.ts` counts what is left (style blocks, `:deep`, `:slotted`, native buttons, global rules) and lets the counts only go down.
 
+9. Done: the sidebar folder on classes, bottom-up (a class from a box loses to a child's own scoped rule, so the shared row parts in `ui/` went first: RowName, ItemCount, CountPill, UpstreamCount, StatusDot, AvatarImg, the tree row and its chevron, indent and folder). Single-use leaves merged into their parents (approved 2026-12-16): banners 10 → 5 files, sidebar 63 → 50. A sidebar row is the hover group `row`; the star and "..." show with `group-hover/row:`. `scripts/doc-screenshots.mjs` drives the new selects.
+
 Next, one folder per pull request: the remaining buttons move to `ui/Button` with their folders, and the global `button` rules go once none are left; surfaces as `data-surface` on the sidebar and toolbar roots in place of the class remaps; then the folders (toolbar, sidebar, history, changes and diff, dialogs, settings), each with light and dark screenshots before and after; menus and the other eight selects on Reka; a new palette.
 
 Open: whether arbitrary values (`min-w-[16.25rem]`) are allowed for layout widths or get tokens.

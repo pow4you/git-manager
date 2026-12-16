@@ -14,13 +14,14 @@ Selects are `ui/Select` with `SelectOption`s in the slot (or an `options` list);
 
 ## Moving a component to classes
 
-One folder at a time; each step leaves the app looking the same.
+One folder at a time; each step leaves the app looking the same. Go bottom-up: a class a box puts on a child loses to that child's own `<style scoped>` rule (it is more specific), so move the shared parts a folder uses (in `ui/`) first. The other way round is safe: a parent not moved yet still wins over a child already on classes.
 
 1. Buttons: `<button class="primary">` becomes `<Button variant="primary">` (`quiet`, `danger`, `tab` with `active`, `link`; `.icon` is the `icon` prop, `.pressed` the `pressed` prop). `type`, `title`, `disabled` and `@click` pass through.
 2. Each rule of the `<style scoped>` block becomes classes on the element it styles, using the table below. Hover is `hover:`, `:disabled` is `disabled:`, a state class is `:class="{ 'text-accent': on }"`.
 3. A rule that reaches into a child (`:deep(...)`, `.row:hover .star`) becomes a class or prop on the child itself; a parent's hover can be `group` on the parent and `group-hover:` on the child.
-4. Delete the `<style>` block when it is empty. Keep a class name that `scripts/doc-screenshots.mjs` or a not-yet-moved parent still selects (a hook), and drop it once nothing does.
-5. Check: `vitest run` (the style rules), and the screen in light and dark. `src/styleProgress.test.ts` counts what is still away from its element (`<style>` blocks, `:deep`, `:slotted`, native buttons, global rules); a count may only go down, and the test names the number to lower when you have moved something.
+4. Merge a component into its parent when it is used in one place only, is one or a few elements with no logic beyond a click handler or a translated string, and its name says nothing the markup doesn't. Boxes that arrange children, anything reused and anything with real logic stay their own file.
+5. Delete the `<style>` block when it is empty. Keep a class name that `scripts/doc-screenshots.mjs` or a not-yet-moved parent still selects (a hook), and drop it once nothing does.
+6. Check: `vitest run` (the style rules), and the screen in light and dark. `src/styleProgress.test.ts` counts what is still away from its element (`<style>` blocks, `:deep`, `:slotted`, native buttons, global rules); a count may only go down, and the test names the number to lower when you have moved something.
 
 | Was | Class |
 | --- | --- |
