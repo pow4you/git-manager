@@ -696,6 +696,30 @@ Checked with unit and fixture tests (a stub server for both forges, as in M25), 
 - Docs (step 7): `?release-files` starts the draft v0.4.0 with three files; the screenshot scenes `releases`, `attach-files` and `publish-release` take `docs/images/releases.png`, `attach-files.png` and `publish-release.png`; HOW-TO-USE has "Releases and their files"; README has a highlight and the mock switches. The confirm dialog now shows its lines before its warning, so a list follows the sentence that introduces it.
 - Not done in M35: drag and drop of files (the window's drop overlay adds dropped folders as repositories, so the dialog needs its own handling first).
 
+## Next: frontend rework v4 (started 2026-12-16)
+
+From the research doc "Design libraries for Git Manager" (2026-12-15): keep our own look, put Reka UI (headless) under the few `ui/` parts whose hard part is behaviour, and style with Tailwind 4 on our own tokens. The aim is that an element's look can be read where the element is: today one element's CSS is spread over global variables, `style.css`, parents (surface remaps, `:deep`) and its own scoped block, which makes it hard to edit the UI together.
+
+Rules (decided 2026-12-16):
+- An element's look is the classes on that element, plus the theme, plus at most one surface. No new global rules, no `:deep`, no parent styling a child.
+- Tailwind knows only our tokens (`@theme inline reference` in `src/style.css`): numbers are pixels on the golden-ratio scale (`p-13`, `gap-8`, `text-16`, `rounded-8`), named heights (`h-row`, `h-control`), named colours (`bg-bg-hover`, `text-muted`, `border-border`). Off-scale classes such as `p-4` or `text-lg` do not exist.
+- Motion takes 111, 333, 666 or 1333 ms: `--dur-fast` (hover, press, folds, menus), `--dur` (dialogs, views, banners, progress), `--dur-slow`, `--dur-loop` (spinners); in classes `duration-111` and so on. `src/styleRules.test.ts` fails on any other.
+- A class name a stylesheet styles is never also a Tailwind class (same test), so legacy names cannot pick up utilities by accident.
+- The colour palette is the tokens' values; a new palette changes `:root` and the dark set only.
+
+### M36: foundation: Tailwind on the tokens, Reka under dialogs and one select
+
+1. Done: Tailwind 4.3.5 (`@tailwindcss/vite`), only its utilities (no reset), unlayered and last in `style.css`, so a class beats a global rule of the same specificity. Only `src/` is scanned.
+2. Done: the theme mapped to the tokens; durations moved onto the four steps (menus and the press 111, dialogs and backdrop 333, spinners 1333).
+3. Done: legacy class names that were also Tailwind classes renamed (`grow` → `wide`, `collapse` → `narrow`, `fixed` → `whole`, `filter` → `query`, `table` → `rows`, `inline` → `field`/`clock`, `text-wrap` → `row-text`).
+4. Done: `DialogFrame` on Reka's Dialog, styled with classes only. Every dialog gains a focus trap, focus back to the opener, and the rest of the app hidden from screen readers; `autofocus` is honoured; Escape stays with `src/layers.ts`. `DialogHeader`'s title names the dialog.
+5. Done: `ui/Select` on Reka's Select (list over the button, typeahead, `""` allowed as a value, Escape through the layer stack, not portaled so Settings' outside click and a dialog's focus trap count it as theirs). Used for Settings → Branches → Layout.
+6. Measured: Tailwind adds 1.2 KB gzipped CSS; Reka (Dialog and Select) adds 34 KB gzipped JS (719 → 824 KB minified), most of it shared internals the next parts reuse.
+
+Next, one folder per pull request: `ui/Button` with variants in place of the global `button` rules; surfaces as `data-surface` on the sidebar and toolbar roots in place of the class remaps; then the folders (toolbar, sidebar, history, changes and diff, dialogs, settings), each with light and dark screenshots before and after; menus and the other eight selects on Reka; a new palette.
+
+Open: whether arbitrary values (`min-w-[16.25rem]`) are allowed for layout widths or get tokens.
+
 ## Phase 8: trust, then deeper history work (proposed 2026-12-14, not approved)
 
 Sorted from a brainstorm on 2026-12-13/14: a survey of 46 features in other git tools and related version control systems (Jujutsu, Sapling, GitButler, git-branchless, Graphite, Git Town, git-absorb, mergiraf, Magit and others), a shortlist of ten history features, and a wilder list. Only what fits the app's direction is kept; the names from the brainstorm are dropped. These are proposals: the order is open, and nothing here moves M22 to M27.
