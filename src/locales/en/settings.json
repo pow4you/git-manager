@@ -54,6 +54,8 @@
     "removeHost": "Remove {host}",
     "authorPictures": "Show authors' GitHub pictures in the history (initials when off)",
     "graphStashes": "Show stashes as rows in the history graph",
+    "offerReports": "Offer to report crashes and unexpected errors",
+    "offerReportsHint": "Nothing is sent on its own: you see the report and send it yourself, as a public issue on GitHub.",
     "logLevel": "Log detail",
     "logLevels": {
       "default": "Default (info)",
@@ -201,7 +203,8 @@
     "configDir": "Settings and profiles",
     "undoLog": "Undo log",
     "undoLogWhere": "in each repository",
-    "logDir": "Log files"
+    "logDir": "Log files",
+    "feedback": "Send feedback or report a bug..."
   },
   "shortcuts": {
     "note": "They work everywhere in the app, also while typing. Ctrl is Cmd on a Mac. They cannot be changed.",

@@ -1,0 +1,41 @@
+{
+  "title": "Send feedback",
+  "kinds": {
+    "bug": "Bug",
+    "idea": "Idea",
+    "crash": "Crash"
+  },
+  "titleLabel": "Title",
+  "titlePlaceholder": {
+    "bug": "What went wrong, in a few words",
+    "idea": "What you would like",
+    "crash": "What you were doing when it stopped"
+  },
+  "description": "Description",
+  "descriptionPlaceholder": {
+    "bug": "What you did, what you expected, and what happened instead.",
+    "idea": "What it would help with.",
+    "crash": "What you were doing, and whether it happens again."
+  },
+  "attach": "Attach",
+  "includeSystem": "App, system and git versions",
+  "includeErrors": "No errors this session | The error of this session | The {n} errors of this session",
+  "includeCrashes": "The crash from the last run | The {n} crashes from earlier runs",
+  "includeLog": "The last {lines} lines of the log",
+  "privacy": "Passwords and tokens are masked, and your home folder shows as ~. Errors and the log can still name repositories, branches and files: check the preview.",
+  "preview": "Preview what is sent",
+  "tooLong": "This is longer than GitHub takes. Leave out the log.",
+  "sendAs": "Send as",
+  "inBrowser": "Open in the browser instead",
+  "publicAccount": "Filed as a public issue on github.com/pow4you/git-manager under this account.",
+  "publicBrowser": "Opens a public issue on github.com/pow4you/git-manager, filled in, for you to send.",
+  "submit": "Send",
+  "submitBrowser": "Open in browser",
+  "pasteHere": "(The report is on your clipboard: paste it here.)",
+  "sent": "Thank you. Your report is issue #{number}.",
+  "openedBrowser": "The report is open in your browser, ready to send.",
+  "copiedBrowser": "The report was too long for the address, so it is on your clipboard: paste it into the issue in your browser.",
+  "offerError": "Something went wrong inside Git Manager.",
+  "offerCrash": "Git Manager hit an internal error last time and may have closed. | Git Manager hit {n} internal errors in earlier runs.",
+  "offerAction": "Report it..."
+}

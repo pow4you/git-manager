@@ -115,6 +115,12 @@ const LOG_LEVELS: LogLevel[] = ["", "error", "warn", "info", "debug", "trace"];
       @update:model-value="form.update({ graphStashes: $event })"
       >{{ t("settings.general.graphStashes") }}</CheckRow
     >
+    <CheckRow
+      :model-value="settings.values.offerReports"
+      @update:model-value="form.update({ offerReports: $event })"
+      >{{ t("settings.general.offerReports") }}</CheckRow
+    >
+    <p class="-mt-5 mb-8 ml-21 text-12 text-muted">{{ t("settings.general.offerReportsHint") }}</p>
     <SettingRow :label="t('settings.general.logLevel')">
       <SettingSelect
         :model-value="settings.values.logLevel"
