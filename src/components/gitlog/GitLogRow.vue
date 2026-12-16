@@ -6,6 +6,7 @@ import type { GitCall } from "@/api";
 import { t } from "@/i18n";
 import { callKey, samePath, useGitLogStore } from "@/stores/gitLog";
 import { useReposStore } from "@/stores/repos";
+import Button from "@/components/ui/Button.vue";
 import FoldChevron from "@/components/ui/tree/FoldChevron.vue";
 
 const props = defineProps<{ call: GitCall }>();
@@ -51,72 +52,24 @@ watch(
 </script>
 
 <template>
-  <li ref="el" :class="{ failed, focused: log.focused === key }">
-    <button class="line" :aria-expanded="open" @click="log.toggle(call)">
+  <li ref="el" class="border-b border-border" :class="log.focused === key && 'shadow-[var(--selected-mark)] bg-bg-selected'">
+    <Button
+      variant="quiet"
+      class="grid grid-cols-[var(--fold)_4.25rem_4.25rem_3.5rem_minmax(0,1fr)_auto] items-center gap-8 w-full h-row py-0 px-21 border-0 rounded-none bg-transparent text-left hover:enabled:bg-bg-hover"
+      :aria-expanded="open"
+      @click="log.toggle(call)"
+    >
       <FoldChevron :open="open" />
-      <span class="time mono">{{ time }}</span>
-      <span class="status">{{ status }}</span>
-      <span class="duration muted">{{ duration }}</span>
-      <span class="args mono" :title="`git ${call.args}`">git {{ call.args }}</span>
-      <span v-if="elsewhere" class="repo muted">{{ t("gitLog.in", { repo: elsewhere }) }}</span>
-    </button>
-    <pre v-if="open" class="output mono">{{ call.output || t("gitLog.noOutput") }}</pre>
+      <span class="font-mono text-12">{{ time }}</span>
+      <span :class="failed ? 'text-danger' : 'text-ok'">{{ status }}</span>
+      <span class="text-right text-muted">{{ duration }}</span>
+      <span class="font-mono text-12 truncate" :class="failed && 'text-danger'" :title="`git ${call.args}`">git {{ call.args }}</span>
+      <span v-if="elsewhere" class="text-muted">{{ t("gitLog.in", { repo: elsewhere }) }}</span>
+    </Button>
+    <pre
+      v-if="open"
+      class="m-0 pt-5 pr-21 pb-8 pl-[calc(var(--s21)+var(--fold)+var(--s8))] whitespace-pre-wrap [word-break:break-word] font-mono text-12 select-text"
+      >{{ call.output || t("gitLog.noOutput") }}</pre
+    >
   </li>
 </template>
-
-<style scoped>
-li {
-  border-bottom: 0.0625rem solid var(--border);
-}
-
-li.focused {
-  box-shadow: var(--selected-mark);
-  background: var(--bg-selected);
-}
-
-.line {
-  display: grid;
-  grid-template-columns: var(--fold) 4.25rem 4.25rem 3.5rem minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--s8);
-  width: 100%;
-  height: var(--row-height);
-  padding: 0 var(--s21);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  text-align: left;
-}
-
-.line:hover:not(:disabled) {
-  background: var(--bg-hover);
-}
-
-.status {
-  color: var(--ok);
-}
-
-.failed .status,
-.failed .args {
-  color: var(--danger);
-}
-
-.duration {
-  text-align: right;
-}
-
-.args {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.output {
-  margin: 0;
-  padding: var(--s5) var(--s21) var(--s8) calc(var(--s21) + var(--fold) + var(--s8));
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-size: var(--fs-sm);
-  user-select: text;
-}
-</style>
