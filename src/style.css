@@ -274,6 +274,7 @@
   --animate-fade: gm-fade var(--dur) ease-out;
   --animate-pop: gm-pop var(--dur) var(--ease-out);
   --animate-drop: gm-drop var(--dur-fast) var(--ease-out);
+  --animate-arrive: gm-drop var(--dur) var(--ease-out);
   --animate-fade-up: gm-fade-up var(--dur) var(--ease-out);
   --animate-spin: gm-spin var(--dur-loop) linear infinite;
 }
@@ -586,8 +587,6 @@ button:not(:where([data-button])):focus-visible {
   animation: gm-fade-up var(--dur) var(--ease-out);
 }
 
-.error-bar,
-.notice-bar,
 .unsaved {
   animation: gm-drop var(--dur) var(--ease-out);
 }

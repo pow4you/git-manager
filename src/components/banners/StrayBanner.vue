@@ -11,7 +11,7 @@ const repo = useRepoStore();
 </script>
 
 <template>
-  <div v-if="repo.strayCommits && !operations.message" class="stray-bar">
+  <div v-if="repo.strayCommits && !operations.message" class="stray-bar flex items-center justify-between gap-13 py-8 px-13 border-b border-border bg-badge-local text-badge-local-text">
     <span>{{
       t(
         "banners.stray",
@@ -19,28 +19,9 @@ const repo = useRepoStore();
         repo.strayCommits.ahead,
       )
     }}</span>
-    <span class="actions">
+    <span class="flex shrink-0 gap-5">
       <MoveToBranchesButton />
       <DismissButton @click="repo.dismissStray" />
     </span>
   </div>
 </template>
-
-<style scoped>
-.stray-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s13);
-  padding: var(--s8) var(--s13);
-  background: var(--badge-local);
-  color: var(--badge-local-text);
-  border-bottom: 0.0625rem solid var(--border);
-}
-
-.actions {
-  display: flex;
-  gap: var(--s5);
-  flex: none;
-}
-</style>

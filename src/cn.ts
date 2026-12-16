@@ -15,7 +15,7 @@ const twMerge = extendTailwindMerge({
       radius: ["8", "13"],
       shadow: ["btn", "pop", "dialog", "primary"],
       leading: ["none", "phi", "line", "pill", "row"],
-      animate: ["fade", "pop", "drop", "fade-up", "spin"],
+      animate: ["fade", "pop", "drop", "arrive", "fade-up", "spin"],
     },
   },
 });

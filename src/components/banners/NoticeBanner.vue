@@ -10,24 +10,12 @@ const notices = useNoticesStore();
 </script>
 
 <template>
-  <div v-if="notices.notice && !notices.error" class="notice-bar">
+  <div v-if="notices.notice && !notices.error" class="flex justify-between gap-13 py-5 px-13 border-b border-border bg-diff-add select-text animate-arrive">
     <span>
       {{ notices.notice }}
       <OpenOnGithubButton />
-      <NoticeActionButton />
+      <NoticeActionButton class="ml-5" />
     </span>
     <DismissButton @click="notices.dismissNotice" />
   </div>
 </template>
-
-<style scoped>
-.notice-bar {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--s13);
-  padding: var(--s5) var(--s13);
-  border-bottom: 0.0625rem solid var(--border);
-  background: var(--diff-add);
-  user-select: text;
-}
-</style>

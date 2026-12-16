@@ -11,35 +11,15 @@ const repo = useRepoStore();
 </script>
 
 <template>
-  <div v-if="operations.message" class="op-bar" :class="{ conflict: repo.op?.conflicted.length }">
+  <div
+    v-if="operations.message"
+    class="flex items-center justify-between gap-13 py-8 px-13 border-b border-border"
+    :class="repo.op?.conflicted.length ? 'bg-diff-del text-fg' : 'bg-badge-local text-badge-local-text'"
+  >
     <span>{{ operations.message }}</span>
-    <span class="actions">
+    <span class="flex shrink-0 gap-5">
       <ContinueButton />
       <AbortButton />
     </span>
   </div>
 </template>
-
-<style scoped>
-.op-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s13);
-  padding: var(--s8) var(--s13);
-  background: var(--badge-local);
-  color: var(--badge-local-text);
-  border-bottom: 0.0625rem solid var(--border);
-}
-
-.op-bar.conflict {
-  background: var(--diff-del);
-  color: var(--text);
-}
-
-.actions {
-  display: flex;
-  gap: var(--s5);
-  flex: none;
-}
-</style>

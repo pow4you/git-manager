@@ -8,6 +8,8 @@ Components are styled with Tailwind classes on the element itself (since M36), s
 
 Behaviour that is tedious to get right by hand comes from [Reka UI](https://reka-ui.com) (headless, no CSS of its own): `ui/dialog/DialogFrame` uses its Dialog (focus trap, focus back to the opener) and `ui/Select` its Select. Escape stays with `src/layers.ts`, so the newest menu, list or dialog closes first.
 
+Selects are `ui/Select` with `SelectOption`s in the slot (or an `options` list); menus are `ui/ContextMenu`, and it and the tooltip are placed by [Floating UI](https://floating-ui.com) so they stay on screen.
+
 `ui/Button` is the app's one button: `variant` (default, primary, danger, quiet, tab, link), `icon` (square), `pressed` (a toggle that is on, an open dropdown) and `active` (the chosen tab). A ui/ element joins its own classes with the box's through `cn()` (`src/cn.ts`, tailwind-merge), so the later class of a kind wins and a box can resize or recolour a button with a plain class. The global `button` rules in `style.css` skip it and stay only for the buttons not moved yet.
 
 ## Moving a component to classes
@@ -18,7 +20,7 @@ One folder at a time; each step leaves the app looking the same.
 2. Each rule of the `<style scoped>` block becomes classes on the element it styles, using the table below. Hover is `hover:`, `:disabled` is `disabled:`, a state class is `:class="{ 'text-accent': on }"`.
 3. A rule that reaches into a child (`:deep(...)`, `.row:hover .star`) becomes a class or prop on the child itself; a parent's hover can be `group` on the parent and `group-hover:` on the child.
 4. Delete the `<style>` block when it is empty. Keep a class name that `scripts/doc-screenshots.mjs` or a not-yet-moved parent still selects (a hook), and drop it once nothing does.
-5. Check: `vitest run` (the style rules), and the screen in light and dark.
+5. Check: `vitest run` (the style rules), and the screen in light and dark. `src/styleProgress.test.ts` counts what is still away from its element (`<style>` blocks, `:deep`, `:slotted`, native buttons, global rules); a count may only go down, and the test names the number to lower when you have moved something.
 
 | Was | Class |
 | --- | --- |

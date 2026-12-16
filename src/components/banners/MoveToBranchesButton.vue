@@ -2,12 +2,13 @@
 // Element: opens Resplit with the stray commits grouped into branches.
 import { t } from "@/i18n";
 import { useOperationsStore } from "@/stores/operations";
+import Button from "@/components/ui/Button.vue";
 
 const operations = useOperationsStore();
 </script>
 
 <template>
-  <button class="primary" :title="t('banners.moveToBranchesTitle')" @click="operations.moveStrayCommits">
+  <Button variant="primary" :title="t('banners.moveToBranchesTitle')" @click="operations.moveStrayCommits">
     {{ t("banners.moveToBranches") }}
-  </button>
+  </Button>
 </template>
