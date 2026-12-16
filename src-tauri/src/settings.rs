@@ -86,6 +86,10 @@ pub struct Settings {
     /// GitLab): host name to `github` or `gitlab`. Hosts are never guessed.
     #[serde(default)]
     pub forge_hosts: BTreeMap<String, String>,
+    /// Offer to report a crash at the next start, and an uncaught error when it happens. A
+    /// report is only ever sent from the feedback dialog, after the user has seen it.
+    #[serde(default = "yes")]
+    pub offer_reports: bool,
 }
 
 impl Default for Settings {
@@ -104,6 +108,7 @@ impl Default for Settings {
             graph_stashes: true,
             log_level: String::new(),
             forge_hosts: BTreeMap::new(),
+            offer_reports: true,
         }
     }
 }
