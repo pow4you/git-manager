@@ -52,7 +52,7 @@ function onKey(e: KeyboardEvent) {
     <div class="picker-head">
       <FilterInput
         :model-value="picker.query"
-        class="filter"
+        class="query"
         :placeholder="t('toolbar.branch.filter')"
         @update:model-value="picker.setQuery"
         @keydown="onKey"
@@ -131,7 +131,7 @@ function onKey(e: KeyboardEvent) {
   margin: var(--s2) var(--s2) var(--s5);
 }
 
-.filter {
+.query {
   flex: 1 1 auto;
   min-width: 0;
 }

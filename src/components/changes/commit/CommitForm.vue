@@ -16,12 +16,12 @@ const plan = useCommitPlanStore();
 <template>
   <form class="commit" @submit.prevent="plan.commit(true)" @keydown.enter.ctrl.prevent="plan.commit(true)">
     <div class="summary-row">
-      <SummaryInput class="grow" />
+      <SummaryInput class="wide" />
       <SuggestButton />
     </div>
     <DescriptionInput />
     <div class="commit-row">
-      <CommitButton class="grow" />
+      <CommitButton class="wide" />
       <CommitLaterButton />
     </div>
     <OrRule />
@@ -47,7 +47,7 @@ const plan = useCommitPlanStore();
   gap: var(--s5);
 }
 
-.grow {
+.wide {
   flex: 1;
   min-width: 0;
 }

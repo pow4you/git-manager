@@ -16,7 +16,7 @@ const github = useGithubStore();
 <template>
   <li class="profile" :class="{ active: github.identity?.profile === props.profile.id }">
     <AvatarImg :login="props.profile.login || null" :host="props.profile.host" :label="props.profile.label" :size="1.75" />
-    <ProfileWho :profile="props.profile" class="grow" />
+    <ProfileWho :profile="props.profile" class="wide" />
     <InUseTag v-if="github.identity?.profile === props.profile.id" />
     <UseProfileButton v-else :profile="props.profile" />
     <EditProfileButton :profile="props.profile" />
@@ -40,7 +40,7 @@ const github = useGithubStore();
   background: var(--bg-subtle);
 }
 
-.grow {
+.wide {
   flex: 1;
   min-width: 0;
 }

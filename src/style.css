@@ -55,10 +55,12 @@
   --toolbar-hover: var(--bg-hover);
   --toolbar-border: #cfd8e3;
   --toolbar-control: var(--bg);
+  /* ----- Motion: every duration is one of four steps (checked by src/styleRules.test.ts) ----- */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --dur-fast: 90ms;
-  --dur: 150ms;
-  --dur-slow: 220ms;
+  --dur-fast: 111ms; /* hover, press, folds, menus */
+  --dur: 333ms; /* dialogs, views, banners, progress */
+  --dur-slow: 666ms; /* larger moves */
+  --dur-loop: 1333ms; /* one turn of a spinner */
   /* ----- Proportions: everything is 13 px times a power of φ, or a Fibonacci number ----- */
   --phi: 1.618;
   /* Type: steps of √φ from the 13 px body. --fs-sm (12 px) is the one size off the scale, kept for
@@ -149,6 +151,122 @@
   --sidebar-border: #232d3c;
   --toolbar-border: #263142;
 }
+
+/* ----- Tailwind classes: the vocabulary for styling an element where it is (M36) -----
+   Style an element with classes on the element itself, so everything that shapes it can be read
+   in one place. The classes only know the tokens above: there is no Tailwind default palette,
+   spacing or type scale, so a class off the golden ratio (p-4, text-lg, bg-blue-500) does not
+   exist. `inline reference` makes every class point straight at the token (p-13 is
+   padding: var(--s13)), so a theme or surface that changes a token changes the class too.
+
+   - Numbers are pixels on the scale. Spacing (p-, m-, gap-, inset-, w-, h-) is Fibonacci: 2 3 5 8
+     13 21 34 55, plus 0 and px. Type (text-) is 10 12 13 16 21 26 34. Radius (rounded-) is 8 or
+     13.
+   - Heights that mean something have names: h-pill, h-line, h-row, size-fold, h-control, h-tool,
+     h-bar.
+   - Colours have names: bg, bg-subtle, bg-hover, bg-selected, border, fg (text), muted, accent,
+     danger, ok, warn, lane-0 to lane-8, and the rest below. text-fg, bg-bg-hover, border-border.
+   - Durations: duration-111, -333, -666, -1333 and nothing else; animate-fade, -pop, -drop,
+     -fade-up. */
+@theme inline reference {
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-inherit: inherit;
+  --color-bg: var(--bg);
+  --color-bg-subtle: var(--bg-subtle);
+  --color-bg-hover: var(--bg-hover);
+  --color-bg-selected: var(--bg-selected);
+  --color-border: var(--border);
+  --color-fg: var(--text);
+  --color-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-contrast: var(--accent-contrast);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-backdrop: var(--backdrop);
+  --color-surface-toolbar: var(--surface-toolbar);
+  --color-surface-sidebar: var(--surface-sidebar);
+  --color-badge-local: var(--badge-local);
+  --color-badge-local-text: var(--badge-local-text);
+  --color-badge-remote: var(--badge-remote);
+  --color-badge-remote-text: var(--badge-remote-text);
+  --color-badge-head: var(--badge-head);
+  --color-badge-head-text: var(--badge-head-text);
+  --color-badge-tag: var(--badge-tag);
+  --color-badge-tag-text: var(--badge-tag-text);
+  --color-status-modified: var(--status-modified);
+  --color-status-renamed: var(--status-renamed);
+  --color-diff-add: var(--diff-add);
+  --color-diff-del: var(--diff-del);
+  --color-diff-add-word: var(--diff-add-word);
+  --color-diff-del-word: var(--diff-del-word);
+  --color-lane-0: var(--lane-0);
+  --color-lane-1: var(--lane-1);
+  --color-lane-2: var(--lane-2);
+  --color-lane-3: var(--lane-3);
+  --color-lane-4: var(--lane-4);
+  --color-lane-5: var(--lane-5);
+  --color-lane-6: var(--lane-6);
+  --color-lane-7: var(--lane-7);
+  --color-lane-8: var(--lane-8);
+
+  --spacing-0: 0;
+  --spacing-px: 0.0625rem;
+  --spacing-2: var(--s2);
+  --spacing-3: var(--s3);
+  --spacing-5: var(--s5);
+  --spacing-8: var(--s8);
+  --spacing-13: var(--s13);
+  --spacing-21: var(--s21);
+  --spacing-34: var(--s34);
+  --spacing-55: var(--s55);
+  --spacing-pill: var(--h-pill);
+  --spacing-line: var(--h-line);
+  --spacing-row: var(--row-height);
+  --spacing-fold: var(--fold);
+  --spacing-control: var(--h-control);
+  --spacing-tool: var(--h-tool);
+  --spacing-bar: var(--h-bar);
+
+  --text-10: var(--fs-xs);
+  --text-12: var(--fs-sm);
+  --text-13: var(--fs);
+  --text-16: var(--fs-md);
+  --text-21: var(--fs-lg);
+  --text-26: var(--fs-xl);
+  --text-34: var(--fs-2xl);
+  --leading-none: 1;
+  --leading-phi: var(--phi);
+  --leading-line: var(--h-line);
+  --leading-pill: var(--h-pill);
+  --leading-row: var(--row-height);
+  --font-sans: var(--font);
+  --font-mono: var(--mono);
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --radius-8: var(--radius);
+  --radius-13: var(--radius-lg);
+  --shadow-btn: var(--btn-shadow);
+  --shadow-pop: var(--shadow-pop);
+  --shadow-dialog: var(--shadow-dialog);
+
+  --ease-out: var(--ease-out);
+  --default-transition-duration: var(--dur-fast);
+  --default-transition-timing-function: var(--ease-out);
+  --animate-fade: gm-fade var(--dur) ease-out;
+  --animate-pop: gm-pop var(--dur) var(--ease-out);
+  --animate-drop: gm-drop var(--dur-fast) var(--ease-out);
+  --animate-fade-up: gm-fade-up var(--dur) var(--ease-out);
+  --animate-spin: gm-spin var(--dur-loop) linear infinite;
+}
+
+/* ----- Global rules (legacy) -----
+   What follows styles elements from outside them. M36 moves it into the components, one folder at
+   a time; do not add to it. */
 
 * {
   box-sizing: border-box;
@@ -420,7 +538,7 @@ select {
     border-color var(--dur-fast) ease,
     color var(--dur-fast) ease,
     box-shadow var(--dur-fast) ease,
-    transform 60ms ease;
+    transform var(--dur-fast) ease;
 }
 
 button:active:not(:disabled) {
@@ -440,16 +558,13 @@ button:focus-visible {
   transition: background-color var(--dur-fast) ease;
 }
 
+/* The search palette's backdrop; dialogs use animate-fade and animate-pop on DialogFrame. */
 .backdrop {
   animation: gm-fade var(--dur) ease-out;
 }
 
-.backdrop > .dialog {
-  animation: gm-pop var(--dur-slow) var(--ease-out);
-}
-
 .menu {
-  animation: gm-drop var(--dur) var(--ease-out);
+  animation: gm-drop var(--dur-fast) var(--ease-out);
   transform-origin: top left;
 }
 
@@ -490,6 +605,12 @@ button:focus-visible {
   }
 }
 
+@keyframes gm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -511,3 +632,7 @@ body.dragging * {
   outline-offset: -0.125rem;
   background: var(--bg-hover);
 }
+
+/* Tailwind's classes come last, so a class on an element wins over a global rule of the same
+   specificity. Only src/ is scanned for class names. */
+@tailwind utilities source("./");

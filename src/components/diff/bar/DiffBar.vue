@@ -9,7 +9,7 @@ import OpenFileButton from "./OpenFileButton.vue";
 
 <template>
   <header class="bar">
-    <DiffPath class="grow" />
+    <DiffPath class="wide" />
     <ConflictTag />
     <MergeTag />
     <OpenFileButton />
@@ -26,7 +26,7 @@ import OpenFileButton from "./OpenFileButton.vue";
   border-bottom: 0.0625rem solid var(--border);
 }
 
-.grow {
+.wide {
   flex: 1;
   min-width: 0;
 }

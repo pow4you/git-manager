@@ -17,7 +17,7 @@ async function browse() {
 <template>
   <DialogField :label="label">
     <span class="row">
-      <DialogInput v-model="model" class="grow" spellcheck="false" :disabled="disabled" />
+      <DialogInput v-model="model" class="wide" spellcheck="false" :disabled="disabled" />
       <button type="button" :disabled="disabled" @click="browse">{{ t("common.browse") }}</button>
     </span>
   </DialogField>
@@ -29,7 +29,7 @@ async function browse() {
   gap: var(--s5);
 }
 
-.grow {
+.wide {
   flex: 1;
   min-width: 0;
 }

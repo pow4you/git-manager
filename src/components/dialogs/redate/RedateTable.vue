@@ -8,7 +8,7 @@ const r = useRedate();
 </script>
 
 <template>
-  <div class="table">
+  <div class="rows">
     <table>
       <thead>
         <tr>
@@ -26,7 +26,7 @@ const r = useRedate();
 </template>
 
 <style scoped>
-.table {
+.rows {
   flex: 1;
   min-height: 0;
   overflow: auto;

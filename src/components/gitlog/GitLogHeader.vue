@@ -20,7 +20,7 @@ const openFolder = () => api.openLogFolder().catch((e) => useNoticesStore().fail
     </div>
     <p class="muted">{{ t("gitLog.intro") }}</p>
     <div class="filters">
-      <FilterInput v-model="log.query" class="filter" :placeholder="t('gitLog.filter')" />
+      <FilterInput v-model="log.query" class="query" :placeholder="t('gitLog.filter')" />
       <DialogCheck v-model="log.thisRepo">{{ t("gitLog.thisRepo") }}</DialogCheck>
       <DialogCheck v-model="log.changesOnly">{{ t("gitLog.changesOnly") }}</DialogCheck>
     </div>
@@ -59,7 +59,7 @@ p {
   gap: var(--s8) var(--s21);
 }
 
-.filter {
+.query {
   flex: 0 1 21rem;
 }
 </style>

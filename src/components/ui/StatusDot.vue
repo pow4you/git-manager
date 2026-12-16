@@ -71,7 +71,7 @@ const tone = computed(() => {
 .busy {
   border: 0.125rem solid var(--warn);
   border-right-color: transparent;
-  animation: status-dot-turn 0.9s linear infinite;
+  animation: status-dot-turn var(--dur-loop) linear infinite;
 }
 
 @keyframes status-dot-turn {

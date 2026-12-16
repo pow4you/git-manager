@@ -11,7 +11,7 @@ const fixed = computed(() => r.unitOf(props.card).whole);
 </script>
 
 <template>
-  <div class="lines" :class="{ fixed }">
+  <div class="lines" :class="{ whole: fixed }">
     <CardLine v-for="(l, k) in r.shownLines(card)" :key="l.id || k" :card="card" :line="l" />
   </div>
 </template>
@@ -28,7 +28,7 @@ const fixed = computed(() => r.unitOf(props.card).whole);
   padding: var(--s2) 0;
 }
 
-.lines.fixed :deep(.line) {
+.lines.whole :deep(.line) {
   cursor: default;
 }
 </style>

@@ -27,7 +27,7 @@ defineProps<{
 <template>
   <button
     class="tb"
-    :class="{ primary, pressed: pressed || open, icon: iconOnly, collapse: collapse === true, 'collapse-late': collapse === 'late' }"
+    :class="{ primary, pressed: pressed || open, icon: iconOnly, narrow: collapse === true, 'narrow-late': collapse === 'late' }"
     :aria-pressed="pressed === undefined ? undefined : pressed"
     :aria-expanded="open === undefined ? undefined : open"
     :aria-label="iconOnly || collapse ? label : undefined"
@@ -78,22 +78,22 @@ defineProps<{
 
 /* A narrow window keeps the icons of the secondary buttons and drops their labels. */
 @container toolbar (max-width: 80rem) {
-  .tb.collapse .text {
+  .tb.narrow .text {
     display: none;
   }
 
-  .tb.collapse {
+  .tb.narrow {
     min-width: var(--h-tool);
     padding: 0 var(--s5);
   }
 }
 
 @container toolbar (max-width: 60rem) {
-  .tb.collapse-late .text {
+  .tb.narrow-late .text {
     display: none;
   }
 
-  .tb.collapse-late {
+  .tb.narrow-late {
     min-width: var(--h-tool);
     padding: 0 var(--s5);
   }

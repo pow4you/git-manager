@@ -31,7 +31,7 @@ const repo = useRepoStore();
 }
 
 .spin {
-  animation: spin 1s linear infinite;
+  animation: spin var(--dur-loop) linear infinite;
 }
 
 @keyframes spin {

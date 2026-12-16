@@ -33,7 +33,7 @@ const title = computed(() => {
 }
 
 .spinning svg {
-  animation: spin 1s linear infinite;
+  animation: spin var(--dur-loop) linear infinite;
 }
 
 @keyframes spin {

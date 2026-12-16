@@ -5,12 +5,12 @@ defineProps<{ type: "number" | "date"; min?: number; disabled?: boolean }>();
 </script>
 
 <template>
-  <input v-if="type === 'number'" v-model.number="value" type="number" :min="min" :disabled="disabled" class="inline num" />
-  <input v-else v-model="value" type="date" :disabled="disabled" class="inline" />
+  <input v-if="type === 'number'" v-model.number="value" type="number" :min="min" :disabled="disabled" class="field num" />
+  <input v-else v-model="value" type="date" :disabled="disabled" class="field" />
 </template>
 
 <style scoped>
-.inline {
+.field {
   font: inherit;
   color: inherit;
   background: var(--bg);
