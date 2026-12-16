@@ -1,11 +1,14 @@
 <script setup lang="ts">
-// Box: a dialog's title, and what goes under it (slot).
+// Box: a dialog's title, and what goes under it (slot). The title names the dialog for screen
+// readers (Reka's DialogTitle), so it sits inside a DialogFrame.
+import { DialogTitle } from "reka-ui";
+
 defineProps<{ title: string }>();
 </script>
 
 <template>
   <header>
-    <h2>{{ title }}</h2>
+    <DialogTitle as="h2">{{ title }}</DialogTitle>
     <slot />
   </header>
 </template>

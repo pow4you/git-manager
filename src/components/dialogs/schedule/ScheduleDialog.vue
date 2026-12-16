@@ -3,6 +3,7 @@
 // drip-feed how far apart, with the plan), and Queue.
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
+import { DialogTitle } from "reka-ui";
 import DialogFrame from "@/components/ui/dialog/DialogFrame.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import DailyRow from "./DailyRow.vue";
@@ -20,7 +21,7 @@ const s = provideSchedule(props.request);
 <template>
   <DialogFrame :label="s.title" :busy="s.busy" :width="s.mode === 'drip' ? 40 : 30" :vh="90" @close="s.close">
     <form class="sheet" :class="s.mode" @submit.prevent="s.queue">
-      <h2>{{ s.title }}</h2>
+      <DialogTitle as="h2">{{ s.title }}</DialogTitle>
       <ScheduleExplained />
       <StartRow />
       <p v-if="s.tooEarly" class="error">{{ t("dialogs.schedule.tooEarly") }}</p>
