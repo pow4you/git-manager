@@ -8,6 +8,7 @@ import DialogSelect from "../shared/DialogSelect.vue";
 import FieldHint from "../shared/FieldHint.vue";
 import AccountField from "./AccountField.vue";
 import { usePublish } from "./publish";
+import SelectOption from "@/components/ui/SelectOption.vue";
 
 const p = usePublish();
 </script>
@@ -16,9 +17,9 @@ const p = usePublish();
   <AccountField />
   <DialogField :label="t('dialogs.publish.owner')">
     <DialogSelect v-model="p.owner" :disabled="p.busy || !p.info">
-      <option v-for="o in p.info?.owners ?? []" :key="o" :value="o">
+      <SelectOption v-for="o in p.info?.owners ?? []" :key="o" :value="o">
         {{ o === p.account ? t("dialogs.publish.you", { owner: o }) : o }}
-      </option>
+      </SelectOption>
     </DialogSelect>
   </DialogField>
   <DialogField :label="t('dialogs.publish.name')">

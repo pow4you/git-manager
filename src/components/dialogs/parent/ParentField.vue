@@ -4,6 +4,7 @@ import { t } from "@/i18n";
 import DialogField from "../shared/DialogField.vue";
 import DialogSelect from "../shared/DialogSelect.vue";
 import { useParent } from "./parent";
+import SelectOption from "@/components/ui/SelectOption.vue";
 
 const p = useParent();
 </script>
@@ -11,8 +12,8 @@ const p = useParent();
 <template>
   <DialogField :label="t('dialogs.parent.parent')">
     <DialogSelect v-model="p.parent" :disabled="p.busy">
-      <option value="">{{ t("dialogs.parent.none") }}</option>
-      <option v-for="b in p.options" :key="b" :value="b">{{ b }}</option>
+      <SelectOption value="">{{ t("dialogs.parent.none") }}</SelectOption>
+      <SelectOption v-for="b in p.options" :key="b" :value="b">{{ b }}</SelectOption>
     </DialogSelect>
   </DialogField>
 </template>

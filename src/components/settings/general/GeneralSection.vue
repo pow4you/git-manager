@@ -14,6 +14,7 @@ import { useSettingsStore } from "@/stores/settings";
 import { useSettingsFormStore } from "@/stores/settingsForm";
 import ForgeHostsRow from "./ForgeHostsRow.vue";
 import ThemeSwitch from "./ThemeSwitch.vue";
+import SelectOption from "@/components/ui/SelectOption.vue";
 
 const form = useSettingsFormStore();
 const settings = useSettingsStore();
@@ -66,10 +67,10 @@ const LOG_LEVELS: LogLevel[] = ["", "error", "warn", "info", "debug", "trace"];
     >
     <SettingRow :label="t('settings.general.logLevel')">
       <SettingSelect
-        :value="settings.values.logLevel"
-        @change="form.update({ logLevel: ($event.target as HTMLSelectElement).value as LogLevel })"
+        :model-value="settings.values.logLevel"
+        @update:model-value="form.update({ logLevel: $event as LogLevel })"
       >
-        <option v-for="l in LOG_LEVELS" :key="l" :value="l">{{ t(`settings.general.logLevels.${l || "default"}`) }}</option>
+        <SelectOption v-for="l in LOG_LEVELS" :key="l" :value="l">{{ t(`settings.general.logLevels.${l || "default"}`) }}</SelectOption>
       </SettingSelect>
       <SettingHint>{{ t("settings.general.logLevelHint") }}</SettingHint>
     </SettingRow>

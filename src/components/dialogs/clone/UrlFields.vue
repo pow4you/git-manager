@@ -5,6 +5,7 @@ import DialogField from "../shared/DialogField.vue";
 import DialogInput from "../shared/DialogInput.vue";
 import DialogSelect from "../shared/DialogSelect.vue";
 import { useClone } from "./clone";
+import SelectOption from "@/components/ui/SelectOption.vue";
 
 const c = useClone();
 </script>
@@ -15,8 +16,8 @@ const c = useClone();
   </DialogField>
   <DialogField :label="t('dialogs.clone.signInAs')">
     <DialogSelect v-model="c.login" :disabled="c.busy">
-      <option value="">{{ t("dialogs.clone.anyAccount") }}</option>
-      <option v-for="a in c.accounts" :key="a" :value="a">{{ a }}</option>
+      <SelectOption value="">{{ t("dialogs.clone.anyAccount") }}</SelectOption>
+      <SelectOption v-for="a in c.accounts" :key="a" :value="a">{{ a }}</SelectOption>
     </DialogSelect>
   </DialogField>
 </template>

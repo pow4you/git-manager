@@ -4,6 +4,7 @@ import { t } from "@/i18n";
 import DialogField from "../shared/DialogField.vue";
 import DialogSelect from "../shared/DialogSelect.vue";
 import { useBranch } from "./branch";
+import SelectOption from "@/components/ui/SelectOption.vue";
 
 const b = useBranch();
 </script>
@@ -11,10 +12,10 @@ const b = useBranch();
 <template>
   <DialogField :label="t('dialogs.branch.startFrom')">
     <DialogSelect v-model="b.start" :disabled="b.busy">
-      <option v-if="b.isCommit" :value="b.start">{{ t("dialogs.branch.commit", { label: b.commitLabel }) }}</option>
-      <option v-for="s in b.startOptions" :key="s" :value="s">
+      <SelectOption v-if="b.isCommit" :value="b.start">{{ t("dialogs.branch.commit", { label: b.commitLabel }) }}</SelectOption>
+      <SelectOption v-for="s in b.startOptions" :key="s" :value="s">
         {{ s === b.current ? t("dialogs.branch.currentBranch", { branch: s }) : s }}
-      </option>
+      </SelectOption>
     </DialogSelect>
   </DialogField>
 </template>

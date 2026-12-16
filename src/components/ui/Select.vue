@@ -2,25 +2,19 @@
 // Element: a choice from a list. Closed it is one of our buttons (ui/Button); open, the list sits
 // over it with the chosen option under the pointer. Arrow keys, Home and End, and typing the first
 // letters work as in a native select. Behaviour from Reka UI's Select; Escape goes through our layer
-// stack (src/layers.ts), so it closes the list and not the view behind it. An option may be "" (none).
-import { CheckIcon, ChevronDownIcon } from "lucide-vue-next";
-import {
-  SelectContent,
-  SelectItem,
-  SelectItemIndicator,
-  SelectItemText,
-  SelectRoot,
-  SelectTrigger,
-  SelectValue,
-  SelectViewport,
-} from "reka-ui";
+// stack (src/layers.ts), so it closes the list and not the view behind it. The options come as a list
+// (options) or as SelectOption elements in the slot; one may be "" (none).
+import { ChevronDownIcon } from "lucide-vue-next";
+import { SelectContent, SelectRoot, SelectTrigger, SelectValue, SelectViewport } from "reka-ui";
 import { ref } from "vue";
 import { useEscapeLayer } from "@/layers";
 import Button from "./Button.vue";
+import SelectOption from "./SelectOption.vue";
+import { fromKey, toKey } from "./select";
 
 // Classes and attributes from the box (a width, say) go on the button.
 defineOptions({ inheritAttrs: false });
-defineProps<{ options: { value: string; label: string; disabled?: boolean }[]; disabled?: boolean; label?: string }>();
+defineProps<{ options?: { value: string; label: string; disabled?: boolean }[]; disabled?: boolean; label?: string }>();
 const value = defineModel<string>({ required: true });
 
 const open = ref(false);
@@ -28,11 +22,6 @@ useEscapeLayer(
   () => (open.value = false),
   () => open.value,
 );
-
-/** Reka keeps "" for "nothing chosen", so an option with the value "" goes by this key. */
-const NONE = "\u0000none";
-const toKey = (v: string) => (v === "" ? NONE : v);
-const fromKey = (k: unknown) => (k === NONE ? "" : String(k));
 </script>
 
 <template>
@@ -47,18 +36,8 @@ const fromKey = (k: unknown) => (k === NONE ? "" : String(k));
          outside-click and focus rules count it as theirs. Reka places it fixed, so nothing clips it. -->
     <SelectContent class="z-50 p-5 bg-bg text-fg border border-border rounded-8 shadow-pop animate-drop">
       <SelectViewport>
-        <SelectItem
-          v-for="o in options"
-          :key="o.value"
-          :value="toKey(o.value)"
-          :disabled="o.disabled"
-          class="flex items-center gap-8 py-5 pl-8 pr-13 rounded-8 cursor-default outline-none select-none data-highlighted:bg-bg-hover data-disabled:opacity-50"
-        >
-          <span class="inline-flex shrink-0 size-fold">
-            <SelectItemIndicator><CheckIcon class="text-accent" :size="14" aria-hidden="true" /></SelectItemIndicator>
-          </span>
-          <SelectItemText>{{ o.label }}</SelectItemText>
-        </SelectItem>
+        <SelectOption v-for="o in options" :key="o.value" :value="o.value" :disabled="o.disabled">{{ o.label }}</SelectOption>
+        <slot />
       </SelectViewport>
     </SelectContent>
   </SelectRoot>

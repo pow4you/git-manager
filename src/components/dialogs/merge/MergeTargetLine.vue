@@ -2,6 +2,7 @@
 // Box: "into [target]", with the target to choose.
 import HeadSelect from "../shared/HeadSelect.vue";
 import { useMerge } from "./merge";
+import SelectOption from "@/components/ui/SelectOption.vue";
 
 const m = useMerge();
 </script>
@@ -10,7 +11,7 @@ const m = useMerge();
   <i18n-t keypath="dialogs.merge.into" tag="label" class="target">
     <template #target>
       <HeadSelect v-model="m.target" :disabled="m.busy">
-        <option v-for="b in m.targets" :key="b" :value="b">{{ b }}</option>
+        <SelectOption v-for="b in m.targets" :key="b" :value="b">{{ b }}</SelectOption>
       </HeadSelect>
     </template>
   </i18n-t>

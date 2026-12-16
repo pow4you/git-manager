@@ -5,6 +5,7 @@ import AvatarImg from "@/components/ui/AvatarImg.vue";
 import DialogField from "../shared/DialogField.vue";
 import DialogSelect from "../shared/DialogSelect.vue";
 import { usePublish } from "./publish";
+import SelectOption from "@/components/ui/SelectOption.vue";
 
 const p = usePublish();
 </script>
@@ -14,7 +15,7 @@ const p = usePublish();
     <span class="row">
       <AvatarImg :login="p.account" :size="1.25" />
       <DialogSelect v-model="p.account" class="wide" :disabled="p.busy || !p.accounts.length">
-        <option v-for="a in p.accounts" :key="a" :value="a">{{ a }}</option>
+        <SelectOption v-for="a in p.accounts" :key="a" :value="a">{{ a }}</SelectOption>
       </DialogSelect>
     </span>
   </DialogField>

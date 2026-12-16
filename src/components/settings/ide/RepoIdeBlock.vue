@@ -15,8 +15,8 @@ const form = useSettingsFormStore();
     <SubTitle>{{ t("settings.ide.forRepo", { repo: form.repoName }) }}</SubTitle>
     <IdeSelect
       :empty="t('settings.ide.useDefault')"
-      :value="form.repoChoice?.id ?? ''"
-      @change="form.setRepoIde(($event.target as HTMLSelectElement).value)"
+      :model-value="form.repoChoice?.id ?? ''"
+      @update:model-value="form.setRepoIde($event)"
     />
     <MissingIdeNote :choice="form.repoChoice" />
     <CustomCommandRows v-if="form.repoChoice?.id === 'custom'" scope="repo" />

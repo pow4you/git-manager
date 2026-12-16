@@ -4,6 +4,7 @@ import { t } from "@/i18n";
 import DialogField from "../shared/DialogField.vue";
 import DialogSelect from "../shared/DialogSelect.vue";
 import { useSync } from "./sync";
+import SelectOption from "@/components/ui/SelectOption.vue";
 
 const s = useSync();
 </script>
@@ -11,7 +12,7 @@ const s = useSync();
 <template>
   <DialogField :label="t('dialogs.sync.from')">
     <DialogSelect v-model="s.base" :disabled="s.loading">
-      <option v-for="b in s.bases" :key="b" :value="b">{{ b }}</option>
+      <SelectOption v-for="b in s.bases" :key="b" :value="b">{{ b }}</SelectOption>
     </DialogSelect>
   </DialogField>
 </template>
