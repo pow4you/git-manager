@@ -17,5 +17,6 @@
   "dropBranch": "Merge into {branch}...",
   "dropCommit": "Move or copy to {branch}...",
   "browse": "Browse...",
+  "runs": "Runs:",
   "stop": "Stop"
 }
