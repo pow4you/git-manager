@@ -240,8 +240,9 @@ pub fn parse_level(name: &str) -> Option<LevelFilter> {
     name.trim().parse().ok()
 }
 
-/// Log every panic (thread, location, message, backtrace) at `error`, then run the previous
-/// hook. Call once, after [`init`].
+/// Log every panic (thread, location, message, backtrace) at `error`, write a crash file for a
+/// report ([`crate::feedback::record_crash`]), then run the previous hook. Call once, after
+/// [`init`].
 pub fn install_panic_hook() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -256,13 +257,15 @@ pub fn install_panic_hook() {
             .location()
             .map(|l| format!("{}:{}", l.file(), l.line()))
             .unwrap_or_else(|| "?".into());
+        let backtrace = std::backtrace::Backtrace::force_capture().to_string();
+        let name = thread.name().unwrap_or("?");
         log::error!(
-            "panic on thread {} at {location}: {}\n{}",
-            thread.name().unwrap_or("?"),
+            "panic on thread {name} at {location}: {}\n{backtrace}",
             crate::redact::secrets(&message),
-            std::backtrace::Backtrace::force_capture()
         );
         log::logger().flush();
+        // Kept for a report at the next start (release builds abort right after this hook).
+        crate::feedback::record_crash(name, &location, &message, &backtrace);
         previous(info);
     }));
 }

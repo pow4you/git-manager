@@ -36,7 +36,7 @@ onMounted(form.start);
         {{ t(`settings.sections.${s}`) }}
       </Button>
     </nav>
-    <div class="overflow-auto pt-13 px-21 pb-21 max-w-[47.5rem]">
+    <div class="overflow-auto pt-13 px-21 pb-21 max-w-[48.5rem]">
       <UnsavedChanges />
       <p
         v-if="form.message"

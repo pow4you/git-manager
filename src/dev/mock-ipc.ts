@@ -337,6 +337,7 @@ export function installMockIpc() {
     graphStashes: true,
     logLevel: "" as Settings["logLevel"],
     forgeHosts: {} as Settings["forgeHosts"],
+    offerReports: true,
   };
   // A rough copy of the backend's naming rule (branching.rs), enough for the mock.
   const VERBS: Record<string, string> = { add: "feat", fix: "fix", update: "chore", bump: "chore", document: "docs", test: "test", refactor: "refactor", rename: "refactor", tweak: "feat" };
@@ -1224,6 +1225,22 @@ export function installMockIpc() {
         return { version: "0.1.0", gitVersion: "2.45.1.windows.1", configDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager", logDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager/logs" };
       case "log_frontend":
         return null;
+      // `?crash`: a crash from the last run is waiting to be reported.
+      case "take_crash_reports":
+        return new URLSearchParams(location.search).has("crash")
+          ? [{ at: "2026-12-17T09:12:44.103Z", version: "0.1.0", os: "windows x86_64", thread: "tokio-runtime-worker", location: "src\\graph.rs:412", message: "index out of bounds: the len is 3 but the index is 3", backtrace: "   0: std::backtrace::Backtrace::force_capture\n   1: git_manager_lib::logging::install_panic_hook::{{closure}}\n   2: git_manager_lib::graph::layout" }]
+          : [];
+      case "report_context":
+        await sleep(150);
+        return {
+          version: "0.1.0",
+          os: "windows x86_64",
+          gitVersion: "2.45.1.windows.1",
+          log: (a.logLines as number) > 0 ? "2026-12-17T09:12:40.001Z INFO  [main] git_manager_lib: git-manager 0.1.0 started (App, windows x86_64), log level info\n2026-12-17T09:12:41.554Z WARN  [tokio-runtime-worker] git_manager_lib::forge::http: GET /repos/acme/web/pulls answered 502 in 811 ms" : "",
+        };
+      case "send_feedback":
+        await sleep(600);
+        return { number: 128, url: "https://github.com/pow4you/git-manager/issues/128" };
       case "git_log":
         return mockGitLog();
       case "open_log_folder":

@@ -32,6 +32,7 @@ mod cleanup;
 mod cloning;
 mod commit_plan;
 mod commits;
+mod feedback;
 mod find;
 mod forge;
 mod git;
@@ -1592,6 +1593,37 @@ fn log_frontend(level: String, message: String) {
     log::log!(target: "git_manager_lib::frontend", level, "{}", redact::secrets(&message));
 }
 
+/// The crashes recorded since the last start, oldest first; each is returned once.
+#[tauri::command]
+fn take_crash_reports(app: AppHandle) -> Result<Vec<feedback::Crash>, String> {
+    Ok(feedback::take_crashes(&config_dir(&app)?))
+}
+
+/// Versions and, when `log_lines` > 0, the end of the log, masked, for a report.
+#[tauri::command]
+async fn report_context(app: AppHandle, log_lines: usize) -> Result<feedback::ReportContext, String> {
+    let version = app.package_info().version.to_string();
+    let dir = config_dir(&app)?;
+    blocking(move || {
+        let git_version = git::run(&std::env::temp_dir(), &["--version"])
+            .map(|v| v.trim().trim_start_matches("git version ").to_string())
+            .unwrap_or_else(|e| e);
+        Ok(feedback::ReportContext {
+            version,
+            os: feedback::os_label(),
+            git_version,
+            log: feedback::log_tail(&dir, log_lines),
+        })
+    })
+    .await
+}
+
+/// File a report as an issue on the app's GitHub repository, as `login`.
+#[tauri::command]
+async fn send_feedback(login: String, title: String, body: String) -> Result<feedback::Sent, String> {
+    blocking(move || feedback::send(&login, &title, &body)).await
+}
+
 /// Start the app: set up logging and the panic hook, then either run the queue headless
 /// (`--run-queue`) or open the window and serve the frontend's commands.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -1757,6 +1789,9 @@ pub fn run() {
             create_pr,
             git_call_history,
             log_frontend,
+            take_crash_reports,
+            report_context,
+            send_feedback,
     ]);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -1769,6 +1804,9 @@ pub fn run() {
                 logging::Process::App,
                 settings.as_ref().map(|s| s.log_level.as_str()),
             );
+            if let Some(dir) = &dir {
+                feedback::install(dir);
+            }
             logging::install_panic_hook();
             if let Some(s) = &settings {
                 branching::install(&s.repo_branching);

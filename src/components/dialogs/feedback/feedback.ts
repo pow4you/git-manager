@@ -1,0 +1,127 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { computed, reactive, ref, watch } from "vue";
+import type { ReportContext } from "@/api";
+import { api, errorText } from "@/api";
+import type { ReportKind } from "@/feedback";
+import { BODY_MAX, issueUrl, reportBody, reportTitle } from "@/feedback";
+import { t } from "@/i18n";
+import type { DialogRequest } from "@/stores/dialogs";
+import { useDialogsStore } from "@/stores/dialogs";
+import { useFeedbackStore } from "@/stores/feedback";
+import { useNoticesStore } from "@/stores/notices";
+import { dialogContext, dialogTask } from "../shared/dialogContext";
+
+/** How many log lines "Include the log" adds. */
+export const LOG_LINES = 100;
+
+/**
+ * Feedback: a bug, an idea or a crash, with what the user ticks attached (versions, this
+ * session's errors, crashes of earlier runs, the end of the log), filed as a GitHub issue with
+ * one of the user's github.com accounts, or opened prefilled in the browser.
+ */
+function create(request: DialogRequest<"feedback">) {
+  const dialogs = useDialogsStore();
+  const feedback = useFeedbackStore();
+  const notices = useNoticesStore();
+  const { busy, error, run } = dialogTask();
+
+  const kind = ref<ReportKind>(request.report ?? "bug");
+  const title = ref(kind.value === "crash" ? (feedback.crashes[feedback.crashes.length - 1]?.message.split("\n")[0].slice(0, 80) ?? "") : "");
+  const description = ref("");
+
+  const includeSystem = ref(true);
+  const includeErrors = ref(kind.value !== "idea" && feedback.errors.length > 0);
+  const includeCrashes = ref(kind.value === "crash" && feedback.crashes.length > 0);
+  const includeLog = ref(false);
+  // Ideas rarely need errors; switching kind follows that until a box is ticked by hand.
+  watch(kind, (k) => {
+    if (k === "idea") includeErrors.value = false;
+    if (k === "crash") includeCrashes.value = feedback.crashes.length > 0;
+  });
+
+  const context = ref<ReportContext | null>(null);
+  let token = 0;
+  watch(
+    includeLog,
+    async (log) => {
+      const mine = ++token;
+      try {
+        const c = await api.reportContext(log ? LOG_LINES : 0);
+        if (mine === token) context.value = c;
+      } catch (e) {
+        if (mine === token) error.value = errorText(e);
+      }
+    },
+    { immediate: true },
+  );
+
+  /** github.com logins from the profiles; reports go out as one of them. */
+  const accounts = ref<string[]>([]);
+  /** A login, or "" for the browser. */
+  const sendAs = ref("");
+  void api
+    .listProfiles()
+    .then((list) => {
+      accounts.value = [...new Set(list.filter((p) => p.login && (p.host || "github.com") === "github.com").map((p) => p.login))];
+      if (accounts.value.length && !sendAs.value) sendAs.value = accounts.value[0];
+    })
+    .catch(() => undefined);
+
+  const body = computed(() =>
+    reportBody({
+      kind: kind.value,
+      description: description.value,
+      context: includeSystem.value ? context.value : null,
+      errors: includeErrors.value ? feedback.errors : [],
+      crashes: includeCrashes.value ? feedback.crashes : [],
+      log: includeLog.value ? context.value?.log : "",
+    }),
+  );
+  const fullTitle = computed(() => reportTitle(kind.value, title.value));
+  const tooLong = computed(() => body.value.length > BODY_MAX);
+  const blocked = computed(() => !title.value.trim() || tooLong.value || (includeLog.value && !context.value?.log && !error.value));
+
+  const close = () => dialogs.close(request);
+  async function submit() {
+    if (busy.value || blocked.value) return;
+    await run(async () => {
+      if (sendAs.value) {
+        const sent = await api.sendFeedback(sendAs.value, fullTitle.value, body.value);
+        close();
+        notices.say(t("dialogs.feedback.sent", { number: sent.number }), { url: sent.url });
+        return;
+      }
+      const { url, fits } = issueUrl(fullTitle.value, body.value, t("dialogs.feedback.pasteHere"));
+      if (!fits) await navigator.clipboard.writeText(body.value);
+      await openUrl(url);
+      close();
+      notices.say(t(fits ? "dialogs.feedback.openedBrowser" : "dialogs.feedback.copiedBrowser"));
+    });
+  }
+
+  return reactive({
+    busy,
+    error,
+    kind,
+    title,
+    description,
+    includeSystem,
+    includeErrors,
+    includeCrashes,
+    includeLog,
+    errorCount: computed(() => feedback.errors.length),
+    crashCount: computed(() => feedback.crashes.length),
+    accounts,
+    sendAs,
+    body,
+    fullTitle,
+    tooLong,
+    blocked,
+    close,
+    submit,
+  });
+}
+
+const context = dialogContext<ReturnType<typeof create>>("feedback");
+export const provideFeedback = (request: DialogRequest<"feedback">) => context.provide(create(request));
+export const useFeedback = context.use;

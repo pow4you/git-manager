@@ -15,6 +15,7 @@ import CommitTargetDialog from "@/components/dialogs/commitTarget/CommitTargetDi
 import CompleteCloneDialog from "@/components/dialogs/completeClone/CompleteCloneDialog.vue";
 import ConfirmDialog from "@/components/dialogs/confirm/ConfirmDialog.vue";
 import CreatePrDialog from "@/components/dialogs/createPr/CreatePrDialog.vue";
+import FeedbackDialog from "@/components/dialogs/feedback/FeedbackDialog.vue";
 import MergeDialog from "@/components/dialogs/merge/MergeDialog.vue";
 import NewRepoDialog from "@/components/dialogs/newRepo/NewRepoDialog.vue";
 import ParentDialog from "@/components/dialogs/parent/ParentDialog.vue";
@@ -43,6 +44,7 @@ const components: Record<DialogKind, Component> = {
   commitTarget: CommitTargetDialog,
   confirm: ConfirmDialog,
   createPr: CreatePrDialog,
+  feedback: FeedbackDialog,
   merge: MergeDialog,
   newRepo: NewRepoDialog,
   parent: ParentDialog,
@@ -60,7 +62,7 @@ const components: Record<DialogKind, Component> = {
 };
 
 /** Dialogs that also work without an open repository; the others wait for its branches. */
-const standalone = new Set<DialogKind>(["newRepo", "clone", "confirm"]);
+const standalone = new Set<DialogKind>(["newRepo", "clone", "confirm", "feedback"]);
 const ready = (kind: DialogKind) => standalone.has(kind) || (!!repos.current && !!repo.branchInfo);
 
 // Dialogs belong to the repository they were opened in. Questions are answered "no".

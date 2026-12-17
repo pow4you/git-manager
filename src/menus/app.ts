@@ -5,6 +5,7 @@ import { t } from "@/i18n";
 import type { ShortcutId } from "@/shortcuts";
 import { SHORTCUT_IDS, shortcutLabel } from "@/shortcuts";
 import { useDialogsStore } from "@/stores/dialogs";
+import { useFeedbackStore } from "@/stores/feedback";
 import { useGithubStore } from "@/stores/github";
 import { useGitLogStore } from "@/stores/gitLog";
 import { useHistoryStore } from "@/stores/history";
@@ -139,6 +140,7 @@ export function appActions(): AppAction[] {
       },
     },
     { id: "settings", label: t("menus.app.settings"), run: () => ui.openSettings() },
+    { id: "feedback", label: t("menus.app.feedback"), run: () => useFeedbackStore().open() },
   );
   // Every action with a shortcut shows it.
   for (const a of out) if (!a.shortcut && isShortcut(a.id)) a.shortcut = shortcutLabel(a.id);

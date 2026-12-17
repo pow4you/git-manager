@@ -918,6 +918,8 @@ export interface Settings {
   logLevel: LogLevel;
   /** Hosts other than github.com and gitlab.com, and what runs there. */
   forgeHosts: Record<string, ForgeKind>;
+  /** Offer to report crashes and uncaught errors; nothing is sent without the user seeing it. */
+  offerReports: boolean;
 }
 
 export type LogLevel = "" | "error" | "warn" | "info" | "debug" | "trace";
@@ -959,6 +961,32 @@ export interface AboutInfo {
   configDir: string;
   /** Where the log files are. */
   logDir: string;
+}
+
+/** A panic of the backend, recorded by the panic hook and offered for a report at the next start. */
+export interface Crash {
+  /** ISO 8601 UTC. */
+  at: string;
+  version: string;
+  os: string;
+  thread: string;
+  location: string;
+  message: string;
+  backtrace: string;
+}
+
+/** What a report can say about the app and the computer; `log` is masked and empty unless asked for. */
+export interface ReportContext {
+  version: string;
+  os: string;
+  gitVersion: string;
+  log: string;
+}
+
+/** An issue filed from the feedback dialog. */
+export interface SentReport {
+  number: number;
+  url: string;
 }
 
 /** The start of the error of a read that needs file contents a partial clone has not downloaded (`git::NOT_DOWNLOADED`). */
@@ -1183,6 +1211,10 @@ export const api = {
   openLogFolder: () => invoke<void>("open_log_folder"),
   logFrontend: (level: "error" | "warn" | "info", message: string) =>
     invoke<void>("log_frontend", { level, message }).catch(() => undefined),
+  takeCrashReports: () => invoke<Crash[]>("take_crash_reports"),
+  reportContext: (logLines: number) => invoke<ReportContext>("report_context", { logLines }),
+  sendFeedback: (login: string, title: string, body: string) =>
+    invoke<SentReport>("send_feedback", { login, title, body }),
   openInIde: (repo: string, file?: string, line?: number) =>
     invoke<null>("open_in_ide", { repo, file: file ?? null, line: line ?? null }),
 };

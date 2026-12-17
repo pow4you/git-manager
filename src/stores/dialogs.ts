@@ -56,6 +56,8 @@ export interface DialogPayloads {
   release: { tag: string | null };
   /** Files from this computer onto a draft release. */
   attachFiles: { release: Release };
+  /** A bug report, an idea, or a report of crashes from earlier runs. */
+  feedback: { report?: "bug" | "idea" | "crash" };
   confirm: ConfirmOptions & { resolve: (ok: boolean) => void };
 }
 export type DialogKind = keyof DialogPayloads;

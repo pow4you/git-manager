@@ -172,6 +172,7 @@
     "showHistory": "Show History",
     "showQueue": "Show scheduled pushes and commits",
     "settings": "Open Settings",
+    "feedback": "Send feedback or report a bug...",
     "graphSearch": "Search the graph...",
     "selectHead": "Select HEAD in History",
     "showDetail": "Show the detail pane",
