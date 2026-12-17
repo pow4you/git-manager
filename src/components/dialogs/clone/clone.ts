@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type { AddedRepo, CloneFolders, CloneProgress, Profile, RemoteHeads, RemoteRepo } from "@/api";
 import { api, errorText } from "@/api";
+import { cloneUrlFor } from "@/cloneUrl";
 import { cloneCommand, everything, formatSize, isEverything, toOptions } from "@/cloneOptions";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
@@ -50,6 +51,8 @@ function create(request: DialogRequest<"clone">) {
   watch(parent, () => (parentProblem.value = null));
   const folder = ref("");
   const url = ref("");
+  /** What is cloned for the pasted URL: a repository page's address becomes its clone URL. */
+  const cloneUrl = computed(() => cloneUrlFor(url.value));
   const login = ref("");
   const profiles = ref<Profile[]>([]);
   const accounts = computed(() => [...new Set(profiles.value.map((p) => p.login).filter(Boolean))]);
@@ -136,7 +139,7 @@ function create(request: DialogRequest<"clone">) {
   let autoFolder = "";
   watch(url, (u) => {
     if (tab.value !== "url") return;
-    if (!folder.value || folder.value === autoFolder) folder.value = autoFolder = folderFor(u);
+    if (!folder.value || folder.value === autoFolder) folder.value = autoFolder = folderFor(cloneUrlFor(u));
   });
 
   async function loadHeads() {
@@ -163,7 +166,7 @@ function create(request: DialogRequest<"clone">) {
   const source = computed(() =>
     tab.value === "github"
       ? selected.value && { url: selected.value.cloneUrl, login: selected.value.account }
-      : url.value.trim() && { url: url.value.trim(), login: login.value || null },
+      : cloneUrl.value && { url: cloneUrl.value, login: login.value || null },
   );
   watch([() => choices.branches, () => source.value && source.value.url], () => void loadHeads());
 
@@ -268,6 +271,7 @@ function create(request: DialogRequest<"clone">) {
     parentProblem,
     folder,
     url,
+    cloneUrl,
     login,
     accounts,
     listErrors,

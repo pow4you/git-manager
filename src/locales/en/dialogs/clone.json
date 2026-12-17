@@ -10,6 +10,7 @@
   "noMatch": "No repository matches.",
   "noRepos": "No repositories.",
   "repoUrl": "Repository URL",
+  "resolved": "Clones {url}",
   "signInAs": "Sign in as",
   "anyAccount": "Whatever Git Credential Manager picks",
   "cloneInto": "Clone into",

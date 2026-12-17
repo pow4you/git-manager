@@ -63,7 +63,10 @@ const c = provideClone(props.request);
       <GithubPicker v-if="c.tab === 'github'" />
       <template v-else>
         <DialogField :label="t('dialogs.clone.repoUrl')">
-          <DialogInput v-model="c.url" placeholder="https://github.com/owner/name.git" spellcheck="false" :disabled="c.busy" />
+          <DialogInput v-model="c.url" placeholder="https://github.com/owner/name" spellcheck="false" :disabled="c.busy" />
+          <FieldHint v-if="c.cloneUrl !== c.url.trim()" class="[overflow-wrap:anywhere]">
+            {{ t("dialogs.clone.resolved", { url: c.cloneUrl }) }}
+          </FieldHint>
         </DialogField>
         <DialogField v-if="c.accounts.length" :label="t('dialogs.clone.signInAs')">
           <DialogSelect v-model="c.login" :disabled="c.busy">
