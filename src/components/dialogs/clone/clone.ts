@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type { AddedRepo, CloneFolders, CloneProgress, Profile, RemoteHeads, RemoteRepo } from "@/api";
 import { api, errorText } from "@/api";
 import { cloneCommand, everything, formatSize, isEverything, toOptions } from "@/cloneOptions";
@@ -28,6 +29,9 @@ export function age(iso: string) {
   return t("dialogs.clone.age.years", { n: Math.floor(days / 365) });
 }
 
+/** Whether `p` is a full path: `C:\…`, `\\server\…` or `/…`. */
+const isFullPath = (p: string) => /^([a-zA-Z]:[\\/]|[\\/])/.test(p);
+
 /** The error of a clone stopped with the Stop button (`git::CANCELLED`). */
 const STOPPED = "Stopped.";
 
@@ -41,6 +45,9 @@ function create(request: DialogRequest<"clone">) {
 
   const tab = ref<"github" | "url">("github");
   const parent = ref(repoList.defaultParent);
+  /** What is wrong with the folder to clone into, shown under it. */
+  const parentProblem = ref<string | null>(null);
+  watch(parent, () => (parentProblem.value = null));
   const folder = ref("");
   const url = ref("");
   const login = ref("");
@@ -88,6 +95,7 @@ function create(request: DialogRequest<"clone">) {
   const picked = ref<string[]>([]);
 
   onMounted(async () => {
+    if (!parent.value) parent.value = await repoList.suggestedParent();
     try {
       profiles.value = await api.listProfiles();
       login.value = accounts.value[0] ?? "";
@@ -168,9 +176,27 @@ function create(request: DialogRequest<"clone">) {
     unlisten ??= await listen<CloneProgress>("clone-progress", (e) => (progress.value = e.payload));
   }
 
+  /** Whether the folder to clone into is usable; asks for one when there is none. */
+  async function checkParent() {
+    if (!parent.value.trim()) {
+      const picked = await openDialog({ directory: true, title: t("dialogs.clone.pickerTitle") });
+      if (typeof picked === "string") parent.value = picked;
+      else {
+        parentProblem.value = t("dialogs.clone.chooseFolder");
+        return false;
+      }
+    }
+    if (!isFullPath(parent.value.trim())) {
+      parentProblem.value = t("dialogs.clone.notFullPath");
+      return false;
+    }
+    return true;
+  }
+
   async function submit() {
     const s = source.value;
     if (busy.value || !s) return;
+    if (!(await checkParent())) return;
     busy.value = true;
     error.value = null;
     progress.value = { phase: t("dialogs.clone.connecting"), percent: 0, overall: 0 };
@@ -239,6 +265,7 @@ function create(request: DialogRequest<"clone">) {
   return reactive({
     tab,
     parent,
+    parentProblem,
     folder,
     url,
     login,
