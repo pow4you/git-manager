@@ -32,6 +32,17 @@ fn approved() -> &'static Mutex<HashSet<String>> {
     SET.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
+/// Accounts whose sign-in window was closed or failed this session. Requests nobody clicked for
+/// (pull requests, checks, avatars) do not open it again; Settings > Accounts > Sign in again
+/// and adding the account do, and clear this.
+fn declined() -> &'static Mutex<HashSet<String>> {
+    static SET: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    SET.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+/// Held while GCM's sign-in runs, so requests that start together open one window, not one each.
+static SIGNING_IN: Mutex<()> = Mutex::new(());
+
 /// The login the repository is set up with on `host` (`credential.https://<host>.username`).
 pub fn login_of(repo: &Path, host: &Host) -> Option<String> {
     git::try_run(repo, &["config", "--get", &credential_key(&host.name)])
@@ -92,10 +103,9 @@ pub(crate) fn approve(dir: &Path, host: &Host, login: &str, token: &str) {
 
 /// Remember a token that was just obtained for an account (see `hub::add_account`).
 pub(crate) fn remember(host: &Host, login: &str, token: &str) {
-    tokens()
-        .lock()
-        .unwrap()
-        .insert(key(&host.name, login), token.to_string());
+    let k = key(&host.name, login);
+    declined().lock().unwrap().remove(&k);
+    tokens().lock().unwrap().insert(k, token.to_string());
 }
 
 /// The token of an account when it is already known this session.
@@ -108,21 +118,48 @@ pub(crate) fn cached(host: &Host, login: &str) -> Option<String> {
 }
 
 /// The token of an account: from the session cache, else from `git credential fill` (GCM may
-/// show its sign-in).
+/// show its sign-in). Once that sign-in was closed or failed, the account is not asked again
+/// this session until the user signs in again (see [`declined`]).
 pub(crate) fn token(dir: &Path, host: &Host, login: &str) -> Result<String, String> {
     if let Some(t) = cached(host, login) {
         return Ok(t);
     }
-    let (_, token) = fill(dir, host, login)?;
-    remember(host, login, &token);
-    Ok(token)
+    let k = key(&host.name, login);
+    let _one_window = SIGNING_IN.lock().unwrap_or_else(|e| e.into_inner());
+    // Another request may have signed in, or been turned down, while this one waited.
+    if let Some(t) = cached(host, login) {
+        return Ok(t);
+    }
+    if declined().lock().unwrap().contains(&k) {
+        return Err(not_signed_in(host, login));
+    }
+    match fill(dir, host, login) {
+        Ok((_, token)) => {
+            remember(host, login, &token);
+            Ok(token)
+        }
+        Err(e) => {
+            log::info!("sign-in for {login} on {} did not finish: {e}", host.name);
+            declined().lock().unwrap().insert(k);
+            Err(format!("{e}. {}", not_signed_in(host, login)))
+        }
+    }
 }
 
-/// Forget an account's token, so the next call asks GCM again.
+/// The error of a request for an account whose sign-in was not finished.
+fn not_signed_in(host: &Host, login: &str) -> String {
+    format!(
+        "Not signed in to {} as {login}. To sign in, use Sign in again in Settings > Accounts.",
+        host.kind.label()
+    )
+}
+
+/// Forget an account's token, so the next call asks GCM again (even after a closed sign-in).
 pub(crate) fn forget(host: &Host, login: &str) {
     let k = key(&host.name, login);
     tokens().lock().unwrap().remove(&k);
     approved().lock().unwrap().remove(&k);
+    declined().lock().unwrap().remove(&k);
 }
 
 /// Drop the stored sign-in for the repo's login in GCM and sign in again.
