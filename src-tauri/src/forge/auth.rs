@@ -1,7 +1,9 @@
 //! Sign-ins through Git Credential Manager: which login a repository uses on a host, and that
 //! login's token, cached in memory for the session only. GCM shows its own sign-in window when
 //! it has no token yet (OAuth on github.com and gitlab.com, a personal access token for
-//! self-hosted GitLab).
+//! self-hosted GitLab), but only for what the user clicked ([`interactive`]): everything else
+//! (pull requests and checks on start, the clone list, pictures) asks GCM for a stored token
+//! only, and without one says "not signed in" with a Sign in button.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -32,13 +34,23 @@ fn approved() -> &'static Mutex<HashSet<String>> {
     SET.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
-/// Accounts whose sign-in window was closed or failed this session. Requests nobody clicked for
-/// (pull requests, checks, avatars) do not open it again; Settings > Accounts > Sign in again
-/// and adding the account do, and clear this.
-fn declined() -> &'static Mutex<HashSet<String>> {
-    static SET: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    SET.get_or_init(|| Mutex::new(HashSet::new()))
+thread_local! {
+    /// Set while [`interactive`] runs: GCM may show its sign-in window.
+    static INTERACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
+
+/// Run `f`, the work of something the user clicked, with GCM allowed to show its sign-in window
+/// when it has no token. Without this GCM is told never to (`GCM_INTERACTIVE=never`).
+pub fn interactive<T>(f: impl FnOnce() -> T) -> T {
+    let before = INTERACTIVE.with(|i| i.replace(true));
+    let out = f();
+    INTERACTIVE.with(|i| i.set(before));
+    out
+}
+
+/// The start of the error of a request whose account has no stored sign-in; the frontend
+/// shows Sign in next to it.
+pub const NOT_SIGNED_IN: &str = "not-signed-in";
 
 /// Held while GCM's sign-in runs, so requests that start together open one window, not one each.
 static SIGNING_IN: Mutex<()> = Mutex::new(());
@@ -68,11 +80,19 @@ pub(crate) fn field<'a>(out: &'a str, name: &str) -> Option<&'a str> {
 }
 
 /// `git credential fill` for a host: the username GCM answered with (or `login`) and the token.
-pub(crate) fn fill(dir: &Path, host: &Host, login: &str) -> Result<(String, String), String> {
-    let out = git::run_with_input(
+/// Without `window` GCM answers from its store only and never shows its sign-in.
+pub(crate) fn fill(
+    dir: &Path,
+    host: &Host,
+    login: &str,
+    window: bool,
+) -> Result<(String, String), String> {
+    let quiet: &[(&str, &str)] = if window { &[] } else { &[("GCM_INTERACTIVE", "never")] };
+    let out = git::run_with_input_env(
         dir,
         &["credential", "fill"],
         request(&host.name, login).as_bytes(),
+        quiet,
     )
     .map_err(|e| format!("Could not get a {} sign-in: {e}", host.kind.label()))?;
     let token = field(&out, "password")
@@ -103,9 +123,10 @@ pub(crate) fn approve(dir: &Path, host: &Host, login: &str, token: &str) {
 
 /// Remember a token that was just obtained for an account (see `hub::add_account`).
 pub(crate) fn remember(host: &Host, login: &str, token: &str) {
-    let k = key(&host.name, login);
-    declined().lock().unwrap().remove(&k);
-    tokens().lock().unwrap().insert(k, token.to_string());
+    tokens()
+        .lock()
+        .unwrap()
+        .insert(key(&host.name, login), token.to_string());
 }
 
 /// The token of an account when it is already known this session.
@@ -117,49 +138,51 @@ pub(crate) fn cached(host: &Host, login: &str) -> Option<String> {
         .cloned()
 }
 
-/// The token of an account: from the session cache, else from `git credential fill` (GCM may
-/// show its sign-in). Once that sign-in was closed or failed, the account is not asked again
-/// this session until the user signs in again (see [`declined`]).
+/// The token of an account: from the session cache, else from `git credential fill`. GCM shows
+/// its sign-in only inside [`interactive`]; elsewhere a missing sign-in is a [`NOT_SIGNED_IN`]
+/// error.
 pub(crate) fn token(dir: &Path, host: &Host, login: &str) -> Result<String, String> {
     if let Some(t) = cached(host, login) {
         return Ok(t);
     }
-    let k = key(&host.name, login);
+    let window = INTERACTIVE.with(|i| i.get());
     let _one_window = SIGNING_IN.lock().unwrap_or_else(|e| e.into_inner());
-    // Another request may have signed in, or been turned down, while this one waited.
+    // Another request may have signed in while this one waited.
     if let Some(t) = cached(host, login) {
         return Ok(t);
     }
-    if declined().lock().unwrap().contains(&k) {
-        return Err(not_signed_in(host, login));
-    }
-    match fill(dir, host, login) {
+    match fill(dir, host, login, window) {
         Ok((_, token)) => {
             remember(host, login, &token);
             Ok(token)
         }
+        Err(e) if window => Err(e),
         Err(e) => {
-            log::info!("sign-in for {login} on {} did not finish: {e}", host.name);
-            declined().lock().unwrap().insert(k);
-            Err(format!("{e}. {}", not_signed_in(host, login)))
+            log::info!("no stored sign-in for {login} on {}: {e}", host.name);
+            Err(format!(
+                "{NOT_SIGNED_IN}: Not signed in to {} as {login}.",
+                host.kind.label()
+            ))
         }
     }
 }
 
-/// The error of a request for an account whose sign-in was not finished.
-fn not_signed_in(host: &Host, login: &str) -> String {
-    format!(
-        "Not signed in to {} as {login}. To sign in, use Sign in again in Settings > Accounts.",
+/// Sign in to the repository's forge as its login, showing GCM's window when needed (the Sign
+/// in button next to a "not signed in" error).
+pub fn sign_in(repo: &Path) -> Result<(), String> {
+    let host = account_host(repo);
+    let login = login_of(repo, &host).ok_or(format!(
+        "This repo has no {} login. Choose a profile first.",
         host.kind.label()
-    )
+    ))?;
+    interactive(|| token(repo, &host, &login)).map(|_| ())
 }
 
-/// Forget an account's token, so the next call asks GCM again (even after a closed sign-in).
+/// Forget an account's token, so the next call asks GCM again.
 pub(crate) fn forget(host: &Host, login: &str) {
     let k = key(&host.name, login);
     tokens().lock().unwrap().remove(&k);
     approved().lock().unwrap().remove(&k);
-    declined().lock().unwrap().remove(&k);
 }
 
 /// Drop the stored sign-in for the repo's login in GCM and sign in again.
@@ -175,7 +198,7 @@ pub fn sign_in_again(repo: &Path) -> Result<(), String> {
         &["credential", "reject"],
         request(&host.name, &login).as_bytes(),
     )?;
-    token(repo, &host, &login).map(|_| ())
+    interactive(|| token(repo, &host, &login)).map(|_| ())
 }
 
 #[cfg(test)]

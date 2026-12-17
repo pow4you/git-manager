@@ -52,7 +52,7 @@ pub fn add_account(host: &str, login_hint: &str) -> Result<NewAccount, String> {
     }
     let dir = std::env::temp_dir();
     let (named, token) =
-        auth::fill(&dir, &host, hint).map_err(|e| format!("The sign-in did not finish: {e}"))?;
+        auth::fill(&dir, &host, hint, true).map_err(|e| format!("The sign-in did not finish: {e}"))?;
     // Ask the forge who the token belongs to; the sign-in window may have used another account.
     let client = Client::with_token(&host, &dir, &named, Some(token.clone()));
     let account = forge::account(&client)?;

@@ -1222,6 +1222,8 @@ export const api = {
   githubStatus: (repo: string) => invoke<GithubStatus>("github_status", { repo }),
   cachedForgeStatus: (repo: string) => invoke<GithubStatus | null>("cached_forge_status", { repo }),
   githubSignIn: (repo: string) => invoke<null>("github_sign_in", { repo }),
+  /** Signs in as the repository's login; Git Credential Manager shows its window when it has to. */
+  forgeSignIn: (repo: string) => invoke<null>("forge_sign_in", { repo }),
   pushBranch: (repo: string, branch: string) => invoke<string>("push_branch", { repo, branch }),
   prDraft: (repo: string, head: string, base: string) => invoke<PrDraft>("pr_draft", { repo, head, base }),
   createPr: (repo: string, head: string, base: string, title: string, body: string, draft: boolean) =>
@@ -1303,6 +1305,15 @@ export function formatDate(unix: number): string {
     minute: "2-digit",
   });
 }
+
+/** The start of the error of a request whose account has no stored sign-in (`auth::NOT_SIGNED_IN`). */
+export const NOT_SIGNED_IN = "not-signed-in: ";
+
+/** Whether `err` says the account is not signed in; Sign in is offered next to it. */
+export const notSignedIn = (err: string | null | undefined) => !!err?.startsWith(NOT_SIGNED_IN);
+
+/** An error as shown: without the marker of a missing sign-in (which may follow an account's name). */
+export const shownError = (err: string) => err.replace(NOT_SIGNED_IN, "");
 
 export function errorText(e: unknown): string {
   return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);

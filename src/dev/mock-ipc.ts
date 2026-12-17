@@ -406,6 +406,8 @@ export function installMockIpc() {
       { name: "v0.1.0", hash: at(1).hash, date: at(1).time, annotated: false },
     ];
   };
+  /** `?signedout`: becomes true once Sign in was clicked. */
+  let signedIn = false;
   mockIPC(async (cmd: string, args?: unknown) => {
     const a = (args ?? {}) as Args;
     switch (cmd) {
@@ -1043,6 +1045,9 @@ export function installMockIpc() {
         return null;
       case "github_status":
         if (a.repo !== repo.path) return { repo: null, login: identity().login.value, prs: [], checks: [], error: null, fetchedAt: null, stale: false };
+        // `?signedout`: no stored sign-in, until Sign in is clicked.
+        if (new URLSearchParams(location.search).has("signedout") && !signedIn)
+          return { repo: null, login: identity().login.value, prs: [], checks: [], error: "not-signed-in: Not signed in to GitHub as demo-user.", fetchedAt: null, stale: false };
         return {
           repo: { kind: gitlab ? "gitlab" : "github", host: forgeHost, owner: "demo-user", name: "demo", remote: "origin", webUrl },
           fetchedAt: Math.floor(Date.now() / 1000),
@@ -1225,6 +1230,10 @@ export function installMockIpc() {
       case "test_ide":
       case "open_in_ide":
         console.info(cmd, a);
+        return null;
+      case "forge_sign_in":
+        await new Promise((r) => setTimeout(r, 800));
+        signedIn = true;
         return null;
       // `?nogit`: git is missing; `?updates`: newer versions of git and of the app are out.
       case "update_status": {

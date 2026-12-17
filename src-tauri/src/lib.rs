@@ -604,7 +604,7 @@ async fn complete_clone(
 /// organizations), the suggested name, and the branch and remote it will use.
 #[tauri::command]
 async fn publish_info(repo: String, login: String) -> Result<hub::PublishInfo, String> {
-    blocking(move || hub::publish_info(&PathBuf::from(repo), &login)).await
+    blocking(move || forge::interactive(|| hub::publish_info(&PathBuf::from(repo), &login))).await
 }
 
 /// Create the repository on GitHub, add it as a remote and push the current branch.
@@ -617,7 +617,7 @@ async fn publish_repo(
     description: String,
     private: bool,
 ) -> Result<hub::Published, String> {
-    blocking(move || {
+    blocking(move || forge::interactive(|| {
         hub::publish(
             &PathBuf::from(repo),
             &login,
@@ -626,7 +626,7 @@ async fn publish_repo(
             &description,
             private,
         )
-    })
+    }))
     .await
 }
 
@@ -1279,6 +1279,13 @@ fn cached_forge_status(app: AppHandle, repo: String) -> Option<forge::ForgeStatu
     forge::cache::load(&cache, &PathBuf::from(repo))
 }
 
+/// Sign in as the repository's login, showing Git Credential Manager's window when it has no
+/// stored sign-in (the Sign in button next to "not signed in").
+#[tauri::command]
+async fn forge_sign_in(repo: String) -> Result<(), String> {
+    blocking(move || forge::sign_in(&PathBuf::from(repo))).await
+}
+
 /// Drop the stored sign-in for the repository's login and sign in again.
 #[tauri::command]
 async fn github_sign_in(repo: String) -> Result<(), String> {
@@ -1288,14 +1295,14 @@ async fn github_sign_in(repo: String) -> Result<(), String> {
 /// Push a local branch to the forge remote and set it as upstream. Never forces.
 #[tauri::command]
 async fn push_branch(repo: String, branch: String) -> Result<String, String> {
-    blocking(move || forge::push(&PathBuf::from(repo), &branch)).await
+    blocking(move || forge::interactive(|| forge::push(&PathBuf::from(repo), &branch))).await
 }
 
 /// Suggested title and body for a pull or merge request from `head` into `base`, and what
 /// still needs pushing.
 #[tauri::command]
 async fn pr_draft(repo: String, head: String, base: String) -> Result<forge::PrDraft, String> {
-    blocking(move || forge::pr_draft(&PathBuf::from(repo), &head, &base)).await
+    blocking(move || forge::interactive(|| forge::pr_draft(&PathBuf::from(repo), &head, &base))).await
 }
 
 /// Open a pull or merge request for a branch that is already pushed.
@@ -1308,32 +1315,32 @@ async fn create_pr(
     body: String,
     draft: bool,
 ) -> Result<forge::PullRequest, String> {
-    blocking(move || forge::create_request(&PathBuf::from(repo), &head, &base, &title, &body, draft))
+    blocking(move || forge::interactive(|| forge::create_request(&PathBuf::from(repo), &head, &base, &title, &body, draft)))
         .await
 }
 
 /// Fetch the head of a pull or merge request (also from a fork) and return its commit.
 #[tauri::command]
 async fn fetch_request_head(repo: String, number: u64) -> Result<String, String> {
-    blocking(move || forge::requests::fetch_head(&PathBuf::from(repo), number)).await
+    blocking(move || forge::interactive(|| forge::requests::fetch_head(&PathBuf::from(repo), number))).await
 }
 
 /// Check out a pull or merge request from a fork as the local branch `pr-<n>`.
 #[tauri::command]
 async fn check_out_fork_request(repo: String, number: u64) -> Result<String, String> {
-    blocking(move || forge::requests::check_out_fork(&PathBuf::from(repo), number)).await
+    blocking(move || forge::interactive(|| forge::requests::check_out_fork(&PathBuf::from(repo), number))).await
 }
 
 /// Run the failed jobs of a pipeline again.
 #[tauri::command]
 async fn run_pipeline_again(repo: String, id: u64) -> Result<String, String> {
-    blocking(move || forge::pipelines::run_again(&PathBuf::from(repo), id)).await
+    blocking(move || forge::interactive(|| forge::pipelines::run_again(&PathBuf::from(repo), id))).await
 }
 
 /// Notes for a release of `tag`, drafted from the commits since the tag before it.
 #[tauri::command]
 async fn release_draft(repo: String, tag: String) -> Result<forge::releases::ReleaseDraft, String> {
-    blocking(move || forge::releases::draft(&PathBuf::from(repo), &tag)).await
+    blocking(move || forge::interactive(|| forge::releases::draft(&PathBuf::from(repo), &tag))).await
 }
 
 /// Make a release from a tag (a draft on GitHub unless `publish`), pushing the tag first when
@@ -1344,24 +1351,24 @@ async fn create_release(
     repo: String,
     release: forge::releases::NewRelease,
 ) -> Result<forge::releases::Release, String> {
-    blocking(move || {
+    blocking(move || forge::interactive(|| {
         forge::releases::create(&PathBuf::from(repo), &release, &mut |p| {
             let _ = app.emit("release-upload", p);
         })
-    })
+    }))
     .await
 }
 
 /// Publish a draft release (GitHub).
 #[tauri::command]
 async fn publish_release(repo: String, id: u64) -> Result<forge::releases::Release, String> {
-    blocking(move || forge::releases::publish(&PathBuf::from(repo), id)).await
+    blocking(move || forge::interactive(|| forge::releases::publish(&PathBuf::from(repo), id))).await
 }
 
 /// Delete a draft release (GitHub).
 #[tauri::command]
 async fn delete_release_draft(repo: String, id: u64) -> Result<(), String> {
-    blocking(move || forge::releases::delete_draft(&PathBuf::from(repo), id)).await
+    blocking(move || forge::interactive(|| forge::releases::delete_draft(&PathBuf::from(repo), id))).await
 }
 
 /// Attach files from this computer to a draft release (GitHub), reporting each file's progress
@@ -1372,11 +1379,11 @@ async fn attach_release_files(
     repo: String,
     attach: forge::releases::Attach,
 ) -> Result<forge::releases::Release, String> {
-    blocking(move || {
+    blocking(move || forge::interactive(|| {
         forge::releases::attach(&PathBuf::from(repo), &attach, &mut |p| {
             let _ = app.emit("release-upload", p);
         })
-    })
+    }))
     .await
 }
 
@@ -1387,7 +1394,7 @@ async fn check_release_files(
     tag: String,
     paths: Vec<String>,
 ) -> Result<forge::releases::AttachCheck, String> {
-    blocking(move || forge::releases::check_files(&PathBuf::from(repo), &tag, &paths)).await
+    blocking(move || forge::interactive(|| forge::releases::check_files(&PathBuf::from(repo), &tag, &paths))).await
 }
 
 /// Stop the upload of release files that runs now.
@@ -1399,7 +1406,7 @@ fn cancel_release_upload() {
 /// Delete one file of a draft release (GitHub).
 #[tauri::command]
 async fn delete_release_file(repo: String, id: u64, file: u64) -> Result<forge::releases::Release, String> {
-    blocking(move || forge::releases::delete_file(&PathBuf::from(repo), id, file)).await
+    blocking(move || forge::interactive(|| forge::releases::delete_file(&PathBuf::from(repo), id, file))).await
 }
 
 /// Colors the native title bar like the toolbar (Windows 11).
@@ -1639,7 +1646,7 @@ async fn report_context(app: AppHandle, log_lines: usize) -> Result<feedback::Re
 /// File a report as an issue on the app's GitHub repository, as `login`.
 #[tauri::command]
 async fn send_feedback(login: String, title: String, body: String) -> Result<feedback::Sent, String> {
-    blocking(move || feedback::send(&login, &title, &body)).await
+    blocking(move || forge::interactive(|| feedback::send(&login, &title, &body))).await
 }
 
 /// Start the app: set up logging and the panic hook, then either run the queue headless
@@ -1793,6 +1800,7 @@ pub fn run() {
             github_status,
             cached_forge_status,
             github_sign_in,
+            forge_sign_in,
             fetch_request_head,
             check_out_fork_request,
             run_pipeline_again,

@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use crate::git;
 use crate::reshape::{ensure_idle, rev};
 
-pub use auth::sign_in_again;
+pub use auth::{interactive, sign_in, sign_in_again};
 use http::Client;
 
 /// Which kind of forge a host runs.
