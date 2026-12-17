@@ -204,7 +204,7 @@
     "undoLog": "Undo log",
     "undoLogWhere": "in each repository",
     "logDir": "Log files",
-    "feedback": "Send feedback or report a bug..."
+    "feedback": "Send feedback"
   },
   "shortcuts": {
     "note": "They work everywhere in the app, also while typing. Ctrl is Cmd on a Mac. They cannot be changed.",
