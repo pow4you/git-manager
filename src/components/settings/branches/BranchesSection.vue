@@ -23,33 +23,37 @@ const PLACEHOLDER = "{type}/{name}";
 <template>
   <section>
     <SectionTitle>{{ t("settings.sections.branches") }}</SectionTitle>
-    <p class="text-muted">{{ t("settings.branches.for", { repo: form.repoName }) }}</p>
-    <DefaultBranchRow />
+    <!-- Every setting here is for one repository. -->
+    <p v-if="!form.repoName" class="text-muted">{{ t("settings.branches.noRepo") }}</p>
+    <template v-else>
+      <p class="text-muted">{{ t("settings.branches.for", { repo: form.repoName }) }}</p>
+      <DefaultBranchRow />
 
-    <SubTitle>{{ t("settings.branches.names") }}</SubTitle>
-    <SettingRow :label="t('settings.branches.pattern')">
-      <DraftInput field="pattern" mono :placeholder="PLACEHOLDER" />
-      <SettingHint v-if="!validPattern(form.drafts.pattern)" error>{{ t("settings.branches.patternInvalid") }}</SettingHint>
-      <SettingHint v-else>{{ t("settings.branches.patternHint") }}</SettingHint>
-    </SettingRow>
-    <SettingRow :label="t('settings.branches.words')">
-      <span>
-        {{ t("settings.branches.wordsBefore") }}
-        <DraftInput field="words" num min="1" max="8" />
-        {{ t("settings.branches.wordsAfter") }}
-      </span>
-    </SettingRow>
-    <SettingRow :label="t('settings.branches.examples')" div>
-      <ul class="examples m-0 p-0 list-none grid gap-2">
-        <li v-for="(n, i) in form.previewNames" :key="i" class="flex gap-8 flex-wrap">
-          <span class="text-muted">{{ messages[i] }}</span> <span class="font-mono text-12">{{ n }}</span>
-        </li>
-      </ul>
-    </SettingRow>
-    <SettingNote>{{ t("settings.branches.usedBy") }}</SettingNote>
+      <SubTitle>{{ t("settings.branches.names") }}</SubTitle>
+      <SettingRow :label="t('settings.branches.pattern')">
+        <DraftInput field="pattern" mono :placeholder="PLACEHOLDER" />
+        <SettingHint v-if="!validPattern(form.drafts.pattern)" error>{{ t("settings.branches.patternInvalid") }}</SettingHint>
+        <SettingHint v-else>{{ t("settings.branches.patternHint") }}</SettingHint>
+      </SettingRow>
+      <SettingRow :label="t('settings.branches.words')">
+        <span>
+          {{ t("settings.branches.wordsBefore") }}
+          <DraftInput field="words" num min="1" max="8" />
+          {{ t("settings.branches.wordsAfter") }}
+        </span>
+      </SettingRow>
+      <SettingRow :label="t('settings.branches.examples')" div>
+        <ul class="examples m-0 p-0 list-none grid gap-2">
+          <li v-for="(n, i) in form.previewNames" :key="i" class="flex gap-8 flex-wrap">
+            <span class="text-muted">{{ messages[i] }}</span> <span class="font-mono text-12">{{ n }}</span>
+          </li>
+        </ul>
+      </SettingRow>
+      <SettingNote>{{ t("settings.branches.usedBy") }}</SettingNote>
 
-    <SubTitle>{{ t("settings.branches.layoutTitle") }}</SubTitle>
-    <LayoutRow />
-    <LayoutFields v-if="form.branching.layout.kind" />
+      <SubTitle>{{ t("settings.branches.layoutTitle") }}</SubTitle>
+      <LayoutRow />
+      <LayoutFields v-if="form.branching.layout.kind" />
+    </template>
   </section>
 </template>

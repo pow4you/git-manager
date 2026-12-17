@@ -406,7 +406,9 @@ export function installMockIpc() {
   mockIPC(async (cmd: string, args?: unknown) => {
     const a = (args ?? {}) as Args;
     switch (cmd) {
+      // `?fresh`: a first start, with no repositories and no accounts.
       case "list_repos":
+        return new URLSearchParams(location.search).has("fresh") ? [] : repoList;
       case "add_repo":
         return repoList;
       case "remove_repo":
@@ -1019,7 +1021,7 @@ export function installMockIpc() {
         renumber();
         return `Restored the stash "${a.message}".`;
       case "list_profiles":
-        return profiles;
+        return new URLSearchParams(location.search).has("fresh") ? [] : profiles;
       case "save_profile": {
         const p = a.profile as (typeof profiles)[number];
         if (p.id) profiles = profiles.map((x) => (x.id === p.id ? p : x));

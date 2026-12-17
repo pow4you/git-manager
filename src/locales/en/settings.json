@@ -69,6 +69,7 @@
   },
   "branches": {
     "for": "For {repo}.",
+    "noRepo": "Branch settings are kept per repository. Open, create or clone one to set them.",
     "defaultBranch": "Default branch",
     "detect": "Detect",
     "noDefault": "No default branch found; choose one.",

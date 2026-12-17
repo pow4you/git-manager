@@ -46,6 +46,15 @@ export const useProfilesStore = defineStore("profiles", () => {
     }
   }
 
+  /** Loads the list only (the toolbar's account button, before Settings was opened). */
+  async function load() {
+    try {
+      profiles.value = await api.listProfiles();
+    } catch {
+      // The button falls back to "Sign in"; Settings shows the error.
+    }
+  }
+
   function edit(p: Profile | null) {
     editing.value = p ? { ...p } : null;
     original.value = p ? JSON.stringify(p) : "";
@@ -157,6 +166,7 @@ export const useProfilesStore = defineStore("profiles", () => {
     hostHint,
     emailChoices,
     start,
+    load,
     edit,
     startNew,
     save,
