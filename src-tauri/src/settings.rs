@@ -90,6 +90,18 @@ pub struct Settings {
     /// report is only ever sent from the feedback dialog, after the user has seen it.
     #[serde(default = "yes")]
     pub offer_reports: bool,
+    /// Look for newer versions of Git Manager and of git now and then (Settings › Updates).
+    #[serde(default = "yes")]
+    pub check_updates: bool,
+    /// At start, offer to install missing tools and newer versions found.
+    #[serde(default = "yes")]
+    pub ask_at_startup: bool,
+    /// Which Git Manager releases the update check offers: `pre` (pre-releases too), `stable`
+    /// (full releases only), or empty for the build's default
+    /// ([`crate::updates::PRERELEASES_BY_DEFAULT`]), so changing that default reaches everyone
+    /// who never picked.
+    #[serde(default)]
+    pub release_channel: String,
 }
 
 impl Default for Settings {
@@ -109,6 +121,9 @@ impl Default for Settings {
             log_level: String::new(),
             forge_hosts: BTreeMap::new(),
             offer_reports: true,
+            check_updates: true,
+            ask_at_startup: true,
+            release_channel: String::new(),
         }
     }
 }
@@ -143,6 +158,9 @@ pub fn save(dir: &Path, s: &Settings) -> Result<Settings, String> {
     }
     if !s.log_level.is_empty() && crate::logging::parse_level(&s.log_level).is_none() {
         return Err(format!("Unknown log level \"{}\".", s.log_level));
+    }
+    if !["", "pre", "stable"].contains(&s.release_channel.as_str()) {
+        return Err(format!("Unknown release channel \"{}\".", s.release_channel));
     }
     let mut s = s.clone();
     // Drop overrides without a usable IDE, and branching rules left at their defaults.

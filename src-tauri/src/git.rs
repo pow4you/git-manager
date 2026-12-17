@@ -244,6 +244,11 @@ pub fn program() -> Option<PathBuf> {
     found.clone()
 }
 
+/// Look for git again on the next call: after installing or updating it.
+pub fn forget_program() {
+    *PROGRAM.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 /// Where git is, searched in order: PATH, then the usual install places.
 fn find_program() -> Option<PathBuf> {
     let on_path = std::env::var_os("PATH")

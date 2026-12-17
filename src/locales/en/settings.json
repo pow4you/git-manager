@@ -5,6 +5,7 @@
     "branches": "Branches",
     "ide": "IDE",
     "accounts": "Accounts",
+    "updates": "Updates",
     "shortcuts": "Shortcuts",
     "about": "About"
   },
@@ -225,5 +226,35 @@
     "gitLog": "Show or close the git log",
     "openInIde": "Open the repository in your IDE",
     "toggleDetail": "Show or hide the detail pane in History"
+  },
+  "updates": {
+    "app": "Git Manager",
+    "thisVersion": "Version",
+    "appNewer": "{latest} is available",
+    "download": "Download",
+    "checkNow": "Check now",
+    "checking": "Checking...",
+    "allCurrent": "Everything is up to date.",
+    "channel": "Look for",
+    "channels": {
+      "default": "Default (pre-releases, for now)",
+      "pre": "Releases and pre-releases",
+      "stable": "Full releases only"
+    },
+    "tools": "Tools Git Manager runs",
+    "missing": "Not installed",
+    "desktopCopy": "{version}, GitHub Desktop's own copy (install Git for sign-ins and updates)",
+    "newer": "{version}, {latest} is available",
+    "install": "Install",
+    "update": "Update",
+    "installing": "Installing...",
+    "installingNote": "Installing with winget. Windows may ask for an administrator's OK; this can take a minute.",
+    "downloadPage": "Download page",
+    "when": "Checking",
+    "checkUpdates": "Look for new versions of Git Manager and Git every few hours",
+    "askAtStartup": "Offer missing tools and new versions when Git Manager starts",
+    "askAtStartupHint": "Each new version is offered once; Not now skips it until the next one. Missing Git is always offered.",
+    "found": "New versions are available.",
+    "show": "Show"
   }
 }

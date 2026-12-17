@@ -920,6 +920,44 @@ export interface Settings {
   forgeHosts: Record<string, ForgeKind>;
   /** Offer to report crashes and uncaught errors; nothing is sent without the user seeing it. */
   offerReports: boolean;
+  /** Look for newer versions of Git Manager and git now and then. */
+  checkUpdates: boolean;
+  /** At start, offer to install missing tools and newer versions found. */
+  askAtStartup: boolean;
+  /** Which releases the update check offers: pre-releases too, full ones only, or "" for the build's default. */
+  releaseChannel: "" | "pre" | "stable";
+}
+
+/** A tool Git Manager runs (Settings › Updates). */
+export interface Tool {
+  id: "git" | "gcm";
+  name: string;
+  purpose: string;
+  /** Null when it is missing. */
+  version: string | null;
+  path: string | null;
+  latest: string | null;
+  outdated: boolean;
+  /** git is GitHub Desktop's own copy: installing Git is offered. */
+  desktopCopy: boolean;
+  /** Git Manager can install or update it itself. */
+  canInstall: boolean;
+  /** Where to get it by hand. */
+  page: string;
+}
+
+/** This build's version and the newest release. */
+export interface AppVersion {
+  version: string;
+  latest: string | null;
+  outdated: boolean;
+  url: string | null;
+  error: string | null;
+}
+
+export interface UpdateStatus {
+  tools: Tool[];
+  app: AppVersion;
 }
 
 export type LogLevel = "" | "error" | "warn" | "info" | "debug" | "trace";
@@ -1206,6 +1244,10 @@ export const api = {
   resolveIde: (repo: string) => invoke<ResolvedIde>("resolve_ide", { repo }),
   testIde: (repo: string, choice: IdeChoice) => invoke<null>("test_ide", { repo, choice }),
   aboutInfo: () => invoke<AboutInfo>("about_info"),
+  /** The tools and, `online`, newer versions; `force` asks GitHub again. */
+  updateStatus: (online: boolean, force = false) => invoke<UpdateStatus>("update_status", { online, force }),
+  /** Installs or updates a tool; returns what happened. */
+  installTool: (id: Tool["id"]) => invoke<string>("install_tool", { id }),
   /** Writes a line to the backend's log file. Never throws. */
   gitLog: () => invoke<GitCall[]>("git_log"),
   openLogFolder: () => invoke<void>("open_log_folder"),

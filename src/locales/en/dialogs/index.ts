@@ -17,10 +17,11 @@ import reshape from "./reshape.json";
 import resplit from "./resplit.json";
 import review from "./review.json";
 import schedule from "./schedule.json";
+import setup from "./setup.json";
 import spread from "./spread.json";
 import stash from "./stash.json";
 import sync from "./sync.json";
 import tag from "./tag.json";
 import worktree from "./worktree.json";
 
-export default { attachFiles, branch, cleanup, clone, completeClone, commitTarget, createPr, feedback, merge, newRepo, parent, publish, redate, release, reshape, resplit, review, schedule, spread, stash, sync, tag, worktree };
+export default { attachFiles, branch, cleanup, clone, completeClone, commitTarget, createPr, feedback, merge, newRepo, parent, publish, redate, release, reshape, resplit, review, schedule, setup, spread, stash, sync, tag, worktree };

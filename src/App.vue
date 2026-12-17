@@ -11,6 +11,7 @@ import { useQueueStore } from "./stores/queue";
 import { useReposStore } from "./stores/repos";
 import { useSettingsStore } from "./stores/settings";
 import { useUiStore } from "./stores/ui";
+import { useUpdatesStore } from "./stores/updates";
 import { usePickerStore } from "./stores/picker";
 import { useSearchStore } from "./stores/search";
 import { useGraphSearchStore } from "./stores/graphSearch";
@@ -59,6 +60,8 @@ onMounted(async () => {
   }
   void useFeedbackStore().checkCrashes();
   await repos.open(first);
+  // After opening: switching repositories closes dialogs, the setup dialog among them.
+  void useUpdatesStore().start();
 });
 onBeforeUnmount(() => unlistenQueue?.());
 </script>

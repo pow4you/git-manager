@@ -1,7 +1,11 @@
 {
   "welcome": {
     "title": "No repository selected",
-    "text": "Add a folder that contains a git repository, start a new one, or clone one from GitHub."
+    "text": "Add a folder that contains a git repository, start a new one, or clone one from GitHub.",
+    "noGit": "Git is not installed, or Git Manager cannot find it. Git Manager runs git for everything, so install it first.",
+    "getGit": "Download Git",
+    "installGit": "Install Git",
+    "checkAgain": "Check again"
   },
   "folderDrop": "Drop a folder to add it as a repository"
 }

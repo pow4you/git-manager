@@ -338,6 +338,9 @@ export function installMockIpc() {
     logLevel: "" as Settings["logLevel"],
     forgeHosts: {} as Settings["forgeHosts"],
     offerReports: true,
+    checkUpdates: true,
+    askAtStartup: true,
+    releaseChannel: "" as Settings["releaseChannel"],
   };
   // A rough copy of the backend's naming rule (branching.rs), enough for the mock.
   const VERBS: Record<string, string> = { add: "feat", fix: "fix", update: "chore", bump: "chore", document: "docs", test: "test", refactor: "refactor", rename: "refactor", tweak: "feat" };
@@ -1223,6 +1226,22 @@ export function installMockIpc() {
       case "open_in_ide":
         console.info(cmd, a);
         return null;
+      // `?nogit`: git is missing; `?updates`: newer versions of git and of the app are out.
+      case "update_status": {
+        const q = new URLSearchParams(location.search);
+        const noGit = q.has("nogit");
+        const newer = q.has("updates");
+        return {
+          tools: [
+            { id: "git", name: "Git", purpose: "Runs every repository operation", version: noGit ? null : "2.45.1.windows.1", path: noGit ? null : "C:\\Program Files\\Git\\cmd\\git.exe", latest: noGit ? null : "2.56.1.windows.2", outdated: !noGit && newer, desktopCopy: false, canInstall: true, page: "https://git-scm.com/downloads" },
+            { id: "gcm", name: "Git Credential Manager", purpose: "Signs in to GitHub and GitLab", version: noGit ? null : "2.6.1", path: null, latest: null, outdated: false, desktopCopy: false, canInstall: true, page: "https://github.com/git-ecosystem/git-credential-manager/releases/latest" },
+          ],
+          app: { version: "0.0.37", latest: newer ? "0.0.38" : "0.0.37", outdated: newer, url: "https://github.com/pow4you/git-manager/releases/latest", error: null },
+        };
+      }
+      case "install_tool":
+        await new Promise((r) => setTimeout(r, 1500));
+        return "Git is installed.";
       case "about_info":
         return { version: "0.1.0", gitVersion: "2.45.1.windows.1", configDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager", logDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager/logs" };
       case "log_frontend":

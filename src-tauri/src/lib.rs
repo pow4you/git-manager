@@ -58,6 +58,7 @@ mod sync;
 mod tags;
 mod titlebar;
 mod undo;
+mod updates;
 mod watch;
 mod worktrees;
 
@@ -1537,6 +1538,23 @@ struct AboutInfo {
     log_dir: String,
 }
 
+/// The tools Git Manager needs and newer versions of them and of the app (Settings › Updates,
+/// the startup check). `force` asks GitHub again instead of using its answer from the last hours;
+/// without `online` only the installed tools are looked at.
+#[tauri::command]
+async fn update_status(app: AppHandle, online: bool, force: bool) -> Result<updates::Status, String> {
+    let version = app.package_info().version.to_string();
+    let channel = settings::load(&config_dir(&app)?).release_channel;
+    let pre = updates::wants_prereleases(&channel);
+    blocking(move || Ok(updates::status(&version, online, pre, force))).await
+}
+
+/// Install or update a tool (`git` or `gcm`); returns what happened.
+#[tauri::command]
+async fn install_tool(id: String) -> Result<String, String> {
+    blocking(move || updates::install(&id)).await
+}
+
 /// Version, git version and folders for Settings › About.
 #[tauri::command]
 async fn about_info(app: AppHandle) -> Result<AboutInfo, String> {
@@ -1738,6 +1756,8 @@ pub fn run() {
             open_in_ide,
             test_ide,
             about_info,
+            update_status,
+            install_tool,
             working_status,
             file_diff,
             apply_lines,
