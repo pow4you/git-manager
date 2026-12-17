@@ -11,7 +11,7 @@
 
 use std::collections::VecDeque;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -221,10 +221,112 @@ fn observe_error(repo: &Path, args: &[&str], started: (u128, Instant), error: St
     error
 }
 
+// ----- finding git -----
+
+/// The git program found last; a miss is not kept, so Git installed while the app runs is found
+/// on the next call.
+static PROGRAM: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// The file name of the git program.
+const GIT_EXE: &str = if cfg!(windows) { "git.exe" } else { "git" };
+
+/// The git program: `git` on PATH, else a usual install that is not on PATH. Apps started from
+/// the Start menu, Finder or a desktop launcher often have a shorter PATH than a terminal, and
+/// people coming from GitHub Desktop may only have the copy it ships for itself.
+pub fn program() -> Option<PathBuf> {
+    let mut found = PROGRAM.lock().unwrap_or_else(|e| e.into_inner());
+    if found.as_ref().is_none_or(|p| !p.is_file()) {
+        *found = find_program();
+        if let Some(p) = &*found {
+            log::info!("using git at {}", p.display());
+        }
+    }
+    found.clone()
+}
+
+/// Where git is, searched in order: PATH, then the usual install places.
+fn find_program() -> Option<PathBuf> {
+    let on_path = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).map(|d| d.join(GIT_EXE)).collect::<Vec<_>>())
+        .unwrap_or_default();
+    on_path
+        .into_iter()
+        .chain(known_places())
+        .find(|p| p.is_file())
+}
+
+/// Usual install places of git that may not be on PATH.
+#[cfg(windows)]
+fn known_places() -> Vec<PathBuf> {
+    let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
+    let mut out = Vec::new();
+    // Git for Windows: for all users, then for this user only.
+    for k in ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"] {
+        if let Some(d) = env(k) {
+            out.push(d.join(r"Git\cmd\git.exe"));
+        }
+    }
+    if let Some(local) = env("LOCALAPPDATA") {
+        out.push(local.join(r"Programs\Git\cmd\git.exe"));
+        // Scoop.
+        if let Some(home) = env("USERPROFILE") {
+            out.push(home.join(r"scoop\apps\git\current\cmd\git.exe"));
+        }
+        // GitHub Desktop's own copy, newest version first: app-3.4.9\resources\app\git.
+        let desktop = local.join("GitHubDesktop");
+        let mut versions: Vec<(Vec<u32>, PathBuf)> = std::fs::read_dir(&desktop)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                let version = name.strip_prefix("app-")?;
+                let parts = version.split('.').map(|n| n.parse().unwrap_or(0)).collect();
+                Some((parts, e.path().join(r"resources\app\git\cmd\git.exe")))
+            })
+            .collect();
+        versions.sort_by(|a, b| b.0.cmp(&a.0));
+        out.extend(versions.into_iter().map(|(_, p)| p));
+    }
+    out
+}
+
+/// Usual install places of git that may not be on PATH (Homebrew, the system, Nix).
+#[cfg(not(windows))]
+fn known_places() -> Vec<PathBuf> {
+    [
+        "/opt/homebrew/bin/git",
+        "/usr/local/bin/git",
+        "/usr/bin/git",
+        "/run/current-system/sw/bin/git",
+    ]
+    .into_iter()
+    .map(PathBuf::from)
+    .collect()
+}
+
+/// The error when git cannot be started: for a missing git, what to do about it.
+fn spawn_error(e: std::io::Error) -> String {
+    if e.kind() == std::io::ErrorKind::NotFound {
+        NOT_INSTALLED.to_string()
+    } else {
+        format!("Could not run git: {e}")
+    }
+}
+
+/// The error when no git is found; the frontend offers the download page on it.
+pub const NOT_INSTALLED: &str =
+    "Git is not installed, or Git Manager cannot find it. Install it from https://git-scm.com/downloads, then try again.";
+
+/// Whether `err` says git could not be started at all, as opposed to git saying no.
+pub fn not_started(err: &str) -> bool {
+    err == NOT_INSTALLED || err.starts_with("Could not run git:")
+}
+
 /// The base command: `git -C <repo>` with stable-output `-c` options, no terminal prompts and,
 /// on Windows, no console window.
 fn command(repo: &Path, args: &[&str]) -> Command {
-    let mut cmd = Command::new("git");
+    let mut cmd = Command::new(program().unwrap_or_else(|| PathBuf::from("git")));
     cmd.arg("-C")
         .arg(repo)
         .args([
@@ -311,15 +413,12 @@ fn browses(args: &[&str]) -> bool {
     )
 }
 
-/// The error when the git executable cannot be started.
-const SPAWN_ERROR: &str = "Could not run git (is it installed and on PATH?)";
-
 /// Run `git -C <repo> <args>` and return raw stdout, or stderr as the error.
 pub fn run_raw(repo: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let started = start();
     let out = command(repo, args)
         .output()
-        .map_err(|e| observe_error(repo, args, started, format!("{SPAWN_ERROR}: {e}")))?;
+        .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
     observe_output(repo, args, started, &out);
     finish(args, out)
 }
@@ -336,7 +435,7 @@ pub fn run_env(repo: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<Strin
     let out = command(repo, args)
         .envs(env.iter().copied())
         .output()
-        .map_err(|e| observe_error(repo, args, started, format!("{SPAWN_ERROR}: {e}")))?;
+        .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
     observe_output(repo, args, started, &out);
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     if out.status.success() {
@@ -362,7 +461,7 @@ pub fn run_with_input_raw(repo: &Path, args: &[&str], input: &[u8]) -> Result<Ve
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| observe_error(repo, args, started, format!("{SPAWN_ERROR}: {e}")))?;
+        .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
     let mut stdin = child.stdin.take().ok_or("no stdin")?;
     let input = input.to_vec();
     // Write on another thread: cat-file answers while reading, and a full stdout pipe would
@@ -390,7 +489,7 @@ pub fn run_with_input_env(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| observe_error(repo, args, started, format!("{SPAWN_ERROR}: {e}")))?;
+        .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
     child
         .stdin
         .take()
@@ -410,7 +509,7 @@ pub fn run_status(repo: &Path, args: &[&str]) -> Result<(i32, String), String> {
     let started = start();
     let out = command(repo, args)
         .output()
-        .map_err(|e| observe_error(repo, args, started, format!("{SPAWN_ERROR}: {e}")))?;
+        .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
     observe_output(repo, args, started, &out);
     let code = out.status.code().unwrap_or(-1);
     if code > 1 {
@@ -455,7 +554,7 @@ pub fn run_progress_cancel(
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| observe_error(dir, args, started, format!("{SPAWN_ERROR}: {e}")))?;
+        .map_err(|e| observe_error(dir, args, started, spawn_error(e)))?;
     let mut stderr = child.stderr.take().ok_or("no stderr")?;
     let child = Mutex::new(child);
     let done = AtomicBool::new(false);

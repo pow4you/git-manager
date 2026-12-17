@@ -57,7 +57,7 @@ pub fn add(app: &AppHandle, folder: &str) -> Result<Vec<RepoEntry>, String> {
 /// `add`, also returning the entry for the folder.
 pub fn add_entry(app: &AppHandle, folder: &str) -> Result<(Vec<RepoEntry>, RepoEntry), String> {
     let top = git::run(Path::new(folder), &["rev-parse", "--show-toplevel"])
-        .map_err(|_| format!("{folder} is not inside a git repository"))?;
+        .map_err(|e| not_added(folder, &e))?;
     let top = top.trim().to_string();
     let name = Path::new(&top)
         .file_name()
@@ -74,6 +74,36 @@ pub fn add_entry(app: &AppHandle, folder: &str) -> Result<(Vec<RepoEntry>, RepoE
     Ok((repos, entry))
 }
 
+/// Why `folder` could not be added, from git's error: only "not a git repository" says the
+/// folder holds none; a missing git or a folder git refuses to open says so instead.
+fn not_added(folder: &str, err: &str) -> String {
+    if git::not_started(err) {
+        err.to_string()
+    } else if err.contains("dubious ownership") {
+        // Git names the command itself, with the repository's top folder.
+        let fix = err
+            .lines()
+            .map(str::trim)
+            .find(|l| l.starts_with("git config --global --add safe.directory"))
+            .map(str::to_string)
+            .unwrap_or_else(|| {
+                let path = folder.replace('\\', "/");
+                format!("git config --global --add safe.directory \"{path}\"")
+            });
+        format!(
+            "Git refuses to open {folder} because the folder belongs to another user account \
+             (common on a second drive or after reinstalling the system). If you trust it, run \
+             this once in a terminal, then add it again:\n{fix}"
+        )
+    } else if !Path::new(folder).is_dir() {
+        format!("{folder} does not exist.")
+    } else if err.contains("not a git repository") {
+        format!("{folder} is not a git repository: there is no .git folder in it or in a folder above it.")
+    } else {
+        err.to_string()
+    }
+}
+
 /// Drop a repository from the list (its folder is left alone).
 pub fn remove(app: &AppHandle, path: &str) -> Result<Vec<RepoEntry>, String> {
     let mut repos = load(app)?;
@@ -81,4 +111,25 @@ pub fn remove(app: &AppHandle, path: &str) -> Result<Vec<RepoEntry>, String> {
     save(app, &repos)?;
     log::info!("removed repository {path}");
     Ok(repos)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn says_why_a_folder_was_not_added() {
+        let here = std::env::temp_dir().to_string_lossy().into_owned();
+        // A missing git is not "not a repository".
+        assert_eq!(not_added(&here, git::NOT_INSTALLED), git::NOT_INSTALLED);
+        let dubious = "fatal: detected dubious ownership in repository at 'D:/P'\nTo add an exception for this directory, call:\n\n\tgit config --global --add safe.directory D:/P";
+        assert!(
+            not_added(&here, dubious).ends_with("\ngit config --global --add safe.directory D:/P")
+        );
+        assert!(
+            not_added(&here, "fatal: not a git repository (or any of the parent directories): .git")
+                .contains("is not a git repository")
+        );
+        assert!(not_added("Z:/no/such/folder", "fatal: cannot change to").ends_with("does not exist."));
+    }
 }
