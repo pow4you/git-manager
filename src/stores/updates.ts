@@ -22,8 +22,9 @@ export interface Offer {
 
 /**
  * Updates: the tools Git Manager runs and newer versions of them and of the app. Looked at on
- * start and every few hours; what is found is offered once per version: at start in the setup
- * dialog, later as a notice. Settings › Updates shows all of it and installs.
+ * start and every few hours. Only what the user needs is brought up unasked, once per version:
+ * a missing tool and a new Git Manager (at start in the setup dialog, later as a notice). Newer
+ * git and Git Credential Manager wait in Settings › Updates, which shows all of it and installs.
  */
 export const useUpdatesStore = defineStore("updates", () => {
   const settings = useSettingsStore();
@@ -34,6 +35,8 @@ export const useUpdatesStore = defineStore("updates", () => {
   const installing = ref<Tool["id"] | null>(null);
   /** What the last check or install said. */
   const message = ref<{ text: string; error: boolean } | null>(null);
+  /** The tool whose last install or update failed: Retry and the download page are offered. */
+  const failed = ref<Tool["id"] | null>(null);
   /** Offers answered with "Not now", by key; a newer version is offered again. */
   const dismissed = usePersisted<string[]>("dismissed-updates", [], json());
 
@@ -60,6 +63,8 @@ export const useUpdatesStore = defineStore("updates", () => {
   });
   /** Offers not answered with "Not now" yet. Missing git is always offered. */
   const pending = computed(() => offers.value.filter((o) => o.key === "missing:git" || !dismissed.value.includes(o.key)));
+  /** What is brought up without being asked: missing tools and a new Git Manager, not newer tools. */
+  const unasked = computed(() => pending.value.filter((o) => o.kind !== "tool"));
 
   async function check(force = false) {
     if (checking.value) return;
@@ -83,8 +88,10 @@ export const useUpdatesStore = defineStore("updates", () => {
     message.value = null;
     try {
       message.value = { text: await api.installTool(id), error: false };
+      failed.value = null;
     } catch (e) {
       message.value = { text: errorText(e), error: true };
+      failed.value = id;
     } finally {
       installing.value = null;
     }
@@ -112,13 +119,13 @@ export const useUpdatesStore = defineStore("updates", () => {
    */
   async function start() {
     await check();
-    if (pending.value.length && (settings.values.askAtStartup || noGit.value)) useDialogsStore().open("setup");
+    if (unasked.value.length && (settings.values.askAtStartup || noGit.value)) useDialogsStore().open("setup");
     clearInterval(timer);
     timer = setInterval(async () => {
       if (!settings.values.checkUpdates) return;
-      const before = new Set(pending.value.map((o) => o.key));
+      const before = new Set(unasked.value.map((o) => o.key));
       await check();
-      const fresh = pending.value.filter((o) => !before.has(o.key));
+      const fresh = unasked.value.filter((o) => !before.has(o.key));
       if (fresh.length)
         notices.say(t("settings.updates.found"), {
           action: { label: t("settings.updates.show"), run: () => useUiStore().openSettings("updates") },
@@ -126,5 +133,5 @@ export const useUpdatesStore = defineStore("updates", () => {
     }, EVERY);
   }
 
-  return { status, checking, installing, message, tools, git, noGit, offers, pending, check, install, dismiss, start };
+  return { status, checking, installing, message, failed, tools, git, noGit, offers, pending, unasked, check, install, dismiss, start };
 });

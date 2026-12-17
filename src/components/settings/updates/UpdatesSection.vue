@@ -68,17 +68,35 @@ const wantsAction = (tool: Tool) => !tool.version || tool.outdated || tool.deskt
       <span class="flex flex-col gap-2">
         <span class="flex items-center gap-8 flex-wrap">
           <span class="select-text" :class="!tool.version ? 'text-danger' : tool.outdated || tool.desktopCopy ? 'text-accent' : ''">{{ state(tool) }}</span>
-          <template v-if="wantsAction(tool)">
+          <template v-if="wantsAction(tool) || updates.failed === tool.id">
+            <!-- After a failure the way out comes first: the download page, in the browser. -->
+            <Button
+              v-if="updates.failed === tool.id || !tool.canInstall"
+              :variant="updates.failed === tool.id ? 'primary' : undefined"
+              @click="openUrl(tool.page)"
+            >
+              {{ t("settings.updates.downloadPage") }}
+            </Button>
             <Button
               v-if="tool.canInstall"
-              variant="primary"
+              :variant="updates.failed === tool.id ? undefined : 'primary'"
               :disabled="!!updates.installing"
               @click="updates.install(tool.id)"
             >
-              {{ updates.installing === tool.id ? t("settings.updates.installing") : action(tool) }}
+              {{
+                updates.installing === tool.id
+                  ? t("settings.updates.installing")
+                  : updates.failed === tool.id
+                    ? t("settings.updates.retry")
+                    : action(tool)
+              }}
             </Button>
-            <Button v-else @click="openUrl(tool.page)">{{ t("settings.updates.downloadPage") }}</Button>
           </template>
+        </span>
+        <!-- A failure shakes once, says what failed, and has the detail small under it. -->
+        <span v-if="updates.failed === tool.id && updates.message?.error" :key="updates.message.text" role="alert" class="flex flex-col animate-shake">
+          <span class="text-danger font-bold">{{ tool.version ? t("settings.updates.updateFailed") : t("settings.updates.installFailed") }}</span>
+          <span class="text-12 text-danger whitespace-pre-wrap [overflow-wrap:anywhere] select-text">{{ updates.message.text }}</span>
         </span>
         <span class="text-12 text-muted">
           {{ tool.purpose }}<template v-if="tool.path"> · <span class="font-mono select-text [overflow-wrap:anywhere]">{{ tool.path }}</span></template>
@@ -86,7 +104,7 @@ const wantsAction = (tool: Tool) => !tool.version || tool.outdated || tool.deskt
       </span>
     </SettingRow>
     <SettingNote v-if="updates.installing">{{ t("settings.updates.installingNote") }}</SettingNote>
-    <SettingNote v-if="updates.message" :error="updates.message.error" class="whitespace-pre-wrap select-text">{{ updates.message.text }}</SettingNote>
+    <SettingNote v-if="updates.message && !updates.failed" :error="updates.message.error" class="whitespace-pre-wrap select-text">{{ updates.message.text }}</SettingNote>
 
     <SubTitle>{{ t("settings.updates.when") }}</SubTitle>
     <CheckRow :model-value="settings.values.checkUpdates" @update:model-value="form.update({ checkUpdates: $event })">

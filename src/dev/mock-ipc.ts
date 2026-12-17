@@ -1248,8 +1248,10 @@ export function installMockIpc() {
           app: { version: "0.0.37", latest: newer ? "0.0.38" : "0.0.37", outdated: newer, url: "https://github.com/pow4you/git-manager/releases/latest", error: null },
         };
       }
+      // `?installfail`: installing fails the way winget does when the installer does.
       case "install_tool":
         await new Promise((r) => setTimeout(r, 1500));
+        if (new URLSearchParams(location.search).has("installfail")) throw "winget: Installer failed with exit code: 1";
         return "Git is installed.";
       case "about_info":
         return { version: "0.1.0", gitVersion: "2.45.1.windows.1", configDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager", logDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager/logs" };

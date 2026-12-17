@@ -249,12 +249,15 @@
     "update": "Update",
     "installing": "Installing...",
     "installingNote": "Installing with winget. Windows may ask for an administrator's OK; this can take a minute.",
-    "downloadPage": "Download page",
+    "downloadPage": "Open download page",
     "when": "Checking",
     "checkUpdates": "Look for new versions of Git Manager and Git every few hours",
     "askAtStartup": "Offer missing tools and new versions when Git Manager starts",
     "askAtStartupHint": "Each new version is offered once; Not now skips it until the next one. Missing Git is always offered.",
     "found": "New versions are available.",
-    "show": "Show"
+    "show": "Show",
+    "retry": "Retry",
+    "installFailed": "Install failed",
+    "updateFailed": "Update failed"
   }
 }

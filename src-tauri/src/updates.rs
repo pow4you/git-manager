@@ -285,14 +285,8 @@ pub fn install(id: &str) -> Result<String, String> {
         if text.contains("No available upgrade") || text.contains("No newer package") {
             return Ok("Git is already the newest version winget has.".into());
         }
-        let last = text
-            .lines()
-            .map(str::trim)
-            .rfind(|l| !l.is_empty() && l.chars().any(char::is_alphabetic))
-            .unwrap_or("no output");
-        Err(format!(
-            "winget could not {verb} Git ({last}). Install it from https://git-scm.com/downloads instead."
-        ))
+        log::warn!("winget {verb} Git.Git failed: {:?}\n{text}", out.status.code());
+        Err(winget_failure(&text, out.status.code()))
     }
     #[cfg(target_os = "macos")]
     {
@@ -307,6 +301,24 @@ pub fn install(id: &str) -> Result<String, String> {
     #[cfg(not(any(windows, target_os = "macos")))]
     {
         Err("Install git with your system's package manager, for example: sudo apt install git".into())
+    }
+}
+
+/// Why winget failed, in one line: the line of its output that says so (the installer's exit
+/// code, say), else its own exit code. Not the line with the log's path, which says nothing.
+fn winget_failure(output: &str, code: Option<i32>) -> String {
+    let said = output
+        .lines()
+        .map(|l| l.trim().trim_start_matches(['-', '\\', '|', '/']).trim())
+        .filter(|l| !l.to_lowercase().contains("log is available") && l.chars().any(char::is_alphabetic))
+        .rfind(|l| {
+            let l = l.to_lowercase();
+            l.contains("fail") || l.contains("error") || l.contains("exit code") || l.contains("cancel")
+        });
+    match (said, code) {
+        (Some(line), _) => format!("winget: {line}"),
+        (None, Some(c)) => format!("winget stopped with code 0x{:08X}.", c as u32),
+        (None, None) => "winget stopped without saying why.".into(),
     }
 }
 
@@ -434,6 +446,13 @@ mod tests {
         assert!(s.app.outdated, "a pre-release newer than 0.0.36 is out");
         let stable = status("0.0.36", true, false, true);
         assert_eq!(stable.app.error, None);
+    }
+
+    #[test]
+    fn says_why_winget_failed() {
+        let out = "Found Git [Git.Git] Version 2.56.1\nStarting package install...\nInstaller failed with exit code: 1\nInstaller log is available at: C:\\x.log\n";
+        assert_eq!(winget_failure(out, Some(-1978335226)), "winget: Installer failed with exit code: 1");
+        assert_eq!(winget_failure("", Some(-1978335226)), "winget stopped with code 0x8A150006.");
     }
 
     #[test]
