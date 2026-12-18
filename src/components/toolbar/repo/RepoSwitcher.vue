@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Box: the repository dropdown: the open repository's name, and the list to switch, add an
 // existing one, start one or clone one.
-import { ChevronDownIcon } from "lucide-vue-next";
+import { ChevronDownIcon } from "@lucide/vue";
 import { ref } from "vue";
 import { t } from "@/i18n";
 import { useReposStore } from "@/stores/repos";

@@ -3,7 +3,7 @@
 // letter (A, M, D, R, C, T, U, ?) coloured by what happened to it, and Open, which opens the
 // current version in the IDE (disabled for a deleted file) and shows on the hovered and the
 // selected row. A click selects it; the selected row is outlined while the tree has keyboard focus.
-import { SquareArrowOutUpRightIcon } from "lucide-vue-next";
+import { SquareArrowOutUpRightIcon } from "@lucide/vue";
 import { computed } from "vue";
 import type { FileRow } from "@/fileTree";
 import { t } from "@/i18n";

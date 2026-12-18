@@ -2,7 +2,7 @@
 // Box: graph search, above the graph: the field, "3 of 12", previous and next, "In changes",
 // older matches, and close. Enter goes to the next match, Shift+Enter to the previous, Escape
 // closes.
-import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-vue-next";
+import { ChevronDownIcon, ChevronUpIcon, XIcon } from "@lucide/vue";
 import { nextTick, ref, watch } from "vue";
 import { t } from "@/i18n";
 import { useEscapeLayer } from "@/layers";

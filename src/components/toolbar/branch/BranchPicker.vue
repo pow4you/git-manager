@@ -3,7 +3,7 @@
 // group headers (Recent, Local, a remote, Tags), actions (Fetch, Pull, Push, Commit, New branch),
 // folders, branches and tags. Up and Down move, Enter picks, → opens the branch menu (or a
 // folder), ← folds a folder.
-import { SettingsIcon, TagIcon } from "lucide-vue-next";
+import { SettingsIcon, TagIcon } from "@lucide/vue";
 import { nextTick, ref, watch } from "vue";
 import { relativeTime } from "@/api";
 import { t } from "@/i18n";

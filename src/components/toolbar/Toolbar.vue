@@ -2,7 +2,7 @@
 // Box: the bar at the top: which repository and branch, then the actions on them, the account
 // and Settings. Every control in here is a ToolbarButton. Without a repository the whole bar is
 // there with the repository's actions greyed out, so the account and Settings can be set up first.
-import { ArrowUpFromLineIcon, CloudUploadIcon, RefreshCwIcon, SettingsIcon, ShuffleIcon, SquareArrowOutUpRightIcon, Undo2Icon } from "lucide-vue-next";
+import { ArrowUpFromLineIcon, CloudUploadIcon, RefreshCwIcon, SettingsIcon, ShuffleIcon, SquareArrowOutUpRightIcon, Undo2Icon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useGithubStore } from "@/stores/github";

@@ -2,7 +2,7 @@
 // Box: the card of a queued item: what kind it is (a commit or a push), what it does (e.g. "Push
 // feature to origin") with more about it in the slot, and its buttons (slot `actions`). The item
 // colours the card's edge or fill with a class.
-import { GitCommitHorizontalIcon, UploadIcon } from "lucide-vue-next";
+import { GitCommitHorizontalIcon, UploadIcon } from "@lucide/vue";
 import { useAttrs } from "vue";
 import type { QueueItem } from "@/api";
 import { cn } from "@/cn";

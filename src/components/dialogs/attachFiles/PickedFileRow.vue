@@ -2,7 +2,7 @@
 // Element: one picked file: its type icon, name, size, a mark when it is older than the tag's
 // commit, and a button that takes it off the list.
 import { computed } from "vue";
-import { XIcon } from "lucide-vue-next";
+import { XIcon } from "@lucide/vue";
 import { formatSize } from "@/cloneOptions";
 import { t } from "@/i18n";
 import FileIcon from "@/components/files/row/FileIcon.vue";

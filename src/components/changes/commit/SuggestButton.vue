@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Element: writes a message from the staged changes into the fields that are free.
-import { WandSparklesIcon } from "lucide-vue-next";
+import { WandSparklesIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import { useChangesStore } from "@/stores/changes";

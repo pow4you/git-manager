@@ -8,7 +8,8 @@
 // largest width.
 import { computed } from "vue";
 import { cn } from "@/cn";
-import { Check, Cloud, Github, Tag } from "lucide-vue-next";
+import { Check, Cloud, Tag } from "@lucide/vue";
+import { GithubIcon } from "@/githubIcon";
 import type { DropDetail } from "@/drag";
 import { startDrag } from "@/drag";
 import type { Bubble } from "@/graphRefs";
@@ -27,7 +28,7 @@ const isTag = computed(() => props.bubble.kind === "tag");
 const isLocal = computed(() => props.bubble.kind === "local" || props.bubble.kind === "head");
 const isRemote = computed(() => props.bubble.kind === "remote");
 /** The remote's host mark: GitHub when it is the repository's GitHub remote. */
-const hostIcon = (remote: string) => (github.status?.repo?.remote === remote.split("/")[0] ? Github : Cloud);
+const hostIcon = (remote: string) => (github.status?.repo?.remote === remote.split("/")[0] ? GithubIcon : Cloud);
 const BASE =
   "bubble inline-flex items-center gap-3 min-w-0 text-10 leading-[0.875rem] px-5 border border-[var(--c)] rounded-8 bg-[color-mix(in_srgb,var(--c)_14%,var(--bg))] text-fg whitespace-nowrap";
 const KIND: Record<string, string> = {

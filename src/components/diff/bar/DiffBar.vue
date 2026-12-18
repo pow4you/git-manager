@@ -2,7 +2,7 @@
 // Box: above the diff: the path (the tooltip names the old path of a renamed file), a tag when the
 // file is in conflict or the commit is a merge (compared with its first parent), Open in the IDE,
 // and Close for a file previewed below the graph.
-import { XIcon } from "lucide-vue-next";
+import { XIcon } from "@lucide/vue";
 import { useDiff } from "@/composables/useDiff";
 import { t } from "@/i18n";
 import { useHistoryStore } from "@/stores/history";

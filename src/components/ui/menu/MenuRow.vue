@@ -5,7 +5,7 @@
 // chips, ↑ and ↓ from a chip go on to the next item. A destructive item's icon turns red while it is
 // highlighted (focused: Reka moves the focus with the mouse too). The item, the choice and the
 // submenu are Reka UI's; the chips are ours.
-import { CheckIcon, ChevronRight } from "lucide-vue-next";
+import { CheckIcon, ChevronRight } from "@lucide/vue";
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuItem,

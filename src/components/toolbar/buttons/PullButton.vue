@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Element: brings the upstream branch into the checked-out one; shows how many commits are behind.
 // Hidden while the repository has no GitHub remote yet (Publish is shown instead).
-import { ArrowDownToLineIcon } from "lucide-vue-next";
+import { ArrowDownToLineIcon } from "@lucide/vue";
 import ToolbarButton from "../ToolbarButton.vue";
 import { computed } from "vue";
 import { t } from "@/i18n";

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Box: the filter over every section, with the button for the sidebar's menu (which sections
 // show, restoring their heights). Escape clears it.
-import { EllipsisIcon, SearchIcon, XIcon } from "lucide-vue-next";
+import { EllipsisIcon, SearchIcon, XIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { openSectionsMenu } from "@/menus";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";

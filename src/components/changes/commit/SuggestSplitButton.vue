@@ -2,7 +2,7 @@
 // Element: cuts the changes into commits on their branches and opens the review sheet. Says what
 // it would do; the tooltip says why commits go where they do and what would be left out. With no
 // plan it says the sheet lets you split them yourself.
-import { SplitIcon } from "lucide-vue-next";
+import { SplitIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import { useChangesStore } from "@/stores/changes";

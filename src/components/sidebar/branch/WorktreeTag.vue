@@ -2,7 +2,7 @@
 // Element: on a local branch checked out in another worktree: a folder mark naming that worktree
 // in its tooltip. Double-click opens it; git will not check the branch out here as well.
 import { computed } from "vue";
-import { FolderGit2Icon } from "lucide-vue-next";
+import { FolderGit2Icon } from "@lucide/vue";
 import type { Branch } from "@/api";
 import { t } from "@/i18n";
 import { useWorktreesStore } from "@/stores/worktrees";

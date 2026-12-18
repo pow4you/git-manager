@@ -3,7 +3,7 @@
 // there: without a repository it shows the first signed-in account, and with none it reads
 // "Sign in", which opens Accounts too.
 import { computed, onMounted } from "vue";
-import { UserRoundIcon } from "lucide-vue-next";
+import { UserRoundIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useGithubStore } from "@/stores/github";
 import { useProfilesStore } from "@/stores/profiles";

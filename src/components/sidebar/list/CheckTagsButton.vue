@@ -3,7 +3,7 @@
 // --tags`). Sync does this too; the answer is kept between runs. A remote that could not be reached
 // last time gets a warning badge beside it.
 import { computed } from "vue";
-import { RefreshCwIcon } from "lucide-vue-next";
+import { RefreshCwIcon } from "@lucide/vue";
 import { relativeTime } from "@/api";
 import { t } from "@/i18n";
 import { useTagsStore } from "@/stores/tags";
