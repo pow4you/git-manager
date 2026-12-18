@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Box: the branch dropdown: the checked-out branch (or "detached at ...", "x (rebasing)"), and the
 // branch picker. The picker store opens it (Ctrl+B).
-import { ChevronDownIcon } from "lucide-vue-next";
+import { ChevronDownIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useOperationsStore } from "@/stores/operations";
 import { usePickerStore } from "@/stores/picker";

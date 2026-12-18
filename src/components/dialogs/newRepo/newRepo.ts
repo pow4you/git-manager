@@ -24,6 +24,7 @@ function create(request: DialogRequest<"newRepo">) {
   const templateError = ref<string | null>(null);
 
   onMounted(async () => {
+    if (!parent.value) parent.value = await repos.suggestedParent();
     try {
       profiles.value = await api.listProfiles();
       profile.value = useGithubStore().identity?.profile ?? profiles.value[0]?.id ?? "";

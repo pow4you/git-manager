@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: the signed-in accounts' repositories, searchable: those that match (at most 200), or
 // loading, or none; and what went wrong listing them.
+import { shownError } from "@/api";
 import { t } from "@/i18n";
 import DialogInput from "../shared/DialogInput.vue";
 import { useClone } from "./clone";
@@ -18,5 +19,5 @@ const c = useClone();
       <div v-if="!c.filtered.length" class="p-8 text-muted">{{ c.query ? t("dialogs.clone.noMatch") : t("dialogs.clone.noRepos") }}</div>
     </template>
   </div>
-  <p v-for="e in c.listErrors" :key="e" class="text-12 text-danger">{{ e }}</p>
+  <p v-for="e in c.listErrors" :key="e" class="text-12 text-danger">{{ shownError(e) }}</p>
 </template>

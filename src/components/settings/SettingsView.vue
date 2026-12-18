@@ -13,11 +13,12 @@ import BranchesSection from "./branches/BranchesSection.vue";
 import GeneralSection from "./general/GeneralSection.vue";
 import IdeSection from "./ide/IdeSection.vue";
 import ShortcutsSection from "./shortcuts/ShortcutsSection.vue";
+import UpdatesSection from "./updates/UpdatesSection.vue";
 import UnsavedChanges from "./UnsavedChanges.vue";
 
 const form = useSettingsFormStore();
 const ui = useUiStore();
-const SECTIONS: SettingsSection[] = ["general", "branches", "ide", "accounts", "shortcuts", "about"];
+const SECTIONS: SettingsSection[] = ["general", "branches", "ide", "accounts", "updates", "shortcuts", "about"];
 
 onMounted(form.start);
 </script>
@@ -49,6 +50,7 @@ onMounted(form.start);
       <BranchesSection v-show="ui.settingsSection === 'branches'" />
       <IdeSection v-show="ui.settingsSection === 'ide'" />
       <AccountsSection v-show="ui.settingsSection === 'accounts'" />
+      <UpdatesSection v-show="ui.settingsSection === 'updates'" />
       <ShortcutsSection v-show="ui.settingsSection === 'shortcuts'" />
       <AboutSection v-show="ui.settingsSection === 'about'" />
     </div>

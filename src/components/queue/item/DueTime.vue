@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Element: when the item is due, and how long until then; kept current.
-import { ClockIcon } from "lucide-vue-next";
+import { ClockIcon } from "@lucide/vue";
 import { computed } from "vue";
 import type { QueueItem } from "@/api";
 import { useTick } from "@/composables/useTick";

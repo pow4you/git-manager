@@ -1,0 +1,17 @@
+{
+  "title": "Set up Git Manager",
+  "updatesTitle": "New versions available",
+  "missingGit": "Git is not installed. Git Manager runs git for everything, so it needs it first.",
+  "missingGcm": "Git Credential Manager is not installed: signing in to GitHub and GitLab needs it.",
+  "appNewer": "Git Manager {latest} is available (you have {version}).",
+  "install": "Install",
+  "installing": "Installing...",
+  "download": "Download",
+  "downloadPage": "Open download page",
+  "notNow": "Not now",
+  "done": "Done",
+  "note": "Change this in Settings > Updates.",
+  "installFailed": "Install failed",
+  "updateFailed": "Update failed",
+  "retry": "Retry"
+}

@@ -35,15 +35,15 @@ const c = provideClone(props.request);
     @close="c.close"
   >
     <form v-if="c.step === 'source'" id="clone-form" @submit.prevent="c.submit">
-      <div class="flex gap-5 mb-8" role="tablist">
+      <!-- Without an account there is nothing to pick from: the URL is the only way. -->
+      <div v-if="c.accounts.length" class="flex gap-5 mb-8" role="tablist">
         <Button
           variant="tab"
           type="button"
           role="tab"
           :active="c.tab === 'github'"
           :aria-selected="c.tab === 'github'"
-          :disabled="c.busy || !c.accounts.length"
-          :title="c.accounts.length ? '' : t('dialogs.clone.noAccount')"
+          :disabled="c.busy"
           @click="c.tab = 'github'"
         >
           {{ t("dialogs.clone.fromGithub") }}
@@ -63,9 +63,12 @@ const c = provideClone(props.request);
       <GithubPicker v-if="c.tab === 'github'" />
       <template v-else>
         <DialogField :label="t('dialogs.clone.repoUrl')">
-          <DialogInput v-model="c.url" placeholder="https://github.com/owner/name.git" spellcheck="false" :disabled="c.busy" />
+          <DialogInput v-model="c.url" placeholder="https://github.com/owner/name" spellcheck="false" :disabled="c.busy" />
+          <FieldHint v-if="c.cloneUrl !== c.url.trim()" class="[overflow-wrap:anywhere]">
+            {{ t("dialogs.clone.resolved", { url: c.cloneUrl }) }}
+          </FieldHint>
         </DialogField>
-        <DialogField :label="t('dialogs.clone.signInAs')">
+        <DialogField v-if="c.accounts.length" :label="t('dialogs.clone.signInAs')">
           <DialogSelect v-model="c.login" :disabled="c.busy">
             <SelectOption value="">{{ t("dialogs.clone.anyAccount") }}</SelectOption>
             <SelectOption v-for="a in c.accounts" :key="a" :value="a">{{ a }}</SelectOption>
@@ -77,6 +80,7 @@ const c = provideClone(props.request);
         :label="t('dialogs.clone.cloneInto')"
         :picker-title="t('dialogs.clone.pickerTitle')"
         :disabled="c.busy"
+        :problem="c.parentProblem"
       />
       <DialogField :label="t('dialogs.clone.folderName')">
         <DialogInput v-model="c.folder" spellcheck="false" :disabled="c.busy" />

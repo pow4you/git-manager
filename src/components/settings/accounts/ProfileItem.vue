@@ -31,7 +31,7 @@ const WHO = "text-12 text-muted truncate";
     </div>
     <span v-if="inUse" class="inline-flex items-center px-5 rounded-[calc(var(--h-pill)/2)] text-10 leading-pill whitespace-nowrap align-middle bg-badge-local text-badge-local-text">{{ t("settings.accounts.inUse") }}</span>
     <Button
-      v-else
+      v-else-if="form.repoName"
       variant="primary"
       :disabled="profiles.busy"
       :title="t('settings.accounts.useTitle')"

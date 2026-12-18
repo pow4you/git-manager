@@ -338,6 +338,9 @@ export function installMockIpc() {
     logLevel: "" as Settings["logLevel"],
     forgeHosts: {} as Settings["forgeHosts"],
     offerReports: true,
+    checkUpdates: true,
+    askAtStartup: true,
+    releaseChannel: "" as Settings["releaseChannel"],
   };
   // A rough copy of the backend's naming rule (branching.rs), enough for the mock.
   const VERBS: Record<string, string> = { add: "feat", fix: "fix", update: "chore", bump: "chore", document: "docs", test: "test", refactor: "refactor", rename: "refactor", tweak: "feat" };
@@ -403,10 +406,16 @@ export function installMockIpc() {
       { name: "v0.1.0", hash: at(1).hash, date: at(1).time, annotated: false },
     ];
   };
+  /** `?signedout`: becomes true once Sign in was clicked. */
+  let signedIn = false;
+  /** `?locked`: becomes true once Remove lock file was clicked. */
+  let lockRemoved = false;
   mockIPC(async (cmd: string, args?: unknown) => {
     const a = (args ?? {}) as Args;
     switch (cmd) {
+      // `?fresh`: a first start, with no repositories and no accounts.
       case "list_repos":
+        return new URLSearchParams(location.search).has("fresh") ? [] : repoList;
       case "add_repo":
         return repoList;
       case "remove_repo":
@@ -902,6 +911,9 @@ export function installMockIpc() {
       }
       case "commit_plan_apply": {
         console.info(cmd, a);
+        // `?locked`: a git program that stopped left index.lock behind, until Remove lock file.
+        if (new URLSearchParams(location.search).has("locked") && !lockRemoved)
+          throw "The commit failed; what was staged is as before. Git cannot change this repository: a git program that stopped left its lock file behind.\nlocked: C:/demo/.git/index.lock";
         const commits = a.commits as { lane: number }[];
         const lanes = a.lanes as { branch: string; kind: string; parent: string | null }[];
         const n = commits.length;
@@ -1019,7 +1031,7 @@ export function installMockIpc() {
         renumber();
         return `Restored the stash "${a.message}".`;
       case "list_profiles":
-        return profiles;
+        return new URLSearchParams(location.search).has("fresh") ? [] : profiles;
       case "save_profile": {
         const p = a.profile as (typeof profiles)[number];
         if (p.id) profiles = profiles.map((x) => (x.id === p.id ? p : x));
@@ -1038,6 +1050,9 @@ export function installMockIpc() {
         return null;
       case "github_status":
         if (a.repo !== repo.path) return { repo: null, login: identity().login.value, prs: [], checks: [], error: null, fetchedAt: null, stale: false };
+        // `?signedout`: no stored sign-in, until Sign in is clicked.
+        if (new URLSearchParams(location.search).has("signedout") && !signedIn)
+          return { repo: null, login: identity().login.value, prs: [], checks: [], error: "not-signed-in: Not signed in to GitHub as demo-user.", fetchedAt: null, stale: false };
         return {
           repo: { kind: gitlab ? "gitlab" : "github", host: forgeHost, owner: "demo-user", name: "demo", remote: "origin", webUrl },
           fetchedAt: Math.floor(Date.now() / 1000),
@@ -1221,6 +1236,32 @@ export function installMockIpc() {
       case "open_in_ide":
         console.info(cmd, a);
         return null;
+      case "remove_lock":
+        await new Promise((r) => setTimeout(r, 400));
+        lockRemoved = true;
+        return null;
+      case "forge_sign_in":
+        await new Promise((r) => setTimeout(r, 800));
+        signedIn = true;
+        return null;
+      // `?nogit`: git is missing; `?updates`: newer versions of git and of the app are out.
+      case "update_status": {
+        const q = new URLSearchParams(location.search);
+        const noGit = q.has("nogit");
+        const newer = q.has("updates");
+        return {
+          tools: [
+            { id: "git", name: "Git", purpose: "Runs every repository operation", version: noGit ? null : "2.45.1.windows.1", path: noGit ? null : "C:\\Program Files\\Git\\cmd\\git.exe", latest: noGit ? null : "2.56.1.windows.2", outdated: !noGit && newer, desktopCopy: false, canInstall: true, page: "https://git-scm.com/downloads" },
+            { id: "gcm", name: "Git Credential Manager", purpose: "Signs in to GitHub and GitLab", version: noGit ? null : "2.6.1", path: null, latest: null, outdated: false, desktopCopy: false, canInstall: true, page: "https://github.com/git-ecosystem/git-credential-manager/releases/latest" },
+          ],
+          app: { version: "0.0.37", latest: newer ? "0.0.38" : "0.0.37", outdated: newer, url: "https://github.com/pow4you/git-manager/releases/latest", error: null },
+        };
+      }
+      // `?installfail`: installing fails the way winget does when the installer does.
+      case "install_tool":
+        await new Promise((r) => setTimeout(r, 1500));
+        if (new URLSearchParams(location.search).has("installfail")) throw "winget: Installer failed with exit code: 1";
+        return "Git is installed.";
       case "about_info":
         return { version: "0.1.0", gitVersion: "2.45.1.windows.1", configDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager", logDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager/logs" };
       case "log_frontend":

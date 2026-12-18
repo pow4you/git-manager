@@ -2,7 +2,7 @@
 // Box: one branch: its head (its name, to edit when it is new; what kind it is; Move to the
 // checked-out branch; why its commits go there), then its commits from left to right, and Add
 // commit.
-import { GitBranchIcon } from "lucide-vue-next";
+import { GitBranchIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import Button from "@/components/ui/Button.vue";
 import CommitColumn from "./CommitColumn.vue";

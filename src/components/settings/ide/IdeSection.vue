@@ -21,9 +21,9 @@ const TD = "pt-3 pr-13 pb-3 pl-0 align-top";
     <SectionTitle>{{ t("settings.sections.ide") }}</SectionTitle>
     <p class="text-muted">{{ t("settings.ide.intro") }}</p>
     <GlobalIdeBlock />
-    <RepoIdeBlock />
+    <RepoIdeBlock v-if="form.repoName" />
     <div class="flex gap-8 my-13 mx-0">
-      <Button :disabled="form.testing || !form.effective" @click="form.testIde">
+      <Button v-if="form.repoName" :disabled="form.testing || !form.effective" @click="form.testIde">
         {{
           form.testing
             ? t("settings.ide.opening")

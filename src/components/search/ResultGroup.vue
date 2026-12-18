@@ -11,7 +11,7 @@ import {
   SettingsIcon,
   TagIcon,
   ZapIcon,
-} from "lucide-vue-next";
+} from "@lucide/vue";
 import type { MessageKey } from "@/i18n";
 import { t } from "@/i18n";
 import type { Result, ResultGroup, ResultKind } from "@/stores/search";

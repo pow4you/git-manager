@@ -56,6 +56,7 @@ const SECTIONS: Record<SettingsSection, MessageKey> = {
   branches: "settings.sections.branches",
   ide: "settings.sections.ide",
   accounts: "settings.sections.accounts",
+  updates: "settings.sections.updates",
   shortcuts: "settings.sections.shortcuts",
   about: "settings.sections.about",
 };

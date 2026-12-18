@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Box: the Local section: local branches, grouped by role under a branch layout. A branch dropped
 // on the section outside a folder or branch row moves out of its folder to the top level.
-import { ArrowDownWideNarrowIcon } from "lucide-vue-next";
+import { ArrowDownWideNarrowIcon } from "@lucide/vue";
 import { computed } from "vue";
 import type { DropDetail } from "@/drag";
 import { t } from "@/i18n";

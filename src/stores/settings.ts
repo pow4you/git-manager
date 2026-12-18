@@ -28,6 +28,9 @@ export const useSettingsStore = defineStore("settings", () => {
     logLevel: "",
     forgeHosts: {},
     offerReports: true,
+    checkUpdates: true,
+    askAtStartup: true,
+    releaseChannel: "",
   });
   const staleDays = computed(() => values.value.staleDays);
   /** Label for every "Open in ..." button. */

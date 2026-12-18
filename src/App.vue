@@ -10,6 +10,8 @@ import { useNoticesStore } from "./stores/notices";
 import { useQueueStore } from "./stores/queue";
 import { useReposStore } from "./stores/repos";
 import { useSettingsStore } from "./stores/settings";
+import { useUiStore } from "./stores/ui";
+import { useUpdatesStore } from "./stores/updates";
 import { usePickerStore } from "./stores/picker";
 import { useSearchStore } from "./stores/search";
 import { useGraphSearchStore } from "./stores/graphSearch";
@@ -19,6 +21,7 @@ import DialogHost from "@/components/app/DialogHost.vue";
 import FolderDropOverlay from "@/components/app/FolderDropOverlay.vue";
 import MenuHost from "@/components/app/MenuHost.vue";
 import Panes from "@/components/app/Panes.vue";
+import SettingsView from "@/components/settings/SettingsView.vue";
 import Welcome from "@/components/app/Welcome.vue";
 import Banners from "@/components/banners/Banners.vue";
 import DragGhost from "@/components/app/DragGhost.vue";
@@ -29,6 +32,7 @@ const notices = useNoticesStore();
 const queue = useQueueStore();
 const repos = useReposStore();
 const settings = useSettingsStore();
+const ui = useUiStore();
 
 useAutoSync();
 const search = useSearchStore();
@@ -56,6 +60,8 @@ onMounted(async () => {
   }
   void useFeedbackStore().checkCrashes();
   await repos.open(first);
+  // After opening: switching repositories closes dialogs, the setup dialog among them.
+  void useUpdatesStore().start();
 });
 onBeforeUnmount(() => unlistenQueue?.());
 </script>
@@ -65,6 +71,8 @@ onBeforeUnmount(() => unlistenQueue?.());
     <Toolbar />
     <Banners />
     <Panes v-if="repos.current" />
+    <!-- Without a repository Settings still opens, full width, so a first start can set up. -->
+    <SettingsView v-else-if="ui.view === 'settings'" class="flex-1 animate-fade-up" />
     <Welcome v-else />
     <DragGhost />
     <FolderDropOverlay />

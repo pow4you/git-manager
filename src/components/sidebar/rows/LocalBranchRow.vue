@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Box: one local branch. Click shows it in History, double-click switches to it, right-click opens its menu; it can be dragged,
 // and a branch or commit dropped on it merges, moves or copies.
-import { LockIcon } from "lucide-vue-next";
+import { LockIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { relativeTime } from "@/api";
 import type { BranchTreeRow } from "@/branchTree";

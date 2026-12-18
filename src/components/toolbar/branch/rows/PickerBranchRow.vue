@@ -2,7 +2,7 @@
 // Box: a branch in the picker: a branch icon or the favourite star, the name (matched letters
 // bold), ahead and behind, the upstream muted, and › to the branch menu. The checked-out branch
 // is bold.
-import { ChevronRightIcon, GitBranchIcon } from "lucide-vue-next";
+import { ChevronRightIcon, GitBranchIcon } from "@lucide/vue";
 import { computed } from "vue";
 import type { Branch } from "@/api";
 import { relativeTime } from "@/api";

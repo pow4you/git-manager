@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Box: the bar at the top: which repository and branch, then the actions on them, the account
-// and Settings. Every control in here is a ToolbarButton.
-import { ArrowUpFromLineIcon, CloudUploadIcon, RefreshCwIcon, SettingsIcon, ShuffleIcon, SquareArrowOutUpRightIcon, Undo2Icon } from "lucide-vue-next";
+// and Settings. Every control in here is a ToolbarButton. Without a repository the whole bar is
+// there with the repository's actions greyed out, so the account and Settings can be set up first.
+import { ArrowUpFromLineIcon, CloudUploadIcon, RefreshCwIcon, SettingsIcon, ShuffleIcon, SquareArrowOutUpRightIcon, Undo2Icon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useGithubStore } from "@/stores/github";
@@ -25,6 +26,9 @@ const repos = useReposStore();
 const settings = useSettingsStore();
 const ui = useUiStore();
 
+/** Title of the repository's actions while none is open. */
+const noRepo = t("toolbar.noRepo");
+
 /** Groups: repository and branch | staying in sync | working on the branch | who and Settings. */
 const SEP = "flex-none w-px h-21 mx-3 bg-border";
 </script>
@@ -34,97 +38,96 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
     <RepoSwitcher />
     <BranchSwitcher v-if="repos.current" />
     <div class="flex-1" />
-    <template v-if="repos.current">
-      <!-- Sync, Pull, Push (and Publish) as one white control split by hairlines: several actions,
-           one tool. Each is a segment (ToolbarButton draws the hairline). Push fills its whole
-           segment with the accent when there is something to push. -->
-      <div
-        class="flex items-stretch h-tool overflow-hidden rounded-8 bg-(--toolbar-control) shadow-[0_0_0_0.0625rem_color-mix(in_srgb,var(--text)_6%,transparent),0_0.0625rem_0.125rem_color-mix(in_srgb,var(--text)_12%,transparent)]"
+    <!-- Sync, Pull, Push (and Publish) as one white control split by hairlines: several actions,
+         one tool. Each is a segment (ToolbarButton draws the hairline). Push fills its whole
+         segment with the accent when there is something to push. -->
+    <div
+      class="flex items-stretch h-tool overflow-hidden rounded-8 bg-(--toolbar-control) shadow-[0_0_0_0.0625rem_color-mix(in_srgb,var(--text)_6%,transparent),0_0.0625rem_0.125rem_color-mix(in_srgb,var(--text)_12%,transparent)]"
+    >
+      <!-- Fetches every remote, reloads, and updates pull requests and checks. The app also
+           syncs on its own (useAutoSync); this is for "now, please". -->
+      <ToolbarButton
+        segment
+        :label="repo.fetching ? t('toolbar.syncing') : t('toolbar.sync')"
+        collapse="late"
+        :disabled="!repos.current || repo.fetching"
+        :title="repos.current ? t('toolbar.syncTitle') : noRepo"
+        @click="operations.syncNow"
       >
-        <!-- Fetches every remote, reloads, and updates pull requests and checks. The app also
-             syncs on its own (useAutoSync); this is for "now, please". -->
-        <ToolbarButton
-          segment
-          :label="repo.fetching ? t('toolbar.syncing') : t('toolbar.sync')"
-          collapse="late"
-          :disabled="repo.fetching"
-          :title="t('toolbar.syncTitle')"
-          @click="operations.syncNow"
-        >
-          <template #lead>
-            <RefreshCwIcon
-              class="flex-none"
-              :class="repo.fetching && 'animate-spin motion-reduce:animate-none'"
-              :size="15"
-              :stroke-width="1.75"
-              aria-hidden="true"
-            />
-          </template>
-        </ToolbarButton>
-        <PullButton segment />
-        <ToolbarButton
-          v-if="repo.headBranch && github.canPush"
-          segment
-          :icon="ArrowUpFromLineIcon"
-          :primary="repo.headBranch.ahead > 0"
-          :disabled="operations.busy || repo.opBlocked"
-          :title="t('toolbar.pushTitle', { remote: github.pushRemote ?? '', branch: repo.headBranch.branch })"
-          :label="t('toolbar.push')"
-          collapse="late"
-          @click="operations.push(repo.headBranch.branch)"
-        >
-          <template #trail>
-            <ToolbarCount v-if="repo.headBranch.ahead">&uarr;{{ repo.headBranch.ahead }}</ToolbarCount>
-            <ToolbarCount v-else-if="!repo.headBranch.upstream">{{ t("toolbar.pushNew") }}</ToolbarCount>
-          </template>
-        </ToolbarButton>
-        <!-- While the repository has no GitHub remote. -->
-        <ToolbarButton
-          v-if="repo.headBranch && github.canPublish"
-          segment
-          :icon="CloudUploadIcon"
-          :label="t('toolbar.publish')"
-          :disabled="operations.busy || repo.opBlocked"
-          :title="t('toolbar.publishTitle')"
-          @click="dialogs.open('publish')"
-        />
-      </div>
-      <span :class="SEP" aria-hidden="true" />
+        <template #lead>
+          <RefreshCwIcon
+            class="flex-none"
+            :class="repo.fetching && 'animate-spin motion-reduce:animate-none'"
+            :size="15"
+            :stroke-width="1.75"
+            aria-hidden="true"
+          />
+        </template>
+      </ToolbarButton>
+      <PullButton v-if="repos.current" segment />
       <ToolbarButton
-        v-if="repo.op?.undo"
-        :icon="Undo2Icon"
-        :label="t('toolbar.undo')"
-        collapse
-        :disabled="operations.busy"
-        :title="t('toolbar.undoTitle', { what: repo.op.undo })"
-        @click="operations.undo"
-      />
+        v-if="repos.current && repo.headBranch && github.canPush"
+        segment
+        :icon="ArrowUpFromLineIcon"
+        :primary="repo.headBranch.ahead > 0"
+        :disabled="operations.busy || repo.opBlocked"
+        :title="t('toolbar.pushTitle', { remote: github.pushRemote ?? '', branch: repo.headBranch.branch })"
+        :label="t('toolbar.push')"
+        collapse="late"
+        @click="operations.push(repo.headBranch.branch)"
+      >
+        <template #trail>
+          <ToolbarCount v-if="repo.headBranch.ahead">&uarr;{{ repo.headBranch.ahead }}</ToolbarCount>
+          <ToolbarCount v-else-if="!repo.headBranch.upstream">{{ t("toolbar.pushNew") }}</ToolbarCount>
+        </template>
+      </ToolbarButton>
+      <!-- While the repository has no GitHub remote. -->
       <ToolbarButton
-        :icon="ShuffleIcon"
-        :label="t('toolbar.reshape')"
-        collapse
-        :disabled="!repo.branchInfo?.head || repo.op?.kind !== 'none'"
-        :title="t('toolbar.reshapeTitle')"
-        @click="operations.reshape(null)"
+        v-if="repos.current && repo.headBranch && github.canPublish"
+        segment
+        :icon="CloudUploadIcon"
+        :label="t('toolbar.publish')"
+        :disabled="operations.busy || repo.opBlocked"
+        :title="t('toolbar.publishTitle')"
+        @click="dialogs.open('publish')"
       />
-      <ToolbarButton
-        :icon="SquareArrowOutUpRightIcon"
-        :label="t('toolbar.openInIde', { ide: settings.ideName })"
-        collapse
-        :title="t('toolbar.openInIdeTitle', { ide: settings.ideName })"
-        @click="operations.openInIde()"
-      />
-      <span :class="SEP" aria-hidden="true" />
-      <AccountButton />
-      <ToolbarButton
-        :icon="SettingsIcon"
-        :label="t('toolbar.settings')"
-        icon-only
-        :pressed="ui.view === 'settings'"
-        data-settings-toggle
-        :title="t('toolbar.settings')"
-        @click="ui.toggleSettings"
-      />
-    </template>
+    </div>
+    <span :class="SEP" aria-hidden="true" />
+    <ToolbarButton
+      v-if="repos.current && repo.op?.undo"
+      :icon="Undo2Icon"
+      :label="t('toolbar.undo')"
+      collapse
+      :disabled="operations.busy"
+      :title="t('toolbar.undoTitle', { what: repo.op.undo })"
+      @click="operations.undo"
+    />
+    <ToolbarButton
+      :icon="ShuffleIcon"
+      :label="t('toolbar.reshape')"
+      collapse
+      :disabled="!repos.current || !repo.branchInfo?.head || repo.op?.kind !== 'none'"
+      :title="repos.current ? t('toolbar.reshapeTitle') : noRepo"
+      @click="operations.reshape(null)"
+    />
+    <ToolbarButton
+      :icon="SquareArrowOutUpRightIcon"
+      :label="t('toolbar.openInIde', { ide: settings.ideName })"
+      collapse
+      :disabled="!repos.current"
+      :title="repos.current ? t('toolbar.openInIdeTitle', { ide: settings.ideName }) : noRepo"
+      @click="operations.openInIde()"
+    />
+    <span :class="SEP" aria-hidden="true" />
+    <AccountButton />
+    <ToolbarButton
+      :icon="SettingsIcon"
+      :label="t('toolbar.settings')"
+      icon-only
+      :pressed="ui.view === 'settings'"
+      data-settings-toggle
+      :title="t('toolbar.settings')"
+      @click="ui.toggleSettings"
+    />
   </header>
 </template>

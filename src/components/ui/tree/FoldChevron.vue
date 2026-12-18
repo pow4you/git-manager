@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Element: the chevron of anything that folds (a folder, a parent branch, a group, a merge); points
 // right while folded and down while open. Every tree and fold in the app draws this one.
-import { ChevronRightIcon } from "lucide-vue-next";
+import { ChevronRightIcon } from "@lucide/vue";
 
 defineProps<{ open: boolean }>();
 </script>

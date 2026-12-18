@@ -3803,6 +3803,94 @@ fn suggest_stage_stages_the_first_commit_of_the_split_from_every_change() {
 }
 
 #[test]
+fn a_commit_waits_for_a_lock_another_program_holds_for_a_moment() {
+    let f = plain_repo();
+    identity(&f);
+    for i in 0..12 {
+        write(&f, &format!("f{i}.txt"), "new\n");
+    }
+    sh(&f.work, &["add", "."]);
+    let p = plan_with(&f, Options { one_commit: true, no_branching: true, ..Default::default() });
+    let (commits, lanes) = reviewed(&p);
+    // An IDE's `git status` takes index.lock while the commit runs, and lets go.
+    let lock = f.work.join(".git/index.lock");
+    std::fs::write(&lock, "").unwrap();
+    let held = lock.clone();
+    let ide = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        std::fs::remove_file(held).unwrap();
+    });
+    commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();
+    ide.join().unwrap();
+    assert_eq!(sh(&f.work, &["show", "--name-only", "--format=", "HEAD"]).lines().count(), 12);
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_commit_of_many_files_takes_a_few_git_calls() {
+    let f = plain_repo();
+    identity(&f);
+    for i in 0..40 {
+        write(&f, &format!("f{i}.txt"), "new\n");
+    }
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "forty files"]);
+    for i in 0..40 {
+        write(&f, &format!("f{i}.txt"), "changed\n");
+    }
+    sh(&f.work, &["add", "."]);
+    let p = plan_with(&f, Options { one_commit: true, no_branching: true, ..Default::default() });
+    let (commits, lanes) = reviewed(&p);
+    let folder = f.work.file_name().unwrap().to_string_lossy().into_owned();
+    let calls = || crate::git::history().iter().filter(|c| c.repo.ends_with(&folder)).count();
+    let before = calls();
+    let started = std::time::Instant::now();
+    commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();
+    let made = calls() - before;
+    println!("40 files: {made} git calls in {:?}", started.elapsed());
+    // It was three per file (120 and more); now a few per commit.
+    assert!(made < 30, "{made} git calls");
+    assert_eq!(sh(&f.work, &["show", "--name-only", "--format=", "HEAD"]).lines().count(), 40);
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_lock_left_behind_is_named_and_can_be_removed() {
+    let f = plain_repo();
+    identity(&f);
+    write(&f, "f.txt", "new\n");
+    sh(&f.work, &["add", "f.txt"]);
+    let p = plan_with(&f, Options { one_commit: true, no_branching: true, ..Default::default() });
+    let (commits, lanes) = reviewed(&p);
+    let lock = f.work.join(".git/index.lock");
+    std::fs::write(&lock, "").unwrap();
+    let err = commit_plan::apply(&f.work, &commits, &lanes, false).unwrap_err();
+    let named = err.lines().find_map(|l| l.strip_prefix(crate::git::LOCKED)).expect(&err);
+    assert_eq!(std::fs::canonicalize(named).unwrap(), std::fs::canonicalize(&lock).unwrap());
+    // Not a file outside the repository's git directory, and not a lock written just now.
+    let outside = f.work.join("x.lock");
+    std::fs::write(&outside, "").unwrap();
+    assert!(crate::git::remove_lock(&f.work, &outside).is_err());
+    std::fs::File::options()
+        .write(true)
+        .open(&lock)
+        .unwrap()
+        .set_modified(std::time::SystemTime::now())
+        .unwrap();
+    assert!(crate::git::remove_lock(&f.work, std::path::Path::new(named)).is_err());
+    std::fs::File::options()
+        .write(true)
+        .open(&lock)
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(60))
+        .unwrap();
+    crate::git::remove_lock(&f.work, std::path::Path::new(named)).unwrap();
+    assert!(!lock.exists());
+    std::fs::remove_file(&outside).unwrap();
+    commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();
+}
+
+#[test]
 fn a_staged_new_file_commits_on_the_checked_out_branch() {
     let f = plain_repo();
     identity(&f);

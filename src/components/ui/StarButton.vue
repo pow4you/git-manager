@@ -2,7 +2,7 @@
 // Element: a star that marks a favourite: filled when on, an outline otherwise. Clicks fall
 // through to the caller. The off state is hidden until its row is hovered (the hover group "row",
 // see sidebar/rows/SidebarRow; other rows show it through the class "star").
-import { StarIcon } from "lucide-vue-next";
+import { StarIcon } from "@lucide/vue";
 import Button from "./Button.vue";
 
 defineProps<{ on: boolean; title: string }>();

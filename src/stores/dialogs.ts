@@ -58,6 +58,8 @@ export interface DialogPayloads {
   attachFiles: { release: Release };
   /** A bug report, an idea, or a report of crashes from earlier runs. */
   feedback: { report?: "bug" | "idea" | "crash" };
+  /** Missing tools and new versions, offered at start (see the updates store). */
+  setup: {};
   confirm: ConfirmOptions & { resolve: (ok: boolean) => void };
 }
 export type DialogKind = keyof DialogPayloads;

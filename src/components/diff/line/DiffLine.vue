@@ -4,7 +4,7 @@
 // ticked in the staged section: press to pick the line, drag to pick several; letting go stages
 // them (or unstages them in the staged section). The gutter is left out for a commit's file. A
 // long line wraps (see LineCode); its numbers, sign and box stay on its first row.
-import { CheckIcon } from "lucide-vue-next";
+import { CheckIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { cn } from "@/cn";
 import type { SectionName } from "@/composables/useDiff";

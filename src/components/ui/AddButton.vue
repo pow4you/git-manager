@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Element: a small "+" button, as in section headers. Clicks fall through to the caller.
-import { PlusIcon } from "lucide-vue-next";
+import { PlusIcon } from "@lucide/vue";
 import Button from "./Button.vue";
 
 defineProps<{ title: string; label: string; disabled?: boolean }>();

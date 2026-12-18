@@ -920,6 +920,44 @@ export interface Settings {
   forgeHosts: Record<string, ForgeKind>;
   /** Offer to report crashes and uncaught errors; nothing is sent without the user seeing it. */
   offerReports: boolean;
+  /** Look for newer versions of Git Manager and git now and then. */
+  checkUpdates: boolean;
+  /** At start, offer to install missing tools and newer versions found. */
+  askAtStartup: boolean;
+  /** Which releases the update check offers: pre-releases too, full ones only, or "" for the build's default. */
+  releaseChannel: "" | "pre" | "stable";
+}
+
+/** A tool Git Manager runs (Settings › Updates). */
+export interface Tool {
+  id: "git" | "gcm";
+  name: string;
+  purpose: string;
+  /** Null when it is missing. */
+  version: string | null;
+  path: string | null;
+  latest: string | null;
+  outdated: boolean;
+  /** git is GitHub Desktop's own copy: installing Git is offered. */
+  desktopCopy: boolean;
+  /** Git Manager can install or update it itself. */
+  canInstall: boolean;
+  /** Where to get it by hand. */
+  page: string;
+}
+
+/** This build's version and the newest release. */
+export interface AppVersion {
+  version: string;
+  latest: string | null;
+  outdated: boolean;
+  url: string | null;
+  error: string | null;
+}
+
+export interface UpdateStatus {
+  tools: Tool[];
+  app: AppVersion;
 }
 
 export type LogLevel = "" | "error" | "warn" | "info" | "debug" | "trace";
@@ -1184,6 +1222,9 @@ export const api = {
   githubStatus: (repo: string) => invoke<GithubStatus>("github_status", { repo }),
   cachedForgeStatus: (repo: string) => invoke<GithubStatus | null>("cached_forge_status", { repo }),
   githubSignIn: (repo: string) => invoke<null>("github_sign_in", { repo }),
+  /** Signs in as the repository's login; Git Credential Manager shows its window when it has to. */
+  forgeSignIn: (repo: string) => invoke<null>("forge_sign_in", { repo }),
+  removeLock: (repo: string, lock: string) => invoke<null>("remove_lock", { repo, lock }),
   pushBranch: (repo: string, branch: string) => invoke<string>("push_branch", { repo, branch }),
   prDraft: (repo: string, head: string, base: string) => invoke<PrDraft>("pr_draft", { repo, head, base }),
   createPr: (repo: string, head: string, base: string, title: string, body: string, draft: boolean) =>
@@ -1206,6 +1247,10 @@ export const api = {
   resolveIde: (repo: string) => invoke<ResolvedIde>("resolve_ide", { repo }),
   testIde: (repo: string, choice: IdeChoice) => invoke<null>("test_ide", { repo, choice }),
   aboutInfo: () => invoke<AboutInfo>("about_info"),
+  /** The tools and, `online`, newer versions; `force` asks GitHub again. */
+  updateStatus: (online: boolean, force = false) => invoke<UpdateStatus>("update_status", { online, force }),
+  /** Installs or updates a tool; returns what happened. */
+  installTool: (id: Tool["id"]) => invoke<string>("install_tool", { id }),
   /** Writes a line to the backend's log file. Never throws. */
   gitLog: () => invoke<GitCall[]>("git_log"),
   openLogFolder: () => invoke<void>("open_log_folder"),
@@ -1261,6 +1306,28 @@ export function formatDate(unix: number): string {
     minute: "2-digit",
   });
 }
+
+/** The start of the error of a request whose account has no stored sign-in (`auth::NOT_SIGNED_IN`). */
+export const NOT_SIGNED_IN = "not-signed-in: ";
+
+/** Whether `err` says the account is not signed in; Sign in is offered next to it. */
+export const notSignedIn = (err: string | null | undefined) => !!err?.startsWith(NOT_SIGNED_IN);
+
+/** The start of the line naming a lock file a git program that stopped left behind (`git::LOCKED`). */
+export const LOCKED = "locked: ";
+
+/** The lock file `err` names as left behind; Remove lock file is offered next to it. */
+export const lockedFile = (err: string | null | undefined) =>
+  err?.split("\n").find((l) => l.startsWith(LOCKED))?.slice(LOCKED.length).trim() || null;
+
+/** An error as shown: without the marker of a missing sign-in (which may follow an account's
+ * name), and without the line naming a lock file left behind (shown by RemoveLockButton). */
+export const shownError = (err: string) =>
+  err
+    .replace(NOT_SIGNED_IN, "")
+    .split("\n")
+    .filter((l) => !l.startsWith(LOCKED))
+    .join("\n");
 
 export function errorText(e: unknown): string {
   return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);

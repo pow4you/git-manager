@@ -26,6 +26,7 @@ import ReshapeDialog from "@/components/dialogs/reshape/ReshapeDialog.vue";
 import ResplitDialog from "@/components/dialogs/resplit/ResplitDialog.vue";
 import ReviewSheet from "@/components/dialogs/review/ReviewSheet.vue";
 import ScheduleDialog from "@/components/dialogs/schedule/ScheduleDialog.vue";
+import SetupDialog from "@/components/dialogs/setup/SetupDialog.vue";
 import StashDialog from "@/components/dialogs/stash/StashDialog.vue";
 import SyncDialog from "@/components/dialogs/sync/SyncDialog.vue";
 import TagDialog from "@/components/dialogs/tag/TagDialog.vue";
@@ -55,6 +56,7 @@ const components: Record<DialogKind, Component> = {
   resplit: ResplitDialog,
   review: ReviewSheet,
   schedule: ScheduleDialog,
+  setup: SetupDialog,
   stash: StashDialog,
   sync: SyncDialog,
   tag: TagDialog,
@@ -62,7 +64,7 @@ const components: Record<DialogKind, Component> = {
 };
 
 /** Dialogs that also work without an open repository; the others wait for its branches. */
-const standalone = new Set<DialogKind>(["newRepo", "clone", "confirm", "feedback"]);
+const standalone = new Set<DialogKind>(["newRepo", "clone", "confirm", "feedback", "setup"]);
 const ready = (kind: DialogKind) => standalone.has(kind) || (!!repos.current && !!repo.branchInfo);
 
 // Dialogs belong to the repository they were opened in. Questions are answered "no".
