@@ -12,7 +12,7 @@
 use std::collections::VecDeque;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -418,13 +418,99 @@ fn browses(args: &[&str]) -> bool {
     )
 }
 
+/// How long a command waits for a lock file another program holds: an IDE's or a terminal's
+/// `git status` holds `index.lock` for a moment, a fetch holds a ref's lock while it writes it.
+const LOCK_WAIT: Duration = Duration::from_secs(5);
+
+/// The start of the line that names a lock file left behind by a git program that stopped
+/// (crashed or was killed); the frontend offers to remove it (see [`remove_lock`]).
+pub const LOCKED: &str = "locked: ";
+
+/// The lock file of git's "Unable to create '<path>': File exists." error.
+fn held_lock(stderr: &str) -> Option<PathBuf> {
+    const BEFORE: &str = "Unable to create '";
+    let start = stderr.find(BEFORE)? + BEFORE.len();
+    let len = stderr[start..].find("': File exists")?;
+    let path = &stderr[start..start + len];
+    path.ends_with(".lock").then(|| PathBuf::from(path))
+}
+
+/// Whether `lock` is gone by `deadline`.
+fn released(lock: &Path, deadline: Instant) -> bool {
+    while lock.exists() {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    true
+}
+
+/// The error for a lock file still there after [`LOCK_WAIT`].
+fn left_behind(lock: &Path) -> String {
+    format!(
+        "Git cannot change this repository: a git program that stopped left its lock file behind.\n{LOCKED}{}",
+        lock.display()
+    )
+}
+
+/// Run one git invocation (`attempt`) and, while it fails on a lock file another program
+/// holds, run it again once that program lets go. git takes its locks before it changes
+/// anything, so a failed attempt left nothing to undo. A lock still there after [`LOCK_WAIT`]
+/// was left by a git program that stopped: the error then says so and names it.
+fn waiting_for_locks(attempt: impl Fn() -> Result<Output, String>) -> Result<Output, String> {
+    let deadline = Instant::now() + LOCK_WAIT;
+    for _ in 0..100 {
+        let out = attempt()?;
+        if out.status.success() {
+            return Ok(out);
+        }
+        let Some(lock) = held_lock(&String::from_utf8_lossy(&out.stderr)) else {
+            return Ok(out);
+        };
+        if !released(&lock, deadline) {
+            return Ok(Output { stderr: left_behind(&lock).into_bytes(), ..out });
+        }
+    }
+    attempt()
+}
+
+/// Remove a lock file a git program that stopped left behind (Remove lock file, on an error
+/// with [`LOCKED`]). Only a `.lock` file in this repository's git directories, and not one
+/// written in the last few seconds: that one belongs to a program still running.
+pub fn remove_lock(repo: &Path, lock: &Path) -> Result<(), String> {
+    let dirs = run(repo, &["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"])?;
+    let inside = |dir: &str| {
+        let dir = std::fs::canonicalize(dir.trim()).ok();
+        let lock = std::fs::canonicalize(lock).ok();
+        matches!((dir, lock), (Some(d), Some(l)) if l.starts_with(&d))
+    };
+    if lock.extension().is_none_or(|e| e != "lock") || !dirs.lines().any(inside) {
+        return Err(format!("{} is not a lock file of this repository.", lock.display()));
+    }
+    let age = std::fs::metadata(lock)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .unwrap_or_default();
+    if age < Duration::from_secs(3) {
+        return Err("A git program is using the repository right now. Try again in a moment.".into());
+    }
+    std::fs::remove_file(lock).map_err(|e| format!("Could not remove {}: {e}", lock.display()))?;
+    log::warn!("removed the lock file {} that a git program left behind", lock.display());
+    Ok(())
+}
+
 /// Run `git -C <repo> <args>` and return raw stdout, or stderr as the error.
 pub fn run_raw(repo: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
-    let started = start();
-    let out = command(repo, args)
-        .output()
-        .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
-    observe_output(repo, args, started, &out);
+    let out = waiting_for_locks(|| {
+        let started = start();
+        let out = command(repo, args)
+            .output()
+            .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
+        observe_output(repo, args, started, &out);
+        Ok(out)
+    })?;
     finish(args, out)
 }
 
@@ -436,12 +522,15 @@ pub fn run(repo: &Path, args: &[&str]) -> Result<String, String> {
 /// Run git with extra environment variables (editors for `git rebase -i`). Rebase reports
 /// conflicts on stdout, so the error carries stdout and stderr together.
 pub fn run_env(repo: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<String, String> {
-    let started = start();
-    let out = command(repo, args)
-        .envs(env.iter().copied())
-        .output()
-        .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
-    observe_output(repo, args, started, &out);
+    let out = waiting_for_locks(|| {
+        let started = start();
+        let out = command(repo, args)
+            .envs(env.iter().copied())
+            .output()
+            .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
+        observe_output(repo, args, started, &out);
+        Ok(out)
+    })?;
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     if out.status.success() {
         Ok(stdout)
@@ -487,35 +576,41 @@ pub fn run_with_input_env(
     input: &[u8],
     env: &[(&str, &str)],
 ) -> Result<String, String> {
-    let started = start();
-    let mut child = command(repo, args)
-        .envs(env.iter().copied())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
-    child
-        .stdin
-        .take()
-        .ok_or("no stdin")?
-        .write_all(input)
-        .map_err(|e| observe_error(repo, args, started, e.to_string()))?;
-    let out = child
-        .wait_with_output()
-        .map_err(|e| observe_error(repo, args, started, e.to_string()))?;
-    observe_output(repo, args, started, &out);
+    let out = waiting_for_locks(|| {
+        let started = start();
+        let mut child = command(repo, args)
+            .envs(env.iter().copied())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
+        child
+            .stdin
+            .take()
+            .ok_or("no stdin")?
+            .write_all(input)
+            .map_err(|e| observe_error(repo, args, started, e.to_string()))?;
+        let out = child
+            .wait_with_output()
+            .map_err(|e| observe_error(repo, args, started, e.to_string()))?;
+        observe_output(repo, args, started, &out);
+        Ok(out)
+    })?;
     finish(args, out).map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
 /// Run git and return `(exit code, stdout)` without treating a non-zero exit as an error.
 /// For commands whose exit code carries meaning, like `git merge-tree` (1 = conflicts).
 pub fn run_status(repo: &Path, args: &[&str]) -> Result<(i32, String), String> {
-    let started = start();
-    let out = command(repo, args)
-        .output()
-        .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
-    observe_output(repo, args, started, &out);
+    let out = waiting_for_locks(|| {
+        let started = start();
+        let out = command(repo, args)
+            .output()
+            .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
+        observe_output(repo, args, started, &out);
+        Ok(out)
+    })?;
     let code = out.status.code().unwrap_or(-1);
     if code > 1 {
         return finish(args, out).map(|_| (code, String::new()));
@@ -544,6 +639,28 @@ pub const CANCELLED: &str = "Stopped.";
 /// A watcher thread checks the flag every 100 ms and kills the process; the helpers git
 /// started (`git-remote-https`, `index-pack`) end when their pipes close.
 pub fn run_progress_cancel(
+    dir: &Path,
+    args: &[&str],
+    on_line: &mut dyn FnMut(&str),
+    cancel: &AtomicBool,
+) -> Result<(), String> {
+    // A fetch that finds a ref's lock held waits for it, as in `waiting_for_locks`.
+    let deadline = Instant::now() + LOCK_WAIT;
+    for _ in 0..100 {
+        match run_progress_once(dir, args, on_line, cancel) {
+            Err(e) => match held_lock(&e) {
+                Some(lock) if released(&lock, deadline) => continue,
+                Some(lock) => return Err(left_behind(&lock)),
+                None => return Err(e),
+            },
+            ok => return ok,
+        }
+    }
+    run_progress_once(dir, args, on_line, cancel)
+}
+
+/// One run of [`run_progress_cancel`].
+fn run_progress_once(
     dir: &Path,
     args: &[&str],
     on_line: &mut dyn FnMut(&str),
@@ -717,6 +834,13 @@ mod tests {
         assert!(!only_reads(&["push", "origin", "main"]));
         assert!(!only_reads(&["commit", "-F", "-"]));
         assert!(only_reads(&["stash", "list"]));
+    }
+
+    #[test]
+    fn finds_the_lock_git_could_not_take() {
+        let err = "fatal: Unable to create 'C:/r/.git/index.lock': File exists.\n\nAnother git process seems to be running";
+        assert_eq!(held_lock(err), Some(PathBuf::from("C:/r/.git/index.lock")));
+        assert_eq!(held_lock("fatal: not a git repository"), None);
     }
 
     #[test]

@@ -408,6 +408,8 @@ export function installMockIpc() {
   };
   /** `?signedout`: becomes true once Sign in was clicked. */
   let signedIn = false;
+  /** `?locked`: becomes true once Remove lock file was clicked. */
+  let lockRemoved = false;
   mockIPC(async (cmd: string, args?: unknown) => {
     const a = (args ?? {}) as Args;
     switch (cmd) {
@@ -909,6 +911,9 @@ export function installMockIpc() {
       }
       case "commit_plan_apply": {
         console.info(cmd, a);
+        // `?locked`: a git program that stopped left index.lock behind, until Remove lock file.
+        if (new URLSearchParams(location.search).has("locked") && !lockRemoved)
+          throw "The commit failed; what was staged is as before. Git cannot change this repository: a git program that stopped left its lock file behind.\nlocked: C:/demo/.git/index.lock";
         const commits = a.commits as { lane: number }[];
         const lanes = a.lanes as { branch: string; kind: string; parent: string | null }[];
         const n = commits.length;
@@ -1230,6 +1235,10 @@ export function installMockIpc() {
       case "test_ide":
       case "open_in_ide":
         console.info(cmd, a);
+        return null;
+      case "remove_lock":
+        await new Promise((r) => setTimeout(r, 400));
+        lockRemoved = true;
         return null;
       case "forge_sign_in":
         await new Promise((r) => setTimeout(r, 800));

@@ -1224,6 +1224,7 @@ export const api = {
   githubSignIn: (repo: string) => invoke<null>("github_sign_in", { repo }),
   /** Signs in as the repository's login; Git Credential Manager shows its window when it has to. */
   forgeSignIn: (repo: string) => invoke<null>("forge_sign_in", { repo }),
+  removeLock: (repo: string, lock: string) => invoke<null>("remove_lock", { repo, lock }),
   pushBranch: (repo: string, branch: string) => invoke<string>("push_branch", { repo, branch }),
   prDraft: (repo: string, head: string, base: string) => invoke<PrDraft>("pr_draft", { repo, head, base }),
   createPr: (repo: string, head: string, base: string, title: string, body: string, draft: boolean) =>
@@ -1312,8 +1313,21 @@ export const NOT_SIGNED_IN = "not-signed-in: ";
 /** Whether `err` says the account is not signed in; Sign in is offered next to it. */
 export const notSignedIn = (err: string | null | undefined) => !!err?.startsWith(NOT_SIGNED_IN);
 
-/** An error as shown: without the marker of a missing sign-in (which may follow an account's name). */
-export const shownError = (err: string) => err.replace(NOT_SIGNED_IN, "");
+/** The start of the line naming a lock file a git program that stopped left behind (`git::LOCKED`). */
+export const LOCKED = "locked: ";
+
+/** The lock file `err` names as left behind; Remove lock file is offered next to it. */
+export const lockedFile = (err: string | null | undefined) =>
+  err?.split("\n").find((l) => l.startsWith(LOCKED))?.slice(LOCKED.length).trim() || null;
+
+/** An error as shown: without the marker of a missing sign-in (which may follow an account's
+ * name), and without the line naming a lock file left behind (shown by RemoveLockButton). */
+export const shownError = (err: string) =>
+  err
+    .replace(NOT_SIGNED_IN, "")
+    .split("\n")
+    .filter((l) => !l.startsWith(LOCKED))
+    .join("\n");
 
 export function errorText(e: unknown): string {
   return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);

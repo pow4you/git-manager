@@ -1279,6 +1279,13 @@ fn cached_forge_status(app: AppHandle, repo: String) -> Option<forge::ForgeStatu
     forge::cache::load(&cache, &PathBuf::from(repo))
 }
 
+/// Remove a lock file a git program that stopped left behind (Remove lock file on an error
+/// with `git::LOCKED`).
+#[tauri::command]
+async fn remove_lock(repo: String, lock: String) -> Result<(), String> {
+    blocking(move || git::remove_lock(&PathBuf::from(repo), &PathBuf::from(lock))).await
+}
+
 /// Sign in as the repository's login, showing Git Credential Manager's window when it has no
 /// stored sign-in (the Sign in button next to "not signed in").
 #[tauri::command]
@@ -1801,6 +1808,7 @@ pub fn run() {
             cached_forge_status,
             github_sign_in,
             forge_sign_in,
+            remove_lock,
             fetch_request_head,
             check_out_fork_request,
             run_pipeline_again,
