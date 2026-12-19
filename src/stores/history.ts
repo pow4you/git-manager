@@ -9,6 +9,7 @@ import { useReposStore } from "./repos";
 import type { CommitFileRef } from "@/composables/useDiff";
 import { branchCommits } from "@/graphHighlight";
 import { useUiStore } from "./ui";
+import { newest } from "@/newest";
 
 /** The commit selected in the graph and its details. */
 export const useHistoryStore = defineStore("history", () => {
@@ -78,29 +79,29 @@ export const useHistoryStore = defineStore("history", () => {
   });
   watch(selected, (hash) => hash !== WORK_TREE && (workTreePreview.value = null));
 
-  let token = 0;
+  const token = newest();
   async function select(hash: string | null, opts: { reload?: boolean } = {}) {
     selected.value = hash;
     const current = repos.current;
     if (!hash || !current || hash === WORK_TREE) {
-      token++;
+      token.drop();
       detail.value = null;
       loading.value = false;
       return;
     }
     if (detail.value?.hash === hash && !opts.reload) return;
-    const mine = ++token;
+    const mine = token.begin();
     loading.value = true;
     try {
       const d = await api.commitDetail(current.path, hash);
-      if (mine === token) detail.value = d;
+      if (mine()) detail.value = d;
     } catch (e) {
-      if (mine === token) {
+      if (mine()) {
         detail.value = null;
         notices.fail(e);
       }
     } finally {
-      if (mine === token) loading.value = false;
+      if (mine()) loading.value = false;
     }
   }
 
@@ -130,7 +131,7 @@ export const useHistoryStore = defineStore("history", () => {
   }
 
   function reset() {
-    token++;
+    token.drop();
     selected.value = null;
     detail.value = null;
     loading.value = false;

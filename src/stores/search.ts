@@ -19,6 +19,7 @@ import { useRepoStore } from "./repo";
 import { useReposStore } from "./repos";
 import type { SettingsSection } from "./ui";
 import { useUiStore } from "./ui";
+import { newest } from "@/newest";
 
 export const RESULT_KINDS = ["recent", "action", "branch", "tag", "stash", "commit", "file", "repo", "setting"] as const;
 export type ResultKind = (typeof RESULT_KINDS)[number];
@@ -94,7 +95,7 @@ export const useSearchStore = defineStore("search", () => {
   const files = ref<string[]>([]);
   const commits = ref<CommitHit[]>([]);
   const commitsLoading = ref(false);
-  let commitToken = 0;
+  const commitToken = newest();
   let commitTimer: ReturnType<typeof setTimeout> | undefined;
 
   async function loadFiles() {
@@ -112,7 +113,7 @@ export const useSearchStore = defineStore("search", () => {
   // Commits: 150 ms after the last key; an answer to an older query is dropped.
   watch(query, (q) => {
     clearTimeout(commitTimer);
-    const mine = ++commitToken;
+    const mine = commitToken.begin();
     const text = q.trim();
     const path = repos.current?.path;
     if (!text || !path) {
@@ -124,11 +125,11 @@ export const useSearchStore = defineStore("search", () => {
     commitTimer = setTimeout(async () => {
       try {
         const hits = await api.searchCommits(path, text, 50);
-        if (mine === commitToken) commits.value = hits;
+        if (mine()) commits.value = hits;
       } catch {
-        if (mine === commitToken) commits.value = [];
+        if (mine()) commits.value = [];
       } finally {
-        if (mine === commitToken) commitsLoading.value = false;
+        if (mine()) commitsLoading.value = false;
       }
     }, COMMIT_DELAY_MS);
   });
@@ -306,7 +307,7 @@ export const useSearchStore = defineStore("search", () => {
   function close() {
     open.value = false;
     clearTimeout(commitTimer);
-    commitToken++;
+    commitToken.drop();
   }
 
   function toggle() {

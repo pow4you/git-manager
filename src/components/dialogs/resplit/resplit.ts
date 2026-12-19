@@ -8,6 +8,7 @@ import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext } from "../shared/dialogContext";
+import { newest } from "@/newest";
 
 export interface Column {
   id: number;
@@ -188,7 +189,7 @@ function create(request: DialogRequest<"resplit">) {
 
   // Re-check the board shortly after every change.
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let token = 0;
+  const token = newest();
   watch(
     () => [baseRef.value, JSON.stringify(columns.value.map((c) => [c.name, c.commits]))],
     () => {
@@ -196,7 +197,7 @@ function create(request: DialogRequest<"resplit">) {
       if (!source.value || !baseRef.value) return;
       checking.value = true;
       timer = setTimeout(async () => {
-        const mine = ++token;
+        const mine = token.begin();
         const cols = filled.value;
         try {
           const res = await api.resplitPreview(
@@ -205,13 +206,13 @@ function create(request: DialogRequest<"resplit">) {
             baseRef.value!,
             cols.map((c) => ({ name: c.name, commits: c.commits })),
           );
-          if (mine !== token) return;
+          if (!mine()) return;
           previews.value = new Map(cols.map((c, i) => [c.id, res[i]]));
           error.value = null;
         } catch (e) {
-          if (mine === token) error.value = errorText(e);
+          if (mine()) error.value = errorText(e);
         } finally {
-          if (mine === token) checking.value = false;
+          if (mine()) checking.value = false;
         }
       }, 250);
     },

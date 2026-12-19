@@ -10,6 +10,7 @@ import { useNoticesStore } from "./notices";
 import { useOperationsStore } from "./operations";
 import { useRepoStore } from "./repo";
 import { useReposStore } from "./repos";
+import { newest } from "@/newest";
 
 /** Where a tag is: here and on the remote, only here, only on the remote, or different there. */
 export type TagPlace = "both" | "local" | "remote" | "differs" | "unknown";
@@ -35,24 +36,24 @@ export const useTagsStore = defineStore("tags", () => {
   const remote = ref<RemoteTags | null>(null);
   const checking = ref(false);
   /** Bumped by every load and check; a cache read never replaces what a newer check found. */
-  let token = 0;
+  const token = newest();
 
   /** The cached answer of the remotes; no network. */
   async function load() {
     const current = repos.current;
     if (!current) {
-      ++token;
+      token.drop();
       remote.value = null;
       return;
     }
     // While the remotes are being asked, their answer is newer than the cache.
     if (checking.value) return;
-    const mine = ++token;
+    const mine = token.begin();
     try {
       const found = await api.remoteTags(current.path);
-      if (mine === token) remote.value = found;
+      if (mine()) remote.value = found;
     } catch {
-      if (mine === token) remote.value = null;
+      if (mine()) remote.value = null;
     }
   }
 
@@ -66,10 +67,10 @@ export const useTagsStore = defineStore("tags", () => {
     const current = repos.current;
     if (!current || checking.value) return;
     checking.value = true;
-    const mine = ++token;
+    const mine = token.begin();
     try {
       const found = await api.refreshRemoteTags(current.path);
-      if (mine === token) remote.value = found;
+      if (mine()) remote.value = found;
       const failed = Object.entries(found.errors);
       if (failed.length) notices.fail(failed.map(([r, e]) => `${r}: ${e}`).join("\n"));
     } catch (e) {

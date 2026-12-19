@@ -9,6 +9,7 @@ import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext } from "../shared/dialogContext";
+import { newest } from "@/newest";
 
 /** Create pull request: the base, a draft title and description from the commits, and opening it. */
 function create(request: DialogRequest<"createPr">) {
@@ -35,25 +36,25 @@ function create(request: DialogRequest<"createPr">) {
   const step = ref("");
   const error = ref<string | null>(null);
 
-  let token = 0;
+  const token = newest();
   watch(
     base,
     async (b) => {
-      const mine = ++token;
+      const mine = token.begin();
       loading.value = true;
       error.value = null;
       try {
         const d = await api.prDraft(repoPath, branch, b);
-        if (mine !== token) return;
+        if (!mine()) return;
         draft.value = d;
         if (!touched.value) {
           title.value = d.title;
           body.value = d.body;
         }
       } catch (e) {
-        if (mine === token) error.value = errorText(e);
+        if (mine()) error.value = errorText(e);
       } finally {
-        if (mine === token) loading.value = false;
+        if (mine()) loading.value = false;
       }
     },
     { immediate: true },

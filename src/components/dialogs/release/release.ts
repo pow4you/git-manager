@@ -10,6 +10,7 @@ import { useReposStore } from "@/stores/repos";
 import { useTagsStore } from "@/stores/tags";
 import { createFilesForm, provideFilesForm, STOPPED } from "../attachFiles/files";
 import { dialogContext } from "../shared/dialogContext";
+import { newest } from "@/newest";
 
 /** New release: a tag, notes drafted from the commits since the tag before it, and saving it as a
  * draft (GitHub) or publishing it after asking (GitLab, which has no drafts). Files picked here
@@ -41,26 +42,26 @@ function create(request: DialogRequest<"release">) {
   /** The draft was saved but its files failed: saving again would make a second one. */
   const saved = ref(false);
 
-  let token = 0;
+  const token = newest();
   watch(
     tag,
     async (tg) => {
-      const mine = ++token;
+      const mine = token.begin();
       if (!tg) return;
       loading.value = true;
       error.value = null;
       try {
         const d = await api.releaseDraft(repoPath, tg);
-        if (mine !== token) return;
+        if (!mine()) return;
         draft.value = d;
         if (!touched.value) {
           notes.value = d.notes;
           name.value = tg;
         }
       } catch (e) {
-        if (mine === token) error.value = errorText(e);
+        if (mine()) error.value = errorText(e);
       } finally {
-        if (mine === token) loading.value = false;
+        if (mine()) loading.value = false;
       }
     },
     { immediate: true },

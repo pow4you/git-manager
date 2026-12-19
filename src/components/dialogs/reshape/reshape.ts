@@ -8,6 +8,7 @@ import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext } from "../shared/dialogContext";
+import { newest } from "@/newest";
 
 export interface ReshapeRow extends PlanCommit {
   action: StepAction;
@@ -165,14 +166,14 @@ function create(request: DialogRequest<"reshape">) {
   const stop = ref<StepConflict | null>(null);
   /** A check is waiting or running; Apply waits for it so the mark is never stale. */
   const checking = ref(false);
-  let checks = 0;
+  const checks = newest();
   let timer: ReturnType<typeof setTimeout> | undefined;
   watch(
     () => [plan.value?.base, rows.value.map((r) => r.action + r.hash).join()],
     () => {
       clearTimeout(timer);
       const base = plan.value?.base;
-      const n = ++checks;
+      const n = checks.begin();
       if (!base || !changed.value) {
         stop.value = null;
         checking.value = false;
@@ -181,7 +182,7 @@ function create(request: DialogRequest<"reshape">) {
       checking.value = true;
       timer = setTimeout(async () => {
         const found = await api.checkReshape(repoPath, base, steps()).catch(() => null);
-        if (n !== checks) return;
+        if (!n()) return;
         stop.value = found;
         checking.value = false;
       }, 250);

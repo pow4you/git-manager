@@ -12,6 +12,7 @@ import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useSettingsStore } from "@/stores/settings";
+import { newest } from "@/newest";
 
 /** A file of a commit, shown read-only against the commit's first parent. */
 export interface CommitFileRef {
@@ -79,9 +80,9 @@ function createDiff(source: () => DiffSource) {
   const busy = ref(false);
   const tokens = ref(new Map<string, Token[]>());
 
-  let loadToken = 0;
+  const loadToken = newest();
   async function load() {
-    const token = ++loadToken;
+    const token = loadToken.begin();
     const repoPath = repos.current?.path;
     const { file, commit } = source();
     if (!repoPath || (!file && !commit)) return;
@@ -93,7 +94,7 @@ function createDiff(source: () => DiffSource) {
       let d: FileDiff;
       if (commit) {
         const c = await api.commitFileDiff(repoPath, commit.hash, commit.path, commit.oldPath, fetchContents);
-        if (token !== loadToken) return;
+        if (!token()) return;
         firstParent.value = c.firstParent;
         notText.value = !c.text;
         // Shown as one section; the staged side stays empty.
@@ -107,18 +108,18 @@ function createDiff(source: () => DiffSource) {
         };
       } else {
         d = await api.fileDiff(repoPath, file!.path, file!.untracked);
-        if (token !== loadToken) return;
+        if (!token()) return;
       }
       diff.value = d;
       void highlight(d, token);
     } catch (e) {
-      if (token === loadToken) {
+      if (token()) {
         diff.value = null;
         if (String(e).startsWith(NOT_DOWNLOADED)) notDownloaded.value = true;
         else notices.fail(e);
       }
     } finally {
-      if (token === loadToken) loading.value = false;
+      if (token()) loading.value = false;
     }
   }
 
@@ -130,7 +131,7 @@ function createDiff(source: () => DiffSource) {
   );
 
   // Highlight each side of each hunk separately so the grammar sees real source order.
-  async function highlight(d: FileDiff, token: number) {
+  async function highlight(d: FileDiff, token: () => boolean) {
     const lang = languageFor(d.path);
     if (!lang) {
       tokens.value = new Map();
@@ -165,7 +166,7 @@ function createDiff(source: () => DiffSource) {
     } catch {
       return; // Highlighting is cosmetic; plain text stays.
     }
-    if (token === loadToken) tokens.value = map;
+    if (token()) tokens.value = map;
   }
 
   const sections = computed(() => {

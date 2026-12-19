@@ -10,6 +10,7 @@ import { useDialogsStore } from "@/stores/dialogs";
 import { useFeedbackStore } from "@/stores/feedback";
 import { useNoticesStore } from "@/stores/notices";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { newest } from "@/newest";
 
 /** How many log lines "Include the log" adds. */
 export const LOG_LINES = 100;
@@ -40,16 +41,16 @@ function create(request: DialogRequest<"feedback">) {
   });
 
   const context = ref<ReportContext | null>(null);
-  let token = 0;
+  const token = newest();
   watch(
     includeLog,
     async (log) => {
-      const mine = ++token;
+      const mine = token.begin();
       try {
         const c = await api.reportContext(log ? LOG_LINES : 0);
-        if (mine === token) context.value = c;
+        if (mine()) context.value = c;
       } catch (e) {
-        if (mine === token) error.value = errorText(e);
+        if (mine()) error.value = errorText(e);
       }
     },
     { immediate: true },

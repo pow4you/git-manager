@@ -9,6 +9,7 @@ import { useOperationsStore } from "./operations";
 import { useRepoStore } from "./repo";
 import { useReposStore } from "./repos";
 import { useUiStore } from "./ui";
+import { newest } from "@/newest";
 
 /**
  * Committing from the Changes view. Commit writes what is staged as one commit to the checked-out
@@ -51,12 +52,12 @@ export const useCommitPlanStore = defineStore("commitPlan", () => {
   ) {
     const result = ref<CommitPlan | null>(null);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let token = 0;
+    const token = newest();
     watch(
       sources,
       () => {
         clearTimeout(timer);
-        const mine = ++token;
+        const mine = token.begin();
         const path = repos.current?.path;
         if (!active.value || !path) return;
         if (skip()) {
@@ -65,7 +66,7 @@ export const useCommitPlanStore = defineStore("commitPlan", () => {
         }
         timer = setTimeout(async () => {
           const p = await make(path).catch(() => null);
-          if (mine === token) result.value = p;
+          if (mine()) result.value = p;
         }, delay);
       },
       { immediate: true },

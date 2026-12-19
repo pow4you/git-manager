@@ -6,6 +6,7 @@ import type { AttachCheck, Release, UploadProgress } from "@/api";
 import { api, errorText } from "@/api";
 import { t } from "@/i18n";
 import { dialogContext } from "../shared/dialogContext";
+import { newest } from "@/newest";
 
 /** The checksum file the app can add (the backend's `CHECKSUMS`). */
 export const CHECKSUMS = "SHA256SUMS";
@@ -26,20 +27,20 @@ export function createFilesForm(repoPath: string, tag: Ref<string>, existing: ()
   /** Why the picked files cannot be sent (one is not a file, say). */
   const problem = ref<string | null>(null);
 
-  let token = 0;
+  const token = newest();
   watch([paths, tag], async () => {
-    const mine = ++token;
+    const mine = token.begin();
     check.value = null;
     problem.value = null;
     if (!paths.value.length || !tag.value) return;
     checking.value = true;
     try {
       const c = await api.checkReleaseFiles(repoPath, tag.value, paths.value);
-      if (mine === token) check.value = c;
+      if (mine()) check.value = c;
     } catch (e) {
-      if (mine === token) problem.value = errorText(e);
+      if (mine()) problem.value = errorText(e);
     } finally {
-      if (mine === token) checking.value = false;
+      if (mine()) checking.value = false;
     }
   });
 

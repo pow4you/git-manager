@@ -6,6 +6,7 @@ import { api } from "@/api";
 import { useNoticesStore } from "./notices";
 import { useRepoStore } from "./repo";
 import { useReposStore } from "./repos";
+import { newest } from "@/newest";
 
 /** How the forge names things, for labels: "pull request" on GitHub, "merge request" on GitLab. */
 export interface ForgeWords {
@@ -39,7 +40,7 @@ export const useGithubStore = defineStore("github", () => {
   const status = ref<GithubStatus | null>(null);
   const loading = ref(false);
   let loadedAt = 0;
-  let token = 0;
+  const token = newest();
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   let pollDelay = POLL_FIRST;
 
@@ -92,7 +93,7 @@ export const useGithubStore = defineStore("github", () => {
   async function load() {
     const current = repos.current;
     if (!current) return;
-    const mine = ++token;
+    const mine = token.begin();
     loading.value = true;
     clearTimeout(pollTimer);
     // The last known state from disk, the moment a repository opens.
@@ -100,13 +101,13 @@ export const useGithubStore = defineStore("github", () => {
       api
         .cachedForgeStatus(current.path)
         .then((cached) => {
-          if (mine === token && !status.value && cached) status.value = cached;
+          if (mine() && !status.value && cached) status.value = cached;
         })
         .catch(() => {});
     }
     try {
       const [id, gh] = await Promise.all([api.repoIdentity(current.path), api.githubStatus(current.path)]);
-      if (mine !== token) return;
+      if (!mine()) return;
       identity.value = id;
       status.value = gh;
       loadedAt = Date.now();
@@ -120,12 +121,12 @@ export const useGithubStore = defineStore("github", () => {
         gh.defaultBranch !== info.defaultBranch
       ) {
         const fresh = await api.listBranches(current.path);
-        if (mine === token) repo.branchInfo = fresh;
+        if (mine()) repo.branchInfo = fresh;
       }
     } catch (e) {
-      if (mine === token) notices.fail(e);
+      if (mine()) notices.fail(e);
     } finally {
-      if (mine === token) {
+      if (mine()) {
         loading.value = false;
         schedulePoll();
       }
@@ -138,7 +139,7 @@ export const useGithubStore = defineStore("github", () => {
   }
 
   function reset() {
-    token++;
+    token.drop();
     clearTimeout(pollTimer);
     pollDelay = POLL_FIRST;
     loading.value = false;
