@@ -1,7 +1,7 @@
 {
   "aria": "Reshape branch",
   "title": "Reshape {branch}",
-  "onTop": "Oldest first, on top of {base} {subject}. Drag rows to reorder.",
+  "onTop": "Oldest first, on {base} {subject}. Drag rows to reorder.",
   "loading": "Loading commits",
   "actions": {
     "pick": "Keep",
@@ -16,9 +16,9 @@
   "moveDown": "Move down",
   "newMessage": "New message",
   "combinedMessage": "Message for the combined commit",
-  "splitNote": "The rebase stops here. Commit the changes in parts from Changes, then press Continue.",
+  "splitNote": "The rebase stops here. Commit the changes in parts, then Continue.",
   "noLeader": "\"{subject}\" has no earlier commit to be squashed into.",
-  "intoSplit": "\"{subject}\" cannot be squashed into a commit that is being split.",
+  "intoSplit": "\"{subject}\" cannot squash into a commit being split.",
   "dropAll": "Dropping every commit is not supported here.",
   "summary": {
     "changes": "Changes: {list}.",
@@ -33,6 +33,6 @@
   "applying": "Applying",
   "apply": "Apply",
   "undoLabel": "Reshape {branch}",
-  "stops": "\"{subject}\" is expected to stop on a conflict in {n} file. Reshape will stop there so you can resolve it in {ide}, then Continue. Steps after it are not checked, since they build on how you resolve it. | \"{subject}\" is expected to stop on conflicts in {n} files. Reshape will stop there so you can resolve them in {ide}, then Continue. Steps after it are not checked, since they build on how you resolve them.",
+  "stops": "\"{subject}\" will stop on a conflict in {n} file: resolve it in {ide}, then Continue. Later steps are not checked. | \"{subject}\" will stop on conflicts in {n} files: resolve them in {ide}, then Continue. Later steps are not checked.",
   "stopsHere": "Stops here: conflict in {n} file | Stops here: conflicts in {n} files"
 }

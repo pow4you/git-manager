@@ -98,7 +98,7 @@ fn not_added(folder: &str, err: &str) -> String {
     } else if !Path::new(folder).is_dir() {
         format!("{folder} does not exist.")
     } else if err.contains("not a git repository") {
-        format!("{folder} is not a git repository: there is no .git folder in it or in a folder above it.")
+        format!("{folder} is not a git repository (no .git folder in it or above it).")
     } else {
         err.to_string()
     }

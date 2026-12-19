@@ -762,7 +762,7 @@ impl Merges {
                     format!("Merged {} into {t}. ", self.merged.join(", "))
                 };
                 format!(
-                    "{done}Merging {name} into {t} conflicts in {}, so it and the branches after it were not merged. Switch to {t} and merge {name} there to resolve it.",
+                    "{done}Merging {name} into {t} conflicts in {}; it and the later branches were not merged. Switch to {t} and merge {name} there.",
                     files.join(", ")
                 )
             }

@@ -306,7 +306,7 @@ fn quote(path: &Path) -> Result<String, String> {
     let s = path.to_string_lossy().replace('\\', "/");
     if s.contains('\'') {
         return Err(
-            "The repository path contains a quote character, which reshaping does not support."
+            "Reshape does not support a quote character in the repository path."
                 .into(),
         );
     }

@@ -23,6 +23,6 @@
     "remove": "Remove lock file",
     "removing": "Removing",
     "removed": "Removed the lock file. Try again.",
-    "title": "Remove it only if no other git program is running in this repository: {path}"
+    "title": "Remove it only if no other git program runs here: {path}"
   }
 }

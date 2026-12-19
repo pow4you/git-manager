@@ -7,7 +7,7 @@
   "checkedOut": "checked out",
   "openAlready": "Already open",
   "settingsSection": "Settings: {section}",
-  "olderThanLoaded": "The graph does not show this commit; its details are shown on the right.",
+  "olderThanLoaded": "Not in the graph; its details are on the right.",
   "groups": {
     "recent": "Recently picked",
     "action": "Actions",

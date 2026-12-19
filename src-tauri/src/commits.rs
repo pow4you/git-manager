@@ -212,7 +212,7 @@ fn copy_onto(repo: &Path, hash: &str, onto: &str, target: &str) -> Result<String
     match pick(repo, hash, onto)? {
         Ok(c) => Ok(c),
         Err(files) => Err(format!(
-            "\"{}\" does not apply cleanly on {target} (conflicts in {}). Switch to {target} and copy it there to resolve them in your IDE.",
+            "\"{}\" conflicts on {target} in {}. Switch to {target} and copy it there to resolve them.",
             subject(repo, hash),
             files.join(", ")
         )),

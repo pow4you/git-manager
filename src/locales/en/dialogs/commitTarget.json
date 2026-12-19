@@ -4,13 +4,13 @@
   "branch": "Branch",
   "currentBranch": "{branch} (current branch)",
   "noOtherBranch": "There is no other local branch. Create one first.",
-  "moveExplained": "\"{subject}\" is copied onto {target} and taken out of {current}; the commits after it on {current} are rewritten. Both happen together or not at all, without touching other files.",
-  "cherryPickExplained": "{target} is checked out, so this runs git cherry-pick. On conflicts it stops so you can resolve them in your IDE, then Continue.",
-  "copyExplained": "A copy of \"{subject}\" is added on top of {target}. {target} is not checked out, so your files are not touched.",
+  "moveExplained": "\"{subject}\" moves from {current} to {target}; later commits on {current} are rewritten. All or nothing; other files stay.",
+  "cherryPickExplained": "{target} is checked out, so this runs git cherry-pick. Conflicts stop it: resolve them in your IDE, then Continue.",
+  "copyExplained": "A copy of \"{subject}\" goes on top of {target}. {target} is not checked out, so your files stay.",
   "moveTo": "Move to {target}",
   "copyTo": "Copy to {target}",
   "withConflicts": "{branch} (conflicts)",
-  "conflictsHere": "Conflicts expected in {n} file. The copy will stop so you can resolve them in {ide}, then Continue. | Conflicts expected in {n} files. The copy will stop so you can resolve them in {ide}, then Continue.",
-  "conflictsElsewhere": "Conflicts in {n} file on {target}. To resolve them, switch to {target} and copy it there. | Conflicts in {n} files on {target}. To resolve them, switch to {target} and copy it there.",
-  "replayConflicts": "\"{subject}\" on {current} depends on this commit (conflicts in {n} file). Move both, or use Reshape. | \"{subject}\" on {current} depends on this commit (conflicts in {n} files). Move both, or use Reshape."
+  "conflictsHere": "Conflicts expected in {n} file: resolve them in {ide}, then Continue. | Conflicts expected in {n} files: resolve them in {ide}, then Continue.",
+  "conflictsElsewhere": "Conflicts in {n} file on {target}. Switch to {target} and copy there to resolve them. | Conflicts in {n} files on {target}. Switch to {target} and copy there to resolve them.",
+  "replayConflicts": "\"{subject}\" on {current} needs this commit (conflict in {n} file). Move both, or use Reshape. | \"{subject}\" on {current} needs this commit (conflicts in {n} files). Move both, or use Reshape."
 }

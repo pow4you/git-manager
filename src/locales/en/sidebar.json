@@ -28,7 +28,7 @@
     "stashes": "No stashes.",
     "noMatches": "Nothing matches.",
     "remote": "No remote branches.",
-    "worktrees": "Only this folder. Make another from a branch or commit menu, or with +.",
+    "worktrees": "Only this folder. Add one from a branch or commit menu, or with +.",
     "pulls": "No open pull requests.",
     "merges": "No open merge requests.",
     "pipelines": "No runs on these branches yet.",
@@ -58,11 +58,11 @@
   "protectedTitle": "Protected: commits here are offered a new branch instead",
   "more": "Branch actions",
   "close": "Close",
-  "closeTitle": "This period is over. Merge {branch} into {integration} with a merge commit, then start {next}.",
+  "closeTitle": "Period over: merge {branch} into {integration}, then start {next}.",
   "promote": "Promote",
   "promoteTitle": "Merge {branch} into {target} with a merge commit",
   "groups": "{n} changes",
-  "groupsTitle": "Its commits fall into {n} independent changes. Click to put them on separate branches.",
+  "groupsTitle": "Its commits form {n} independent changes. Click to split them into branches.",
   "pr": "{sign}{number} {title}, by {author}",
   "signIn": "Sign in",
   "signingIn": "Signing in",
@@ -124,7 +124,7 @@
   "newTag": "Tag the checked-out commit",
   "newTagLabel": "New tag",
   "checkTags": "Ask the remotes which tags they have (git ls-remote --tags)",
-  "checkTagsWhen": "Ask the remotes which tags they have (git ls-remote --tags). Last asked {when}.",
+  "checkTagsWhen": "Ask the remotes for their tags (git ls-remote --tags). Last asked {when}.",
   "worktree": {
     "onBranch": "On {branch}",
     "detached": "Detached HEAD",
@@ -135,7 +135,7 @@
     "locked": "locked",
     "missing": "missing",
     "missingTitle": "The folder is gone. Remove it from the list in its menu.",
-    "branchElsewhere": "{branch} is checked out in the worktree {path}. Double-click to open it."
+    "branchElsewhere": "{branch} is checked out in {path}. Double-click to open it."
   },
   "tag": {
     "localOnly": "local",

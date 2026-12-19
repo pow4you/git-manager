@@ -9,7 +9,7 @@
   },
   "fork": "fork",
   "forkTitle": "From a fork ({head}); it is checked out as {branch}",
-  "showHint": "Click to show its last commit in History (fetched first when it is not here); double-click to open it on {forge}",
+  "showHint": "Click to show its last commit in History; double-click to open it on {forge}",
   "fetchingHead": "Fetching {sign}{number}",
   "checkingOut": "checking out {branch}",
   "pipeline": {
@@ -42,16 +42,16 @@
   },
   "runAgain": {
     "title": "Run the failed jobs of {name} #{number} again?",
-    "message": "{forge} starts them again on {branch}, using its runners and the repository's minutes.",
+    "message": "{forge} runs them again on {branch}, on the repository's runners and minutes.",
     "confirm": "Run again"
   },
   "publish": {
     "title": "Publish {name}?",
-    "message": "Everyone who can see the repository sees it, and {forge} notifies those who watch releases. Tag: {tag}.",
+    "message": "Everyone who sees the repository sees it; {forge} notifies release watchers. Tag: {tag}.",
     "files": "It has this file: | It has these {n} files:",
     "noFiles": "It has no files yet: people get only the source code.",
-    "running": "{name} #{number}, started by {tag}, is still running: files it builds may not be there yet.",
-    "failed": "{name} #{number}, started by {tag}, failed: files it should have built may be missing.",
+    "running": "{name} #{number} from {tag} is still running: its files may not be there yet.",
+    "failed": "{name} #{number} from {tag} failed: its files may be missing.",
     "confirm": "Publish"
   },
   "deleteDraft": {
@@ -61,12 +61,12 @@
   },
   "deleteFile": {
     "title": "Delete {file}?",
-    "message": "It goes from the draft {name}; the file on this computer stays.",
+    "message": "Removed from the draft {name}; the file on this computer stays.",
     "confirm": "Delete file"
   },
   "deletedFile": "Deleted {file}.",
   "published": "Published {name}.",
-  "savedDraft": "Saved {name} as a draft. Publish it from its menu in Releases.",
+  "savedDraft": "Saved {name} as a draft. Publish it from Releases.",
   "deletedDraft": "Deleted the draft {name}.",
   "newRelease": "New release",
   "newReleaseLabel": "New release",
@@ -75,7 +75,7 @@
     "checkOut": "Check out",
     "checkOutFork": "Check out as {branch}",
     "checkOutHint": "Switch to the request's branch",
-    "checkOutForkHint": "Fetch its head from {remote} and switch to a local branch {branch} made from it",
+    "checkOutForkHint": "Fetch its head from {remote} into a local branch {branch} and switch to it",
     "show": "Show in graph",
     "showFetchHint": "Fetch its head first: it is not here yet",
     "openPipeline": "Open on {forge}",

@@ -1,9 +1,9 @@
 {
   "dismiss": "Dismiss",
   "openOnGithub": "Open on {forge}",
-  "stray": "{branch} has {n} commit that {upstream} does not have, and {branch} is protected. | {branch} has {n} commits that {upstream} does not have, and {branch} is protected.",
+  "stray": "{branch} is protected and has {n} commit {upstream} does not have. | {branch} is protected and has {n} commits {upstream} does not have.",
   "moveToBranches": "Move to branches",
-  "moveToBranchesTitle": "Open the resplit board with these commits grouped into branches",
+  "moveToBranchesTitle": "Group these commits into branches on the resplit board",
   "continue": "Continue",
   "continueTitle": "Continue the operation",
   "notReady": "Not ready yet; see the message",
