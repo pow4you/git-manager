@@ -92,6 +92,14 @@ const LOG_LEVELS: LogLevel[] = ["", "error", "warn", "info", "debug", "trace"];
       </span>
       <SettingHint>{{ t("settings.general.staleHint") }}</SettingHint>
     </SettingRow>
+    <SettingRow :label="t('settings.general.archive')">
+      <span>
+        {{ t("settings.general.archiveBefore") }}
+        <DraftInput field="archiveDays" num min="0" max="3650" />
+        {{ t("settings.general.archiveAfter") }}
+      </span>
+      <SettingHint>{{ t("settings.general.archiveHint") }}</SettingHint>
+    </SettingRow>
     <SettingRow :label="t('settings.general.fetch')">
       <span>
         {{ t("settings.general.fetchBefore") }}

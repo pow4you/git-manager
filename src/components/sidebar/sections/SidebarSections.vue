@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // Box: the filter and the stack of sections (Local, Remote, Worktrees, Stashes, Pull requests,
-// Pipelines, Tags, Releases), each folding, scrolling and sized on its own. Hidden sections are left out.
+// Pipelines, Tags, Releases, Archive), each folding, scrolling and sized on its own. Hidden sections are left out.
 import type { Component } from "vue";
 import type { SectionId } from "@/stores/sidebarSections";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
+import ArchiveSection from "./ArchiveSection.vue";
 import LocalBranchesSection from "./LocalBranchesSection.vue";
 import PipelinesSection from "./PipelinesSection.vue";
 import PullRequestsSection from "./PullRequestsSection.vue";
@@ -24,6 +25,7 @@ const PARTS: Record<SectionId, Component> = {
   pipelines: PipelinesSection,
   tags: TagsSection,
   releases: ReleasesSection,
+  archive: ArchiveSection,
 };
 </script>
 

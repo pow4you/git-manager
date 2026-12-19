@@ -148,6 +148,7 @@ fn delete_one(repo: &Path, t: &Target) -> Result<String, String> {
                 return Err("Not merged into the default branch; not deleting".into());
             }
             git::run(repo, &["branch", "-D", &t.branch])?;
+            let _ = crate::archive::keep_branch(repo, &t.branch, &t.hash, None);
             Ok(format!(
                 "Deleted {} (was {})",
                 t.branch,
@@ -158,6 +159,7 @@ fn delete_one(repo: &Path, t: &Target) -> Result<String, String> {
             // The lease makes the push fail if someone moved the branch in the meantime.
             let lease = format!("--force-with-lease=refs/heads/{}:{}", t.branch, t.hash);
             git::run(repo, &["push", &lease, remote, "--delete", &t.branch])?;
+            let _ = crate::archive::keep_branch(repo, &t.branch, &t.hash, Some(remote));
             Ok(format!("Deleted {remote}/{}", t.branch))
         }
         _ => Err("Unknown branch kind".into()),

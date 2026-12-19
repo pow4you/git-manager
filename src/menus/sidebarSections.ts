@@ -18,6 +18,7 @@ export const SECTION_TITLES: Record<SectionId, MessageKey> = {
   pipelines: "sidebar.sections.pipelines",
   tags: "sidebar.sections.tags",
   releases: "sidebar.sections.releases",
+  archive: "sidebar.sections.archive",
 };
 
 /** A section's name; requests are "Merge requests" on GitLab. */

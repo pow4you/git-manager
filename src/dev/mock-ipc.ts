@@ -329,6 +329,7 @@ export function installMockIpc() {
     refreshOnFocus: true,
     githubOnFocus: true,
     fetchMinutes: 10,
+    archiveDays: 30,
     theme: "system",
     palette: "classic" as Settings["palette"],
     ide: null as null | { id: string; name: string; path: string | null; command: string | null },
@@ -776,6 +777,20 @@ export function installMockIpc() {
       case "undo_last":
         op = { ...idle, redo: op.undo };
         return "Undid (mock)";
+      case "archive_list": {
+        const day = 86_400;
+        const now = Math.floor(Date.now() / 1000);
+        return [
+          { kind: "branch", name: "old-experiment", refName: "refs/git-manager/archive/branch/1/old-experiment", hash: "38eaa05b", subject: "Try a denser footer", time: now - day },
+          { kind: "stash", name: "On main: half-done search", refName: "refs/git-manager/archive/stash/1/a1b2c3", hash: "a1b2c3d4", subject: "On main: half-done search", time: now - 3 * day },
+          { kind: "remote", name: "origin/snyk-upgrade-0", refName: "refs/git-manager/archive/remote/1/origin/snyk-upgrade-0", hash: "dfb7d73b", subject: "fix: upgrade", time: now - 9 * day },
+          { kind: "detached", name: "f40ce1a2", refName: "refs/git-manager/detached/f40ce1a2", hash: "f40ce1a2", subject: "Start prideflag", time: now - 12 * day },
+        ];
+      }
+      case "archive_restore":
+      case "archive_forget":
+        console.info(cmd, a);
+        return cmd === "archive_restore" ? "Restored (mock)." : "Removed it from the archive.";
       case "redo_last":
         op = { ...idle, undo: op.redo };
         return "Redid (mock)";

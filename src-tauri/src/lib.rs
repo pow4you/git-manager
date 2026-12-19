@@ -22,6 +22,7 @@
 // The crate docs link to its private modules, which `--document-private-items` renders.
 #![allow(rustdoc::private_intra_doc_links)]
 
+mod archive;
 mod authors;
 mod autosync;
 mod bench;
@@ -830,6 +831,25 @@ async fn operation_abort(repo: String) -> Result<reshape::OperationState, String
 #[tauri::command]
 async fn undo_last(repo: String) -> Result<String, String> {
     blocking(move || undo::undo_last(&PathBuf::from(repo))).await
+}
+
+/// Archived branches, stashes and detached work, newest first; prunes entries older than
+/// `keep_days` (0 keeps them all).
+#[tauri::command]
+async fn archive_list(repo: String, keep_days: u32) -> Result<Vec<archive::Archived>, String> {
+    blocking(move || Ok(archive::list(&PathBuf::from(repo), keep_days))).await
+}
+
+/// Bring an archived branch or stash back.
+#[tauri::command]
+async fn archive_restore(repo: String, ref_name: String) -> Result<String, String> {
+    blocking(move || archive::restore(&PathBuf::from(repo), &ref_name)).await
+}
+
+/// Remove an archive entry for good.
+#[tauri::command]
+async fn archive_forget(repo: String, ref_name: String) -> Result<String, String> {
+    blocking(move || archive::forget(&PathBuf::from(repo), &ref_name)).await
 }
 
 /// Apply the newest undone operation again.
@@ -1812,6 +1832,9 @@ pub fn run() {
             operation_abort,
             undo_last,
             redo_last,
+            archive_list,
+            archive_restore,
+            archive_forget,
             suggest_message,
             commit_plan,
             commit_plan_message,

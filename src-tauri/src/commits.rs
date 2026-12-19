@@ -137,11 +137,13 @@ pub fn delete_branch(repo: &Path, name: &str) -> Result<String, String> {
     }
     let tip = rev(repo, &head_ref(name)).ok_or_else(|| format!("{name} is not a local branch."))?;
     // The backup ref that keeps its commits exists before the branch goes.
-    let intent = undo::intend(repo, &format!("Delete branch {name}"), &[RefChange::branch(name, Some(tip), None)])?;
+    let intent = undo::intend(repo, &format!("Delete branch {name}"), &[RefChange::branch(name, Some(tip.clone()), None)])?;
     let deleted = git::run(repo, &["branch", "-D", name]);
     let settled = intent.done();
     deleted?;
     settled?;
+    // Listed in the Archive section until it is restored or ages out.
+    let _ = crate::archive::keep_branch(repo, name, &tip, None);
     Ok(format!("Deleted {name}."))
 }
 
