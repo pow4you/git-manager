@@ -113,7 +113,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
     <ToolbarButton
       :icon="SquareArrowOutUpRightIcon"
       :label="t('toolbar.openInIde', { ide: settings.ideName })"
-      collapse
+      :short="t('toolbar.open')"
       :disabled="!repos.current"
       :title="repos.current ? t('toolbar.openInIdeTitle', { ide: settings.ideName }) : noRepo"
       @click="operations.openInIde()"

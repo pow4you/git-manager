@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Element: who commits here and with which GitHub account; opens Settings, Accounts. Always
+// Element: who commits here and with which GitHub account; opens Settings, Accounts. Narrower
+// toolbars drop the @login, then the name, leaving the picture. Always
 // there: without a repository it shows the first signed-in account, and with none it reads
 // "Sign in", which opens Accounts too.
 import { computed, onMounted } from "vue";
@@ -44,6 +45,7 @@ const title = computed(() => {
   <ToolbarButton
     v-if="who"
     :label="who.name"
+    collapse="late"
     data-settings-toggle
     :title="title"
     @click="ui.openSettings('accounts')"

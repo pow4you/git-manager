@@ -15,6 +15,7 @@
   "reshape": "Reshape",
   "reshapeTitle": "Reorder, reword, squash, split or drop commits of the current branch",
   "openInIde": "Open in {ide}",
+  "open": "Open",
   "openInIdeTitle": "Open this repository in {ide} (change in Settings, IDE)",
   "noName": "No name set",
   "noRepo": "Open, create or clone a repository first",
