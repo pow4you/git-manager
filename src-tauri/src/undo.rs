@@ -494,6 +494,33 @@ fn clear_redo(repo: &Path) {
     let _ = save_redo(repo, &[]);
 }
 
+/// The redo list, tidied: an undone operation whose refs are already back at their redone
+/// values (a pull brought the merge back, say) leaves it, and once a ref has moved anywhere else
+/// (a commit from the terminal, an older build of this app that does not know the list) nothing
+/// on it can be redone safely, so the whole list goes, as when new work starts here.
+fn redo_list(repo: &Path) -> Vec<Entry> {
+    let mut list = load_redo(repo);
+    let before = list.len();
+    while let Some(top) = list.last() {
+        let at: Vec<Option<String>> = top.refs.iter().map(|c| rev(repo, &c.name)).collect();
+        if top.refs.iter().zip(&at).all(|(c, a)| *a == c.before) {
+            break;
+        }
+        if top.refs.iter().zip(&at).all(|(c, a)| *a == c.after) {
+            let done = list.pop().expect("checked above");
+            drop_backups(repo, &done);
+            continue;
+        }
+        for e in list.drain(..) {
+            drop_backups(repo, &e);
+        }
+    }
+    if list.len() != before {
+        let _ = save_redo(repo, &list);
+    }
+    list
+}
+
 /// Why the newest undone operation cannot be redone right now, if it cannot.
 fn redo_blocker(repo: &Path, entry: &Entry) -> Option<String> {
     let head = current_branch(repo).ok().map(|b| format!("refs/heads/{b}"));
@@ -522,7 +549,7 @@ fn redo_blocker(repo: &Path, entry: &Entry) -> Option<String> {
 
 /// Label of the operation Redo would apply again, while it can.
 pub fn redo_label(repo: &Path) -> Option<String> {
-    let list = load_redo(repo);
+    let list = redo_list(repo);
     let entry = list.last()?;
     redo_blocker(repo, entry).is_none().then(|| entry.label.clone())
 }
@@ -531,7 +558,7 @@ pub fn redo_label(repo: &Path) -> Option<String> {
 /// can be undone again.
 pub fn redo_last(repo: &Path) -> Result<String, String> {
     ensure_idle(repo)?;
-    let mut list = load_redo(repo);
+    let mut list = redo_list(repo);
     let entry = list.last().cloned().ok_or("Nothing to redo.")?;
     if let Some(why) = redo_blocker(repo, &entry) {
         return Err(why);
@@ -652,13 +679,33 @@ mod tests {
     }
 
     #[test]
-    fn redo_refuses_once_the_branch_moved_again() {
+    fn redo_forgets_everything_once_a_branch_moved_elsewhere() {
         let (dir, first, second) = repo("redo-moved");
         move_refs(&dir, "Move side", vec![side(&first, &second)]).unwrap();
         undo_last(&dir).unwrap();
-        sh(&dir, &["branch", "-f", "side", "main"]);
+        sh(&dir, &["switch", "-q", "side"]);
+        sh(&dir, &["commit", "-q", "--allow-empty", "-m", "from the terminal"]);
         assert_eq!(redo_label(&dir), None);
-        assert!(redo_last(&dir).unwrap_err().contains("has changed"));
+        assert_eq!(redo_last(&dir).unwrap_err(), "Nothing to redo.");
+        assert!(load_redo(&dir).is_empty());
+        assert_eq!(sh(&dir, &["for-each-ref", "refs/git-manager/redo/"]), "", "its commits are let go");
+    }
+
+    #[test]
+    fn redo_drops_what_came_back_some_other_way_and_keeps_the_rest() {
+        // Undo two operations, then bring the older one back by hand (a pull, say).
+        let (dir, first, second) = repo("redo-back");
+        move_refs(&dir, "Move side", vec![side(&first, &second)]).unwrap();
+        let other = RefChange::branch("other", Some(first.clone()), Some(second.clone()));
+        move_refs(&dir, "Move other", vec![other]).unwrap();
+        undo_last(&dir).unwrap();
+        undo_last(&dir).unwrap();
+        assert_eq!(redo_label(&dir).as_deref(), Some("Move side"));
+        sh(&dir, &["branch", "-f", "side", "main"]);
+        assert_eq!(redo_label(&dir).as_deref(), Some("Move other"), "Move side is back already");
+        redo_last(&dir).unwrap();
+        assert_eq!(rev(&dir, "refs/heads/other"), Some(second));
+        assert_eq!(sh(&dir, &["for-each-ref", "refs/git-manager/redo/"]), "");
     }
 
     #[test]
