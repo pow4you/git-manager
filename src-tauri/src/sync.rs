@@ -172,13 +172,12 @@ pub fn pull(repo: &Path, mode: &str) -> Result<String, String> {
     let before = rev(repo, "HEAD").ok_or("No commits yet.")?;
     let label = format!("Pull {up} into {branch}");
     if d.ahead == 0 {
-        git::run(repo, &["merge", "--ff-only", "-q", "@{upstream}"])?;
-        let after = rev(repo, "HEAD");
-        undo::record(
-            repo,
-            &label,
-            vec![RefChange::branch(&branch, Some(before), after)],
-        )?;
+        let after = rev(repo, "@{upstream}");
+        let intent = undo::intend(repo, &label, &[RefChange::branch(&branch, Some(before), after)])?;
+        let merged = git::run(repo, &["merge", "--ff-only", "-q", "@{upstream}"]);
+        let settled = intent.done();
+        merged?;
+        settled?;
         return Ok(format!(
             "Pulled {} {} from {up}.",
             d.behind,
