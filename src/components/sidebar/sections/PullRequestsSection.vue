@@ -3,19 +3,19 @@
 // repository, also those from forks.
 import { computed } from "vue";
 import { t } from "@/i18n";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { filterList } from "@/stores/sidebar";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
 import EmptyNote from "../list/EmptyNote.vue";
 import PullRequestRow from "../rows/PullRequestRow.vue";
 import SidebarSection from "./SidebarSection.vue";
 
-const github = useGithubStore();
+const forge = useForgeStore();
 const sections = useSidebarSectionsStore();
 const shown = computed(() =>
-  filterList(sections.filter, github.status?.prs ?? [], (p) => `${github.words.sign}${p.number} ${p.title} ${p.head} ${p.author}`),
+  filterList(sections.filter, forge.status?.prs ?? [], (p) => `${forge.words.sign}${p.number} ${p.title} ${p.head} ${p.author}`),
 );
-const gitlab = computed(() => github.status?.repo?.kind === "gitlab");
+const gitlab = computed(() => forge.status?.repo?.kind === "gitlab");
 </script>
 
 <template>

@@ -4,7 +4,7 @@ import { api, errorText } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
@@ -14,12 +14,12 @@ import { newest } from "@/newest";
 /** Create pull request: the base, a draft title and description from the commits, and opening it. */
 function create(request: DialogRequest<"createPr">) {
   const dialogs = useDialogsStore();
-  const github = useGithubStore();
+  const forge = useForgeStore();
   const repo = useRepoStore();
   const repoPath = useReposStore().current?.path ?? "";
   const branch = request.branch;
-  const bases = github.prBases(branch);
-  const forgeRepo = github.status?.repo;
+  const bases = forge.prBases(branch);
+  const forgeRepo = forge.status?.repo;
   const repoName = forgeRepo ? `${forgeRepo.owner}/${forgeRepo.name}` : "";
   const close = () => dialogs.close(request);
 
@@ -76,12 +76,12 @@ function create(request: DialogRequest<"createPr">) {
         await api.pushBranch(repoPath, branch);
         void repo.refresh();
       }
-      step.value = t("dialogs.createPr.opening", { ...github.words });
+      step.value = t("dialogs.createPr.opening", { ...forge.words });
       const pr = await api.createPr(repoPath, branch, base.value, title.value, body.value, asDraft.value);
       close();
-      useNoticesStore().say(t("operations.prOpened", { number: pr.number, title: pr.title, ...github.words }), { url: pr.url });
+      useNoticesStore().say(t("operations.prOpened", { number: pr.number, title: pr.title, ...forge.words }), { url: pr.url });
       await repo.refresh();
-      await github.load();
+      await forge.load();
     } catch (e) {
       error.value = errorText(e);
     } finally {

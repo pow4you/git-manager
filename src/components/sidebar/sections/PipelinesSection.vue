@@ -3,17 +3,17 @@
 // and the default branch, newest first.
 import { computed } from "vue";
 import { t } from "@/i18n";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { filterList } from "@/stores/sidebar";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
 import EmptyNote from "../list/EmptyNote.vue";
 import PipelineRow from "../rows/PipelineRow.vue";
 import SidebarSection from "./SidebarSection.vue";
 
-const github = useGithubStore();
+const forge = useForgeStore();
 const sections = useSidebarSectionsStore();
 const shown = computed(() =>
-  filterList(sections.filter, github.status?.pipelines ?? [], (p) => `${p.name} ${p.branch} #${p.number}`),
+  filterList(sections.filter, forge.status?.pipelines ?? [], (p) => `${p.name} ${p.branch} #${p.number}`),
 );
 </script>
 
@@ -24,8 +24,8 @@ const shown = computed(() =>
       {{
         sections.filter.trim()
           ? t("sidebar.empty.noMatches")
-          : github.status?.extrasError
-            ? t("forge.extrasError", { error: github.status.extrasError })
+          : forge.status?.extrasError
+            ? t("forge.extrasError", { error: forge.status.extrasError })
             : t("sidebar.empty.pipelines")
       }}
     </EmptyNote>

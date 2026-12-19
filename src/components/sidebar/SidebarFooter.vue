@@ -4,7 +4,7 @@ import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useRepoStore } from "@/stores/repo";
 import Button from "@/components/ui/Button.vue";
-import GithubError from "./GithubError.vue";
+import ForgeError from "./ForgeError.vue";
 
 const dialogs = useDialogsStore();
 const repo = useRepoStore();
@@ -12,7 +12,7 @@ const repo = useRepoStore();
 
 <template>
   <div class="py-8 px-13 border-t border-border">
-    <GithubError />
+    <ForgeError />
     <Button class="w-full" :disabled="!repo.branchInfo" @click="dialogs.open('cleanup')">{{ t("sidebar.cleanup") }}</Button>
   </div>
 </template>

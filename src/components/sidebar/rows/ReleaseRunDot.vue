@@ -4,11 +4,11 @@
 import { computed } from "vue";
 import type { Release } from "@/api";
 import { t } from "@/i18n";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import StatusDot from "@/components/ui/StatusDot.vue";
 
 const props = defineProps<{ release: Release }>();
-const github = useGithubStore();
+const forge = useForgeStore();
 
 const newest = computed(() => props.release.runs[0]);
 const title = computed(() =>
@@ -21,5 +21,5 @@ const title = computed(() =>
 </script>
 
 <template>
-  <StatusDot v-if="newest" :state="newest.state" :title="title" clickable @open="github.open(newest.url)" />
+  <StatusDot v-if="newest" :state="newest.state" :title="title" clickable @open="forge.open(newest.url)" />
 </template>

@@ -4,7 +4,7 @@
 import { computed } from "vue";
 import { t } from "@/i18n";
 import { useForgeWorkStore } from "@/stores/forgeWork";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { releaseKey, useReleaseFilesStore } from "@/stores/releaseFiles";
 import { filterList } from "@/stores/sidebar";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
@@ -14,11 +14,11 @@ import ReleaseRow from "../rows/ReleaseRow.vue";
 import SidebarSection from "./SidebarSection.vue";
 import AddButton from "@/components/ui/AddButton.vue";
 
-const github = useGithubStore();
+const forge = useForgeStore();
 const sections = useSidebarSectionsStore();
 const files = useReleaseFilesStore();
 const work = useForgeWorkStore();
-const shown = computed(() => filterList(sections.filter, github.status?.releases ?? [], (r) => `${r.name} ${r.tag}`));
+const shown = computed(() => filterList(sections.filter, forge.status?.releases ?? [], (r) => `${r.name} ${r.tag}`));
 </script>
 
 <template>

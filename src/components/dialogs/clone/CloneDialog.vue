@@ -20,7 +20,7 @@ import { provideClone } from "./clone";
 import CloneOptions from "./CloneOptions.vue";
 import CloneProgressBar from "./CloneProgressBar.vue";
 import FoldersStep from "./FoldersStep.vue";
-import GithubPicker from "./GithubPicker.vue";
+import ForgePicker from "./ForgePicker.vue";
 
 const props = defineProps<{ request: DialogRequest<"clone"> }>();
 const c = provideClone(props.request);
@@ -60,7 +60,7 @@ const c = provideClone(props.request);
           {{ t("dialogs.clone.url") }}
         </Button>
       </div>
-      <GithubPicker v-if="c.tab === 'github'" />
+      <ForgePicker v-if="c.tab === 'github'" />
       <template v-else>
         <DialogField :label="t('dialogs.clone.repoUrl')">
           <DialogInput v-model="c.url" placeholder="https://github.com/owner/name" spellcheck="false" :disabled="c.busy" />

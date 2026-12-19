@@ -517,7 +517,7 @@ export function installMockIpc() {
         return `Pushed the tags to ${a.remote}.`;
       case "delete_remote_tag":
         return `Deleted the tag ${a.name} on ${a.remote}.`;
-      case "add_github_account":
+      case "add_forge_account":
         await sleep(900);
         return {
           host: (a.host as string) || "github.com",
@@ -528,7 +528,7 @@ export function installMockIpc() {
         };
       case "author_logins":
         return Object.fromEntries((a.rows as [string, string][]).map(([, email]) => [email.toLowerCase(), "demo-user"]));
-      case "github_avatar":
+      case "forge_avatar":
         return (a.login as string).startsWith("demo") ? avatarSvg(a.login as string) : null;
       case "gitignore_templates":
         await sleep(200);
@@ -1048,7 +1048,7 @@ export function installMockIpc() {
         return identity();
       case "cached_forge_status":
         return null;
-      case "github_status":
+      case "forge_status":
         if (a.repo !== repo.path) return { repo: null, login: identity().login.value, prs: [], checks: [], error: null, fetchedAt: null, stale: false };
         // `?signedout`: no stored sign-in, until Sign in is clicked.
         if (new URLSearchParams(location.search).has("signedout") && !signedIn)
@@ -1125,7 +1125,7 @@ export function installMockIpc() {
           ],
           error: null,
         };
-      case "github_sign_in":
+      case "forge_sign_in_again":
         return null;
       case "push_branch":
         console.info(cmd, a);

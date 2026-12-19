@@ -6,18 +6,18 @@ import { useNoticesStore } from "@/stores/notices";
 import DismissButton from "@/components/ui/DismissButton.vue";
 import Button from "@/components/ui/Button.vue";
 import { t } from "@/i18n";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 
 const notices = useNoticesStore();
-const github = useGithubStore();
+const forge = useForgeStore();
 </script>
 
 <template>
   <div v-if="notices.notice && !notices.error" class="flex justify-between gap-13 py-5 px-13 border-b border-border bg-diff-add select-text animate-arrive">
     <span>
       {{ notices.notice }}
-      <Button v-if="notices.url" variant="link" @click="github.open(notices.url)">
-        {{ t("banners.openOnGithub", { forge: notices.url.includes("gitlab") ? "GitLab" : github.words.forge }) }}
+      <Button v-if="notices.url" variant="link" @click="forge.open(notices.url)">
+        {{ t("banners.openOnGithub", { forge: notices.url.includes("gitlab") ? "GitLab" : forge.words.forge }) }}
       </Button>
       <Button v-if="notices.action && notices.action.for === notices.notice" variant="link" class="ml-5" @click="notices.action.run()">
         {{ notices.action.label }}

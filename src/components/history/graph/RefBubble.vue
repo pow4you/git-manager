@@ -15,12 +15,12 @@ import { startDrag } from "@/drag";
 import type { Bubble } from "@/graphRefs";
 import { t } from "@/i18n";
 import { dropOnBranch, openRefMenu } from "@/menus";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useOperationsStore } from "@/stores/operations";
 
 const props = defineProps<{ bubble: Bubble; color: string }>();
 defineEmits<{ hover: [name: string | null] }>();
-const github = useGithubStore();
+const forge = useForgeStore();
 const ops = useOperationsStore();
 
 const name = computed(() => props.bubble.label.name);
@@ -28,7 +28,7 @@ const isTag = computed(() => props.bubble.kind === "tag");
 const isLocal = computed(() => props.bubble.kind === "local" || props.bubble.kind === "head");
 const isRemote = computed(() => props.bubble.kind === "remote");
 /** The remote's host mark: GitHub when it is the repository's GitHub remote. */
-const hostIcon = (remote: string) => (github.status?.repo?.remote === remote.split("/")[0] ? GithubIcon : Cloud);
+const hostIcon = (remote: string) => (forge.status?.repo?.remote === remote.split("/")[0] ? GithubIcon : Cloud);
 const BASE =
   "bubble inline-flex items-center gap-3 min-w-0 text-10 leading-[0.875rem] px-5 border border-[var(--c)] rounded-8 bg-[color-mix(in_srgb,var(--c)_14%,var(--bg))] text-fg whitespace-nowrap";
 const KIND: Record<string, string> = {

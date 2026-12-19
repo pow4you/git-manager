@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, watch } from "vue";
 import type { RepoChange } from "@/api";
 import { api } from "@/api";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
@@ -28,7 +28,7 @@ const FOCUS_CHECK_GAP = 15_000;
  */
 export function useAutoSync() {
   const dialogs = useDialogsStore();
-  const github = useGithubStore();
+  const forge = useForgeStore();
   const operations = useOperationsStore();
   const repo = useRepoStore();
   const repos = useReposStore();
@@ -61,7 +61,7 @@ export function useAutoSync() {
     if (!repos.current || settings.values.fetchMinutes <= 0 || blocked() || repo.opBlocked) return;
     lastCheck = Date.now();
     if (full) lastFull = lastCheck;
-    if (await repo.backgroundFetch(full)) void github.load();
+    if (await repo.backgroundFetch(full)) void forge.load();
   }
 
   function tick() {
@@ -77,7 +77,7 @@ export function useAutoSync() {
     if (Date.now() - lastCheck > FOCUS_CHECK_GAP) void checkRemote(false);
     if (settings.values.refreshOnFocus) {
       void repo.refresh({ keepError: true });
-      if (settings.values.githubOnFocus) github.loadIfStale();
+      if (settings.values.githubOnFocus) forge.loadIfStale();
     }
   }
 

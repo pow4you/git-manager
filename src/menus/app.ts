@@ -6,7 +6,7 @@ import type { ShortcutId } from "@/shortcuts";
 import { SHORTCUT_IDS, shortcutLabel } from "@/shortcuts";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useFeedbackStore } from "@/stores/feedback";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useGitLogStore } from "@/stores/gitLog";
 import { useHistoryStore } from "@/stores/history";
 import { useNoticesStore } from "@/stores/notices";
@@ -35,7 +35,7 @@ export interface AppAction {
 export function appActions(): AppAction[] {
   const ops = useOperationsStore();
   const repo = useRepoStore();
-  const github = useGithubStore();
+  const forge = useForgeStore();
   const ui = useUiStore();
   const dialogs = useDialogsStore();
   const settings = useSettingsStore();
@@ -51,7 +51,7 @@ export function appActions(): AppAction[] {
       run: () => void ops.syncNow(),
     },
   ];
-  if (head && !github.canPublish)
+  if (head && !forge.canPublish)
     out.push({
       id: "pull",
       label: t("menus.app.pull"),
@@ -59,11 +59,11 @@ export function appActions(): AppAction[] {
       disabled: blocked || (!head.upstream && t("toolbar.pullNoUpstream", { branch: head.branch })),
       run: () => void ops.pull(),
     });
-  if (head && github.canPush)
+  if (head && forge.canPush)
     out.push({
       id: "push",
       label: t("menus.app.push"),
-      command: t("toolbar.pushTitle", { remote: github.pushRemote ?? "", branch: head.branch }),
+      command: t("toolbar.pushTitle", { remote: forge.pushRemote ?? "", branch: head.branch }),
       disabled: blocked,
       run: () => ops.push(head.branch),
     });

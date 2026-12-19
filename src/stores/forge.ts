@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { GithubStatus, Identity } from "@/api";
+import type { ForgeStatus, Identity } from "@/api";
 import { api } from "@/api";
 import { useNoticesStore } from "./notices";
 import { useRepoStore } from "./repo";
@@ -31,13 +31,13 @@ const POLL_MAX = 120_000;
  * Who commits in the open repository, and its pull or merge requests and checks on its forge
  * (GitHub or GitLab). The name stays "github" from before GitLab support.
  */
-export const useGithubStore = defineStore("github", () => {
+export const useForgeStore = defineStore("forge", () => {
   const notices = useNoticesStore();
   const repos = useReposStore();
   const repo = useRepoStore();
 
   const identity = ref<Identity | null>(null);
-  const status = ref<GithubStatus | null>(null);
+  const status = ref<ForgeStatus | null>(null);
   const loading = ref(false);
   let loadedAt = 0;
   const token = newest();
@@ -106,7 +106,7 @@ export const useGithubStore = defineStore("github", () => {
         .catch(() => {});
     }
     try {
-      const [id, gh] = await Promise.all([api.repoIdentity(current.path), api.githubStatus(current.path)]);
+      const [id, gh] = await Promise.all([api.repoIdentity(current.path), api.forgeStatus(current.path)]);
       if (!mine()) return;
       identity.value = id;
       status.value = gh;

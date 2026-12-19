@@ -692,7 +692,7 @@ export const WORK_TREE = "worktree";
 export type ForgeKind = "github" | "gitlab";
 
 /** The repository on GitHub or GitLab that a remote points to. */
-export interface GithubRepo {
+export interface ForgeRepo {
   kind: ForgeKind;
   host: string;
   /** User or organization; on GitLab the namespace, which may hold subgroups. */
@@ -839,8 +839,8 @@ export interface BranchChecks {
   checks: Checks;
 }
 
-export interface GithubStatus {
-  repo: GithubRepo | null;
+export interface ForgeStatus {
+  repo: ForgeRepo | null;
   login: string | null;
   prs: PullRequest[];
   checks: BranchChecks[];
@@ -1138,8 +1138,8 @@ export const api = {
   revertCommit: (repo: string, hash: string) => invoke<OperationState>("revert_commit", { repo, hash }),
   resetTo: (repo: string, hash: string, mode: ResetMode) => invoke<string>("reset_to", { repo, hash, mode }),
   checkoutCommit: (repo: string, hash: string) => invoke<string>("checkout_commit", { repo, hash }),
-  addGithubAccount: (host: string, login: string) => invoke<NewAccount>("add_github_account", { host, login }),
-  githubAvatar: (login: string, host?: string) => invoke<string | null>("github_avatar", { login, host }),
+  addForgeAccount: (host: string, login: string) => invoke<NewAccount>("add_forge_account", { host, login }),
+  forgeAvatar: (login: string, host?: string) => invoke<string | null>("forge_avatar", { login, host }),
   /** GitHub logins for the authors of these rows (`[hash, email]`), keyed by lower-case email. */
   authorLogins: (repo: string, rows: [string, string][]) =>
     invoke<Record<string, string>>("author_logins", { repo, rows }),
@@ -1219,9 +1219,9 @@ export const api = {
   deleteProfile: (id: string) => invoke<Profile[]>("delete_profile", { id }),
   repoIdentity: (repo: string) => invoke<Identity>("repo_identity", { repo }),
   useProfile: (repo: string, id: string) => invoke<Identity>("use_profile", { repo, id }),
-  githubStatus: (repo: string) => invoke<GithubStatus>("github_status", { repo }),
-  cachedForgeStatus: (repo: string) => invoke<GithubStatus | null>("cached_forge_status", { repo }),
-  githubSignIn: (repo: string) => invoke<null>("github_sign_in", { repo }),
+  forgeStatus: (repo: string) => invoke<ForgeStatus>("forge_status", { repo }),
+  cachedForgeStatus: (repo: string) => invoke<ForgeStatus | null>("cached_forge_status", { repo }),
+  forgeSignInAgain: (repo: string) => invoke<null>("forge_sign_in_again", { repo }),
   /** Signs in as the repository's login; Git Credential Manager shows its window when it has to. */
   forgeSignIn: (repo: string) => invoke<null>("forge_sign_in", { repo }),
   removeLock: (repo: string, lock: string) => invoke<null>("remove_lock", { repo, lock }),

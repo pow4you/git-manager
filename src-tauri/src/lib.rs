@@ -401,7 +401,7 @@ struct AddedRepo {
 /// Sign in to an account on `host` (empty: github.com) through Git Credential Manager and
 /// return the account.
 #[tauri::command]
-async fn add_github_account(host: Option<String>, login: String) -> Result<forge::NewAccount, String> {
+async fn add_forge_account(host: Option<String>, login: String) -> Result<forge::NewAccount, String> {
     blocking(move || hub::add_account(host.as_deref().unwrap_or(""), &login)).await
 }
 
@@ -420,7 +420,7 @@ async fn author_logins(
 /// An account's profile picture on `host` (empty: github.com) as a data URL, cached for a
 /// week; None when there is no copy and the forge cannot be reached.
 #[tauri::command]
-async fn github_avatar(app: AppHandle, host: Option<String>, login: String) -> Option<String> {
+async fn forge_avatar(app: AppHandle, host: Option<String>, login: String) -> Option<String> {
     let dir = app.path().app_cache_dir().ok()?;
     blocking(move || Ok::<_, String>(hub::avatar(&dir, host.as_deref().unwrap_or(""), &login)))
         .await
@@ -1269,7 +1269,7 @@ async fn use_profile(
 /// Never fails: when the forge cannot be reached, the result carries the reason and the last
 /// state saved on disk.
 #[tauri::command]
-async fn github_status(app: AppHandle, repo: String) -> Result<forge::ForgeStatus, String> {
+async fn forge_status(app: AppHandle, repo: String) -> Result<forge::ForgeStatus, String> {
     let cache = app.path().app_cache_dir().ok();
     blocking(move || Ok(forge::status(&PathBuf::from(repo), cache.as_deref()))).await
 }
@@ -1297,7 +1297,7 @@ async fn forge_sign_in(repo: String) -> Result<(), String> {
 
 /// Drop the stored sign-in for the repository's login and sign in again.
 #[tauri::command]
-async fn github_sign_in(repo: String) -> Result<(), String> {
+async fn forge_sign_in_again(repo: String) -> Result<(), String> {
     blocking(move || forge::sign_in_again(&PathBuf::from(repo))).await
 }
 
@@ -1721,8 +1721,8 @@ pub fn run() {
             watch_repo,
             unwatch_repo,
             commit_file_diff,
-            add_github_account,
-            github_avatar,
+            add_forge_account,
+            forge_avatar,
             author_logins,
             gitignore_templates,
             create_repo,
@@ -1806,10 +1806,10 @@ pub fn run() {
             delete_profile,
             repo_identity,
             use_profile,
-            github_status,
+            forge_status,
             cached_forge_status,
-            github_sign_in,
             forge_sign_in,
+            forge_sign_in_again,
             remove_lock,
             fetch_request_head,
             check_out_fork_request,

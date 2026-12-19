@@ -3,7 +3,7 @@
 // what it brings (checking, no commits, or how many and what is not pushed yet), title,
 // description and draft. Pushes the branch first when the remote does not have all of it.
 import { t } from "@/i18n";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
@@ -18,13 +18,13 @@ import { provideCreatePr } from "./createPr";
 
 const props = defineProps<{ request: DialogRequest<"createPr"> }>();
 const pr = provideCreatePr(props.request);
-const github = useGithubStore();
+const forge = useForgeStore();
 </script>
 
 <template>
   <DialogShell
-    :title="t('dialogs.createPr.title', { branch: pr.branch, ...github.words })"
-    :label="t('dialogs.createPr.aria', { ...github.words })"
+    :title="t('dialogs.createPr.title', { branch: pr.branch, ...forge.words })"
+    :label="t('dialogs.createPr.aria', { ...forge.words })"
     :busy="pr.busy"
     :error="pr.error"
     :width="37.5"
@@ -70,7 +70,7 @@ const github = useGithubStore();
     <template #footer>
       <CancelButton :busy="pr.busy" @click="pr.close" />
       <Button variant="primary" :disabled="!pr.canCreate" @click="pr.submit">
-        {{ pr.needsPush ? t("dialogs.createPr.pushAndCreate", { ...github.words }) : t("dialogs.createPr.create", { ...github.words }) }}
+        {{ pr.needsPush ? t("dialogs.createPr.pushAndCreate", { ...forge.words }) : t("dialogs.createPr.create", { ...forge.words }) }}
       </Button>
     </template>
   </DialogShell>

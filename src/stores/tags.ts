@@ -5,7 +5,7 @@ import { api } from "@/api";
 import { t } from "@/i18n";
 import { compareVersions } from "@/tagVersions";
 import { useDialogsStore } from "./dialogs";
-import { useGithubStore } from "./github";
+import { useForgeStore } from "./forge";
 import { useNoticesStore } from "./notices";
 import { useOperationsStore } from "./operations";
 import { useRepoStore } from "./repo";
@@ -31,7 +31,7 @@ export const useTagsStore = defineStore("tags", () => {
   const repo = useRepoStore();
   const repos = useReposStore();
   const notices = useNoticesStore();
-  const github = useGithubStore();
+  const forge = useForgeStore();
 
   const remote = ref<RemoteTags | null>(null);
   const checking = ref(false);
@@ -83,7 +83,7 @@ export const useTagsStore = defineStore("tags", () => {
   /** The remote tags are compared with: the one GitHub uses, else origin, else the first. */
   const mainRemote = computed(() => {
     const names = Object.keys(remote.value?.remotes ?? {});
-    const gh = github.status?.repo?.remote;
+    const gh = forge.status?.repo?.remote;
     if (gh && names.includes(gh)) return gh;
     return names.includes("origin") ? "origin" : (names[0] ?? null);
   });

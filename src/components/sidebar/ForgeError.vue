@@ -6,15 +6,15 @@
 import { computed, ref } from "vue";
 import { api, errorText, notSignedIn, relativeTime, shownError } from "@/api";
 import { t } from "@/i18n";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useReposStore } from "@/stores/repos";
 import Button from "@/components/ui/Button.vue";
 
-const github = useGithubStore();
+const forge = useForgeStore();
 const repos = useReposStore();
 
 const age = computed(() => {
-  const st = github.status;
+  const st = forge.status;
   return st?.stale && st.fetchedAt ? t("sidebar.forgeAge", { when: relativeTime(st.fetchedAt) }) : "";
 });
 
@@ -27,7 +27,7 @@ async function signIn() {
   signInError.value = null;
   try {
     await api.forgeSignIn(repo);
-    await github.load();
+    await forge.load();
   } catch (e) {
     signInError.value = errorText(e);
   } finally {
@@ -37,11 +37,11 @@ async function signIn() {
 </script>
 
 <template>
-  <div v-if="github.status?.error" class="mb-8">
-    <p class="m-0 text-10 text-muted line-clamp-3" :title="shownError(github.status.error)">
-      {{ shownError(github.status.error) }}<template v-if="age"> {{ age }}</template>
+  <div v-if="forge.status?.error" class="mb-8">
+    <p class="m-0 text-10 text-muted line-clamp-3" :title="shownError(forge.status.error)">
+      {{ shownError(forge.status.error) }}<template v-if="age"> {{ age }}</template>
     </p>
-    <Button v-if="notSignedIn(github.status.error)" variant="link" class="text-10" :disabled="signingIn" @click="signIn">
+    <Button v-if="notSignedIn(forge.status.error)" variant="link" class="text-10" :disabled="signingIn" @click="signIn">
       {{ signingIn ? t("sidebar.signingIn") : t("sidebar.signIn") }}
     </Button>
     <p v-if="signInError" class="m-0 text-10 text-danger line-clamp-3 select-text" :title="signInError">{{ signInError }}</p>

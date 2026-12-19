@@ -4,7 +4,7 @@ import { api, WORK_TREE } from "@/api";
 import type { DropDetail } from "@/drag";
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useHistoryStore } from "@/stores/history";
 import { useMenuStore } from "@/stores/menu";
 import { useNoticesStore } from "@/stores/notices";
@@ -48,14 +48,14 @@ export function copyShaItem(hash: string): MenuEntry {
 /** A GitHub address: copy it or open it. */
 export function linkItem(label: string, url: string, hints: { copy: string; open: string }): MenuEntry {
   const ops = useOperationsStore();
-  const github = useGithubStore();
+  const forge = useForgeStore();
   return {
     id: "link",
     icon: ICONS.link,
     label,
     variants: [
       { label: t("menus.common.copyLink"), hint: hints.copy, command: url, run: () => ops.copyText(url, t("menus.common.copied")) },
-      { label: t("menus.common.open"), hint: hints.open, command: url, run: () => github.open(url), preferred: true },
+      { label: t("menus.common.open"), hint: hints.open, command: url, run: () => forge.open(url), preferred: true },
     ],
   };
 }
@@ -113,7 +113,7 @@ function checkoutItems(row: Row, ctx: CommitContext, blocked: string | false): M
 
 export function commitItems(row: Row, ctx: CommitContext, message: string): MenuEntry[] {
   const repo = useRepoStore();
-  const github = useGithubStore();
+  const forge = useForgeStore();
   const dialogs = useDialogsStore();
   const ops = useOperationsStore();
   const busy = repo.opBlocked;
@@ -243,13 +243,13 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
     },
   ];
   // links
-  const gh = github.status?.repo;
+  const gh = forge.status?.repo;
   if (gh)
     items.push(
       "separator",
-      linkItem(t("menus.commit.link"), github.webLink("commit", row.hash) ?? "", {
-        copy: t("menus.commit.copyLinkHint", { ...github.words }),
-        open: t("menus.commit.openHint", { ...github.words }),
+      linkItem(t("menus.commit.link"), forge.webLink("commit", row.hash) ?? "", {
+        copy: t("menus.commit.copyLinkHint", { ...forge.words }),
+        open: t("menus.commit.openHint", { ...forge.words }),
       }),
     );
   // visibility

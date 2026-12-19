@@ -4,7 +4,7 @@ import { api, errorText } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useNoticesStore } from "@/stores/notices";
 import { useReposStore } from "@/stores/repos";
 import { useTagsStore } from "@/stores/tags";
@@ -18,11 +18,11 @@ import { newest } from "@/newest";
  * then links them (GitLab). */
 function create(request: DialogRequest<"release">) {
   const dialogs = useDialogsStore();
-  const github = useGithubStore();
+  const forge = useForgeStore();
   const repoPath = useReposStore().current?.path ?? "";
   const close = () => dialogs.close(request);
 
-  const released = new Set((github.status?.releases ?? []).map((r) => r.tag));
+  const released = new Set((forge.status?.releases ?? []).map((r) => r.tag));
   /** Local tags, newest version first; those without a release come first. */
   const tags = (useTagsStore().rows ?? []).filter((r) => !!r.hash).map((r) => r.name);
   const choices = [...tags.filter((x) => !released.has(x)), ...tags.filter((x) => released.has(x))];
@@ -69,7 +69,7 @@ function create(request: DialogRequest<"release">) {
 
   const hasRelease = computed(() => released.has(tag.value));
   /** GitHub keeps it as a draft; GitLab publishes on create. */
-  const drafts = computed(() => draft.value?.drafts ?? github.status?.repo?.kind !== "gitlab");
+  const drafts = computed(() => draft.value?.drafts ?? forge.status?.repo?.kind !== "gitlab");
   const filesOk = computed(() => !files.paths.length || files.ready);
   const canCreate = computed(
     () => !busy.value && !loading.value && !!draft.value && !!tag.value && !hasRelease.value && filesOk.value && !saved.value,
@@ -81,7 +81,7 @@ function create(request: DialogRequest<"release">) {
     if (publish) {
       const ok = await dialogs.confirm({
         title: t("dialogs.release.publishTitle", { name: name.value || tag.value }),
-        message: t("dialogs.release.publishMessage", { forge: github.words.forge }),
+        message: t("dialogs.release.publishMessage", { forge: forge.words.forge }),
         confirmLabel: t("dialogs.release.publish"),
       });
       if (!ok) return;
@@ -101,14 +101,14 @@ function create(request: DialogRequest<"release">) {
           // The draft is saved; only the files are missing. Its menu can attach them again.
           const text = errorText(e);
           error.value = t("dialogs.release.filesFailed", { error: text === STOPPED ? t("dialogs.attachFiles.stopped") : text });
-          void github.load();
+          void forge.load();
           saved.value = true;
           return;
         }
       }
       close();
       useNoticesStore().say(t(r.draft ? "forge.savedDraft" : "forge.published", { name: r.name }), { url: r.url });
-      await github.load();
+      await forge.load();
     } catch (e) {
       const text = errorText(e);
       error.value = text === STOPPED ? t("dialogs.release.stoppedBefore") : text;

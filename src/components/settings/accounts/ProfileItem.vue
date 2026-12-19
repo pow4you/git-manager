@@ -5,17 +5,17 @@
 import { computed } from "vue";
 import type { Profile } from "@/api";
 import { t } from "@/i18n";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useProfilesStore } from "@/stores/profiles";
 import { useSettingsFormStore } from "@/stores/settingsForm";
 import AvatarImg from "@/components/ui/AvatarImg.vue";
 import Button from "@/components/ui/Button.vue";
 
 const props = defineProps<{ profile: Profile }>();
-const github = useGithubStore();
+const forge = useForgeStore();
 const form = useSettingsFormStore();
 const profiles = useProfilesStore();
-const inUse = computed(() => github.identity?.profile === props.profile.id);
+const inUse = computed(() => forge.identity?.profile === props.profile.id);
 const WHO = "text-12 text-muted truncate";
 </script>
 

@@ -4,19 +4,19 @@ import { computed } from "vue";
 import type { Branch } from "@/api";
 import { t } from "@/i18n";
 import { prOf } from "@/menus";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useRepoStore } from "@/stores/repo";
 import AvatarImg from "@/components/ui/AvatarImg.vue";
 
 const props = defineProps<{ branch: Branch }>();
-const github = useGithubStore();
+const forge = useForgeStore();
 const repo = useRepoStore();
 
-const pr = computed(() => prOf(props.branch, repo.branchInfo, github.status));
+const pr = computed(() => prOf(props.branch, repo.branchInfo, forge.status));
 const title = computed(() => {
   const p = pr.value;
   if (!p) return "";
-  const params = { number: p.number, title: p.title, author: p.author, sign: github.words.sign };
+  const params = { number: p.number, title: p.title, author: p.author, sign: forge.words.sign };
   return p.draft ? t("sidebar.prDraft", params) : t("sidebar.pr", params);
 });
 </script>
@@ -27,7 +27,7 @@ const title = computed(() => {
     class="pr inline-flex items-center gap-3 text-10 tabular-nums cursor-pointer hover:underline"
     :class="pr.draft ? 'text-muted' : 'text-accent'"
     :title="title"
-    @click.stop="github.open(pr.url)"
-    ><AvatarImg :login="pr.author" :host="github.status?.repo?.host" :size="0.75" />{{ github.words.sign }}{{ pr.number }}</a
+    @click.stop="forge.open(pr.url)"
+    ><AvatarImg :login="pr.author" :host="forge.status?.repo?.host" :size="0.75" />{{ forge.words.sign }}{{ pr.number }}</a
   >
 </template>

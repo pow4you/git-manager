@@ -3,15 +3,15 @@
 import { computed } from "vue";
 import type { Branch } from "@/api";
 import { checksOf } from "@/menus";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useRepoStore } from "@/stores/repo";
 import ChecksSummaryDot from "./ChecksSummaryDot.vue";
 
 const props = defineProps<{ branch: Branch }>();
-const github = useGithubStore();
+const forge = useForgeStore();
 const repo = useRepoStore();
 
-const checks = computed(() => checksOf(props.branch, repo.branchInfo, github.status));
+const checks = computed(() => checksOf(props.branch, repo.branchInfo, forge.status));
 </script>
 
 <template>

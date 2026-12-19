@@ -2,7 +2,7 @@
 import type { Pipeline } from "@/api";
 import { t } from "@/i18n";
 import { useForgeWorkStore } from "@/stores/forgeWork";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useHistoryStore } from "@/stores/history";
 import { useMenuStore } from "@/stores/menu";
 import { useRepoStore } from "@/stores/repo";
@@ -12,10 +12,10 @@ import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 
 export function pipelineItems(p: Pipeline): MenuEntry[] {
-  const github = useGithubStore();
+  const forge = useForgeStore();
   const work = useForgeWorkStore();
   const repo = useRepoStore();
-  const words = github.words;
+  const words = forge.words;
   const failed = p.state === "failure" || p.state === "canceled";
   const inGraph = !!repo.graph?.rows.some((r) => r.hash === p.sha);
   return tidy([
@@ -23,7 +23,7 @@ export function pipelineItems(p: Pipeline): MenuEntry[] {
       icon: ICONS.pipeline,
       label: t("forge.menu.openPipeline", { ...words }),
       command: p.url,
-      run: () => github.open(p.url),
+      run: () => forge.open(p.url),
     },
     {
       icon: ICONS.runAgain,
