@@ -10,6 +10,11 @@ import { describe, expect, it } from "vitest";
  * - A class name that a stylesheet styles is never also a Tailwind class. Tailwind writes a class
  *   for every class-like word it finds in src/, so a legacy `.collapse` or `.fixed` would suddenly
  *   get visibility: collapse or position: fixed as well.
+ * - A size on the scale is written as its token class, not spelled out (decided 2026-12-19): `p-3`,
+ *   not `p-[0.1875rem]`; `text-12`, not `text-[0.75rem]`; `rounded-8`, not `rounded-[0.5rem]`. A
+ *   spelled-out value would stay put when the token changes. Arbitrary values remain for one-off
+ *   layout sizes, breakpoints and grid templates. The named heights (pill, fold, row, tool, ...)
+ *   are not checked: they carry a meaning, and a 14 px checkbox is not a fold chevron.
  */
 
 const STEPS = new Set(["111ms", "333ms", "666ms", "1333ms", "1.333s", "0s", "0ms"]);
@@ -66,6 +71,28 @@ function classSelectorsIn(text: string): Set<string> {
   return names;
 }
 
+/** `--name: value;` declarations of the first block in some CSS (`:root`, the light theme). */
+function rootTokens(text: string): Map<string, string> {
+  const root = text.match(/:root[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+  return new Map([...root.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+}
+
+const SPACING_UTILS =
+  "p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|gap|gap-x|gap-y|space-x|space-y|inset|inset-x|inset-y|top|right|bottom|left|start|end|w|h|size|min-w|min-h|max-w|max-h|translate-x|translate-y|basis|indent|scroll-m|scroll-p";
+
+/** Arbitrary lengths that equal a numbered token, as `[class, the token class to use]`. */
+function scaleHitsIn(text: string, scale: { spacing: Map<string, string>; text: Map<string, string>; radius: Map<string, string> }): [string, string][] {
+  const pattern = new RegExp(`(?<![\\w\\[\\]-])(-?)(${SPACING_UTILS}|text|rounded(?:-[trblse]{1,2})?)-\\[(-?)([\\d.]+rem)\\]`, "g");
+  const hits: [string, string][] = [];
+  for (const m of text.matchAll(pattern)) {
+    const [cls, sign, util, innerSign, value] = m;
+    const table = util === "text" ? scale.text : util.startsWith("rounded") ? scale.radius : scale.spacing;
+    const name = table.get(value);
+    if (name) hits.push([cls, `${sign || innerSign}${util}-${name}`]);
+  }
+  return hits;
+}
+
 /** The characters Tailwind escapes in a class selector. */
 const cssEscape = (name: string) => name.replace(/[^\w-]/g, (c) => `\\${c}`);
 
@@ -102,6 +129,30 @@ describe("style rules", () => {
     const made = new Set([...tailwind.build([...styled.keys()]).matchAll(/\.((?:\\.|[\w-])+)/g)].map((m) => m[1]));
     const clashes = [...styled].filter(([name]) => made.has(cssEscape(name))).flatMap(([name, files]) => files.map((f) => `${f}: .${name}`));
     expect(clashes).toEqual([]);
+  });
+
+  it("writes sizes on the scale as token classes", () => {
+    const tokens = rootTokens(css["./style.css"]);
+    const pick = (pairs: [string, string][]) => new Map(pairs.flatMap(([token, name]) => (tokens.has(token) ? [[tokens.get(token)!, name]] : [])));
+    const scale = {
+      spacing: pick(["2", "3", "5", "8", "13", "21", "34", "55"].map((n) => [`s${n}`, n])),
+      text: pick([["fs-xs", "10"], ["fs-sm", "12"], ["fs", "13"], ["fs-md", "16"], ["fs-lg", "21"], ["fs-xl", "26"], ["fs-2xl", "34"]]),
+      radius: pick([["radius", "8"], ["radius-lg", "13"]]),
+    };
+    expect(scale.spacing.size).toBe(8);
+    expect(scale.text.size).toBe(7);
+    expect(scale.radius.size).toBe(2);
+
+    const wrong: string[] = [];
+    for (const [file, text] of Object.entries({ ...vue, ...ts })) {
+      for (const [cls, use] of scaleHitsIn(text, scale)) wrong.push(`${file}: ${cls} (use ${use})`);
+    }
+    expect(wrong).toEqual([]);
+    expect(scaleHitsIn('class="p-[0.1875rem] -mt-[0.5rem] text-[0.75rem] w-[16.25rem]"', scale)).toEqual([
+      ["p-[0.1875rem]", "p-3"],
+      ["-mt-[0.5rem]", "-mt-8"],
+      ["text-[0.75rem]", "text-12"],
+    ]);
   });
 
   it("finds the stylesheet and the components", () => {

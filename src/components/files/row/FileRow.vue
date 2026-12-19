@@ -53,7 +53,7 @@ const FOCUSED = "group-focus-visible/tree:outline-1 group-focus-visible/tree:out
     <RowName>{{ props.row.label }}</RowName>
     <LineCounts :lines="props.row.file.lines" />
     <span
-      class="flex-none w-[0.875rem] font-mono text-10 font-semibold text-center"
+      class="flex-none w-fold font-mono text-10 font-semibold text-center"
       :class="STATUS_COLOUR[props.row.file.status]"
       :title="props.row.file.statusTitle ?? props.row.file.status"
       >{{ props.row.file.status }}</span

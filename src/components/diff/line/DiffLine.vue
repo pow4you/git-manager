@@ -22,7 +22,7 @@ const staged = computed(() => props.section === "staged");
  * by more than colour. The hatching has four stripes per line height (measured across the stripes:
  * the height / 4 / √2), so each line's picks up where the one above left off. A changed line also
  * sets --word-bg, the shade of the words that changed (see LineCode). */
-const STRIP = "before:absolute before:inset-y-0 before:left-0 before:w-[0.1875rem]";
+const STRIP = "before:absolute before:inset-y-0 before:left-0 before:w-3";
 const KIND = {
   "+": `add bg-diff-add [--word-bg:var(--diff-add-word)] ${STRIP} before:bg-ok`,
   "-": `del bg-diff-del [--word-bg:var(--diff-del-word)] ${STRIP} before:[--stripe:calc(var(--h-line)/4/1.41421356/2)] before:bg-[repeating-linear-gradient(-45deg,var(--danger)_0_var(--stripe),transparent_var(--stripe)_calc(var(--stripe)*2))]`,

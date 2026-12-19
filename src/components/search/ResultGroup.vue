@@ -58,7 +58,7 @@ const ICONS = {
       @click="emit('pick', r.result, $event.currentTarget as HTMLElement)"
       @mousemove="emit('hover', `${group.kind}|${r.result.key}`)"
     >
-      <span class="inline-flex flex-none items-center justify-center w-[1rem] text-muted">
+      <span class="inline-flex flex-none items-center justify-center w-pill text-muted">
         <FileIcon v-if="r.result.kind === 'file'" :path="r.result.label" />
         <component :is="ICONS[r.result.kind]" v-else :size="14" aria-hidden="true" />
       </span>
