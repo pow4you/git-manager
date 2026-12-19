@@ -93,7 +93,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M34 | Stack sync and stack checks | cancelled, moved to M51 | M22, M24, M26 |
 | **Phase 9: the open work, re-sorted (2026-12-19)** | | | |
 | M39 | Shakedown and loose checks | proposed | |
-| M40 | Tidy-up | proposed | |
+| M40 | Tidy-up | done on branch M40, not merged | |
 | M41 | Undo that cannot miss: write-ahead undo, Redo, detached HEAD, archive | proposed | M40 |
 | M42 | Previews before risky actions: rebase, push and commit receipts | proposed | M41 |
 | M43 | Graph and sidebar leftovers, focus graph | proposed | |
@@ -997,10 +997,15 @@ Testing sheet (2026-12-19), for items 1 and 2. Run the desktop app (`pnpm tauri 
 
 From M28. Its CSS and button parts were done by M36.
 
-1. Rust helpers for what is repeated across modules: running a git command, one ref transaction (`update-ref --stdin`), recording an undo step, reading `log` and `for-each-ref` output.
-2. Async state (`busy`, `loading`, `error`, stale answers) through `dialogTask()` or one small composable.
-3. The frontend's `github` names become forge names (the `github` store, commands, components); left from M25 to stay clear of the branches that were open then.
+1. Rust helpers for what is repeated across modules: running a git command, one ref transaction (`update-ref --stdin`), recording an undo step, reading `log` and `for-each-ref` output. **Done 2026-12-19**, except the `log` and `for-each-ref` readers: git.rs already was the one runner; `rev`, `commit_of`, `branch_tip`, `is_ancestor`, `subject` and `git_dir` live there once; `undo::apply` is the one ref transaction and `undo::move_refs` applies and records, used by move, copy, merge, pull, spread dates, resplit, the commit plan and Undo itself; `test_git::sh` replaced five copies. The flaky call-count test now matches the whole path.
+2. Async state (`busy`, `loading`, `error`, stale answers) through `dialogTask()` or one small composable. **Done 2026-12-19** for stale answers (`newest()`, 25 places) and for five dialogs' actions (`dialogTask().run`). Left by hand: `loading` flags, and actions whose catch does more than show the error (cleanup, merge, publish, create PR, release).
+3. The frontend's `github` names become forge names (the `github` store, commands, components); left from M25 to stay clear of the branches that were open then. **Done 2026-12-19**: `useForgeStore`, `ForgeStatus`, `forge_status` and so on; `github_sign_in` became `forge_sign_in_again`. The saved `githubOnFocus` setting and the i18n keys keep their names.
 4. The Decisions list says the toolbar is 55 px; it is 44 (`--h-bar`). Make them agree. **Done 2026-12-19.**
+5. Added 2026-12-19: no string ends in an ellipsis. **Done**: 124 strings; `src/textRules.test.ts` keeps it that way.
+6. Added 2026-12-19: action buttons start with their line icon. **Done**: app actions in the branch picker and search, the repository menu (its Add existing, New and Clone now on top), and 90 buttons across the app. Left without: tabs and choice rows, fold chevrons, menu variant chips, the tiny pills in branch rows, and text links.
+7. Added 2026-12-19: long hints, explanations and messages as short as they can be. **Done**: 201 locale strings over 60 characters, 22% shorter; five backend errors.
+
+Result: the code steps (1 to 3) deleted 534 lines and added 454 (the new helpers and their tests included).
 
 Same rules as M28: no change in behaviour, tests pass after each step, small commits, the result reported as lines deleted. Item 1 comes first because M41 changes every caller of `undo::record`.
 
