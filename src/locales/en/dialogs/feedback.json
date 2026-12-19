@@ -37,5 +37,5 @@
   "copiedBrowser": "The report was too long for the address, so it is on your clipboard: paste it into the issue in your browser.",
   "offerError": "Something went wrong inside Git Manager.",
   "offerCrash": "Git Manager hit an internal error last time and may have closed. | Git Manager hit {n} internal errors in earlier runs.",
-  "offerAction": "Report it..."
+  "offerAction": "Report it"
 }

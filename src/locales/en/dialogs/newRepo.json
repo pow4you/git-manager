@@ -11,6 +11,6 @@
   "commitAs": "Commit as",
   "globalIdentity": "The global git identity",
   "note": "It is added to the repository list.",
-  "creating": "Creating...",
+  "creating": "Creating",
   "create": "Create"
 }

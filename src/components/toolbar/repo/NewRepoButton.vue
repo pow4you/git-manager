@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Element: opens New repository. `short` says "New..." where the context says what is new.
+// Element: opens New repository. `short` says "New" where the context says what is new.
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";

@@ -2,7 +2,7 @@
   "title": "Attach files to {name}",
   "intro": "Files from this computer go onto the draft, which stays a draft. Publish it once every file is there.",
   "files": "Files",
-  "add": "Add files...",
+  "add": "Add files",
   "pick": "Files to attach",
   "none": "No files yet.",
   "remove": "Take it off the list",

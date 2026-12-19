@@ -2,7 +2,7 @@
   "mergeTitle": "Merge commit, compared with its first parent {hash}",
   "notStaged": "Not staged",
   "staged": "Staged",
-  "loading": "Loading...",
+  "loading": "Loading",
   "empty": {
     "tooLargeCommit": "This diff is too large to show here. Open the file in {ide}.",
     "binaryCommit": "Binary file.",

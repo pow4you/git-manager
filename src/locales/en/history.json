@@ -2,7 +2,7 @@
   "olderThanLoaded": "{branch} points to a commit that the graph does not show.",
   "workTree": "Uncommitted changes ({n} file, +{added} -{deleted}) | Uncommitted changes ({n} files, +{added} -{deleted})",
   "detail": {
-    "loading": "Loading...",
+    "loading": "Loading",
     "empty": "Select a commit.",
     "author": "Author",
     "date": "Date",
@@ -12,7 +12,7 @@
     "noParent": "none (first commit)",
     "copyHash": "Copy full hash",
     "goToParent": "Go to parent",
-    "reshapeFromHere": "Reshape from here...",
+    "reshapeFromHere": "Reshape from here",
     "reshapeTitle": "Reorder, reword, squash, split or drop this commit and the ones after it on the current branch",
     "files": "{n} file | {n} files",
     "firstParent": "(compared with the first parent)"
@@ -21,9 +21,9 @@
   "graph": {
     "empty": "No commits yet.",
     "truncated": "Older history not loaded yet ({n} most recent commits). Click to load more.",
-    "loadingOlder": "Loading older commits...",
+    "loadingOlder": "Loading older commits",
     "refTitle": "{name} (double-click to check out, right-click for branch actions, drag onto a branch to merge)",
-    "reorderHint": "Reorder here in Reshape...",
+    "reorderHint": "Reorder here in Reshape",
     "remoteTitle": "Also on {remote}, at the same commit",
     "remoteOnlyTitle": "{name}: only on the remote (double-click to check out as a local branch)",
     "checkedOut": "Checked out",
@@ -46,7 +46,7 @@
     "placeholder": "Search message, author, SHA, path:file",
     "count": "{i} of {n}",
     "none": "No matches",
-    "searching": "Searching...",
+    "searching": "Searching",
     "older": "{n} older | {n} older",
     "olderTitle": "Matches older than the loaded history: load more of it",
     "inDiffs": "In changes",

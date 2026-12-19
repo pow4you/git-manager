@@ -14,7 +14,7 @@
   "visibilityPublic": "public",
   "then": "Then add it as the remote {remote} and push {branch}.",
   "back": "Back",
-  "publishing": "Publishing...",
+  "publishing": "Publishing",
   "createPrivate": "Create private repository",
   "createPublic": "Create public repository",
   "continue": "Continue"

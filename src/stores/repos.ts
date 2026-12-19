@@ -108,7 +108,7 @@ export const useReposStore = defineStore("repos", () => {
     else notices.clearError();
   }
 
-  /** "Add existing...": pick a folder and open it. */
+  /** "Add existing": pick a folder and open it. */
   async function addExisting() {
     const folder = await pickFolder();
     if (folder) await addAndOpen([folder]);

@@ -11,7 +11,7 @@
   "files": {
     "title": "Download all files",
     "explained": "This clone downloads a file version the first time it is needed. This fetches every version of every file from {remote} now, as a full clone would, so nothing is downloaded later.",
-    "estimating": "Working out the size...",
+    "estimating": "Working out the size",
     "estimate": "About {size} to download: {full} in full, {local} here now.",
     "unknown": "The server does not say how big it is; {local} is here now.",
     "submit": "Download all"

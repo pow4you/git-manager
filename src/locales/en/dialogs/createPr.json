@@ -2,7 +2,7 @@
   "aria": "Create {request}",
   "title": "{Request} for {branch}",
   "into": "into {base} on {repo}",
-  "checking": "Checking...",
+  "checking": "Checking",
   "noCommits": "{base} already has every commit of {branch}.",
   "commits": "{n} commit. | {n} commits.",
   "notOnRemote": "{branch} is not on {remote} yet; it is pushed first ({command}).",
@@ -10,8 +10,8 @@
   "titleField": "Title",
   "description": "Description",
   "asDraft": "Open as draft",
-  "pushing": "Pushing {branch}...",
-  "opening": "Opening the {request}...",
+  "pushing": "Pushing {branch}",
+  "opening": "Opening the {request}",
   "pushAndCreate": "Push and create {request}",
   "create": "Create {request}"
 }

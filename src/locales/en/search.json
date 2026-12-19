@@ -1,8 +1,8 @@
 {
   "title": "Search everything",
-  "placeholder": "Search actions, branches, commits, files...",
+  "placeholder": "Search actions, branches, commits, files",
   "nothing": "Nothing matches.",
-  "searchingCommits": "Searching commits...",
+  "searchingCommits": "Searching commits",
   "more": "{n} more | {n} more",
   "checkedOut": "checked out",
   "openAlready": "Already open",

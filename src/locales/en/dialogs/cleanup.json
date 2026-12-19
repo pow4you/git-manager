@@ -6,7 +6,7 @@
   "result": "Result",
   "restore": "Restore",
   "restoreExplained": "Restore recreates the branch at the commit it pointed to. It works as long as git has not garbage-collected that commit, which takes weeks for unreachable commits.",
-  "looking": "Looking for branches...",
+  "looking": "Looking for branches",
   "nothing": "Nothing to clean up.",
   "local": "Local branches",
   "remote": "Remote branches",
@@ -18,6 +18,6 @@
   },
   "willRun": "Will run",
   "remoteWarning": "Remote deletions change the remote for everyone. Each push is refused if the branch moved since it was last fetched.",
-  "deleting": "Deleting...",
+  "deleting": "Deleting",
   "delete": "Delete {n} branch | Delete {n} branches"
 }

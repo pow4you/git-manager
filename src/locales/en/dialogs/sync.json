@@ -2,7 +2,7 @@
   "titlePull": "Pull {other} into {branch}",
   "titleUpdate": "Update {branch}",
   "from": "From",
-  "comparing": "Comparing...",
+  "comparing": "Comparing",
   "upToDate": "{branch} already has everything from {other}.",
   "theirs": "{other} has {n} commit that {branch} does not | {other} has {n} commits that {branch} does not",
   "theirsOnly": "{theirs}.",

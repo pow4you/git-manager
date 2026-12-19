@@ -17,10 +17,10 @@
   "hours": "hours",
   "daily": "Once a day at",
   "skipWeekends": "Skip weekends",
-  "reading": "Reading the commits...",
+  "reading": "Reading the commits",
   "commit": "Commit",
   "pushAt": "Push at",
-  "queuing": "Queuing...",
+  "queuing": "Queuing",
   "queueDrip": "Queue {n} push | Queue {n} pushes",
   "queue": "Queue"
 }

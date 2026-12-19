@@ -35,9 +35,9 @@
     "releases": "No releases.",
     "tags": "No tags."
   },
-  "newBranch": "New branch...",
+  "newBranch": "New branch",
   "newBranchLabel": "New branch",
-  "newStash": "Stash changes...",
+  "newStash": "Stash changes",
   "newStashLabel": "Stash changes",
   "noChangesToStash": "No uncommitted changes to stash",
   "period": {
@@ -65,7 +65,7 @@
   "groupsTitle": "Its commits fall into {n} independent changes. Click to put them on separate branches.",
   "pr": "{sign}{number} {title}, by {author}",
   "signIn": "Sign in",
-  "signingIn": "Signing in...",
+  "signingIn": "Signing in",
   "forgeAge": "Showing what it said {when}.",
   "prDraft": "{sign}{number} {title} (draft), by {author}",
   "checks": {
@@ -83,7 +83,7 @@
   "stale": "stale",
   "stashTitle": "{message}\n{name}, {when}",
   "stashTitleOn": "{message}\n{name} on {branch}, {when}",
-  "cleanup": "Clean up branches...",
+  "cleanup": "Clean up branches",
   "star": {
     "add": "Add to favourites",
     "remove": "Remove from favourites"
@@ -117,11 +117,11 @@
     "clear": "Clear the filter"
   },
   "sectionsMenu": "Sections",
-  "newWorktree": "New worktree...",
+  "newWorktree": "New worktree",
   "newWorktreeLabel": "New worktree",
   "prune": "Forget {n} missing | Forget {n} missing",
   "pruneTitle": "Forget worktrees whose folders are gone (git worktree prune)",
-  "newTag": "Tag the checked-out commit...",
+  "newTag": "Tag the checked-out commit",
   "newTagLabel": "New tag",
   "checkTags": "Ask the remotes which tags they have (git ls-remote --tags)",
   "checkTagsWhen": "Ask the remotes which tags they have (git ls-remote --tags). Last asked {when}.",
