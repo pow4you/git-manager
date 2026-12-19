@@ -39,6 +39,13 @@
   "newBranchLabel": "New branch",
   "newStash": "Stash changes",
   "newStashLabel": "Stash changes",
+  "newRequest": "{Request} for {branch}",
+  "newRequestLabel": "New {request}",
+  "requestNoBranch": "Check out a branch first",
+  "requestOnDefault": "{branch} is the default branch",
+  "requestExists": "{branch} already has {sign}{number}",
+  "newPipeline": "New pipeline",
+  "runPipeline": "Run pipeline",
   "noChangesToStash": "No uncommitted changes to stash",
   "period": {
     "day": "today's branch",

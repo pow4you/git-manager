@@ -107,6 +107,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M51 | Stacks: sync, checks, bisect | proposed | M42, M47 |
 | M52 | Accessibility | proposed | |
 | M53 | Models, smallest first | proposed | M47 |
+| M54 | Pipeline builder (nodes) | proposed | M45, M47 |
 
 Why this order:
 - Phase 1 makes the app usable every day without WebStorm's git window: seeing changes in full, acting on commits, staying in sync. Phase 2 adds what you need once per repository. Phase 3 speeds up work the app can already do.
@@ -1005,6 +1006,11 @@ From M28. Its CSS and button parts were done by M36.
 6. Added 2026-12-19: action buttons start with their line icon. **Done**: app actions in the branch picker and search, the repository menu (its Add existing, New and Clone now on top), and 90 buttons across the app. Left without: tabs and choice rows, fold chevrons, menu variant chips, the tiny pills in branch rows, and text links.
 7. Added 2026-12-19: long hints, explanations and messages as short as they can be. **Done**: 201 locale strings over 60 characters, 22% shorter; five backend errors.
 
+8. Added 2026-12-19: three-step toolbar collapse (Open in IDE: full label, "Open", icon; the account: name and login, name, picture). **Done.**
+9. Added 2026-12-19: zoom for the whole window (Ctrl+=, Ctrl+-, Ctrl+Shift+0, Settings › General), with the level shown for a moment after each change. **Done.**
+10. Added 2026-12-19: one search field (`FilterInput`) for all seven search and filter fields. **Done.**
+11. Added 2026-12-19: create buttons in sidebar headers. Pull requests +: Create pull request for the checked-out branch. Pipelines ▷: Run pipeline (a manual workflow on GitHub, the project pipeline on GitLab, on one of the remote's branches). Pipelines +: make one on the forge's web page, or as a starter file opened in the IDE. **Done.** The full builder is M54.
+
 Result: the code steps (1 to 3) deleted 534 lines and added 454 (the new helpers and their tests included).
 
 Same rules as M28: no change in behaviour, tests pass after each step, small commits, the result reported as lines deleted. Item 1 comes first because M41 changes every caller of `undo::record`.
@@ -1130,6 +1136,19 @@ Waits for M47. Decided 2026-12-19: models come in this order, and each step must
 4. A full LLM last: rewriting messages (was M17), regrouping a run of commits with proof that the final tree did not change (was M33), explaining a conflict in plain words. Local first; a provider of your own is an open question.
 
 Rules for all four: off by default; downloaded once on first use and then offline; a model only proposes, and the app checks and applies (Phase 8 rule 4, GitKraken's `gk ai compose` and `apply-plan` work the same way); a model never writes code; no `Co-authored-by` trailer; files matched by an ignore file (`.aiignore`) never reach a model.
+
+### M54: pipeline builder
+
+Added 2026-12-19. Today the Pipelines + opens the forge's own editor or makes a starter file, and ▷ runs a workflow on a branch (M40). This builds pipelines in the app, as nodes.
+
+1. A canvas: triggers (push, pull request, schedule, by hand with inputs), jobs and their steps (an action or a script). Edges are `needs:` between jobs; GitLab's stages are columns.
+2. It reads and writes the real file, GitHub workflow YAML or `.gitlab-ci.yml`, keeping comments and key order (a YAML library that keeps them, not our own parser). What the canvas cannot show stays as a raw YAML node, never dropped.
+3. A side panel per node: runner, matrix, environment, secrets by name only (never their values), cache and artifacts.
+4. Checks while editing: unknown keys, cycles in `needs`, a job that can never run; GitLab's CI lint API, and actionlint for GitHub where it is installed.
+5. Templates for build, test and release, for the languages M47's analysis finds in the repository.
+6. Saved as an ordinary file change and committed like any other; ▷ Run pipeline starts it once pushed.
+
+Open: a canvas library (Vue Flow, say) rather than our own; how much of GitLab's `include:` and `extends:` to show.
 
 ### Later ideas (not scheduled)
 

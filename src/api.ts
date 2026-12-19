@@ -720,6 +720,21 @@ export interface PullRequest {
 /** `changes`: changes requested; `waiting`: reviewers asked, no verdict yet. */
 export type ReviewState = "approved" | "changes" | "waiting" | "none";
 
+/** A GitHub workflow that can be started by hand (`workflow_dispatch`). */
+export interface Workflow {
+  /** Its file in .github/workflows, the API's id for it. */
+  file: string;
+  name: string;
+}
+
+/** What a new pipeline run can use: GitHub's manual workflows (none on GitLab), the forge's branches. */
+export interface RunChoices {
+  workflows: Workflow[];
+  branches: string[];
+  /** GitLab: .gitlab-ci.yml exists. */
+  ciFile: boolean;
+}
+
 /** One pipeline run: a GitHub Actions workflow run or a GitLab pipeline. */
 export interface Pipeline {
   id: number;
@@ -1234,6 +1249,10 @@ export const api = {
   fetchRequestHead: (repo: string, number: number) => invoke<string>("fetch_request_head", { repo, number }),
   checkOutForkRequest: (repo: string, number: number) => invoke<string>("check_out_fork_request", { repo, number }),
   runPipelineAgain: (repo: string, id: number) => invoke<string>("run_pipeline_again", { repo, id }),
+  pipelineChoices: (repo: string) => invoke<RunChoices>("pipeline_choices", { repo }),
+  runPipeline: (repo: string, workflow: string | null, branch: string) => invoke<string>("run_pipeline", { repo, workflow, branch }),
+  /** A pipeline file from a starter (GitHub: a workflow called `name`); its path in the work tree. */
+  createWorkflow: (repo: string, name: string) => invoke<string>("create_workflow", { repo, name }),
   releaseDraft: (repo: string, tag: string) => invoke<ReleaseDraft>("release_draft", { repo, tag }),
   createRelease: (repo: string, release: NewRelease) => invoke<Release>("create_release", { repo, release }),
   publishRelease: (repo: string, id: number) => invoke<Release>("publish_release", { repo, id }),

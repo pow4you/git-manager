@@ -1346,6 +1346,24 @@ async fn run_pipeline_again(repo: String, id: u64) -> Result<String, String> {
     blocking(move || forge::interactive(|| forge::pipelines::run_again(&PathBuf::from(repo), id))).await
 }
 
+/// The workflows and branches a new pipeline can run on.
+#[tauri::command]
+async fn pipeline_choices(repo: String) -> Result<forge::pipelines::RunChoices, String> {
+    blocking(move || forge::pipelines::run_choices(&PathBuf::from(repo))).await
+}
+
+/// A new pipeline file from a starter (GitHub: a workflow named `name`); its path in the work tree.
+#[tauri::command]
+async fn create_workflow(repo: String, name: String) -> Result<String, String> {
+    blocking(move || forge::pipelines::create_workflow(&PathBuf::from(repo), &name)).await
+}
+
+/// Start a pipeline on a branch (GitHub: the given workflow).
+#[tauri::command]
+async fn run_pipeline(repo: String, workflow: Option<String>, branch: String) -> Result<String, String> {
+    blocking(move || forge::interactive(|| forge::pipelines::run_new(&PathBuf::from(repo), workflow.as_deref(), &branch))).await
+}
+
 /// Notes for a release of `tag`, drafted from the commits since the tag before it.
 #[tauri::command]
 async fn release_draft(repo: String, tag: String) -> Result<forge::releases::ReleaseDraft, String> {
@@ -1814,6 +1832,9 @@ pub fn run() {
             fetch_request_head,
             check_out_fork_request,
             run_pipeline_again,
+            pipeline_choices,
+            run_pipeline,
+            create_workflow,
             release_draft,
             create_release,
             publish_release,

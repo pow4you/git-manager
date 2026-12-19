@@ -244,6 +244,15 @@
     "openHint": "Open the {request} in the browser",
     "notHere": "{branch} is not here; fetch first"
   },
+  "pipelines": {
+    "title": "New pipeline",
+    "onWeb": "Make one on {forge}",
+    "newWorkflow": "New workflow file",
+    "newWorkflowHint": "A starter in .github/workflows, opened in your IDE",
+    "newCi": "New {file}",
+    "newCiHint": "A starter with build and test stages, opened in your IDE",
+    "openCi": "Open {file}"
+  },
   "sections": {
     "title": "Sidebar",
     "maximize": "Give it the whole height",

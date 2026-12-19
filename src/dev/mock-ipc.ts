@@ -1146,6 +1146,22 @@ export function installMockIpc() {
       case "check_out_fork_request":
         console.info(cmd, a);
         return `Checked out #${a.number as number} as pr-${a.number as number} (mock).`;
+      case "pipeline_choices":
+        return {
+          workflows: [
+            { file: "ci.yml", name: "CI" },
+            { file: "release.yml", name: "Release" },
+          ],
+          branches: ["main", "prideflag-copy", "projects-search", "sliding-underline"],
+          ciFile: false,
+        };
+      case "run_pipeline":
+        console.info(cmd, a);
+        return `GitHub starts ${String((a as { workflow?: string }).workflow)} on ${String((a as { branch?: string }).branch)} (mock).`;
+      case "create_workflow": {
+        const slug = String((a as { name?: string }).name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+        return `.github/workflows/${slug || "ci"}.yml`;
+      }
       case "run_pipeline_again":
         console.info(cmd, a);
         return "GitHub runs the failed jobs again (mock).";

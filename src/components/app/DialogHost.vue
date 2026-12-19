@@ -18,6 +18,7 @@ import CreatePrDialog from "@/components/dialogs/createPr/CreatePrDialog.vue";
 import FeedbackDialog from "@/components/dialogs/feedback/FeedbackDialog.vue";
 import MergeDialog from "@/components/dialogs/merge/MergeDialog.vue";
 import NewRepoDialog from "@/components/dialogs/newRepo/NewRepoDialog.vue";
+import NewWorkflowDialog from "@/components/dialogs/newWorkflow/NewWorkflowDialog.vue";
 import ParentDialog from "@/components/dialogs/parent/ParentDialog.vue";
 import PublishDialog from "@/components/dialogs/publish/PublishDialog.vue";
 import RedateDialog from "@/components/dialogs/redate/RedateDialog.vue";
@@ -25,6 +26,7 @@ import ReleaseDialog from "@/components/dialogs/release/ReleaseDialog.vue";
 import ReshapeDialog from "@/components/dialogs/reshape/ReshapeDialog.vue";
 import ResplitDialog from "@/components/dialogs/resplit/ResplitDialog.vue";
 import ReviewSheet from "@/components/dialogs/review/ReviewSheet.vue";
+import RunPipelineDialog from "@/components/dialogs/runPipeline/RunPipelineDialog.vue";
 import ScheduleDialog from "@/components/dialogs/schedule/ScheduleDialog.vue";
 import SetupDialog from "@/components/dialogs/setup/SetupDialog.vue";
 import StashDialog from "@/components/dialogs/stash/StashDialog.vue";
@@ -48,6 +50,7 @@ const components: Record<DialogKind, Component> = {
   feedback: FeedbackDialog,
   merge: MergeDialog,
   newRepo: NewRepoDialog,
+  newWorkflow: NewWorkflowDialog,
   parent: ParentDialog,
   publish: PublishDialog,
   redate: RedateDialog,
@@ -55,6 +58,7 @@ const components: Record<DialogKind, Component> = {
   reshape: ReshapeDialog,
   resplit: ResplitDialog,
   review: ReviewSheet,
+  runPipeline: RunPipelineDialog,
   schedule: ScheduleDialog,
   setup: SetupDialog,
   stash: StashDialog,
