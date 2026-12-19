@@ -38,7 +38,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 - Every operation that moves or deletes refs goes through the undo log (one click back, as long as nothing was committed on top since).
 - Undo is local only (decided 2026-12-13): it puts back the local refs the last operation changed and never touches the remote. A queued push can be cancelled before it runs; once a push has gone out, undoing locally leaves the branch diverged from its upstream, and the next push is refused rather than forced. The fix for something already pushed is a new commit or a revert.
 - Plain-language labels ("Update from main", "Merge into main", "Delete merged branches"), with the git command shown on hover.
-- Sizes follow the golden ratio (decided 2026-12-14): 13 px base, type in steps of √φ, Fibonacci spacing, rows 27 px, controls 34, toolbar 55, and panes sidebar : detail : graph = 1 : φ : φ³. The tokens are at the top of `src/style.css`; the design is in a Claude design canvas.
+- Sizes follow the golden ratio (decided 2026-12-14): 13 px base, type in steps of √φ, Fibonacci spacing, rows 27 px, controls 34, toolbar 44 (≈ 13·φ^2.5), and panes sidebar : detail : graph = 1 : φ : φ³, the sidebar at least 233 px. The tokens are at the top of `src/style.css`; the design is in a Claude design canvas.
 
 ## Roadmap
 
@@ -1000,7 +1000,7 @@ From M28. Its CSS and button parts were done by M36.
 1. Rust helpers for what is repeated across modules: running a git command, one ref transaction (`update-ref --stdin`), recording an undo step, reading `log` and `for-each-ref` output.
 2. Async state (`busy`, `loading`, `error`, stale answers) through `dialogTask()` or one small composable.
 3. The frontend's `github` names become forge names (the `github` store, commands, components); left from M25 to stay clear of the branches that were open then.
-4. The Decisions list says the toolbar is 55 px; it is 44 (`--h-bar`). Make them agree.
+4. The Decisions list says the toolbar is 55 px; it is 44 (`--h-bar`). Make them agree. **Done 2026-12-19.**
 
 Same rules as M28: no change in behaviour, tests pass after each step, small commits, the result reported as lines deleted. Item 1 comes first because M41 changes every caller of `undo::record`.
 
