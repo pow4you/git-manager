@@ -1136,8 +1136,9 @@ export function installMockIpc() {
           title: a.head === "mixed" ? "Mixed" : (a.head as string),
           body: a.head === "mixed" ? mixedCommits().map((c) => `- ${c.subject}`).join("\n") : "",
           commits: 3,
-          unpushed: 3,
-          onRemote: false,
+          // sliding-underline is on origin but 2 commits behind; the others are not pushed yet.
+          unpushed: a.head === "sliding-underline" ? 2 : 3,
+          onRemote: a.head === "sliding-underline",
           remote: "origin",
         };
       case "fetch_request_head":

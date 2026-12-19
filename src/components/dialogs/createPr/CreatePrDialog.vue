@@ -11,6 +11,7 @@ import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import DialogCheck from "../shared/DialogCheck.vue";
+import FieldHint from "../shared/FieldHint.vue";
 import DialogField from "../shared/DialogField.vue";
 import DialogInput from "../shared/DialogInput.vue";
 import DialogTextarea from "../shared/DialogTextarea.vue";
@@ -53,9 +54,6 @@ const forge = useForgeStore();
           <template #remote>{{ pr.draft.remote }}</template>
           <template #command><span class="font-mono text-12">git push --set-upstream {{ pr.draft.remote }} {{ pr.branch }}</span></template>
         </i18n-t>
-        <template v-else-if="pr.draft.unpushed">
-          {{ t("dialogs.createPr.unpushed", { remote: pr.draft.remote }, pr.draft.unpushed) }}
-        </template>
       </p>
     </template>
     <template v-if="!pr.loading && pr.draft">
@@ -65,6 +63,12 @@ const forge = useForgeStore();
       <DialogField class="mt-8 mb-0" :label="t('dialogs.createPr.description')">
         <DialogTextarea v-model="pr.body" rows="6" :disabled="pr.busy" @input="pr.touched = true" />
       </DialogField>
+      <template v-if="pr.canSkipPush">
+        <DialogCheck v-model="pr.push" class="mt-8" :disabled="pr.busy">
+          {{ t("dialogs.createPr.unpushed", { remote: pr.draft.remote }, pr.draft.unpushed) }}
+        </DialogCheck>
+        <FieldHint v-if="!pr.push">{{ t("dialogs.createPr.withoutPush", { remote: pr.draft.remote, ...forge.words }) }}</FieldHint>
+      </template>
       <DialogCheck v-model="pr.asDraft" class="mt-8" :disabled="pr.busy">{{ t("dialogs.createPr.asDraft") }}</DialogCheck>
     </template>
     <template #note>{{ pr.step }}</template>

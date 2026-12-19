@@ -11,7 +11,8 @@ import { useReposStore } from "@/stores/repos";
 import { dialogContext } from "../shared/dialogContext";
 import { newest } from "@/newest";
 
-/** Create pull request: the base, a draft title and description from the commits, and opening it. */
+/** Create pull request: the base, a draft title and description from the commits, pushing the
+ * branch first (asked when the remote has it but is behind), and opening it. */
 function create(request: DialogRequest<"createPr">) {
   const dialogs = useDialogsStore();
   const forge = useForgeStore();
@@ -28,6 +29,8 @@ function create(request: DialogRequest<"createPr">) {
   const title = ref("");
   const body = ref("");
   const asDraft = ref(false);
+  /** Push the commits the remote lacks first; asked when the branch is there but behind. */
+  const push = ref(true);
   /** The title or description was edited: a new base keeps them. */
   const touched = ref(false);
   const loading = ref(false);
@@ -60,8 +63,11 @@ function create(request: DialogRequest<"createPr">) {
     { immediate: true },
   );
 
-  /** The branch has commits the remote does not: they are pushed first. */
-  const needsPush = computed(() => !!draft.value && (draft.value.unpushed > 0 || !draft.value.onRemote));
+  /** The remote has the branch but not all of it: whether to push first is up to the user. */
+  const canSkipPush = computed(() => !!draft.value && draft.value.onRemote && draft.value.unpushed > 0);
+  /** Pushed before the request opens: always when the remote lacks the branch (the forge needs
+   * it), else when asked. */
+  const needsPush = computed(() => !!draft.value && (!draft.value.onRemote || (canSkipPush.value && push.value)));
   const canCreate = computed(
     () => !busy.value && !loading.value && !!draft.value && draft.value.commits > 0 && !!title.value.trim(),
   );
@@ -99,6 +105,8 @@ function create(request: DialogRequest<"createPr">) {
     title,
     body,
     asDraft,
+    push,
+    canSkipPush,
     touched,
     loading,
     busy,
