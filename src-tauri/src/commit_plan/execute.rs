@@ -652,13 +652,31 @@ fn commit_to_branches(
 
     // Then the refs, in one transaction.
     let label = parts_label(made.len());
-    let mut changes: Vec<RefChange> = tips
+    let changes: Vec<RefChange> = tips
         .iter()
         .map(|(l, before, t)| RefChange::branch(&lanes[*l].branch, before.clone(), Some(t.clone())))
         .collect();
     let names: Vec<String> = tips.iter().map(|(l, _, _)| lanes[*l].branch.clone()).collect();
     let on = format!("{label} on {}", names.join(", "));
-    undo::apply(repo, &on, &changes)?;
+    // The undo entry is written before any ref moves, with how Undo takes it back: like a reset of
+    // the branch checked out at the end, or through `all` when some changes leave the work tree.
+    // Everything stays in the work tree when the checked-out branch ends up with all of it.
+    let everything = rev(repo, &format!("{tip}^{{tree}}")) == rev(repo, &format!("{all}^{{tree}}"));
+    let intent = if switch_to.is_some() {
+        undo::intend_mixed(repo, &label, &changes)?
+    } else {
+        let mut planned = changes.clone();
+        planned.insert(0, RefChange::branch(branch, Some(head.to_string()), Some(tip.clone())));
+        if everything {
+            undo::intend_mixed(repo, &label, &planned)?
+        } else {
+            undo::intend_via(repo, &label, &planned, &all)?
+        }
+    };
+    if let Err(e) = undo::apply(repo, &on, &changes) {
+        let _ = intent.done();
+        return Err(e);
+    }
     let undo_refs = || {
         let back: Vec<RefChange> = changes.iter().map(RefChange::reversed).collect();
         let _ = undo::apply(repo, &format!("take back {on}"), &back);
@@ -669,10 +687,11 @@ fn commit_to_branches(
         let target = lanes[l].branch.clone();
         if let Err(e) = switch_with(repo, ch, sels, &target, &all) {
             undo_refs();
+            let _ = intent.done();
             return Err(e);
         }
         // Undone like a reset of the branch now checked out: its commits become changes again.
-        undo::record_mixed(repo, &label, changes)?;
+        intent.done()?;
         let n = made.len();
         if lanes[l].kind == "existing" {
             format!("Committed {n} {} on {target} and switched to it.{left}", commits_word(n))
@@ -681,8 +700,6 @@ fn commit_to_branches(
             format!("Created {target} from {start} with {n} {} and switched to it.{left}", commits_word(n))
         }
     } else {
-        // Everything stays in the work tree when the checked-out branch ends up with all of it.
-        let everything = rev(repo, &format!("{tip}^{{tree}}")) == rev(repo, &format!("{all}^{{tree}}"));
         let moved = if everything {
             git::run(repo, &["reset", "-q", &tip])
         } else {
@@ -694,14 +711,10 @@ fn commit_to_branches(
         };
         if let Err(e) = moved {
             undo_refs();
+            let _ = intent.done();
             return Err(e);
         }
-        changes.insert(0, RefChange::branch(branch, Some(head.to_string()), Some(tip.clone())));
-        if everything {
-            undo::record_mixed(repo, &label, changes)?;
-        } else {
-            undo::record_via(repo, &label, changes, &all)?;
-        }
+        intent.done()?;
         let total = made.len();
         let spread = if here_count > 0 {
             format!(": {here_count} on {branch}, {} on {}", total - here_count, names.join(", "))

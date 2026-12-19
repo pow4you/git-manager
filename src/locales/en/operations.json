@@ -95,10 +95,16 @@
     "soft": "{branch} moves back to \"{subject}\". Later commits leave the branch; their changes stay staged.",
     "hard": "{branch} moves back to \"{subject}\". Later commits and their changes are discarded; Undo brings them back."
   },
+  "leaveDetached": {
+    "title": "{n} commit is on no branch | {n} commits are on no branch",
+    "message": "You are leaving a detached HEAD. Git Manager keeps the commits under refs/git-manager/detached, but they are easy to forget there. Make a branch for them first?",
+    "branch": "Create branch",
+    "anyway": "Switch anyway"
+  },
   "checkout": {
     "title": "Check out {hash}?",
     "message": "Your files switch to \"{subject}\", on no branch (detached HEAD).",
-    "warning": "Commits made there are on no branch and easy to lose. Create a branch to keep them.",
+    "warning": "Commits made there are on no branch. Git Manager keeps them, but a branch makes them easy to find.",
     "confirm": "Check out"
   },
   "dropStash": {

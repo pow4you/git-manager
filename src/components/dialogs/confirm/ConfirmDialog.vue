@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Box: a yes-or-no question before an action: what happens, lines in a small scrolling box (such
 // as the changes that removing a worktree would throw away), an optional warning, expected
-// conflicts, the git command.
+// conflicts, the git command; optionally a second way forward next to the confirm button.
 import { CheckIcon } from "@lucide/vue";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
@@ -28,6 +28,7 @@ defineProps<{ request: DialogRequest<"confirm"> }>();
     <template #note>{{ request.note }}</template>
     <template #footer>
       <CancelButton @click="request.resolve(false)" />
+      <Button v-if="request.other" @click="request.resolve('other')">{{ request.other }}</Button>
       <Button :variant="request.danger ? 'danger' : 'primary'" autofocus @click="request.resolve(true)">
         <CheckIcon :size="14" aria-hidden="true" />
         {{ request.confirmLabel }}

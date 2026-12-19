@@ -166,17 +166,17 @@ pub fn delete(repo: &Path, name: &str) -> Result<String, String> {
     ensure_idle(repo)?;
     let before = rev(repo, &format!("refs/tags/{name}"))
         .ok_or_else(|| format!("There is no tag named {name}."))?;
-    git::run(repo, &["tag", "-d", name])?;
     let change = RefChange {
         name: format!("refs/tags/{name}"),
-        before: Some(before.clone()),
+        before: Some(before),
         after: None,
     };
-    if let Err(e) = undo::record(repo, &format!("Delete tag {name}"), vec![change]) {
-        // Without its undo entry the tag is not deleted at all.
-        let _ = git::run(repo, &["update-ref", &format!("refs/tags/{name}"), &before]);
-        return Err(e);
-    }
+    // The entry and its backup ref come first, so the tag cannot be lost.
+    let intent = undo::intend(repo, &format!("Delete tag {name}"), &[change])?;
+    let deleted = git::run(repo, &["tag", "-d", name]);
+    let settled = intent.done();
+    deleted?;
+    settled?;
     Ok(format!("Deleted the tag {name}."))
 }
 

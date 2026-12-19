@@ -12,6 +12,8 @@
   "publishTitle": "Create this repository on GitHub and push the current branch",
   "undo": "Undo",
   "undoTitle": "Undo {what}: put the changed branches back",
+  "redo": "Redo",
+  "redoTitle": "Redo {what}: apply it again",
   "reshape": "Reshape",
   "reshapeTitle": "Reorder, reword, squash, split or drop commits of the current branch",
   "openInIde": "Open in {ide}",

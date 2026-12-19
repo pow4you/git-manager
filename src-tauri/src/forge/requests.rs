@@ -114,12 +114,15 @@ pub fn check_out_fork(repo: &Path, number: u64) -> Result<String, String> {
                     "Switched to {branch}. It has commits the request does not, so it was left as it is."
                 ));
             }
-            git::run(repo, &["merge", "--ff-only", &sha])?;
-            undo::record(
+            let intent = undo::intend(
                 repo,
                 &format!("Update {branch} to {}{number}", sign(fr.kind)),
-                vec![RefChange::branch(&branch, Some(old), Some(sha))],
+                &[RefChange::branch(&branch, Some(old), Some(sha.clone()))],
             )?;
+            let merged = git::run(repo, &["merge", "--ff-only", &sha]);
+            let settled = intent.done();
+            merged?;
+            settled?;
             Ok(format!("Switched to {branch} and brought it up to date."))
         }
     }

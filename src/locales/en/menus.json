@@ -166,6 +166,7 @@
     "stash": "Stash changes",
     "reshape": "Reshape the current branch",
     "undo": "Undo {what}",
+    "redo": "Redo {what}",
     "cleanup": "Clean up branches",
     "branchPicker": "Switch branch",
     "showChanges": "Show Changes",

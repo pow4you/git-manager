@@ -20,6 +20,11 @@ fn default_fetch_minutes() -> u32 {
     10
 }
 
+/// Default for [`Settings::archive_days`].
+fn default_archive_days() -> u32 {
+    30
+}
+
 /// Serde default for settings that start on.
 fn yes() -> bool {
     true
@@ -56,6 +61,10 @@ pub struct Settings {
     /// off, including the quick check for remote changes on focus and every minute.
     #[serde(default = "default_fetch_minutes")]
     pub fetch_minutes: u32,
+    /// Deleted branches and dropped stashes stay in the Archive this many days; 0 keeps them
+    /// until they are deleted by hand.
+    #[serde(default = "default_archive_days")]
+    pub archive_days: u32,
     /// `system`, `light` or `dark`.
     #[serde(default = "system")]
     pub theme: String,
@@ -118,6 +127,7 @@ impl Default for Settings {
             refresh_on_focus: true,
             github_on_focus: true,
             fetch_minutes: default_fetch_minutes(),
+            archive_days: default_archive_days(),
             theme: system(),
             palette: classic(),
             ide: None,
@@ -157,6 +167,9 @@ pub fn save(dir: &Path, s: &Settings) -> Result<Settings, String> {
     }
     if s.fetch_minutes > 1440 {
         return Err("Fetch interval must be between 0 and 1440 minutes.".into());
+    }
+    if s.archive_days > 3650 {
+        return Err("Archive days must be between 0 and 3650.".into());
     }
     if !["system", "light", "dark"].contains(&s.theme.as_str()) {
         return Err(format!("Unknown theme \"{}\".", s.theme));

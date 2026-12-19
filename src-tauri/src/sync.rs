@@ -172,13 +172,12 @@ pub fn pull(repo: &Path, mode: &str) -> Result<String, String> {
     let before = rev(repo, "HEAD").ok_or("No commits yet.")?;
     let label = format!("Pull {up} into {branch}");
     if d.ahead == 0 {
-        git::run(repo, &["merge", "--ff-only", "-q", "@{upstream}"])?;
-        let after = rev(repo, "HEAD");
-        undo::record(
-            repo,
-            &label,
-            vec![RefChange::branch(&branch, Some(before), after)],
-        )?;
+        let after = rev(repo, "@{upstream}");
+        let intent = undo::intend(repo, &label, &[RefChange::branch(&branch, Some(before), after)])?;
+        let merged = git::run(repo, &["merge", "--ff-only", "-q", "@{upstream}"]);
+        let settled = intent.done();
+        merged?;
+        settled?;
         return Ok(format!(
             "Pulled {} {} from {up}.",
             d.behind,
@@ -357,7 +356,15 @@ pub fn stash_apply(repo: &Path, hash: &str, pop: bool) -> Result<String, String>
     ensure_idle(repo)?;
     let s = find(repo, hash)?;
     let verb = if pop { "pop" } else { "apply" };
-    match git::run(repo, &["stash", verb, &s.name]) {
+    // A pop drops the stash: it goes to the Archive first, and leaves it if git keeps the stash.
+    if pop {
+        crate::archive::keep_stash(repo, &s.hash)?;
+    }
+    let applied = git::run(repo, &["stash", verb, &s.name]);
+    if pop && applied.is_err() {
+        crate::archive::unkeep_stash(repo, &s.hash);
+    }
+    match applied {
         Ok(_) => Ok(if pop {
             format!("Restored \"{}\" and removed the stash.", s.message)
         } else {
@@ -381,7 +388,12 @@ pub fn stash_apply(repo: &Path, hash: &str, pop: bool) -> Result<String, String>
 /// Drop a stash; returns it so that it can be restored with [`stash_restore`].
 pub fn stash_drop(repo: &Path, hash: &str) -> Result<Stash, String> {
     let s = find(repo, hash)?;
-    git::run(repo, &["stash", "drop", "-q", &s.name])?;
+    // Kept in the Archive first, so the dropped stash can come back later too.
+    crate::archive::keep_stash(repo, &s.hash)?;
+    if let Err(e) = git::run(repo, &["stash", "drop", "-q", &s.name]) {
+        crate::archive::unkeep_stash(repo, &s.hash);
+        return Err(e);
+    }
     Ok(s)
 }
 

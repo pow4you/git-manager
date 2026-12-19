@@ -588,8 +588,14 @@ pub fn create(
     };
     // The checked-out source moves with the work tree first: `reset --keep` refuses rather than
     // overwrite anything, and then nothing else has happened yet.
-    if move_off && source.checked_out {
-        git::run(repo, &["reset", "--keep", "-q", &fork])?;
+    // The undo entry is written before anything moves; done() drops what did not move.
+    let intent = undo::intend(repo, &label, &changes)?;
+    if move_off
+        && source.checked_out
+        && let Err(e) = git::run(repo, &["reset", "--keep", "-q", &fork])
+    {
+        let _ = intent.done();
+        return Err(e);
     }
     let in_transaction: Vec<RefChange> =
         changes.iter().filter(|c| !checked_out.contains(&c.name)).cloned().collect();
@@ -597,6 +603,7 @@ pub fn create(
         if move_off && source.checked_out {
             let _ = git::run(repo, &["reset", "--keep", "-q", &source_tip]);
         }
+        let _ = intent.done();
         return Err(e);
     }
     // The checked-out target moves with the work tree; it is clean, so this cannot conflict.
@@ -605,10 +612,8 @@ pub fn create(
         _ => None,
     };
     let ff_error = ff.and_then(|tip| git::run(repo, &["merge", "--ff-only", "-q", tip]).err());
-    if ff_error.is_some() {
-        changes.pop();
-    }
-    undo::record(repo, &label, changes)?;
+    // A target that could not fast-forward is still where it was, so it leaves the entry.
+    intent.done()?;
     let mut msg = if delete_source {
         format!("Created {} and deleted {branch}.", names.join(", "))
     } else if move_off {

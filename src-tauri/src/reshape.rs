@@ -113,6 +113,9 @@ pub struct OperationState {
     pub untracked: usize,
     /// Label of the operation "Undo" would revert on the current branch.
     pub undo: Option<String>,
+    /// Label of the undone operation "Redo" would apply again.
+    #[serde(default)]
+    pub redo: Option<String>,
 }
 
 /// Now, in unix seconds.
@@ -559,6 +562,7 @@ pub fn state(repo: &Path) -> Result<OperationState, String> {
     }
     if kind == "none" {
         s.undo = undo::last_label(repo);
+        s.redo = undo::redo_label(repo);
     }
     Ok(s)
 }

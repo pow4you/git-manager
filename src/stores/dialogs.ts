@@ -23,6 +23,8 @@ export interface ConfirmOptions {
   lines?: string[];
   danger?: boolean;
   note?: string;
+  /** A second way forward, a button between Cancel and confirm (see `choose`). */
+  other?: string;
 }
 
 /** What each dialog opens with. The dialog reads everything else from the stores. */
@@ -63,7 +65,7 @@ export interface DialogPayloads {
   feedback: { report?: "bug" | "idea" | "crash" };
   /** Missing tools and new versions, offered at start (see the updates store). */
   setup: {};
-  confirm: ConfirmOptions & { resolve: (ok: boolean) => void };
+  confirm: ConfirmOptions & { resolve: (answer: boolean | "other") => void };
 }
 export type DialogKind = keyof DialogPayloads;
 export type DialogRequest<K extends DialogKind = DialogKind> = K extends DialogKind
@@ -89,16 +91,21 @@ export const useDialogsStore = defineStore("dialogs", () => {
 
   /** Asks; resolves true on the confirm button, false on cancel, Escape or the backdrop. */
   function confirm(options: ConfirmOptions): Promise<boolean> {
+    return choose(options).then((answer) => answer === true);
+  }
+
+  /** Confirm with a second way forward (`other`): true, "other", or false for Cancel. */
+  function choose(options: ConfirmOptions): Promise<boolean | "other"> {
     return new Promise((resolve) => {
       const request = open("confirm", {
         ...options,
-        resolve: (ok: boolean) => {
+        resolve: (answer: boolean | "other") => {
           close(request);
-          resolve(ok);
+          resolve(answer);
         },
       });
     });
   }
 
-  return { stack, isOpen, open, close, confirm };
+  return { stack, isOpen, open, close, confirm, choose };
 });
