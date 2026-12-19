@@ -3,7 +3,7 @@
 import { fileIcon } from "@/fileIcons";
 
 defineProps<{ path: string }>();
-const BOX = "flex-none w-[1rem] h-[1rem] mx-[-0.0625rem]";
+const BOX = "flex-none w-pill h-pill -mx-px";
 </script>
 
 <template>

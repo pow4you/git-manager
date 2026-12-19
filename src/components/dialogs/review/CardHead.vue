@@ -10,7 +10,7 @@ const r = useReview();
 const unit = computed(() => r.unitOf(props.card));
 const kind = computed(() => KINDS.find((k) => k === unit.value.kind));
 const counts = computed(() => r.counts(props.card));
-const TAG = "flex-none py-0 px-5 text-10 leading-[0.9375rem] rounded-[0.5rem] bg-bg-subtle border border-border text-muted";
+const TAG = "flex-none py-0 px-5 text-10 leading-[0.9375rem] rounded-8 bg-bg-subtle border border-border text-muted";
 </script>
 
 <template>

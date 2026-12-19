@@ -12,7 +12,7 @@ defineProps<{ branch: Branch }>();
   <!-- Hidden until the row is hovered. -->
   <Button
     variant="quiet"
-    class="more hidden group-hover/row:inline-flex py-0 px-5 text-10 leading-[1rem]"
+    class="more hidden group-hover/row:inline-flex py-0 px-5 text-10 leading-pill"
     :title="t('sidebar.more')"
     @click.stop="openBranchMenu(branch, $event.clientX, $event.clientY)"
   >

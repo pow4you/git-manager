@@ -38,7 +38,9 @@ One folder at a time; each step leaves the app looking the same. Go bottom-up: a
 | `font-family: var(--mono)`, `font-weight: 600` | `font-mono`, `font-semibold` |
 | `transition: … var(--dur-fast)` | `transition` (111 ms by default), or `duration-333` |
 
-A value off the scale (a fixed width, say) can be written as `min-w-[16.25rem]` while we decide whether it earns a token.
+A size on the scale is always its token class: `p-3`, not `p-[0.1875rem]`; `text-12`, not `text-[0.75rem]`; `rounded-8`, not `rounded-[0.5rem]`. A spelled-out value stays put when the token changes, so `src/styleRules.test.ts` refuses one that equals a numbered token. The named heights (`pill`, `line`, `row`, `fold`, `control`, `tool`, `bar`) are used where the element is what the name says (an icon is a pill, a tree's status column is a fold); a 14 px checkbox stays `size-[0.875rem]`, since it is not a fold chevron and should not change when the fold does.
+
+Arbitrary values are for one-off layout sizes (`min-w-[16.25rem]`), breakpoints (`max-[80rem]`), grid templates (`grid-cols-[auto_1fr]`) and `inherit` resets (decided 2026-12-19). A one-off that starts to repeat with the same meaning earns a token.
 
 File type icons come from [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) (MIT, the `material-icon-theme` package). A small Vite plugin in `vite.config.ts` turns its manifest into a lookup by file name and extension (`virtual:file-icons`, loaded on first use) and serves the SVGs from `/file-icons/`, copying only the file icons (about 640, 1.6 MB) and the license into the build; `src/fileIcons.ts` matches names the way VS Code does and picks the light variants in the light theme.
 

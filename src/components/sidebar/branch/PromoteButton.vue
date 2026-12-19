@@ -25,7 +25,7 @@ const target = computed(() => {
 <template>
   <Button
     v-if="target"
-    class="shrink-0 py-0 px-5 text-10 leading-[1rem]"
+    class="shrink-0 py-0 px-5 text-10 leading-pill"
     :title="t('sidebar.promoteTitle', { branch: branch.branch, target })"
     @click.stop="operations.promote(branch.branch, target)"
   >

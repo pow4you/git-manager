@@ -90,7 +90,7 @@ const title = computed(() => {
     <!-- A period branch whose period is over: merges it into integration, starts the next. -->
     <Button
       v-if="repo.roles?.ended.includes(b.branch)"
-      class="shrink-0 py-0 px-5 text-10 leading-[1rem]"
+      class="shrink-0 py-0 px-5 text-10 leading-pill"
       :title="t('sidebar.closeTitle', { branch: b.branch, integration: repo.roles.integration ?? '', next: repo.roles.currentPeriod ?? '' })"
       @click.stop="operations.closePeriod(b.branch)"
     >
