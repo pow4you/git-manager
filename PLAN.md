@@ -108,6 +108,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M52 | Accessibility | proposed | |
 | M53 | Models, smallest first | proposed | M47 |
 | M54 | Pipeline builder (nodes) | proposed | M45, M47 |
+| M55 | Progress you can trust | proposed | |
 
 Why this order:
 - Phase 1 makes the app usable every day without WebStorm's git window: seeing changes in full, acting on commits, staying in sync. Phase 2 adds what you need once per repository. Phase 3 speeds up work the app can already do.
@@ -1149,6 +1150,25 @@ Added 2026-12-19. Today the Pipelines + opens the forge's own editor or makes a 
 6. Saved as an ordinary file change and committed like any other; ▷ Run pipeline starts it once pushed.
 
 Open: a canvas library (Vue Flow, say) rather than our own; how much of GitLab's `include:` and `extends:` to show.
+
+### M55: progress you can trust
+
+Added 2026-12-19. Progress shows only where a wait is long enough to notice and the app knows how far along it is. Clone, completing a partial clone and release uploads have real bars already; this extends them and makes every bar one component.
+
+1. One progress element with two forms:
+   - continuous, for a measured amount (objects received, bytes uploaded), with the percentage;
+   - segmented, for multi-step work: one block per step, each block filling when its step is done, the running block pulsing. Steps that failed or were skipped are marked in their block. Hovering a block names its step.
+2. Push, pull, fetch and Sync: git's `--progress` output (counting, receiving, resolving), as cloning reads it, shown in the toolbar button or a thin line under the toolbar, never in a dialog.
+3. Segmented bars for multi-step work: running a commit plan, Reshape and Resplit, a drip-feed, Sync's steps (fetch, rebase each branch, push), and later M51's stack sync.
+4. Slow reads (a huge history or diff, loading a big repository): a thin bar without a percentage, only once the wait passes about 400 ms.
+
+Rules:
+- Nothing appears before about 400 ms, so quick actions never flash a bar.
+- A percentage or a filled block only when git or the app really knows it; never a timed animation, never a bar parked at 90 %.
+- One bar per thing; a dialog that shows progress hides the toolbar's for the same work.
+- Quick single commands (checkout, stage, commit, rename, tag) and single forge requests show only the button's busy state.
+
+### Later ideas (not scheduled)
 
 ### Later ideas (not scheduled)
 
