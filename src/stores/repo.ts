@@ -7,6 +7,7 @@ import { json, usePersisted } from "@/persisted";
 import { useNoticesStore } from "./notices";
 import { useReposStore } from "./repos";
 import { useSettingsStore } from "./settings";
+import { newest } from "@/newest";
 
 /** Rows in a page of the graph: the first page, and each one loaded near the end (`graph::PAGE`). */
 const PAGE = 2000;
@@ -35,8 +36,8 @@ export const useRepoStore = defineStore("repo", () => {
   const loading = ref(false);
   const fetching = ref(false);
 
-  let loadToken = 0;
-  let olderToken = 0;
+  const loadToken = newest();
+  const olderToken = newest();
 
   /**
    * Reloads everything; false when it failed or a newer refresh took over. A successful reload
@@ -45,7 +46,7 @@ export const useRepoStore = defineStore("repo", () => {
   async function refresh(opts: { keepError?: boolean } = {}): Promise<boolean> {
     const repo = repos.current;
     if (!repo) return false;
-    const token = ++loadToken;
+    const token = loadToken.begin();
     loading.value = true;
     try {
       const [info, g, st, state, stashList] = await Promise.all([
@@ -55,7 +56,7 @@ export const useRepoStore = defineStore("repo", () => {
         api.operationState(repo.path),
         api.stashList(repo.path).catch(() => [] as Stash[]),
       ]);
-      if (token !== loadToken) return false;
+      if (!token()) return false;
       stashes.value = stashList;
       op.value = state;
       branchInfo.value = info;
@@ -66,10 +67,10 @@ export const useRepoStore = defineStore("repo", () => {
       if (!opts.keepError) notices.clearError();
       return true;
     } catch (e) {
-      if (token === loadToken) notices.fail(e);
+      if (token()) notices.fail(e);
       return false;
     } finally {
-      if (token === loadToken) loading.value = false;
+      if (token()) loading.value = false;
     }
   }
 
@@ -117,18 +118,18 @@ export const useRepoStore = defineStore("repo", () => {
     if (!repo || !graph.value?.truncated) return false;
     // Its own token: a refresh under way goes on, and applyPage drops this page if the
     // refresh replaced the rows it carries on from.
-    const token = ++olderToken;
+    const token = olderToken.begin();
     loadingOlder.value = true;
     try {
       const p = await loadGraph(repo.path, { want: graph.value.rows.length + PAGE, until });
-      if (token !== olderToken || repos.current?.path !== repo.path) return false;
+      if (!token() || repos.current?.path !== repo.path) return false;
       applyPage(p);
       return true;
     } catch (e) {
-      if (token === olderToken) notices.fail(e);
+      if (token()) notices.fail(e);
       return false;
     } finally {
-      if (token === olderToken) loadingOlder.value = false;
+      if (token()) loadingOlder.value = false;
     }
   }
 
@@ -147,15 +148,15 @@ export const useRepoStore = defineStore("repo", () => {
   async function reloadGraph() {
     const repo = repos.current;
     if (!repo) return;
-    const token = ++loadToken;
+    const token = loadToken.begin();
     loading.value = true;
     try {
       const g = await loadGraph(repo.path);
-      if (token === loadToken) applyPage(g);
+      if (token()) applyPage(g);
     } catch (e) {
-      if (token === loadToken) notices.fail(e);
+      if (token()) notices.fail(e);
     } finally {
-      if (token === loadToken) loading.value = false;
+      if (token()) loading.value = false;
     }
   }
 
@@ -186,9 +187,9 @@ export const useRepoStore = defineStore("repo", () => {
   /** Forgets the previous repository's data. */
   function reset() {
     graphKey = null;
-    olderToken++;
+    olderToken.drop();
     loadingOlder.value = false;
-    loadToken++;
+    loadToken.drop();
     loading.value = false;
     branchInfo.value = null;
     graph.value = null;
@@ -197,7 +198,7 @@ export const useRepoStore = defineStore("repo", () => {
     op.value = null;
   }
 
-  let statusToken = 0;
+  const statusToken = newest();
   /**
    * Reloads only the uncommitted changes and the operation state: a file or the index changed
    * outside the app. A full refresh under way already covers it.
@@ -205,11 +206,11 @@ export const useRepoStore = defineStore("repo", () => {
   async function refreshStatus() {
     const repo = repos.current;
     if (!repo || loading.value) return;
-    const mine = ++statusToken;
-    const full = loadToken;
+    const mine = statusToken.begin();
+    const full = loadToken.still();
     try {
       const [st, state] = await Promise.all([api.workingStatus(repo.path), api.operationState(repo.path)]);
-      if (mine !== statusToken || full !== loadToken || repos.current?.path !== repo.path) return;
+      if (!mine() || !full() || repos.current?.path !== repo.path) return;
       files.value = st;
       op.value = state;
       version.value++;
@@ -304,7 +305,7 @@ export const useRepoStore = defineStore("repo", () => {
   /** Branches whose commits fall into independent groups ("3 changes" in the sidebar), by tip. */
   const groupCounts = ref<Record<string, number>>({});
   const groupCache = new Map<string, number>();
-  let groupToken = 0;
+  const groupToken = newest();
   async function loadGroupCounts() {
     const repo = repos.current;
     const info = branchInfo.value;
@@ -315,7 +316,7 @@ export const useRepoStore = defineStore("repo", () => {
     );
     const key = (b: { branch: string; hash: string }) => `${repo.path}|${b.branch}@${b.hash}`;
     const todo = candidates.filter((b) => !groupCache.has(key(b))).map((b) => b.branch);
-    const mine = ++groupToken;
+    const mine = groupToken.begin();
     if (todo.length) {
       try {
         const found = new Map(await api.branchGroups(repo.path, todo));
@@ -324,7 +325,7 @@ export const useRepoStore = defineStore("repo", () => {
         return;
       }
     }
-    if (mine !== groupToken) return;
+    if (!mine()) return;
     const out: Record<string, number> = {};
     for (const b of candidates) {
       const n = groupCache.get(key(b)) ?? 0;

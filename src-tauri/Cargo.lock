@@ -1251,7 +1251,7 @@ dependencies = [
 
 [[package]]
 name = "git-manager"
-version = "0.0.38"
+version = "0.0.40"
 dependencies = [
  "base64 0.22.1",
  "log",

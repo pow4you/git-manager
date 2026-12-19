@@ -3,6 +3,7 @@
 // its message too), when it runs (when the drip-feed starts), and for a drip-feed how far apart
 // (a fixed interval in minutes or hours, or one commit a day, weekends skipped or not) with each
 // unpushed commit and the time it is pushed; and Queue.
+import { ClockIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { formatWhen } from "@/when";
@@ -86,6 +87,7 @@ const CELL = "py-5 px-8 border-b border-border";
       <footer class="flex justify-end gap-8 mt-5">
         <CancelButton :busy="s.busy" @click="s.close" />
         <Button variant="primary" type="submit" :disabled="!s.canQueue">
+          <ClockIcon :size="14" aria-hidden="true" />
           {{
             s.busy
               ? t("dialogs.schedule.queuing")

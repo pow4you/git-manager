@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Box: the Worktrees section: every checked-out folder of this repository, this one marked.
+import { BrushCleaningIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import { useRepoStore } from "@/stores/repo";
@@ -26,6 +27,7 @@ const shown = computed(() => filterList(sections.filter, worktrees.list, (w) => 
   <SidebarSection id="worktrees" :title="t('sidebar.sections.worktrees')" :count="shown.length">
     <template #actions>
       <Button v-if="missing" variant="quiet" class="shrink-0 py-0 px-5 text-10 leading-pill" :title="t('sidebar.pruneTitle')" @click="worktrees.prune()">
+        <BrushCleaningIcon :size="14" aria-hidden="true" />
         {{ t("sidebar.prune", { n: missing }, missing) }}
       </Button>
       <AddButton :disabled="!start" :title="t('sidebar.newWorktree')" :label="t('sidebar.newWorktreeLabel')" @click="start && worktrees.create(start)" />

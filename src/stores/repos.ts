@@ -6,7 +6,7 @@ import type { AddedRepo, RepoEntry } from "@/api";
 import { api, errorText } from "@/api";
 import { t } from "@/i18n";
 import { json, text, usePersisted } from "@/persisted";
-import { useGithubStore } from "./github";
+import { useForgeStore } from "./forge";
 import { useHistoryStore } from "./history";
 import { useNoticesStore } from "./notices";
 import { useRepoStore } from "./repo";
@@ -86,16 +86,16 @@ export const useReposStore = defineStore("repos", () => {
    * because they read this one. */
   async function open(repo: RepoEntry | null) {
     const repoStore = useRepoStore();
-    const github = useGithubStore();
+    const forge = useForgeStore();
     const history = useHistoryStore();
     setCurrent(repo);
     repoStore.reset();
-    github.reset();
+    forge.reset();
     history.reset();
     useNoticesStore().clear();
     await repoStore.refresh();
     history.scrollTop++;
-    void github.load();
+    void forge.load();
     void useSettingsStore().loadIdeName();
   }
 
@@ -108,7 +108,7 @@ export const useReposStore = defineStore("repos", () => {
     else notices.clearError();
   }
 
-  /** "Add existing...": pick a folder and open it. */
+  /** "Add existing": pick a folder and open it. */
   async function addExisting() {
     const folder = await pickFolder();
     if (folder) await addAndOpen([folder]);

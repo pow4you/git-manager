@@ -14,7 +14,7 @@ const targets = computed(() => r.ordered.filter((x) => x.id !== props.col));
 </script>
 
 <template>
-  <!-- Always shows "Move to...": choosing moves the card, it does not change this. -->
+  <!-- Always shows "Move to": choosing moves the card, it does not change this. -->
   <Select class="max-w-[12.5rem] py-px px-5 text-10" model-value="" :disabled="r.busy" @update:model-value="(v: string) => r.moveCard(card, v)">
     <SelectOption value="" disabled>{{ picked ? t("dialogs.review.moveLinesTo", { n: picked }) : t("dialogs.review.moveTo") }}</SelectOption>
     <SelectOption v-for="o in targets" :key="o.id" :value="String(o.id)">{{ r.numberOf(o) }}. {{ o.summary || t("dialogs.review.noMessage") }}</SelectOption>

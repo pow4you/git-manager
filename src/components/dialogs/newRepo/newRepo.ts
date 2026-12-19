@@ -4,7 +4,7 @@ import { api, errorText } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 
@@ -27,7 +27,7 @@ function create(request: DialogRequest<"newRepo">) {
     if (!parent.value) parent.value = await repos.suggestedParent();
     try {
       profiles.value = await api.listProfiles();
-      profile.value = useGithubStore().identity?.profile ?? profiles.value[0]?.id ?? "";
+      profile.value = useForgeStore().identity?.profile ?? profiles.value[0]?.id ?? "";
     } catch (e) {
       error.value = errorText(e);
     }

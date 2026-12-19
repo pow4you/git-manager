@@ -16,7 +16,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::git;
-use crate::reshape::{ensure_idle, now, read_json, rev, state_dir, write_json};
+use crate::git::rev;
+use crate::reshape::{ensure_idle, now, read_json, state_dir, write_json};
 use crate::undo::{self, RefChange};
 
 /// The tags one remote has: name to the object it points at (a tag object for annotated tags).
@@ -211,23 +212,9 @@ pub fn delete_remote(repo: &Path, remote: &str, name: &str) -> Result<String, St
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_git::sh;
     use std::path::PathBuf;
-    use std::process::Command;
 
-    fn sh(dir: &Path, args: &[&str]) -> String {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .output()
-            .expect("git");
-        assert!(
-            out.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8_lossy(&out.stdout).trim().to_string()
-    }
 
     /// A clone `work` of a bare `hub`, with one commit on main.
     fn setup(name: &str) -> (PathBuf, PathBuf) {

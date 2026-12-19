@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: shown while no repository is open: add one, start one, or clone one. Without git, says so
 // first, with Install Git (or its download page) and Check again.
+import { DownloadIcon, RefreshCwIcon } from "@lucide/vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { t } from "@/i18n";
 import { useUpdatesStore } from "@/stores/updates";
@@ -24,10 +25,11 @@ const updates = useUpdatesStore();
           :disabled="!!updates.installing"
           @click="updates.install('git')"
         >
+          <DownloadIcon :size="14" aria-hidden="true" />
           {{ updates.installing ? t("settings.updates.installing") : t("app.welcome.installGit") }}
         </Button>
-        <Button v-else variant="primary" @click="openUrl('https://git-scm.com/downloads')">{{ t("app.welcome.getGit") }}</Button>
-        <Button :disabled="updates.checking || !!updates.installing" @click="updates.check()">{{ t("app.welcome.checkAgain") }}</Button>
+        <Button v-else variant="primary" @click="openUrl('https://git-scm.com/downloads')"><DownloadIcon :size="14" aria-hidden="true" />{{ t("app.welcome.getGit") }}</Button>
+        <Button :disabled="updates.checking || !!updates.installing" @click="updates.check()"><RefreshCwIcon :size="14" aria-hidden="true" />{{ t("app.welcome.checkAgain") }}</Button>
       </span>
       <p v-if="updates.installing" class="m-0 text-12 text-muted">{{ t("settings.updates.installingNote") }}</p>
       <p v-else-if="updates.message?.error" class="m-0 text-12 text-danger select-text">{{ updates.message.text }}</p>

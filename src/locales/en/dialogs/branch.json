@@ -6,7 +6,7 @@
   "commit": "Commit {label}",
   "currentBranch": "{branch} (current branch)",
   "parent": "Parent branch",
-  "parentTitle": "Where it shows in the sidebar and merges into from the branch menu",
+  "parentTitle": "Where it shows in the sidebar and what it merges into",
   "noParent": "None (top level)",
   "switchTo": "Switch to it",
   "switchHint": "(uncommitted changes come along)",

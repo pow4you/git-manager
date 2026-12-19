@@ -3,7 +3,7 @@ import type { Checks, Pipeline, PullRequest, Release, ReleaseFile } from "@/api"
 import { api } from "@/api";
 import { t } from "@/i18n";
 import { useDialogsStore } from "./dialogs";
-import { useGithubStore } from "./github";
+import { useForgeStore } from "./forge";
 import { useHistoryStore } from "./history";
 import { useNoticesStore } from "./notices";
 import { useOperationsStore } from "./operations";
@@ -25,19 +25,19 @@ export function forgeHeadRef(kind: "github" | "gitlab", n: number): string {
  * publish or delete releases. Anything public asks first.
  */
 export const useForgeWorkStore = defineStore("forgeWork", () => {
-  const github = useGithubStore();
+  const forge = useForgeStore();
   const repo = useRepoStore();
   const repos = useReposStore();
   const notices = useNoticesStore();
   const dialogs = useDialogsStore();
 
   const path = () => repos.current?.path ?? "";
-  const remote = () => github.status?.repo?.remote ?? "origin";
-  const kind = () => github.status?.repo?.kind ?? "github";
+  const remote = () => forge.status?.repo?.remote ?? "origin";
+  const kind = () => forge.status?.repo?.kind ?? "github";
 
   /** The checks of a request's head commit. */
   function checksOf(pr: PullRequest): Checks | undefined {
-    const c = github.status?.checks.find((x) => x.sha === pr.headSha)?.checks;
+    const c = forge.status?.checks.find((x) => x.sha === pr.headSha)?.checks;
     return c && c.state !== "none" ? c : undefined;
   }
 
@@ -60,12 +60,12 @@ export const useForgeWorkStore = defineStore("forgeWork", () => {
     const inGraph = (hash: string) => !!hash && !!repo.graph?.rows.some((r) => r.hash === hash);
     if (inGraph(pr.headSha)) return history.selectAndReveal(pr.headSha);
     try {
-      notices.say(t("forge.fetchingHead", { sign: github.words.sign, number: pr.number }));
+      notices.say(t("forge.fetchingHead", { sign: forge.words.sign, number: pr.number }));
       const sha = await api.fetchRequestHead(path(), pr.number);
       await repo.refresh();
       notices.dismissNotice();
       if (inGraph(sha)) history.selectAndReveal(sha);
-      else notices.fail(t("history.olderThanLoaded", { branch: `${github.words.sign}${pr.number}` }));
+      else notices.fail(t("history.olderThanLoaded", { branch: `${forge.words.sign}${pr.number}` }));
     } catch (e) {
       notices.fail(e);
     }
@@ -82,13 +82,13 @@ export const useForgeWorkStore = defineStore("forgeWork", () => {
   async function runAgain(p: Pipeline) {
     const ok = await dialogs.confirm({
       title: t("forge.runAgain.title", { name: p.name, number: p.number }),
-      message: t("forge.runAgain.message", { forge: github.words.forge, branch: p.branch }),
+      message: t("forge.runAgain.message", { forge: forge.words.forge, branch: p.branch }),
       confirmLabel: t("forge.runAgain.confirm"),
     });
     if (!ok) return;
     try {
       notices.say(await api.runPipelineAgain(path(), p.id), { url: p.url });
-      await github.load();
+      await forge.load();
     } catch (e) {
       notices.fail(e);
     }
@@ -103,7 +103,7 @@ export const useForgeWorkStore = defineStore("forgeWork", () => {
     const ok = await dialogs.confirm({
       title: t("forge.publish.title", { name: r.name }),
       message:
-        t("forge.publish.message", { forge: github.words.forge, tag: r.tag }) +
+        t("forge.publish.message", { forge: forge.words.forge, tag: r.tag }) +
         (r.files.length ? ` ${t("forge.publish.files", { n: r.files.length }, r.files.length)}` : ""),
       lines: r.files.length ? r.files.map((f) => f.name) : undefined,
       warning: publishWarning(r),
@@ -113,7 +113,7 @@ export const useForgeWorkStore = defineStore("forgeWork", () => {
     try {
       const done = await api.publishRelease(path(), r.id);
       notices.say(t("forge.published", { name: done.name }), { url: done.url });
-      await github.load();
+      await forge.load();
     } catch (e) {
       notices.fail(e);
     }
@@ -141,7 +141,7 @@ export const useForgeWorkStore = defineStore("forgeWork", () => {
     try {
       await api.deleteReleaseDraft(path(), r.id);
       notices.say(t("forge.deletedDraft", { name: r.name }));
-      await github.load();
+      await forge.load();
     } catch (e) {
       notices.fail(e);
     }
@@ -164,7 +164,7 @@ export const useForgeWorkStore = defineStore("forgeWork", () => {
     try {
       await api.deleteReleaseFile(path(), r.id, f.id);
       notices.say(t("forge.deletedFile", { file: f.name }));
-      await github.load();
+      await forge.load();
     } catch (e) {
       notices.fail(e);
     }

@@ -2,6 +2,7 @@
 // Box: a scheduled item: what it is and when it runs (or that it runs now); Run now (instead of at
 // its time; waits for an earlier drip-feed step), Cancel, and on the first waiting step of a
 // drip-feed Cancel all (every remaining step).
+import { PlayIcon, XIcon } from "@lucide/vue";
 import type { QueueItem } from "@/api";
 import { t } from "@/i18n";
 import { useQueueStore } from "@/stores/queue";
@@ -37,6 +38,7 @@ const queue = useQueueStore();
         "
         @click="queue.runNow(props.item.id)"
       >
+        <PlayIcon :size="14" aria-hidden="true" />
         {{ t("queue.runNow") }}
       </Button>
       <CancelButton :item="props.item" />
@@ -46,6 +48,7 @@ const queue = useQueueStore();
         :title="t('queue.cancelAllTitle')"
         @click="queue.cancel(props.item.id, true)"
       >
+        <XIcon :size="14" aria-hidden="true" />
         {{ t("queue.cancelAll", { n: queue.laterSteps(props.item) + 1 }) }}
       </Button>
     </template>

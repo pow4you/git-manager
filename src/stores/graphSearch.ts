@@ -6,6 +6,7 @@ import { useHistoryStore } from "./history";
 import { useRepoStore } from "./repo";
 import { useReposStore } from "./repos";
 import { useUiStore } from "./ui";
+import { newest } from "@/newest";
 
 /** Git is asked this long after the last key. */
 const DELAY_MS = 200;
@@ -33,7 +34,7 @@ export const useGraphSearchStore = defineStore("graphSearch", () => {
   /** Which match is current, as an index into `matches`. */
   const current = ref(-1);
 
-  let token = 0;
+  const token = newest();
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** After older history loaded: go on to the first match in it. */
   let stepAfterReload = false;
@@ -42,7 +43,7 @@ export const useGraphSearchStore = defineStore("graphSearch", () => {
    * on the current one. */
   function ask(keepPlace = false) {
     clearTimeout(timer);
-    const mine = ++token;
+    const mine = token.begin();
     const q = query.value.trim();
     const path = repos.current?.path;
     if (!open.value || !q || !path) {
@@ -55,7 +56,7 @@ export const useGraphSearchStore = defineStore("graphSearch", () => {
     timer = setTimeout(async () => {
       try {
         const r = await api.graphSearch(path, q, diffs.value, LIMIT);
-        if (mine !== token) return;
+        if (!mine()) return;
         const was = currentHash.value;
         found.value = new Set(r.hashes);
         truncated.value = r.truncated;
@@ -63,9 +64,9 @@ export const useGraphSearchStore = defineStore("graphSearch", () => {
         if (current.value < 0 || stepAfterReload) step(1);
         stepAfterReload = false;
       } catch {
-        if (mine === token) found.value = new Set();
+        if (mine()) found.value = new Set();
       } finally {
-        if (mine === token) loading.value = false;
+        if (mine()) loading.value = false;
       }
     }, DELAY_MS);
   }
@@ -123,7 +124,7 @@ export const useGraphSearchStore = defineStore("graphSearch", () => {
     open.value = false;
     query.value = "";
     clearTimeout(timer);
-    token++;
+    token.drop();
     found.value = null;
     loading.value = false;
     current.value = -1;

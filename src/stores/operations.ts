@@ -6,7 +6,7 @@ import { t } from "@/i18n";
 import { useChangesStore } from "./changes";
 import { useDialogsStore } from "./dialogs";
 import type { ReshapePreset } from "./dialogs";
-import { useGithubStore } from "./github";
+import { useForgeStore } from "./forge";
 import { useHistoryStore } from "./history";
 import { useNoticesStore } from "./notices";
 import { useRepoStore } from "./repo";
@@ -31,7 +31,7 @@ export const useOperationsStore = defineStore("operations", () => {
   const repos = useReposStore();
   const repo = useRepoStore();
   const settings = useSettingsStore();
-  const github = useGithubStore();
+  const forge = useForgeStore();
   const dialogs = useDialogsStore();
   const ui = useUiStore();
 
@@ -237,13 +237,13 @@ export const useOperationsStore = defineStore("operations", () => {
 
   /** Sync: fetch every remote, reload branches, history and changes, then PRs and checks. */
   async function syncNow() {
-    if (await repo.fetch()) void github.load();
+    if (await repo.fetch()) void forge.load();
   }
 
   function push(branch: string) {
     void run(async (r) => {
       const msg = await api.pushBranch(r, branch);
-      void github.load();
+      void forge.load();
       return msg;
     });
   }

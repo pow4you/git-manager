@@ -1,12 +1,37 @@
 // Actions that belong to the whole repository rather than to one branch or commit: the top of the
 // branch picker (the first few) and search everything (all). Each runs through the stores, like
 // menu items.
+import type { Component } from "vue";
+import {
+  Archive,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  BrushCleaning,
+  CalendarClock,
+  Crosshair,
+  FileDiff,
+  GitBranch,
+  GitBranchPlus,
+  GitCommitHorizontal,
+  GitGraph,
+  MessageCircleMore,
+  PanelRight,
+  RefreshCw,
+  ScrollText,
+  Search,
+  Settings,
+  Shuffle,
+  SquareArrowOutUpRight,
+  ZoomIn,
+  ZoomOut,
+  Undo2,
+} from "@lucide/vue";
 import { t } from "@/i18n";
 import type { ShortcutId } from "@/shortcuts";
 import { SHORTCUT_IDS, shortcutLabel } from "@/shortcuts";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useFeedbackStore } from "@/stores/feedback";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useGitLogStore } from "@/stores/gitLog";
 import { useHistoryStore } from "@/stores/history";
 import { useNoticesStore } from "@/stores/notices";
@@ -16,6 +41,7 @@ import { useSettingsStore } from "@/stores/settings";
 import { useGraphSearchStore } from "@/stores/graphSearch";
 import { usePickerStore } from "@/stores/picker";
 import { useUiStore } from "@/stores/ui";
+import { stepZoom, zoomLabel } from "@/zoom";
 
 /** The actions the branch picker shows on top. */
 export const PICKER_ACTIONS: readonly string[] = ["sync", "pull", "push", "commit", "newBranch"];
@@ -23,6 +49,8 @@ export const PICKER_ACTIONS: readonly string[] = ["sync", "pull", "push", "commi
 export interface AppAction {
   id: string;
   label: string;
+  /** Its line icon, in the branch picker and in search. */
+  icon: Component;
   /** The git command, shown as the tooltip. */
   command?: string;
   /** As shown on the right, "Ctrl+B". */
@@ -35,43 +63,48 @@ export interface AppAction {
 export function appActions(): AppAction[] {
   const ops = useOperationsStore();
   const repo = useRepoStore();
-  const github = useGithubStore();
+  const forge = useForgeStore();
   const ui = useUiStore();
   const dialogs = useDialogsStore();
   const settings = useSettingsStore();
   const head = repo.headBranch;
+  const zoom = settings.values.zoom;
   const blocked = ops.busy || repo.opBlocked ? t("menus.blocked") : false;
 
   const out: AppAction[] = [
     {
       id: "sync",
+      icon: RefreshCw,
       label: t("menus.app.sync"),
       command: "git fetch --all --prune",
       disabled: repo.fetching ? t("toolbar.syncing") : false,
       run: () => void ops.syncNow(),
     },
   ];
-  if (head && !github.canPublish)
+  if (head && !forge.canPublish)
     out.push({
       id: "pull",
+      icon: ArrowDownToLine,
       label: t("menus.app.pull"),
       command: head.upstream ? t("toolbar.pullTitle", { upstream: head.upstream, branch: head.branch }) : undefined,
       disabled: blocked || (!head.upstream && t("toolbar.pullNoUpstream", { branch: head.branch })),
       run: () => void ops.pull(),
     });
-  if (head && github.canPush)
+  if (head && forge.canPush)
     out.push({
       id: "push",
+      icon: ArrowUpFromLine,
       label: t("menus.app.push"),
-      command: t("toolbar.pushTitle", { remote: github.pushRemote ?? "", branch: head.branch }),
+      command: t("toolbar.pushTitle", { remote: forge.pushRemote ?? "", branch: head.branch }),
       disabled: blocked,
       run: () => ops.push(head.branch),
     });
   out.push(
-    { id: "commit", label: t("menus.app.commit"), run: () => ui.startCommit() },
-    { id: "newBranch", label: t("menus.app.newBranch"), command: "git switch -c <name>", run: () => ops.newBranch() },
+    { id: "commit", icon: GitCommitHorizontal, label: t("menus.app.commit"), run: () => ui.startCommit() },
+    { id: "newBranch", icon: GitBranchPlus, label: t("menus.app.newBranch"), command: "git switch -c <name>", run: () => ops.newBranch() },
     {
       id: "stash",
+      icon: Archive,
       label: t("menus.app.stash"),
       command: "git stash push",
       disabled: repo.files.length ? false : t("sidebar.noChangesToStash"),
@@ -79,6 +112,7 @@ export function appActions(): AppAction[] {
     },
     {
       id: "reshape",
+      icon: Shuffle,
       label: t("menus.app.reshape"),
       command: t("toolbar.reshapeTitle"),
       disabled: !repo.branchInfo?.head ? t("menus.detached") : repo.op?.kind !== "none" ? t("menus.blocked") : false,
@@ -88,34 +122,39 @@ export function appActions(): AppAction[] {
   if (repo.op?.undo)
     out.push({
       id: "undo",
+      icon: Undo2,
       label: t("menus.app.undo", { what: repo.op.undo }),
       disabled: ops.busy ? t("menus.blocked") : false,
       run: () => void ops.undo(),
     });
   out.push(
-    { id: "cleanup", label: t("menus.app.cleanup"), run: () => dialogs.open("cleanup") },
+    { id: "cleanup", icon: BrushCleaning, label: t("menus.app.cleanup"), run: () => dialogs.open("cleanup") },
     {
       id: "openInIde",
+      icon: SquareArrowOutUpRight,
       label: t("toolbar.openInIde", { ide: settings.ideName }),
       run: () => void ops.openInIde(),
     },
     {
       id: "branchPicker",
+      icon: GitBranch,
       label: t("menus.app.branchPicker"),
       shortcut: shortcutLabel("branchPicker"),
       run: () => usePickerStore().show(),
     },
     {
       id: "graphSearch",
+      icon: Search,
       label: t("menus.app.graphSearch"),
       shortcut: shortcutLabel("graphSearch"),
       run: () => useGraphSearchStore().show(),
     },
-    { id: "showChanges", label: t("menus.app.showChanges"), run: () => ui.show("changes") },
-    { id: "showHistory", label: t("menus.app.showHistory"), run: () => ui.show("history") },
-    { id: "showQueue", label: t("menus.app.showQueue"), run: () => ui.show("queue") },
+    { id: "showChanges", icon: FileDiff, label: t("menus.app.showChanges"), run: () => ui.show("changes") },
+    { id: "showHistory", icon: GitGraph, label: t("menus.app.showHistory"), run: () => ui.show("history") },
+    { id: "showQueue", icon: CalendarClock, label: t("menus.app.showQueue"), run: () => ui.show("queue") },
     {
       id: "selectHead",
+      icon: Crosshair,
       label: t("menus.app.selectHead"),
       run: () => {
         ui.show("history");
@@ -124,6 +163,7 @@ export function appActions(): AppAction[] {
     },
     {
       id: "toggleDetail",
+      icon: PanelRight,
       label: t(ui.detailHidden ? "menus.app.showDetail" : "menus.app.hideDetail"),
       run: () => {
         ui.detailHidden = !ui.detailHidden;
@@ -132,6 +172,7 @@ export function appActions(): AppAction[] {
     },
     {
       id: "gitLog",
+      icon: ScrollText,
       label: t(ui.view === "log" ? "menus.app.closeGitLog" : "menus.app.gitLog"),
       command: t("menus.app.gitLogHint"),
       run: () => {
@@ -139,13 +180,37 @@ export function appActions(): AppAction[] {
         ui.toggleLog();
       },
     },
-    { id: "settings", label: t("menus.app.settings"), run: () => ui.openSettings() },
-    { id: "feedback", label: t("menus.app.feedback"), run: () => useFeedbackStore().open() },
+    {
+      id: "zoomIn",
+      icon: ZoomIn,
+      label: t("menus.app.zoomIn", { level: zoomLabel(stepZoom(zoom, 1)) }),
+      disabled: stepZoom(zoom, 1) === zoom ? t("menus.app.zoomMax") : false,
+      run: () => settings.zoom(1),
+    },
+    {
+      id: "zoomOut",
+      icon: ZoomOut,
+      label: t("menus.app.zoomOut", { level: zoomLabel(stepZoom(zoom, -1)) }),
+      disabled: stepZoom(zoom, -1) === zoom ? t("menus.app.zoomMin") : false,
+      run: () => settings.zoom(-1),
+    },
+    {
+      id: "zoomReset",
+      icon: Search,
+      label: t("menus.app.zoomReset"),
+      disabled: zoom === 1 ? t("menus.app.zoomAtReset") : false,
+      run: () => settings.zoom(0),
+    },
+    { id: "settings", icon: Settings, label: t("menus.app.settings"), run: () => ui.openSettings() },
+    { id: "feedback", icon: MessageCircleMore, label: t("menus.app.feedback"), run: () => useFeedbackStore().open() },
   );
   // Every action with a shortcut shows it.
   for (const a of out) if (!a.shortcut && isShortcut(a.id)) a.shortcut = shortcutLabel(a.id);
   return out;
 }
+
+/** Shortcuts that work without a repository open. */
+const ANYTIME = new Set<ShortcutId>(["zoomIn", "zoomOut", "zoomReset"]);
 
 const isShortcut = (id: string): id is ShortcutId => (SHORTCUT_IDS as string[]).includes(id);
 
@@ -157,7 +222,7 @@ export function appShortcuts(ready: () => boolean): Partial<Record<ShortcutId, (
   const handlers: Partial<Record<ShortcutId, () => void>> = {};
   for (const id of SHORTCUT_IDS) {
     handlers[id] = () => {
-      if (!ready()) return;
+      if (!ready() && !ANYTIME.has(id)) return;
       const action = appActions().find((a) => a.id === id);
       if (!action) return;
       if (action.disabled) useNoticesStore().say(action.disabled);

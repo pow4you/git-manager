@@ -5,11 +5,12 @@ import { api } from "@/api";
 import { t } from "@/i18n";
 import { compareVersions } from "@/tagVersions";
 import { useDialogsStore } from "./dialogs";
-import { useGithubStore } from "./github";
+import { useForgeStore } from "./forge";
 import { useNoticesStore } from "./notices";
 import { useOperationsStore } from "./operations";
 import { useRepoStore } from "./repo";
 import { useReposStore } from "./repos";
+import { newest } from "@/newest";
 
 /** Where a tag is: here and on the remote, only here, only on the remote, or different there. */
 export type TagPlace = "both" | "local" | "remote" | "differs" | "unknown";
@@ -30,29 +31,29 @@ export const useTagsStore = defineStore("tags", () => {
   const repo = useRepoStore();
   const repos = useReposStore();
   const notices = useNoticesStore();
-  const github = useGithubStore();
+  const forge = useForgeStore();
 
   const remote = ref<RemoteTags | null>(null);
   const checking = ref(false);
   /** Bumped by every load and check; a cache read never replaces what a newer check found. */
-  let token = 0;
+  const token = newest();
 
   /** The cached answer of the remotes; no network. */
   async function load() {
     const current = repos.current;
     if (!current) {
-      ++token;
+      token.drop();
       remote.value = null;
       return;
     }
     // While the remotes are being asked, their answer is newer than the cache.
     if (checking.value) return;
-    const mine = ++token;
+    const mine = token.begin();
     try {
       const found = await api.remoteTags(current.path);
-      if (mine === token) remote.value = found;
+      if (mine()) remote.value = found;
     } catch {
-      if (mine === token) remote.value = null;
+      if (mine()) remote.value = null;
     }
   }
 
@@ -66,10 +67,10 @@ export const useTagsStore = defineStore("tags", () => {
     const current = repos.current;
     if (!current || checking.value) return;
     checking.value = true;
-    const mine = ++token;
+    const mine = token.begin();
     try {
       const found = await api.refreshRemoteTags(current.path);
-      if (mine === token) remote.value = found;
+      if (mine()) remote.value = found;
       const failed = Object.entries(found.errors);
       if (failed.length) notices.fail(failed.map(([r, e]) => `${r}: ${e}`).join("\n"));
     } catch (e) {
@@ -82,7 +83,7 @@ export const useTagsStore = defineStore("tags", () => {
   /** The remote tags are compared with: the one GitHub uses, else origin, else the first. */
   const mainRemote = computed(() => {
     const names = Object.keys(remote.value?.remotes ?? {});
-    const gh = github.status?.repo?.remote;
+    const gh = forge.status?.repo?.remote;
     if (gh && names.includes(gh)) return gh;
     return names.includes("origin") ? "origin" : (names[0] ?? null);
   });

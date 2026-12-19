@@ -4,11 +4,11 @@
 import { computed } from "vue";
 import type { Checks } from "@/api";
 import { t } from "@/i18n";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import StatusDot from "@/components/ui/StatusDot.vue";
 
 const props = defineProps<{ checks: Checks }>();
-const github = useGithubStore();
+const forge = useForgeStore();
 
 const title = computed(() => {
   const c = props.checks;
@@ -20,7 +20,7 @@ const title = computed(() => {
 });
 
 function open() {
-  if (props.checks.url) github.open(props.checks.url);
+  if (props.checks.url) forge.open(props.checks.url);
 }
 </script>
 

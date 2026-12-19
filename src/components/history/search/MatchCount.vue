@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Element: where graph search stands: "Searching...", "No matches", or "3 of 12" (and a note when
+// Element: where graph search stands: "Searching", "No matches", or "3 of 12" (and a note when
 // git found more than it lists).
 import { computed } from "vue";
 import { t } from "@/i18n";

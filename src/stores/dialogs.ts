@@ -36,6 +36,9 @@ export interface DialogPayloads {
   redate: { branch: string };
   merge: { source: string; target: string };
   createPr: { branch: string };
+  /** `branch`: preselected when the forge has it; else the checked-out, else the default branch. */
+  runPipeline: { branch?: string };
+  newWorkflow: {};
   branch:
     | { mode: "create"; start: string; commitLabel?: string; subject?: string; parent?: string }
     | { mode: "rename"; from: string };

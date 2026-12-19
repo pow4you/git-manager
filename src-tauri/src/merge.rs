@@ -11,8 +11,9 @@ use serde::Serialize;
 
 use crate::git;
 use crate::reshape::{
-    OperationState, current_branch, ensure_clean, ensure_idle, finish_step, rev, state, track,
+    OperationState, current_branch, ensure_clean, ensure_idle, finish_step, state, track,
 };
+use crate::git::rev;
 use crate::resplit::{commit_tree, merge_trees};
 use crate::undo::{self, RefChange};
 
@@ -147,22 +148,7 @@ pub fn merge(
         &format!("{message}\n"),
         None,
     )?;
-    git::run(
-        repo,
-        &[
-            "update-ref",
-            "-m",
-            &format!("git-manager: {label}"),
-            &tref,
-            &new,
-            &before,
-        ],
-    )?;
-    undo::record(
-        repo,
-        &label,
-        vec![RefChange::branch(target, Some(before), Some(new))],
-    )?;
+    undo::move_refs(repo, &label, vec![RefChange::branch(target, Some(before), Some(new))])?;
     state(repo)
 }
 

@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { json, usePersisted } from "@/persisted";
-import { useGithubStore } from "./github";
+import { useForgeStore } from "./forge";
 import { useReposStore } from "./repos";
 
 /** The sections of the sidebar, top to bottom. */
@@ -26,7 +26,7 @@ const DEFAULTS: SectionsState = { closed: ["tags", "releases"], hidden: [], heig
  * the one filter over all of them. Kept per repository. */
 export const useSidebarSectionsStore = defineStore("sidebarSections", () => {
   const repos = useReposStore();
-  const github = useGithubStore();
+  const forge = useForgeStore();
 
   const byRepo = usePersisted<Record<string, SectionsState>>("sidebar-sections", {}, json());
   const state = computed<SectionsState>(() => ({ ...DEFAULTS, ...byRepo.value[repos.current?.path ?? ""] }));
@@ -42,7 +42,7 @@ export const useSidebarSectionsStore = defineStore("sidebarSections", () => {
   const maximized = ref<SectionId | null>(null);
 
   /** Sections that apply here: pull requests, pipelines and releases only with a forge. */
-  const available = computed(() => SECTION_IDS.filter((id) => !FORGE_SECTIONS.includes(id) || !!github.status?.repo));
+  const available = computed(() => SECTION_IDS.filter((id) => !FORGE_SECTIONS.includes(id) || !!forge.status?.repo));
   const visible = computed(() => available.value.filter((id) => !state.value.hidden.includes(id)));
 
   function isOpen(id: SectionId) {

@@ -2,7 +2,7 @@
 // Box: one branch: its head (its name, to edit when it is new; what kind it is; Move to the
 // checked-out branch; why its commits go there), then its commits from left to right, and Add
 // commit.
-import { GitBranchIcon } from "@lucide/vue";
+import { GitBranchIcon, PlusIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import Button from "@/components/ui/Button.vue";
 import CommitColumn from "./CommitColumn.vue";
@@ -45,7 +45,7 @@ const r = useReview();
     </div>
     <div class="flex-1 min-h-0 flex gap-8 items-stretch">
       <CommitColumn v-for="g in r.groupsOf(lane.id)" :key="g.id" :group="g" />
-      <Button class="flex-none self-start" :disabled="r.busy" @click="r.newGroup(lane.id)">{{ t("dialogs.review.addCommit") }}</Button>
+      <Button class="flex-none self-start" :disabled="r.busy" @click="r.newGroup(lane.id)"><PlusIcon :size="14" aria-hidden="true" />{{ t("dialogs.review.addCommit") }}</Button>
     </div>
   </div>
 </template>

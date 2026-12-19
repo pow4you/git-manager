@@ -2,6 +2,7 @@
 // Box: fetch what this clone lacks, one part at a time: more history, every file's contents, other
 // folders, or every branch; with the git commands, progress and Stop. More history is a year
 // further back, 1,000 more commits, or all of it.
+import { DownloadIcon, FoldersIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
@@ -45,9 +46,11 @@ const c = provideCompleteClone(props.request);
       <StopButton v-if="c.busy" @click="c.stop" />
       <CancelButton v-else @click="c.close" />
       <Button v-if="c.action === 'folders'" type="button" :disabled="c.busy || !c.folders" @click="c.run(null)">
+        <FoldersIcon :size="14" aria-hidden="true" />
         {{ t("dialogs.clone.folders.every") }}
       </Button>
       <Button variant="primary" type="button" :disabled="c.busy || (c.action === 'folders' && !c.folders)" @click="c.run()">
+        <DownloadIcon :size="14" aria-hidden="true" />
         {{ t(`dialogs.completeClone.${c.action}.submit`) }}
       </Button>
     </template>

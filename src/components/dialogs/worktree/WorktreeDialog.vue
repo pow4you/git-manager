@@ -3,6 +3,7 @@
 // Whether it gets a new branch, and its name: a branch that is checked out already (here or in
 // another worktree) cannot be checked out twice, so then a new one is needed. The folder is next
 // to the repository as `<repo>-<branch>` until edited.
+import { FolderGit2Icon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
@@ -45,6 +46,7 @@ const folder = computed({ get: () => wt.folder, set: (v: string) => wt.editFolde
     <template #footer>
       <CancelButton :busy="wt.busy" @click="wt.close" />
       <Button variant="primary" type="submit" form="worktree-form" :disabled="wt.busy || !!wt.problem">
+        <FolderGit2Icon :size="14" aria-hidden="true" />
         {{ t("dialogs.worktree.submit") }}
       </Button>
     </template>

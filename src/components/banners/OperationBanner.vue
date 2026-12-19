@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: a rebase, merge or other operation in progress: what it needs, Continue (once it is ready)
 // and Abort (puts the branch back). Red while files are in conflict.
+import { ArrowRightIcon, XIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
@@ -24,9 +25,11 @@ const repo = useRepoStore();
         :title="operations.canContinue ? t('banners.continueTitle') : t('banners.notReady')"
         @click="operations.continueOp"
       >
+        <ArrowRightIcon :size="14" aria-hidden="true" />
         {{ t("banners.continue") }}
       </Button>
       <Button :disabled="operations.busy" :title="t('banners.abortTitle')" @click="operations.abortOp">
+        <XIcon :size="14" aria-hidden="true" />
         {{ t("banners.abort") }}
       </Button>
     </span>

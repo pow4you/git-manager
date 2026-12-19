@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::git;
-use crate::reshape::{kind_in_progress, rev};
+use crate::git::rev;
+use crate::reshape::kind_in_progress;
 
 /// One worktree of the repository.
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -325,22 +326,8 @@ pub fn prune(repo: &Path) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::process::Command;
+    use crate::test_git::sh;
 
-    fn sh(dir: &Path, args: &[&str]) -> String {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .output()
-            .expect("git");
-        assert!(
-            out.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8_lossy(&out.stdout).trim().to_string()
-    }
 
     fn repo(name: &str) -> PathBuf {
         let root =

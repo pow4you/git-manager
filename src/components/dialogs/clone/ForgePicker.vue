@@ -3,7 +3,7 @@
 // loading, or none; and what went wrong listing them.
 import { shownError } from "@/api";
 import { t } from "@/i18n";
-import DialogInput from "../shared/DialogInput.vue";
+import FilterInput from "@/components/ui/FilterInput.vue";
 import { useClone } from "./clone";
 import RepoOption from "./RepoOption.vue";
 
@@ -11,7 +11,7 @@ const c = useClone();
 </script>
 
 <template>
-  <DialogInput v-model="c.query" class="w-full box-border mb-5" :placeholder="t('dialogs.clone.search')" :disabled="c.busy" spellcheck="false" />
+  <FilterInput v-model="c.query" class="mb-5" :placeholder="t('dialogs.clone.search')" :disabled="c.busy" />
   <div class="h-[13.75rem] overflow-auto mb-8 border border-border rounded-8" role="listbox">
     <div v-if="c.loading" class="p-8 text-muted">{{ t("dialogs.clone.loading", { accounts: c.accounts.join(", ") }) }}</div>
     <template v-else>

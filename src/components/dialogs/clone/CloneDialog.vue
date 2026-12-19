@@ -3,6 +3,7 @@
 // (with the account to sign in with), into which folder (with its full path), with options for
 // big repositories, then progress; for picked folders, then the folders step, which checks out
 // every folder or the picked ones.
+import { CloudDownloadIcon, FolderCheckIcon, FoldersIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
@@ -20,7 +21,7 @@ import { provideClone } from "./clone";
 import CloneOptions from "./CloneOptions.vue";
 import CloneProgressBar from "./CloneProgressBar.vue";
 import FoldersStep from "./FoldersStep.vue";
-import GithubPicker from "./GithubPicker.vue";
+import ForgePicker from "./ForgePicker.vue";
 
 const props = defineProps<{ request: DialogRequest<"clone"> }>();
 const c = provideClone(props.request);
@@ -60,7 +61,7 @@ const c = provideClone(props.request);
           {{ t("dialogs.clone.url") }}
         </Button>
       </div>
-      <GithubPicker v-if="c.tab === 'github'" />
+      <ForgePicker v-if="c.tab === 'github'" />
       <template v-else>
         <DialogField :label="t('dialogs.clone.repoUrl')">
           <DialogInput v-model="c.url" placeholder="https://github.com/owner/name" spellcheck="false" :disabled="c.busy" />
@@ -96,11 +97,13 @@ const c = provideClone(props.request);
       <StopButton v-if="c.busy" @click="c.stop" />
       <CancelButton v-else-if="c.step === 'source'" @click="c.close" />
       <Button v-if="c.step === 'source'" variant="primary" type="submit" form="clone-form" :disabled="c.busy || !c.source || !c.folder.trim()">
+        <CloudDownloadIcon :size="14" aria-hidden="true" />
         {{ c.busy ? t("dialogs.clone.cloning") : t("dialogs.clone.clone") }}
       </Button>
       <template v-else>
-        <Button type="button" :disabled="c.busy || !c.folders" @click="c.checkOut(null)">{{ t("dialogs.clone.folders.every") }}</Button>
+        <Button type="button" :disabled="c.busy || !c.folders" @click="c.checkOut(null)"><FoldersIcon :size="14" aria-hidden="true" />{{ t("dialogs.clone.folders.every") }}</Button>
         <Button variant="primary" type="button" :disabled="c.busy || !c.folders" @click="c.checkOut(c.picked)">
+          <FolderCheckIcon :size="14" aria-hidden="true" />
           {{ c.picked.length ? t("dialogs.clone.folders.checkOut", c.picked.length) : t("dialogs.clone.folders.topOnly") }}
         </Button>
       </template>

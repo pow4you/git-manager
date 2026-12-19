@@ -1,0 +1,9 @@
+{
+  "title": "Run pipeline",
+  "explained": "{forge} runs it on the branch as pushed, without your local commits.",
+  "workflow": "Workflow",
+  "branch": "Branch",
+  "noWorkflows": "No workflow here starts by hand. Add workflow_dispatch: under on: in one.",
+  "noBranches": "The remote has no branches yet. Push one first.",
+  "submit": "Run"
+}

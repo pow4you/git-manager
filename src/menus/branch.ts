@@ -6,21 +6,21 @@ import type { DropDetail } from "@/drag";
 import { t } from "@/i18n";
 import { useBranchesStore } from "@/stores/branches";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
 import { useHistoryStore } from "@/stores/history";
 import { useRepoStore } from "@/stores/repo";
 import { useWorktreesStore } from "@/stores/worktrees";
 import { linkItem } from "./commit";
-import { prOf } from "./github";
+import { prOf } from "./forge";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 
 export function branchItems(b: Branch): MenuEntry[] {
   const repo = useRepoStore();
-  const github = useGithubStore();
+  const forge = useForgeStore();
   const dialogs = useDialogsStore();
   const ops = useOperationsStore();
   const worktrees = useWorktreesStore();
@@ -28,14 +28,14 @@ export function branchItems(b: Branch): MenuEntry[] {
   if (!info) return [];
   const head = info.head;
   const def = info.defaultBranch;
-  const gh = github.status?.repo ?? null;
-  const pr = prOf(b, info, github.status);
+  const gh = forge.status?.repo ?? null;
+  const pr = prOf(b, info, forge.status);
   const remoteBranch = b.kind === "remote" ? b : info.branches.find((x) => x.kind === "remote" && x.name === b.upstream);
 
   const sync: MenuEntry[] = [];
   const mergeRebase: MenuEntry[] = [];
   const branching: MenuEntry[] = [];
-  const forge: MenuEntry[] = [];
+  const onForge: MenuEntry[] = [];
   const del: MenuEntry[] = [];
   const copy: MenuEntry[] = [];
   const links: MenuEntry[] = [];
@@ -53,15 +53,15 @@ export function branchItems(b: Branch): MenuEntry[] {
     });
   };
   if (pr)
-    forge.push({
+    onForge.push({
       icon: ICONS.pullRequest,
-      label: t("menus.branch.openPr", { number: pr.number, ...github.words }),
+      label: t("menus.branch.openPr", { number: pr.number, ...forge.words }),
       command: pr.url,
-      run: () => github.open(pr.url),
+      run: () => forge.open(pr.url),
     });
   if (gh && remoteBranch?.remote === gh.remote) {
-    const url = github.webLink("tree", remoteBranch.branch) ?? "";
-    const words = github.words;
+    const url = forge.webLink("tree", remoteBranch.branch) ?? "";
+    const words = forge.words;
     links.push(
       linkItem(t("menus.branch.link"), url, { copy: t("menus.branch.copyLinkHint", { ...words }), open: t("menus.branch.openHint", { ...words }) }),
     );
@@ -246,10 +246,10 @@ export function branchItems(b: Branch): MenuEntry[] {
     });
 
     if (!pr && gh && name !== def)
-      forge.push({
+      onForge.push({
         icon: ICONS.pullRequest,
-        label: t("menus.branch.createPr", { ...github.words }),
-        hint: t("menus.branch.createPrHint", { ...github.words }),
+        label: t("menus.branch.createPr", { ...forge.words }),
+        hint: t("menus.branch.createPrHint", { ...forge.words }),
         command:
           gh.kind === "gitlab"
             ? `POST /projects/${encodeURIComponent(`${gh.owner}/${gh.name}`)}/merge_requests`
@@ -320,7 +320,7 @@ export function branchItems(b: Branch): MenuEntry[] {
     "separator",
     ...branching,
     "separator",
-    ...forge,
+    ...onForge,
     "separator",
     ...del,
     "separator",

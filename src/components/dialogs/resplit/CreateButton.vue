@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Element: creates the new branches (under the branch, moving the commits off it, or merging
 // them), once the board applies.
+import { SplitIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import Button from "@/components/ui/Button.vue";
@@ -24,6 +25,7 @@ const label = computed(() => {
     :title="t('dialogs.resplit.createTitle', { names: r.filled.map((c) => c.name).join(', ') })"
     @click="r.submit"
   >
+    <SplitIcon :size="14" aria-hidden="true" />
     {{ label }}
   </Button>
 </template>

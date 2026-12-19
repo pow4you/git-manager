@@ -4,7 +4,7 @@ import { api, errorText } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
@@ -16,7 +16,7 @@ import { dialogContext } from "../shared/dialogContext";
  */
 function create(request: DialogRequest<"publish">) {
   const dialogs = useDialogsStore();
-  const github = useGithubStore();
+  const forge = useForgeStore();
   const repoPath = useReposStore().current?.path ?? "";
   const close = () => dialogs.close(request);
 
@@ -42,7 +42,7 @@ function create(request: DialogRequest<"publish">) {
     } catch (e) {
       error.value = errorText(e);
     }
-    const login = github.identity?.login.value ?? null;
+    const login = forge.identity?.login.value ?? null;
     account.value = login && accounts.value.includes(login) ? login : (accounts.value[0] ?? "");
     if (!account.value) error.value = t("dialogs.publish.noAccount");
   });
@@ -84,7 +84,7 @@ function create(request: DialogRequest<"publish">) {
       close();
       useNoticesStore().say(result.message, { url: result.url });
       await useRepoStore().refresh();
-      await github.load();
+      await forge.load();
     } catch (e) {
       error.value = errorText(e);
       confirming.value = false;

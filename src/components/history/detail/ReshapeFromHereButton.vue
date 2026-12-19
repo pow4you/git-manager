@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Element: opens Reshape with this commit as the first one to change.
+import { ShuffleIcon } from "@lucide/vue";
 import { computed } from "vue";
 import type { CommitDetail } from "@/api";
 import { t } from "@/i18n";
@@ -18,6 +19,7 @@ const disabled = computed(
 
 <template>
   <Button :disabled="disabled" :title="t('history.detail.reshapeTitle')" @click="operations.reshape(`${commit.hash}^`)">
+    <ShuffleIcon :size="14" aria-hidden="true" />
     {{ t("history.detail.reshapeFromHere") }}
   </Button>
 </template>

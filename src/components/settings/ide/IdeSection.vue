@@ -2,6 +2,7 @@
 // Box: IDE: the default for all repositories, the one for this repository, a test (opens this
 // repository in the IDE that applies) and a new look for installed IDEs, and the IDEs found on
 // this computer with version and path.
+import { SearchIcon, SquareArrowOutUpRightIcon } from "@lucide/vue";
 import { onMounted } from "vue";
 import { t } from "@/i18n";
 import { useSettingsFormStore } from "@/stores/settingsForm";
@@ -24,6 +25,7 @@ const TD = "pt-3 pr-13 pb-3 pl-0 align-top";
     <RepoIdeBlock v-if="form.repoName" />
     <div class="flex gap-8 my-13 mx-0">
       <Button v-if="form.repoName" :disabled="form.testing || !form.effective" @click="form.testIde">
+        <SquareArrowOutUpRightIcon :size="14" aria-hidden="true" />
         {{
           form.testing
             ? t("settings.ide.opening")
@@ -31,6 +33,7 @@ const TD = "pt-3 pr-13 pb-3 pl-0 align-top";
         }}
       </Button>
       <Button :disabled="form.scanning" :title="t('settings.ide.scanTitle')" @click="form.scan(true)">
+        <SearchIcon :size="14" aria-hidden="true" />
         {{ form.scanning ? t("settings.ide.scanning") : t("settings.ide.scan") }}
       </Button>
     </div>

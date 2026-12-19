@@ -8,28 +8,14 @@ use serde::Serialize;
 
 use crate::branches;
 use crate::git;
-use crate::reshape::{
-    OperationState, current_branch, ensure_clean, ensure_idle, finish_step, rev, state, track,
-};
+use crate::git::{branch_tip, is_ancestor, rev, subject};
+use crate::reshape::{OperationState, current_branch, ensure_clean, ensure_idle, finish_step, state, track};
 use crate::resplit::pick;
 use crate::undo::{self, RefChange};
 
 /// `refs/heads/<name>`.
 fn head_ref(name: &str) -> String {
     format!("refs/heads/{name}")
-}
-
-/// Whether commit `a` is an ancestor of (or equal to) `b`.
-fn is_ancestor(repo: &Path, a: &str, b: &str) -> Result<bool, String> {
-    let (code, _) = git::run_status(repo, &["merge-base", "--is-ancestor", a, b])?;
-    Ok(code == 0)
-}
-
-/// A commit's subject line; empty if it cannot be read.
-fn subject(repo: &Path, hash: &str) -> String {
-    git::try_run(repo, &["log", "-1", "--format=%s", hash])
-        .map(|s| s.trim().to_string())
-        .unwrap_or_default()
 }
 
 /// A commit's parent hashes.
@@ -220,18 +206,13 @@ pub fn commit_context(repo: &Path, hash: &str) -> Result<CommitContext, String> 
     })
 }
 
-/// The tip of a local branch, or an error naming it.
-fn branch_tip(repo: &Path, name: &str) -> Result<String, String> {
-    rev(repo, &head_ref(name)).ok_or_else(|| format!("{name} is not a local branch."))
-}
-
 /// Copy `hash` onto `onto` (see `resplit::pick`); conflicts become an error that names
 /// `target`.
 fn copy_onto(repo: &Path, hash: &str, onto: &str, target: &str) -> Result<String, String> {
     match pick(repo, hash, onto)? {
         Ok(c) => Ok(c),
         Err(files) => Err(format!(
-            "\"{}\" does not apply cleanly on {target} (conflicts in {}). Switch to {target} and copy it there to resolve them in your IDE.",
+            "\"{}\" conflicts on {target} in {}. Switch to {target} and copy it there to resolve them.",
             subject(repo, hash),
             files.join(", ")
         )),
@@ -301,25 +282,9 @@ pub fn move_commit(repo: &Path, hash: &str, target: &str) -> Result<String, Stri
     let label = format!("Move \"{}\" to {target}", subject(repo, &hash));
     // `reset --keep` refuses rather than overwrite uncommitted changes; nothing has moved yet.
     git::run(repo, &["reset", "--keep", &tip])?;
-    git::run(
-        repo,
-        &[
-            "update-ref",
-            "-m",
-            &format!("git-manager: {label}"),
-            &head_ref(target),
-            &new_target,
-            &target_tip,
-        ],
-    )?;
-    undo::record(
-        repo,
-        &label,
-        vec![
-            RefChange::branch(target, Some(target_tip), Some(new_target)),
-            RefChange::branch(&branch, Some(head_before), Some(tip)),
-        ],
-    )?;
+    let moved = RefChange::branch(target, Some(target_tip), Some(new_target));
+    undo::apply(repo, &label, std::slice::from_ref(&moved))?;
+    undo::record(repo, &label, vec![moved, RefChange::branch(&branch, Some(head_before), Some(tip))])?;
     Ok(format!("Moved the commit to {target}."))
 }
 
@@ -342,22 +307,7 @@ pub fn copy_commit(repo: &Path, hash: &str, target: &str) -> Result<OperationSta
         return finish_step(repo, result);
     }
     let new = copy_onto(repo, &hash, &target_tip, target)?;
-    git::run(
-        repo,
-        &[
-            "update-ref",
-            "-m",
-            &format!("git-manager: {label}"),
-            &head_ref(target),
-            &new,
-            &target_tip,
-        ],
-    )?;
-    undo::record(
-        repo,
-        &label,
-        vec![RefChange::branch(target, Some(target_tip), Some(new))],
-    )?;
+    undo::move_refs(repo, &label, vec![RefChange::branch(target, Some(target_tip), Some(new))])?;
     state(repo)
 }
 

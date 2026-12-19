@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: Hosts: which hosts besides github.com and gitlab.com run GitHub (Enterprise) or GitLab
 // (self-hosted). One line per host with its kind and Remove, then a line to add one.
+import { PlusIcon, XIcon } from "@lucide/vue";
 import { computed, ref } from "vue";
 import type { ForgeKind } from "@/api";
 import { t } from "@/i18n";
@@ -56,14 +57,14 @@ function add() {
         >
           <SelectOption v-for="k in KINDS" :key="k.kind" :value="k.kind">{{ k.label }}</SelectOption>
         </SettingSelect>
-        <Button type="button" variant="quiet" @click="remove(host)">{{ t("settings.general.removeHost", { host }) }}</Button>
+        <Button type="button" variant="quiet" @click="remove(host)"><XIcon :size="14" aria-hidden="true" />{{ t("settings.general.removeHost", { host }) }}</Button>
       </div>
       <form class="flex items-center gap-8" @submit.prevent="add">
         <input v-model="newHost" class="py-5 px-8 min-w-[13rem] font-[family-name:inherit] text-[length:inherit] leading-[inherit] text-inherit bg-bg border border-border rounded-8" :placeholder="t('settings.general.hostName')" spellcheck="false" />
         <SettingSelect class="min-w-[7rem]" :model-value="newKind" @update:model-value="newKind = $event as ForgeKind">
           <SelectOption v-for="k in KINDS" :key="k.kind" :value="k.kind">{{ k.label }}</SelectOption>
         </SettingSelect>
-        <Button type="submit" :disabled="!newHost.trim()">{{ t("settings.general.addHost") }}</Button>
+        <Button type="submit" :disabled="!newHost.trim()"><PlusIcon :size="14" aria-hidden="true" />{{ t("settings.general.addHost") }}</Button>
       </form>
     </div>
     <SettingHint>{{ t("settings.general.hostsHint") }}</SettingHint>

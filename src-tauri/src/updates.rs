@@ -296,7 +296,7 @@ pub fn install(id: &str) -> Result<String, String> {
             .status()
             .map_err(|e| format!("Could not run xcode-select: {e}"))?;
         git::forget_program();
-        Ok("Follow Apple's installer that just opened; Git Manager finds git once it is done.".into())
+        Ok("Follow Apple's installer; Git Manager finds git once it is done.".into())
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {

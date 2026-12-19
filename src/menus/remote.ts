@@ -1,6 +1,6 @@
 // The menu of a remote's name in the Remote section.
 import { t } from "@/i18n";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
 import { useTagsStore } from "@/stores/tags";
@@ -12,7 +12,7 @@ import { tidy } from "./types";
 export function remoteItems(remote: string): MenuEntry[] {
   const ops = useOperationsStore();
   const tags = useTagsStore();
-  const gh = useGithubStore().status?.repo ?? null;
+  const gh = useForgeStore().status?.repo ?? null;
   return tidy([
     {
       icon: ICONS.push,

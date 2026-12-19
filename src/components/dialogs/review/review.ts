@@ -10,7 +10,7 @@ import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { formatWhen, offsetAt, toDateInput } from "@/when";
-import { dialogContext } from "../shared/dialogContext";
+import { dialogContext, dialogTask } from "../shared/dialogContext";
 
 /** Some or all lines of one block, in one commit. Whole blocks have no line ids. */
 export interface Card {
@@ -75,8 +75,7 @@ function create(request: DialogRequest<"review">) {
   const units = ref<Block[]>(plan.units);
   const lanes = ref<LaneState[]>(plan.lanes.map((l, i) => ({ ...l, id: i, branch: i === HERE ? (branch ?? l.branch) : l.branch })));
   let nextLane = lanes.value.length;
-  const busy = ref(false);
-  const error = ref<string | null>(null);
+  const { busy, error, run } = dialogTask();
   const expanded = ref<Set<number>>(new Set());
   const selected = ref<Map<number, Set<string>>>(new Map());
   let anchor: { card: number; line: string } | null = null;
@@ -529,9 +528,7 @@ function create(request: DialogRequest<"review">) {
   const canWrite = computed(() => !busy.value && filled.value.length > 0 && !missingMessage.value && !staggerError.value && !badName.value);
 
   async function confirm() {
-    busy.value = true;
-    error.value = null;
-    try {
+    await run(async () => {
       // Only the lanes that get commits go to the executor, the checked-out branch first.
       const sent = [laneById.value.get(HERE)!, ...otherLanes.value];
       const index = new Map(sent.map((l, i) => [l.id, i]));
@@ -548,11 +545,7 @@ function create(request: DialogRequest<"review">) {
       const message = await api.commitPlanApply(repoPath, commits, laneChoices, mergeBack.value);
       close();
       await useOperationsStore().committed(message);
-    } catch (e) {
-      error.value = errorText(e);
-    } finally {
-      busy.value = false;
-    }
+    });
   }
 
   return reactive({

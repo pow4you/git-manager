@@ -161,8 +161,8 @@ pub fn background_fetch(repo: &Path, full: bool) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_git::sh;
     use std::path::PathBuf;
-    use std::process::Command;
 
     /// The fetch lock is global; tests that take it must not overlap.
     static SERIAL: Mutex<()> = Mutex::new(());
@@ -170,20 +170,6 @@ mod tests {
         SERIAL.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn sh(dir: &Path, args: &[&str]) -> String {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .output()
-            .expect("git");
-        assert!(
-            out.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8_lossy(&out.stdout).trim().to_string()
-    }
 
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(

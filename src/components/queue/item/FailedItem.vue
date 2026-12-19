@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: a failed item: what it is, when it was due, why it failed, what waits for it; Retry (runs it
 // again now), Cancel, and Cancel the rest (it and the later drip-feed steps waiting for it).
+import { RotateCwIcon, XIcon } from "@lucide/vue";
 import type { QueueItem } from "@/api";
 import { t } from "@/i18n";
 import { useQueueStore } from "@/stores/queue";
@@ -21,6 +22,7 @@ const queue = useQueueStore();
     <ItemMeta v-if="queue.laterSteps(props.item)">{{ t("queue.laterWait", queue.laterSteps(props.item)) }}</ItemMeta>
     <template #actions>
       <Button :disabled="queue.busy === props.item.id" :title="t('queue.retryTitle')" @click="queue.runNow(props.item.id)">
+        <RotateCwIcon :size="14" aria-hidden="true" />
         {{ t("queue.retry") }}
       </Button>
       <CancelButton :item="props.item" />
@@ -30,6 +32,7 @@ const queue = useQueueStore();
         :title="t('queue.cancelRestTitle')"
         @click="queue.cancel(props.item.id, true)"
       >
+        <XIcon :size="14" aria-hidden="true" />
         {{ t("queue.cancelRest") }}
       </Button>
     </template>

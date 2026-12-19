@@ -2,7 +2,7 @@
 // recorded from a real repository. Regenerate fixture.json with the `dump_ui_fixture` test in
 // src-tauri/src/fixture_tests.rs. Writes only pretend to succeed; reshape keeps a little state
 // so the operation bar and undo button can be seen.
-import { mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import fixture from "./fixture.json";
 import type { RefLabel, Settings } from "../api";
@@ -341,6 +341,7 @@ export function installMockIpc() {
     checkUpdates: true,
     askAtStartup: true,
     releaseChannel: "" as Settings["releaseChannel"],
+    zoom: 1,
   };
   // A rough copy of the backend's naming rule (branching.rs), enough for the mock.
   const VERBS: Record<string, string> = { add: "feat", fix: "fix", update: "chore", bump: "chore", document: "docs", test: "test", refactor: "refactor", rename: "refactor", tweak: "feat" };
@@ -517,7 +518,7 @@ export function installMockIpc() {
         return `Pushed the tags to ${a.remote}.`;
       case "delete_remote_tag":
         return `Deleted the tag ${a.name} on ${a.remote}.`;
-      case "add_github_account":
+      case "add_forge_account":
         await sleep(900);
         return {
           host: (a.host as string) || "github.com",
@@ -528,7 +529,7 @@ export function installMockIpc() {
         };
       case "author_logins":
         return Object.fromEntries((a.rows as [string, string][]).map(([, email]) => [email.toLowerCase(), "demo-user"]));
-      case "github_avatar":
+      case "forge_avatar":
         return (a.login as string).startsWith("demo") ? avatarSvg(a.login as string) : null;
       case "gitignore_templates":
         await sleep(200);
@@ -1048,7 +1049,7 @@ export function installMockIpc() {
         return identity();
       case "cached_forge_status":
         return null;
-      case "github_status":
+      case "forge_status":
         if (a.repo !== repo.path) return { repo: null, login: identity().login.value, prs: [], checks: [], error: null, fetchedAt: null, stale: false };
         // `?signedout`: no stored sign-in, until Sign in is clicked.
         if (new URLSearchParams(location.search).has("signedout") && !signedIn)
@@ -1125,7 +1126,7 @@ export function installMockIpc() {
           ],
           error: null,
         };
-      case "github_sign_in":
+      case "forge_sign_in_again":
         return null;
       case "push_branch":
         console.info(cmd, a);
@@ -1135,8 +1136,9 @@ export function installMockIpc() {
           title: a.head === "mixed" ? "Mixed" : (a.head as string),
           body: a.head === "mixed" ? mixedCommits().map((c) => `- ${c.subject}`).join("\n") : "",
           commits: 3,
-          unpushed: 3,
-          onRemote: false,
+          // sliding-underline is on origin but 2 commits behind; the others are not pushed yet.
+          unpushed: a.head === "sliding-underline" ? 2 : 3,
+          onRemote: a.head === "sliding-underline",
           remote: "origin",
         };
       case "fetch_request_head":
@@ -1145,6 +1147,22 @@ export function installMockIpc() {
       case "check_out_fork_request":
         console.info(cmd, a);
         return `Checked out #${a.number as number} as pr-${a.number as number} (mock).`;
+      case "pipeline_choices":
+        return {
+          workflows: [
+            { file: "ci.yml", name: "CI" },
+            { file: "release.yml", name: "Release" },
+          ],
+          branches: ["main", "prideflag-copy", "projects-search", "sliding-underline"],
+          ciFile: false,
+        };
+      case "run_pipeline":
+        console.info(cmd, a);
+        return `GitHub starts ${String((a as { workflow?: string }).workflow)} on ${String((a as { branch?: string }).branch)} (mock).`;
+      case "create_workflow": {
+        const slug = String((a as { name?: string }).name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+        return `.github/workflows/${slug || "ci"}.yml`;
+      }
       case "run_pipeline_again":
         console.info(cmd, a);
         return "GitHub runs the failed jobs again (mock).";
@@ -1220,6 +1238,12 @@ export function installMockIpc() {
           draft: a.draft,
           author: "demo-user",
         };
+      case "plugin:webview|set_webview_zoom": {
+        // The browser has no webview zoom; CSS zoom looks the same.
+        const z = Number((a as { value?: number }).value ?? 1);
+        document.documentElement.style.zoom = z === 1 ? "" : String(z);
+        return null;
+      }
       case "plugin:opener|open_url":
         console.info(cmd, a);
         return null;
@@ -1318,4 +1342,6 @@ export function installMockIpc() {
         throw new Error(`mock-ipc: no handler for ${cmd}`);
     }
   }, { shouldMockEvents: true });
+  // getCurrentWindow() and getCurrentWebview() (zoom, theme) need to know which window this is.
+  mockWindows("main");
 }

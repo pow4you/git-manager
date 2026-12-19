@@ -623,6 +623,41 @@ pub fn try_run(repo: &Path, args: &[&str]) -> Option<String> {
     run(repo, args).ok()
 }
 
+// ----- Small reads every module needs -----
+
+/// The full hash `what` resolves to; None when it does not resolve.
+pub fn rev(repo: &Path, what: &str) -> Option<String> {
+    try_run(repo, &["rev-parse", "--verify", "--quiet", what]).map(|s| s.trim().to_string())
+}
+
+/// The commit `what` names, tags peeled; None when it names no commit.
+pub fn commit_of(repo: &Path, what: &str) -> Option<String> {
+    rev(repo, &format!("{what}^{{commit}}"))
+}
+
+/// The tip of the local branch `name`, or an error naming it.
+pub fn branch_tip(repo: &Path, name: &str) -> Result<String, String> {
+    rev(repo, &format!("refs/heads/{name}")).ok_or_else(|| format!("{name} is not a local branch."))
+}
+
+/// Whether commit `a` is an ancestor of `b`, or the same commit. An error only when git cannot
+/// answer (a name that is no commit, git missing).
+pub fn is_ancestor(repo: &Path, a: &str, b: &str) -> Result<bool, String> {
+    Ok(run_status(repo, &["merge-base", "--is-ancestor", a, b])?.0 == 0)
+}
+
+/// A commit's subject line; empty when it cannot be read.
+pub fn subject(repo: &Path, hash: &str) -> String {
+    try_run(repo, &["log", "-1", "--format=%s", hash])
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
+}
+
+/// The repository's git directory as an absolute path (a worktree's own, not the shared one).
+pub fn git_dir(repo: &Path) -> Result<PathBuf, String> {
+    Ok(PathBuf::from(run(repo, &["rev-parse", "--absolute-git-dir"])?.trim()))
+}
+
 /// Split git output on a record separator, dropping empty records.
 pub fn records(out: &str, sep: char) -> impl Iterator<Item = &str> {
     out.split(sep)

@@ -5,7 +5,7 @@
 import { ArrowUpFromLineIcon, CloudUploadIcon, RefreshCwIcon, SettingsIcon, ShuffleIcon, SquareArrowOutUpRightIcon, Undo2Icon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
@@ -19,7 +19,7 @@ import RepoSwitcher from "./repo/RepoSwitcher.vue";
 import ToolbarButton from "./ToolbarButton.vue";
 
 const dialogs = useDialogsStore();
-const github = useGithubStore();
+const forge = useForgeStore();
 const operations = useOperationsStore();
 const repo = useRepoStore();
 const repos = useReposStore();
@@ -66,12 +66,12 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       </ToolbarButton>
       <PullButton v-if="repos.current" segment />
       <ToolbarButton
-        v-if="repos.current && repo.headBranch && github.canPush"
+        v-if="repos.current && repo.headBranch && forge.canPush"
         segment
         :icon="ArrowUpFromLineIcon"
         :primary="repo.headBranch.ahead > 0"
         :disabled="operations.busy || repo.opBlocked"
-        :title="t('toolbar.pushTitle', { remote: github.pushRemote ?? '', branch: repo.headBranch.branch })"
+        :title="t('toolbar.pushTitle', { remote: forge.pushRemote ?? '', branch: repo.headBranch.branch })"
         :label="t('toolbar.push')"
         collapse="late"
         @click="operations.push(repo.headBranch.branch)"
@@ -83,7 +83,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       </ToolbarButton>
       <!-- While the repository has no GitHub remote. -->
       <ToolbarButton
-        v-if="repos.current && repo.headBranch && github.canPublish"
+        v-if="repos.current && repo.headBranch && forge.canPublish"
         segment
         :icon="CloudUploadIcon"
         :label="t('toolbar.publish')"
@@ -113,7 +113,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
     <ToolbarButton
       :icon="SquareArrowOutUpRightIcon"
       :label="t('toolbar.openInIde', { ide: settings.ideName })"
-      collapse
+      :short="t('toolbar.open')"
       :disabled="!repos.current"
       :title="repos.current ? t('toolbar.openInIdeTitle', { ide: settings.ideName }) : noRepo"
       @click="operations.openInIde()"

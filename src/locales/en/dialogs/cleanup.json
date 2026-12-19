@@ -1,12 +1,12 @@
 {
   "title": "Clean up branches",
-  "explained": "Merged means fully contained in {base}. Stale remote branches have had no commits for {days} days and are not selected by default ({settings}).",
+  "explained": "Merged: fully in {base}. Stale remote branches had no commits for {days} days and start unselected ({settings}).",
   "defaultBranch": "the default branch",
   "changeInSettings": "change in Settings",
   "result": "Result",
   "restore": "Restore",
-  "restoreExplained": "Restore recreates the branch at the commit it pointed to. It works as long as git has not garbage-collected that commit, which takes weeks for unreachable commits.",
-  "looking": "Looking for branches...",
+  "restoreExplained": "Restore recreates the branch at its old commit, while git still has it (usually weeks).",
+  "looking": "Looking for branches",
   "nothing": "Nothing to clean up.",
   "local": "Local branches",
   "remote": "Remote branches",
@@ -17,7 +17,7 @@
     "stale": "stale"
   },
   "willRun": "Will run",
-  "remoteWarning": "Remote deletions change the remote for everyone. Each push is refused if the branch moved since it was last fetched.",
-  "deleting": "Deleting...",
+  "remoteWarning": "Remote deletions affect everyone. Each is refused if the branch moved since the last fetch.",
+  "deleting": "Deleting",
   "delete": "Delete {n} branch | Delete {n} branches"
 }

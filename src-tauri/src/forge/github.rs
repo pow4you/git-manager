@@ -129,6 +129,16 @@ pub(crate) fn rerun(client: &Client, fr: &ForgeRepo, id: u64) -> Result<(), Stri
         .map(|_| ())
 }
 
+/// Start a workflow that runs on `workflow_dispatch` on `branch`.
+pub(crate) fn dispatch(client: &Client, fr: &ForgeRepo, file: &str, branch: &str) -> Result<(), String> {
+    client
+        .post(
+            &format!("{}/actions/workflows/{}/dispatches", base(fr), super::gitlab::encode(file)),
+            &serde_json::json!({ "ref": branch }),
+        )
+        .map(|_| ())
+}
+
 /// The newest releases, drafts included when the account may see them.
 pub(crate) fn releases(client: &Client, fr: &ForgeRepo, count: usize) -> Result<Vec<Release>, String> {
     let v = client.get(&format!("{}/releases?per_page={count}", base(fr)))?;

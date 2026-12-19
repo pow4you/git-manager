@@ -2,12 +2,12 @@
 // Element: name, email and GitHub or GitLab account, each with the git config it comes from.
 import { computed } from "vue";
 import { t } from "@/i18n";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 
-const github = useGithubStore();
+const forge = useForgeStore();
 
 const rows = computed(() => {
-  const id = github.identity;
+  const id = forge.identity;
   if (!id) return [];
   return [
     { label: t("settings.accounts.name"), s: id.name },

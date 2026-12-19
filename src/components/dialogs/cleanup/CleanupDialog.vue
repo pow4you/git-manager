@@ -3,6 +3,7 @@
 // with a link to change the days in Settings), then the choice, local and remote, and the
 // commands for the chosen ones (with a warning when some are remote). After deleting, what
 // happened to each branch, what git said, with Restore, and how restoring works.
+import { CheckIcon, Trash2Icon, Undo2Icon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
@@ -43,6 +44,7 @@ const c = provideCleanup(props.request);
               >{{ o.restored ?? o.restoreError ?? o.message }}</span
             >
             <Button v-if="o.ok && !o.restored" :disabled="c.busy" @click="c.restore(o)">
+              <Undo2Icon :size="14" aria-hidden="true" />
               {{ t("dialogs.cleanup.restore") }}
             </Button>
           </li>
@@ -63,10 +65,11 @@ const c = provideCleanup(props.request);
     </div>
     <DialogError :error="c.error" />
     <DialogFooter>
-      <Button v-if="c.outcomes" variant="primary" :disabled="c.busy" @click="c.close">{{ t("common.done") }}</Button>
+      <Button v-if="c.outcomes" variant="primary" :disabled="c.busy" @click="c.close"><CheckIcon :size="14" aria-hidden="true" />{{ t("common.done") }}</Button>
       <template v-else>
         <CancelButton :busy="c.busy" @click="c.close" />
         <Button variant="danger" :disabled="c.busy || c.chosen.length === 0" @click="c.run">
+          <Trash2Icon :size="14" aria-hidden="true" />
           {{ c.busy ? t("dialogs.cleanup.deleting") : t("dialogs.cleanup.delete", c.chosen.length) }}
         </Button>
       </template>

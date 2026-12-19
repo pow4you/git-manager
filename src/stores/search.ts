@@ -1,4 +1,5 @@
 import { defineStore } from "pinia";
+import type { Component } from "vue";
 import { computed, ref, watch } from "vue";
 import type { CommitHit } from "@/api";
 import { api, relativeTime } from "@/api";
@@ -19,6 +20,7 @@ import { useRepoStore } from "./repo";
 import { useReposStore } from "./repos";
 import type { SettingsSection } from "./ui";
 import { useUiStore } from "./ui";
+import { newest } from "@/newest";
 
 export const RESULT_KINDS = ["recent", "action", "branch", "tag", "stash", "commit", "file", "repo", "setting"] as const;
 export type ResultKind = (typeof RESULT_KINDS)[number];
@@ -34,6 +36,8 @@ export interface Result {
   /** Muted letters at the start of `label`: the folder of a file or branch. */
   dim?: number;
   disabled?: string | false;
+  /** Its own icon, in place of its kind's: an action's. */
+  icon?: Component;
   /** At the time of picking: x and y of the result, for a menu it opens. */
   run: (at: { x: number; y: number }) => void;
 }
@@ -94,7 +98,7 @@ export const useSearchStore = defineStore("search", () => {
   const files = ref<string[]>([]);
   const commits = ref<CommitHit[]>([]);
   const commitsLoading = ref(false);
-  let commitToken = 0;
+  const commitToken = newest();
   let commitTimer: ReturnType<typeof setTimeout> | undefined;
 
   async function loadFiles() {
@@ -112,7 +116,7 @@ export const useSearchStore = defineStore("search", () => {
   // Commits: 150 ms after the last key; an answer to an older query is dropped.
   watch(query, (q) => {
     clearTimeout(commitTimer);
-    const mine = ++commitToken;
+    const mine = commitToken.begin();
     const text = q.trim();
     const path = repos.current?.path;
     if (!text || !path) {
@@ -124,11 +128,11 @@ export const useSearchStore = defineStore("search", () => {
     commitTimer = setTimeout(async () => {
       try {
         const hits = await api.searchCommits(path, text, 50);
-        if (mine === commitToken) commits.value = hits;
+        if (mine()) commits.value = hits;
       } catch {
-        if (mine === commitToken) commits.value = [];
+        if (mine()) commits.value = [];
       } finally {
-        if (mine === commitToken) commitsLoading.value = false;
+        if (mine()) commitsLoading.value = false;
       }
     }, COMMIT_DELAY_MS);
   });
@@ -143,6 +147,7 @@ export const useSearchStore = defineStore("search", () => {
         key: `action:${a.id}`,
         kind: "action",
         label: a.label,
+        icon: a.icon,
         detail: a.shortcut,
         disabled: a.disabled,
         run: () => a.run(),
@@ -152,6 +157,7 @@ export const useSearchStore = defineStore("search", () => {
         key: `branchAction:${a.label}`,
         kind: "action" as const,
         label: a.label,
+        icon: a.icon,
         detail: repo.headBranch?.branch,
         run: () => a.run(),
       })),
@@ -159,6 +165,7 @@ export const useSearchStore = defineStore("search", () => {
         key: `graphAction:${a.label}`,
         kind: "action" as const,
         label: a.label,
+        icon: a.icon,
         run: () => a.run(),
       })),
       branch: branches.map((b) => ({
@@ -306,7 +313,7 @@ export const useSearchStore = defineStore("search", () => {
   function close() {
     open.value = false;
     clearTimeout(commitTimer);
-    commitToken++;
+    commitToken.drop();
   }
 
   function toggle() {

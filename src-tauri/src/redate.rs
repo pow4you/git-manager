@@ -8,7 +8,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::git;
-use crate::reshape::{current_branch, ensure_idle, now, rev};
+use crate::git::rev;
+use crate::reshape::{current_branch, ensure_idle, now};
 use crate::undo::{self, RefChange};
 
 /// A commit the Redate dialog can change.
@@ -216,28 +217,13 @@ pub fn apply(repo: &Path, branch: &str, dates: &[NewDate]) -> Result<String, Str
         tip = Some(hash);
     }
     let new_tip = tip.ok_or("Nothing to rewrite.")?;
-    // The trees are unchanged, so moving the checked-out branch leaves the files alone.
-    git::run(
-        repo,
-        &[
-            "update-ref",
-            "-m",
-            "git-manager: spread dates",
-            &format!("refs/heads/{branch}"),
-            &new_tip,
-            &old_tip,
-        ],
-    )?;
     let n = dates.len();
     let label = format!(
         "Spread the dates of {n} {} on {branch}",
         if n == 1 { "commit" } else { "commits" }
     );
-    undo::record(
-        repo,
-        &label,
-        vec![RefChange::branch(branch, Some(old_tip), Some(new_tip))],
-    )?;
+    // The trees are unchanged, so moving the checked-out branch leaves the files alone.
+    undo::move_refs(repo, &label, vec![RefChange::branch(branch, Some(old_tip), Some(new_tip))])?;
     Ok(format!("{label}."))
 }
 

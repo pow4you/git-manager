@@ -3,12 +3,12 @@ import { computed, ref } from "vue";
 import type { Identity, Profile } from "@/api";
 import { api, errorText } from "@/api";
 import { t } from "@/i18n";
-import { useGithubStore } from "./github";
+import { useForgeStore } from "./forge";
 import { useReposStore } from "./repos";
 
 /** Settings, Accounts: the profiles (commit name, email and GitHub or GitLab account) and the one edited. */
 export const useProfilesStore = defineStore("profiles", () => {
-  const github = useGithubStore();
+  const forge = useForgeStore();
   const repos = useReposStore();
 
   const profiles = ref<Profile[]>([]);
@@ -62,7 +62,7 @@ export const useProfilesStore = defineStore("profiles", () => {
 
   /** A new profile, prefilled from what the repository uses now, so the first one is one click away. */
   function startNew() {
-    const id = github.identity;
+    const id = forge.identity;
     edit({
       id: "",
       label: "",
@@ -75,8 +75,8 @@ export const useProfilesStore = defineStore("profiles", () => {
 
   /** The repository's identity changed: show it, and reload GitHub for the account it uses. */
   function identityChanged(id: Identity) {
-    github.identity = id;
-    void github.load();
+    forge.identity = id;
+    void forge.load();
   }
 
   async function run(action: (repo: string) => Promise<void>): Promise<boolean> {
@@ -120,8 +120,8 @@ export const useProfilesStore = defineStore("profiles", () => {
 
   const signIn = () =>
     run(async (repo) => {
-      await api.githubSignIn(repo);
-      info.value = t("settings.accounts.signedInAgain", { login: github.identity?.login.value ?? "" });
+      await api.forgeSignInAgain(repo);
+      info.value = t("settings.accounts.signedInAgain", { login: forge.identity?.login.value ?? "" });
     });
 
   async function addAccount() {
@@ -129,7 +129,7 @@ export const useProfilesStore = defineStore("profiles", () => {
     error.value = null;
     info.value = null;
     try {
-      const a = await api.addGithubAccount(hostHint.value.trim(), loginHint.value);
+      const a = await api.addForgeAccount(hostHint.value.trim(), loginHint.value);
       showSignIn.value = false;
       loginHint.value = "";
       const existing = profiles.value.find(

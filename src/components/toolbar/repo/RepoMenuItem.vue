@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: one repository in the list: name and path; a click opens it, Remove (shown on hover) takes
 // it off the list and leaves the folder as it is.
+import { XIcon } from "@lucide/vue";
 import type { RepoEntry } from "@/api";
 import { t } from "@/i18n";
 import { useReposStore } from "@/stores/repos";
@@ -23,11 +24,11 @@ function open() {
     <span class="col-start-1 truncate text-10 text-muted">{{ repo.path }}</span>
     <Button
       variant="link"
-      class="col-start-2 row-[1/span_2] self-center invisible group-hover/item:visible text-12"
+      class="col-start-2 row-[1/span_2] self-center gap-2 invisible group-hover/item:visible text-12"
       :title="t('toolbar.repo.removeTitle')"
       @click.stop="repos.remove(repo)"
     >
-      {{ t("toolbar.repo.remove") }}
+      <XIcon :size="12" aria-hidden="true" />{{ t("toolbar.repo.remove") }}
     </Button>
   </div>
 </template>

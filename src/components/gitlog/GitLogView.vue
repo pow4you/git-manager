@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: the Git log view: its title and count, the log folder, its filters, then the commands,
 // newest first. Read again every few seconds while it is open.
+import { FolderOpenIcon } from "@lucide/vue";
 import { onBeforeUnmount, onMounted } from "vue";
 import { api } from "@/api";
 import { t } from "@/i18n";
@@ -27,11 +28,11 @@ onBeforeUnmount(() => clearInterval(timer));
       <div class="flex items-baseline gap-8">
         <h2 class="m-0 text-16">{{ t("gitLog.title") }}</h2>
         <span class="text-muted">{{ t("gitLog.count", { shown: log.shown.length, n: log.calls.length }, log.calls.length) }}</span>
-        <Button class="ml-auto" :title="t('gitLog.openFolderHint')" @click="openFolder">{{ t("gitLog.openFolder") }}</Button>
+        <Button class="ml-auto" :title="t('gitLog.openFolderHint')" @click="openFolder"><FolderOpenIcon :size="14" aria-hidden="true" />{{ t("gitLog.openFolder") }}</Button>
       </div>
       <p class="mt-5 mx-0 mb-8 text-muted">{{ t("gitLog.intro") }}</p>
       <div class="flex flex-wrap items-center gap-y-8 gap-x-21">
-        <FilterInput v-model="log.query" class="flex-[0_1_21rem]" :placeholder="t('gitLog.filter')" />
+        <FilterInput autofocus v-model="log.query" class="flex-[0_1_21rem]" :placeholder="t('gitLog.filter')" />
         <DialogCheck v-model="log.thisRepo">{{ t("gitLog.thisRepo") }}</DialogCheck>
         <DialogCheck v-model="log.changesOnly">{{ t("gitLog.changesOnly") }}</DialogCheck>
       </div>

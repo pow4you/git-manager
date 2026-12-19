@@ -5,11 +5,11 @@
   "title": "Queue",
   "scheduler": {
     "unsupported": "Queued items run while the app is open.",
-    "error": "Queued items run while the app is open. The scheduled task for when it is closed could not be set up: {error}",
-    "active": "Queued items run while the app is open. While it is closed, Windows Task Scheduler starts it in the background every 5 minutes (task \"Git Manager queue\") until the queue is empty.",
-    "inactive": "Queued items run while the app is open, and through Windows Task Scheduler while it is closed."
+    "error": "Queued items run while the app is open; the background task could not be set up: {error}",
+    "active": "Queued items run while the app is open; while closed, Windows Task Scheduler runs them every 5 minutes (task \"Git Manager queue\").",
+    "inactive": "Queued items run while the app is open, and via Windows Task Scheduler while closed."
   },
-  "empty": "Nothing queued. Use \"Push later...\" or \"Drip-feed push...\" in a branch's menu, or \"Commit later...\" under the commit box.",
+  "empty": "Nothing queued. Use \"Push later\" or \"Drip-feed push\" in a branch menu, or \"Commit later\" under the commit box.",
   "needsAttention": "Needs attention",
   "scheduled": "Scheduled",
   "finished": "Finished",

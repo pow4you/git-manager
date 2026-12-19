@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: a folder path with Browse, which opens the system folder picker; `problem` marks the field
 // red and says what is wrong under it.
+import { FolderOpenIcon } from "@lucide/vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { t } from "@/i18n";
 import Button from "@/components/ui/Button.vue";
@@ -27,7 +28,7 @@ async function browse() {
         :disabled="disabled"
         :problem="!!problem"
       />
-      <Button type="button" :disabled="disabled" @click="browse">{{ t("common.browse") }}</Button>
+      <Button type="button" :disabled="disabled" @click="browse"><FolderOpenIcon :size="14" aria-hidden="true" />{{ t("common.browse") }}</Button>
     </span>
     <FieldHint v-if="problem" problem role="alert">{{ problem }}</FieldHint>
   </DialogField>

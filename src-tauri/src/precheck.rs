@@ -15,7 +15,8 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::git;
-use crate::reshape::{Step, rev};
+use crate::git::{rev, subject};
+use crate::reshape::Step;
 use crate::resplit::{merge_trees, pick};
 
 /// The step that would stop on a conflict.
@@ -53,12 +54,6 @@ pub struct CommitTargetCheck {
     pub refusal: Option<String>,
 }
 
-/// The subject line of a commit.
-fn subject(repo: &Path, hash: &str) -> String {
-    git::try_run(repo, &["log", "-1", "--format=%s", hash])
-        .map(|s| s.trim().to_string())
-        .unwrap_or_default()
-}
 
 /// The full hash of a commit, or an error naming what did not resolve.
 fn commit(repo: &Path, what: &str) -> Result<String, String> {
@@ -109,7 +104,7 @@ pub fn commit_targets(
         let Some(tip) = rev(repo, &format!("refs/heads/{target}")) else {
             continue;
         };
-        let files = if git::run(repo, &["merge-base", "--is-ancestor", &hash, &tip]).is_ok() {
+        let files = if git::is_ancestor(repo, &hash, &tip).unwrap_or(false) {
             Vec::new()
         } else {
             pick(repo, &hash, &tip)?.err().unwrap_or_default()

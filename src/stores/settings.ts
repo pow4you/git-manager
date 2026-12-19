@@ -5,6 +5,7 @@ import { api } from "@/api";
 import { t } from "@/i18n";
 import { readStored } from "@/persisted";
 import { PALETTE_KEY, THEME_KEY, paletteCodec, setPalette, setTheme, themeCodec } from "@/theme";
+import { ZOOM_KEY, applyZoom, stepZoom, zoomCodec } from "@/zoom";
 import { useNoticesStore } from "./notices";
 import { useReposStore } from "./repos";
 
@@ -31,6 +32,7 @@ export const useSettingsStore = defineStore("settings", () => {
     checkUpdates: true,
     askAtStartup: true,
     releaseChannel: "",
+    zoom: readStored(ZOOM_KEY, 1, zoomCodec),
   });
   const staleDays = computed(() => values.value.staleDays);
   /** Label for every "Open in ..." button. */
@@ -38,6 +40,7 @@ export const useSettingsStore = defineStore("settings", () => {
 
   watch(() => values.value.theme, setTheme);
   watch(() => values.value.palette, setPalette);
+  watch(() => values.value.zoom, applyZoom);
 
   /** Throws, so the caller can report it together with the repository list. */
   async function load() {
@@ -53,6 +56,18 @@ export const useSettingsStore = defineStore("settings", () => {
     }
   }
 
+  /** Counts zoom presses, so the zoom indicator shows (even at either end, where nothing changes). */
+  const zoomed = ref(0);
+
+  /** Ctrl+= and Ctrl+- (dir), or back to 100 % (0): shown at once, then saved. */
+  function zoom(dir: -1 | 0 | 1) {
+    zoomed.value++;
+    const next = dir === 0 ? 1 : stepZoom(values.value.zoom, dir);
+    if (next === values.value.zoom) return;
+    values.value = { ...values.value, zoom: next };
+    void save(values.value);
+  }
+
   async function loadIdeName() {
     const repo = repos.current;
     if (!repo) return;
@@ -64,5 +79,5 @@ export const useSettingsStore = defineStore("settings", () => {
     }
   }
 
-  return { values, staleDays, ideName, load, save, loadIdeName };
+  return { values, staleDays, ideName, load, save, zoom, zoomed, loadIdeName };
 });

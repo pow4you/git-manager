@@ -157,9 +157,7 @@ pub fn search_commits(repo: &Path, query: &str, limit: usize) -> Vec<CommitHit> 
     let n = limit.max(1).to_string();
     let mut hits = Vec::new();
     if q.len() >= 4 && q.chars().all(|c| c.is_ascii_hexdigit()) {
-        let spec = format!("{q}^{{commit}}");
-        if let Some(hash) = git::try_run(repo, &["rev-parse", "--verify", "--quiet", &spec]) {
-            let hash = hash.trim().to_string();
+        if let Some(hash) = git::commit_of(repo, q) {
             hits.extend(parse_hits(
                 &git::try_run(repo, &["log", "-1", HIT_FORMAT, &hash, "--"]).unwrap_or_default(),
             ));
@@ -280,9 +278,8 @@ pub fn graph_search(repo: &Path, query: &str, diffs: bool, limit: usize) -> Grap
                     .filter(|h| h.starts_with(&lower)),
             );
             if paths.is_empty() {
-                let spec = format!("{text}^{{commit}}");
-                if let Some(h) = git::try_run(repo, &["rev-parse", "--verify", "--quiet", &spec]) {
-                    found.push(h.trim().to_string());
+                if let Some(h) = git::commit_of(repo, &text) {
+                    found.push(h);
                 }
             }
         }

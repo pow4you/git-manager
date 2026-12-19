@@ -11,12 +11,13 @@
 //!   back leave the work tree.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Deserialize;
 
 use super::units::{self, Changes};
-use crate::reshape::{current_branch, ensure_idle, rev};
+use crate::git::rev;
+use crate::reshape::{current_branch, ensure_idle};
 use crate::resplit::{commit_tree, merge_trees, name_problem, pick_dated};
 use crate::suggest::{EMPTY_TREE, Status};
 use crate::undo::{self, RefChange};
@@ -284,8 +285,7 @@ fn blobs(repo: &Path, texts: &[(&str, String, bool)]) -> Result<Vec<String>, Str
     let mut out = vec![String::new(); texts.len()];
     let plain: Vec<usize> = (0..texts.len()).filter(|&i| !texts[i].2).collect();
     if !plain.is_empty() {
-        let git_dir = git::run(repo, &["rev-parse", "--absolute-git-dir"])?;
-        let dir = PathBuf::from(git_dir.trim())
+        let dir = git::git_dir(repo)?
             .join("git-manager")
             .join(format!("stage-{}", std::process::id()));
         let stored = (|| {
@@ -345,8 +345,7 @@ fn stage_privately(
     base: &str,
     stage_into: impl FnOnce(&[(&str, &str)]) -> Result<(), String>,
 ) -> Result<(), String> {
-    let git_dir = git::run(repo, &["rev-parse", "--absolute-git-dir"])?;
-    let private = PathBuf::from(git_dir.trim()).join("git-manager-stage-index");
+    let private = git::git_dir(repo)?.join("git-manager-stage-index");
     let private_arg = private.to_string_lossy().into_owned();
     let env = [("GIT_INDEX_FILE", private_arg.as_str())];
     let tree = (|| {
@@ -383,8 +382,7 @@ fn drafts(
     commits: &[&PlannedCommit],
     sels: &[Selection],
 ) -> Result<Vec<String>, String> {
-    let git_dir = git::run(repo, &["rev-parse", "--absolute-git-dir"])?;
-    let index = PathBuf::from(git_dir.trim()).join("git-manager-plan-index");
+    let index = git::git_dir(repo)?.join("git-manager-plan-index");
     let index_arg = index.to_string_lossy().into_owned();
     let env = [("GIT_INDEX_FILE", index_arg.as_str())];
     let result = (|| {
@@ -472,8 +470,7 @@ fn commit_here(
     let before = (head != EMPTY_TREE).then(|| head.to_string());
     // What was staged before is replaced by the commits. A copy of the index puts the staging
     // back if not even the first commit can be made.
-    let git_dir = git::run(repo, &["rev-parse", "--absolute-git-dir"])?;
-    let index = PathBuf::from(git_dir.trim()).join("index");
+    let index = git::git_dir(repo)?.join("index");
     let saved = index.with_file_name("git-manager-index-before-commit");
     std::fs::copy(&index, &saved).map_err(|e| format!("Could not keep a copy of the index: {e}"))?;
     let mut done: HashSet<usize> = HashSet::new();
@@ -655,31 +652,16 @@ fn commit_to_branches(
 
     // Then the refs, in one transaction.
     let label = parts_label(made.len());
-    let mut script = String::new();
-    let mut take_back = String::new();
-    let mut changes: Vec<RefChange> = Vec::new();
-    for (l, before, t) in &tips {
-        let name = &lanes[*l].branch;
-        match before {
-            Some(b) => {
-                script.push_str(&format!("update refs/heads/{name} {t} {b}\n"));
-                take_back.push_str(&format!("update refs/heads/{name} {b} {t}\n"));
-            }
-            None => {
-                script.push_str(&format!("create refs/heads/{name} {t}\n"));
-                take_back.push_str(&format!("delete refs/heads/{name} {t}\n"));
-            }
-        }
-        changes.push(RefChange::branch(name, before.clone(), Some(t.clone())));
-    }
+    let mut changes: Vec<RefChange> = tips
+        .iter()
+        .map(|(l, before, t)| RefChange::branch(&lanes[*l].branch, before.clone(), Some(t.clone())))
+        .collect();
     let names: Vec<String> = tips.iter().map(|(l, _, _)| lanes[*l].branch.clone()).collect();
-    git::run_with_input(
-        repo,
-        &["update-ref", "-m", &format!("git-manager: {label} on {}", names.join(", ")), "--stdin"],
-        script.as_bytes(),
-    )?;
+    let on = format!("{label} on {}", names.join(", "));
+    undo::apply(repo, &on, &changes)?;
     let undo_refs = || {
-        let _ = git::run_with_input(repo, &["update-ref", "--stdin"], take_back.as_bytes());
+        let back: Vec<RefChange> = changes.iter().map(RefChange::reversed).collect();
+        let _ = undo::apply(repo, &format!("take back {on}"), &back);
     };
 
     let left = left_note(count_left(ch, sels));

@@ -4,6 +4,7 @@
 // commits left out, a column per new branch, Add branch, Suggest branches, One branch per commit);
 // what happens to the branch itself (child branches, moved off or deleted) and merging the new
 // branches; and Create.
+import { PlusIcon, Rows3Icon, WandSparklesIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
@@ -57,11 +58,13 @@ const r = provideResplit(props.request);
       </BoardColumn>
       <BranchColumn v-for="col in r.columns" :key="col.id" :column="col" />
       <div class="side flex-none flex flex-col gap-5 items-stretch">
-        <Button :disabled="r.busy" @click="r.addColumn">{{ t("dialogs.resplit.add") }}</Button>
+        <Button :disabled="r.busy" @click="r.addColumn"><PlusIcon :size="14" aria-hidden="true" />{{ t("dialogs.resplit.add") }}</Button>
         <Button :disabled="r.busy || r.suggesting" :title="t('dialogs.resplit.suggestTitle')" @click="r.suggestBranches">
+          <WandSparklesIcon :size="14" aria-hidden="true" />
           {{ r.suggesting ? t("dialogs.resplit.suggesting") : t("dialogs.resplit.suggest") }}
         </Button>
         <Button :disabled="r.busy" :title="t('dialogs.resplit.onePerCommitTitle')" @click="r.onePerCommit">
+          <Rows3Icon :size="14" aria-hidden="true" />
           {{ t("dialogs.resplit.onePerCommit") }}
         </Button>
       </div>

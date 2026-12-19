@@ -12,7 +12,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::git;
-use crate::reshape::{current_branch, ensure_idle, now, read_json, rev, state_dir, write_json};
+use crate::git::rev;
+use crate::reshape::{current_branch, ensure_idle, now, read_json, state_dir, write_json};
 
 /// How many operations the undo log keeps.
 const MAX_ENTRIES: usize = 20;
@@ -39,6 +40,44 @@ impl RefChange {
             after,
         }
     }
+
+    /// The same change the other way round.
+    pub fn reversed(&self) -> Self {
+        RefChange {
+            name: self.name.clone(),
+            before: self.after.clone(),
+            after: self.before.clone(),
+        }
+    }
+
+    /// The `git update-ref --stdin` line that makes this change only from `before`.
+    fn line(&self) -> Option<String> {
+        let name = &self.name;
+        match (&self.before, &self.after) {
+            (Some(b), Some(a)) => Some(format!("update {name} {a} {b}\n")),
+            (None, Some(a)) => Some(format!("create {name} {a}\n")),
+            (Some(b), None) => Some(format!("delete {name} {b}\n")),
+            (None, None) => None,
+        }
+    }
+}
+
+/// Moves refs in one `git update-ref --stdin` transaction. Each ref moves only from its
+/// `before` value, so nothing moves at all when any of them moved since it was read. The reflog
+/// says `git-manager: <label>`. Records nothing: see [`move_refs`].
+pub fn apply(repo: &Path, label: &str, changes: &[RefChange]) -> Result<(), String> {
+    let script: String = changes.iter().filter_map(RefChange::line).collect();
+    if script.is_empty() {
+        return Ok(());
+    }
+    let reflog = format!("git-manager: {label}");
+    git::run_with_input(repo, &["update-ref", "-m", &reflog, "--stdin"], script.as_bytes()).map(|_| ())
+}
+
+/// [`apply`] the changes, then record them as one undo step.
+pub fn move_refs(repo: &Path, label: &str, changes: Vec<RefChange>) -> Result<(), String> {
+    apply(repo, label, &changes)?;
+    record(repo, label, changes)
 }
 
 /// One operation in the undo log.
@@ -268,22 +307,13 @@ pub fn undo_last(repo: &Path) -> Result<String, String> {
         let mode = if entry.mixed { "--mixed" } else { "--keep" };
         git::run(repo, &["reset", mode, "-q", before])?;
     }
-    let mut script = String::new();
-    for c in entry
+    let back: Vec<RefChange> = entry
         .refs
         .iter()
         .filter(|c| head.as_deref() != Some(c.name.as_str()))
-    {
-        match (&c.before, &c.after) {
-            (Some(b), Some(a)) => script.push_str(&format!("update {} {b} {a}\n", c.name)),
-            (Some(b), None) => script.push_str(&format!("create {} {b}\n", c.name)),
-            (None, Some(a)) => script.push_str(&format!("delete {} {a}\n", c.name)),
-            (None, None) => {}
-        }
-    }
-    if !script.is_empty() {
-        git::run_with_input(repo, &["update-ref", "--stdin"], script.as_bytes())?;
-    }
+        .map(RefChange::reversed)
+        .collect();
+    apply(repo, &format!("undo {}", entry.label), &back)?;
     log.pop();
     drop_backups(repo, &entry);
     save(repo, &log)?;

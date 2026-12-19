@@ -3,6 +3,7 @@
 // suggested, with what git says is wrong with it), and for a new branch where it starts (the
 // picked commit, the current branch or another one), its parent (grouped under, or none) and
 // whether to switch to it, and what that keeps. Submit renames, or creates (and switches to) it.
+import { GitBranchPlusIcon, TextCursorInputIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useRepoStore } from "@/stores/repo";
@@ -61,6 +62,7 @@ const repo = useRepoStore();
     <template #footer>
       <CancelButton :busy="b.busy" @click="b.close" />
       <Button variant="primary" type="submit" form="branch-form" :disabled="!b.canSubmit">
+        <component :is="b.mode === 'rename' ? TextCursorInputIcon : GitBranchPlusIcon" :size="14" aria-hidden="true" />
         {{
           b.mode === "rename"
             ? t("dialogs.branch.rename")

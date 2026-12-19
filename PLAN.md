@@ -38,7 +38,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 - Every operation that moves or deletes refs goes through the undo log (one click back, as long as nothing was committed on top since).
 - Undo is local only (decided 2026-12-13): it puts back the local refs the last operation changed and never touches the remote. A queued push can be cancelled before it runs; once a push has gone out, undoing locally leaves the branch diverged from its upstream, and the next push is refused rather than forced. The fix for something already pushed is a new commit or a revert.
 - Plain-language labels ("Update from main", "Merge into main", "Delete merged branches"), with the git command shown on hover.
-- Sizes follow the golden ratio (decided 2026-12-14): 13 px base, type in steps of √φ, Fibonacci spacing, rows 27 px, controls 34, toolbar 55, and panes sidebar : detail : graph = 1 : φ : φ³. The tokens are at the top of `src/style.css`; the design is in a Claude design canvas.
+- Sizes follow the golden ratio (decided 2026-12-14): 13 px base, type in steps of √φ, Fibonacci spacing, rows 27 px, controls 34, toolbar 44 (≈ 13·φ^2.5), and panes sidebar : detail : graph = 1 : φ : φ³, the sidebar at least 233 px. The tokens are at the top of `src/style.css`; the design is in a Claude design canvas.
 
 ## Roadmap
 
@@ -93,7 +93,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M34 | Stack sync and stack checks | cancelled, moved to M51 | M22, M24, M26 |
 | **Phase 9: the open work, re-sorted (2026-12-19)** | | | |
 | M39 | Shakedown and loose checks | proposed | |
-| M40 | Tidy-up | proposed | |
+| M40 | Tidy-up | done on branch M40, not merged | |
 | M41 | Undo that cannot miss: write-ahead undo, Redo, detached HEAD, archive | proposed | M40 |
 | M42 | Previews before risky actions: rebase, push and commit receipts | proposed | M41 |
 | M43 | Graph and sidebar leftovers, focus graph | proposed | |
@@ -107,6 +107,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M51 | Stacks: sync, checks, bisect | proposed | M42, M47 |
 | M52 | Accessibility | proposed | |
 | M53 | Models, smallest first | proposed | M47 |
+| M54 | Pipeline builder (nodes) | proposed | M45, M47 |
 
 Why this order:
 - Phase 1 makes the app usable every day without WebStorm's git window: seeing changes in full, acting on commits, staying in sync. Phase 2 adds what you need once per repository. Phase 3 speeds up work the app can already do.
@@ -997,10 +998,20 @@ Testing sheet (2026-12-19), for items 1 and 2. Run the desktop app (`pnpm tauri 
 
 From M28. Its CSS and button parts were done by M36.
 
-1. Rust helpers for what is repeated across modules: running a git command, one ref transaction (`update-ref --stdin`), recording an undo step, reading `log` and `for-each-ref` output.
-2. Async state (`busy`, `loading`, `error`, stale answers) through `dialogTask()` or one small composable.
-3. The frontend's `github` names become forge names (the `github` store, commands, components); left from M25 to stay clear of the branches that were open then.
-4. The Decisions list says the toolbar is 55 px; it is 44 (`--h-bar`). Make them agree.
+1. Rust helpers for what is repeated across modules: running a git command, one ref transaction (`update-ref --stdin`), recording an undo step, reading `log` and `for-each-ref` output. **Done 2026-12-19**, except the `log` and `for-each-ref` readers: git.rs already was the one runner; `rev`, `commit_of`, `branch_tip`, `is_ancestor`, `subject` and `git_dir` live there once; `undo::apply` is the one ref transaction and `undo::move_refs` applies and records, used by move, copy, merge, pull, spread dates, resplit, the commit plan and Undo itself; `test_git::sh` replaced five copies. The flaky call-count test now matches the whole path.
+2. Async state (`busy`, `loading`, `error`, stale answers) through `dialogTask()` or one small composable. **Done 2026-12-19** for stale answers (`newest()`, 25 places) and for five dialogs' actions (`dialogTask().run`). Left by hand: `loading` flags, and actions whose catch does more than show the error (cleanup, merge, publish, create PR, release).
+3. The frontend's `github` names become forge names (the `github` store, commands, components); left from M25 to stay clear of the branches that were open then. **Done 2026-12-19**: `useForgeStore`, `ForgeStatus`, `forge_status` and so on; `github_sign_in` became `forge_sign_in_again`. The saved `githubOnFocus` setting and the i18n keys keep their names.
+4. The Decisions list says the toolbar is 55 px; it is 44 (`--h-bar`). Make them agree. **Done 2026-12-19.**
+5. Added 2026-12-19: no string ends in an ellipsis. **Done**: 124 strings; `src/textRules.test.ts` keeps it that way.
+6. Added 2026-12-19: action buttons start with their line icon. **Done**: app actions in the branch picker and search, the repository menu (its Add existing, New and Clone now on top), and 90 buttons across the app. Left without: tabs and choice rows, fold chevrons, menu variant chips, the tiny pills in branch rows, and text links.
+7. Added 2026-12-19: long hints, explanations and messages as short as they can be. **Done**: 201 locale strings over 60 characters, 22% shorter; five backend errors.
+
+8. Added 2026-12-19: three-step toolbar collapse (Open in IDE: full label, "Open", icon; the account: name and login, name, picture). **Done.**
+9. Added 2026-12-19: zoom for the whole window (Ctrl+=, Ctrl+-, Ctrl+Shift+0, Settings › General), with the level shown for a moment after each change. **Done.**
+10. Added 2026-12-19: one search field (`FilterInput`) for all seven search and filter fields. **Done.**
+11. Added 2026-12-19: create buttons in sidebar headers. Pull requests +: Create pull request for the checked-out branch. Pipelines ▷: Run pipeline (a manual workflow on GitHub, the project pipeline on GitLab, on one of the remote's branches). Pipelines +: make one on the forge's web page, or as a starter file opened in the IDE. **Done.** The full builder is M54.
+
+Result: the code steps (1 to 3) deleted 534 lines and added 454 (the new helpers and their tests included).
 
 Same rules as M28: no change in behaviour, tests pass after each step, small commits, the result reported as lines deleted. Item 1 comes first because M41 changes every caller of `undo::record`.
 
@@ -1125,6 +1136,19 @@ Waits for M47. Decided 2026-12-19: models come in this order, and each step must
 4. A full LLM last: rewriting messages (was M17), regrouping a run of commits with proof that the final tree did not change (was M33), explaining a conflict in plain words. Local first; a provider of your own is an open question.
 
 Rules for all four: off by default; downloaded once on first use and then offline; a model only proposes, and the app checks and applies (Phase 8 rule 4, GitKraken's `gk ai compose` and `apply-plan` work the same way); a model never writes code; no `Co-authored-by` trailer; files matched by an ignore file (`.aiignore`) never reach a model.
+
+### M54: pipeline builder
+
+Added 2026-12-19. Today the Pipelines + opens the forge's own editor or makes a starter file, and ▷ runs a workflow on a branch (M40). This builds pipelines in the app, as nodes.
+
+1. A canvas: triggers (push, pull request, schedule, by hand with inputs), jobs and their steps (an action or a script). Edges are `needs:` between jobs; GitLab's stages are columns.
+2. It reads and writes the real file, GitHub workflow YAML or `.gitlab-ci.yml`, keeping comments and key order (a YAML library that keeps them, not our own parser). What the canvas cannot show stays as a raw YAML node, never dropped.
+3. A side panel per node: runner, matrix, environment, secrets by name only (never their values), cache and artifacts.
+4. Checks while editing: unknown keys, cycles in `needs`, a job that can never run; GitLab's CI lint API, and actionlint for GitHub where it is installed.
+5. Templates for build, test and release, for the languages M47's analysis finds in the repository.
+6. Saved as an ordinary file change and committed like any other; ▷ Run pipeline starts it once pushed.
+
+Open: a canvas library (Vue Flow, say) rather than our own; how much of GitLab's `include:` and `extends:` to show.
 
 ### Later ideas (not scheduled)
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: the profiles, then adding one: Add GitHub account (signing in), or Add profile without
 // signing in while no profile is open.
+import { PlusIcon, UserPlusIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useProfilesStore } from "@/stores/profiles";
 import Button from "@/components/ui/Button.vue";
@@ -24,9 +25,11 @@ const profiles = useProfilesStore();
         :title="t('settings.accounts.addAccountTitle')"
         @click="profiles.showSignIn = true"
       >
+        <UserPlusIcon :size="14" aria-hidden="true" />
         {{ t("settings.accounts.addAccount") }}
       </Button>
       <Button v-if="!profiles.editing" :disabled="profiles.busy || profiles.signingIn" @click="profiles.startNew">
+        <PlusIcon :size="14" aria-hidden="true" />
         {{ t("settings.accounts.addProfile") }}
       </Button>
     </div>

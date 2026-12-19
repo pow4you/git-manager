@@ -64,6 +64,8 @@ mod worktrees;
 
 #[cfg(test)]
 mod fixture_tests;
+#[cfg(test)]
+mod test_git;
 
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -399,7 +401,7 @@ struct AddedRepo {
 /// Sign in to an account on `host` (empty: github.com) through Git Credential Manager and
 /// return the account.
 #[tauri::command]
-async fn add_github_account(host: Option<String>, login: String) -> Result<forge::NewAccount, String> {
+async fn add_forge_account(host: Option<String>, login: String) -> Result<forge::NewAccount, String> {
     blocking(move || hub::add_account(host.as_deref().unwrap_or(""), &login)).await
 }
 
@@ -418,7 +420,7 @@ async fn author_logins(
 /// An account's profile picture on `host` (empty: github.com) as a data URL, cached for a
 /// week; None when there is no copy and the forge cannot be reached.
 #[tauri::command]
-async fn github_avatar(app: AppHandle, host: Option<String>, login: String) -> Option<String> {
+async fn forge_avatar(app: AppHandle, host: Option<String>, login: String) -> Option<String> {
     let dir = app.path().app_cache_dir().ok()?;
     blocking(move || Ok::<_, String>(hub::avatar(&dir, host.as_deref().unwrap_or(""), &login)))
         .await
@@ -1267,7 +1269,7 @@ async fn use_profile(
 /// Never fails: when the forge cannot be reached, the result carries the reason and the last
 /// state saved on disk.
 #[tauri::command]
-async fn github_status(app: AppHandle, repo: String) -> Result<forge::ForgeStatus, String> {
+async fn forge_status(app: AppHandle, repo: String) -> Result<forge::ForgeStatus, String> {
     let cache = app.path().app_cache_dir().ok();
     blocking(move || Ok(forge::status(&PathBuf::from(repo), cache.as_deref()))).await
 }
@@ -1295,7 +1297,7 @@ async fn forge_sign_in(repo: String) -> Result<(), String> {
 
 /// Drop the stored sign-in for the repository's login and sign in again.
 #[tauri::command]
-async fn github_sign_in(repo: String) -> Result<(), String> {
+async fn forge_sign_in_again(repo: String) -> Result<(), String> {
     blocking(move || forge::sign_in_again(&PathBuf::from(repo))).await
 }
 
@@ -1342,6 +1344,24 @@ async fn check_out_fork_request(repo: String, number: u64) -> Result<String, Str
 #[tauri::command]
 async fn run_pipeline_again(repo: String, id: u64) -> Result<String, String> {
     blocking(move || forge::interactive(|| forge::pipelines::run_again(&PathBuf::from(repo), id))).await
+}
+
+/// The workflows and branches a new pipeline can run on.
+#[tauri::command]
+async fn pipeline_choices(repo: String) -> Result<forge::pipelines::RunChoices, String> {
+    blocking(move || forge::pipelines::run_choices(&PathBuf::from(repo))).await
+}
+
+/// A new pipeline file from a starter (GitHub: a workflow named `name`); its path in the work tree.
+#[tauri::command]
+async fn create_workflow(repo: String, name: String) -> Result<String, String> {
+    blocking(move || forge::pipelines::create_workflow(&PathBuf::from(repo), &name)).await
+}
+
+/// Start a pipeline on a branch (GitHub: the given workflow).
+#[tauri::command]
+async fn run_pipeline(repo: String, workflow: Option<String>, branch: String) -> Result<String, String> {
+    blocking(move || forge::interactive(|| forge::pipelines::run_new(&PathBuf::from(repo), workflow.as_deref(), &branch))).await
 }
 
 /// Notes for a release of `tag`, drafted from the commits since the tag before it.
@@ -1719,8 +1739,8 @@ pub fn run() {
             watch_repo,
             unwatch_repo,
             commit_file_diff,
-            add_github_account,
-            github_avatar,
+            add_forge_account,
+            forge_avatar,
             author_logins,
             gitignore_templates,
             create_repo,
@@ -1804,14 +1824,17 @@ pub fn run() {
             delete_profile,
             repo_identity,
             use_profile,
-            github_status,
+            forge_status,
             cached_forge_status,
-            github_sign_in,
             forge_sign_in,
+            forge_sign_in_again,
             remove_lock,
             fetch_request_head,
             check_out_fork_request,
             run_pipeline_again,
+            pipeline_choices,
+            run_pipeline,
+            create_workflow,
             release_draft,
             create_release,
             publish_release,

@@ -1,0 +1,9 @@
+{
+  "title": "New workflow",
+  "explained": "A starter that runs on push, pull requests and by hand. It opens in your IDE.",
+  "name": "Name",
+  "file": "Saved as {file}",
+  "noName": "Give it a name with letters or digits.",
+  "submit": "Create",
+  "created": "Created {file}"
+}

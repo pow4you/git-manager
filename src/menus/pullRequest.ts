@@ -2,7 +2,7 @@
 import type { PullRequest } from "@/api";
 import { t } from "@/i18n";
 import { forkBranch, useForgeWorkStore } from "@/stores/forgeWork";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
@@ -14,9 +14,9 @@ import { tidy } from "./types";
 export function pullRequestItems(pr: PullRequest): MenuEntry[] {
   const ops = useOperationsStore();
   const repo = useRepoStore();
-  const github = useGithubStore();
+  const forge = useForgeStore();
   const work = useForgeWorkStore();
-  const remote = github.status?.repo?.remote ?? "origin";
+  const remote = forge.status?.repo?.remote ?? "origin";
   const local = work.localBranchOf(pr);
   const inGraph = !!repo.graph?.rows.some((r) => r.hash === pr.headSha);
   const branch = pr.fork ? forkBranch(pr) : pr.head;
@@ -32,13 +32,13 @@ export function pullRequestItems(pr: PullRequest): MenuEntry[] {
     "separator",
     {
       icon: ICONS.pullRequest,
-      label: t("menus.pull.open", { ...github.words }),
+      label: t("menus.pull.open", { ...forge.words }),
       command: pr.url,
-      run: () => github.open(pr.url),
+      run: () => forge.open(pr.url),
     },
-    linkItem(t("menus.pull.link", { ...github.words }), pr.url, {
-      copy: t("menus.pull.copyLinkHint", { ...github.words }),
-      open: t("menus.pull.openHint", { ...github.words }),
+    linkItem(t("menus.pull.link", { ...forge.words }), pr.url, {
+      copy: t("menus.pull.copyLinkHint", { ...forge.words }),
+      open: t("menus.pull.openHint", { ...forge.words }),
     }),
     {
       icon: ICONS.copyName,
@@ -58,5 +58,5 @@ export function pullRequestItems(pr: PullRequest): MenuEntry[] {
 }
 
 export function openPullRequestMenu(pr: PullRequest, x: number, y: number) {
-  useMenuStore().open(x, y, `${useGithubStore().words.sign}${pr.number}`, pullRequestItems(pr));
+  useMenuStore().open(x, y, `${useForgeStore().words.sign}${pr.number}`, pullRequestItems(pr));
 }
