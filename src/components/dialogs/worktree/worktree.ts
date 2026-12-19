@@ -7,6 +7,7 @@ import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useWorktreesStore } from "@/stores/worktrees";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { newest } from "@/newest";
 
 /** New worktree: from what, with which new branch if any, into which folder. */
 function create(request: DialogRequest<"worktree">) {
@@ -31,15 +32,15 @@ function create(request: DialogRequest<"worktree">) {
 
   /** What the new folder is named after: the new branch, else what is checked out. */
   const folderFor = computed(() => (newBranch.value && branchName.value.trim()) || local?.branch || remote?.branch || start.slice(0, 7));
-  let folderToken = 0;
+  const folderToken = newest();
   watch(
     folderFor,
     async (name) => {
       if (folderEdited.value || !repos.current) return;
-      const mine = ++folderToken;
+      const mine = folderToken.begin();
       try {
         const path = await api.worktreeDefaultPath(repos.current.path, name);
-        if (mine === folderToken && !folderEdited.value) folder.value = path;
+        if (mine() && !folderEdited.value) folder.value = path;
       } catch {
         // Leave the field for the user.
       }

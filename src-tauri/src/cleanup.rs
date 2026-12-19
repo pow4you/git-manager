@@ -122,9 +122,8 @@ fn delete_one(repo: &Path, t: &Target) -> Result<String, String> {
     match (&*t.kind, &t.remote) {
         ("local", _) => {
             let full = format!("refs/heads/{}", t.branch);
-            let tip = git::run(repo, &["rev-parse", "--verify", "--quiet", &full])
-                .map_err(|_| "Branch no longer exists".to_string())?;
-            if tip.trim() != t.hash {
+            let tip = git::rev(repo, &full).ok_or("Branch no longer exists")?;
+            if tip != t.hash {
                 return Err(
                     "Branch has new commits since the list was loaded; refresh first".into(),
                 );
@@ -143,12 +142,13 @@ fn delete_one(repo: &Path, t: &Target) -> Result<String, String> {
                 )
                 .collect();
             let merged = bases.iter().any(|base| {
-                git::run(repo, &["merge-base", "--is-ancestor", &t.hash, base]).is_ok()
+                git::is_ancestor(repo, &t.hash, base).unwrap_or(false)
             });
             if !merged {
                 return Err("Not merged into the default branch; not deleting".into());
             }
             git::run(repo, &["branch", "-D", &t.branch])?;
+            let _ = crate::archive::keep_branch(repo, &t.branch, &t.hash, None);
             Ok(format!(
                 "Deleted {} (was {})",
                 t.branch,
@@ -159,6 +159,7 @@ fn delete_one(repo: &Path, t: &Target) -> Result<String, String> {
             // The lease makes the push fail if someone moved the branch in the meantime.
             let lease = format!("--force-with-lease=refs/heads/{}:{}", t.branch, t.hash);
             git::run(repo, &["push", &lease, remote, "--delete", &t.branch])?;
+            let _ = crate::archive::keep_branch(repo, &t.branch, &t.hash, Some(remote));
             Ok(format!("Deleted {remote}/{}", t.branch))
         }
         _ => Err("Unknown branch kind".into()),

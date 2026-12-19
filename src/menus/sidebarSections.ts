@@ -2,7 +2,7 @@
 // show, and giving them their natural heights back.
 import { t } from "@/i18n";
 import type { MessageKey } from "@/i18n";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useMenuStore } from "@/stores/menu";
 import type { SectionId } from "@/stores/sidebarSections";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
@@ -18,11 +18,12 @@ export const SECTION_TITLES: Record<SectionId, MessageKey> = {
   pipelines: "sidebar.sections.pipelines",
   tags: "sidebar.sections.tags",
   releases: "sidebar.sections.releases",
+  archive: "sidebar.sections.archive",
 };
 
 /** A section's name; requests are "Merge requests" on GitLab. */
 export function sectionTitle(id: SectionId): string {
-  if (id === "pulls" && useGithubStore().status?.repo?.kind === "gitlab") return t("sidebar.sections.merges");
+  if (id === "pulls" && useForgeStore().status?.repo?.kind === "gitlab") return t("sidebar.sections.merges");
   return t(SECTION_TITLES[id]);
 }
 

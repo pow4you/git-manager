@@ -127,6 +127,13 @@ pub(crate) fn retry(client: &Client, fr: &ForgeRepo, id: u64) -> Result<(), Stri
         .map(|_| ())
 }
 
+/// Start the project's pipeline on `branch`.
+pub(crate) fn run_pipeline(client: &Client, fr: &ForgeRepo, branch: &str) -> Result<(), String> {
+    client
+        .post(&format!("{}/pipeline", base(fr)), &serde_json::json!({ "ref": branch }))
+        .map(|_| ())
+}
+
 /// The newest releases.
 pub(crate) fn releases(client: &Client, fr: &ForgeRepo, count: usize) -> Result<Vec<Release>, String> {
     let v = client.get(&format!("{}/releases?per_page={count}", base(fr)))?;

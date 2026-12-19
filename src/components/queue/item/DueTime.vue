@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Element: when the item is due, and how long until then; kept current.
-import { ClockIcon } from "lucide-vue-next";
+import { ClockIcon } from "@lucide/vue";
 import { computed } from "vue";
 import type { QueueItem } from "@/api";
 import { useTick } from "@/composables/useTick";
@@ -13,11 +13,5 @@ const text = computed(() => (tick.value, `${formatWhen(props.item.due)} (${relat
 </script>
 
 <template>
-  <span><ClockIcon :size="12" class="clock" /> {{ text }}</span>
+  <span><ClockIcon :size="12" class="align-[-0.125rem]" /> {{ text }}</span>
 </template>
-
-<style scoped>
-.clock {
-  vertical-align: -0.125rem;
-}
-</style>

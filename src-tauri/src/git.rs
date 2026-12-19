@@ -11,8 +11,8 @@
 
 use std::collections::VecDeque;
 use std::io::Write;
-use std::path::Path;
-use std::process::{Command, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -221,10 +221,117 @@ fn observe_error(repo: &Path, args: &[&str], started: (u128, Instant), error: St
     error
 }
 
+// ----- finding git -----
+
+/// The git program found last; a miss is not kept, so Git installed while the app runs is found
+/// on the next call.
+static PROGRAM: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// The file name of the git program.
+const GIT_EXE: &str = if cfg!(windows) { "git.exe" } else { "git" };
+
+/// The git program: `git` on PATH, else a usual install that is not on PATH. Apps started from
+/// the Start menu, Finder or a desktop launcher often have a shorter PATH than a terminal, and
+/// people coming from GitHub Desktop may only have the copy it ships for itself.
+pub fn program() -> Option<PathBuf> {
+    let mut found = PROGRAM.lock().unwrap_or_else(|e| e.into_inner());
+    if found.as_ref().is_none_or(|p| !p.is_file()) {
+        *found = find_program();
+        if let Some(p) = &*found {
+            log::info!("using git at {}", p.display());
+        }
+    }
+    found.clone()
+}
+
+/// Look for git again on the next call: after installing or updating it.
+pub fn forget_program() {
+    *PROGRAM.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+/// Where git is, searched in order: PATH, then the usual install places.
+fn find_program() -> Option<PathBuf> {
+    let on_path = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).map(|d| d.join(GIT_EXE)).collect::<Vec<_>>())
+        .unwrap_or_default();
+    on_path
+        .into_iter()
+        .chain(known_places())
+        .find(|p| p.is_file())
+}
+
+/// Usual install places of git that may not be on PATH.
+#[cfg(windows)]
+fn known_places() -> Vec<PathBuf> {
+    let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
+    let mut out = Vec::new();
+    // Git for Windows: for all users, then for this user only.
+    for k in ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"] {
+        if let Some(d) = env(k) {
+            out.push(d.join(r"Git\cmd\git.exe"));
+        }
+    }
+    if let Some(local) = env("LOCALAPPDATA") {
+        out.push(local.join(r"Programs\Git\cmd\git.exe"));
+        // Scoop.
+        if let Some(home) = env("USERPROFILE") {
+            out.push(home.join(r"scoop\apps\git\current\cmd\git.exe"));
+        }
+        // GitHub Desktop's own copy, newest version first: app-3.4.9\resources\app\git.
+        let desktop = local.join("GitHubDesktop");
+        let mut versions: Vec<(Vec<u32>, PathBuf)> = std::fs::read_dir(&desktop)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                let version = name.strip_prefix("app-")?;
+                let parts = version.split('.').map(|n| n.parse().unwrap_or(0)).collect();
+                Some((parts, e.path().join(r"resources\app\git\cmd\git.exe")))
+            })
+            .collect();
+        versions.sort_by(|a, b| b.0.cmp(&a.0));
+        out.extend(versions.into_iter().map(|(_, p)| p));
+    }
+    out
+}
+
+/// Usual install places of git that may not be on PATH (Homebrew, the system, Nix).
+#[cfg(not(windows))]
+fn known_places() -> Vec<PathBuf> {
+    [
+        "/opt/homebrew/bin/git",
+        "/usr/local/bin/git",
+        "/usr/bin/git",
+        "/run/current-system/sw/bin/git",
+    ]
+    .into_iter()
+    .map(PathBuf::from)
+    .collect()
+}
+
+/// The error when git cannot be started: for a missing git, what to do about it.
+fn spawn_error(e: std::io::Error) -> String {
+    if e.kind() == std::io::ErrorKind::NotFound {
+        NOT_INSTALLED.to_string()
+    } else {
+        format!("Could not run git: {e}")
+    }
+}
+
+/// The error when no git is found; the frontend offers the download page on it.
+pub const NOT_INSTALLED: &str =
+    "Git is not installed, or Git Manager cannot find it. Install it from https://git-scm.com/downloads, then try again.";
+
+/// Whether `err` says git could not be started at all, as opposed to git saying no.
+pub fn not_started(err: &str) -> bool {
+    err == NOT_INSTALLED || err.starts_with("Could not run git:")
+}
+
 /// The base command: `git -C <repo>` with stable-output `-c` options, no terminal prompts and,
 /// on Windows, no console window.
 fn command(repo: &Path, args: &[&str]) -> Command {
-    let mut cmd = Command::new("git");
+    let mut cmd = Command::new(program().unwrap_or_else(|| PathBuf::from("git")));
     cmd.arg("-C")
         .arg(repo)
         .args([
@@ -311,16 +418,99 @@ fn browses(args: &[&str]) -> bool {
     )
 }
 
-/// The error when the git executable cannot be started.
-const SPAWN_ERROR: &str = "Could not run git (is it installed and on PATH?)";
+/// How long a command waits for a lock file another program holds: an IDE's or a terminal's
+/// `git status` holds `index.lock` for a moment, a fetch holds a ref's lock while it writes it.
+const LOCK_WAIT: Duration = Duration::from_secs(5);
+
+/// The start of the line that names a lock file left behind by a git program that stopped
+/// (crashed or was killed); the frontend offers to remove it (see [`remove_lock`]).
+pub const LOCKED: &str = "locked: ";
+
+/// The lock file of git's "Unable to create '<path>': File exists." error.
+fn held_lock(stderr: &str) -> Option<PathBuf> {
+    const BEFORE: &str = "Unable to create '";
+    let start = stderr.find(BEFORE)? + BEFORE.len();
+    let len = stderr[start..].find("': File exists")?;
+    let path = &stderr[start..start + len];
+    path.ends_with(".lock").then(|| PathBuf::from(path))
+}
+
+/// Whether `lock` is gone by `deadline`.
+fn released(lock: &Path, deadline: Instant) -> bool {
+    while lock.exists() {
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    true
+}
+
+/// The error for a lock file still there after [`LOCK_WAIT`].
+fn left_behind(lock: &Path) -> String {
+    format!(
+        "Git cannot change this repository: a git program that stopped left its lock file behind.\n{LOCKED}{}",
+        lock.display()
+    )
+}
+
+/// Run one git invocation (`attempt`) and, while it fails on a lock file another program
+/// holds, run it again once that program lets go. git takes its locks before it changes
+/// anything, so a failed attempt left nothing to undo. A lock still there after [`LOCK_WAIT`]
+/// was left by a git program that stopped: the error then says so and names it.
+fn waiting_for_locks(attempt: impl Fn() -> Result<Output, String>) -> Result<Output, String> {
+    let deadline = Instant::now() + LOCK_WAIT;
+    for _ in 0..100 {
+        let out = attempt()?;
+        if out.status.success() {
+            return Ok(out);
+        }
+        let Some(lock) = held_lock(&String::from_utf8_lossy(&out.stderr)) else {
+            return Ok(out);
+        };
+        if !released(&lock, deadline) {
+            return Ok(Output { stderr: left_behind(&lock).into_bytes(), ..out });
+        }
+    }
+    attempt()
+}
+
+/// Remove a lock file a git program that stopped left behind (Remove lock file, on an error
+/// with [`LOCKED`]). Only a `.lock` file in this repository's git directories, and not one
+/// written in the last few seconds: that one belongs to a program still running.
+pub fn remove_lock(repo: &Path, lock: &Path) -> Result<(), String> {
+    let dirs = run(repo, &["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"])?;
+    let inside = |dir: &str| {
+        let dir = std::fs::canonicalize(dir.trim()).ok();
+        let lock = std::fs::canonicalize(lock).ok();
+        matches!((dir, lock), (Some(d), Some(l)) if l.starts_with(&d))
+    };
+    if lock.extension().is_none_or(|e| e != "lock") || !dirs.lines().any(inside) {
+        return Err(format!("{} is not a lock file of this repository.", lock.display()));
+    }
+    let age = std::fs::metadata(lock)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .unwrap_or_default();
+    if age < Duration::from_secs(3) {
+        return Err("A git program is using the repository right now. Try again in a moment.".into());
+    }
+    std::fs::remove_file(lock).map_err(|e| format!("Could not remove {}: {e}", lock.display()))?;
+    log::warn!("removed the lock file {} that a git program left behind", lock.display());
+    Ok(())
+}
 
 /// Run `git -C <repo> <args>` and return raw stdout, or stderr as the error.
 pub fn run_raw(repo: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
-    let started = start();
-    let out = command(repo, args)
-        .output()
-        .map_err(|e| observe_error(repo, args, started, format!("{SPAWN_ERROR}: {e}")))?;
-    observe_output(repo, args, started, &out);
+    let out = waiting_for_locks(|| {
+        let started = start();
+        let out = command(repo, args)
+            .output()
+            .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
+        observe_output(repo, args, started, &out);
+        Ok(out)
+    })?;
     finish(args, out)
 }
 
@@ -332,12 +522,15 @@ pub fn run(repo: &Path, args: &[&str]) -> Result<String, String> {
 /// Run git with extra environment variables (editors for `git rebase -i`). Rebase reports
 /// conflicts on stdout, so the error carries stdout and stderr together.
 pub fn run_env(repo: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<String, String> {
-    let started = start();
-    let out = command(repo, args)
-        .envs(env.iter().copied())
-        .output()
-        .map_err(|e| observe_error(repo, args, started, format!("{SPAWN_ERROR}: {e}")))?;
-    observe_output(repo, args, started, &out);
+    let out = waiting_for_locks(|| {
+        let started = start();
+        let out = command(repo, args)
+            .envs(env.iter().copied())
+            .output()
+            .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
+        observe_output(repo, args, started, &out);
+        Ok(out)
+    })?;
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     if out.status.success() {
         Ok(stdout)
@@ -362,7 +555,7 @@ pub fn run_with_input_raw(repo: &Path, args: &[&str], input: &[u8]) -> Result<Ve
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| observe_error(repo, args, started, format!("{SPAWN_ERROR}: {e}")))?;
+        .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
     let mut stdin = child.stdin.take().ok_or("no stdin")?;
     let input = input.to_vec();
     // Write on another thread: cat-file answers while reading, and a full stdout pipe would
@@ -383,35 +576,41 @@ pub fn run_with_input_env(
     input: &[u8],
     env: &[(&str, &str)],
 ) -> Result<String, String> {
-    let started = start();
-    let mut child = command(repo, args)
-        .envs(env.iter().copied())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| observe_error(repo, args, started, format!("{SPAWN_ERROR}: {e}")))?;
-    child
-        .stdin
-        .take()
-        .ok_or("no stdin")?
-        .write_all(input)
-        .map_err(|e| observe_error(repo, args, started, e.to_string()))?;
-    let out = child
-        .wait_with_output()
-        .map_err(|e| observe_error(repo, args, started, e.to_string()))?;
-    observe_output(repo, args, started, &out);
+    let out = waiting_for_locks(|| {
+        let started = start();
+        let mut child = command(repo, args)
+            .envs(env.iter().copied())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
+        child
+            .stdin
+            .take()
+            .ok_or("no stdin")?
+            .write_all(input)
+            .map_err(|e| observe_error(repo, args, started, e.to_string()))?;
+        let out = child
+            .wait_with_output()
+            .map_err(|e| observe_error(repo, args, started, e.to_string()))?;
+        observe_output(repo, args, started, &out);
+        Ok(out)
+    })?;
     finish(args, out).map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
 /// Run git and return `(exit code, stdout)` without treating a non-zero exit as an error.
 /// For commands whose exit code carries meaning, like `git merge-tree` (1 = conflicts).
 pub fn run_status(repo: &Path, args: &[&str]) -> Result<(i32, String), String> {
-    let started = start();
-    let out = command(repo, args)
-        .output()
-        .map_err(|e| observe_error(repo, args, started, format!("{SPAWN_ERROR}: {e}")))?;
-    observe_output(repo, args, started, &out);
+    let out = waiting_for_locks(|| {
+        let started = start();
+        let out = command(repo, args)
+            .output()
+            .map_err(|e| observe_error(repo, args, started, spawn_error(e)))?;
+        observe_output(repo, args, started, &out);
+        Ok(out)
+    })?;
     let code = out.status.code().unwrap_or(-1);
     if code > 1 {
         return finish(args, out).map(|_| (code, String::new()));
@@ -422,6 +621,41 @@ pub fn run_status(repo: &Path, args: &[&str]) -> Result<(i32, String), String> {
 /// Like `run`, but a failing command yields `None` instead of an error.
 pub fn try_run(repo: &Path, args: &[&str]) -> Option<String> {
     run(repo, args).ok()
+}
+
+// ----- Small reads every module needs -----
+
+/// The full hash `what` resolves to; None when it does not resolve.
+pub fn rev(repo: &Path, what: &str) -> Option<String> {
+    try_run(repo, &["rev-parse", "--verify", "--quiet", what]).map(|s| s.trim().to_string())
+}
+
+/// The commit `what` names, tags peeled; None when it names no commit.
+pub fn commit_of(repo: &Path, what: &str) -> Option<String> {
+    rev(repo, &format!("{what}^{{commit}}"))
+}
+
+/// The tip of the local branch `name`, or an error naming it.
+pub fn branch_tip(repo: &Path, name: &str) -> Result<String, String> {
+    rev(repo, &format!("refs/heads/{name}")).ok_or_else(|| format!("{name} is not a local branch."))
+}
+
+/// Whether commit `a` is an ancestor of `b`, or the same commit. An error only when git cannot
+/// answer (a name that is no commit, git missing).
+pub fn is_ancestor(repo: &Path, a: &str, b: &str) -> Result<bool, String> {
+    Ok(run_status(repo, &["merge-base", "--is-ancestor", a, b])?.0 == 0)
+}
+
+/// A commit's subject line; empty when it cannot be read.
+pub fn subject(repo: &Path, hash: &str) -> String {
+    try_run(repo, &["log", "-1", "--format=%s", hash])
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
+}
+
+/// The repository's git directory as an absolute path (a worktree's own, not the shared one).
+pub fn git_dir(repo: &Path) -> Result<PathBuf, String> {
+    Ok(PathBuf::from(run(repo, &["rev-parse", "--absolute-git-dir"])?.trim()))
 }
 
 /// Split git output on a record separator, dropping empty records.
@@ -445,6 +679,28 @@ pub fn run_progress_cancel(
     on_line: &mut dyn FnMut(&str),
     cancel: &AtomicBool,
 ) -> Result<(), String> {
+    // A fetch that finds a ref's lock held waits for it, as in `waiting_for_locks`.
+    let deadline = Instant::now() + LOCK_WAIT;
+    for _ in 0..100 {
+        match run_progress_once(dir, args, on_line, cancel) {
+            Err(e) => match held_lock(&e) {
+                Some(lock) if released(&lock, deadline) => continue,
+                Some(lock) => return Err(left_behind(&lock)),
+                None => return Err(e),
+            },
+            ok => return ok,
+        }
+    }
+    run_progress_once(dir, args, on_line, cancel)
+}
+
+/// One run of [`run_progress_cancel`].
+fn run_progress_once(
+    dir: &Path,
+    args: &[&str],
+    on_line: &mut dyn FnMut(&str),
+    cancel: &AtomicBool,
+) -> Result<(), String> {
     let started = start();
     let mut cmd = command(dir, args);
     // Its own process group, so Cancel stops git's helpers too (see `kill_tree`).
@@ -455,7 +711,7 @@ pub fn run_progress_cancel(
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| observe_error(dir, args, started, format!("{SPAWN_ERROR}: {e}")))?;
+        .map_err(|e| observe_error(dir, args, started, spawn_error(e)))?;
     let mut stderr = child.stderr.take().ok_or("no stderr")?;
     let child = Mutex::new(child);
     let done = AtomicBool::new(false);
@@ -613,6 +869,13 @@ mod tests {
         assert!(!only_reads(&["push", "origin", "main"]));
         assert!(!only_reads(&["commit", "-F", "-"]));
         assert!(only_reads(&["stash", "list"]));
+    }
+
+    #[test]
+    fn finds_the_lock_git_could_not_take() {
+        let err = "fatal: Unable to create 'C:/r/.git/index.lock': File exists.\n\nAnother git process seems to be running";
+        assert_eq!(held_lock(err), Some(PathBuf::from("C:/r/.git/index.lock")));
+        assert_eq!(held_lock("fatal: not a git repository"), None);
     }
 
     #[test]

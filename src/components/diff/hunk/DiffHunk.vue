@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Box: one hunk: its head (the box that stages or unstages all of it, not for a commit's file, and
 // git's @@ line), then its lines.
-import { CheckIcon } from "lucide-vue-next";
+import { CheckIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { cn } from "@/cn";
 import type { SectionName } from "@/composables/useDiff";

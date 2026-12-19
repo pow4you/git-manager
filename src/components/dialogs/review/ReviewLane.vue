@@ -1,54 +1,51 @@
 <script setup lang="ts">
-// Box: one branch: its head, then its commits from left to right, and Add commit.
+// Box: one branch: its head (its name, to edit when it is new; what kind it is; Move to the
+// checked-out branch; why its commits go there), then its commits from left to right, and Add
+// commit.
+import { GitBranchIcon, PlusIcon } from "@lucide/vue";
 import { t } from "@/i18n";
+import Button from "@/components/ui/Button.vue";
 import CommitColumn from "./CommitColumn.vue";
-import LaneHead from "./LaneHead.vue";
-import { type LaneState, useReview } from "./review";
+import MiniButton from "./MiniButton.vue";
+import { HERE, type LaneState, useReview } from "./review";
 
 defineProps<{ lane: LaneState }>();
 const r = useReview();
 </script>
 
 <template>
-  <div class="lane" :class="lane.kind">
-    <LaneHead :lane="lane" />
-    <div class="lane-cols">
+  <div
+    class="lane flex-none flex flex-col gap-5 min-h-0 p-5 border border-border border-t-[0.1875rem] rounded-8"
+    :class="lane.kind === 'new' || lane.kind === 'existing' ? 'border-t-accent' : 'border-t-muted'"
+  >
+    <div class="lane-head max-w-[45rem] py-0 px-2">
+      <div class="flex items-center gap-5 font-semibold">
+        <GitBranchIcon :size="13" />
+        <input
+          v-if="lane.kind === 'new'"
+          v-model="lane.branch"
+          class="min-w-[14rem] py-px px-5 font-mono text-13 [font-weight:inherit] leading-[inherit] text-inherit bg-bg border border-accent rounded-8"
+          spellcheck="false"
+          :disabled="r.busy"
+          :aria-label="t('dialogs.review.newBranchName')"
+        />
+        <span v-else class="font-mono text-12">{{ lane.branch || t("dialogs.review.detached") }}</span>
+        <span class="font-normal text-12 text-muted">{{ r.laneLine(lane) }}</span>
+        <span class="flex-1" />
+        <MiniButton
+          v-if="lane.id !== HERE"
+          :disabled="r.busy"
+          :title="t('dialogs.review.foldTitle', { branch: r.branch ?? '' })"
+          @click="r.foldLane(lane.id)"
+        >
+          {{ t("dialogs.review.fold", { branch: r.branch ?? "" }) }}
+        </MiniButton>
+      </div>
+      <p v-if="lane.reason" class="mt-2 mx-0 mb-0 text-12 text-muted">{{ lane.reason }}</p>
+    </div>
+    <div class="flex-1 min-h-0 flex gap-8 items-stretch">
       <CommitColumn v-for="g in r.groupsOf(lane.id)" :key="g.id" :group="g" />
-      <button class="add-col" :disabled="r.busy" @click="r.newGroup(lane.id)">{{ t("dialogs.review.addCommit") }}</button>
+      <Button class="flex-none self-start" :disabled="r.busy" @click="r.newGroup(lane.id)"><PlusIcon :size="14" aria-hidden="true" />{{ t("dialogs.review.addCommit") }}</Button>
     </div>
   </div>
 </template>
-
-<style scoped>
-/* One branch: its name, where it starts, why the commits go there, then its commits. */
-.lane {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s5);
-  min-height: 0;
-  padding: var(--s5);
-  border: 0.0625rem solid var(--border);
-  border-top: 0.1875rem solid var(--text-muted);
-  border-radius: var(--radius);
-}
-
-.lane.new,
-.lane.existing {
-  border-top-color: var(--accent);
-}
-
-.lane-cols {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-
-  gap: var(--s8);
-  align-items: stretch;
-}
-
-.add-col {
-  flex: 0 0 auto;
-  align-self: flex-start;
-}
-</style>

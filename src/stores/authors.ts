@@ -3,6 +3,7 @@ import { ref, watch } from "vue";
 import { api } from "@/api";
 import { useReposStore } from "./repos";
 import { useSettingsStore } from "./settings";
+import { newest } from "@/newest";
 
 /** How long to wait after scrolling before asking for the logins of the rows in view. */
 const DELAY = 300;
@@ -20,12 +21,12 @@ export const useAuthorsStore = defineStore("authors", () => {
   /** email -> a commit hash by that author, waiting for the next request. */
   const pending = new Map<string, string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let token = 0;
+  const token = newest();
 
   watch(
     () => repos.current?.path,
     () => {
-      token++;
+      token.drop();
       logins.value = {};
       asked.clear();
       pending.clear();
@@ -50,10 +51,10 @@ export const useAuthorsStore = defineStore("authors", () => {
     const rows = [...pending].map(([email, hash]) => [hash, email] as [string, string]);
     for (const [email] of pending) asked.add(email);
     pending.clear();
-    const mine = token;
+    const mine = token.still();
     try {
       const found = await api.authorLogins(repo, rows);
-      if (mine === token) logins.value = { ...logins.value, ...found };
+      if (mine()) logins.value = { ...logins.value, ...found };
     } catch {
       // No pictures: initials stay.
     }

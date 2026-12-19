@@ -53,10 +53,12 @@ fn classify(path: &Path, work: &Path, git_dir: &Path) -> Option<Kind> {
     if let Ok(rel) = path.strip_prefix(git_dir) {
         let first = rel.components().next()?.as_os_str().to_str()?;
         let name = path.file_name()?.to_str()?;
-        if matches!(
-            first,
-            "objects" | "logs" | "hooks" | "lfs" | "git-manager" | "FETCH_HEAD"
-        ) || name.ends_with(".lock")
+        // Git Manager's own files (`git-manager/`, the private indexes a commit is staged in)
+        // change nothing the user sees: staging a commit wrote one per file, and each write set
+        // off a refresh of everything while the commit ran.
+        if matches!(first, "objects" | "logs" | "hooks" | "lfs" | "FETCH_HEAD")
+            || first.starts_with("git-manager")
+            || name.ends_with(".lock")
         {
             return None;
         }
@@ -113,7 +115,7 @@ fn summarize(repo: &str, work: &Path, git_dir: &Path, paths: &[PathBuf]) -> Opti
 }
 
 fn absolute_git_dir(work: &Path) -> Result<PathBuf, String> {
-    let p = PathBuf::from(git::run(work, &["rev-parse", "--absolute-git-dir"])?.trim());
+    let p = git::git_dir(work)?;
     Ok(p.canonicalize().unwrap_or(p))
 }
 
@@ -229,6 +231,8 @@ mod tests {
         );
         assert_eq!(classify(Path::new("/r/.git/logs/HEAD"), work, g), None);
         assert_eq!(classify(Path::new("/r/.git/index.lock"), work, g), None);
+        assert_eq!(classify(Path::new("/r/.git/git-manager-stage-index"), work, g), None);
+        assert_eq!(classify(Path::new("/r/.git/git-manager/stage-1/0"), work, g), None);
         assert_eq!(
             classify(Path::new("/r/.git/refs/heads/main.lock"), work, g),
             None

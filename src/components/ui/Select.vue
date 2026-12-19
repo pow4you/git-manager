@@ -4,7 +4,7 @@
 // letters work as in a native select. Behaviour from Reka UI's Select; Escape goes through our layer
 // stack (src/layers.ts), so it closes the list and not the view behind it. The options come as a list
 // (options) or as SelectOption elements in the slot; one may be "" (none).
-import { ChevronDownIcon } from "lucide-vue-next";
+import { ChevronDownIcon } from "@lucide/vue";
 import { SelectContent, SelectRoot, SelectTrigger, SelectValue, SelectViewport } from "reka-ui";
 import { ref } from "vue";
 import { useEscapeLayer } from "@/layers";

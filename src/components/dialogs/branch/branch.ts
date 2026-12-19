@@ -6,6 +6,7 @@ import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { newest } from "@/newest";
 
 /**
  * New branch (from the current branch, any branch, or a commit picked in the graph) and rename.
@@ -48,16 +49,16 @@ function create(req: DialogRequest<"branch">) {
   const problem = ref<string | null>(null);
   const checking = ref(false);
   let timer = 0;
-  let token = 0;
+  const token = newest();
   watch(
     name,
     (value) => {
       clearTimeout(timer);
       checking.value = true;
-      const mine = ++token;
+      const mine = token.begin();
       timer = window.setTimeout(async () => {
         const p = await api.branchNameProblem(path, value.trim(), mode === "rename" ? from : null).catch(() => null);
-        if (mine !== token) return;
+        if (!mine()) return;
         problem.value = value.trim() || mode === "rename" ? p : null;
         checking.value = false;
       }, 150);

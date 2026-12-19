@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: put a branch under a parent branch (any local branch that is not under this one), or back
 // at the top. No commits move.
+import { CheckIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
@@ -28,7 +29,7 @@ const p = provideParent(props.request);
     <CommandLine>git config branch.{{ p.branch }}.gm-parent {{ p.parent || "--unset" }}</CommandLine>
     <template #footer>
       <CancelButton :busy="p.busy" @click="p.close" />
-      <Button variant="primary" :disabled="p.busy || p.parent === p.current" @click="p.submit">{{ t("common.save") }}</Button>
+      <Button variant="primary" :disabled="p.busy || p.parent === p.current" @click="p.submit"><CheckIcon :size="14" aria-hidden="true" />{{ t("common.save") }}</Button>
     </template>
   </DialogShell>
 </template>

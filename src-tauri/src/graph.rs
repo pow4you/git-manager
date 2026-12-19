@@ -661,9 +661,7 @@ fn snapshot(repo: &Path, opts: &Options) -> Snapshot {
             ],
         )
         .unwrap_or_default();
-        let head = git::try_run(repo, &["rev-parse", "--verify", "--quiet", "HEAD"])
-            .map(|h| h.trim().to_string())
-            .filter(|h| !h.is_empty());
+        let head = git::rev(repo, "HEAD");
         let detached = head.is_some()
             && git::try_run(repo, &["symbolic-ref", "--quiet", "HEAD"]).is_none();
         let trunk = crate::branches::default_tip(repo);
@@ -714,11 +712,7 @@ fn tags_outside(repo: &Path, head: Option<&str>, trunk: Option<&str>) -> Result<
                 ["commit", hash, ..] => Some(hash.to_string()),
                 ["tag", _, "commit", hash] => Some(hash.to_string()),
                 // A tag of a tag (rare): peel it all the way; nothing when it ends at no commit.
-                ["tag", _, "tag", hash] => git::try_run(
-                    repo,
-                    &["rev-parse", "--verify", "--quiet", &format!("{hash}^{{commit}}")],
-                )
-                .map(|h| h.trim().to_string()),
+                ["tag", _, "tag", hash] => git::commit_of(repo, hash),
                 // Tags of trees or blobs are not history.
                 _ => None,
             }

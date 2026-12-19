@@ -17,7 +17,7 @@ const TONES = {
 </script>
 
 <template>
-  <span class="badge inline-flex shrink-0 items-center px-5 rounded-full text-10 leading-pill whitespace-nowrap align-middle" :class="TONES[props.tone]" :title="title"
+  <span class="inline-flex shrink-0 items-center px-5 rounded-full text-10 leading-pill whitespace-nowrap align-middle" :class="TONES[props.tone]" :title="title"
     ><slot
   /></span>
 </template>

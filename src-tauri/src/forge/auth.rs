@@ -1,7 +1,9 @@
 //! Sign-ins through Git Credential Manager: which login a repository uses on a host, and that
 //! login's token, cached in memory for the session only. GCM shows its own sign-in window when
 //! it has no token yet (OAuth on github.com and gitlab.com, a personal access token for
-//! self-hosted GitLab).
+//! self-hosted GitLab), but only for what the user clicked ([`interactive`]): everything else
+//! (pull requests and checks on start, the clone list, pictures) asks GCM for a stored token
+//! only, and without one says "not signed in" with a Sign in button.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -32,6 +34,27 @@ fn approved() -> &'static Mutex<HashSet<String>> {
     SET.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
+thread_local! {
+    /// Set while [`interactive`] runs: GCM may show its sign-in window.
+    static INTERACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f`, the work of something the user clicked, with GCM allowed to show its sign-in window
+/// when it has no token. Without this GCM is told never to (`GCM_INTERACTIVE=never`).
+pub fn interactive<T>(f: impl FnOnce() -> T) -> T {
+    let before = INTERACTIVE.with(|i| i.replace(true));
+    let out = f();
+    INTERACTIVE.with(|i| i.set(before));
+    out
+}
+
+/// The start of the error of a request whose account has no stored sign-in; the frontend
+/// shows Sign in next to it.
+pub const NOT_SIGNED_IN: &str = "not-signed-in";
+
+/// Held while GCM's sign-in runs, so requests that start together open one window, not one each.
+static SIGNING_IN: Mutex<()> = Mutex::new(());
+
 /// The login the repository is set up with on `host` (`credential.https://<host>.username`).
 pub fn login_of(repo: &Path, host: &Host) -> Option<String> {
     git::try_run(repo, &["config", "--get", &credential_key(&host.name)])
@@ -57,11 +80,19 @@ pub(crate) fn field<'a>(out: &'a str, name: &str) -> Option<&'a str> {
 }
 
 /// `git credential fill` for a host: the username GCM answered with (or `login`) and the token.
-pub(crate) fn fill(dir: &Path, host: &Host, login: &str) -> Result<(String, String), String> {
-    let out = git::run_with_input(
+/// Without `window` GCM answers from its store only and never shows its sign-in.
+pub(crate) fn fill(
+    dir: &Path,
+    host: &Host,
+    login: &str,
+    window: bool,
+) -> Result<(String, String), String> {
+    let quiet: &[(&str, &str)] = if window { &[] } else { &[("GCM_INTERACTIVE", "never")] };
+    let out = git::run_with_input_env(
         dir,
         &["credential", "fill"],
         request(&host.name, login).as_bytes(),
+        quiet,
     )
     .map_err(|e| format!("Could not get a {} sign-in: {e}", host.kind.label()))?;
     let token = field(&out, "password")
@@ -107,15 +138,44 @@ pub(crate) fn cached(host: &Host, login: &str) -> Option<String> {
         .cloned()
 }
 
-/// The token of an account: from the session cache, else from `git credential fill` (GCM may
-/// show its sign-in).
+/// The token of an account: from the session cache, else from `git credential fill`. GCM shows
+/// its sign-in only inside [`interactive`]; elsewhere a missing sign-in is a [`NOT_SIGNED_IN`]
+/// error.
 pub(crate) fn token(dir: &Path, host: &Host, login: &str) -> Result<String, String> {
     if let Some(t) = cached(host, login) {
         return Ok(t);
     }
-    let (_, token) = fill(dir, host, login)?;
-    remember(host, login, &token);
-    Ok(token)
+    let window = INTERACTIVE.with(|i| i.get());
+    let _one_window = SIGNING_IN.lock().unwrap_or_else(|e| e.into_inner());
+    // Another request may have signed in while this one waited.
+    if let Some(t) = cached(host, login) {
+        return Ok(t);
+    }
+    match fill(dir, host, login, window) {
+        Ok((_, token)) => {
+            remember(host, login, &token);
+            Ok(token)
+        }
+        Err(e) if window => Err(e),
+        Err(e) => {
+            log::info!("no stored sign-in for {login} on {}: {e}", host.name);
+            Err(format!(
+                "{NOT_SIGNED_IN}: Not signed in to {} as {login}.",
+                host.kind.label()
+            ))
+        }
+    }
+}
+
+/// Sign in to the repository's forge as its login, showing GCM's window when needed (the Sign
+/// in button next to a "not signed in" error).
+pub fn sign_in(repo: &Path) -> Result<(), String> {
+    let host = account_host(repo);
+    let login = login_of(repo, &host).ok_or(format!(
+        "This repo has no {} login. Choose a profile first.",
+        host.kind.label()
+    ))?;
+    interactive(|| token(repo, &host, &login)).map(|_| ())
 }
 
 /// Forget an account's token, so the next call asks GCM again.
@@ -138,7 +198,7 @@ pub fn sign_in_again(repo: &Path) -> Result<(), String> {
         &["credential", "reject"],
         request(&host.name, &login).as_bytes(),
     )?;
-    token(repo, &host, &login).map(|_| ())
+    interactive(|| token(repo, &host, &login)).map(|_| ())
 }
 
 #[cfg(test)]

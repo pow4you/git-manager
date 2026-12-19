@@ -78,7 +78,7 @@ function drag(e: PointerEvent) {
 
 <template>
   <div
-    class="row flex overflow-x-clip overflow-y-visible items-center pr-13 cursor-default"
+    class="row flex overflow-x-clip transition-[background-color] overflow-y-visible items-center pr-13 cursor-default"
     :class="[
       selected ? 'selected bg-bg-selected shadow-[var(--selected-mark)]' : 'hover:bg-bg-hover',
       { worktree: isWorkTree, 'unmatched *:opacity-35': dimmed, stash: !!row.stash, match: matched },

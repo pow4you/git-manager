@@ -21,6 +21,14 @@ describe("shortcuts", () => {
     expect(press("0")).toBe("selectHead");
   });
 
+  it("zooms with Ctrl+= or Ctrl++, Ctrl+- and Ctrl+Shift+0", () => {
+    expect(press("=")).toBe("zoomIn");
+    expect(press("+", { shift: true })).toBe("zoomIn");
+    expect(press("-")).toBe("zoomOut");
+    expect(shortcutFor({ key: ")", code: "Digit0", ctrlKey: true, metaKey: false, altKey: false, shiftKey: true })).toBe("zoomReset");
+    expect(shortcutFor({ key: "0", code: "Digit0", ctrlKey: true, metaKey: false, altKey: false, shiftKey: false })).toBe("selectHead");
+  });
+
   it("ignores Alt and keys without Ctrl", () => {
     expect(press("k", { alt: true })).toBeNull();
     expect(shortcutFor({ key: "k", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false })).toBeNull();

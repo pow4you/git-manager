@@ -4,21 +4,23 @@ import { api, errorText } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext } from "../shared/dialogContext";
+import { newest } from "@/newest";
 
-/** Create pull request: the base, a draft title and description from the commits, and opening it. */
+/** Create pull request: the base, a draft title and description from the commits, pushing the
+ * branch first (asked when the remote has it but is behind), and opening it. */
 function create(request: DialogRequest<"createPr">) {
   const dialogs = useDialogsStore();
-  const github = useGithubStore();
+  const forge = useForgeStore();
   const repo = useRepoStore();
   const repoPath = useReposStore().current?.path ?? "";
   const branch = request.branch;
-  const bases = github.prBases(branch);
-  const forgeRepo = github.status?.repo;
+  const bases = forge.prBases(branch);
+  const forgeRepo = forge.status?.repo;
   const repoName = forgeRepo ? `${forgeRepo.owner}/${forgeRepo.name}` : "";
   const close = () => dialogs.close(request);
 
@@ -27,6 +29,8 @@ function create(request: DialogRequest<"createPr">) {
   const title = ref("");
   const body = ref("");
   const asDraft = ref(false);
+  /** Push the commits the remote lacks first; asked when the branch is there but behind. */
+  const push = ref(true);
   /** The title or description was edited: a new base keeps them. */
   const touched = ref(false);
   const loading = ref(false);
@@ -35,32 +39,35 @@ function create(request: DialogRequest<"createPr">) {
   const step = ref("");
   const error = ref<string | null>(null);
 
-  let token = 0;
+  const token = newest();
   watch(
     base,
     async (b) => {
-      const mine = ++token;
+      const mine = token.begin();
       loading.value = true;
       error.value = null;
       try {
         const d = await api.prDraft(repoPath, branch, b);
-        if (mine !== token) return;
+        if (!mine()) return;
         draft.value = d;
         if (!touched.value) {
           title.value = d.title;
           body.value = d.body;
         }
       } catch (e) {
-        if (mine === token) error.value = errorText(e);
+        if (mine()) error.value = errorText(e);
       } finally {
-        if (mine === token) loading.value = false;
+        if (mine()) loading.value = false;
       }
     },
     { immediate: true },
   );
 
-  /** The branch has commits the remote does not: they are pushed first. */
-  const needsPush = computed(() => !!draft.value && (draft.value.unpushed > 0 || !draft.value.onRemote));
+  /** The remote has the branch but not all of it: whether to push first is up to the user. */
+  const canSkipPush = computed(() => !!draft.value && draft.value.onRemote && draft.value.unpushed > 0);
+  /** Pushed before the request opens: always when the remote lacks the branch (the forge needs
+   * it), else when asked. */
+  const needsPush = computed(() => !!draft.value && (!draft.value.onRemote || (canSkipPush.value && push.value)));
   const canCreate = computed(
     () => !busy.value && !loading.value && !!draft.value && draft.value.commits > 0 && !!title.value.trim(),
   );
@@ -75,12 +82,12 @@ function create(request: DialogRequest<"createPr">) {
         await api.pushBranch(repoPath, branch);
         void repo.refresh();
       }
-      step.value = t("dialogs.createPr.opening", { ...github.words });
+      step.value = t("dialogs.createPr.opening", { ...forge.words });
       const pr = await api.createPr(repoPath, branch, base.value, title.value, body.value, asDraft.value);
       close();
-      useNoticesStore().say(t("operations.prOpened", { number: pr.number, title: pr.title, ...github.words }), { url: pr.url });
+      useNoticesStore().say(t("operations.prOpened", { number: pr.number, title: pr.title, ...forge.words }), { url: pr.url });
       await repo.refresh();
-      await github.load();
+      await forge.load();
     } catch (e) {
       error.value = errorText(e);
     } finally {
@@ -98,6 +105,8 @@ function create(request: DialogRequest<"createPr">) {
     title,
     body,
     asDraft,
+    push,
+    canSkipPush,
     touched,
     loading,
     busy,

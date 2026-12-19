@@ -2,7 +2,7 @@
   "cancel": "Cancel",
   "save": "Save",
   "done": "Done",
-  "working": "Working...",
+  "working": "Working",
   "undoNote": "Undo is available afterwards.",
   "fileStatus": {
     "A": "Added",
@@ -14,8 +14,16 @@
     "U": "Conflict",
     "?": "New"
   },
-  "dropBranch": "Merge into {branch}...",
-  "dropCommit": "Move or copy to {branch}...",
-  "browse": "Browse...",
-  "stop": "Stop"
+  "dropBranch": "Merge into {branch}",
+  "dropCommit": "Move or copy to {branch}",
+  "browse": "Browse",
+  "runs": "Runs:",
+  "stop": "Stop",
+  "clear": "Clear",
+  "lock": {
+    "remove": "Remove lock file",
+    "removing": "Removing",
+    "removed": "Removed the lock file. Try again.",
+    "title": "Remove it only if no other git program runs here: {path}"
+  }
 }

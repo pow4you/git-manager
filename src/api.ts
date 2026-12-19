@@ -30,6 +30,8 @@ export interface BranchInfo {
   defaultRemoteBranch: string | null;
   head: string | null;
   headHash: string | null;
+  /** On a detached HEAD: commits no branch, tag or remote has; kept under a hidden ref. */
+  detachedWork: number;
   /** Local branch to its parent branch, to any depth. */
   parents: Record<string, string>;
   /** Local branches whose commits are offered a child branch. */
@@ -341,6 +343,8 @@ export interface OperationState {
   trackedChanges: number;
   untracked: number;
   undo: string | null;
+  /** The undone operation Redo would apply again, while it can. */
+  redo: string | null;
 }
 
 export interface Suggestion {
@@ -692,7 +696,7 @@ export const WORK_TREE = "worktree";
 export type ForgeKind = "github" | "gitlab";
 
 /** The repository on GitHub or GitLab that a remote points to. */
-export interface GithubRepo {
+export interface ForgeRepo {
   kind: ForgeKind;
   host: string;
   /** User or organization; on GitLab the namespace, which may hold subgroups. */
@@ -719,6 +723,35 @@ export interface PullRequest {
 
 /** `changes`: changes requested; `waiting`: reviewers asked, no verdict yet. */
 export type ReviewState = "approved" | "changes" | "waiting" | "none";
+
+/** Something the Archive keeps: a deleted branch, a dropped stash, or detached work. */
+export interface Archived {
+  /** `remote`: a remote branch deleted from here. */
+  kind: "branch" | "remote" | "stash" | "detached";
+  /** Branch name (`origin/feat` for a remote one), the stash's message, or the short hash. */
+  name: string;
+  /** The hidden ref that keeps it. */
+  refName: string;
+  hash: string;
+  subject: string;
+  /** When it was archived, unix seconds. */
+  time: number;
+}
+
+/** A GitHub workflow that can be started by hand (`workflow_dispatch`). */
+export interface Workflow {
+  /** Its file in .github/workflows, the API's id for it. */
+  file: string;
+  name: string;
+}
+
+/** What a new pipeline run can use: GitHub's manual workflows (none on GitLab), the forge's branches. */
+export interface RunChoices {
+  workflows: Workflow[];
+  branches: string[];
+  /** GitLab: .gitlab-ci.yml exists. */
+  ciFile: boolean;
+}
 
 /** One pipeline run: a GitHub Actions workflow run or a GitLab pipeline. */
 export interface Pipeline {
@@ -839,8 +872,8 @@ export interface BranchChecks {
   checks: Checks;
 }
 
-export interface GithubStatus {
-  repo: GithubRepo | null;
+export interface ForgeStatus {
+  repo: ForgeRepo | null;
   login: string | null;
   prs: PullRequest[];
   checks: BranchChecks[];
@@ -895,6 +928,8 @@ export interface RepoChange {
 }
 
 export type ThemePref = "system" | "light" | "dark";
+/** The colour palette (src/palettes.css); "classic" is the one the app started with. */
+export type PalettePref = "classic" | "graphite" | "paper" | "harbor" | "violet";
 
 export interface Settings {
   staleDays: number;
@@ -902,7 +937,10 @@ export interface Settings {
   githubOnFocus: boolean;
   /** Fetch every remote this often while the window has focus; 0 turns automatic fetching off. */
   fetchMinutes: number;
+  /** Days deleted branches and dropped stashes stay in the Archive; 0 keeps them. */
+  archiveDays: number;
   theme: ThemePref;
+  palette: PalettePref;
   ide: IdeChoice | null;
   repoIde: Record<string, IdeChoice>;
   /** Default branch, naming and layout per repository, keyed by its path. */
@@ -915,6 +953,48 @@ export interface Settings {
   logLevel: LogLevel;
   /** Hosts other than github.com and gitlab.com, and what runs there. */
   forgeHosts: Record<string, ForgeKind>;
+  /** Offer to report crashes and uncaught errors; nothing is sent without the user seeing it. */
+  offerReports: boolean;
+  /** Look for newer versions of Git Manager and git now and then. */
+  checkUpdates: boolean;
+  /** At start, offer to install missing tools and newer versions found. */
+  askAtStartup: boolean;
+  /** Which releases the update check offers: pre-releases too, full ones only, or "" for the build's default. */
+  releaseChannel: "" | "pre" | "stable";
+  /** The whole window's zoom, 1 for 100 %. */
+  zoom: number;
+}
+
+/** A tool Git Manager runs (Settings › Updates). */
+export interface Tool {
+  id: "git" | "gcm";
+  name: string;
+  purpose: string;
+  /** Null when it is missing. */
+  version: string | null;
+  path: string | null;
+  latest: string | null;
+  outdated: boolean;
+  /** git is GitHub Desktop's own copy: installing Git is offered. */
+  desktopCopy: boolean;
+  /** Git Manager can install or update it itself. */
+  canInstall: boolean;
+  /** Where to get it by hand. */
+  page: string;
+}
+
+/** This build's version and the newest release. */
+export interface AppVersion {
+  version: string;
+  latest: string | null;
+  outdated: boolean;
+  url: string | null;
+  error: string | null;
+}
+
+export interface UpdateStatus {
+  tools: Tool[];
+  app: AppVersion;
 }
 
 export type LogLevel = "" | "error" | "warn" | "info" | "debug" | "trace";
@@ -956,6 +1036,32 @@ export interface AboutInfo {
   configDir: string;
   /** Where the log files are. */
   logDir: string;
+}
+
+/** A panic of the backend, recorded by the panic hook and offered for a report at the next start. */
+export interface Crash {
+  /** ISO 8601 UTC. */
+  at: string;
+  version: string;
+  os: string;
+  thread: string;
+  location: string;
+  message: string;
+  backtrace: string;
+}
+
+/** What a report can say about the app and the computer; `log` is masked and empty unless asked for. */
+export interface ReportContext {
+  version: string;
+  os: string;
+  gitVersion: string;
+  log: string;
+}
+
+/** An issue filed from the feedback dialog. */
+export interface SentReport {
+  number: number;
+  url: string;
 }
 
 /** The start of the error of a read that needs file contents a partial clone has not downloaded (`git::NOT_DOWNLOADED`). */
@@ -1047,6 +1153,11 @@ export const api = {
   operationContinue: (repo: string) => invoke<OperationState>("operation_continue", { repo }),
   operationAbort: (repo: string) => invoke<OperationState>("operation_abort", { repo }),
   undoLast: (repo: string) => invoke<string>("undo_last", { repo }),
+  redoLast: (repo: string) => invoke<string>("redo_last", { repo }),
+  /** The Archive, newest first; prunes entries older than `keepDays` (0 keeps them). */
+  archiveList: (repo: string, keepDays: number) => invoke<Archived[]>("archive_list", { repo, keepDays }),
+  archiveRestore: (repo: string, refName: string) => invoke<string>("archive_restore", { repo, refName }),
+  archiveForget: (repo: string, refName: string) => invoke<string>("archive_forget", { repo, refName }),
   branchNameProblem: (repo: string, name: string, except: string | null) =>
     invoke<string | null>("branch_name_problem", { repo, name, except }),
   createBranch: (repo: string, name: string, start: string, switchTo: boolean, parent: string | null = null) =>
@@ -1069,8 +1180,8 @@ export const api = {
   revertCommit: (repo: string, hash: string) => invoke<OperationState>("revert_commit", { repo, hash }),
   resetTo: (repo: string, hash: string, mode: ResetMode) => invoke<string>("reset_to", { repo, hash, mode }),
   checkoutCommit: (repo: string, hash: string) => invoke<string>("checkout_commit", { repo, hash }),
-  addGithubAccount: (host: string, login: string) => invoke<NewAccount>("add_github_account", { host, login }),
-  githubAvatar: (login: string, host?: string) => invoke<string | null>("github_avatar", { login, host }),
+  addForgeAccount: (host: string, login: string) => invoke<NewAccount>("add_forge_account", { host, login }),
+  forgeAvatar: (login: string, host?: string) => invoke<string | null>("forge_avatar", { login, host }),
   /** GitHub logins for the authors of these rows (`[hash, email]`), keyed by lower-case email. */
   authorLogins: (repo: string, rows: [string, string][]) =>
     invoke<Record<string, string>>("author_logins", { repo, rows }),
@@ -1150,9 +1261,12 @@ export const api = {
   deleteProfile: (id: string) => invoke<Profile[]>("delete_profile", { id }),
   repoIdentity: (repo: string) => invoke<Identity>("repo_identity", { repo }),
   useProfile: (repo: string, id: string) => invoke<Identity>("use_profile", { repo, id }),
-  githubStatus: (repo: string) => invoke<GithubStatus>("github_status", { repo }),
-  cachedForgeStatus: (repo: string) => invoke<GithubStatus | null>("cached_forge_status", { repo }),
-  githubSignIn: (repo: string) => invoke<null>("github_sign_in", { repo }),
+  forgeStatus: (repo: string) => invoke<ForgeStatus>("forge_status", { repo }),
+  cachedForgeStatus: (repo: string) => invoke<ForgeStatus | null>("cached_forge_status", { repo }),
+  forgeSignInAgain: (repo: string) => invoke<null>("forge_sign_in_again", { repo }),
+  /** Signs in as the repository's login; Git Credential Manager shows its window when it has to. */
+  forgeSignIn: (repo: string) => invoke<null>("forge_sign_in", { repo }),
+  removeLock: (repo: string, lock: string) => invoke<null>("remove_lock", { repo, lock }),
   pushBranch: (repo: string, branch: string) => invoke<string>("push_branch", { repo, branch }),
   prDraft: (repo: string, head: string, base: string) => invoke<PrDraft>("pr_draft", { repo, head, base }),
   createPr: (repo: string, head: string, base: string, title: string, body: string, draft: boolean) =>
@@ -1160,6 +1274,10 @@ export const api = {
   fetchRequestHead: (repo: string, number: number) => invoke<string>("fetch_request_head", { repo, number }),
   checkOutForkRequest: (repo: string, number: number) => invoke<string>("check_out_fork_request", { repo, number }),
   runPipelineAgain: (repo: string, id: number) => invoke<string>("run_pipeline_again", { repo, id }),
+  pipelineChoices: (repo: string) => invoke<RunChoices>("pipeline_choices", { repo }),
+  runPipeline: (repo: string, workflow: string | null, branch: string) => invoke<string>("run_pipeline", { repo, workflow, branch }),
+  /** A pipeline file from a starter (GitHub: a workflow called `name`); its path in the work tree. */
+  createWorkflow: (repo: string, name: string) => invoke<string>("create_workflow", { repo, name }),
   releaseDraft: (repo: string, tag: string) => invoke<ReleaseDraft>("release_draft", { repo, tag }),
   createRelease: (repo: string, release: NewRelease) => invoke<Release>("create_release", { repo, release }),
   publishRelease: (repo: string, id: number) => invoke<Release>("publish_release", { repo, id }),
@@ -1175,11 +1293,19 @@ export const api = {
   resolveIde: (repo: string) => invoke<ResolvedIde>("resolve_ide", { repo }),
   testIde: (repo: string, choice: IdeChoice) => invoke<null>("test_ide", { repo, choice }),
   aboutInfo: () => invoke<AboutInfo>("about_info"),
+  /** The tools and, `online`, newer versions; `force` asks GitHub again. */
+  updateStatus: (online: boolean, force = false) => invoke<UpdateStatus>("update_status", { online, force }),
+  /** Installs or updates a tool; returns what happened. */
+  installTool: (id: Tool["id"]) => invoke<string>("install_tool", { id }),
   /** Writes a line to the backend's log file. Never throws. */
   gitLog: () => invoke<GitCall[]>("git_log"),
   openLogFolder: () => invoke<void>("open_log_folder"),
   logFrontend: (level: "error" | "warn" | "info", message: string) =>
     invoke<void>("log_frontend", { level, message }).catch(() => undefined),
+  takeCrashReports: () => invoke<Crash[]>("take_crash_reports"),
+  reportContext: (logLines: number) => invoke<ReportContext>("report_context", { logLines }),
+  sendFeedback: (login: string, title: string, body: string) =>
+    invoke<SentReport>("send_feedback", { login, title, body }),
   openInIde: (repo: string, file?: string, line?: number) =>
     invoke<null>("open_in_ide", { repo, file: file ?? null, line: line ?? null }),
 };
@@ -1226,6 +1352,28 @@ export function formatDate(unix: number): string {
     minute: "2-digit",
   });
 }
+
+/** The start of the error of a request whose account has no stored sign-in (`auth::NOT_SIGNED_IN`). */
+export const NOT_SIGNED_IN = "not-signed-in: ";
+
+/** Whether `err` says the account is not signed in; Sign in is offered next to it. */
+export const notSignedIn = (err: string | null | undefined) => !!err?.startsWith(NOT_SIGNED_IN);
+
+/** The start of the line naming a lock file a git program that stopped left behind (`git::LOCKED`). */
+export const LOCKED = "locked: ";
+
+/** The lock file `err` names as left behind; Remove lock file is offered next to it. */
+export const lockedFile = (err: string | null | undefined) =>
+  err?.split("\n").find((l) => l.startsWith(LOCKED))?.slice(LOCKED.length).trim() || null;
+
+/** An error as shown: without the marker of a missing sign-in (which may follow an account's
+ * name), and without the line naming a lock file left behind (shown by RemoveLockButton). */
+export const shownError = (err: string) =>
+  err
+    .replace(NOT_SIGNED_IN, "")
+    .split("\n")
+    .filter((l) => !l.startsWith(LOCKED))
+    .join("\n");
 
 export function errorText(e: unknown): string {
   return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);

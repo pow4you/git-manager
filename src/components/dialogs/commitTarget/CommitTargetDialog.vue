@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Box: move or copy one commit to another local branch.
+import { ArrowRightLeftIcon, CopyPlusIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
@@ -33,6 +34,7 @@ const c = provideCommitTarget(props.request);
     <template #footer>
       <CancelButton :busy="c.busy" @click="c.close" />
       <Button variant="primary" :disabled="c.busy || c.checking || !c.target || c.conflicts?.refuses" @click="c.submit">
+        <component :is="c.mode === 'move' ? ArrowRightLeftIcon : CopyPlusIcon" :size="14" aria-hidden="true" />
         {{
           c.busy
             ? t("common.working")

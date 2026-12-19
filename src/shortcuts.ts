@@ -7,7 +7,12 @@ import { onBeforeUnmount, onMounted } from "vue";
 interface Key {
   /** `KeyboardEvent.key`, lower case. */
   key: string;
-  shift?: boolean;
+  /** Other keys that do the same: "+" for "=", which needs Shift on some layouts. */
+  also?: readonly string[];
+  /** Shift held; "any" ignores it. */
+  shift?: boolean | "any";
+  /** `KeyboardEvent.code`, for a key whose `key` changes with Shift (Shift+0 types ")" or "="). */
+  code?: string;
 }
 
 const KEYMAP = {
@@ -27,6 +32,9 @@ const KEYMAP = {
   gitLog: { key: "l" },
   openInIde: { key: "o", shift: true },
   toggleDetail: { key: "j" },
+  zoomIn: { key: "=", also: ["+"], shift: "any" },
+  zoomOut: { key: "-", also: ["_"], shift: "any" },
+  zoomReset: { key: "0", code: "Digit0", shift: true },
 } as const satisfies Record<string, Key>;
 
 export type ShortcutId = keyof typeof KEYMAP;
@@ -40,18 +48,22 @@ const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator
 export function shortcutLabel(id: ShortcutId): string {
   const k: Key = KEYMAP[id];
   const key = k.key.toUpperCase();
-  if (mac) return `${k.shift ? "⇧" : ""}⌘${key}`;
-  return `Ctrl+${k.shift ? "Shift+" : ""}${key}`;
+  const shift = k.shift === true;
+  if (mac) return `${shift ? "⇧" : ""}⌘${key}`;
+  return `Ctrl+${shift ? "Shift+" : ""}${key}`;
 }
 
 /** The shortcut an event presses, if any. */
-export function shortcutFor(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">): ShortcutId | null {
+export function shortcutFor(
+  e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"> & { code?: string },
+): ShortcutId | null {
   const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
   if (!mod || e.altKey) return null;
   const key = e.key.toLowerCase();
   for (const id of SHORTCUT_IDS) {
     const k: Key = KEYMAP[id];
-    if (k.key === key && !!k.shift === e.shiftKey) return id;
+    const pressed = k.code ? e.code === k.code : k.key === key || !!k.also?.includes(key);
+    if (pressed && (k.shift === "any" || !!k.shift === e.shiftKey)) return id;
   }
   return null;
 }

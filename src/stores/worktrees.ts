@@ -9,6 +9,7 @@ import { useNoticesStore } from "./notices";
 import { useOperationsStore } from "./operations";
 import { useRepoStore } from "./repo";
 import { useReposStore } from "./repos";
+import { newest } from "@/newest";
 
 /** The worktrees of the open repository: listing, opening, making and removing them. */
 export const useWorktreesStore = defineStore("worktrees", () => {
@@ -17,21 +18,21 @@ export const useWorktreesStore = defineStore("worktrees", () => {
   const notices = useNoticesStore();
 
   const list = ref<Worktree[]>([]);
-  let token = 0;
+  const token = newest();
 
   /** Reloads the list; quietly empty when git cannot list them. */
   async function load() {
     const current = repos.current;
-    const mine = ++token;
+    const mine = token.begin();
     if (!current) {
       list.value = [];
       return;
     }
     try {
       const found = await api.listWorktrees(current.path);
-      if (mine === token) list.value = found;
+      if (mine()) list.value = found;
     } catch {
-      if (mine === token) list.value = [];
+      if (mine()) list.value = [];
     }
   }
 

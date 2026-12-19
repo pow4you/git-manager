@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::git;
-use crate::reshape::rev;
+use crate::git::rev;
 
 /// The branch config key (`branch.<name>.gm-parent`) that holds a branch's parent.
 const PARENT: &str = "gm-parent";

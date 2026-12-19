@@ -8,6 +8,7 @@ import { useReposStore } from "@/stores/repos";
 import { useTagsStore } from "@/stores/tags";
 import { nextVersion } from "@/tagVersions";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { newest } from "@/newest";
 
 /** New tag: its name, whether it is annotated and with what message, and pushing it. */
 function create(request: DialogRequest<"tag">) {
@@ -34,20 +35,20 @@ function create(request: DialogRequest<"tag">) {
   }
 
   const nameProblem = ref<string | null>(null);
-  let token = 0;
+  const token = newest();
   watch(
     name,
     async (n) => {
-      const mine = ++token;
+      const mine = token.begin();
       if (!n.trim() || !repos.current) {
         nameProblem.value = null;
         return;
       }
       try {
         const p = await api.tagNameProblem(repos.current.path, n);
-        if (mine === token) nameProblem.value = p;
+        if (mine()) nameProblem.value = p;
       } catch {
-        if (mine === token) nameProblem.value = null;
+        if (mine()) nameProblem.value = null;
       }
     },
     { immediate: true },

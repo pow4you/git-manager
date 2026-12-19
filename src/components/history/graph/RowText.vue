@@ -2,7 +2,7 @@
 // Element: a commit's subject, with a small ↩ when the message has a body; on the work tree row,
 // the operation in progress or the size of the uncommitted changes.
 import { computed } from "vue";
-import { CornerDownLeft } from "lucide-vue-next";
+import { CornerDownLeft } from "@lucide/vue";
 import type { Row } from "@/api";
 import { WORK_TREE } from "@/api";
 import { t } from "@/i18n";

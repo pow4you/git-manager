@@ -6,11 +6,12 @@
 // Behaviour comes from Reka UI's Dialog: focus stays inside while it is open and goes back to what
 // opened it, and the rest of the app is hidden from screen readers. Escape stays with our layer
 // stack (src/layers.ts), so an open menu closes before the dialog under it; DialogHeader's title
-// names the dialog.
+// names the dialog. Each time `shake` goes up the frame shakes once: what was asked for failed.
 import { DialogContent, DialogRoot } from "reka-ui";
+import { nextTick, ref, watch } from "vue";
 import { useEscapeLayer } from "@/layers";
 
-const props = withDefaults(defineProps<{ label: string; busy?: boolean; width?: number; height?: number; vw?: number; vh?: number }>(), {
+const props = withDefaults(defineProps<{ label: string; busy?: boolean; width?: number; height?: number; vw?: number; vh?: number; shake?: number }>(), {
   width: 30,
   vw: 94,
   vh: 88,
@@ -18,6 +19,17 @@ const props = withDefaults(defineProps<{ label: string; busy?: boolean; width?: 
 const emit = defineEmits<{ close: [] }>();
 
 const close = () => !props.busy && emit("close");
+
+// The class comes off and back on, so the animation runs again for every failure.
+const shaking = ref(false);
+watch(
+  () => props.shake,
+  async () => {
+    shaking.value = false;
+    await nextTick();
+    requestAnimationFrame(() => (shaking.value = true));
+  },
+);
 useEscapeLayer(close);
 
 /** A field or button marked `autofocus` gets the focus when the dialog opens, else the first one. */
@@ -33,7 +45,9 @@ function focusOnOpen(e: Event) {
   <DialogRoot :open="true" @update:open="(open) => !open && close()">
     <div class="fixed inset-0 z-50 grid place-items-center bg-backdrop animate-fade">
       <DialogContent
-        class="dialog flex flex-col bg-bg text-fg border border-border rounded-13 shadow-dialog outline-none animate-pop"
+        class="dialog flex flex-col bg-bg text-fg border border-border rounded-13 shadow-dialog outline-none"
+        :class="shaking ? 'animate-shake' : 'animate-pop'"
+        @animationend="shaking = false"
         :aria-label="label"
         :aria-describedby="undefined"
         :style="{

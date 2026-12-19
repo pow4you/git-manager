@@ -19,6 +19,7 @@ const title = computed(() =>
 <template>
   <input
     type="checkbox"
+    class="flex-none m-0"
     :checked="check === 'all'"
     :indeterminate="check === 'partial'"
     :disabled="tree.busy"
@@ -28,9 +29,3 @@ const title = computed(() =>
   />
 </template>
 
-<style scoped>
-input {
-  flex: none;
-  margin: 0;
-}
-</style>

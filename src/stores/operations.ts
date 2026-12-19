@@ -6,7 +6,7 @@ import { t } from "@/i18n";
 import { useChangesStore } from "./changes";
 import { useDialogsStore } from "./dialogs";
 import type { ReshapePreset } from "./dialogs";
-import { useGithubStore } from "./github";
+import { useForgeStore } from "./forge";
 import { useHistoryStore } from "./history";
 import { useNoticesStore } from "./notices";
 import { useRepoStore } from "./repo";
@@ -31,7 +31,7 @@ export const useOperationsStore = defineStore("operations", () => {
   const repos = useReposStore();
   const repo = useRepoStore();
   const settings = useSettingsStore();
-  const github = useGithubStore();
+  const forge = useForgeStore();
   const dialogs = useDialogsStore();
   const ui = useUiStore();
 
@@ -175,6 +175,7 @@ export const useOperationsStore = defineStore("operations", () => {
   const continueOp = () => run(api.operationContinue);
   const abortOp = () => run(api.operationAbort);
   const undo = () => run(api.undoLast);
+  const redo = () => run(api.redoLast);
 
   // ----- Syncing -----
 
@@ -237,20 +238,39 @@ export const useOperationsStore = defineStore("operations", () => {
 
   /** Sync: fetch every remote, reload branches, history and changes, then PRs and checks. */
   async function syncNow() {
-    if (await repo.fetch()) void github.load();
+    if (await repo.fetch()) void forge.load();
   }
 
   function push(branch: string) {
     void run(async (r) => {
       const msg = await api.pushBranch(r, branch);
-      void github.load();
+      void forge.load();
       return msg;
     });
   }
 
   // ----- Branches -----
 
-  function switchTo(branch: string) {
+  /**
+   * Before leaving a detached HEAD whose commits no branch has: offers a branch for them first.
+   * True to go ahead; on "Create branch" the branch dialog opens instead.
+   */
+  async function leaveDetached(): Promise<boolean> {
+    const info = repo.branchInfo;
+    const n = info?.detachedWork ?? 0;
+    if (!n || !info?.headHash) return true;
+    const answer = await dialogs.choose({
+      title: t("operations.leaveDetached.title", n),
+      message: t("operations.leaveDetached.message"),
+      confirmLabel: t("operations.leaveDetached.branch"),
+      other: t("operations.leaveDetached.anyway"),
+    });
+    if (answer === true) dialogs.open("branch", { mode: "create", start: info.headHash });
+    return answer === "other";
+  }
+
+  async function switchTo(branch: string) {
+    if (!(await leaveDetached())) return;
     void run(async (r) => {
       await api.switchBranch(r, branch);
       return t("operations.switched", { branch });
@@ -451,7 +471,7 @@ export const useOperationsStore = defineStore("operations", () => {
       command: `git switch --detach ${shown}`,
       confirmLabel: t("operations.checkout.confirm"),
     });
-    if (ok) void run((r) => api.checkoutCommit(r, rev), t("operations.what.checkingOut"));
+    if (ok && (await leaveDetached())) void run((r) => api.checkoutCommit(r, rev), t("operations.what.checkingOut"));
   }
 
   function moveCommit(hash: string, target: string) {
@@ -543,6 +563,7 @@ export const useOperationsStore = defineStore("operations", () => {
     continueOp,
     abortOp,
     undo,
+    redo,
     pull,
     pullWith,
     pullBranch,

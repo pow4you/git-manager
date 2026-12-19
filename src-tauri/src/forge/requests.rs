@@ -11,7 +11,8 @@ use super::http::Client;
 use super::{ForgeRepo, Kind, PullRequest, connect, github, gitlab};
 use crate::git;
 use crate::undo::{self, RefChange};
-use crate::reshape::{ensure_idle, rev};
+use crate::git::rev;
+use crate::reshape::ensure_idle;
 
 /// The most requests whose reviews are read on each load.
 const MAX_REVIEWED: usize = 20;
@@ -107,19 +108,21 @@ pub fn check_out_fork(repo: &Path, number: u64) -> Result<String, String> {
             if old == sha {
                 return Ok(format!("Switched to {branch}."));
             }
-            let behind_only =
-                git::run_status(repo, &["merge-base", "--is-ancestor", &old, &sha])?.0 == 0;
+            let behind_only = git::is_ancestor(repo, &old, &sha)?;
             if !behind_only {
                 return Ok(format!(
                     "Switched to {branch}. It has commits the request does not, so it was left as it is."
                 ));
             }
-            git::run(repo, &["merge", "--ff-only", &sha])?;
-            undo::record(
+            let intent = undo::intend(
                 repo,
                 &format!("Update {branch} to {}{number}", sign(fr.kind)),
-                vec![RefChange::branch(&branch, Some(old), Some(sha))],
+                &[RefChange::branch(&branch, Some(old), Some(sha.clone()))],
             )?;
+            let merged = git::run(repo, &["merge", "--ff-only", &sha]);
+            let settled = intent.done();
+            merged?;
+            settled?;
             Ok(format!("Switched to {branch} and brought it up to date."))
         }
     }

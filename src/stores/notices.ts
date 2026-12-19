@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { api, errorText } from "@/api";
+import { useFeedbackStore } from "./feedback";
 
 /** A button shown next to one notice, and only while that notice is. */
 export interface NoticeAction {
@@ -32,6 +33,7 @@ export const useNoticesStore = defineStore("notices", () => {
     errorAt.value = Date.now();
     // Every error the user sees also goes to the log file.
     void api.logFrontend("error", error.value);
+    useFeedbackStore().recordError(error.value, "shown");
   }
 
   function clearError() {

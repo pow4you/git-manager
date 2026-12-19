@@ -2,7 +2,7 @@
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeWorkStore } from "@/stores/forgeWork";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useHistoryStore } from "@/stores/history";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
@@ -51,13 +51,13 @@ export function tagItems(row: TagRow): MenuEntry[] {
         command: `git branch <name> ${name}`,
         run: () => dialogs.open("branch", { mode: "create", start: name }),
       },
-      ...(useGithubStore().status?.repo
+      ...(useForgeStore().status?.repo
         ? [
             {
               icon: ICONS.release,
               label: t("forge.menu.newRelease"),
               hint: t("forge.menu.newReleaseHint"),
-              disabled: (useGithubStore().status?.releases?.some((r) => r.tag === name)
+              disabled: (useForgeStore().status?.releases?.some((r) => r.tag === name)
                 ? t("forge.menu.hasRelease", { tag: name })
                 : false) as string | false,
               run: () => useForgeWorkStore().newRelease(name),

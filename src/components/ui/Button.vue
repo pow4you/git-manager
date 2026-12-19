@@ -29,7 +29,7 @@ const LOOK = {
   danger: "bg-danger border-danger text-accent-contrast hover:enabled:brightness-108",
   link: "p-0 border-0 bg-transparent text-accent",
 };
-const PRESSED = "bg-pressed border-pressed-edge text-accent";
+const PRESSED = "bg-pressed border-pressed-edge text-pressed-text";
 const ACTIVE_TAB = "bg-bg border-btn-edge text-fg font-semibold";
 const ICON = "shrink-0 aspect-square p-0";
 

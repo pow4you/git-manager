@@ -18,7 +18,8 @@ use crate::forge::http::Client;
 use crate::forge::{self, Host, NewAccount, RemoteRepo, auth};
 use crate::git;
 use crate::profiles::CREDENTIAL_KEY;
-use crate::reshape::{current_branch, rev};
+use crate::git::rev;
+use crate::reshape::current_branch;
 
 /// Whether a GitHub or GitLab login is well formed (it ends up in URLs and git config).
 pub fn valid_login(login: &str) -> bool {
@@ -52,7 +53,7 @@ pub fn add_account(host: &str, login_hint: &str) -> Result<NewAccount, String> {
     }
     let dir = std::env::temp_dir();
     let (named, token) =
-        auth::fill(&dir, &host, hint).map_err(|e| format!("The sign-in did not finish: {e}"))?;
+        auth::fill(&dir, &host, hint, true).map_err(|e| format!("The sign-in did not finish: {e}"))?;
     // Ask the forge who the token belongs to; the sign-in window may have used another account.
     let client = Client::with_token(&host, &dir, &named, Some(token.clone()));
     let account = forge::account(&client)?;
@@ -175,6 +176,25 @@ fn check_folder_name(name: &str) -> Result<(), String> {
 }
 
 /// The new folder must not exist yet, or be empty.
+/// Make sure the folder a new repository or clone goes in is there, creating it (and the
+/// folders above it) when missing, as the folder pickers of other apps do.
+pub fn ready_parent(parent: &Path) -> Result<(), String> {
+    if parent.as_os_str().is_empty() {
+        return Err("Choose the folder it goes in.".into());
+    }
+    if !parent.is_absolute() {
+        return Err(format!(
+            "\"{}\" is not a full path. Use Browse to pick the folder.",
+            parent.display()
+        ));
+    }
+    if parent.exists() && !parent.is_dir() {
+        return Err(format!("{} is a file, not a folder.", parent.display()));
+    }
+    fs::create_dir_all(parent)
+        .map_err(|e| format!("Could not create the folder {}: {e}", parent.display()))
+}
+
 fn check_target(target: &Path) -> Result<(), String> {
     if let Ok(mut entries) = fs::read_dir(target) {
         if entries.next().is_some() {
@@ -233,9 +253,7 @@ pub struct NewRepo<'a> {
 /// `git init -b main`, optional .gitignore and README, and a first commit.
 pub fn create_repo(r: &NewRepo) -> Result<PathBuf, String> {
     check_folder_name(r.name)?;
-    if !r.parent.is_dir() {
-        return Err(format!("{} is not a folder.", r.parent.display()));
-    }
+    ready_parent(r.parent)?;
     let target = r.parent.join(r.name.trim());
     check_target(&target)?;
     let path = target.to_string_lossy().into_owned();
@@ -368,9 +386,7 @@ pub fn clone(
     };
     let folder = folder.as_str();
     check_folder_name(folder)?;
-    if !parent.is_dir() {
-        return Err(format!("{} is not a folder.", parent.display()));
-    }
+    ready_parent(parent)?;
     let target = parent.join(folder);
     check_target(&target)?;
     let existed = target.exists();

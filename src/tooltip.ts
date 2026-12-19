@@ -12,7 +12,9 @@ const GAP = 6;
 const MARGIN = 8;
 
 const tip = document.createElement("div");
-tip.className = "app-tooltip";
+// Dark in both themes, left-aligned, the first line as heading.
+tip.className =
+  "app-tooltip fixed z-10000 max-w-[min(32rem,calc(100vw_-_1rem))] py-5 px-8 border border-[rgb(255_255_255/0.1)] rounded-[0.375rem] bg-[#24292f] text-[#f6f8fa] shadow-[0_0.25rem_0.75rem_rgb(0_0_0/0.3)] font-[family-name:var(--font)] text-12/[1.4] font-normal whitespace-pre-line [overflow-wrap:anywhere] pointer-events-none";
 tip.setAttribute("role", "tooltip");
 tip.hidden = true;
 
@@ -36,12 +38,11 @@ function render() {
   const [head, ...rest] = text.split("\n");
   tip.replaceChildren();
   const h = document.createElement("div");
-  h.className = "app-tooltip-head";
-  h.textContent = head;
+    h.textContent = head;
   tip.append(h);
   if (rest.length) {
     const r = document.createElement("div");
-    r.className = "app-tooltip-rest";
+    r.className = "mt-2 text-[#b1bac4]";
     r.textContent = rest.join("\n");
     tip.append(r);
   }

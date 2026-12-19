@@ -21,7 +21,7 @@ watch(
     if (!login) return;
     const onHost = host && host !== "github.com" ? host : undefined;
     const key = `${onHost ?? ""}/${login.toLowerCase()}`;
-    if (!cache.has(key)) cache.set(key, api.githubAvatar(login, onHost).catch(() => null));
+    if (!cache.has(key)) cache.set(key, api.forgeAvatar(login, onHost).catch(() => null));
     const url = await cache.get(key)!;
     if (props.login === login && props.host === host) src.value = url;
   },

@@ -14,6 +14,7 @@ import { useUiStore } from "./ui";
 export type Drafts = {
   staleDays: number;
   fetchMinutes: number;
+  archiveDays: number;
   globalName: string;
   globalCommand: string;
   repoName: string;
@@ -29,6 +30,8 @@ export type Drafts = {
 export const validDays = (d: number) => Number.isFinite(d) && Math.round(d) >= 1 && Math.round(d) <= 3650;
 /** 0 turns automatic fetching off; at most once a day. */
 export const validFetchMinutes = (m: number) => Number.isFinite(m) && Math.round(m) >= 0 && Math.round(m) <= 1440;
+/** 0 keeps archived things until deleted by hand. */
+export const validArchiveDays = (d: number) => Number.isFinite(d) && Math.round(d) >= 0 && Math.round(d) <= 3650;
 export const validPattern = (p: string) => !p.trim() || (p.includes("{name}") && !/\s/.test(p.trim()));
 export const validWords = (w: number) => Number.isFinite(w) && Math.round(w) >= 1 && Math.round(w) <= 8;
 /** 4 words is the default, stored as 0 so a later default change reaches it. */
@@ -84,6 +87,7 @@ export const useSettingsFormStore = defineStore("settingsForm", () => {
       sprintStart: b.layout.sprintStart,
       staleDays: s.staleDays,
       fetchMinutes: s.fetchMinutes,
+      archiveDays: s.archiveDays,
       globalName: s.ide?.id === "custom" ? s.ide.name : "",
       globalCommand: s.ide?.id === "custom" ? (s.ide.command ?? "") : "",
       repoName: own?.id === "custom" ? own.name : "",
@@ -119,6 +123,7 @@ export const useSettingsFormStore = defineStore("settingsForm", () => {
     const out: string[] = [];
     if (f.includes("staleDays")) out.push(t("settings.unsaved.stale"));
     if (f.includes("fetchMinutes")) out.push(t("settings.unsaved.fetch"));
+    if (f.includes("archiveDays")) out.push(t("settings.unsaved.archive"));
     if (f.some((k) => k.startsWith("global"))) out.push(t("settings.unsaved.globalIde"));
     if (f.some((k) => k.startsWith("repo"))) out.push(t("settings.unsaved.repoIde", { repo: repoName.value }));
     if (f.some((k) => k === "pattern" || k === "words")) out.push(t("settings.unsaved.names", { repo: repoName.value }));
@@ -139,6 +144,7 @@ export const useSettingsFormStore = defineStore("settingsForm", () => {
     const next: Settings = { ...s, repoIde: { ...s.repoIde } };
     if (validDays(d.staleDays)) next.staleDays = Math.round(d.staleDays);
     if (validFetchMinutes(d.fetchMinutes)) next.fetchMinutes = Math.round(d.fetchMinutes);
+    if (validArchiveDays(d.archiveDays)) next.archiveDays = Math.round(d.archiveDays);
     if (s.ide?.id === "custom")
       next.ide = { ...s.ide, name: d.globalName.trim() || t("settings.ide.customName"), command: d.globalCommand };
     const own = s.repoIde[repoKey.value];
@@ -172,6 +178,7 @@ export const useSettingsFormStore = defineStore("settingsForm", () => {
     const s = savedValues(saved.value);
     if (!validDays(d.staleDays)) drafts.value = { ...drafts.value, staleDays: saved.value.staleDays };
     if (!validFetchMinutes(d.fetchMinutes)) drafts.value = { ...drafts.value, fetchMinutes: saved.value.fetchMinutes };
+    if (!validArchiveDays(d.archiveDays)) drafts.value = { ...drafts.value, archiveDays: saved.value.archiveDays };
     if (!validWords(d.words)) drafts.value = { ...drafts.value, words: s.words };
     if (!validSprintDays(d.sprintDays)) drafts.value = { ...drafts.value, sprintDays: s.sprintDays };
     // An invalid pattern stays as typed, with its hint, until it is fixed.

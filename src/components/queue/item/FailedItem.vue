@@ -1,32 +1,40 @@
 <script setup lang="ts">
-// Box: a failed item: what it is, when it was due, why it failed, what waits for it; Retry, Cancel
-// and Cancel the rest.
+// Box: a failed item: what it is, when it was due, why it failed, what waits for it; Retry (runs it
+// again now), Cancel, and Cancel the rest (it and the later drip-feed steps waiting for it).
+import { RotateCwIcon, XIcon } from "@lucide/vue";
 import type { QueueItem } from "@/api";
 import { t } from "@/i18n";
 import { useQueueStore } from "@/stores/queue";
 import { formatWhen } from "@/when";
+import Button from "@/components/ui/Button.vue";
 import CancelButton from "./CancelButton.vue";
-import CancelRestButton from "./CancelRestButton.vue";
-import FailReason from "./FailReason.vue";
-import ItemLabel from "./ItemLabel.vue";
 import ItemMeta from "./ItemMeta.vue";
 import QueueCard from "./QueueCard.vue";
-import RetryButton from "./RetryButton.vue";
 
 const props = defineProps<{ item: QueueItem }>();
 const queue = useQueueStore();
 </script>
 
 <template>
-  <QueueCard :item="props.item" class="failed">
-    <ItemLabel :item="props.item" />
+  <QueueCard :item="props.item" class="border-danger">
     <ItemMeta>{{ t("queue.wasDue", { repo: queue.repoName(props.item.repo), when: formatWhen(props.item.due) }) }}</ItemMeta>
-    <FailReason :item="props.item" />
+    <div class="mt-2 text-12 text-danger whitespace-pre-wrap select-text">{{ props.item.message }}</div>
     <ItemMeta v-if="queue.laterSteps(props.item)">{{ t("queue.laterWait", queue.laterSteps(props.item)) }}</ItemMeta>
     <template #actions>
-      <RetryButton :item="props.item" />
+      <Button :disabled="queue.busy === props.item.id" :title="t('queue.retryTitle')" @click="queue.runNow(props.item.id)">
+        <RotateCwIcon :size="14" aria-hidden="true" />
+        {{ t("queue.retry") }}
+      </Button>
       <CancelButton :item="props.item" />
-      <CancelRestButton :item="props.item" />
+      <Button
+        v-if="queue.laterSteps(props.item)"
+        :disabled="queue.busy === props.item.id"
+        :title="t('queue.cancelRestTitle')"
+        @click="queue.cancel(props.item.id, true)"
+      >
+        <XIcon :size="14" aria-hidden="true" />
+        {{ t("queue.cancelRest") }}
+      </Button>
     </template>
   </QueueCard>
 </template>

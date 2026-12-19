@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::undo::{self, RefChange};
+use crate::git::rev;
 use crate::{branches, git};
 
 /// A commit on the Reshape board.
@@ -112,6 +113,9 @@ pub struct OperationState {
     pub untracked: usize,
     /// Label of the operation "Undo" would revert on the current branch.
     pub undo: Option<String>,
+    /// Label of the undone operation "Redo" would apply again.
+    #[serde(default)]
+    pub redo: Option<String>,
 }
 
 /// Now, in unix seconds.
@@ -177,11 +181,6 @@ pub(crate) fn track(repo: &Path, label: &str, branch: &str, before: &str) -> Res
             ..Default::default()
         },
     )
-}
-
-/// The full hash `what` resolves to; None when it does not resolve.
-pub(crate) fn rev(repo: &Path, what: &str) -> Option<String> {
-    git::try_run(repo, &["rev-parse", "--verify", "--quiet", what]).map(|s| s.trim().to_string())
 }
 
 /// The checked-out branch; an error when HEAD is detached.
@@ -254,7 +253,7 @@ pub fn load_plan(repo: &Path, base: Option<&str>) -> Result<Plan, String> {
     };
     let base = rev(repo, &format!("{base}^{{commit}}"))
         .ok_or("That is the first commit of the repository; it cannot be reshaped.")?;
-    if git::run(repo, &["merge-base", "--is-ancestor", &base, "HEAD"]).is_err() {
+    if !git::is_ancestor(repo, &base, "HEAD").unwrap_or(false) {
         return Err(format!("The selected commit is not part of {branch}."));
     }
     let range = format!("{base}..HEAD");
@@ -310,7 +309,7 @@ fn quote(path: &Path) -> Result<String, String> {
     let s = path.to_string_lossy().replace('\\', "/");
     if s.contains('\'') {
         return Err(
-            "The repository path contains a quote character, which reshaping does not support."
+            "Reshape does not support a quote character in the repository path."
                 .into(),
         );
     }
@@ -563,6 +562,7 @@ pub fn state(repo: &Path) -> Result<OperationState, String> {
     }
     if kind == "none" {
         s.undo = undo::last_label(repo);
+        s.redo = undo::redo_label(repo);
     }
     Ok(s)
 }

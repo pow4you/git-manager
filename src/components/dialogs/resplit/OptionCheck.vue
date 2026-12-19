@@ -5,16 +5,8 @@ defineProps<{ disabled?: boolean }>();
 </script>
 
 <template>
-  <label class="delete">
+  <label class="delete flex items-center gap-5">
     <input v-model="checked" type="checkbox" :disabled="disabled" />
     <slot />
   </label>
 </template>
-
-<style scoped>
-.delete {
-  display: flex;
-  align-items: center;
-  gap: var(--s5);
-}
-</style>

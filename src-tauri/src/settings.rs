@@ -20,6 +20,11 @@ fn default_fetch_minutes() -> u32 {
     10
 }
 
+/// Default for [`Settings::archive_days`].
+fn default_archive_days() -> u32 {
+    30
+}
+
 /// Serde default for settings that start on.
 fn yes() -> bool {
     true
@@ -29,6 +34,14 @@ fn yes() -> bool {
 fn system() -> String {
     "system".into()
 }
+
+/// Default for [`Settings::palette`].
+fn classic() -> String {
+    "classic".into()
+}
+
+/// The palettes the frontend has (src/palettes.css).
+const PALETTES: [&str; 5] = ["classic", "graphite", "paper", "harbor", "violet"];
 
 /// Everything in Settings, as saved in `settings.json`. Missing keys load as their defaults,
 /// so files from older versions keep working.
@@ -48,9 +61,16 @@ pub struct Settings {
     /// off, including the quick check for remote changes on focus and every minute.
     #[serde(default = "default_fetch_minutes")]
     pub fetch_minutes: u32,
+    /// Deleted branches and dropped stashes stay in the Archive this many days; 0 keeps them
+    /// until they are deleted by hand.
+    #[serde(default = "default_archive_days")]
+    pub archive_days: u32,
     /// `system`, `light` or `dark`.
     #[serde(default = "system")]
     pub theme: String,
+    /// The colour palette: `classic`, `graphite`, `paper`, `harbor` or `violet`.
+    #[serde(default = "classic")]
+    pub palette: String,
     /// Global IDE; `None` means WebStorm if installed, else the first IDE found.
     #[serde(default)]
     pub ide: Option<IdeChoice>,
@@ -75,6 +95,29 @@ pub struct Settings {
     /// GitLab): host name to `github` or `gitlab`. Hosts are never guessed.
     #[serde(default)]
     pub forge_hosts: BTreeMap<String, String>,
+    /// Offer to report a crash at the next start, and an uncaught error when it happens. A
+    /// report is only ever sent from the feedback dialog, after the user has seen it.
+    #[serde(default = "yes")]
+    pub offer_reports: bool,
+    /// Look for newer versions of Git Manager and of git now and then (Settings › Updates).
+    #[serde(default = "yes")]
+    pub check_updates: bool,
+    /// At start, offer to install missing tools and newer versions found.
+    #[serde(default = "yes")]
+    pub ask_at_startup: bool,
+    /// Which Git Manager releases the update check offers: `pre` (pre-releases too), `stable`
+    /// (full releases only), or empty for the build's default
+    /// ([`crate::updates::PRERELEASES_BY_DEFAULT`]), so changing that default reaches everyone
+    /// who never picked.
+    #[serde(default)]
+    pub release_channel: String,
+    /// The whole window's zoom, 1.0 for 100 % (Ctrl+= and Ctrl+-, like a browser's page zoom).
+    #[serde(default = "default_zoom")]
+    pub zoom: f64,
+}
+
+fn default_zoom() -> f64 {
+    1.0
 }
 
 impl Default for Settings {
@@ -84,7 +127,9 @@ impl Default for Settings {
             refresh_on_focus: true,
             github_on_focus: true,
             fetch_minutes: default_fetch_minutes(),
+            archive_days: default_archive_days(),
             theme: system(),
+            palette: classic(),
             ide: None,
             repo_ide: BTreeMap::new(),
             repo_branching: BTreeMap::new(),
@@ -92,6 +137,11 @@ impl Default for Settings {
             graph_stashes: true,
             log_level: String::new(),
             forge_hosts: BTreeMap::new(),
+            offer_reports: true,
+            check_updates: true,
+            ask_at_startup: true,
+            release_channel: String::new(),
+            zoom: default_zoom(),
         }
     }
 }
@@ -118,11 +168,20 @@ pub fn save(dir: &Path, s: &Settings) -> Result<Settings, String> {
     if s.fetch_minutes > 1440 {
         return Err("Fetch interval must be between 0 and 1440 minutes.".into());
     }
+    if s.archive_days > 3650 {
+        return Err("Archive days must be between 0 and 3650.".into());
+    }
     if !["system", "light", "dark"].contains(&s.theme.as_str()) {
         return Err(format!("Unknown theme \"{}\".", s.theme));
     }
+    if !PALETTES.contains(&s.palette.as_str()) {
+        return Err(format!("Unknown palette \"{}\".", s.palette));
+    }
     if !s.log_level.is_empty() && crate::logging::parse_level(&s.log_level).is_none() {
         return Err(format!("Unknown log level \"{}\".", s.log_level));
+    }
+    if !["", "pre", "stable"].contains(&s.release_channel.as_str()) {
+        return Err(format!("Unknown release channel \"{}\".", s.release_channel));
     }
     let mut s = s.clone();
     // Drop overrides without a usable IDE, and branching rules left at their defaults.
@@ -246,12 +305,18 @@ mod tests {
             ..s.clone()
         };
         assert!(save(&dir, &blue).is_err());
+        let neon = Settings {
+            palette: "neon".into(),
+            ..s.clone()
+        };
+        assert!(save(&dir, &neon).is_err());
         let loud = Settings {
             log_level: "loud".into(),
             ..s.clone()
         };
         assert!(save(&dir, &loud).is_err());
         assert_eq!(load(&dir).theme, "system");
+        assert_eq!(load(&dir).palette, "classic");
         s.ide = Some(choice("vscode"));
         s.repo_ide.insert("C:/work/card".into(), choice("webstorm"));
         save(&dir, &s).unwrap();

@@ -9,7 +9,8 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::git;
-use crate::reshape::{current_branch, ensure_clean, ensure_idle, finish_step, rev, track};
+use crate::git::rev;
+use crate::reshape::{current_branch, ensure_clean, ensure_idle, finish_step, track};
 use crate::resplit::merge_trees;
 use crate::undo::{self, RefChange};
 
@@ -148,18 +149,7 @@ pub fn pull_branch(repo: &Path, branch: &str) -> Result<String, String> {
         ));
     }
     // The old value makes git refuse if the branch moved since we looked.
-    git::run(
-        repo,
-        &[
-            "update-ref",
-            "-m",
-            &format!("pull: fast-forward {branch} to {up}"),
-            &full,
-            &after,
-            &before,
-        ],
-    )?;
-    undo::record(
+    undo::move_refs(
         repo,
         &format!("Pull {up} into {branch}"),
         vec![RefChange::branch(branch, Some(before), Some(after))],
@@ -182,13 +172,12 @@ pub fn pull(repo: &Path, mode: &str) -> Result<String, String> {
     let before = rev(repo, "HEAD").ok_or("No commits yet.")?;
     let label = format!("Pull {up} into {branch}");
     if d.ahead == 0 {
-        git::run(repo, &["merge", "--ff-only", "-q", "@{upstream}"])?;
-        let after = rev(repo, "HEAD");
-        undo::record(
-            repo,
-            &label,
-            vec![RefChange::branch(&branch, Some(before), after)],
-        )?;
+        let after = rev(repo, "@{upstream}");
+        let intent = undo::intend(repo, &label, &[RefChange::branch(&branch, Some(before), after)])?;
+        let merged = git::run(repo, &["merge", "--ff-only", "-q", "@{upstream}"]);
+        let settled = intent.done();
+        merged?;
+        settled?;
         return Ok(format!(
             "Pulled {} {} from {up}.",
             d.behind,
@@ -367,7 +356,15 @@ pub fn stash_apply(repo: &Path, hash: &str, pop: bool) -> Result<String, String>
     ensure_idle(repo)?;
     let s = find(repo, hash)?;
     let verb = if pop { "pop" } else { "apply" };
-    match git::run(repo, &["stash", verb, &s.name]) {
+    // A pop drops the stash: it goes to the Archive first, and leaves it if git keeps the stash.
+    if pop {
+        crate::archive::keep_stash(repo, &s.hash)?;
+    }
+    let applied = git::run(repo, &["stash", verb, &s.name]);
+    if pop && applied.is_err() {
+        crate::archive::unkeep_stash(repo, &s.hash);
+    }
+    match applied {
         Ok(_) => Ok(if pop {
             format!("Restored \"{}\" and removed the stash.", s.message)
         } else {
@@ -391,7 +388,12 @@ pub fn stash_apply(repo: &Path, hash: &str, pop: bool) -> Result<String, String>
 /// Drop a stash; returns it so that it can be restored with [`stash_restore`].
 pub fn stash_drop(repo: &Path, hash: &str) -> Result<Stash, String> {
     let s = find(repo, hash)?;
-    git::run(repo, &["stash", "drop", "-q", &s.name])?;
+    // Kept in the Archive first, so the dropped stash can come back later too.
+    crate::archive::keep_stash(repo, &s.hash)?;
+    if let Err(e) = git::run(repo, &["stash", "drop", "-q", &s.name]) {
+        crate::archive::unkeep_stash(repo, &s.hash);
+        return Err(e);
+    }
     Ok(s)
 }
 
@@ -413,23 +415,9 @@ pub fn stash_restore(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_git::sh;
     use std::path::PathBuf;
-    use std::process::Command;
 
-    fn sh(dir: &Path, args: &[&str]) -> String {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .output()
-            .expect("git");
-        assert!(
-            out.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8_lossy(&out.stdout).trim().to_string()
-    }
 
     /// A remote with `main` and `feat`, and a clone that tracks both and has `main` checked out.
     fn setup(name: &str) -> (PathBuf, PathBuf) {

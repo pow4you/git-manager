@@ -2,7 +2,7 @@
 // Element: one repository: name, private and fork marks, last push, description, and the account
 // it comes from when there are several. A click picks it; a double click clones it.
 import { computed } from "vue";
-import { GitForkIcon, LockIcon } from "lucide-vue-next";
+import { GitForkIcon, LockIcon } from "@lucide/vue";
 import type { RemoteRepo } from "@/api";
 import { t } from "@/i18n";
 import AvatarImg from "@/components/ui/AvatarImg.vue";

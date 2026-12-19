@@ -11,12 +11,13 @@
 //!   back leave the work tree.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Deserialize;
 
 use super::units::{self, Changes};
-use crate::reshape::{current_branch, ensure_idle, rev};
+use crate::git::rev;
+use crate::reshape::{current_branch, ensure_idle};
 use crate::resplit::{commit_tree, merge_trees, name_problem, pick_dated};
 use crate::suggest::{EMPTY_TREE, Status};
 use crate::undo::{self, RefChange};
@@ -191,64 +192,173 @@ fn files_with_leftovers(ch: &Changes, sels: &[Selection]) -> BTreeSet<usize> {
 // ---------------------------------------------------------------------------------------------
 // Staging into a temporary index
 
-/// Put a whole file into the temporary index as it is in the changes: from the real index when
-/// the plan works from what is staged, from the work tree otherwise.
-fn stage_whole_file(repo: &Path, ch: &Changes, f: usize, env: &[(&str, &str)]) -> Result<(), String> {
-    let file = &ch.files[f];
-    if file.status == Status::Deleted {
-        git::run_env(repo, &["rm", "--cached", "-q", "--ignore-unmatch", "--", &file.path], env)?;
-        return Ok(());
-    }
-    if ch.staged {
-        let entry = ch.index.get(&file.path).ok_or(format!("{} is no longer staged.", file.path))?;
-        git::run_env(repo, &["update-index", "--add", "--cacheinfo", entry], env)?;
-    } else {
-        git::run_env(repo, &["add", "-f", "--", &file.path], env)?;
-    }
-    Ok(())
+/// What staging one commit writes into a temporary index, gathered so that it costs a few git
+/// calls in all rather than a few per file: on Windows each git call takes some 60 ms, and a
+/// commit of 40 files took seconds.
+#[derive(Default)]
+struct Staging<'a> {
+    /// `<mode> <blob>\t<path>` for `update-index --index-info`; mode 0 takes the path out.
+    entries: Vec<String>,
+    /// Work-tree files to add as they are.
+    add: Vec<&'a str>,
+    /// Files that get some of their lines: the path, the text, and whether git's filters (line
+    /// endings) apply, as for a new file read from disk; other texts come from git normalized.
+    texts: Vec<(&'a str, String, bool)>,
 }
 
-/// Put a file into the temporary index with the given lines (everything committed so far plus
-/// the current commit) applied to its HEAD version.
-fn stage_file(repo: &Path, ch: &Changes, f: usize, lines: &[usize], env: &[(&str, &str)]) -> Result<(), String> {
-    let file = &ch.files[f];
-    let all = ch.atoms.iter().filter(|a| a.file == f).count();
-    if lines.len() == all && matches!(file.status, Status::Deleted | Status::Added) {
-        return stage_whole_file(repo, ch, f, env);
+const NO_BLOB: &str = "0000000000000000000000000000000000000000";
+
+impl<'a> Staging<'a> {
+    /// A whole file as it is in the changes: from the real index when the plan works from what
+    /// is staged, from the work tree otherwise.
+    fn whole(&mut self, ch: &'a Changes, f: usize) -> Result<(), String> {
+        let file = &ch.files[f];
+        if file.status == Status::Deleted {
+            self.entries.push(format!("0 {NO_BLOB}\t{}", file.path));
+        } else if ch.staged {
+            let entry = ch.index.get(&file.path).ok_or(format!("{} is no longer staged.", file.path))?;
+            let mut parts = entry.splitn(3, ',');
+            let (Some(mode), Some(blob), Some(path)) = (parts.next(), parts.next(), parts.next()) else {
+                return Err(format!("{} has an index entry Git Manager cannot read.", file.path));
+            };
+            self.entries.push(format!("{mode} {blob}\t{path}"));
+        } else {
+            self.add.push(&file.path);
+        }
+        Ok(())
     }
-    let atoms: Vec<&units::Atom> = lines.iter().map(|&a| &ch.atoms[a]).collect();
-    let text = units::apply(&file.old_text, &atoms);
-    // New files read from disk go through git's filters (line endings); the other texts come
-    // from git already normalized.
-    let path_arg = format!("--path={}", file.path);
-    let args: Vec<&str> = if file.status == Status::Added && !ch.staged {
-        vec!["hash-object", "-w", &path_arg, "--stdin"]
-    } else {
-        vec!["hash-object", "-w", "--no-filters", "--stdin"]
-    };
-    let blob = git::run_with_input(repo, &args, text.as_bytes())?;
-    let staged = git::run_env(repo, &["ls-files", "-s", "--", &file.path], env)?;
-    let mode = staged.split_whitespace().next().unwrap_or("100644").to_string();
-    git::run_env(
-        repo,
-        &["update-index", "--add", "--cacheinfo", &format!("{mode},{},{}", blob.trim(), file.path)],
-        env,
-    )?;
-    Ok(())
+
+    /// A file with the given lines (everything committed so far plus the current commit)
+    /// applied to its HEAD version.
+    fn lines(&mut self, ch: &'a Changes, f: usize, lines: &[usize]) -> Result<(), String> {
+        let file = &ch.files[f];
+        let all = ch.atoms.iter().filter(|a| a.file == f).count();
+        if lines.len() == all && matches!(file.status, Status::Deleted | Status::Added) {
+            return self.whole(ch, f);
+        }
+        let atoms: Vec<&units::Atom> = lines.iter().map(|&a| &ch.atoms[a]).collect();
+        let filtered = file.status == Status::Added && !ch.staged;
+        self.texts.push((&file.path, units::apply(&file.old_text, &atoms), filtered));
+        Ok(())
+    }
+
+    /// Write it all into the index `env` names.
+    fn write(mut self, repo: &Path, env: &[(&str, &str)]) -> Result<(), String> {
+        if !self.texts.is_empty() {
+            let blobs = blobs(repo, &self.texts)?;
+            // A file keeps its mode (an executable stays executable); a new one is a plain file.
+            let listed = git::run_env(repo, &["ls-files", "-s", "-z"], env)?;
+            let modes: HashMap<&str, &str> = listed
+                .split('\0')
+                .filter_map(|l| {
+                    let (meta, path) = l.split_once('\t')?;
+                    Some((path, meta.split(' ').next()?))
+                })
+                .collect();
+            for ((path, _, _), blob) in self.texts.iter().zip(&blobs) {
+                let mode = modes.get(path).copied().unwrap_or("100644");
+                self.entries.push(format!("{mode} {blob}\t{path}"));
+            }
+        }
+        if !self.entries.is_empty() {
+            let input: String = self.entries.iter().map(|e| format!("{e}\0")).collect();
+            git::run_with_input_env(repo, &["update-index", "-z", "--index-info"], input.as_bytes(), env)?;
+        }
+        if !self.add.is_empty() {
+            let input: String = self.add.iter().map(|p| format!("{p}\0")).collect();
+            let mut env = env.to_vec();
+            env.push(("GIT_LITERAL_PATHSPECS", "1"));
+            git::run_with_input_env(
+                repo,
+                &["add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"],
+                input.as_bytes(),
+                &env,
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// Store the texts as blobs: those without filters in one `hash-object --stdin-paths` over
+/// files in `.git/git-manager`, the few that need a path's filters one by one.
+fn blobs(repo: &Path, texts: &[(&str, String, bool)]) -> Result<Vec<String>, String> {
+    let mut out = vec![String::new(); texts.len()];
+    let plain: Vec<usize> = (0..texts.len()).filter(|&i| !texts[i].2).collect();
+    if !plain.is_empty() {
+        let dir = git::git_dir(repo)?
+            .join("git-manager")
+            .join(format!("stage-{}", std::process::id()));
+        let stored = (|| {
+            std::fs::create_dir_all(&dir).map_err(|e| format!("Could not stage: {e}"))?;
+            let mut paths = String::new();
+            for (n, &i) in plain.iter().enumerate() {
+                let file = dir.join(n.to_string());
+                std::fs::write(&file, texts[i].1.as_bytes()).map_err(|e| format!("Could not stage: {e}"))?;
+                paths.push_str(&file.to_string_lossy());
+                paths.push('\n');
+            }
+            git::run_with_input(repo, &["hash-object", "-w", "--no-filters", "--stdin-paths"], paths.as_bytes())
+        })();
+        let _ = std::fs::remove_dir_all(&dir);
+        let stored = stored?;
+        let ids: Vec<&str> = stored.lines().collect();
+        if ids.len() != plain.len() {
+            return Err("git stored fewer files than it was given.".into());
+        }
+        for (&i, id) in plain.iter().zip(ids) {
+            out[i] = id.trim().to_string();
+        }
+    }
+    for i in (0..texts.len()).filter(|&i| texts[i].2) {
+        let path_arg = format!("--path={}", texts[i].0);
+        out[i] = git::run_with_input(repo, &["hash-object", "-w", &path_arg, "--stdin"], texts[i].1.as_bytes())?
+            .trim()
+            .to_string();
+    }
+    Ok(out)
 }
 
 /// Stage one commit on top of the lines the commits before it took (`done`).
 fn stage(repo: &Path, ch: &Changes, sel: &Selection, done: &HashSet<usize>, env: &[(&str, &str)]) -> Result<(), String> {
+    let mut staging = Staging::default();
     for &b in &sel.whole {
-        stage_whole_file(repo, ch, ch.blocks[b].file, env)?;
+        staging.whole(ch, ch.blocks[b].file)?;
     }
     let files: BTreeSet<usize> = sel.atoms.iter().map(|&a| ch.atoms[a].file).collect();
     for f in files {
         let cumulative: Vec<usize> = (0..ch.atoms.len())
             .filter(|&a| ch.atoms[a].file == f && (done.contains(&a) || sel.atoms.contains(&a)))
             .collect();
-        stage_file(repo, ch, f, &cumulative, env)?;
+        staging.lines(ch, f, &cumulative)?;
     }
+    staging.write(repo, env)
+}
+
+/// Make the real index hold `base` plus what `stage_into` stages, changing it only once.
+///
+/// The staging is built file by file in a private index of Git Manager's own, then read into
+/// the real index in one step. Staging file by file in the real index rewrote it once per file:
+/// every rewrite set off the IDE's and other tools' `git status`, and one of those holding
+/// `index.lock` between two files stopped a commit of 40 files halfway.
+fn stage_privately(
+    repo: &Path,
+    base: &str,
+    stage_into: impl FnOnce(&[(&str, &str)]) -> Result<(), String>,
+) -> Result<(), String> {
+    let private = git::git_dir(repo)?.join("git-manager-stage-index");
+    let private_arg = private.to_string_lossy().into_owned();
+    let env = [("GIT_INDEX_FILE", private_arg.as_str())];
+    let tree = (|| {
+        if base == EMPTY_TREE {
+            git::run_env(repo, &["read-tree", "--empty"], &env)?;
+        } else {
+            git::run_env(repo, &["read-tree", base], &env)?;
+        }
+        stage_into(&env)?;
+        Ok::<_, String>(git::run_env(repo, &["write-tree"], &env)?.trim().to_string())
+    })();
+    let _ = std::fs::remove_file(&private);
+    git::run(repo, &["read-tree", &tree?])?;
     Ok(())
 }
 
@@ -260,12 +370,7 @@ pub fn stage_only(repo: &Path, ch: &Changes, head: &str, units: &[String]) -> Re
     }
     let commit = PlannedCommit { message: "-".into(), units: units.to_vec(), ..Default::default() };
     let sels = select(ch, &[&commit])?;
-    if head == EMPTY_TREE {
-        git::run(repo, &["read-tree", "--empty"])?;
-    } else {
-        git::run(repo, &["read-tree", head])?;
-    }
-    stage(repo, ch, &sels[0], &HashSet::new(), &[])
+    stage_privately(repo, head, |env| stage(repo, ch, &sels[0], &HashSet::new(), env))
 }
 
 /// Write the commits one after another on `head` without moving a ref or touching the index or
@@ -277,8 +382,7 @@ fn drafts(
     commits: &[&PlannedCommit],
     sels: &[Selection],
 ) -> Result<Vec<String>, String> {
-    let git_dir = git::run(repo, &["rev-parse", "--absolute-git-dir"])?;
-    let index = PathBuf::from(git_dir.trim()).join("git-manager-plan-index");
+    let index = git::git_dir(repo)?.join("git-manager-plan-index");
     let index_arg = index.to_string_lossy().into_owned();
     let env = [("GIT_INDEX_FILE", index_arg.as_str())];
     let result = (|| {
@@ -364,23 +468,19 @@ fn commit_here(
     sels: &[Selection],
 ) -> Result<String, String> {
     let before = (head != EMPTY_TREE).then(|| head.to_string());
-    // Start from HEAD: what was staged before is replaced by the commits. A copy of the index
-    // puts the staging back if not even the first commit can be made.
-    let git_dir = git::run(repo, &["rev-parse", "--absolute-git-dir"])?;
-    let index = PathBuf::from(git_dir.trim()).join("index");
+    // What was staged before is replaced by the commits. A copy of the index puts the staging
+    // back if not even the first commit can be made.
+    let index = git::git_dir(repo)?.join("index");
     let saved = index.with_file_name("git-manager-index-before-commit");
     std::fs::copy(&index, &saved).map_err(|e| format!("Could not keep a copy of the index: {e}"))?;
-    if before.is_some() {
-        git::run(repo, &["read-tree", "HEAD"])?;
-    } else {
-        git::run(repo, &["read-tree", "--empty"])?;
-    }
     let mut done: HashSet<usize> = HashSet::new();
     let mut made = 0usize;
     let mut failure: Option<String> = None;
     for (c, sel) in commits.iter().zip(sels) {
         let result = (|| {
-            stage(repo, ch, sel, &done, &[])?;
+            // Each commit starts from HEAD: the one before it, or what was there at the start.
+            let base = if before.is_some() || made > 0 { "HEAD" } else { EMPTY_TREE };
+            stage_privately(repo, base, |env| stage(repo, ch, sel, &done, env))?;
             let date = c.time.map(|t| redate::git_date(t, c.offset));
             let env: Vec<(&str, &str)> = match &date {
                 Some(d) => vec![("GIT_AUTHOR_DATE", d), ("GIT_COMMITTER_DATE", d)],
@@ -552,31 +652,34 @@ fn commit_to_branches(
 
     // Then the refs, in one transaction.
     let label = parts_label(made.len());
-    let mut script = String::new();
-    let mut take_back = String::new();
-    let mut changes: Vec<RefChange> = Vec::new();
-    for (l, before, t) in &tips {
-        let name = &lanes[*l].branch;
-        match before {
-            Some(b) => {
-                script.push_str(&format!("update refs/heads/{name} {t} {b}\n"));
-                take_back.push_str(&format!("update refs/heads/{name} {b} {t}\n"));
-            }
-            None => {
-                script.push_str(&format!("create refs/heads/{name} {t}\n"));
-                take_back.push_str(&format!("delete refs/heads/{name} {t}\n"));
-            }
-        }
-        changes.push(RefChange::branch(name, before.clone(), Some(t.clone())));
-    }
+    let changes: Vec<RefChange> = tips
+        .iter()
+        .map(|(l, before, t)| RefChange::branch(&lanes[*l].branch, before.clone(), Some(t.clone())))
+        .collect();
     let names: Vec<String> = tips.iter().map(|(l, _, _)| lanes[*l].branch.clone()).collect();
-    git::run_with_input(
-        repo,
-        &["update-ref", "-m", &format!("git-manager: {label} on {}", names.join(", ")), "--stdin"],
-        script.as_bytes(),
-    )?;
+    let on = format!("{label} on {}", names.join(", "));
+    // The undo entry is written before any ref moves, with how Undo takes it back: like a reset of
+    // the branch checked out at the end, or through `all` when some changes leave the work tree.
+    // Everything stays in the work tree when the checked-out branch ends up with all of it.
+    let everything = rev(repo, &format!("{tip}^{{tree}}")) == rev(repo, &format!("{all}^{{tree}}"));
+    let intent = if switch_to.is_some() {
+        undo::intend_mixed(repo, &label, &changes)?
+    } else {
+        let mut planned = changes.clone();
+        planned.insert(0, RefChange::branch(branch, Some(head.to_string()), Some(tip.clone())));
+        if everything {
+            undo::intend_mixed(repo, &label, &planned)?
+        } else {
+            undo::intend_via(repo, &label, &planned, &all)?
+        }
+    };
+    if let Err(e) = undo::apply(repo, &on, &changes) {
+        let _ = intent.done();
+        return Err(e);
+    }
     let undo_refs = || {
-        let _ = git::run_with_input(repo, &["update-ref", "--stdin"], take_back.as_bytes());
+        let back: Vec<RefChange> = changes.iter().map(RefChange::reversed).collect();
+        let _ = undo::apply(repo, &format!("take back {on}"), &back);
     };
 
     let left = left_note(count_left(ch, sels));
@@ -584,10 +687,11 @@ fn commit_to_branches(
         let target = lanes[l].branch.clone();
         if let Err(e) = switch_with(repo, ch, sels, &target, &all) {
             undo_refs();
+            let _ = intent.done();
             return Err(e);
         }
         // Undone like a reset of the branch now checked out: its commits become changes again.
-        undo::record_mixed(repo, &label, changes)?;
+        intent.done()?;
         let n = made.len();
         if lanes[l].kind == "existing" {
             format!("Committed {n} {} on {target} and switched to it.{left}", commits_word(n))
@@ -596,8 +700,6 @@ fn commit_to_branches(
             format!("Created {target} from {start} with {n} {} and switched to it.{left}", commits_word(n))
         }
     } else {
-        // Everything stays in the work tree when the checked-out branch ends up with all of it.
-        let everything = rev(repo, &format!("{tip}^{{tree}}")) == rev(repo, &format!("{all}^{{tree}}"));
         let moved = if everything {
             git::run(repo, &["reset", "-q", &tip])
         } else {
@@ -609,14 +711,10 @@ fn commit_to_branches(
         };
         if let Err(e) = moved {
             undo_refs();
+            let _ = intent.done();
             return Err(e);
         }
-        changes.insert(0, RefChange::branch(branch, Some(head.to_string()), Some(tip.clone())));
-        if everything {
-            undo::record_mixed(repo, &label, changes)?;
-        } else {
-            undo::record_via(repo, &label, changes, &all)?;
-        }
+        intent.done()?;
         let total = made.len();
         let spread = if here_count > 0 {
             format!(": {here_count} on {branch}, {} on {}", total - here_count, names.join(", "))

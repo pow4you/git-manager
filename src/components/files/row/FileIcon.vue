@@ -3,18 +3,10 @@
 import { fileIcon } from "@/fileIcons";
 
 defineProps<{ path: string }>();
+const BOX = "flex-none w-pill h-pill -mx-px";
 </script>
 
 <template>
-  <img v-if="fileIcon(path)" class="file-icon" :src="fileIcon(path)!" alt="" width="16" height="16" />
-  <span v-else class="file-icon" />
+  <img v-if="fileIcon(path)" :class="BOX" :src="fileIcon(path)!" alt="" width="16" height="16" />
+  <span v-else :class="BOX" />
 </template>
-
-<style scoped>
-.file-icon {
-  flex: none;
-  width: 1rem;
-  height: 1rem;
-  margin: 0 -0.0625rem;
-}
-</style>

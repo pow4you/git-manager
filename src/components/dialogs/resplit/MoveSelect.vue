@@ -16,7 +16,7 @@ function onChange(v: string) {
 </script>
 
 <template>
-  <!-- Always shows "Move to...": choosing moves the commit, it does not change this. -->
+  <!-- Always shows "Move to": choosing moves the commit, it does not change this. -->
   <Select class="self-start max-w-full py-px px-5 text-10" model-value="" @update:model-value="onChange">
     <SelectOption value="" disabled>{{ t("dialogs.resplit.moveTo") }}</SelectOption>
     <SelectOption v-for="col in others" :key="col.id" :value="String(col.id)">{{ col.name || t("dialogs.resplit.unnamed") }}</SelectOption>

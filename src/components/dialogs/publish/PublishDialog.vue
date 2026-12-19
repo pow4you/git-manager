@@ -3,6 +3,7 @@
 // branch. The form first (the account, with its avatar; owner, name, description, visibility),
 // then the confirmation: what will be created, visibility first (in red when public), and what
 // happens after. Submit continues to the confirmation, then creates the repository.
+import { ArrowLeftIcon, GlobeIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import AvatarImg from "@/components/ui/AvatarImg.vue";
@@ -72,10 +73,12 @@ const p = providePublish(props.request);
     </form>
     <template #footer>
       <Button v-if="p.confirming" type="button" :disabled="p.busy" @click="p.confirming = false">
+        <ArrowLeftIcon :size="14" aria-hidden="true" />
         {{ t("dialogs.publish.back") }}
       </Button>
       <CancelButton v-else :busy="p.busy" @click="p.close" />
       <Button variant="primary" type="submit" form="publish-form" :disabled="!p.ready || p.busy">
+        <GlobeIcon :size="14" aria-hidden="true" />
         {{
           p.busy
             ? t("dialogs.publish.publishing")

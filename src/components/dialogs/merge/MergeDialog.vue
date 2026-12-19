@@ -4,6 +4,7 @@
 // expected conflicts and where to resolve them, the message and the commands (on one line; the
 // tooltip has all of it). Conflicts on a branch that is not checked out need a switch first, so
 // then the button switches and merges.
+import { GitMergeIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
@@ -76,6 +77,7 @@ const conflictMessage = computed(() => {
         :title="`git switch ${m.target}, then git merge --no-ff ${m.source}`"
         @click="m.merge(true)"
       >
+        <GitMergeIcon :size="14" aria-hidden="true" />
         {{ t("dialogs.merge.switchAndMerge", { target: m.target }) }}
       </Button>
       <Button
@@ -84,6 +86,7 @@ const conflictMessage = computed(() => {
         :disabled="m.busy || m.loading || !m.preview || m.preview.alreadyMerged || !m.message.trim()"
         @click="m.merge()"
       >
+        <GitMergeIcon :size="14" aria-hidden="true" />
         {{ m.busy ? t("dialogs.merge.merging") : t("dialogs.merge.mergeInto", { target: m.target }) }}
       </Button>
     </template>

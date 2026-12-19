@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Box: one local branch. Click shows it in History, double-click switches to it, right-click opens its menu; it can be dragged,
 // and a branch or commit dropped on it merges, moves or copies.
-import { LockIcon } from "lucide-vue-next";
+import { LockIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { relativeTime } from "@/api";
 import type { BranchTreeRow } from "@/branchTree";
@@ -90,7 +90,7 @@ const title = computed(() => {
     <!-- A period branch whose period is over: merges it into integration, starts the next. -->
     <Button
       v-if="repo.roles?.ended.includes(b.branch)"
-      class="shrink-0 py-0 px-5 text-10 leading-[1rem]"
+      class="shrink-0 py-0 px-5 text-10 leading-pill"
       :title="t('sidebar.closeTitle', { branch: b.branch, integration: repo.roles.integration ?? '', next: repo.roles.currentPeriod ?? '' })"
       @click.stop="operations.closePeriod(b.branch)"
     >
@@ -101,7 +101,7 @@ const title = computed(() => {
     <Button
       v-if="repo.groupCounts[b.branch]"
       variant="quiet"
-      class="badge groups shrink-0 py-0 px-5 rounded-full text-10 leading-pill bg-bg border-border text-accent hover:enabled:bg-bg-hover"
+      class="groups shrink-0 py-0 px-5 rounded-full align-middle text-10 leading-pill bg-bg border-border text-accent hover:enabled:bg-bg-hover"
       :title="t('sidebar.groupsTitle', { n: repo.groupCounts[b.branch] })"
       @click.stop="operations.resplit(b.branch)"
     >

@@ -37,20 +37,12 @@ fn detect_default(repo: &Path, branches: &[Branch]) -> (Option<String>, &'static
 /// The commit the default branch points to, for the graph's first column: the local default
 /// branch (found as `detect_default` does), else what `origin/HEAD` points to.
 pub fn default_tip(repo: &Path) -> Option<String> {
-    let exists = |n: &str| {
-        git::try_run(
-            repo,
-            &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{n}")],
-        )
-        .is_some()
-    };
-    let rev = match detect_default_with(repo, exists).0 {
+    let exists = |n: &str| git::rev(repo, &format!("refs/heads/{n}")).is_some();
+    let tip = match detect_default_with(repo, exists).0 {
         Some(b) => format!("refs/heads/{b}"),
         None => "refs/remotes/origin/HEAD".to_string(),
     };
-    git::try_run(repo, &["rev-parse", "--verify", "--quiet", &format!("{rev}^{{commit}}")])
-        .map(|h| h.trim().to_string())
-        .filter(|h| !h.is_empty())
+    git::commit_of(repo, &tip)
 }
 
 /// The local default branch and the rule that found it, with `local` telling which local
@@ -130,6 +122,8 @@ pub struct BranchInfo {
     pub head: Option<String>,
     /// The commit HEAD points at, also when detached.
     pub head_hash: Option<String>,
+    /// On a detached HEAD: commits no branch, tag or remote has (kept under a hidden ref).
+    pub detached_work: usize,
     /// Local branch to its parent branch, for those that have one that still exists.
     pub parents: std::collections::BTreeMap<String, String>,
     /// Local branches whose commits are offered a child branch.
@@ -315,8 +309,9 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
         .iter()
         .find(|b| b.is_head)
         .map(|b| b.branch.clone());
-    let head_hash = git::try_run(repo, &["rev-parse", "--verify", "--quiet", "HEAD"])
-        .map(|s| s.trim().to_string());
+    let head_hash = git::rev(repo, "HEAD");
+    // Also prunes kept detached work that a branch has by now.
+    let detached_work = crate::detached::guard(repo);
 
     Ok(BranchInfo {
         branches,
@@ -325,6 +320,7 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
         default_remote_branch,
         head,
         head_hash,
+        detached_work,
         parents,
         branch_off,
         recent,

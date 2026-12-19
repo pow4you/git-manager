@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Kind, NO_FORGE, bullet_list, connect, github, gitlab, repo_of};
 use crate::git;
-use crate::reshape::rev;
+use crate::git::rev;
 
 /// One release.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

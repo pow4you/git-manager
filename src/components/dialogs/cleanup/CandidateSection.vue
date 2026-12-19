@@ -23,7 +23,7 @@ const c = useCleanup();
       <li v-for="x in list" :key="targetKey(x.target)" @click="c.toggle(x)">
         <input type="checkbox" :checked="c.isSelected(x)" @click.stop="c.toggle(x)" />
         <span class="flex-1 min-w-0 truncate">{{ x.name }}</span>
-        <span class="badge" :class="x.reason">{{ t(`dialogs.cleanup.reason.${x.reason}`) }}</span>
+        <span class="inline-flex items-center px-5 rounded-[calc(var(--h-pill)/2)] text-10 leading-pill whitespace-nowrap align-middle bg-bg-hover text-muted">{{ t(`dialogs.cleanup.reason.${x.reason}`) }}</span>
         <span class="w-[6.875rem] text-right text-12 text-muted">{{ relativeTime(x.lastCommit) }}</span>
       </li>
     </BranchList>

@@ -16,7 +16,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::git;
-use crate::reshape::{ensure_idle, now, read_json, rev, state_dir, write_json};
+use crate::git::rev;
+use crate::reshape::{ensure_idle, now, read_json, state_dir, write_json};
 use crate::undo::{self, RefChange};
 
 /// The tags one remote has: name to the object it points at (a tag object for annotated tags).
@@ -165,17 +166,17 @@ pub fn delete(repo: &Path, name: &str) -> Result<String, String> {
     ensure_idle(repo)?;
     let before = rev(repo, &format!("refs/tags/{name}"))
         .ok_or_else(|| format!("There is no tag named {name}."))?;
-    git::run(repo, &["tag", "-d", name])?;
     let change = RefChange {
         name: format!("refs/tags/{name}"),
-        before: Some(before.clone()),
+        before: Some(before),
         after: None,
     };
-    if let Err(e) = undo::record(repo, &format!("Delete tag {name}"), vec![change]) {
-        // Without its undo entry the tag is not deleted at all.
-        let _ = git::run(repo, &["update-ref", &format!("refs/tags/{name}"), &before]);
-        return Err(e);
-    }
+    // The entry and its backup ref come first, so the tag cannot be lost.
+    let intent = undo::intend(repo, &format!("Delete tag {name}"), &[change])?;
+    let deleted = git::run(repo, &["tag", "-d", name]);
+    let settled = intent.done();
+    deleted?;
+    settled?;
     Ok(format!("Deleted the tag {name}."))
 }
 
@@ -211,23 +212,9 @@ pub fn delete_remote(repo: &Path, remote: &str, name: &str) -> Result<String, St
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_git::sh;
     use std::path::PathBuf;
-    use std::process::Command;
 
-    fn sh(dir: &Path, args: &[&str]) -> String {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .output()
-            .expect("git");
-        assert!(
-            out.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8_lossy(&out.stdout).trim().to_string()
-    }
 
     /// A clone `work` of a bare `hub`, with one commit on main.
     fn setup(name: &str) -> (PathBuf, PathBuf) {

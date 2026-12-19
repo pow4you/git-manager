@@ -8,7 +8,7 @@ import { relativeTime } from "@/api";
 import { isoSecs, runDuration, shortDuration } from "@/forgeTime";
 import { t } from "@/i18n";
 import { openPipelineMenu } from "@/menus";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useHistoryStore } from "@/stores/history";
 import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
@@ -17,7 +17,7 @@ import StatusDot from "@/components/ui/StatusDot.vue";
 import SidebarRow from "./SidebarRow.vue";
 
 const props = defineProps<{ run: Pipeline }>();
-const github = useGithubStore();
+const forge = useForgeStore();
 const history = useHistoryStore();
 const repo = useRepoStore();
 const notices = useNoticesStore();
@@ -40,7 +40,7 @@ const title = computed(() => {
     }),
   ];
   if (duration.value) lines.push(t(running.value ? "forge.pipeline.runningFor" : "forge.pipeline.took", { duration: duration.value }));
-  lines.push(t("forge.pipeline.openHint", { ...github.words }));
+  lines.push(t("forge.pipeline.openHint", { ...forge.words }));
   return lines.join("\n");
 });
 
@@ -57,7 +57,7 @@ function show() {
     flat
     :title="title"
     @click="show"
-    @dblclick="github.open(run.url)"
+    @dblclick="forge.open(run.url)"
     @contextmenu.prevent.stop="openPipelineMenu(run, $event.clientX, $event.clientY)"
   >
     <StatusDot :state="run.state" />

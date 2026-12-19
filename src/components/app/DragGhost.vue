@@ -4,39 +4,12 @@ import { drag } from "@/drag";
 </script>
 
 <template>
-  <div v-if="drag.payload" class="ghost" :style="{ transform: `translate(${drag.x + 14}px, ${drag.y + 10}px)` }">
-    <span class="what">{{ drag.payload.label }}</span>
-    <span v-if="drag.hint" class="hint">{{ drag.hint }}</span>
+  <div
+    v-if="drag.payload"
+    class="fixed left-0 top-0 z-100 flex flex-col gap-px max-w-[20rem] py-5 px-8 border border-border rounded-8 bg-bg shadow-[0_0.25rem_0.875rem_rgb(0_0_0/18%)] pointer-events-none text-12"
+    :style="{ transform: `translate(${drag.x + 14}px, ${drag.y + 10}px)` }">
+    <span class="truncate font-semibold">{{ drag.payload.label }}</span>
+    <span v-if="drag.hint" class="text-accent">{{ drag.hint }}</span>
   </div>
 </template>
 
-<style scoped>
-.ghost {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 100;
-  display: flex;
-  flex-direction: column;
-  gap: 0.0625rem;
-  max-width: 20rem;
-  padding: var(--s5) var(--s8);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
-  box-shadow: 0 0.25rem 0.875rem rgb(0 0 0 / 18%);
-  pointer-events: none;
-  font-size: var(--fs-sm);
-}
-
-.what {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-}
-
-.hint {
-  color: var(--accent);
-}
-</style>

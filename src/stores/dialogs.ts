@@ -23,6 +23,8 @@ export interface ConfirmOptions {
   lines?: string[];
   danger?: boolean;
   note?: string;
+  /** A second way forward, a button between Cancel and confirm (see `choose`). */
+  other?: string;
 }
 
 /** What each dialog opens with. The dialog reads everything else from the stores. */
@@ -36,6 +38,9 @@ export interface DialogPayloads {
   redate: { branch: string };
   merge: { source: string; target: string };
   createPr: { branch: string };
+  /** `branch`: preselected when the forge has it; else the checked-out, else the default branch. */
+  runPipeline: { branch?: string };
+  newWorkflow: {};
   branch:
     | { mode: "create"; start: string; commitLabel?: string; subject?: string; parent?: string }
     | { mode: "rename"; from: string };
@@ -56,7 +61,11 @@ export interface DialogPayloads {
   release: { tag: string | null };
   /** Files from this computer onto a draft release. */
   attachFiles: { release: Release };
-  confirm: ConfirmOptions & { resolve: (ok: boolean) => void };
+  /** A bug report, an idea, or a report of crashes from earlier runs. */
+  feedback: { report?: "bug" | "idea" | "crash" };
+  /** Missing tools and new versions, offered at start (see the updates store). */
+  setup: {};
+  confirm: ConfirmOptions & { resolve: (answer: boolean | "other") => void };
 }
 export type DialogKind = keyof DialogPayloads;
 export type DialogRequest<K extends DialogKind = DialogKind> = K extends DialogKind
@@ -82,16 +91,21 @@ export const useDialogsStore = defineStore("dialogs", () => {
 
   /** Asks; resolves true on the confirm button, false on cancel, Escape or the backdrop. */
   function confirm(options: ConfirmOptions): Promise<boolean> {
+    return choose(options).then((answer) => answer === true);
+  }
+
+  /** Confirm with a second way forward (`other`): true, "other", or false for Cancel. */
+  function choose(options: ConfirmOptions): Promise<boolean | "other"> {
     return new Promise((resolve) => {
       const request = open("confirm", {
         ...options,
-        resolve: (ok: boolean) => {
+        resolve: (answer: boolean | "other") => {
           close(request);
-          resolve(ok);
+          resolve(answer);
         },
       });
     });
   }
 
-  return { stack, isOpen, open, close, confirm };
+  return { stack, isOpen, open, close, confirm, choose };
 });

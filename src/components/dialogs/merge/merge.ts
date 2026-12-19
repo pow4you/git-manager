@@ -7,6 +7,7 @@ import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext } from "../shared/dialogContext";
+import { newest } from "@/newest";
 
 /** Merge a branch into another: the target, what it brings, expected conflicts, the message. */
 function create(request: DialogRequest<"merge">) {
@@ -26,25 +27,25 @@ function create(request: DialogRequest<"merge">) {
   const busy = ref(false);
   const error = ref<string | null>(null);
 
-  let token = 0;
+  const token = newest();
   watch(
     target,
     async (into) => {
-      const mine = ++token;
+      const mine = token.begin();
       loading.value = true;
       error.value = null;
       try {
         const p = await api.mergePreview(repoPath, source, into);
-        if (mine !== token) return;
+        if (!mine()) return;
         preview.value = p;
         if (!touched.value) message.value = p.message;
       } catch (e) {
-        if (mine === token) {
+        if (mine()) {
           preview.value = null;
           error.value = errorText(e);
         }
       } finally {
-        if (mine === token) loading.value = false;
+        if (mine()) loading.value = false;
       }
     },
     { immediate: true },

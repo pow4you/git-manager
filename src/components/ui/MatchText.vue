@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Element: a text with the letters a search matched in bold, and its first `dim` letters muted
-// (the folder of `feat/search` while searching).
+// (the folder of `feat/search` while searching). `hit` stays as a name for the doc screenshots.
 import { computed } from "vue";
 import { parts } from "@/fuzzy";
 
@@ -19,25 +19,8 @@ const runs = computed(() => {
 </script>
 
 <template>
-  <span class="match"
-    ><span v-for="(r, i) in runs" :key="i" :class="{ hit: r.hit, dim: r.dim }">{{ r.text }}</span></span
+  <span class="min-w-0 truncate"
+    ><span v-for="(r, i) in runs" :key="i" :class="[r.hit && 'hit font-bold text-accent', r.dim && 'text-muted']">{{ r.text }}</span></span
   >
 </template>
 
-<style scoped>
-.match {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hit {
-  font-weight: 700;
-  color: var(--accent);
-}
-
-.dim {
-  color: var(--text-muted);
-}
-</style>

@@ -9,7 +9,7 @@ import { relativeTime } from "@/api";
 import { isoSecs } from "@/forgeTime";
 import { t } from "@/i18n";
 import { openReleaseMenu } from "@/menus";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import { useHistoryStore } from "@/stores/history";
 import { useNoticesStore } from "@/stores/notices";
 import { useReleaseFilesStore } from "@/stores/releaseFiles";
@@ -23,14 +23,14 @@ import RowBadge from "./RowBadge.vue";
 import SidebarRow from "./SidebarRow.vue";
 
 const props = defineProps<{ release: Release }>();
-const github = useGithubStore();
+const forge = useForgeStore();
 const history = useHistoryStore();
 const repo = useRepoStore();
 const notices = useNoticesStore();
 const tags = useTagsStore();
 const files = useReleaseFilesStore();
 /** The fold column shows on every row once any release has files, so the names line up. */
-const anyFiles = computed(() => !!github.status?.releases?.some((r) => r.files.length));
+const anyFiles = computed(() => !!forge.status?.releases?.some((r) => r.files.length));
 
 const when = computed(() => {
   const s = isoSecs(props.release.date);
@@ -39,7 +39,7 @@ const when = computed(() => {
 const title = computed(() =>
   [
     t("forge.release.title", { name: props.release.name, tag: props.release.tag, when: when.value }),
-    t("forge.release.openHint", { ...github.words }),
+    t("forge.release.openHint", { ...forge.words }),
   ].join("\n"),
 );
 
@@ -56,7 +56,7 @@ function show() {
     :flat="!anyFiles"
     :title="title"
     @click="show"
-    @dblclick="github.open(release.url)"
+    @dblclick="forge.open(release.url)"
     @contextmenu.prevent.stop="openReleaseMenu(release, $event.clientX, $event.clientY)"
   >
     <template v-if="release.files.length" #fold><ReleaseFoldToggle :release="release" /></template>

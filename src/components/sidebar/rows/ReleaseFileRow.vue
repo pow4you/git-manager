@@ -6,13 +6,13 @@ import type { Release, ReleaseFile } from "@/api";
 import { formatSize } from "@/cloneOptions";
 import { t } from "@/i18n";
 import { openReleaseFileMenu } from "@/menus";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import FileIcon from "@/components/files/row/FileIcon.vue";
 import RowName from "@/components/ui/RowName.vue";
 import SidebarRow from "./SidebarRow.vue";
 
 const props = defineProps<{ release: Release; file: ReleaseFile }>();
-const github = useGithubStore();
+const forge = useForgeStore();
 
 const size = computed(() => (props.file.size === null ? "" : formatSize(props.file.size)));
 const title = computed(() => {
@@ -30,7 +30,7 @@ const title = computed(() => {
     class="release-file"
     :depth="1"
     :title="title"
-    @dblclick="github.open(file.url)"
+    @dblclick="forge.open(file.url)"
     @contextmenu.prevent.stop="openReleaseFileMenu(release, file, $event.clientX, $event.clientY)"
   >
     <FileIcon :path="file.name" />

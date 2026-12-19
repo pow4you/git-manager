@@ -9,7 +9,7 @@ import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { defaultWindow, segments, spread } from "@/spread";
 import { offsetAt, toDateInput } from "@/when";
-import { dialogContext } from "../shared/dialogContext";
+import { dialogContext, dialogTask } from "../shared/dialogContext";
 
 /**
  * Spread commit dates: the unpushed commits of a branch, the oldest one that gets a new date, the
@@ -23,8 +23,7 @@ function create(request: DialogRequest<"redate">) {
 
   const source = ref<RedateSource | null>(null);
   const loading = ref(true);
-  const busy = ref(false);
-  const error = ref<string | null>(null);
+  const { busy, error, run } = dialogTask();
 
   /** Index of the oldest commit that gets a new date; every later one does too. */
   const startIndex = ref(0);
@@ -71,9 +70,7 @@ function create(request: DialogRequest<"redate">) {
 
   async function apply() {
     if (!canApply.value) return;
-    busy.value = true;
-    error.value = null;
-    try {
+    await run(async () => {
       const msg = await api.redateApply(
         repoPath,
         branch,
@@ -82,11 +79,7 @@ function create(request: DialogRequest<"redate">) {
       close();
       useNoticesStore().say(msg);
       await useRepoStore().refresh();
-    } catch (e) {
-      error.value = errorText(e);
-    } finally {
-      busy.value = false;
-    }
+    });
   }
 
   return reactive({ branch, source, loading, busy, error, startIndex, win, range, hasMerge, planError, times, canApply, close, apply });

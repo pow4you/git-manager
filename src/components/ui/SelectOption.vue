@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Element: one option of a ui/Select, its label in the slot; a check marks the chosen one. The
 // value may be "", and is also on the element as data-value (for scripts/doc-screenshots.mjs).
-import { CheckIcon } from "lucide-vue-next";
+import { CheckIcon } from "@lucide/vue";
 import { SelectItem, SelectItemIndicator, SelectItemText } from "reka-ui";
 import { toKey } from "./select";
 

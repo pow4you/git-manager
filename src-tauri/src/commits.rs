@@ -8,28 +8,14 @@ use serde::Serialize;
 
 use crate::branches;
 use crate::git;
-use crate::reshape::{
-    OperationState, current_branch, ensure_clean, ensure_idle, finish_step, rev, state, track,
-};
+use crate::git::{branch_tip, is_ancestor, rev, subject};
+use crate::reshape::{OperationState, current_branch, ensure_clean, ensure_idle, finish_step, state, track};
 use crate::resplit::pick;
 use crate::undo::{self, RefChange};
 
 /// `refs/heads/<name>`.
 fn head_ref(name: &str) -> String {
     format!("refs/heads/{name}")
-}
-
-/// Whether commit `a` is an ancestor of (or equal to) `b`.
-fn is_ancestor(repo: &Path, a: &str, b: &str) -> Result<bool, String> {
-    let (code, _) = git::run_status(repo, &["merge-base", "--is-ancestor", a, b])?;
-    Ok(code == 0)
-}
-
-/// A commit's subject line; empty if it cannot be read.
-fn subject(repo: &Path, hash: &str) -> String {
-    git::try_run(repo, &["log", "-1", "--format=%s", hash])
-        .map(|s| s.trim().to_string())
-        .unwrap_or_default()
 }
 
 /// A commit's parent hashes.
@@ -105,16 +91,15 @@ pub fn create_branch(repo: &Path, name: &str, start: &str, switch: bool) -> Resu
     ensure_idle(repo)?;
     check_name(repo, name, None)?;
     let tip = commit_id(repo, start)?;
-    if switch {
-        git::run(repo, &["switch", "-c", name, &tip])?;
+    let intent = undo::intend(repo, &format!("Create branch {name}"), &[RefChange::branch(name, None, Some(tip.clone()))])?;
+    let made = if switch {
+        git::run(repo, &["switch", "-c", name, &tip])
     } else {
-        git::run(repo, &["branch", name, &tip])?;
-    }
-    undo::record(
-        repo,
-        &format!("Create branch {name}"),
-        vec![RefChange::branch(name, None, Some(tip))],
-    )?;
+        git::run(repo, &["branch", name, &tip])
+    };
+    let settled = intent.done();
+    made?;
+    settled?;
     Ok(if switch {
         format!("Created {name} and switched to it.")
     } else {
@@ -130,15 +115,15 @@ pub fn rename_branch(repo: &Path, old: &str, new: &str) -> Result<String, String
         return Ok(format!("{old} keeps its name."));
     }
     let tip = rev(repo, &head_ref(old)).ok_or_else(|| format!("{old} is not a local branch."))?;
-    git::run(repo, &["branch", "-m", old, new])?;
-    undo::record(
+    let intent = undo::intend(
         repo,
         &format!("Rename {old} to {new}"),
-        vec![
-            RefChange::branch(old, Some(tip.clone()), None),
-            RefChange::branch(new, None, Some(tip)),
-        ],
+        &[RefChange::branch(old, Some(tip.clone()), None), RefChange::branch(new, None, Some(tip))],
     )?;
+    let renamed = git::run(repo, &["branch", "-m", old, new]);
+    let settled = intent.done();
+    renamed?;
+    settled?;
     Ok(format!("Renamed {old} to {new}."))
 }
 
@@ -151,12 +136,14 @@ pub fn delete_branch(repo: &Path, name: &str) -> Result<String, String> {
         ));
     }
     let tip = rev(repo, &head_ref(name)).ok_or_else(|| format!("{name} is not a local branch."))?;
-    git::run(repo, &["branch", "-D", name])?;
-    undo::record(
-        repo,
-        &format!("Delete branch {name}"),
-        vec![RefChange::branch(name, Some(tip), None)],
-    )?;
+    // The backup ref that keeps its commits exists before the branch goes.
+    let intent = undo::intend(repo, &format!("Delete branch {name}"), &[RefChange::branch(name, Some(tip.clone()), None)])?;
+    let deleted = git::run(repo, &["branch", "-D", name]);
+    let settled = intent.done();
+    deleted?;
+    settled?;
+    // Listed in the Archive section until it is restored or ages out.
+    let _ = crate::archive::keep_branch(repo, name, &tip, None);
     Ok(format!("Deleted {name}."))
 }
 
@@ -220,18 +207,13 @@ pub fn commit_context(repo: &Path, hash: &str) -> Result<CommitContext, String> 
     })
 }
 
-/// The tip of a local branch, or an error naming it.
-fn branch_tip(repo: &Path, name: &str) -> Result<String, String> {
-    rev(repo, &head_ref(name)).ok_or_else(|| format!("{name} is not a local branch."))
-}
-
 /// Copy `hash` onto `onto` (see `resplit::pick`); conflicts become an error that names
 /// `target`.
 fn copy_onto(repo: &Path, hash: &str, onto: &str, target: &str) -> Result<String, String> {
     match pick(repo, hash, onto)? {
         Ok(c) => Ok(c),
         Err(files) => Err(format!(
-            "\"{}\" does not apply cleanly on {target} (conflicts in {}). Switch to {target} and copy it there to resolve them in your IDE.",
+            "\"{}\" conflicts on {target} in {}. Switch to {target} and copy it there to resolve them.",
             subject(repo, hash),
             files.join(", ")
         )),
@@ -300,26 +282,12 @@ pub fn move_commit(repo: &Path, hash: &str, target: &str) -> Result<String, Stri
 
     let label = format!("Move \"{}\" to {target}", subject(repo, &hash));
     // `reset --keep` refuses rather than overwrite uncommitted changes; nothing has moved yet.
-    git::run(repo, &["reset", "--keep", &tip])?;
-    git::run(
-        repo,
-        &[
-            "update-ref",
-            "-m",
-            &format!("git-manager: {label}"),
-            &head_ref(target),
-            &new_target,
-            &target_tip,
-        ],
-    )?;
-    undo::record(
-        repo,
-        &label,
-        vec![
-            RefChange::branch(target, Some(target_tip), Some(new_target)),
-            RefChange::branch(&branch, Some(head_before), Some(tip)),
-        ],
-    )?;
+    let moved = RefChange::branch(target, Some(target_tip), Some(new_target));
+    let intent = undo::intend(repo, &label, &[moved.clone(), RefChange::branch(&branch, Some(head_before), Some(tip.clone()))])?;
+    let done = git::run(repo, &["reset", "--keep", &tip]).and_then(|_| undo::apply(repo, &label, std::slice::from_ref(&moved)));
+    let settled = intent.done();
+    done?;
+    settled?;
     Ok(format!("Moved the commit to {target}."))
 }
 
@@ -342,22 +310,7 @@ pub fn copy_commit(repo: &Path, hash: &str, target: &str) -> Result<OperationSta
         return finish_step(repo, result);
     }
     let new = copy_onto(repo, &hash, &target_tip, target)?;
-    git::run(
-        repo,
-        &[
-            "update-ref",
-            "-m",
-            &format!("git-manager: {label}"),
-            &head_ref(target),
-            &new,
-            &target_tip,
-        ],
-    )?;
-    undo::record(
-        repo,
-        &label,
-        vec![RefChange::branch(target, Some(target_tip), Some(new))],
-    )?;
+    undo::move_refs(repo, &label, vec![RefChange::branch(target, Some(target_tip), Some(new))])?;
     state(repo)
 }
 
@@ -418,14 +371,17 @@ pub fn reset_to(repo: &Path, hash: &str, mode: &str) -> Result<String, String> {
         .trim()
         .parse::<usize>()
         .unwrap_or(0);
-    git::run(repo, &["reset", flag, "-q", &hash])?;
     let label = format!("Reset {branch} to {}", &hash[..7]);
-    let change = RefChange::branch(&branch, Some(before), Some(hash));
-    if mode == "hard" {
-        undo::record(repo, &label, vec![change])?;
+    let change = [RefChange::branch(&branch, Some(before), Some(hash.clone()))];
+    let intent = if mode == "hard" {
+        undo::intend(repo, &label, &change)?
     } else {
-        undo::record_reset(repo, &label, change)?;
-    }
+        undo::intend_mixed(repo, &label, &change)?
+    };
+    let reset = git::run(repo, &["reset", flag, "-q", &hash]);
+    let settled = intent.done();
+    reset?;
+    settled?;
     let commits = if count == 1 { "commit" } else { "commits" };
     Ok(match mode {
         "soft" => format!("Reset {branch}: the changes of {count} {commits} are staged."),

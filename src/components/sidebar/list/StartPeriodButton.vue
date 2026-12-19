@@ -19,7 +19,7 @@ const period = computed(() => {
   <!-- Sits in an uppercase section header; the label keeps its own case. -->
   <Button
     v-if="repo.roles && !repo.roles.hasCurrentPeriod"
-    class="shrink-0 py-0 px-5 text-10 leading-[1rem] normal-case tracking-normal"
+    class="shrink-0 py-0 px-5 text-10 leading-pill normal-case tracking-normal"
     :title="
       t('sidebar.startPeriodTitle', {
         branch: repo.roles.currentPeriod ?? '',

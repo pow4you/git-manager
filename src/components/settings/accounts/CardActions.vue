@@ -3,13 +3,5 @@
 </script>
 
 <template>
-  <div class="edit-actions"><slot /></div>
+  <div class="flex justify-end gap-5"><slot /></div>
 </template>
-
-<style scoped>
-.edit-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--s5);
-}
-</style>

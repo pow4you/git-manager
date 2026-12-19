@@ -3,6 +3,7 @@
 // main" (with the branch to update from; another one compares again). Expected conflicts come
 // from `git merge-tree` before anything runs; then what merge and what rebase would do, each with
 // its git command.
+import { GitMergeIcon, GitPullRequestArrowIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useSettingsStore } from "@/stores/settings";
@@ -49,8 +50,8 @@ const COMMAND = "mt-8 font-mono text-12 text-muted [overflow-wrap:anywhere]";
     <template #note>{{ t("common.undoNote") }}</template>
     <template #footer>
       <CancelButton @click="s.close" />
-      <Button :disabled="s.loading || !s.d.behind" @click="s.choose('rebase')">{{ t("dialogs.sync.rebase") }}</Button>
-      <Button variant="primary" :disabled="s.loading || !s.d.behind" @click="s.choose('merge')">{{ t("dialogs.sync.merge") }}</Button>
+      <Button :disabled="s.loading || !s.d.behind" @click="s.choose('rebase')"><GitPullRequestArrowIcon :size="14" aria-hidden="true" />{{ t("dialogs.sync.rebase") }}</Button>
+      <Button variant="primary" :disabled="s.loading || !s.d.behind" @click="s.choose('merge')"><GitMergeIcon :size="14" aria-hidden="true" />{{ t("dialogs.sync.merge") }}</Button>
     </template>
   </DialogShell>
 </template>

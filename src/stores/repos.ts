@@ -1,11 +1,12 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { documentDir, join } from "@tauri-apps/api/path";
 import type { AddedRepo, RepoEntry } from "@/api";
 import { api, errorText } from "@/api";
 import { t } from "@/i18n";
 import { json, text, usePersisted } from "@/persisted";
-import { useGithubStore } from "./github";
+import { useForgeStore } from "./forge";
 import { useHistoryStore } from "./history";
 import { useNoticesStore } from "./notices";
 import { useRepoStore } from "./repo";
@@ -20,6 +21,19 @@ export const useReposStore = defineStore("repos", () => {
 
   /** New repositories and clones go next to the current one by default, e.g. WebstormProjects. */
   const defaultParent = computed(() => current.value?.path.replace(/[\\/][^\\/]+[\\/]?$/, "") ?? "");
+
+  /**
+   * Where new repositories and clones go when nothing says: next to the open one, else
+   * Documents/GitHub, where GitHub Desktop puts them (created on the first clone).
+   */
+  async function suggestedParent(): Promise<string> {
+    if (defaultParent.value) return defaultParent.value;
+    try {
+      return await join(await documentDir(), "GitHub");
+    } catch {
+      return "";
+    }
+  }
 
   /** Worktrees opened from the sidebar; not in the list, but reopened on start like a repository. */
   const worktrees = usePersisted<RepoEntry[]>("opened-worktrees", [], json());
@@ -72,16 +86,16 @@ export const useReposStore = defineStore("repos", () => {
    * because they read this one. */
   async function open(repo: RepoEntry | null) {
     const repoStore = useRepoStore();
-    const github = useGithubStore();
+    const forge = useForgeStore();
     const history = useHistoryStore();
     setCurrent(repo);
     repoStore.reset();
-    github.reset();
+    forge.reset();
     history.reset();
     useNoticesStore().clear();
     await repoStore.refresh();
     history.scrollTop++;
-    void github.load();
+    void forge.load();
     void useSettingsStore().loadIdeName();
   }
 
@@ -94,7 +108,7 @@ export const useReposStore = defineStore("repos", () => {
     else notices.clearError();
   }
 
-  /** "Add existing...": pick a folder and open it. */
+  /** "Add existing": pick a folder and open it. */
   async function addExisting() {
     const folder = await pickFolder();
     if (folder) await addAndOpen([folder]);
@@ -117,5 +131,5 @@ export const useReposStore = defineStore("repos", () => {
     useNoticesStore().say(t(key, { name: added.entry.name, path: added.entry.path }));
   }
 
-  return { list, current, defaultParent, load, rememberWorktree, setCurrent, pickFolder, addFolders, open, addAndOpen, addExisting, remove, created };
+  return { list, current, defaultParent, suggestedParent, load, rememberWorktree, setCurrent, pickFolder, addFolders, open, addAndOpen, addExisting, remove, created };
 });

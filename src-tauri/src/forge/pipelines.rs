@@ -1,12 +1,12 @@
 //! Pipelines: recent runs of GitHub Actions or GitLab CI on the checked-out and the default
-//! branch, and running the failed parts of one again.
+//! branch, running the failed parts of one again, and starting a new one on a branch.
 
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 use super::http::Client;
-use super::{ForgeRepo, Kind, connect, github, gitlab};
+use super::{ForgeRepo, Kind, connect, github, gitlab, repo_of};
 use crate::git;
 
 /// One pipeline run (a GitHub Actions workflow run, a GitLab pipeline).
@@ -90,9 +90,182 @@ pub fn run_again(repo: &Path, id: u64) -> Result<String, String> {
     Ok(format!("{} runs the failed jobs again.", fr.kind.label()))
 }
 
+/// A GitHub workflow that can be started by hand (`on: workflow_dispatch`).
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Workflow {
+    /// Its file in `.github/workflows`, which the API takes as its id.
+    pub file: String,
+    /// Its `name:`, else the file name.
+    pub name: String,
+}
+
+/// What a new pipeline can run: GitHub's workflows started by hand (GitLab has one pipeline per
+/// branch, so none), and the branches the forge has.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RunChoices {
+    pub workflows: Vec<Workflow>,
+    pub branches: Vec<String>,
+    /// GitLab: `.gitlab-ci.yml` exists in the work tree.
+    pub ci_file: bool,
+}
+
+/// The workflows and branches for a new pipeline, read from the work tree and the remote-tracking
+/// branches, so it needs no request.
+pub fn run_choices(repo: &Path) -> Result<RunChoices, String> {
+    let fr = repo_of(repo).ok_or("This repository is not on GitHub or GitLab.")?;
+    let workflows = match fr.kind {
+        Kind::Github => manual_workflows(&repo.join(".github").join("workflows")),
+        Kind::Gitlab => Vec::new(),
+    };
+    let prefix = format!("refs/remotes/{}", fr.remote);
+    let refs = git::try_run(repo, &["for-each-ref", "--format=%(refname:lstrip=3)", &prefix]).unwrap_or_default();
+    let branches = refs
+        .lines()
+        .map(str::trim)
+        .filter(|b| !b.is_empty() && *b != "HEAD")
+        .map(String::from)
+        .collect();
+    let ci_file = fr.kind == Kind::Gitlab && repo.join(GITLAB_CI).is_file();
+    Ok(RunChoices { workflows, branches, ci_file })
+}
+
+/// The workflow files in `dir` that can be started by hand, by name.
+fn manual_workflows(dir: &Path) -> Vec<Workflow> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<Workflow> = entries
+        .flatten()
+        .filter_map(|e| {
+            let file = e.file_name().to_string_lossy().into_owned();
+            if !(file.ends_with(".yml") || file.ends_with(".yaml")) {
+                return None;
+            }
+            let text = std::fs::read_to_string(e.path()).ok()?;
+            manual_workflow(&file, &text)
+        })
+        .collect();
+    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out
+}
+
+/// The workflow in `text` if it can be started by hand: `workflow_dispatch` outside a comment.
+/// Its name is the top-level `name:`.
+fn manual_workflow(file: &str, text: &str) -> Option<Workflow> {
+    let code = |line: &str| line.split(" #").next().unwrap_or("").to_string();
+    if !text.lines().filter(|l| !l.trim_start().starts_with('#')).any(|l| code(l).contains("workflow_dispatch")) {
+        return None;
+    }
+    let name = text
+        .lines()
+        .find_map(|l| l.strip_prefix("name:"))
+        .map(|n| code(n).trim().trim_matches(['"', '\'']).to_string())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| file.to_string());
+    Some(Workflow { file: file.to_string(), name })
+}
+
+/// GitLab's pipeline file, at the top of the work tree.
+pub const GITLAB_CI: &str = ".gitlab-ci.yml";
+
+/// A new pipeline file from a starter, returned as its path in the work tree: on GitHub
+/// `.github/workflows/<name>.yml` (started on push, pull requests and by hand), on GitLab
+/// `.gitlab-ci.yml`. Never overwrites a file.
+pub fn create_workflow(repo: &Path, name: &str) -> Result<String, String> {
+    let fr = repo_of(repo).ok_or("This repository is not on GitHub or GitLab.")?;
+    let (rel, text) = match fr.kind {
+        Kind::Github => {
+            let name = name.trim();
+            let file = file_name(name).ok_or("Give the workflow a name.")?;
+            let default = git::try_run(repo, &["symbolic-ref", "--quiet", "--short", &format!("refs/remotes/{}/HEAD", fr.remote)])
+                .and_then(|r| r.trim().split_once('/').map(|(_, b)| b.to_string()))
+                .unwrap_or_else(|| "main".into());
+            (format!(".github/workflows/{file}"), github_starter(name, &default))
+        }
+        Kind::Gitlab => (GITLAB_CI.to_string(), GITLAB_STARTER.to_string()),
+    };
+    let path = repo.join(&rel);
+    if path.exists() {
+        return Err(format!("{rel} already exists."));
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
+    }
+    std::fs::write(&path, text).map_err(|e| format!("Could not write {rel}: {e}"))?;
+    Ok(rel)
+}
+
+/// A workflow's file name from its name: "Build and test" is `build-and-test.yml`.
+pub fn file_name(name: &str) -> Option<String> {
+    let mut slug = String::new();
+    for c in name.trim().chars() {
+        if c.is_ascii_alphanumeric() {
+            slug.push(c.to_ascii_lowercase());
+        } else if !slug.is_empty() && !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    let slug = slug.trim_end_matches('-');
+    (!slug.is_empty()).then(|| format!("{slug}.yml"))
+}
+
+fn github_starter(name: &str, default: &str) -> String {
+    format!(
+        "name: {name}\n\non:\n  push:\n    branches: [{default}]\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - name: Build\n        run: echo \"Add the build steps here\"\n"
+    )
+}
+
+const GITLAB_STARTER: &str = "stages: [build, test]\n\nbuild:\n  stage: build\n  script:\n    - echo \"Add the build steps here\"\n\ntest:\n  stage: test\n  script:\n    - echo \"Add the tests here\"\n";
+
+/// Start a pipeline on `branch`: GitHub runs `workflow` (a file in `.github/workflows`), GitLab
+/// the project's pipeline.
+pub fn run_new(repo: &Path, workflow: Option<&str>, branch: &str) -> Result<String, String> {
+    let (fr, client) = connect(repo)?;
+    match fr.kind {
+        Kind::Github => {
+            let file = workflow.ok_or("Choose a workflow.")?;
+            github::dispatch(&client, &fr, file, branch)?;
+            Ok(format!("GitHub starts {file} on {branch}."))
+        }
+        Kind::Gitlab => {
+            gitlab::run_pipeline(&client, &fr, branch)?;
+            Ok(format!("GitLab starts a pipeline on {branch}."))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_workflow_started_by_hand_is_found_by_its_name() {
+        let w = manual_workflow("ci.yml", "name: \"Build and test\"  # main CI\non:\n  push:\n  workflow_dispatch:\n");
+        assert_eq!(w, Some(Workflow { file: "ci.yml".into(), name: "Build and test".into() }));
+        let unnamed = manual_workflow("deploy.yaml", "on: [workflow_dispatch]\njobs: {}\n");
+        assert_eq!(unnamed.map(|w| w.name), Some("deploy.yaml".into()));
+    }
+
+    #[test]
+    fn a_workflow_file_is_named_after_the_workflow() {
+        assert_eq!(file_name("Build and test").as_deref(), Some("build-and-test.yml"));
+        assert_eq!(file_name("  CI / nightly! ").as_deref(), Some("ci-nightly.yml"));
+        assert_eq!(file_name("!!"), None);
+    }
+
+    #[test]
+    fn a_new_workflow_starts_by_hand_too() {
+        let w = manual_workflow("ci.yml", &github_starter("CI", "main"));
+        assert_eq!(w.map(|w| w.name), Some("CI".into()));
+    }
+
+    #[test]
+    fn a_workflow_without_workflow_dispatch_is_left_out() {
+        assert_eq!(manual_workflow("ci.yml", "name: CI\non: push\n# workflow_dispatch: later\n"), None);
+        assert_eq!(manual_workflow("ci.yml", "name: CI\non: push # not workflow_dispatch\n"), None);
+    }
 
     fn run(id: u64, at: &str) -> Pipeline {
         Pipeline {

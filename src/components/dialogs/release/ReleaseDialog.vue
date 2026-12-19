@@ -4,8 +4,9 @@
 // made of: the commits since the previous tag, whether the tag still has to be pushed (after the
 // draft is saved, on GitHub), and whether it is kept as a draft or public at once. GitHub saves it
 // as a draft (then sends the files) to publish later; GitLab publishes, after asking.
+import { GlobeIcon, SaveIcon } from "@lucide/vue";
 import { t } from "@/i18n";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
@@ -22,7 +23,7 @@ import { provideRelease } from "./release";
 
 const props = defineProps<{ request: DialogRequest<"release"> }>();
 const rel = provideRelease(props.request);
-const github = useGithubStore();
+const forge = useForgeStore();
 const STATUS = "mt-8 mx-0 mb-0";
 </script>
 
@@ -65,7 +66,7 @@ const STATUS = "mt-8 mx-0 mb-0";
         </i18n-t>
       </p>
       <p :class="[STATUS, 'text-muted']">
-        {{ rel.drafts ? t("dialogs.release.asDraft", { ...github.words }) : t("dialogs.release.public", { ...github.words }) }}
+        {{ rel.drafts ? t("dialogs.release.asDraft", { ...forge.words }) : t("dialogs.release.public", { ...forge.words }) }}
       </p>
     </template>
     <template v-if="!rel.loading && rel.draft && !rel.hasRelease">
@@ -84,6 +85,7 @@ const STATUS = "mt-8 mx-0 mb-0";
       <StopButton v-if="rel.files.progress" @click="rel.files.stop" />
       <CancelButton v-else :busy="rel.busy" @click="rel.close" />
       <Button variant="primary" :disabled="!rel.canCreate" @click="rel.submit">
+        <component :is="rel.drafts ? SaveIcon : GlobeIcon" :size="14" aria-hidden="true" />
         {{ rel.drafts ? t("dialogs.release.saveDraft") : t("dialogs.release.publishEllipsis") }}
       </Button>
     </template>

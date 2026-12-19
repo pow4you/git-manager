@@ -2,7 +2,7 @@
 // Box: graph search, above the graph: the field, "3 of 12", previous and next, "In changes",
 // older matches, and close. Enter goes to the next match, Shift+Enter to the previous, Escape
 // closes.
-import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-vue-next";
+import { ChevronDownIcon, ChevronUpIcon, XIcon } from "@lucide/vue";
 import { nextTick, ref, watch } from "vue";
 import { t } from "@/i18n";
 import { useEscapeLayer } from "@/layers";
@@ -33,6 +33,7 @@ function onKey(e: KeyboardEvent) {
 <template>
   <div ref="root" class="bar flex items-center gap-5 py-5 px-8 border-b border-border bg-bg" role="search">
     <FilterInput
+      autofocus
       :model-value="search.query"
       class="flex-[1_1_14rem] min-w-[8rem]"
       :placeholder="t('history.search.placeholder')"

@@ -43,7 +43,7 @@ import {
   UnfoldVertical,
   Upload,
   Wand,
-} from "lucide-vue-next";
+} from "@lucide/vue";
 
 export const ICONS = {
   checkout: LogIn,

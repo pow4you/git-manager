@@ -2,14 +2,16 @@
 // Box: open a pull request (GitLab: merge request) for a branch: into which base (on owner/repo),
 // what it brings (checking, no commits, or how many and what is not pushed yet), title,
 // description and draft. Pushes the branch first when the remote does not have all of it.
+import { GitPullRequestIcon } from "@lucide/vue";
 import { t } from "@/i18n";
-import { useGithubStore } from "@/stores/github";
+import { useForgeStore } from "@/stores/forge";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import DialogCheck from "../shared/DialogCheck.vue";
+import FieldHint from "../shared/FieldHint.vue";
 import DialogField from "../shared/DialogField.vue";
 import DialogInput from "../shared/DialogInput.vue";
 import DialogTextarea from "../shared/DialogTextarea.vue";
@@ -18,13 +20,13 @@ import { provideCreatePr } from "./createPr";
 
 const props = defineProps<{ request: DialogRequest<"createPr"> }>();
 const pr = provideCreatePr(props.request);
-const github = useGithubStore();
+const forge = useForgeStore();
 </script>
 
 <template>
   <DialogShell
-    :title="t('dialogs.createPr.title', { branch: pr.branch, ...github.words })"
-    :label="t('dialogs.createPr.aria', { ...github.words })"
+    :title="t('dialogs.createPr.title', { branch: pr.branch, ...forge.words })"
+    :label="t('dialogs.createPr.aria', { ...forge.words })"
     :busy="pr.busy"
     :error="pr.error"
     :width="37.5"
@@ -52,9 +54,6 @@ const github = useGithubStore();
           <template #remote>{{ pr.draft.remote }}</template>
           <template #command><span class="font-mono text-12">git push --set-upstream {{ pr.draft.remote }} {{ pr.branch }}</span></template>
         </i18n-t>
-        <template v-else-if="pr.draft.unpushed">
-          {{ t("dialogs.createPr.unpushed", { remote: pr.draft.remote }, pr.draft.unpushed) }}
-        </template>
       </p>
     </template>
     <template v-if="!pr.loading && pr.draft">
@@ -64,13 +63,20 @@ const github = useGithubStore();
       <DialogField class="mt-8 mb-0" :label="t('dialogs.createPr.description')">
         <DialogTextarea v-model="pr.body" rows="6" :disabled="pr.busy" @input="pr.touched = true" />
       </DialogField>
+      <template v-if="pr.canSkipPush">
+        <DialogCheck v-model="pr.push" class="mt-8" :disabled="pr.busy">
+          {{ t("dialogs.createPr.unpushed", { remote: pr.draft.remote }, pr.draft.unpushed) }}
+        </DialogCheck>
+        <FieldHint v-if="!pr.push">{{ t("dialogs.createPr.withoutPush", { remote: pr.draft.remote, ...forge.words }) }}</FieldHint>
+      </template>
       <DialogCheck v-model="pr.asDraft" class="mt-8" :disabled="pr.busy">{{ t("dialogs.createPr.asDraft") }}</DialogCheck>
     </template>
     <template #note>{{ pr.step }}</template>
     <template #footer>
       <CancelButton :busy="pr.busy" @click="pr.close" />
       <Button variant="primary" :disabled="!pr.canCreate" @click="pr.submit">
-        {{ pr.needsPush ? t("dialogs.createPr.pushAndCreate", { ...github.words }) : t("dialogs.createPr.create", { ...github.words }) }}
+        <GitPullRequestIcon :size="14" aria-hidden="true" />
+        {{ pr.needsPush ? t("dialogs.createPr.pushAndCreate", { ...forge.words }) : t("dialogs.createPr.create", { ...forge.words }) }}
       </Button>
     </template>
   </DialogShell>
