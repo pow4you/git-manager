@@ -375,10 +375,7 @@ pub fn read_patch(repo: &Path, patch: &str, old_rev: &str) -> Result<Vec<FileCha
 
 /// Whether HEAD exists.
 pub fn head_rev(repo: &Path) -> String {
-    git::try_run(repo, &["rev-parse", "-q", "--verify", "HEAD^{commit}"])
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| EMPTY_TREE.to_string())
+    git::commit_of(repo, "HEAD").unwrap_or_else(|| EMPTY_TREE.to_string())
 }
 
 // ---------------------------------------------------------------------------------------------

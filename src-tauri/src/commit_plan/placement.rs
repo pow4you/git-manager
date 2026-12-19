@@ -18,7 +18,8 @@ use std::path::Path;
 use serde::Serialize;
 
 use super::evidence::{self, CommitFoot, Footprint, builds_on, related};
-use crate::reshape::{current_branch, rev};
+use crate::git::rev;
+use crate::reshape::current_branch;
 use crate::suggest::Groups;
 use crate::{branches, branching, git, nesting};
 

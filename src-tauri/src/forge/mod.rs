@@ -27,7 +27,8 @@ use std::sync::{LazyLock, Mutex};
 use serde::{Deserialize, Serialize};
 
 use crate::git;
-use crate::reshape::{ensure_idle, rev};
+use crate::git::rev;
+use crate::reshape::ensure_idle;
 
 pub use auth::{interactive, sign_in, sign_in_again};
 use http::Client;

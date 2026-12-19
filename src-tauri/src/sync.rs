@@ -9,7 +9,8 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::git;
-use crate::reshape::{current_branch, ensure_clean, ensure_idle, finish_step, rev, track};
+use crate::git::rev;
+use crate::reshape::{current_branch, ensure_clean, ensure_idle, finish_step, track};
 use crate::resplit::merge_trees;
 use crate::undo::{self, RefChange};
 
@@ -148,18 +149,7 @@ pub fn pull_branch(repo: &Path, branch: &str) -> Result<String, String> {
         ));
     }
     // The old value makes git refuse if the branch moved since we looked.
-    git::run(
-        repo,
-        &[
-            "update-ref",
-            "-m",
-            &format!("pull: fast-forward {branch} to {up}"),
-            &full,
-            &after,
-            &before,
-        ],
-    )?;
-    undo::record(
+    undo::move_refs(
         repo,
         &format!("Pull {up} into {branch}"),
         vec![RefChange::branch(branch, Some(before), Some(after))],
@@ -413,23 +403,9 @@ pub fn stash_restore(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_git::sh;
     use std::path::PathBuf;
-    use std::process::Command;
 
-    fn sh(dir: &Path, args: &[&str]) -> String {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .output()
-            .expect("git");
-        assert!(
-            out.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8_lossy(&out.stdout).trim().to_string()
-    }
 
     /// A remote with `main` and `feat`, and a clone that tracks both and has `main` checked out.
     fn setup(name: &str) -> (PathBuf, PathBuf) {

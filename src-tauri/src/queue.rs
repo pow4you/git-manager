@@ -15,7 +15,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::git;
-use crate::reshape::{current_branch, now, read_json, rev, write_json};
+use crate::git::{branch_tip, rev};
+use crate::reshape::{current_branch, now, read_json, write_json};
 
 /// The app identifier from tauri.conf.json; the headless mode derives the config dir from it.
 pub const IDENTIFIER: &str = "dev.lea.gitmanager";
@@ -258,11 +259,6 @@ pub fn remote_for(repo: &Path, branch: &str) -> Result<String, String> {
             "Set an upstream for {branch} first; there are several remotes."
         )),
     }
-}
-
-/// The tip of a local branch, or an error naming it.
-fn branch_tip(repo: &Path, branch: &str) -> Result<String, String> {
-    rev(repo, &format!("refs/heads/{branch}")).ok_or(format!("{branch} is not a local branch."))
 }
 
 /// A pending item due at `due`, made now.

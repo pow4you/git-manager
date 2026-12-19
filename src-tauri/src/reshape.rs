@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::undo::{self, RefChange};
+use crate::git::rev;
 use crate::{branches, git};
 
 /// A commit on the Reshape board.
@@ -179,11 +180,6 @@ pub(crate) fn track(repo: &Path, label: &str, branch: &str, before: &str) -> Res
     )
 }
 
-/// The full hash `what` resolves to; None when it does not resolve.
-pub(crate) fn rev(repo: &Path, what: &str) -> Option<String> {
-    git::try_run(repo, &["rev-parse", "--verify", "--quiet", what]).map(|s| s.trim().to_string())
-}
-
 /// The checked-out branch; an error when HEAD is detached.
 pub fn current_branch(repo: &Path) -> Result<String, String> {
     git::try_run(repo, &["symbolic-ref", "--quiet", "--short", "HEAD"])
@@ -254,7 +250,7 @@ pub fn load_plan(repo: &Path, base: Option<&str>) -> Result<Plan, String> {
     };
     let base = rev(repo, &format!("{base}^{{commit}}"))
         .ok_or("That is the first commit of the repository; it cannot be reshaped.")?;
-    if git::run(repo, &["merge-base", "--is-ancestor", &base, "HEAD"]).is_err() {
+    if !git::is_ancestor(repo, &base, "HEAD").unwrap_or(false) {
         return Err(format!("The selected commit is not part of {branch}."));
     }
     let range = format!("{base}..HEAD");

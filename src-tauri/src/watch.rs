@@ -115,7 +115,7 @@ fn summarize(repo: &str, work: &Path, git_dir: &Path, paths: &[PathBuf]) -> Opti
 }
 
 fn absolute_git_dir(work: &Path) -> Result<PathBuf, String> {
-    let p = PathBuf::from(git::run(work, &["rev-parse", "--absolute-git-dir"])?.trim());
+    let p = git::git_dir(work)?;
     Ok(p.canonicalize().unwrap_or(p))
 }
 

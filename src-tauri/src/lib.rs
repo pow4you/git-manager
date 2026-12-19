@@ -64,6 +64,8 @@ mod worktrees;
 
 #[cfg(test)]
 mod fixture_tests;
+#[cfg(test)]
+mod test_git;
 
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use crate::test_git::{sh, sh_env};
 use crate::{branches, cleanup, cloning, find, forge, graph, merge, profiles, resplit, undo};
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
@@ -20,29 +21,6 @@ impl Drop for Fixture {
     }
 }
 
-fn sh(dir: &Path, args: &[&str]) -> String {
-    sh_env(dir, args, &[])
-}
-
-fn sh_env(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> String {
-    let out = Command::new("git")
-        .current_dir(dir)
-        .args(args)
-        .envs(env.iter().copied())
-        .env("GIT_AUTHOR_NAME", "Test")
-        .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
-        .env("GIT_COMMITTER_NAME", "Test")
-        .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
-        .output()
-        .expect("git runs");
-    assert!(
-        out.status.success(),
-        "git {:?} failed: {}",
-        args,
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout).trim().to_string()
-}
 
 fn commit(dir: &Path, file: &str, msg: &str) {
     std::fs::write(dir.join(file), msg).unwrap();
@@ -1038,7 +1016,7 @@ fn resplit_moves_commits_onto_new_branches_and_undoes() {
     );
     assert_eq!(sh(&f.work, &["show", "footer:footer.txt"]), "footer fixed");
     assert_eq!(sh(&f.work, &["show", "underline:footer.txt"]), "footer");
-    assert!(reshape::rev(&f.work, "refs/heads/mixed").is_none());
+    assert!(crate::git::rev(&f.work, "refs/heads/mixed").is_none());
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
     assert_eq!(rev_of(&f, "HEAD"), main_tip);
 
@@ -1049,7 +1027,7 @@ fn resplit_moves_commits_onto_new_branches_and_undoes() {
     undo::undo_last(&f.work).unwrap();
     assert_eq!(rev_of(&f, "mixed"), mixed_tip);
     for b in ["search", "footer", "underline"] {
-        assert!(reshape::rev(&f.work, &format!("refs/heads/{b}")).is_none());
+        assert!(crate::git::rev(&f.work, &format!("refs/heads/{b}")).is_none());
     }
     assert!(undo::last_label(&f.work).is_none());
 }
@@ -1198,7 +1176,7 @@ fn resplit_reports_conflicts_and_bad_names() {
         .unwrap_err()
         .contains("moved")
     );
-    assert!(reshape::rev(&f.work, "refs/heads/both").is_none());
+    assert!(crate::git::rev(&f.work, "refs/heads/both").is_none());
 }
 
 #[test]
@@ -2033,7 +2011,7 @@ fn create_rename_and_delete_branches_with_undo() {
     assert_eq!(tip(&f, "made"), main);
     assert_eq!(sh(&f.work, &["branch", "--show-current"]), "topic");
     undo::undo_last(&f.work).unwrap();
-    assert!(crate::reshape::rev(&f.work, "refs/heads/made").is_none());
+    assert!(crate::git::rev(&f.work, "refs/heads/made").is_none());
 
     // Switching carries uncommitted changes along.
     std::fs::write(f.work.join("one.txt"), "changed").unwrap();
@@ -2047,13 +2025,13 @@ fn create_rename_and_delete_branches_with_undo() {
     sh(&f.work, &["switch", "-q", "topic"]);
 
     commits::rename_branch(&f.work, "other", "renamed").unwrap();
-    assert!(crate::reshape::rev(&f.work, "refs/heads/other").is_none());
+    assert!(crate::git::rev(&f.work, "refs/heads/other").is_none());
     undo::undo_last(&f.work).unwrap();
     assert_eq!(tip(&f, "other"), main);
 
     commits::delete_branch(&f.work, "wip").unwrap_or_else(|e| panic!("{e}"));
     assert!(commits::delete_branch(&f.work, "topic").is_err());
-    let wip_gone = crate::reshape::rev(&f.work, "refs/heads/wip");
+    let wip_gone = crate::git::rev(&f.work, "refs/heads/wip");
     assert!(wip_gone.is_none());
     undo::undo_last(&f.work).unwrap();
     assert_eq!(log_range(&f, "main..wip"), ["unmerged work"]);
@@ -2442,7 +2420,7 @@ fn resplit_then_merge_each_branch_into_main() {
     );
     undo::undo_last(&f.work).unwrap();
     assert_eq!(rev_of(&f, "main"), main_tip);
-    assert!(reshape::rev(&f.work, "refs/heads/search").is_none());
+    assert!(crate::git::rev(&f.work, "refs/heads/search").is_none());
     assert_eq!(
         std::fs::read_to_string(f.work.join("footer.txt")).unwrap(),
         "footer\n"
@@ -2482,11 +2460,11 @@ fn resplit_then_merge_each_branch_into_main() {
     );
     assert_eq!(rev_of(&f, "main^1"), main_now);
     assert_eq!(rev_of(&f, "main^2"), rev_of(&f, "search"));
-    assert!(reshape::rev(&f.work, "refs/heads/footer").is_some());
+    assert!(crate::git::rev(&f.work, "refs/heads/footer").is_some());
     assert_eq!(rev_of(&f, "HEAD"), rev_of(&f, "mixed"));
     undo::undo_last(&f.work).unwrap();
     assert_eq!(rev_of(&f, "main"), main_now);
-    assert!(reshape::rev(&f.work, "refs/heads/underline").is_none());
+    assert!(crate::git::rev(&f.work, "refs/heads/underline").is_none());
 
     // The branch being resplit cannot be the target.
     let err = resplit::create(
@@ -3841,8 +3819,8 @@ fn a_commit_of_many_files_takes_a_few_git_calls() {
     sh(&f.work, &["add", "."]);
     let p = plan_with(&f, Options { one_commit: true, no_branching: true, ..Default::default() });
     let (commits, lanes) = reviewed(&p);
-    let folder = f.work.file_name().unwrap().to_string_lossy().into_owned();
-    let calls = || crate::git::history().iter().filter(|c| c.repo.ends_with(&folder)).count();
+    // Every fixture's work tree is called `work`, so match the whole path: tests run in parallel.
+    let calls = || crate::git::history().iter().filter(|c| Path::new(&c.repo) == f.work).count();
     let before = calls();
     let started = std::time::Instant::now();
     commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();

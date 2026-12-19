@@ -19,7 +19,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::reshape::{PlanCommit, current_branch, ensure_clean, ensure_idle, rev};
+use crate::git::rev;
+use crate::reshape::{PlanCommit, current_branch, ensure_clean, ensure_idle};
 use crate::undo::{self, RefChange};
 use crate::{branches, git, merge};
 
@@ -534,20 +535,20 @@ pub fn create(
     if into_children {
         return into_children_of(repo, branch, &fork, &source_tip, &previews);
     }
-    let mut script = String::new();
+    // `changes` is what Undo puts back; a checked-out branch moves with the work tree instead
+    // of in the transaction, so it is in `changes` only.
     let mut changes = Vec::new();
+    let mut checked_out = Vec::new();
     for p in &previews {
         let tip = p.tip.clone().unwrap_or_default();
-        script.push_str(&format!("create refs/heads/{} {tip}\n", p.name));
         changes.push(RefChange::branch(&p.name, None, Some(tip)));
     }
     if delete_source {
-        script.push_str(&format!("delete refs/heads/{branch} {source_tip}\n"));
         changes.push(RefChange::branch(branch, Some(source_tip.clone()), None));
     }
     if move_off {
-        if !source.checked_out {
-            script.push_str(&format!("update refs/heads/{branch} {fork} {source_tip}\n"));
+        if source.checked_out {
+            checked_out.push(format!("refs/heads/{branch}"));
         }
         changes.push(RefChange::branch(
             branch,
@@ -563,11 +564,8 @@ pub fn create(
     if let Some(m) = &merges
         && let Some(after) = &m.after
     {
-        if !m.checked_out {
-            script.push_str(&format!(
-                "update refs/heads/{} {after} {}\n",
-                m.target, m.before
-            ));
+        if m.checked_out {
+            checked_out.push(format!("refs/heads/{}", m.target));
         }
         changes.push(RefChange::branch(
             &m.target,
@@ -588,17 +586,14 @@ pub fn create(
     } else {
         label
     };
-    let reflog = format!("git-manager: {label}");
     // The checked-out source moves with the work tree first: `reset --keep` refuses rather than
     // overwrite anything, and then nothing else has happened yet.
     if move_off && source.checked_out {
         git::run(repo, &["reset", "--keep", "-q", &fork])?;
     }
-    if let Err(e) = git::run_with_input(
-        repo,
-        &["update-ref", "-m", &reflog, "--stdin"],
-        script.as_bytes(),
-    ) {
+    let in_transaction: Vec<RefChange> =
+        changes.iter().filter(|c| !checked_out.contains(&c.name)).cloned().collect();
+    if let Err(e) = undo::apply(repo, &label, &in_transaction) {
         if move_off && source.checked_out {
             let _ = git::run(repo, &["reset", "--keep", "-q", &source_tip]);
         }
@@ -681,31 +676,18 @@ fn into_children_of(
     }
     let names: Vec<&str> = previews.iter().map(|p| p.name.as_str()).collect();
     let label = format!("Make {} child branches of {branch}", names.join(", "));
-    let mut script = String::new();
     let mut changes = Vec::new();
     for p in previews {
         let t = p.tip.clone().unwrap_or_default();
-        script.push_str(&format!("create refs/heads/{} {t}\n", p.name));
         changes.push(RefChange::branch(&p.name, None, Some(t)));
     }
-    script.push_str(&format!("update refs/heads/{branch} {tip} {source_tip}\n"));
     changes.push(RefChange::branch(
         branch,
         Some(source_tip.to_string()),
         Some(tip.clone()),
     ));
-    git::run_with_input(
-        repo,
-        &[
-            "update-ref",
-            "-m",
-            &format!("git-manager: {label}"),
-            "--stdin",
-        ],
-        script.as_bytes(),
-    )?;
     // Same tree, so a checked-out branch needs no reset: the index still matches.
-    undo::record(repo, &label, changes)?;
+    undo::move_refs(repo, &label, changes)?;
     for n in &names {
         let _ = crate::nesting::set_parent(repo, n, Some(branch));
     }
@@ -849,9 +831,6 @@ fn dirty_files(repo: &Path) -> Vec<String> {
 }
 
 /// Whether commit `a` is an ancestor of (or equal to) `b`.
-fn is_ancestor(repo: &Path, a: &str, b: &str) -> bool {
-    git::run_status(repo, &["merge-base", "--is-ancestor", a, b]).is_ok_and(|(code, _)| code == 0)
-}
 
 /// Merge the new branches' tips into `target` one by one, in memory.
 fn merge_all(
@@ -879,7 +858,7 @@ fn merge_all(
     let mut stopped = None;
     for p in previews {
         let theirs = p.tip.clone().unwrap_or_default();
-        if is_ancestor(repo, &theirs, &tip) {
+        if git::is_ancestor(repo, &theirs, &tip).unwrap_or(false) {
             continue;
         }
         match merge_trees(repo, &tip, &theirs, None)? {
