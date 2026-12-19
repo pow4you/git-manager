@@ -30,6 +30,8 @@ export interface BranchInfo {
   defaultRemoteBranch: string | null;
   head: string | null;
   headHash: string | null;
+  /** On a detached HEAD: commits no branch, tag or remote has; kept under a hidden ref. */
+  detachedWork: number;
   /** Local branch to its parent branch, to any depth. */
   parents: Record<string, string>;
   /** Local branches whose commits are offered a child branch. */

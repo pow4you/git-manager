@@ -454,6 +454,7 @@ export function installMockIpc() {
             branchOff: branchOff(),
             recent: ["main", "sliding-underline", "mixed", "projects-search"],
             tags: mockTags(),
+            detachedWork: 0,
           };
         }
         {
@@ -472,6 +473,7 @@ export function installMockIpc() {
             branchOff: [],
             recent: ["mixed", "main"],
             tags: [],
+            detachedWork: 0,
           };
         }
       case "list_worktrees": {

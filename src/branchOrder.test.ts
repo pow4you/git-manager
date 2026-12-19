@@ -41,6 +41,7 @@ const info: BranchInfo = {
   defaultRemoteBranch: "origin/main",
   head: "M19",
   headHash: null,
+  detachedWork: 0,
   parents: {},
   branchOff: [],
   recent: ["M19", "feat/src", "main", "gone-branch"],

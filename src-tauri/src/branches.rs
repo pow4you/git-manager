@@ -122,6 +122,8 @@ pub struct BranchInfo {
     pub head: Option<String>,
     /// The commit HEAD points at, also when detached.
     pub head_hash: Option<String>,
+    /// On a detached HEAD: commits no branch, tag or remote has (kept under a hidden ref).
+    pub detached_work: usize,
     /// Local branch to its parent branch, for those that have one that still exists.
     pub parents: std::collections::BTreeMap<String, String>,
     /// Local branches whose commits are offered a child branch.
@@ -308,6 +310,8 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
         .find(|b| b.is_head)
         .map(|b| b.branch.clone());
     let head_hash = git::rev(repo, "HEAD");
+    // Also prunes kept detached work that a branch has by now.
+    let detached_work = crate::detached::guard(repo);
 
     Ok(BranchInfo {
         branches,
@@ -316,6 +320,7 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
         default_remote_branch,
         head,
         head_hash,
+        detached_work,
         parents,
         branch_off,
         recent,

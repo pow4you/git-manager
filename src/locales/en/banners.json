@@ -3,6 +3,8 @@
   "openOnGithub": "Open on {forge}",
   "stray": "{branch} is protected and has {n} commit {upstream} does not have. | {branch} is protected and has {n} commits {upstream} does not have.",
   "moveToBranches": "Move to branches",
+  "detached": "Detached HEAD: {n} commit is on no branch. It is kept, but a branch makes it easy to find. | Detached HEAD: {n} commits are on no branch. They are kept, but a branch makes them easy to find.",
+  "detachedBranch": "Create branch",
   "moveToBranchesTitle": "Group these commits into branches on the resplit board",
   "continue": "Continue",
   "continueTitle": "Continue the operation",

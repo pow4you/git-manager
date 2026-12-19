@@ -32,6 +32,7 @@ mod cleanup;
 mod cloning;
 mod commit_plan;
 mod commits;
+mod detached;
 mod feedback;
 mod find;
 mod forge;

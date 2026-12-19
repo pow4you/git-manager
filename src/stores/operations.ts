@@ -251,7 +251,26 @@ export const useOperationsStore = defineStore("operations", () => {
 
   // ----- Branches -----
 
-  function switchTo(branch: string) {
+  /**
+   * Before leaving a detached HEAD whose commits no branch has: offers a branch for them first.
+   * True to go ahead; on "Create branch" the branch dialog opens instead.
+   */
+  async function leaveDetached(): Promise<boolean> {
+    const info = repo.branchInfo;
+    const n = info?.detachedWork ?? 0;
+    if (!n || !info?.headHash) return true;
+    const answer = await dialogs.choose({
+      title: t("operations.leaveDetached.title", n),
+      message: t("operations.leaveDetached.message"),
+      confirmLabel: t("operations.leaveDetached.branch"),
+      other: t("operations.leaveDetached.anyway"),
+    });
+    if (answer === true) dialogs.open("branch", { mode: "create", start: info.headHash });
+    return answer === "other";
+  }
+
+  async function switchTo(branch: string) {
+    if (!(await leaveDetached())) return;
     void run(async (r) => {
       await api.switchBranch(r, branch);
       return t("operations.switched", { branch });
@@ -452,7 +471,7 @@ export const useOperationsStore = defineStore("operations", () => {
       command: `git switch --detach ${shown}`,
       confirmLabel: t("operations.checkout.confirm"),
     });
-    if (ok) void run((r) => api.checkoutCommit(r, rev), t("operations.what.checkingOut"));
+    if (ok && (await leaveDetached())) void run((r) => api.checkoutCommit(r, rev), t("operations.what.checkingOut"));
   }
 
   function moveCommit(hash: string, target: string) {
