@@ -2,6 +2,7 @@
 // Box: open a pull request (GitLab: merge request) for a branch: into which base (on owner/repo),
 // what it brings (checking, no commits, or how many and what is not pushed yet), title,
 // description and draft. Pushes the branch first when the remote does not have all of it.
+import { GitPullRequestIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useForgeStore } from "@/stores/forge";
 import type { DialogRequest } from "@/stores/dialogs";
@@ -70,6 +71,7 @@ const forge = useForgeStore();
     <template #footer>
       <CancelButton :busy="pr.busy" @click="pr.close" />
       <Button variant="primary" :disabled="!pr.canCreate" @click="pr.submit">
+        <GitPullRequestIcon :size="14" aria-hidden="true" />
         {{ pr.needsPush ? t("dialogs.createPr.pushAndCreate", { ...forge.words }) : t("dialogs.createPr.create", { ...forge.words }) }}
       </Button>
     </template>

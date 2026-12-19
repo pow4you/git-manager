@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: attach files from this computer to a draft release: the files, what may be wrong with
 // them, the upload's progress, and Stop while it runs. The button says so when it replaces some.
+import { FilePlus2Icon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
@@ -28,6 +29,7 @@ const a = provideAttachFiles(props.request);
       <StopButton v-if="a.busy" @click="a.files.stop" />
       <CancelButton v-else @click="a.close" />
       <Button variant="primary" :disabled="!a.canAttach" @click="a.submit">
+        <FilePlus2Icon :size="14" aria-hidden="true" />
         {{ a.files.replaces.length ? t("dialogs.attachFiles.attachReplace") : t("dialogs.attachFiles.attach") }}
       </Button>
     </template>

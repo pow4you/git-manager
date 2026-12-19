@@ -2,6 +2,7 @@
 // Box: a yes-or-no question before an action: what happens, lines in a small scrolling box (such
 // as the changes that removing a worktree would throw away), an optional warning, expected
 // conflicts, the git command.
+import { CheckIcon } from "@lucide/vue";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
@@ -28,6 +29,7 @@ defineProps<{ request: DialogRequest<"confirm"> }>();
     <template #footer>
       <CancelButton @click="request.resolve(false)" />
       <Button :variant="request.danger ? 'danger' : 'primary'" autofocus @click="request.resolve(true)">
+        <CheckIcon :size="14" aria-hidden="true" />
         {{ request.confirmLabel }}
       </Button>
     </template>

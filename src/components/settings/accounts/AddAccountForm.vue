@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: signing in to a GitHub or GitLab account through Git Credential Manager, to make a profile
 // for it.
+import { LogInIcon, XIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import { useSettingsStore } from "@/stores/settings";
@@ -41,9 +42,10 @@ const hosts = computed(() => ["github.com", "gitlab.com", ...Object.keys(setting
     <p v-if="profiles.signingIn" class="m-0 text-muted">{{ t("settings.accounts.waiting") }}</p>
     <CardActions>
       <Button type="button" :disabled="profiles.signingIn" @click="profiles.showSignIn = false">
+        <XIcon :size="14" aria-hidden="true" />
         {{ t("settings.accounts.cancel") }}
       </Button>
-      <Button type="submit" variant="primary" :disabled="profiles.signingIn">{{ t("settings.accounts.signIn") }}</Button>
+      <Button type="submit" variant="primary" :disabled="profiles.signingIn"><LogInIcon :size="14" aria-hidden="true" />{{ t("settings.accounts.signIn") }}</Button>
     </CardActions>
   </EditCard>
 </template>

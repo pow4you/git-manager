@@ -2,6 +2,7 @@
 // Box: send feedback: the kind (bug, idea, crash), a title and description, what to attach
 // (versions, this session's errors, earlier crashes, the end of the log), a preview of exactly
 // what is sent, and who sends it (a github.com account, or the browser).
+import { SendIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { ReportKind } from "@/feedback";
 import type { DialogRequest } from "@/stores/dialogs";
@@ -75,6 +76,7 @@ const f = provideFeedback(props.request);
     <template #footer>
       <CancelButton :busy="f.busy" @click="f.close" />
       <Button variant="primary" type="submit" form="feedback-form" :disabled="f.busy || f.blocked">
+        <SendIcon :size="14" aria-hidden="true" />
         {{ t(f.sendAs ? "dialogs.feedback.submit" : "dialogs.feedback.submitBrowser") }}
       </Button>
     </template>

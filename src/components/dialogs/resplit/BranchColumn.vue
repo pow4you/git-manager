@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: one new branch: its name, and Remove while it has no commits; its commits in order; and
 // whether they apply: its problem, a commit missing what it builds on, or cleanly.
+import { XIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import Button from "@/components/ui/Button.vue";
@@ -30,6 +31,7 @@ const STATUS = "status m-2 text-12";
         :aria-label="t('dialogs.resplit.branchName')"
       />
       <Button v-if="!column.commits.length" class="py-0 px-5 text-10" :title="t('dialogs.resplit.removeColumn')" @click="r.removeColumn(column.id)">
+        <XIcon :size="14" aria-hidden="true" />
         {{ t("dialogs.resplit.remove") }}
       </Button>
     </div>

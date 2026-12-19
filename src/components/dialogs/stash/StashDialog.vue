@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: stash the uncommitted changes with a message (empty takes git's default, named after the
 // branch), optionally with untracked files (only when there are any).
+import { ArchiveIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
@@ -33,7 +34,7 @@ const stash = provideStash(props.request);
     </form>
     <template #footer>
       <CancelButton :busy="stash.busy" @click="stash.close" />
-      <Button variant="primary" type="submit" form="stash-form" :disabled="stash.busy">{{ t("dialogs.stash.submit") }}</Button>
+      <Button variant="primary" type="submit" form="stash-form" :disabled="stash.busy"><ArchiveIcon :size="14" aria-hidden="true" />{{ t("dialogs.stash.submit") }}</Button>
     </template>
   </DialogShell>
 </template>

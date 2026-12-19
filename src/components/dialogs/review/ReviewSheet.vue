@@ -4,6 +4,7 @@
 // your files; the window the commit dates are spread over and the dates that gives; and Confirm
 // (Confirm anyway while some blocks will not build). The note says which blocks will not build,
 // how many changes stay uncommitted, and what comes afterwards.
+import { ArrowUpDownIcon, GitCommitHorizontalIcon, LayersIcon, TriangleAlertIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
@@ -73,6 +74,7 @@ const note = computed(() => {
     <DialogFooter>
       <template #start>
         <Button v-if="r.otherLanes.length" :disabled="r.busy" :title="t('dialogs.review.everythingTitle')" @click="r.allHere">
+          <LayersIcon :size="14" aria-hidden="true" />
           {{ t("dialogs.review.everything", { branch: r.branch ?? "" }) }}
         </Button>
         <ReviewCheck v-model="r.stagger" :title="t('dialogs.review.staggerTitle')" :disabled="r.busy">
@@ -81,13 +83,16 @@ const note = computed(() => {
       </template>
       <template #note>{{ note }}</template>
       <Button v-if="r.misordered" :disabled="r.busy" :title="t('dialogs.review.reorderTitle')" @click="r.reorder">
+        <ArrowUpDownIcon :size="14" aria-hidden="true" />
         {{ t("dialogs.review.reorder") }}
       </Button>
       <CancelButton :busy="r.busy" @click="r.close" />
       <Button v-if="r.warnings" :disabled="!r.canWrite" :title="t('dialogs.review.confirmAnywayTitle')" @click="r.confirm">
+        <TriangleAlertIcon :size="14" aria-hidden="true" />
         {{ t("dialogs.review.confirmAnyway") }}
       </Button>
       <Button variant="primary" :disabled="!r.canWrite || r.warnings > 0" :title="r.confirmTitle" @click="r.confirm">
+        <GitCommitHorizontalIcon :size="14" aria-hidden="true" />
         {{ r.busy ? t("dialogs.review.committing") : r.confirmLabel }}
       </Button>
     </DialogFooter>

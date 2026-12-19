@@ -3,6 +3,7 @@
 // branch (Enter in the summary, Ctrl+Enter in either field) or Later, which queues it for a set
 // time (not while splitting); and, after an "or", Split into commits on their branches. The file
 // list above and this form split the column φ : 1; the form grows past that only to fit.
+import { ClockIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useChangesStore } from "@/stores/changes";
 import { useCommitPlanStore } from "@/stores/commitPlan";
@@ -53,6 +54,7 @@ const RULE = "flex-1 border-t border-[color-mix(in_srgb,var(--text-muted)_55%,tr
         :title="t('changes.commit.laterTitle')"
         @click="later"
       >
+        <ClockIcon :size="14" aria-hidden="true" />
         {{ t("changes.commit.later") }}
       </Button>
     </div>

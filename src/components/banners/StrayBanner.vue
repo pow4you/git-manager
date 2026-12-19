@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: a protected branch has commits its upstream does not: offers to move them to branches
 // (opens Resplit with the stray commits grouped into branches).
+import { ArrowRightLeftIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
@@ -22,6 +23,7 @@ const repo = useRepoStore();
     }}</span>
     <span class="flex shrink-0 gap-5">
       <Button variant="primary" :title="t('banners.moveToBranchesTitle')" @click="operations.moveStrayCommits">
+        <ArrowRightLeftIcon :size="14" aria-hidden="true" />
         {{ t("banners.moveToBranches") }}
       </Button>
       <DismissButton @click="repo.dismissStray" />

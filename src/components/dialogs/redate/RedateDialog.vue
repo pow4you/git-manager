@@ -2,6 +2,7 @@
 // Box: spread commit dates: what it does, the window, the unpushed commits (oldest first) with
 // their dates now and new, what stands in the way (a merge in the range, a window too small, or
 // an error), and Apply, which gives the commits from the start on their new dates.
+import { CalendarClockIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
@@ -48,6 +49,7 @@ const PROBLEM = "mt-8 mx-21 mb-0 text-danger";
       <template #note>{{ t("dialogs.redate.note") }}</template>
       <CancelButton :busy="r.busy" @click="r.close" />
       <Button variant="primary" :disabled="!r.canApply" @click="r.apply">
+        <CalendarClockIcon :size="14" aria-hidden="true" />
         {{ r.busy ? t("dialogs.redate.rewriting") : t("dialogs.redate.apply", r.range.length) }}
       </Button>
     </DialogFooter>

@@ -4,6 +4,7 @@
 // made of: the commits since the previous tag, whether the tag still has to be pushed (after the
 // draft is saved, on GitHub), and whether it is kept as a draft or public at once. GitHub saves it
 // as a draft (then sends the files) to publish later; GitLab publishes, after asking.
+import { GlobeIcon, SaveIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useForgeStore } from "@/stores/forge";
 import type { DialogRequest } from "@/stores/dialogs";
@@ -84,6 +85,7 @@ const STATUS = "mt-8 mx-0 mb-0";
       <StopButton v-if="rel.files.progress" @click="rel.files.stop" />
       <CancelButton v-else :busy="rel.busy" @click="rel.close" />
       <Button variant="primary" :disabled="!rel.canCreate" @click="rel.submit">
+        <component :is="rel.drafts ? SaveIcon : GlobeIcon" :size="14" aria-hidden="true" />
         {{ rel.drafts ? t("dialogs.release.saveDraft") : t("dialogs.release.publishEllipsis") }}
       </Button>
     </template>

@@ -2,6 +2,7 @@
 // Box: tag a commit: name (suggested as the next version after the newest one, with why a name
 // cannot be used), whether it is annotated (with a message, who made it and when; the message
 // follows the name until typed in), and pushing it right away.
+import { TagIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
@@ -40,7 +41,7 @@ const message = computed({ get: () => tag.message, set: (v: string) => tag.editM
     </form>
     <template #footer>
       <CancelButton :busy="tag.busy" @click="tag.close" />
-      <Button variant="primary" type="submit" form="tag-form" :disabled="tag.busy || tag.blocked">{{ t("dialogs.tag.submit") }}</Button>
+      <Button variant="primary" type="submit" form="tag-form" :disabled="tag.busy || tag.blocked"><TagIcon :size="14" aria-hidden="true" />{{ t("dialogs.tag.submit") }}</Button>
     </template>
   </DialogShell>
 </template>

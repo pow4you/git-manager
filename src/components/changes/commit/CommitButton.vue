@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Element: commits what is staged as one commit to the checked-out branch. Submits the form.
+import { GitCommitHorizontalIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import { useChangesStore } from "@/stores/changes";
@@ -25,6 +26,7 @@ const text = computed(() => {
     :disabled="!plan.canCommit"
     :title="changes.stagedCount ? t('changes.commit.title') : t('changes.commit.nothingStaged')"
   >
+    <GitCommitHorizontalIcon :size="14" aria-hidden="true" />
     {{ text }}
   </Button>
 </template>

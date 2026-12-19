@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: the profile being made or edited: label, commit name and email (with the new account's
 // addresses offered), login and its host (github.com, gitlab.com or a named host); Cancel and Save.
+import { CheckIcon, XIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import { useSettingsStore } from "@/stores/settings";
@@ -52,8 +53,8 @@ const hosts = computed(() => ["github.com", "gitlab.com", ...Object.keys(setting
       <option v-for="h in hosts" :key="h" :value="h" />
     </datalist>
     <CardActions>
-      <Button type="button" :disabled="profiles.busy" @click="profiles.edit(null)">{{ t("settings.accounts.cancel") }}</Button>
-      <Button type="submit" variant="primary" :disabled="profiles.busy">{{ t("settings.accounts.saveProfile") }}</Button>
+      <Button type="button" :disabled="profiles.busy" @click="profiles.edit(null)"><XIcon :size="14" aria-hidden="true" />{{ t("settings.accounts.cancel") }}</Button>
+      <Button type="submit" variant="primary" :disabled="profiles.busy"><CheckIcon :size="14" aria-hidden="true" />{{ t("settings.accounts.saveProfile") }}</Button>
     </CardActions>
   </EditCard>
 </template>

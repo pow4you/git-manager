@@ -2,6 +2,7 @@
 // Box: one profile: avatar; its label, commit name and email, and its account and host; in use
 // (or Use for this repository, which makes the repository commit as it and push with its
 // account), Edit (opens it in the form below) and Delete.
+import { CheckIcon, PencilLineIcon, Trash2Icon } from "@lucide/vue";
 import { computed } from "vue";
 import type { Profile } from "@/api";
 import { t } from "@/i18n";
@@ -37,9 +38,10 @@ const WHO = "text-12 text-muted truncate";
       :title="t('settings.accounts.useTitle')"
       @click="profiles.use(profile)"
     >
+      <CheckIcon :size="14" aria-hidden="true" />
       {{ t("settings.accounts.useFor", { repo: form.repoName }) }}
     </Button>
-    <Button :disabled="profiles.busy" @click="profiles.edit(profile)">{{ t("settings.accounts.edit") }}</Button>
-    <Button :disabled="profiles.busy" @click="profiles.remove(profile)">{{ t("settings.accounts.delete") }}</Button>
+    <Button :disabled="profiles.busy" @click="profiles.edit(profile)"><PencilLineIcon :size="14" aria-hidden="true" />{{ t("settings.accounts.edit") }}</Button>
+    <Button :disabled="profiles.busy" @click="profiles.remove(profile)"><Trash2Icon :size="14" aria-hidden="true" />{{ t("settings.accounts.delete") }}</Button>
   </li>
 </template>

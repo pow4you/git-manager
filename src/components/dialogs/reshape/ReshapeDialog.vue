@@ -2,6 +2,7 @@
 // Box: reshape a branch: the commit it builds on, its commits as steps (oldest first, in their
 // new order), why they cannot be applied as they are, the step the conflict check expects to stop
 // on and its files, a summary of the changes, and Apply.
+import { ShuffleIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useSettingsStore } from "@/stores/settings";
@@ -47,6 +48,7 @@ const settings = useSettingsStore();
       <template #note>{{ (r.plan ? r.summary + " " : "") + t("common.undoNote") }}</template>
       <CancelButton :busy="r.busy" @click="r.close" />
       <Button variant="primary" :disabled="!r.canApply" @click="r.apply">
+        <ShuffleIcon :size="14" aria-hidden="true" />
         {{ r.busy ? t("dialogs.reshape.applying") : t("dialogs.reshape.apply") }}
       </Button>
     </DialogFooter>

@@ -2,6 +2,7 @@
 // Box: a new local repository: git init -b main, optional .gitignore (a template from GitHub) and
 // README, a first commit with a profile or the global git identity. The name shows the full path
 // it gets, or why it cannot be used.
+import { FolderPlusIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
@@ -58,6 +59,7 @@ const r = provideNewRepo(props.request);
     <template #footer>
       <CancelButton :busy="r.busy" @click="r.close" />
       <Button variant="primary" type="submit" form="new-repo-form" :disabled="!r.canSubmit">
+        <FolderPlusIcon :size="14" aria-hidden="true" />
         {{ r.busy ? t("dialogs.newRepo.creating") : t("dialogs.newRepo.create") }}
       </Button>
     </template>

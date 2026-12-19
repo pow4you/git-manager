@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: the name, email and GitHub account the repository uses now, and Sign in again, which drops
 // the stored sign-in of that account and signs in again.
+import { LogInIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useForgeStore } from "@/stores/forge";
 import { useProfilesStore } from "@/stores/profiles";
@@ -24,6 +25,7 @@ const profiles = useProfilesStore();
       :title="t('settings.accounts.signInAgainTitle')"
       @click="profiles.signIn"
     >
+      <LogInIcon :size="14" aria-hidden="true" />
       {{ t("settings.accounts.signInAgain") }}
     </Button>
   </section>

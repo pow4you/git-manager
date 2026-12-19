@@ -5,6 +5,7 @@
 //
 // When an install fails the dialog shakes, the title says so, the row offers Retry and the
 // download page (opened in the browser), and git's or winget's own message is small at the bottom.
+import { CheckIcon, DownloadIcon, SquareArrowOutUpRightIcon, XIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { t } from "@/i18n";
@@ -60,11 +61,13 @@ function close(skip: boolean) {
         <span :class="o.kind === 'missing' && 'text-danger'">{{ text(o) }}</span>
         <span class="flex flex-none gap-5">
           <Button v-if="o.kind === 'app'" variant="primary" @click="openUrl(updates.status!.app.url!)">
+            <DownloadIcon :size="14" aria-hidden="true" />
             {{ t("dialogs.setup.download") }}
           </Button>
           <template v-else>
             <!-- After a failure the way out comes first: the download page, in the browser. -->
             <Button v-if="updates.failed === o.tool!.id || !o.tool!.canInstall" :variant="o.tool!.canInstall ? 'primary' : undefined" @click="openUrl(o.tool!.page)">
+              <SquareArrowOutUpRightIcon :size="14" aria-hidden="true" />
               {{ t("dialogs.setup.downloadPage") }}
             </Button>
             <Button
@@ -73,6 +76,7 @@ function close(skip: boolean) {
               :disabled="!!updates.installing"
               @click="updates.install(o.tool!.id)"
             >
+              <DownloadIcon :size="14" aria-hidden="true" />
               {{
                 updates.installing === o.tool!.id
                   ? t("dialogs.setup.installing")
@@ -89,8 +93,8 @@ function close(skip: boolean) {
     <p v-else-if="updates.message && !updates.message.error" class="mt-13 text-ok">{{ updates.message.text }}</p>
     <template #note>{{ t("dialogs.setup.note") }}</template>
     <template #footer>
-      <Button v-if="offers.length" :disabled="!!updates.installing" @click="close(true)">{{ t("dialogs.setup.notNow") }}</Button>
-      <Button v-else variant="primary" @click="close(false)">{{ t("dialogs.setup.done") }}</Button>
+      <Button v-if="offers.length" :disabled="!!updates.installing" @click="close(true)"><XIcon :size="14" aria-hidden="true" />{{ t("dialogs.setup.notNow") }}</Button>
+      <Button v-else variant="primary" @click="close(false)"><CheckIcon :size="14" aria-hidden="true" />{{ t("dialogs.setup.done") }}</Button>
     </template>
   </DialogShell>
 </template>

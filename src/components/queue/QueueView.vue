@@ -3,6 +3,7 @@
 // Windows Task Scheduler while it is closed, or why that could not be set up); then the items that
 // failed and wait for Retry or Cancel, the items waiting for their time or running now, and the
 // items that ran, with Clear.
+import { BrushCleaningIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import { useQueueStore } from "@/stores/queue";
@@ -45,6 +46,7 @@ const HEAD = "flex items-center gap-8 mt-13 mx-0 mb-5 text-12 font-semibold text
         <h3 :class="HEAD">
           {{ t("queue.finished") }}
           <Button class="py-0 px-5 text-10 font-normal" :disabled="!!queue.busy" @click="queue.clearFinished">
+            <BrushCleaningIcon :size="14" aria-hidden="true" />
             {{ t("queue.clear") }}
           </Button>
         </h3>

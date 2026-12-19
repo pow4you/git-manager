@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: Updates: Git Manager's version and the newest release, the tools it runs (git, Git
 // Credential Manager) with Install or Update, and how often and what to look for.
+import { DownloadIcon, RefreshCwIcon, SquareArrowOutUpRightIcon } from "@lucide/vue";
 import { onMounted } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { Settings, Tool } from "@/api";
@@ -47,9 +48,10 @@ const wantsAction = (tool: Tool) => !tool.version || tool.outdated || tool.deskt
         <span class="select-text">{{ updates.status?.app.version ?? "..." }}</span>
         <template v-if="updates.status?.app.outdated">
           <span class="text-accent">{{ t("settings.updates.appNewer", { latest: updates.status.app.latest ?? "" }) }}</span>
-          <Button v-if="updates.status.app.url" variant="primary" @click="openUrl(updates.status.app.url)">{{ t("settings.updates.download") }}</Button>
+          <Button v-if="updates.status.app.url" variant="primary" @click="openUrl(updates.status.app.url)"><DownloadIcon :size="14" aria-hidden="true" />{{ t("settings.updates.download") }}</Button>
         </template>
         <Button :disabled="updates.checking" @click="updates.check(true)">
+          <RefreshCwIcon :size="14" aria-hidden="true" />
           {{ updates.checking ? t("settings.updates.checking") : t("settings.updates.checkNow") }}
         </Button>
       </span>
@@ -75,6 +77,7 @@ const wantsAction = (tool: Tool) => !tool.version || tool.outdated || tool.deskt
               :variant="updates.failed === tool.id ? 'primary' : undefined"
               @click="openUrl(tool.page)"
             >
+              <SquareArrowOutUpRightIcon :size="14" aria-hidden="true" />
               {{ t("settings.updates.downloadPage") }}
             </Button>
             <Button
@@ -83,6 +86,7 @@ const wantsAction = (tool: Tool) => !tool.version || tool.outdated || tool.deskt
               :disabled="!!updates.installing"
               @click="updates.install(tool.id)"
             >
+              <DownloadIcon :size="14" aria-hidden="true" />
               {{
                 updates.installing === tool.id
                   ? t("settings.updates.installing")
