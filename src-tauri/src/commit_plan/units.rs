@@ -3,8 +3,8 @@
 //! Every changed line is an atom that can be committed on its own. A block is the atoms of one
 //! symbol (function, method, class, Vue block, CSS rule, top-level JSON key), the imports that
 //! serve the same blocks, or the rest of a file's top level. Each atom carries the names its
-//! line refers to, read by the file's grammar (see `symbols::references`), which is what the
-//! evidence between blocks is built from.
+//! line refers to, read by the file's grammar or lexer (see `symbols::references`), which is
+//! what the evidence between blocks is built from.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
@@ -66,6 +66,8 @@ pub struct Atom {
     pub new_no: Option<u32>,
     /// Names the line refers to.
     pub names: Vec<String>,
+    /// The line holds only a comment, by the file's lexer.
+    pub comment: bool,
 }
 
 /// A group of changed lines that belong together: a symbol's changes, the imports, or the
@@ -153,121 +155,6 @@ pub(super) fn last_part(name: &str) -> &str {
     name.rsplit(['.', ':']).next().unwrap_or(name)
 }
 
-/// Words that are never names a block defines or uses.
-const KEYWORDS: &[&str] = &[
-    "abstract",
-    "and",
-    "any",
-    "as",
-    "async",
-    "await",
-    "bool",
-    "boolean",
-    "break",
-    "case",
-    "catch",
-    "class",
-    "const",
-    "continue",
-    "crate",
-    "def",
-    "default",
-    "defineProps",
-    "del",
-    "elif",
-    "else",
-    "enum",
-    "export",
-    "extends",
-    "false",
-    "final",
-    "finally",
-    "for",
-    "from",
-    "function",
-    "impl",
-    "import",
-    "interface",
-    "lambda",
-    "let",
-    "loop",
-    "match",
-    "mod",
-    "mut",
-    "new",
-    "None",
-    "not",
-    "null",
-    "number",
-    "object",
-    "pass",
-    "private",
-    "protected",
-    "pub",
-    "public",
-    "raise",
-    "readonly",
-    "ref",
-    "require",
-    "return",
-    "self",
-    "Self",
-    "static",
-    "str",
-    "string",
-    "struct",
-    "super",
-    "switch",
-    "this",
-    "throw",
-    "trait",
-    "True",
-    "False",
-    "true",
-    "try",
-    "type",
-    "typeof",
-    "undefined",
-    "use",
-    "usize",
-    "var",
-    "void",
-    "where",
-    "while",
-    "with",
-    "yield",
-    "String",
-    "Vec",
-    "Option",
-    "Some",
-    "Result",
-    "Err",
-    "u32",
-    "u64",
-    "i32",
-    "i64",
-    "f64",
-    "div",
-    "span",
-    "template",
-    "script",
-    "style",
-    "class",
-    "lang",
-    "setup",
-];
-
-/// Identifiers of a line in a file without a grammar here, keywords left out.
-fn idents(text: &str, out: &mut BTreeSet<String>) {
-    let mut found = BTreeSet::new();
-    suggest::identifiers(text, &mut found);
-    out.extend(
-        found
-            .into_iter()
-            .filter(|w| !KEYWORDS.contains(&w.as_str())),
-    );
-}
-
 /// Whether a line is an import (`use`, `import`, `require`, `from … import`, …) for the
 /// file's language.
 fn is_import_line(path: &str, text: &str) -> bool {
@@ -290,27 +177,6 @@ fn is_import_line(path: &str, text: &str) -> bool {
         || (t.starts_with("export ") && t.contains(" from "))
         || (t.starts_with("const ") && t.contains("require("))
         || t.starts_with("#include")
-}
-
-/// Line comment markers for a file's language, by extension.
-fn comment_markers(path: &str) -> &'static [&'static str] {
-    let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-    match ext.as_str() {
-        "py" | "sh" | "bash" | "yaml" | "yml" | "toml" | "rb" | "ps1" | "conf" | "ini" | "r" => {
-            &["#"]
-        }
-        "css" | "scss" | "less" => &["/*", "*", "*/", "//"],
-        "html" | "xml" | "svg" => &["<!--", "-->"],
-        "vue" => &["//", "/*", "*", "*/", "<!--", "-->"],
-        "sql" | "lua" => &["--"],
-        _ => &["//", "/*", "*", "*/", "///", "//!"],
-    }
-}
-
-/// Whether a line is a comment in the file's language.
-fn is_comment(path: &str, text: &str) -> bool {
-    let t = text.trim_start();
-    !t.is_empty() && comment_markers(path).iter().any(|m| t.starts_with(m))
 }
 
 /// Manifests and the lock files that go with them.
@@ -449,7 +315,7 @@ fn classify(b: &Block, file: &FileChange, atoms: &[Atom]) -> Kind {
             return Kind::Format;
         }
         let meaningful: Vec<&&Atom> = lines.iter().filter(|a| !a.text.trim().is_empty()).collect();
-        if !meaningful.is_empty() && meaningful.iter().all(|a| is_comment(path, &a.text)) {
+        if !meaningful.is_empty() && meaningful.iter().all(|a| a.comment) {
             return Kind::Comment;
         }
     }
@@ -504,6 +370,12 @@ pub fn build(repo: &Path, files: Vec<FileChange>) -> Changes {
         let new_refs = (f.new_text.len() <= MAX_PARSE)
             .then(|| symbols::references(&f.path, &f.new_text))
             .flatten();
+        let old_comments = (f.old_text.len() <= MAX_PARSE)
+            .then(|| symbols::comment_lines(old_path, &f.old_text))
+            .flatten();
+        let new_comments = (f.new_text.len() <= MAX_PARSE)
+            .then(|| symbols::comment_lines(&f.path, &f.new_text))
+            .flatten();
         let first = atoms.len();
         let mut hunk_of: Vec<usize> = Vec::new();
         for (hi, h) in hunks.iter().enumerate() {
@@ -518,12 +390,16 @@ pub fn build(repo: &Path, files: Vec<FileChange>) -> Changes {
                     continue;
                 }
                 let removal = l.kind == '-';
-                let (refs, no) = if removal {
-                    (&old_refs, l.old_no)
+                let (refs, comments, no, path) = if removal {
+                    (&old_refs, &old_comments, l.old_no, old_path)
                 } else {
-                    (&new_refs, l.new_no)
+                    (&new_refs, &new_comments, l.new_no, f.path.as_str())
                 };
-                let names = line_names(refs.as_deref(), no, &l.text);
+                let names = line_names(path, refs.as_deref(), no, &l.text);
+                let comment = match (comments, no) {
+                    (Some(c), Some(n)) => c.get(n as usize - 1).copied().unwrap_or(false),
+                    _ => symbols::is_comment_line(path, &l.text),
+                };
                 atoms.push(Atom {
                     id: hash_id(&[&f.path, "line", &text, &li.to_string()]),
                     file: fi,
@@ -539,6 +415,7 @@ pub fn build(repo: &Path, files: Vec<FileChange>) -> Changes {
                     old_no: l.old_no,
                     new_no: l.new_no,
                     names,
+                    comment,
                 });
                 hunk_of.push(hi);
             }
@@ -604,16 +481,12 @@ pub fn build(repo: &Path, files: Vec<FileChange>) -> Changes {
     }
 }
 
-/// Names a line refers to: from the grammar when the file has one, otherwise every identifier
-/// that is not a keyword.
-fn line_names(refs: Option<&[Vec<String>]>, no: Option<u32>, text: &str) -> Vec<String> {
+/// Names a line refers to: from the whole file's grammar or lexer when it was read, otherwise
+/// from the line alone.
+fn line_names(path: &str, refs: Option<&[Vec<String>]>, no: Option<u32>, text: &str) -> Vec<String> {
     match (refs, no) {
         (Some(r), Some(n)) => r.get(n as usize - 1).cloned().unwrap_or_default(),
-        _ => {
-            let mut set = BTreeSet::new();
-            idents(text, &mut set);
-            set.into_iter().collect()
-        }
+        _ => symbols::line_names(path, text),
     }
 }
 
@@ -725,7 +598,7 @@ fn symbol_blocks(
             if let Some(s) = c.last()
                 && s.start == line
                 && other.contains(&s.name)
-                && !matches!(s.kind, "selector" | "key" | "template" | "style")
+                && s.code
             {
                 signature.insert(i, last_part(&s.name).to_string());
             }
@@ -738,7 +611,7 @@ fn symbol_blocks(
             let key = match pick {
                 Some(s) => Key::Sym(s.name.clone()),
                 None if is_import_line(&f.path, &a.text) => Key::Imports,
-                None if a.text.trim().is_empty() || is_comment(&f.path, &a.text) => Key::Loose,
+                None if a.text.trim().is_empty() || a.comment => Key::Loose,
                 None => Key::Top,
             };
             Keyed {
@@ -1341,14 +1214,11 @@ mod tests {
     }
 
     #[test]
-    fn imports_and_comments_by_language() {
+    fn imports_by_language() {
         assert!(is_import_line("a.ts", "import { x } from './x';"));
         assert!(is_import_line("a.rs", "use crate::git;"));
         assert!(is_import_line("a.py", "from x import y"));
         assert!(!is_import_line("a.ts", "const important = 1;"));
-        assert!(is_comment("a.py", "  # note"));
-        assert!(!is_comment("a.css", "#main {"));
-        assert!(is_comment("a.rs", "/// docs"));
     }
 
     #[test]
@@ -1431,6 +1301,7 @@ export function highlightMatch(s: string) {
             old_no: None,
             new_no: None,
             names: Vec::new(),
+            comment: false,
         };
         // Replace line 2 ("b") with "B1", "B2"; insert "x" after line 3.
         let atoms = [

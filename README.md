@@ -99,7 +99,7 @@ Then open <http://localhost:1420>. Outside Tauri, the UI uses the mock IPC layer
 - [Tauri 2](https://tauri.app/) desktop shell
 - Vue 3, TypeScript and Pinia frontend
 - Rust backend calling the Git CLI
-- Tree-sitter grammars for symbol-aware commit splitting and message suggestions
+- [tree-sitter-language-pack](https://github.com/kreuzberg-dev/tree-sitter-language-pack) (grammars and tags queries for 400+ languages) and [rubricator](https://github.com/eseifert/rubricator) (Pygments' 600 lexers in Rust) for symbol-aware commit splitting and message suggestions
 - Shiki for syntax highlighting, vue-i18n for UI strings
 - Material Icon Theme file icons
 

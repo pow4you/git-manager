@@ -37,6 +37,11 @@ tree-sitter-rust = "0.24.2"
 tree-sitter-python = "0.25.0"
 tree-sitter-css = "0.25.0"
 tree-sitter-json = "0.24.8"
+# Grammars and tags queries for 400+ languages; the ones above are built in, others are
+# downloaded on first use (see symbols.rs).
+tree-sitter-language-pack = "2.2"
+# Pygments' 600 lexers compiled to Rust, for files without a grammar yet.
+rubricator = { version = "0.7", features = ["all"] }
 notify-rust = "4.19.0"
 notify = "9"
 

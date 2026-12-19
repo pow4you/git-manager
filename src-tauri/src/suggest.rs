@@ -531,17 +531,16 @@ pub(crate) fn and_list(items: &[String]) -> String {
     }
 }
 
-/// `n` definitions of a kind, e.g. `2 functions`.
+/// `n` definitions of a kind, e.g. `2 functions`, `3 classes`.
 fn plural(kind: &str, n: usize) -> String {
-    let (one, many) = match kind {
-        "class" => ("class", "classes"),
-        "key" => ("key", "keys"),
-        "selector" => ("selector", "selectors"),
-        "function" => ("function", "functions"),
-        "method" => ("method", "methods"),
-        _ => ("definition", "definitions"),
-    };
-    (if n == 1 { one } else { many }).to_string()
+    let one = if kind.is_empty() { "definition" } else { kind };
+    if n == 1 {
+        one.to_string()
+    } else if ["s", "x", "ch", "sh"].iter().any(|e| one.ends_with(e)) {
+        format!("{one}es")
+    } else {
+        format!("{one}s")
+    }
 }
 
 /// Names when they are few and short, otherwise a count ("4 functions").
