@@ -23,6 +23,7 @@ const idle = {
   trackedChanges: 0,
   untracked: 0,
   undo: null as string | null,
+  redo: null as string | null,
 };
 
 /** A few git commands as the backend would log them, one of them failed. */
@@ -771,8 +772,11 @@ export function installMockIpc() {
         op = { ...idle, undo: cmd === "operation_continue" ? "Reshape mixed" : null };
         return op;
       case "undo_last":
-        op = { ...idle };
+        op = { ...idle, redo: op.undo };
         return "Undid (mock)";
+      case "redo_last":
+        op = { ...idle, undo: op.redo };
+        return "Redid (mock)";
       case "queue_list":
         return queueState();
       case "queue_push":

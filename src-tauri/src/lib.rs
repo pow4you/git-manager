@@ -831,6 +831,12 @@ async fn undo_last(repo: String) -> Result<String, String> {
     blocking(move || undo::undo_last(&PathBuf::from(repo))).await
 }
 
+/// Apply the newest undone operation again.
+#[tauri::command]
+async fn redo_last(repo: String) -> Result<String, String> {
+    blocking(move || undo::redo_last(&PathBuf::from(repo))).await
+}
+
 /// The queue and whether the scheduled task that runs it is set up.
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1804,6 +1810,7 @@ pub fn run() {
             operation_continue,
             operation_abort,
             undo_last,
+            redo_last,
             suggest_message,
             commit_plan,
             commit_plan_message,

@@ -24,6 +24,7 @@ import {
   SquareArrowOutUpRight,
   ZoomIn,
   ZoomOut,
+  Redo2,
   Undo2,
 } from "@lucide/vue";
 import { t } from "@/i18n";
@@ -126,6 +127,14 @@ export function appActions(): AppAction[] {
       label: t("menus.app.undo", { what: repo.op.undo }),
       disabled: ops.busy ? t("menus.blocked") : false,
       run: () => void ops.undo(),
+    });
+  if (repo.op?.redo)
+    out.push({
+      id: "redo",
+      icon: Redo2,
+      label: t("menus.app.redo", { what: repo.op.redo }),
+      disabled: ops.busy ? t("menus.blocked") : false,
+      run: () => void ops.redo(),
     });
   out.push(
     { id: "cleanup", icon: BrushCleaning, label: t("menus.app.cleanup"), run: () => dialogs.open("cleanup") },

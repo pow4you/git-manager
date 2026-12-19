@@ -175,6 +175,7 @@ export const useOperationsStore = defineStore("operations", () => {
   const continueOp = () => run(api.operationContinue);
   const abortOp = () => run(api.operationAbort);
   const undo = () => run(api.undoLast);
+  const redo = () => run(api.redoLast);
 
   // ----- Syncing -----
 
@@ -543,6 +544,7 @@ export const useOperationsStore = defineStore("operations", () => {
     continueOp,
     abortOp,
     undo,
+    redo,
     pull,
     pullWith,
     pullBranch,

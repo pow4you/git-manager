@@ -2,7 +2,7 @@
 // Box: the bar at the top: which repository and branch, then the actions on them, the account
 // and Settings. Every control in here is a ToolbarButton. Without a repository the whole bar is
 // there with the repository's actions greyed out, so the account and Settings can be set up first.
-import { ArrowUpFromLineIcon, CloudUploadIcon, RefreshCwIcon, SettingsIcon, ShuffleIcon, SquareArrowOutUpRightIcon, Undo2Icon } from "@lucide/vue";
+import { ArrowUpFromLineIcon, CloudUploadIcon, RefreshCwIcon, Redo2Icon, SettingsIcon, ShuffleIcon, SquareArrowOutUpRightIcon, Undo2Icon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeStore } from "@/stores/forge";
@@ -101,6 +101,15 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       :disabled="operations.busy"
       :title="t('toolbar.undoTitle', { what: repo.op.undo })"
       @click="operations.undo"
+    />
+    <ToolbarButton
+      v-if="repos.current && repo.op?.redo"
+      :icon="Redo2Icon"
+      :label="t('toolbar.redo')"
+      collapse
+      :disabled="operations.busy"
+      :title="t('toolbar.redoTitle', { what: repo.op.redo })"
+      @click="operations.redo"
     />
     <ToolbarButton
       :icon="ShuffleIcon"

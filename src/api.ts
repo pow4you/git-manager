@@ -341,6 +341,8 @@ export interface OperationState {
   trackedChanges: number;
   untracked: number;
   undo: string | null;
+  /** The undone operation Redo would apply again, while it can. */
+  redo: string | null;
 }
 
 export interface Suggestion {
@@ -1133,6 +1135,7 @@ export const api = {
   operationContinue: (repo: string) => invoke<OperationState>("operation_continue", { repo }),
   operationAbort: (repo: string) => invoke<OperationState>("operation_abort", { repo }),
   undoLast: (repo: string) => invoke<string>("undo_last", { repo }),
+  redoLast: (repo: string) => invoke<string>("redo_last", { repo }),
   branchNameProblem: (repo: string, name: string, except: string | null) =>
     invoke<string | null>("branch_name_problem", { repo, name, except }),
   createBranch: (repo: string, name: string, start: string, switchTo: boolean, parent: string | null = null) =>
