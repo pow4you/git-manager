@@ -356,7 +356,15 @@ pub fn stash_apply(repo: &Path, hash: &str, pop: bool) -> Result<String, String>
     ensure_idle(repo)?;
     let s = find(repo, hash)?;
     let verb = if pop { "pop" } else { "apply" };
-    match git::run(repo, &["stash", verb, &s.name]) {
+    // A pop drops the stash: it goes to the Archive first, and leaves it if git keeps the stash.
+    if pop {
+        crate::archive::keep_stash(repo, &s.hash)?;
+    }
+    let applied = git::run(repo, &["stash", verb, &s.name]);
+    if pop && applied.is_err() {
+        crate::archive::unkeep_stash(repo, &s.hash);
+    }
+    match applied {
         Ok(_) => Ok(if pop {
             format!("Restored \"{}\" and removed the stash.", s.message)
         } else {
@@ -380,7 +388,12 @@ pub fn stash_apply(repo: &Path, hash: &str, pop: bool) -> Result<String, String>
 /// Drop a stash; returns it so that it can be restored with [`stash_restore`].
 pub fn stash_drop(repo: &Path, hash: &str) -> Result<Stash, String> {
     let s = find(repo, hash)?;
-    git::run(repo, &["stash", "drop", "-q", &s.name])?;
+    // Kept in the Archive first, so the dropped stash can come back later too.
+    crate::archive::keep_stash(repo, &s.hash)?;
+    if let Err(e) = git::run(repo, &["stash", "drop", "-q", &s.name]) {
+        crate::archive::unkeep_stash(repo, &s.hash);
+        return Err(e);
+    }
     Ok(s)
 }
 

@@ -45,6 +45,20 @@ pub fn keep_stash(repo: &Path, hash: &str) -> Result<(), String> {
     keep(repo, "stash", &hash[..hash.len().min(12)], hash)
 }
 
+/// Take a stash back out of the Archive: it stayed on the stash list after all.
+pub fn unkeep_stash(repo: &Path, hash: &str) {
+    for line in git::try_run(repo, &["for-each-ref", "--format=%(refname) %(objectname)", &format!("{PREFIX}stash/")])
+        .unwrap_or_default()
+        .lines()
+    {
+        if let Some((r, sha)) = line.split_once(' ')
+            && sha == hash
+        {
+            let _ = git::run(repo, &["update-ref", "-d", r]);
+        }
+    }
+}
+
 fn keep(repo: &Path, kind: &str, name: &str, hash: &str) -> Result<(), String> {
     let r = format!("{PREFIX}{kind}/{}/{name}", now());
     git::run(repo, &["update-ref", "-m", &format!("git-manager: archive {name}"), &r, hash]).map(|_| ())
@@ -59,6 +73,7 @@ pub fn list(repo: &Path, keep_days: u32) -> Vec<Archived> {
     )
     .unwrap_or_default();
     let oldest = now() - i64::from(keep_days) * 86_400;
+    let stashes = git::try_run(repo, &["stash", "list", "--format=%H"]).unwrap_or_default();
     let mut items = Vec::new();
     for line in out.lines() {
         let f: Vec<&str> = line.split('\0').collect();
@@ -67,6 +82,7 @@ pub fn list(repo: &Path, keep_days: u32) -> Vec<Archived> {
         let back = match item.kind.as_str() {
             "branch" => git::rev(repo, &format!("refs/heads/{}", item.name)).as_deref() == Some(hash),
             "remote" => git::rev(repo, &format!("refs/remotes/{}", item.name)).as_deref() == Some(hash),
+            "stash" => stashes.lines().any(|s| s == hash),
             _ => false,
         };
         if back || (keep_days > 0 && item.time < oldest) {
@@ -190,6 +206,21 @@ mod tests {
         assert_eq!(list(&dir, 0).len(), 2, "0 keeps everything");
         let names: Vec<String> = list(&dir, 30).into_iter().map(|i| i.name).collect();
         assert_eq!(names, ["recent"]);
+    }
+
+    #[test]
+    fn stashes_dropped_or_popped_are_archived_and_leave_it_when_back() {
+        let dir = repo("stash-ops");
+        std::fs::write(dir.join("a.txt"), "a").unwrap();
+        sh(&dir, &["add", "a.txt"]);
+        sh(&dir, &["stash", "push", "-q", "-m", "one"]);
+        let one = sh(&dir, &["rev-parse", "stash@{0}"]);
+        let dropped = crate::sync::stash_drop(&dir, &one).unwrap();
+        assert_eq!(list(&dir, 30).len(), 1);
+        crate::sync::stash_restore(&dir, &one, &dropped.message, dropped.branch.as_deref()).unwrap();
+        assert!(list(&dir, 30).is_empty(), "back on the stash list");
+        crate::sync::stash_apply(&dir, &one, true).unwrap();
+        assert_eq!(list(&dir, 30).len(), 1, "a pop archives it too");
     }
 
     #[test]
