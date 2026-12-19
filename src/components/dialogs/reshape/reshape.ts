@@ -7,7 +7,7 @@ import { useDialogsStore } from "@/stores/dialogs";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
-import { dialogContext } from "../shared/dialogContext";
+import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 
 export interface ReshapeRow extends PlanCommit {
@@ -42,8 +42,7 @@ function create(request: DialogRequest<"reshape">) {
   const plan = ref<Plan | null>(null);
   const rows = ref<ReshapeRow[]>([]);
   const loading = ref(true);
-  const busy = ref(false);
-  const error = ref<string | null>(null);
+  const { busy, error, run } = dialogTask();
 
   onMounted(async () => {
     try {
@@ -193,18 +192,13 @@ function create(request: DialogRequest<"reshape">) {
   const canApply = computed(() => !busy.value && !checking.value && !!plan.value && changed.value && problems.value.length === 0);
 
   async function apply() {
-    if (!plan.value) return;
-    busy.value = true;
-    error.value = null;
-    try {
-      const { branch, base: onto } = plan.value;
+    const p = plan.value;
+    if (!p) return;
+    await run(async () => {
+      const { branch, base: onto } = p;
       const state = await api.reshapeApply(repoPath, branch, onto, steps(), t("dialogs.reshape.undoLabel", { branch }));
       await applied(state);
-    } catch (e) {
-      error.value = errorText(e);
-    } finally {
-      busy.value = false;
-    }
+    });
   }
 
   return reactive({

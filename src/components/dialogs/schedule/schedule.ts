@@ -9,7 +9,7 @@ import { useNoticesStore } from "@/stores/notices";
 import { useQueueStore } from "@/stores/queue";
 import { useReposStore } from "@/stores/repos";
 import { formatWhen, fromLocalInput, nextHour, nowSecs, toLocalInput } from "@/when";
-import { dialogContext } from "../shared/dialogContext";
+import { dialogContext, dialogTask } from "../shared/dialogContext";
 
 const TITLES = { push: "dialogs.schedule.titlePush", drip: "dialogs.schedule.titleDrip", commit: "dialogs.schedule.titleCommit" } as const;
 
@@ -26,8 +26,7 @@ function create(request: DialogRequest<"schedule">) {
   const close = () => dialogs.close(request);
   const title = t(TITLES[mode], { branch });
 
-  const busy = ref(false);
-  const error = ref<string | null>(null);
+  const { busy, error, run } = dialogTask();
 
   const start = ref(toLocalInput(nextHour()));
   const startSecs = computed(() => fromLocalInput(start.value));
@@ -85,32 +84,27 @@ function create(request: DialogRequest<"schedule">) {
   );
 
   async function queue() {
-    if (!canQueue.value || startSecs.value === null) return;
-    busy.value = true;
-    error.value = null;
-    try {
+    const at = startSecs.value;
+    if (!canQueue.value || at === null) return;
+    await run(async () => {
       let state: QueueState;
       let text: string;
       if (mode === "push") {
-        state = await api.queuePush(repoPath, branch, startSecs.value);
-        text = t("dialogs.schedule.queuedPush", { branch, when: formatWhen(startSecs.value) });
+        state = await api.queuePush(repoPath, branch, at);
+        text = t("dialogs.schedule.queuedPush", { branch, when: formatWhen(at) });
       } else if (mode === "drip") {
         state = await api.queueDrip(repoPath, branch, dues.value);
         text = t("dialogs.schedule.queuedDrip", { branch, when: formatWhen(dues.value[0]) }, dues.value.length);
       } else {
-        state = await api.queueCommit(repoPath, message ?? "", startSecs.value);
-        text = t("dialogs.schedule.queuedCommit", { branch, when: formatWhen(startSecs.value) });
+        state = await api.queueCommit(repoPath, message ?? "", at);
+        text = t("dialogs.schedule.queuedCommit", { branch, when: formatWhen(at) });
         // The message went with it.
         useChangesStore().clearMessage();
       }
       close();
       useQueueStore().state = state;
       useNoticesStore().say(text);
-    } catch (e) {
-      error.value = errorText(e);
-    } finally {
-      busy.value = false;
-    }
+    });
   }
 
   return reactive({

@@ -7,7 +7,7 @@ import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
-import { dialogContext } from "../shared/dialogContext";
+import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 
 export interface Column {
@@ -50,8 +50,7 @@ function create(request: DialogRequest<"resplit">) {
   const previews = ref<Map<number, GroupPreview>>(new Map());
   const checking = ref(false);
   const loading = ref(true);
-  const busy = ref(false);
-  const error = ref<string | null>(null);
+  const { busy, error, run } = dialogTask();
   const deleteSource = ref(false);
   /** Move the commits off the source branch: it goes back to where it left the base. Starts
    * ticked for commits that landed on a protected branch. */
@@ -270,15 +269,15 @@ function create(request: DialogRequest<"resplit">) {
   });
 
   async function submit() {
-    if (!source.value || !baseRef.value) return;
-    busy.value = true;
-    error.value = null;
-    try {
+    const s = source.value;
+    const base = baseRef.value;
+    if (!s || !base) return;
+    await run(async () => {
       const msg = await api.resplitCreate(
         repoPath,
         branch,
-        baseRef.value,
-        source.value.base,
+        base,
+        s.base,
         filled.value.map((c) => ({ name: c.name.trim(), commits: c.commits })),
         deleteSource.value && !asChildren.value,
         mergeAfter.value && canMerge.value ? mergeTarget.value : null,
@@ -286,11 +285,7 @@ function create(request: DialogRequest<"resplit">) {
         asChildren.value && canChildren.value,
       );
       await created(msg);
-    } catch (e) {
-      error.value = errorText(e);
-    } finally {
-      busy.value = false;
-    }
+    });
   }
 
   return reactive({
