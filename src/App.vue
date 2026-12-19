@@ -19,6 +19,7 @@ import { appShortcuts } from "./menus/app";
 import { useShortcuts } from "./shortcuts";
 import DialogHost from "@/components/app/DialogHost.vue";
 import FolderDropOverlay from "@/components/app/FolderDropOverlay.vue";
+import ZoomIndicator from "@/components/app/ZoomIndicator.vue";
 import MenuHost from "@/components/app/MenuHost.vue";
 import Panes from "@/components/app/Panes.vue";
 import SettingsView from "@/components/settings/SettingsView.vue";
@@ -76,6 +77,7 @@ onBeforeUnmount(() => unlistenQueue?.());
     <Welcome v-else />
     <DragGhost />
     <FolderDropOverlay />
+    <ZoomIndicator />
     <SearchPalette v-if="search.open" />
     <MenuHost />
     <DialogHost />

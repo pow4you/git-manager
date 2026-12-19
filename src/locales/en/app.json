@@ -7,5 +7,6 @@
     "installGit": "Install Git",
     "checkAgain": "Check again"
   },
+  "zoomReset": "Reset",
   "folderDrop": "Drop a folder to add it as a repository"
 }

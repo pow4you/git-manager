@@ -56,8 +56,12 @@ export const useSettingsStore = defineStore("settings", () => {
     }
   }
 
+  /** Counts zoom presses, so the zoom indicator shows (even at either end, where nothing changes). */
+  const zoomed = ref(0);
+
   /** Ctrl+= and Ctrl+- (dir), or back to 100 % (0): shown at once, then saved. */
   function zoom(dir: -1 | 0 | 1) {
+    zoomed.value++;
     const next = dir === 0 ? 1 : stepZoom(values.value.zoom, dir);
     if (next === values.value.zoom) return;
     values.value = { ...values.value, zoom: next };
@@ -75,5 +79,5 @@ export const useSettingsStore = defineStore("settings", () => {
     }
   }
 
-  return { values, staleDays, ideName, load, save, zoom, loadIdeName };
+  return { values, staleDays, ideName, load, save, zoom, zoomed, loadIdeName };
 });

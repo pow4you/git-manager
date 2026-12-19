@@ -2,7 +2,7 @@
 // recorded from a real repository. Regenerate fixture.json with the `dump_ui_fixture` test in
 // src-tauri/src/fixture_tests.rs. Writes only pretend to succeed; reshape keeps a little state
 // so the operation bar and undo button can be seen.
-import { mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import fixture from "./fixture.json";
 import type { RefLabel, Settings } from "../api";
@@ -1325,4 +1325,6 @@ export function installMockIpc() {
         throw new Error(`mock-ipc: no handler for ${cmd}`);
     }
   }, { shouldMockEvents: true });
+  // getCurrentWindow() and getCurrentWebview() (zoom, theme) need to know which window this is.
+  mockWindows("main");
 }
