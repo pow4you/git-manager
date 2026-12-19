@@ -926,6 +926,8 @@ export interface Settings {
   askAtStartup: boolean;
   /** Which releases the update check offers: pre-releases too, full ones only, or "" for the build's default. */
   releaseChannel: "" | "pre" | "stable";
+  /** The whole window's zoom, 1 for 100 %. */
+  zoom: number;
 }
 
 /** A tool Git Manager runs (Settings › Updates). */

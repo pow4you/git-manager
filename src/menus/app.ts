@@ -22,6 +22,8 @@ import {
   Settings,
   Shuffle,
   SquareArrowOutUpRight,
+  ZoomIn,
+  ZoomOut,
   Undo2,
 } from "@lucide/vue";
 import { t } from "@/i18n";
@@ -39,6 +41,7 @@ import { useSettingsStore } from "@/stores/settings";
 import { useGraphSearchStore } from "@/stores/graphSearch";
 import { usePickerStore } from "@/stores/picker";
 import { useUiStore } from "@/stores/ui";
+import { stepZoom, zoomLabel } from "@/zoom";
 
 /** The actions the branch picker shows on top. */
 export const PICKER_ACTIONS: readonly string[] = ["sync", "pull", "push", "commit", "newBranch"];
@@ -65,6 +68,7 @@ export function appActions(): AppAction[] {
   const dialogs = useDialogsStore();
   const settings = useSettingsStore();
   const head = repo.headBranch;
+  const zoom = settings.values.zoom;
   const blocked = ops.busy || repo.opBlocked ? t("menus.blocked") : false;
 
   const out: AppAction[] = [
@@ -176,6 +180,27 @@ export function appActions(): AppAction[] {
         ui.toggleLog();
       },
     },
+    {
+      id: "zoomIn",
+      icon: ZoomIn,
+      label: t("menus.app.zoomIn", { level: zoomLabel(stepZoom(zoom, 1)) }),
+      disabled: stepZoom(zoom, 1) === zoom ? t("menus.app.zoomMax") : false,
+      run: () => settings.zoom(1),
+    },
+    {
+      id: "zoomOut",
+      icon: ZoomOut,
+      label: t("menus.app.zoomOut", { level: zoomLabel(stepZoom(zoom, -1)) }),
+      disabled: stepZoom(zoom, -1) === zoom ? t("menus.app.zoomMin") : false,
+      run: () => settings.zoom(-1),
+    },
+    {
+      id: "zoomReset",
+      icon: Search,
+      label: t("menus.app.zoomReset"),
+      disabled: zoom === 1 ? t("menus.app.zoomAtReset") : false,
+      run: () => settings.zoom(0),
+    },
     { id: "settings", icon: Settings, label: t("menus.app.settings"), run: () => ui.openSettings() },
     { id: "feedback", icon: MessageCircleMore, label: t("menus.app.feedback"), run: () => useFeedbackStore().open() },
   );
@@ -183,6 +208,9 @@ export function appActions(): AppAction[] {
   for (const a of out) if (!a.shortcut && isShortcut(a.id)) a.shortcut = shortcutLabel(a.id);
   return out;
 }
+
+/** Shortcuts that work without a repository open. */
+const ANYTIME = new Set<ShortcutId>(["zoomIn", "zoomOut", "zoomReset"]);
 
 const isShortcut = (id: string): id is ShortcutId => (SHORTCUT_IDS as string[]).includes(id);
 
@@ -194,7 +222,7 @@ export function appShortcuts(ready: () => boolean): Partial<Record<ShortcutId, (
   const handlers: Partial<Record<ShortcutId, () => void>> = {};
   for (const id of SHORTCUT_IDS) {
     handlers[id] = () => {
-      if (!ready()) return;
+      if (!ready() && !ANYTIME.has(id)) return;
       const action = appActions().find((a) => a.id === id);
       if (!action) return;
       if (action.disabled) useNoticesStore().say(action.disabled);

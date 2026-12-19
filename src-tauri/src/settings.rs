@@ -102,6 +102,13 @@ pub struct Settings {
     /// who never picked.
     #[serde(default)]
     pub release_channel: String,
+    /// The whole window's zoom, 1.0 for 100 % (Ctrl+= and Ctrl+-, like a browser's page zoom).
+    #[serde(default = "default_zoom")]
+    pub zoom: f64,
+}
+
+fn default_zoom() -> f64 {
+    1.0
 }
 
 impl Default for Settings {
@@ -124,6 +131,7 @@ impl Default for Settings {
             check_updates: true,
             ask_at_startup: true,
             release_channel: String::new(),
+            zoom: default_zoom(),
         }
     }
 }

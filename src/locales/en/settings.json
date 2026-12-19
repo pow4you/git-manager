@@ -38,6 +38,8 @@
       "violet": "Violet"
     },
     "paletteHint": "Each palette has a light and dark version; the theme picks which.",
+    "zoom": "Zoom",
+    "zoomHint": "The whole window, like a browser's page zoom. Ctrl+= and Ctrl+- step it; Ctrl+Shift+0 resets.",
     "stale": "Stale remote branches",
     "staleBefore": "no commits for",
     "staleAfter": "days",
@@ -225,7 +227,10 @@
     "showQueue": "Show Queue",
     "gitLog": "Show or close the git log",
     "openInIde": "Open the repository in your IDE",
-    "toggleDetail": "Show or hide the detail pane in History"
+    "toggleDetail": "Show or hide the detail pane in History",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Reset zoom to 100 %"
   },
   "updates": {
     "app": "Git Manager",

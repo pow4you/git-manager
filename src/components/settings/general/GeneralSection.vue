@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Box: General: theme (System, Light or Dark) and colour palette, both saved at once; when remote branches count as stale, staying in sync (background fetch,
+// Box: General: theme (System, Light or Dark), colour palette and zoom, saved at once; when remote branches count as stale, staying in sync (background fetch,
 // reloading on focus), which hosts run GitHub or GitLab, what the history graph shows, and how
 // much goes into the log files.
 import { t } from "@/i18n";
@@ -16,6 +16,7 @@ import { useSettingsFormStore } from "@/stores/settingsForm";
 import ForgeHostsRow from "./ForgeHostsRow.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
 import { PALETTES } from "@/theme";
+import { ZOOM_STEPS, zoomLabel } from "@/zoom";
 
 const form = useSettingsFormStore();
 const settings = useSettingsStore();
@@ -76,6 +77,12 @@ const LOG_LEVELS: LogLevel[] = ["", "error", "warn", "info", "debug", "trace"];
         </Button>
       </span>
       <SettingHint>{{ t("settings.general.paletteHint") }}</SettingHint>
+    </SettingRow>
+    <SettingRow :label="t('settings.general.zoom')">
+      <SettingSelect :model-value="String(settings.values.zoom)" @update:model-value="form.update({ zoom: Number($event) })">
+        <SelectOption v-for="z in ZOOM_STEPS" :key="z" :value="String(z)">{{ zoomLabel(z) }}</SelectOption>
+      </SettingSelect>
+      <SettingHint>{{ t("settings.general.zoomHint") }}</SettingHint>
     </SettingRow>
     <SettingRow :label="t('settings.general.stale')">
       <span>

@@ -341,6 +341,7 @@ export function installMockIpc() {
     checkUpdates: true,
     askAtStartup: true,
     releaseChannel: "" as Settings["releaseChannel"],
+    zoom: 1,
   };
   // A rough copy of the backend's naming rule (branching.rs), enough for the mock.
   const VERBS: Record<string, string> = { add: "feat", fix: "fix", update: "chore", bump: "chore", document: "docs", test: "test", refactor: "refactor", rename: "refactor", tweak: "feat" };
@@ -1220,6 +1221,12 @@ export function installMockIpc() {
           draft: a.draft,
           author: "demo-user",
         };
+      case "plugin:webview|set_webview_zoom": {
+        // The browser has no webview zoom; CSS zoom looks the same.
+        const z = Number((a as { value?: number }).value ?? 1);
+        document.documentElement.style.zoom = z === 1 ? "" : String(z);
+        return null;
+      }
       case "plugin:opener|open_url":
         console.info(cmd, a);
         return null;
