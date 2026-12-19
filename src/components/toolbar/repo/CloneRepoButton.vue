@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Element: opens Clone a repository.
+import { CloudDownloadIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
@@ -15,5 +16,5 @@ function clone() {
 </script>
 
 <template>
-  <Button :title="t('toolbar.repo.cloneTitle')" @click="clone">{{ t("toolbar.repo.clone") }}</Button>
+  <Button :title="t('toolbar.repo.cloneTitle')" @click="clone"><CloudDownloadIcon :size="14" aria-hidden="true" />{{ t("toolbar.repo.clone") }}</Button>
 </template>

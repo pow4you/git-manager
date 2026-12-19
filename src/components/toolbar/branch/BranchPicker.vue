@@ -106,7 +106,7 @@ function openOptions(e: MouseEvent) {
           :title="typeof row.action.disabled === 'string' ? row.action.disabled : row.action.command"
           @click="picker.pick(row)"
         >
-          <span class="flex-none w-fold" />
+          <component :is="row.action.icon" class="flex-none text-muted" :size="14" aria-hidden="true" />
           <MatchText :text="row.action.label" :positions="row.positions" />
           <kbd v-if="row.action.shortcut" class="ml-auto font-[family-name:inherit] text-10 text-muted">{{ row.action.shortcut }}</kbd>
         </PickerRow>

@@ -1,4 +1,5 @@
 import { defineStore } from "pinia";
+import type { Component } from "vue";
 import { computed, ref, watch } from "vue";
 import type { CommitHit } from "@/api";
 import { api, relativeTime } from "@/api";
@@ -35,6 +36,8 @@ export interface Result {
   /** Muted letters at the start of `label`: the folder of a file or branch. */
   dim?: number;
   disabled?: string | false;
+  /** Its own icon, in place of its kind's: an action's. */
+  icon?: Component;
   /** At the time of picking: x and y of the result, for a menu it opens. */
   run: (at: { x: number; y: number }) => void;
 }
@@ -144,6 +147,7 @@ export const useSearchStore = defineStore("search", () => {
         key: `action:${a.id}`,
         kind: "action",
         label: a.label,
+        icon: a.icon,
         detail: a.shortcut,
         disabled: a.disabled,
         run: () => a.run(),
@@ -153,6 +157,7 @@ export const useSearchStore = defineStore("search", () => {
         key: `branchAction:${a.label}`,
         kind: "action" as const,
         label: a.label,
+        icon: a.icon,
         detail: repo.headBranch?.branch,
         run: () => a.run(),
       })),
@@ -160,6 +165,7 @@ export const useSearchStore = defineStore("search", () => {
         key: `graphAction:${a.label}`,
         kind: "action" as const,
         label: a.label,
+        icon: a.icon,
         run: () => a.run(),
       })),
       branch: branches.map((b) => ({

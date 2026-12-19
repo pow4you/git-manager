@@ -8,6 +8,7 @@ import { t } from "@/i18n";
 import { branchItems } from "@/menus/branch";
 import { wrapRuns } from "@/menus/types";
 import type { AppAction } from "@/menus/app";
+import { ICONS } from "@/menus/icons";
 import { PICKER_ACTIONS, appActions } from "@/menus/app";
 import { usePersisted } from "@/persisted";
 import { useBranchesStore } from "./branches";
@@ -79,6 +80,7 @@ export const usePickerStore = defineStore("picker", () => {
         positions: [],
         action: {
           id: "checkoutRev",
+          icon: ICONS.checkout,
           label: t("toolbar.branch.checkoutRev", { rev: q }),
           command: `git switch --detach ${q}`,
           run: () => void ops.checkoutRevision(q, q, q),

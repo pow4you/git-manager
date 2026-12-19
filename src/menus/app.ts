@@ -1,6 +1,29 @@
 // Actions that belong to the whole repository rather than to one branch or commit: the top of the
 // branch picker (the first few) and search everything (all). Each runs through the stores, like
 // menu items.
+import type { Component } from "vue";
+import {
+  Archive,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  BrushCleaning,
+  CalendarClock,
+  Crosshair,
+  FileDiff,
+  GitBranch,
+  GitBranchPlus,
+  GitCommitHorizontal,
+  GitGraph,
+  MessageCircleMore,
+  PanelRight,
+  RefreshCw,
+  ScrollText,
+  Search,
+  Settings,
+  Shuffle,
+  SquareArrowOutUpRight,
+  Undo2,
+} from "@lucide/vue";
 import { t } from "@/i18n";
 import type { ShortcutId } from "@/shortcuts";
 import { SHORTCUT_IDS, shortcutLabel } from "@/shortcuts";
@@ -23,6 +46,8 @@ export const PICKER_ACTIONS: readonly string[] = ["sync", "pull", "push", "commi
 export interface AppAction {
   id: string;
   label: string;
+  /** Its line icon, in the branch picker and in search. */
+  icon: Component;
   /** The git command, shown as the tooltip. */
   command?: string;
   /** As shown on the right, "Ctrl+B". */
@@ -45,6 +70,7 @@ export function appActions(): AppAction[] {
   const out: AppAction[] = [
     {
       id: "sync",
+      icon: RefreshCw,
       label: t("menus.app.sync"),
       command: "git fetch --all --prune",
       disabled: repo.fetching ? t("toolbar.syncing") : false,
@@ -54,6 +80,7 @@ export function appActions(): AppAction[] {
   if (head && !forge.canPublish)
     out.push({
       id: "pull",
+      icon: ArrowDownToLine,
       label: t("menus.app.pull"),
       command: head.upstream ? t("toolbar.pullTitle", { upstream: head.upstream, branch: head.branch }) : undefined,
       disabled: blocked || (!head.upstream && t("toolbar.pullNoUpstream", { branch: head.branch })),
@@ -62,16 +89,18 @@ export function appActions(): AppAction[] {
   if (head && forge.canPush)
     out.push({
       id: "push",
+      icon: ArrowUpFromLine,
       label: t("menus.app.push"),
       command: t("toolbar.pushTitle", { remote: forge.pushRemote ?? "", branch: head.branch }),
       disabled: blocked,
       run: () => ops.push(head.branch),
     });
   out.push(
-    { id: "commit", label: t("menus.app.commit"), run: () => ui.startCommit() },
-    { id: "newBranch", label: t("menus.app.newBranch"), command: "git switch -c <name>", run: () => ops.newBranch() },
+    { id: "commit", icon: GitCommitHorizontal, label: t("menus.app.commit"), run: () => ui.startCommit() },
+    { id: "newBranch", icon: GitBranchPlus, label: t("menus.app.newBranch"), command: "git switch -c <name>", run: () => ops.newBranch() },
     {
       id: "stash",
+      icon: Archive,
       label: t("menus.app.stash"),
       command: "git stash push",
       disabled: repo.files.length ? false : t("sidebar.noChangesToStash"),
@@ -79,6 +108,7 @@ export function appActions(): AppAction[] {
     },
     {
       id: "reshape",
+      icon: Shuffle,
       label: t("menus.app.reshape"),
       command: t("toolbar.reshapeTitle"),
       disabled: !repo.branchInfo?.head ? t("menus.detached") : repo.op?.kind !== "none" ? t("menus.blocked") : false,
@@ -88,34 +118,39 @@ export function appActions(): AppAction[] {
   if (repo.op?.undo)
     out.push({
       id: "undo",
+      icon: Undo2,
       label: t("menus.app.undo", { what: repo.op.undo }),
       disabled: ops.busy ? t("menus.blocked") : false,
       run: () => void ops.undo(),
     });
   out.push(
-    { id: "cleanup", label: t("menus.app.cleanup"), run: () => dialogs.open("cleanup") },
+    { id: "cleanup", icon: BrushCleaning, label: t("menus.app.cleanup"), run: () => dialogs.open("cleanup") },
     {
       id: "openInIde",
+      icon: SquareArrowOutUpRight,
       label: t("toolbar.openInIde", { ide: settings.ideName }),
       run: () => void ops.openInIde(),
     },
     {
       id: "branchPicker",
+      icon: GitBranch,
       label: t("menus.app.branchPicker"),
       shortcut: shortcutLabel("branchPicker"),
       run: () => usePickerStore().show(),
     },
     {
       id: "graphSearch",
+      icon: Search,
       label: t("menus.app.graphSearch"),
       shortcut: shortcutLabel("graphSearch"),
       run: () => useGraphSearchStore().show(),
     },
-    { id: "showChanges", label: t("menus.app.showChanges"), run: () => ui.show("changes") },
-    { id: "showHistory", label: t("menus.app.showHistory"), run: () => ui.show("history") },
-    { id: "showQueue", label: t("menus.app.showQueue"), run: () => ui.show("queue") },
+    { id: "showChanges", icon: FileDiff, label: t("menus.app.showChanges"), run: () => ui.show("changes") },
+    { id: "showHistory", icon: GitGraph, label: t("menus.app.showHistory"), run: () => ui.show("history") },
+    { id: "showQueue", icon: CalendarClock, label: t("menus.app.showQueue"), run: () => ui.show("queue") },
     {
       id: "selectHead",
+      icon: Crosshair,
       label: t("menus.app.selectHead"),
       run: () => {
         ui.show("history");
@@ -124,6 +159,7 @@ export function appActions(): AppAction[] {
     },
     {
       id: "toggleDetail",
+      icon: PanelRight,
       label: t(ui.detailHidden ? "menus.app.showDetail" : "menus.app.hideDetail"),
       run: () => {
         ui.detailHidden = !ui.detailHidden;
@@ -132,6 +168,7 @@ export function appActions(): AppAction[] {
     },
     {
       id: "gitLog",
+      icon: ScrollText,
       label: t(ui.view === "log" ? "menus.app.closeGitLog" : "menus.app.gitLog"),
       command: t("menus.app.gitLogHint"),
       run: () => {
@@ -139,8 +176,8 @@ export function appActions(): AppAction[] {
         ui.toggleLog();
       },
     },
-    { id: "settings", label: t("menus.app.settings"), run: () => ui.openSettings() },
-    { id: "feedback", label: t("menus.app.feedback"), run: () => useFeedbackStore().open() },
+    { id: "settings", icon: Settings, label: t("menus.app.settings"), run: () => ui.openSettings() },
+    { id: "feedback", icon: MessageCircleMore, label: t("menus.app.feedback"), run: () => useFeedbackStore().open() },
   );
   // Every action with a shortcut shows it.
   for (const a of out) if (!a.shortcut && isShortcut(a.id)) a.shortcut = shortcutLabel(a.id);

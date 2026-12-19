@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Box: the repository dropdown: the open repository's name, and the list to switch, add an
-// existing one, start one or clone one.
+// Box: the repository dropdown: the open repository's name; in it, buttons to add an existing
+// repository, start one or clone one, then the list to switch.
 import { ChevronDownIcon } from "@lucide/vue";
 import { ref } from "vue";
 import { t } from "@/i18n";
@@ -32,13 +32,13 @@ const open = ref(false);
       </ToolbarButton>
     </template>
     <div class="menu animate-drop origin-(--reka-popover-content-transform-origin) z-20 w-[min(23.75rem,96vw)] max-h-[60vh] overflow-auto p-5 bg-bg border border-border rounded-8 shadow-pop">
-      <RepoMenuItem v-for="r in repos.list" :key="r.path" :repo="r" />
-      <div v-if="repos.list.length === 0" class="py-5 px-8 text-muted">{{ t("toolbar.repo.empty") }}</div>
-      <div class="flex gap-5 mt-5 pt-5 px-5 pb-2 border-t border-border">
+      <div class="flex gap-5 mb-5 pt-2 px-5 pb-5 border-b border-border">
         <AddExistingButton />
         <NewRepoButton short />
         <CloneRepoButton />
       </div>
+      <RepoMenuItem v-for="r in repos.list" :key="r.path" :repo="r" />
+      <div v-if="repos.list.length === 0" class="py-5 px-8 text-muted">{{ t("toolbar.repo.empty") }}</div>
     </div>
   </Dropdown>
 </template>
