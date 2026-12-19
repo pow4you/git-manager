@@ -113,8 +113,7 @@
   },
   "resizeSection": "Drag to resize; double-click for the natural height",
   "filter": {
-    "placeholder": "Filter",
-    "clear": "Clear the filter"
+    "placeholder": "Filter"
   },
   "sectionsMenu": "Sections",
   "newWorktree": "New worktree",

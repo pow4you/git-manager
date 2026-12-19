@@ -19,6 +19,7 @@
   "browse": "Browse",
   "runs": "Runs:",
   "stop": "Stop",
+  "clear": "Clear",
   "lock": {
     "remove": "Remove lock file",
     "removing": "Removing",

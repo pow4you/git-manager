@@ -32,7 +32,7 @@ onBeforeUnmount(() => clearInterval(timer));
       </div>
       <p class="mt-5 mx-0 mb-8 text-muted">{{ t("gitLog.intro") }}</p>
       <div class="flex flex-wrap items-center gap-y-8 gap-x-21">
-        <FilterInput v-model="log.query" class="flex-[0_1_21rem]" :placeholder="t('gitLog.filter')" />
+        <FilterInput autofocus v-model="log.query" class="flex-[0_1_21rem]" :placeholder="t('gitLog.filter')" />
         <DialogCheck v-model="log.thisRepo">{{ t("gitLog.thisRepo") }}</DialogCheck>
         <DialogCheck v-model="log.changesOnly">{{ t("gitLog.changesOnly") }}</DialogCheck>
       </div>

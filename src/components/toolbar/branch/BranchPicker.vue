@@ -67,6 +67,7 @@ function openOptions(e: MouseEvent) {
   >
     <div class="flex gap-5 mt-2 mx-2 mb-5">
       <FilterInput
+        autofocus
         :model-value="picker.query"
         class="flex-auto min-w-0"
         :placeholder="t('toolbar.branch.filter')"

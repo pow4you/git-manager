@@ -33,6 +33,7 @@ function onKey(e: KeyboardEvent) {
 <template>
   <div ref="root" class="bar flex items-center gap-5 py-5 px-8 border-b border-border bg-bg" role="search">
     <FilterInput
+      autofocus
       :model-value="search.query"
       class="flex-[1_1_14rem] min-w-[8rem]"
       :placeholder="t('history.search.placeholder')"

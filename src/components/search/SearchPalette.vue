@@ -60,8 +60,9 @@ function hover(key: string) {
       @close-auto-focus="(e: Event) => menu.current && e.preventDefault()"
     >
       <FilterInput
+        autofocus
         :model-value="search.query"
-        class="mb-5 p-8 text-16"
+        class="mb-5"
         :placeholder="t('search.placeholder')"
         @update:model-value="search.setQuery"
         @keydown="onKey"

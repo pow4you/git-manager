@@ -28,7 +28,7 @@ function toggle(name: string, on: boolean) {
 
 <template>
   <div class="folder-picker">
-    <FilterInput v-if="folders.folders.length > 13" v-model="query" :placeholder="t('dialogs.clone.folders.filter')" />
+    <FilterInput autofocus v-if="folders.folders.length > 13" v-model="query" :placeholder="t('dialogs.clone.folders.filter')" />
     <ul class="mt-5 mx-0 mb-8 p-0 list-none max-h-[calc(var(--row-height)*11)] overflow-auto border border-border rounded-8">
       <li v-for="f in shown" :key="f.name">
         <label class="flex items-center gap-5 h-row py-0 px-8 hover:bg-bg-hover">
