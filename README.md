@@ -115,4 +115,4 @@ Then open <http://localhost:1420>. Outside Tauri, the UI uses the mock IPC layer
 
 ## Licence
 
-No licence has been chosen yet, so Git Manager is not open source for now.
+Git Manager is open source under the [MIT Licence](LICENSE). Copyright (c) 2026 Lea Zeilinger.
