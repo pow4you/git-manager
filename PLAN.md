@@ -93,8 +93,8 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M34 | Stack sync and stack checks | cancelled, moved to M51 | M22, M24, M26 |
 | **Phase 9: the open work, re-sorted (2026-12-19)** | | | |
 | M39 | Shakedown and loose checks | proposed | |
-| M40 | Tidy-up | done on branch M40, not merged | |
-| M41 | Undo that cannot miss: write-ahead undo, Redo, detached HEAD, archive | proposed | M40 |
+| M40 | Tidy-up | merged | |
+| M41 | Undo that cannot miss: write-ahead undo, Redo, detached HEAD, archive | done on branch M41, not merged | M40 |
 | M42 | Previews before risky actions: rebase, push and commit receipts | proposed | M41 |
 | M43 | Graph and sidebar leftovers, focus graph | proposed | |
 | M44 | Big repositories and big diffs | proposed | |
@@ -1018,13 +1018,13 @@ Same rules as M28: no change in behaviour, tests pass after each step, small com
 
 ### M41: undo that cannot miss
 
-1. Write-ahead undo entries (the gap found in M23): in-memory operations (move, copy, resplit, redate, the commit plan) move refs first and write the undo entry after, so a crash in between leaves a change Undo does not know. The entry is written before the refs move, and the next load reconciles it by comparing each ref with its before and after. With M40's helper this is one place instead of 17.
-2. Redo next to Undo (from Not scheduled).
-3. Detached HEAD that cannot lose work (research, complaint 2 of 10): a commit made on a detached HEAD gets a hidden ref (`refs/git-manager/detached/<sha>`) and a banner says so; switching away asks whether to make a branch first. GitHub Desktop has had an open request for this warning for years.
-4. Archive instead of delete (research, complaint 6): deleting a branch, here or in Clean up, keeps its tip under `refs/git-manager/archive/<name>`, listed and restorable, pruned after a set time. Today Restore works only right after deleting.
-5. Stashes the same way (research, complaint 5): a dropped or popped stash is kept and listed, and "include untracked files" remembers its last value per repository, since `git stash` leaves untracked files behind by default.
+1. Write-ahead undo entries (the gap found in M23): in-memory operations (move, copy, resplit, redate, the commit plan) move refs first and write the undo entry after, so a crash in between leaves a change Undo does not know. The entry is written before the refs move, and the next load reconciles it by comparing each ref with its before and after. With M40's helper this is one place instead of 17. **Done 2026-12-19**: `undo::intend` writes the entry (pending) and its backup refs first, `Intent::done` settles it; a pending entry no running operation owns is settled on the next read (refs still at their old value leave it; with none left it goes). Used by `move_refs` and every operation that knows its new values in advance: create, rename and delete branch, reset, move commit, resplit, the commit plan, fast-forward pulls, updating a branch to its request, deleting a tag. Rebase, commits and annotated tags (git decides the result) still record afterwards; reshape has its own pending file.
+2. Redo next to Undo (from Not scheduled). **Done**: an undone entry goes to `redo.json` with refs under `refs/git-manager/redo/` that keep its commits; Redo works while every ref is where Undo left it, and a new operation clears the list.
+3. Detached HEAD that cannot lose work (research, complaint 2 of 10): a commit made on a detached HEAD gets a hidden ref (`refs/git-manager/detached/<sha>`) and a banner says so; switching away asks whether to make a branch first. GitHub Desktop has had an open request for this warning for years. **Done**: checked whenever the branches are read, so IDE commits count; not during a rebase or merge. Switching or checking out another commit asks Create branch, Switch anyway or Cancel (`dialogs.choose`).
+4. Archive instead of delete (research, complaint 6): deleting a branch, here or in Clean up, keeps its tip under `refs/git-manager/archive/<name>`, listed and restorable, pruned after a set time. Today Restore works only right after deleting. **Done**: `refs/git-manager/archive/<kind>/<time>/<name>`, remote branches deleted in Clean up too; the sidebar's Archive section lists them with kept detached work and stashes; Settings › General keeps them 30 days by default (0 keeps them).
+5. Stashes the same way (research, complaint 5): a dropped or popped stash is kept and listed, and "include untracked files" remembers its last value per repository, since `git stash` leaves untracked files behind by default. **Done.**
 
-Checked by stopping the app between the ref update and the undo entry, and by restoring a branch deleted a week earlier (the clock set by hand).
+Checked by stopping the app between the ref update and the undo entry, and by restoring a branch deleted a week earlier (the clock set by hand). Done as tests: an `Intent` dropped before and after its refs move stands in for the stop, and an entry dated in the past for the week (`undo`, `detached` and `archive` tests). The real-app check is left for the M39 sheet.
 
 ### M42: previews before risky actions
 
