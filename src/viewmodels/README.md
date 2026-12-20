@@ -32,6 +32,8 @@ The dialogs' own `.ts` files (`components/dialogs/*/merge.ts` and the like) stay
 
 Each one is a Pinia setup store: `export const useTagsVM = defineStore("tagsVM", () => { ... })`. `tags.ts` is the template.
 
+A view-model may have parts, read as `useAppVM().form` or `useBranchesVM().picker`. A big part lives in its own file next to it (`branchPicker.ts`), a plain function the view-model calls once; it is not a store of its own.
+
 A view-model may call `src/gateway/platform.ts` (file manager, URLs, pickers) besides its own gateway file. It reaches another group through that group's view-model (worktrees calls `useAppVM().openInIde`), or that group's store while it has none.
 
 Still open: how one group asks another to reload.

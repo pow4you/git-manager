@@ -3,13 +3,13 @@
 // and Remove lock file when a git program that stopped left its lock file behind.
 import { ref, watch } from "vue";
 import type { GitCall } from "@/api";
-import { shownError } from "@/api";
 import { t } from "@/i18n";
 import { useNoticesStore } from "@/stores/notices";
 import DismissButton from "@/components/ui/DismissButton.vue";
 import Button from "@/components/ui/Button.vue";
 import RemoveLockButton from "@/components/ui/RemoveLockButton.vue";
 import { useAppVM } from "@/viewmodels/app";
+import { shownError } from "@/format";
 
 const notices = useNoticesStore();
 const gitLog = useAppVM().gitLog;

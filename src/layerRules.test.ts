@@ -19,9 +19,9 @@ const LEFT = {
   /** Only view-models call the gateway (`api.ts` re-exports it until the last group moves). */
   gatewayOutsideViewModels: 0,
   /** Nothing takes a value from `@/api`: commands come from a view-model, helpers from `@/format`. */
-  apiValues: 33,
+  apiValues: 16,
   /** Views read view-models, never a store. */
-  viewsReadingStores: 63,
+  viewsReadingStores: 53,
   /** Dialog state (`components/**.ts`) and menus call view-models, never a store's commands. Counted, not yet a rule. */
   screensReadingStores: 37,
   /** Stores are plain state: no view-model, no gateway, no `@/api`. */

@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import type { OperationState, Plan, PlanCommit, Step, StepAction, StepConflict } from "@/api";
-import { api, errorText } from "@/api";
+import { api } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
@@ -9,6 +9,7 @@ import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
+import { errorText } from "@/format";
 
 export interface ReshapeRow extends PlanCommit {
   action: StepAction;

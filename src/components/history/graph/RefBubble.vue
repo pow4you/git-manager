@@ -16,12 +16,12 @@ import type { Bubble } from "@/graphRefs";
 import { t } from "@/i18n";
 import { dropOnBranch, openRefMenu } from "@/menus";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useOperationsStore } from "@/stores/operations";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 const props = defineProps<{ bubble: Bubble; color: string }>();
 defineEmits<{ hover: [name: string | null] }>();
 const forge = useForgeVM();
-const ops = useOperationsStore();
+const branches = useBranchesVM();
 
 const name = computed(() => props.bubble.label.name);
 const isTag = computed(() => props.bubble.kind === "tag");
@@ -58,8 +58,8 @@ function menu(e: MouseEvent) {
 }
 
 function checkout() {
-  if (props.bubble.kind === "local") ops.switchTo(name.value);
-  else if (isRemote.value) ops.switchTo(name.value.slice(name.value.indexOf("/") + 1));
+  if (props.bubble.kind === "local") branches.switchTo(name.value);
+  else if (isRemote.value) branches.switchTo(name.value.slice(name.value.indexOf("/") + 1));
 }
 </script>
 

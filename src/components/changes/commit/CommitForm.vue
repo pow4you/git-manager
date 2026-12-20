@@ -8,21 +8,21 @@ import { t } from "@/i18n";
 
 
 import { useDialogsStore } from "@/stores/dialogs";
-import { useRepoStore } from "@/stores/repo";
 import Button from "@/components/ui/Button.vue";
 import CommitButton from "./CommitButton.vue";
 import SuggestButton from "./SuggestButton.vue";
 import SuggestSplitButton from "./SuggestSplitButton.vue";
 import SummaryInput from "./SummaryInput.vue";
 import { useChangesVM } from "@/viewmodels/changes";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 const changes = useChangesVM();
 const dialogs = useDialogsStore();
 const plan = useChangesVM().plan;
-const repo = useRepoStore();
+const branches = useBranchesVM();
 
 function later() {
-  dialogs.open("schedule", { mode: "commit", branch: repo.branchInfo?.head ?? "", message: changes.fullMessage() });
+  dialogs.open("schedule", { mode: "commit", branch: branches.branchInfo?.head ?? "", message: changes.fullMessage() });
 }
 
 /** The rule on each side of "or". */

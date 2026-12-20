@@ -35,12 +35,12 @@ import { useForgeVM } from "@/viewmodels/forge";
 import { useNoticesStore } from "@/stores/notices";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
-import { usePickerStore } from "@/stores/picker";
 import { useUiStore } from "@/stores/ui";
 import { useUndoVM } from "@/viewmodels/undo";
 import { stepZoom, zoomLabel } from "@/zoom";
 import { useAppVM } from "@/viewmodels/app";
 import { useHistoryVM } from "@/viewmodels/history";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 /** The actions the branch picker shows on top. */
 export const PICKER_ACTIONS: readonly string[] = ["sync", "pull", "push", "commit", "newBranch"];
@@ -66,7 +66,7 @@ export function appActions(): AppAction[] {
   const ui = useUiStore();
   const dialogs = useDialogsStore();
   const settings = useAppVM();
-  const head = repo.headBranch;
+  const head = useBranchesVM().headBranch;
   const zoom = settings.values.zoom;
   const blocked = ops.busy || repo.opBlocked ? t("menus.blocked") : false;
 
@@ -100,7 +100,7 @@ export function appActions(): AppAction[] {
     });
   out.push(
     { id: "commit", icon: GitCommitHorizontal, label: t("menus.app.commit"), run: () => ui.startCommit() },
-    { id: "newBranch", icon: GitBranchPlus, label: t("menus.app.newBranch"), command: "git switch -c <name>", run: () => ops.newBranch() },
+    { id: "newBranch", icon: GitBranchPlus, label: t("menus.app.newBranch"), command: "git switch -c <name>", run: () => useBranchesVM().newBranch() },
     {
       id: "stash",
       icon: Archive,
@@ -114,7 +114,7 @@ export function appActions(): AppAction[] {
       icon: Shuffle,
       label: t("menus.app.reshape"),
       command: t("toolbar.reshapeTitle"),
-      disabled: !repo.branchInfo?.head ? t("menus.detached") : repo.op?.kind !== "none" ? t("menus.blocked") : false,
+      disabled: !useBranchesVM().branchInfo?.head ? t("menus.detached") : repo.op?.kind !== "none" ? t("menus.blocked") : false,
       run: () => void ops.reshape(null),
     },
   );
@@ -147,7 +147,7 @@ export function appActions(): AppAction[] {
       icon: GitBranch,
       label: t("menus.app.branchPicker"),
       shortcut: shortcutLabel("branchPicker"),
-      run: () => usePickerStore().show(),
+      run: () => useBranchesVM().picker.show(),
     },
     {
       id: "graphSearch",

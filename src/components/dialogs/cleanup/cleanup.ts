@@ -1,6 +1,5 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import type { Candidate, Outcome, Target } from "@/api";
-import { api, describeDeletion, errorText } from "@/api";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useRepoStore } from "@/stores/repo";
@@ -8,6 +7,8 @@ import { useReposStore } from "@/stores/repos";
 import { useUiStore } from "@/stores/ui";
 import { dialogContext } from "../shared/dialogContext";
 import { useAppVM } from "@/viewmodels/app";
+import { useBranchesVM } from "@/viewmodels/branches";
+import { describeDeletion, errorText } from "@/format";
 
 /** What happened to one branch, and to restoring it. */
 export type CleanupOutcome = Outcome & { restored?: string; restoreError?: string };
@@ -44,7 +45,7 @@ function create(request: DialogRequest<"cleanup">) {
     loading.value = true;
     error.value = null;
     try {
-      const result = await api.cleanupCandidates(repoPath, staleDays);
+      const result = await useBranchesVM().cleanupCandidates(repoPath, staleDays);
       candidates.value = result.candidates;
       mergedInto.value = result.mergedInto;
       selected.value = new Set(result.candidates.filter((c) => c.preselect).map((c) => targetKey(c.target)));
@@ -85,7 +86,7 @@ function create(request: DialogRequest<"cleanup">) {
     busy.value = true;
     error.value = null;
     try {
-      outcomes.value = await api.deleteBranches(
+      outcomes.value = await useBranchesVM().deleteTargets(
         repoPath,
         chosen.value.map((c) => c.target),
       );
@@ -100,7 +101,7 @@ function create(request: DialogRequest<"cleanup">) {
   async function restore(o: CleanupOutcome) {
     busy.value = true;
     try {
-      o.restored = await api.restoreBranch(repoPath, o.target);
+      o.restored = await useBranchesVM().restore(repoPath, o.target);
       o.restoreError = undefined;
       void repo.refresh();
     } catch (e) {

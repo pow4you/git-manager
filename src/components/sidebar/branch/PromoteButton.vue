@@ -3,17 +3,15 @@
 import { computed } from "vue";
 import type { Branch } from "@/api";
 import { t } from "@/i18n";
-import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
 import Button from "@/components/ui/Button.vue";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 const props = defineProps<{ branch: Branch }>();
-const repo = useRepoStore();
-const operations = useOperationsStore();
+const branches = useBranchesVM();
 
 /** Integration goes to testing, testing to production. */
 const target = computed(() => {
-  const r = repo.roles;
+  const r = branches.roles;
   const name = props.branch.branch;
   if (!r) return null;
   if (name === r.integration && r.testing) return r.testing;
@@ -27,7 +25,7 @@ const target = computed(() => {
     v-if="target"
     class="shrink-0 py-0 px-5 text-10 leading-pill"
     :title="t('sidebar.promoteTitle', { branch: branch.branch, target })"
-    @click.stop="operations.promote(branch.branch, target)"
+    @click.stop="branches.promote(branch.branch, target)"
   >
     {{ t("sidebar.promote") }}
   </Button>

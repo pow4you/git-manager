@@ -63,7 +63,6 @@ export const useRepoStore = defineStore("repo", () => {
       applyPage(g);
       files.value = st;
       version.value++;
-      void loadGroupCounts();
       if (!opts.keepError) notices.clearError();
       return true;
     } catch (e) {
@@ -297,42 +296,8 @@ export const useRepoStore = defineStore("repo", () => {
     return list.find((b) => b.isHead) ?? list[0] ?? null;
   });
 
-  function dismissStray() {
-    const b = strayCommits.value;
-    if (b) dismissedStray.value = new Set([...dismissedStray.value, `${b.branch}@${b.hash}`]);
-  }
-
-  /** Branches whose commits fall into independent groups ("3 changes" in the sidebar), by tip. */
+  /** Branches whose commits fall into independent groups ("3 changes" in the sidebar), by name. */
   const groupCounts = ref<Record<string, number>>({});
-  const groupCache = new Map<string, number>();
-  const groupToken = newest();
-  async function loadGroupCounts() {
-    const repo = repos.current;
-    const info = branchInfo.value;
-    if (!repo || !info) return;
-    const r = roles.value;
-    const candidates = info.branches.filter(
-      (b) => b.kind === "local" && !b.merged && b.branch !== info.defaultBranch && !r?.protected.has(b.branch),
-    );
-    const key = (b: { branch: string; hash: string }) => `${repo.path}|${b.branch}@${b.hash}`;
-    const todo = candidates.filter((b) => !groupCache.has(key(b))).map((b) => b.branch);
-    const mine = groupToken.begin();
-    if (todo.length) {
-      try {
-        const found = new Map(await api.branchGroups(repo.path, todo));
-        for (const b of candidates) if (todo.includes(b.branch)) groupCache.set(key(b), found.get(b.branch) ?? 0);
-      } catch {
-        return;
-      }
-    }
-    if (!mine()) return;
-    const out: Record<string, number> = {};
-    for (const b of candidates) {
-      const n = groupCache.get(key(b)) ?? 0;
-      if (n > 1) out[b.branch] = n;
-    }
-    groupCounts.value = out;
-  }
 
   /**
    * Commits of the checked-out branch that are not on the default branch, newest first, up to
@@ -401,7 +366,7 @@ export const useRepoStore = defineStore("repo", () => {
     headProtected,
     headHasChildren,
     strayCommits,
-    dismissStray,
+    dismissedStray,
     groupCounts,
     ownCommits,
   };

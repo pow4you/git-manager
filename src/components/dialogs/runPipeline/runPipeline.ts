@@ -3,15 +3,14 @@ import type { RunChoices } from "@/gateway/forge";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 /** Run pipeline: which workflow (GitHub) on which of the forge's branches. */
 function create(request: DialogRequest<"runPipeline">) {
   const dialogs = useDialogsStore();
   const forge = useForgeVM();
-  const repo = useRepoStore();
   const repos = useReposStore();
   const { busy, error, run } = dialogTask();
 
@@ -27,7 +26,7 @@ function create(request: DialogRequest<"runPipeline">) {
       const c = await forge.pipelineChoices();
       choices.value = c;
       workflow.value = c.workflows[0]?.file ?? "";
-      const wanted = [request.branch, repo.branchInfo?.head, repo.branchInfo?.defaultBranch];
+      const wanted = [request.branch, useBranchesVM().branchInfo?.head, useBranchesVM().branchInfo?.defaultBranch];
       branch.value = wanted.find((b) => !!b && c.branches.includes(b)) ?? c.branches[0] ?? "";
     });
 

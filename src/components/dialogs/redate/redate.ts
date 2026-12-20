@@ -1,6 +1,6 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import type { RedateSource } from "@/api";
-import { api, errorText } from "@/api";
+import { api } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
@@ -10,6 +10,7 @@ import { useReposStore } from "@/stores/repos";
 import { defaultWindow, segments, spread } from "@/spread";
 import { offsetAt, toDateInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { errorText } from "@/format";
 
 /**
  * Spread commit dates: the unpushed commits of a branch, the oldest one that gets a new date, the

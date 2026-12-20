@@ -10,6 +10,7 @@ import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { useAppVM } from "@/viewmodels/app";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 /** Move or copy one commit: the target branch, what that does, and doing it. */
 function create(request: DialogRequest<"commitTarget">) {
@@ -20,10 +21,10 @@ function create(request: DialogRequest<"commitTarget">) {
 
   const { mode, hash, subject } = request;
   const short = hash.slice(0, 7);
-  const current = computed(() => repo.branchInfo?.head ?? null);
+  const current = computed(() => useBranchesVM().branchInfo?.head ?? null);
   // Moving takes the commit off the current branch, so the current branch is not a target.
   const targets = computed(() =>
-    mode === "move" ? repo.localBranches.filter((b) => b !== current.value) : repo.localBranches,
+    mode === "move" ? useBranchesVM().localBranches.filter((b) => b !== current.value) : useBranchesVM().localBranches,
   );
   const target = ref(targets.value.find((b) => b !== current.value) ?? targets.value[0] ?? "");
 

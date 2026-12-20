@@ -2,12 +2,12 @@
 // Box: one kind of branches (local or remote), with All and None. A row: picked or not, its name,
 // why (merged or stale), its last commit.
 import type { Candidate } from "@/api";
-import { relativeTime } from "@/api";
 import { t } from "@/i18n";
 import Button from "@/components/ui/Button.vue";
 import BranchList from "./BranchList.vue";
 import { targetKey, useCleanup } from "./cleanup";
 import ListHead from "./ListHead.vue";
+import { relativeTime } from "@/format";
 
 defineProps<{ title: string; list: Candidate[] }>();
 const c = useCleanup();

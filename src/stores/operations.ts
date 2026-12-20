@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import type { Branch, OperationState, ResetMode, Row, Stash, Target } from "@/api";
-import { api, errorText } from "@/api";
+import type { OperationState, ResetMode, Row, Stash } from "@/api";
+import { api } from "@/api";
 import { t } from "@/i18n";
 import { useDialogsStore } from "./dialogs";
 import type { ReshapePreset } from "./dialogs";
@@ -13,6 +13,8 @@ import { useSettingsStore } from "./settings";
 import { useUiStore } from "./ui";
 import { useHistoryVM } from "@/viewmodels/history";
 import { useChangesVM } from "@/viewmodels/changes";
+import { useBranchesVM } from "@/viewmodels/branches";
+import { errorText } from "@/format";
 
 /** git's and this app's ways of saying that uncommitted changes are in the way. */
 function isDirtyError(text: string): boolean {
@@ -161,17 +163,6 @@ export const useOperationsStore = defineStore("operations", () => {
     return !s.split || s.trackedChanges === 0;
   });
 
-  /** The checked-out branch for the branch switcher. */
-  const headLabel = computed(() => {
-    const info = repo.branchInfo;
-    if (!info) return "";
-    if (repo.op?.kind === "rebase" && repo.op.branch) return t("operations.headLabel.rebasing", { branch: repo.op.branch });
-    if (info.head) return info.head;
-    return info.headHash
-      ? t("operations.headLabel.detached", { hash: info.headHash.slice(0, 8) })
-      : t("operations.headLabel.noCommits");
-  });
-
   const continueOp = () => run(api.operationContinue);
   const abortOp = () => run(api.operationAbort);
 
@@ -249,97 +240,6 @@ export const useOperationsStore = defineStore("operations", () => {
 
   // ----- Branches -----
 
-  /**
-   * Before leaving a detached HEAD whose commits no branch has: offers a branch for them first.
-   * True to go ahead; on "Create branch" the branch dialog opens instead.
-   */
-  async function leaveDetached(): Promise<boolean> {
-    const info = repo.branchInfo;
-    const n = info?.detachedWork ?? 0;
-    if (!n || !info?.headHash) return true;
-    const answer = await dialogs.choose({
-      title: t("operations.leaveDetached.title", n),
-      message: t("operations.leaveDetached.message"),
-      confirmLabel: t("operations.leaveDetached.branch"),
-      other: t("operations.leaveDetached.anyway"),
-    });
-    if (answer === true) dialogs.open("branch", { mode: "create", start: info.headHash });
-    return answer === "other";
-  }
-
-  async function switchTo(branch: string) {
-    if (!(await leaveDetached())) return;
-    void run(async (r) => {
-      await api.switchBranch(r, branch);
-      return t("operations.switched", { branch });
-    }, t("operations.what.switching", { branch }));
-  }
-
-  /** New branch from the sidebar or the branch switcher: under the checked-out branch when it has
-   * child branches, else from where the layout starts new work. */
-  function newBranch() {
-    const head = repo.branchInfo?.head ?? null;
-    if (repo.headHasChildren && head) dialogs.open("branch", { mode: "create", start: head, parent: head });
-    else dialogs.open("branch", { mode: "create", start: repo.roles?.startFrom ?? head ?? "HEAD", parent: undefined });
-  }
-
-  async function setBranchOff(branch: string, on: boolean) {
-    const current = repos.current;
-    if (!current) return;
-    try {
-      await api.setBranchOff(current.path, branch, on ? null : false);
-      notices.say(t(on ? "operations.branchOff.on" : "operations.branchOff.off", { branch }));
-      await repo.refresh();
-    } catch (e) {
-      notices.fail(e);
-    }
-  }
-
-  async function deleteBranch(b: Branch) {
-    const base = repo.branchInfo?.defaultBranch ?? t("operations.deleteBranch.defaultBranch");
-    const ok = await dialogs.confirm({
-      title: t("operations.deleteBranch.title", { branch: b.branch }),
-      message: t(b.merged ? "operations.deleteBranch.merged" : "operations.deleteBranch.unmerged", { branch: b.branch, base }),
-      warning: b.merged ? undefined : t("operations.deleteBranch.warning"),
-      command: `git branch -D ${b.branch}`,
-      confirmLabel: t("operations.deleteBranch.confirm", { branch: b.branch }),
-      danger: true,
-      note: t("operations.undoNote"),
-    });
-    if (ok) void run((r) => api.deleteBranch(r, b.branch));
-  }
-
-  /**
-   * Delete a branch's remote branch, or both it and the local one. The remote branch of a local
-   * branch is its upstream; a remote branch is itself.
-   */
-  async function deleteRemoteBranch(b: Branch, alsoLocal: boolean) {
-    const remoteName = b.kind === "remote" ? b.name : b.upstream;
-    const remote = repo.branchInfo?.branches.find((x) => x.kind === "remote" && x.name === remoteName);
-    if (!remote?.remote) return;
-    const local = alsoLocal && b.kind === "local" ? b : null;
-    const ok = await dialogs.confirm({
-      title: t(local ? "operations.deleteBranch.titleBoth" : "operations.deleteBranch.title", {
-        branch: remote.name,
-        local: b.branch,
-      }),
-      message: t("operations.deleteBranch.remote", { branch: remote.name }),
-      warning: t("operations.deleteBranch.remoteWarning"),
-      command: `git push ${remote.remote} --delete ${remote.branch}${local ? `; git branch -D ${local.branch}` : ""}`,
-      confirmLabel: t("operations.deleteBranch.confirm", { branch: local ? b.branch : remote.name }),
-      danger: true,
-    });
-    if (!ok) return;
-    const targets: Target[] = [{ kind: "remote", remote: remote.remote, branch: remote.branch, hash: remote.hash }];
-    if (local) targets.push({ kind: "local", remote: null, branch: local.branch, hash: local.hash });
-    void run(async (r) => {
-      const out = await api.deleteBranches(r, targets);
-      const failed = out.find((o) => !o.ok);
-      if (failed) throw new Error(failed.message);
-      return out.map((o) => o.message).join("\n");
-    });
-  }
-
   /** Merging into the checked-out branch runs in the work tree, so it needs a clean one. */
   function merge(source: string, target: string) {
     const open = () => dialogs.open("merge", { source, target });
@@ -347,48 +247,12 @@ export const useOperationsStore = defineStore("operations", () => {
     else open();
   }
 
-  /** After closing an ended period, start the current one if it does not exist yet. */
-  let startPeriodAfterMerge = false;
-
   /** The merge dialog finished. */
   async function merged(state: OperationState, source: string, target: string) {
     afterOperation(state);
-    const startNext = startPeriodAfterMerge;
-    startPeriodAfterMerge = false;
     if (!state.conflicted.length && state.kind === "none") notices.say(t("operations.merged", { source, target }));
     await repo.refresh();
-    if (startNext && state.kind === "none" && !state.conflicted.length && repo.roles && !repo.roles.hasCurrentPeriod) startPeriod();
-  }
-
-  /** Create this period's work branch from the integration branch and switch to it. */
-  function startPeriod() {
-    const r = repo.roles;
-    if (!r?.currentPeriod || !r.integration) return;
-    const name = r.currentPeriod;
-    const from = r.integration;
-    void run(async (path) => {
-      await api.createBranch(path, name, from, true);
-      return t("operations.started", { name, from });
-    }, t("operations.what.starting", { name }));
-  }
-
-  function closePeriod(branch: string) {
-    const r = repo.roles;
-    if (!r?.integration) return;
-    startPeriodAfterMerge = !r.hasCurrentPeriod;
-    dialogs.open("merge", { source: branch, target: r.integration });
-  }
-
-  /** Promote along the chain; a target that does not exist yet is created from the source. */
-  function promote(source: string, target: string) {
-    if (repo.localBranches.includes(target)) {
-      dialogs.open("merge", { source, target });
-      return;
-    }
-    void run(async (path) => {
-      await api.createBranch(path, target, source, false);
-      return t("operations.created", { target, source });
-    }, t("operations.what.creating", { target }));
+    useBranchesVM().afterMerge(state);
   }
 
   function resplit(branch: string, opts: { base?: string | null; moveOff?: boolean; intoChildren?: boolean } = {}) {
@@ -469,7 +333,7 @@ export const useOperationsStore = defineStore("operations", () => {
       command: `git switch --detach ${shown}`,
       confirmLabel: t("operations.checkout.confirm"),
     });
-    if (ok && (await leaveDetached())) void run((r) => api.checkoutCommit(r, rev), t("operations.what.checkingOut"));
+    if (ok && (await useBranchesVM().leaveDetached())) void run((r) => api.checkoutCommit(r, rev), t("operations.what.checkingOut"));
   }
 
   function moveCommit(hash: string, target: string) {
@@ -554,7 +418,6 @@ export const useOperationsStore = defineStore("operations", () => {
     message,
     title,
     canContinue,
-    headLabel,
     run,
     afterOperation,
     withCleanTree,
@@ -567,16 +430,8 @@ export const useOperationsStore = defineStore("operations", () => {
     syncNow,
     sync,
     push,
-    switchTo,
-    newBranch,
-    setBranchOff,
-    deleteBranch,
-    deleteRemoteBranch,
     merge,
     merged,
-    startPeriod,
-    closePeriod,
-    promote,
     resplit,
     moveStrayCommits,
     reshape,

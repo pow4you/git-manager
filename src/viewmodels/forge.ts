@@ -41,7 +41,7 @@ import { useUiStore } from "@/stores/ui";
 import { useAccountsVM } from "./accounts";
 import { useAppVM } from "./app";
 import { useBranchesVM } from "./branches";
-import { useHistoryVM } from "@/viewmodels/history";
+import { useHistoryVM } from "./history";
 
 /** While a check runs, ask again after 20 s, doubling up to 2 minutes. */
 const POLL_FIRST = 20_000;
@@ -260,7 +260,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
   /** Switch to the request's branch; one from a fork becomes `pr-<n>`. */
   function checkOut(pr: PullRequest) {
     const ops = useOperationsStore();
-    if (!pr.fork) return ops.switchTo(pr.head);
+    if (!pr.fork) return useBranchesVM().switchTo(pr.head);
     void ops.run((r) => forgeApi.checkOutForkRequest(r, pr.number), t("forge.checkingOut", { branch: forkBranch(pr) }));
   }
 

@@ -1,5 +1,4 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
-import { api } from "@/api";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
@@ -7,6 +6,7 @@ import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 /**
  * New branch (from the current branch, any branch, or a commit picked in the graph) and rename.
@@ -25,7 +25,7 @@ function create(req: DialogRequest<"branch">) {
   const commitLabel = req.mode === "create" ? (req.commitLabel ?? "") : "";
   const isCommit = !!commitLabel;
   const path = repos.current?.path ?? "";
-  const current = computed(() => repo.branchInfo?.head ?? null);
+  const current = computed(() => useBranchesVM().branchInfo?.head ?? null);
   /** Local and remote branch names to start from. */
   const branches = computed(() => [...repo.localBranches, ...repo.remoteBranchNames]);
 
@@ -41,7 +41,7 @@ function create(req: DialogRequest<"branch">) {
   // A name from the commit subject, by the repository's naming rule, while nothing was typed yet.
   onMounted(async () => {
     if (req.mode !== "create" || !req.subject) return;
-    const suggested = await api.branchNameFor(path, req.subject).catch(() => "");
+    const suggested = await useBranchesVM().nameFor(path, req.subject).catch(() => "");
     if (suggested && !name.value) name.value = suggested;
   });
 
@@ -57,7 +57,7 @@ function create(req: DialogRequest<"branch">) {
       checking.value = true;
       const mine = token.begin();
       timer = window.setTimeout(async () => {
-        const p = await api.branchNameProblem(path, value.trim(), mode === "rename" ? from : null).catch(() => null);
+        const p = await useBranchesVM().nameProblem(path, value.trim(), mode === "rename" ? from : null).catch(() => null);
         if (!mine()) return;
         problem.value = value.trim() || mode === "rename" ? p : null;
         checking.value = false;
@@ -87,8 +87,8 @@ function create(req: DialogRequest<"branch">) {
       const n = name.value.trim();
       const msg =
         mode === "rename"
-          ? await api.renameBranch(path, from, n)
-          : await api.createBranch(path, n, start.value, switchTo.value, parent.value || null);
+          ? await useBranchesVM().rename(path, from, n)
+          : await useBranchesVM().create(path, n, start.value, switchTo.value, parent.value || null);
       close();
       useNoticesStore().say(msg);
       await repo.refresh();

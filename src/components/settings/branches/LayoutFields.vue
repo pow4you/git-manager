@@ -7,16 +7,16 @@
 import { computed } from "vue";
 import type { Period } from "@/api";
 import { t } from "@/i18n";
-import { useRepoStore } from "@/stores/repo";
 import SelectOption from "@/components/ui/SelectOption.vue";
 import DraftInput from "../fields/DraftInput.vue";
 import SettingHint from "../fields/SettingHint.vue";
 import SettingRow from "../fields/SettingRow.vue";
 import SettingSelect from "../fields/SettingSelect.vue";
 import { useAppVM } from "@/viewmodels/app";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 const form = useAppVM().form;
-const repo = useRepoStore();
+const branches = useBranchesVM();
 const kind = computed(() => form.branching.layout.kind);
 const env = computed(() => kind.value === "environments");
 </script>
@@ -29,8 +29,8 @@ const env = computed(() => kind.value === "environments");
     >
       <SelectOption value="">
         {{
-          repo.branchInfo?.defaultBranch
-            ? t("settings.branches.theDefaultNamed", { branch: repo.branchInfo.defaultBranch })
+          branches.branchInfo?.defaultBranch
+            ? t("settings.branches.theDefaultNamed", { branch: branches.branchInfo.defaultBranch })
             : t("settings.branches.theDefault")
         }}
       </SelectOption>

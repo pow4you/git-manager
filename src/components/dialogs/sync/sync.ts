@@ -1,12 +1,13 @@
 import { computed, reactive, ref, watch } from "vue";
 import type { Divergence } from "@/api";
-import { api, errorText } from "@/api";
+import { api } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useOperationsStore } from "@/stores/operations";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext } from "../shared/dialogContext";
+import { errorText } from "@/format";
 
 /** Pull or Update from: how the branches differ, expected conflicts, and merge or rebase. */
 function create(request: DialogRequest<"sync">) {

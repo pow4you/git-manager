@@ -21,7 +21,7 @@ import { useReposStore } from "@/stores/repos";
 import { useThisCloneStore } from "@/stores/thisClone";
 import { useAppVM } from "./app";
 import { useForgeVM } from "./forge";
-import { useHistoryVM } from "@/viewmodels/history";
+import { useHistoryVM } from "./history";
 
 export const useRepositoriesVM = defineStore("repositoriesVM", () => {
   const repos = useReposStore();

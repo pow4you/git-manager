@@ -2,15 +2,15 @@
 // Box: the default branch: detected or chosen, and where the detected one came from.
 import { computed } from "vue";
 import { t } from "@/i18n";
-import { useRepoStore } from "@/stores/repo";
 import SettingHint from "../fields/SettingHint.vue";
 import SettingRow from "../fields/SettingRow.vue";
 import SettingSelect from "../fields/SettingSelect.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
 import { useAppVM } from "@/viewmodels/app";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 const form = useAppVM().form;
-const repo = useRepoStore();
+const branches = useBranchesVM();
 
 const SOURCES: Record<string, () => string> = {
   setting: () => t("settings.branches.sources.setting"),
@@ -21,7 +21,7 @@ const SOURCES: Record<string, () => string> = {
 };
 
 const note = computed(() => {
-  const i = repo.branchInfo;
+  const i = branches.branchInfo;
   if (!i) return "";
   if (!i.defaultBranch) return t("settings.branches.noDefault");
   const source = SOURCES[i.defaultSource]?.() ?? i.defaultSource;

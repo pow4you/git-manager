@@ -9,7 +9,6 @@ import { useNoticesStore } from "./stores/notices";
 import { useQueueVM } from "./viewmodels/queue";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useUiStore } from "./stores/ui";
-import { usePickerStore } from "./stores/picker";
 
 
 import { appShortcuts } from "./menus/app";
@@ -27,6 +26,7 @@ import Toolbar from "@/components/toolbar/Toolbar.vue";
 import SearchPalette from "@/components/search/SearchPalette.vue";
 import { useAppVM } from "@/viewmodels/app";
 import { useHistoryVM } from "@/viewmodels/history";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 const notices = useNoticesStore();
 const queue = useQueueVM();
@@ -39,7 +39,7 @@ const search = useHistoryVM().search;
 useShortcuts({
   // Most run the same actions as the picker and search everything, with the same checks.
   ...appShortcuts(() => !!repos.current),
-  branchPicker: () => repos.current && usePickerStore().toggle(),
+  branchPicker: () => repos.current && useBranchesVM().picker.toggle(),
   search: () => repos.current && search.toggle(),
   graphSearch: () => repos.current && useHistoryVM().graphSearch.show(),
 });

@@ -18,11 +18,13 @@ import ToolbarCount from "./buttons/ToolbarCount.vue";
 import RepoSwitcher from "./repo/RepoSwitcher.vue";
 import ToolbarButton from "./ToolbarButton.vue";
 import { useAppVM } from "@/viewmodels/app";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 const dialogs = useDialogsStore();
 const forge = useForgeVM();
 const operations = useOperationsStore();
 const repo = useRepoStore();
+const branches = useBranchesVM();
 const repos = useRepositoriesVM();
 const settings = useAppVM();
 const ui = useUiStore();
@@ -68,24 +70,24 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       </ToolbarButton>
       <PullButton v-if="repos.current" segment />
       <ToolbarButton
-        v-if="repos.current && repo.headBranch && forge.canPush"
+        v-if="repos.current && branches.headBranch && forge.canPush"
         segment
         :icon="ArrowUpFromLineIcon"
-        :primary="repo.headBranch.ahead > 0"
+        :primary="branches.headBranch.ahead > 0"
         :disabled="operations.busy || repo.opBlocked"
-        :title="t('toolbar.pushTitle', { remote: forge.pushRemote ?? '', branch: repo.headBranch.branch })"
+        :title="t('toolbar.pushTitle', { remote: forge.pushRemote ?? '', branch: branches.headBranch.branch })"
         :label="t('toolbar.push')"
         collapse="late"
-        @click="operations.push(repo.headBranch.branch)"
+        @click="operations.push(branches.headBranch.branch)"
       >
         <template #trail>
-          <ToolbarCount v-if="repo.headBranch.ahead">&uarr;{{ repo.headBranch.ahead }}</ToolbarCount>
-          <ToolbarCount v-else-if="!repo.headBranch.upstream">{{ t("toolbar.pushNew") }}</ToolbarCount>
+          <ToolbarCount v-if="branches.headBranch.ahead">&uarr;{{ branches.headBranch.ahead }}</ToolbarCount>
+          <ToolbarCount v-else-if="!branches.headBranch.upstream">{{ t("toolbar.pushNew") }}</ToolbarCount>
         </template>
       </ToolbarButton>
       <!-- While the repository has no GitHub remote. -->
       <ToolbarButton
-        v-if="repos.current && repo.headBranch && forge.canPublish"
+        v-if="repos.current && branches.headBranch && forge.canPublish"
         segment
         :icon="CloudUploadIcon"
         :label="t('toolbar.publish')"
@@ -117,7 +119,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       :icon="ShuffleIcon"
       :label="t('toolbar.reshape')"
       collapse
-      :disabled="!repos.current || !repo.branchInfo?.head || repo.op?.kind !== 'none'"
+      :disabled="!repos.current || !branches.branchInfo?.head || repo.op?.kind !== 'none'"
       :title="repos.current ? t('toolbar.reshapeTitle') : noRepo"
       @click="operations.reshape(null)"
     />

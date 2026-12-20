@@ -3,13 +3,13 @@
 // a click on a parent selects it in the graph.
 import { watch } from "vue";
 import type { CommitDetail } from "@/api";
-import { formatDate } from "@/api";
 import { t } from "@/i18n";
 import AvatarImg from "@/components/ui/AvatarImg.vue";
 import Button from "@/components/ui/Button.vue";
 import MetaRow from "@/components/ui/MetaRow.vue";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useHistoryVM } from "@/viewmodels/history";
+import { formatDate } from "@/format";
 
 
 const props = defineProps<{ commit: CommitDetail }>();

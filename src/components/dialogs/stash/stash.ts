@@ -7,6 +7,7 @@ import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 /** Whether the last stash in each repository took untracked files, by repository path. */
 const lastUntracked = usePersisted<Record<string, boolean>>("stash-untracked", {}, json());
@@ -21,7 +22,7 @@ function create(request: DialogRequest<"stash">) {
 
   const message = ref("");
   const untracked = ref(lastUntracked.value[repos.current?.path ?? ""] ?? false);
-  const branch = computed(() => repo.branchInfo?.head ?? null);
+  const branch = computed(() => useBranchesVM().branchInfo?.head ?? null);
   const hasUntracked = computed(() => repo.files.some((f) => f.untracked));
   const command = computed(
     () =>

@@ -7,7 +7,7 @@
 // lanes are cut off on the right; the author, hash and date columns keep their place either way.
 import { computed } from "vue";
 import type { Row } from "@/api";
-import { relativeTime, shortDateTime, WORK_TREE } from "@/api";
+import { WORK_TREE } from "@/api";
 import type { DropDetail } from "@/drag";
 import { startDrag } from "@/drag";
 import { t } from "@/i18n";
@@ -26,6 +26,7 @@ import { laneColor } from "./geometry";
 import RefBubble from "./RefBubble.vue";
 import RowText from "./RowText.vue";
 import { useHistoryVM } from "@/viewmodels/history";
+import { relativeTime, shortDateTime } from "@/format";
 
 const props = defineProps<{ row: Row }>();
 const history = useHistoryVM();

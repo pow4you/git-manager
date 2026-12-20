@@ -7,13 +7,15 @@ import { t } from "@/i18n";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import Button from "@/components/ui/Button.vue";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 const props = defineProps<{ commit: CommitDetail }>();
 const repo = useRepoStore();
+const branches = useBranchesVM();
 const operations = useOperationsStore();
 
 const disabled = computed(
-  () => !repo.branchInfo?.head || repo.op?.kind !== "none" || props.commit.parents.length === 0,
+  () => !branches.branchInfo?.head || repo.op?.kind !== "none" || props.commit.parents.length === 0,
 );
 </script>
 

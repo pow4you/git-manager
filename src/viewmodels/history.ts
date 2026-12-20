@@ -39,6 +39,7 @@ import { useSearchStore } from "@/stores/search";
 import type { SettingsSection } from "@/stores/ui";
 import { useUiStore } from "@/stores/ui";
 import { useRepositoriesVM } from "./repositories";
+import { useBranchesVM } from "./branches";
 
 /** Graph search asks git this long after the last key. */
 const GRAPH_SEARCH_DELAY_MS = 200;
@@ -402,7 +403,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
         dim: dimOf(b.name),
         detail: b.isHead ? t("search.checkedOut") : b.upstream ?? undefined,
         run: () => {
-          if (!b.isHead) ops.switchTo(b.branch);
+          if (!b.isHead) useBranchesVM().switchTo(b.branch);
         },
       })),
       tag: (info?.tags ?? []).map((tag) => ({

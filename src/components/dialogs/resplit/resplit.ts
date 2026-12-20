@@ -1,6 +1,6 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import type { GroupPreview, PlanCommit, ResplitSource } from "@/api";
-import { api, errorText } from "@/api";
+import { api } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
@@ -10,6 +10,8 @@ import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 import { useChangesVM } from "@/viewmodels/changes";
+import { useBranchesVM } from "@/viewmodels/branches";
+import { errorText } from "@/format";
 
 export interface Column {
   id: number;
@@ -32,11 +34,11 @@ function create(request: DialogRequest<"resplit">) {
   const repoPath = useReposStore().current?.path ?? "";
   const branch = request.branch;
   // The host only opens this dialog while the branches are loaded.
-  const info = computed(() => repoStore.branchInfo!);
+  const info = computed(() => useBranchesVM().branchInfo!);
   /** Where "Merge each new branch" merges: the layout's start branch, else the default branch. */
-  const mergeInto = computed(() => repoStore.roles?.startFrom ?? null);
+  const mergeInto = computed(() => useBranchesVM().roles?.startFrom ?? null);
   /** The branch is protected by its layout, so moving the commits off it is offered. */
-  const protectedBranch = computed(() => !!repoStore.roles?.protected.has(branch));
+  const protectedBranch = computed(() => !!useBranchesVM().roles?.protected.has(branch));
   const dialogs = useDialogsStore();
   const close = () => dialogs.close(request);
   async function created(message: string) {

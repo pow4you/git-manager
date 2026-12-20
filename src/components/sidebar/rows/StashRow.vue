@@ -3,12 +3,12 @@
 // (its files and diff); right-click opens its menu.
 import { computed } from "vue";
 import type { Stash } from "@/api";
-import { relativeTime } from "@/api";
 import { t } from "@/i18n";
 import { openStashMenu } from "@/menus";
 import RowName from "@/components/ui/RowName.vue";
 import SidebarRow from "./SidebarRow.vue";
 import { useHistoryVM } from "@/viewmodels/history";
+import { relativeTime } from "@/format";
 
 const props = defineProps<{ stash: Stash }>();
 const history = useHistoryVM();

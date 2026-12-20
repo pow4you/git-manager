@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // Box: the signed-in accounts' repositories, searchable: those that match (at most 200), or
 // loading, or none; and what went wrong listing them.
-import { shownError } from "@/api";
 import { t } from "@/i18n";
 import FilterInput from "@/components/ui/FilterInput.vue";
 import { useClone } from "./clone";
 import RepoOption from "./RepoOption.vue";
+import { shownError } from "@/format";
 
 const c = useClone();
 </script>

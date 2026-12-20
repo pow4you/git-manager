@@ -1,6 +1,5 @@
 import { computed, reactive, ref, watch } from "vue";
 import type { Block, BlockLine, CommitPlan, LaneChoice, PlannedCommit } from "@/api";
-import { api, errorText } from "@/api";
 import { startDrag, type DropDetail } from "@/drag";
 import { t } from "@/i18n";
 import { defaultWindow, segments, spread } from "@/spread";
@@ -12,6 +11,8 @@ import { useReposStore } from "@/stores/repos";
 import { formatWhen, offsetAt, toDateInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { useChangesVM } from "@/viewmodels/changes";
+import { useBranchesVM } from "@/viewmodels/branches";
+import { errorText } from "@/format";
 
 /** Some or all lines of one block, in one commit. Whole blocks have no line ids. */
 export interface Card {
@@ -68,7 +69,7 @@ function create(request: DialogRequest<"review">) {
   const repoPath = useReposStore().current?.path ?? "";
   const plan = request.plan as CommitPlan;
   /** The checked-out branch, null when detached. */
-  const branch = repoStore.branchInfo?.head ?? repoStore.op?.branch ?? null;
+  const branch = useBranchesVM().branchInfo?.head ?? repoStore.op?.branch ?? null;
   const splitting = !!repoStore.op?.split;
   const dialogs = useDialogsStore();
   const close = () => dialogs.close(request);
@@ -272,7 +273,7 @@ function create(request: DialogRequest<"review">) {
     let lane: number;
     if (value === "new") {
       const like = lanes.value.find((l) => l.kind === "new");
-      const name = await api.branchNameFor(repoPath, g.summary.trim() || "Update files").catch(() => "feat/new-branch");
+      const name = await useBranchesVM().nameFor(repoPath, g.summary.trim() || "Update files").catch(() => "feat/new-branch");
       lane = nextLane++;
       lanes.value.push({
         id: lane,

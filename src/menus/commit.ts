@@ -17,6 +17,7 @@ import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 import { useHistoryVM } from "@/viewmodels/history";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 /** Why a commit cannot be moved or copied to another branch, or false when it can. */
 export function moveCopyBlockers(ctx: CommitContext, busy: boolean): { move: string | false; copy: string | false } {
@@ -87,7 +88,7 @@ function checkoutItems(row: Row, ctx: CommitContext, blocked: string | false): M
       label: t("menus.branch.switchTo", { branch: name }),
       command: `git switch ${name}`,
       disabled: blocked,
-      run: () => ops.switchTo(name),
+      run: () => useBranchesVM().switchTo(name),
     })),
     ...remotes.map((name) => {
       const local = name.slice(name.indexOf("/") + 1);
@@ -96,7 +97,7 @@ function checkoutItems(row: Row, ctx: CommitContext, blocked: string | false): M
         label: t("menus.branch.checkOutAsLocal", { branch: local }),
         command: `git switch ${local}`,
         disabled: blocked,
-        run: () => ops.switchTo(local),
+        run: () => useBranchesVM().switchTo(local),
       };
     }),
   ];

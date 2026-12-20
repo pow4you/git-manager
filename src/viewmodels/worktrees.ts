@@ -18,7 +18,7 @@ import { useSidebarSectionsStore } from "@/stores/sidebarSections";
 import { useWorktreesStore } from "@/stores/worktrees";
 import { useAppVM } from "./app";
 import { useRepositoriesVM } from "./repositories";
-import { useHistoryVM } from "@/viewmodels/history";
+import { useHistoryVM } from "./history";
 
 /** Where New worktree starts: the branch or commit, and whether git needs a new branch for it. */
 export interface WorktreeStart {

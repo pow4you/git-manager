@@ -1,6 +1,6 @@
 import type { InjectionKey } from "vue";
 import { inject, provide, ref } from "vue";
-import { errorText } from "@/api";
+import { errorText } from "@/format";
 
 /**
  * The state of one open dialog, shared by the dialog box and its parts: `provide` in the dialog,

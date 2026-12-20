@@ -1,15 +1,12 @@
 // The branch menu, opened from the sidebar and from branch labels on graph rows.
 import type { Branch, RefLabel } from "@/api";
-import { api } from "@/api";
 import { nameInFolder } from "@/branchTree";
 import type { DropDetail } from "@/drag";
 import { t } from "@/i18n";
-import { useBranchesStore } from "@/stores/branches";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
 import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { linkItem } from "./commit";
 import { prOf } from "./forge";
@@ -17,14 +14,14 @@ import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 import { useHistoryVM } from "@/viewmodels/history";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 export function branchItems(b: Branch): MenuEntry[] {
-  const repo = useRepoStore();
   const forge = useForgeVM();
   const dialogs = useDialogsStore();
   const ops = useOperationsStore();
   const worktrees = useWorktreesVM();
-  const info = repo.branchInfo;
+  const info = useBranchesVM().branchInfo;
   if (!info) return [];
   const head = info.head;
   const def = info.defaultBranch;
@@ -73,7 +70,7 @@ export function branchItems(b: Branch): MenuEntry[] {
         icon: ICONS.checkout,
         label: t("menus.branch.checkOutAsLocal", { branch: b.branch }),
         command: `git switch ${b.branch}`,
-        run: () => ops.switchTo(b.branch),
+        run: () => useBranchesVM().switchTo(b.branch),
       });
     mergeInto(b.name, head);
     mergeInto(b.name, def);
@@ -94,7 +91,7 @@ export function branchItems(b: Branch): MenuEntry[] {
           label: t("menus.common.remote"),
           hint: t("menus.branch.deleteRemoteHint"),
           command: `git push ${b.remote} --delete ${b.branch}`,
-          run: () => void ops.deleteRemoteBranch(b, false),
+          run: () => void useBranchesVM().deleteRemoteBranch(b, false),
         },
       ],
     });
@@ -125,7 +122,7 @@ export function branchItems(b: Branch): MenuEntry[] {
         label: t("menus.branch.switchTo", { branch: name }),
         hint: t("menus.branch.switchHint", { branch: name }),
         command: `git switch ${name}`,
-        run: () => ops.switchTo(name),
+        run: () => useBranchesVM().switchTo(name),
       });
     if (b.isHead && b.upstream)
       sync.push({
@@ -242,7 +239,7 @@ export function branchItems(b: Branch): MenuEntry[] {
       icon: ICONS.autoBranch,
       label: t(auto ? "menus.branch.commitHere" : "menus.branch.autoBranch"),
       command: auto ? `git config branch.${name}.gm-branch-off false` : `git config --unset branch.${name}.gm-branch-off`,
-      run: () => void ops.setBranchOff(name, !auto),
+      run: () => void useBranchesVM().setBranchOff(name, !auto),
     });
 
     if (!pr && gh && name !== def)
@@ -275,20 +272,20 @@ export function branchItems(b: Branch): MenuEntry[] {
             hint: t("menus.branch.deleteLocalHint"),
             command: `git branch -D ${name}`,
             disabled: checkedOut,
-            run: () => void ops.deleteBranch(b),
+            run: () => void useBranchesVM().deleteBranch(b),
           },
           {
             label: t("menus.common.remote"),
             hint: t("menus.branch.deleteRemoteHint"),
             command: remoteBranch ? `git push ${remoteBranch.remote} --delete ${remoteBranch.branch}` : undefined,
             disabled: noRemote,
-            run: () => void ops.deleteRemoteBranch(b, false),
+            run: () => void useBranchesVM().deleteRemoteBranch(b, false),
           },
           {
             label: t("menus.common.both"),
             hint: t("menus.branch.deleteBothHint"),
             disabled: checkedOut || noRemote,
-            run: () => void ops.deleteRemoteBranch(b, true),
+            run: () => void useBranchesVM().deleteRemoteBranch(b, true),
           },
         ],
       },
@@ -339,13 +336,12 @@ export function branchItems(b: Branch): MenuEntry[] {
 }
 
 function favouriteItem(b: Branch): MenuEntry {
-  const branches = useBranchesStore();
-  const on = branches.isFavourite(b);
+  const on = useBranchesVM().isFavourite(b);
   return {
     icon: ICONS.favourite,
     label: t(on ? "menus.branch.unfavourite" : "menus.branch.favourite"),
     hint: t("menus.branch.favouriteHint"),
-    run: () => branches.toggleFavourite(b),
+    run: () => useBranchesVM().toggleFavourite(b),
   };
 }
 
@@ -355,7 +351,7 @@ export function openBranchMenu(b: Branch, x: number, y: number) {
 
 /** A branch label on a graph row opens the same menu as the sidebar. */
 export function openRefMenu(label: RefLabel, x: number, y: number) {
-  const list = useRepoStore().branchInfo?.branches ?? [];
+  const list = useBranchesVM().branchInfo?.branches ?? [];
   const b =
     label.kind === "remote"
       ? list.find((x) => x.kind === "remote" && x.name === label.name)
@@ -366,30 +362,23 @@ export function openRefMenu(label: RefLabel, x: number, y: number) {
 /** Double-click on a branch row: switch to it. A branch checked out in another worktree opens that
  * worktree; a remote branch switches to its local branch, made to track it if there is none yet. */
 export function switchToBranch(b: Branch) {
-  const ops = useOperationsStore();
   const worktrees = useWorktreesVM();
   const name = b.branch;
   const elsewhere = worktrees.byBranch.get(name);
   if (elsewhere) return void worktrees.open(elsewhere);
   if (b.kind === "local" && b.isHead) return;
-  if (b.kind === "remote" && useRepoStore().branchInfo?.head === name) return;
-  ops.switchTo(name);
+  if (b.kind === "remote" && useBranchesVM().branchInfo?.head === name) return;
+  useBranchesVM().switchTo(name);
 }
 
 /** A branch dropped on a folder of local branches (or on the Local header): renamed into it with
  * `git branch -m`, undoable like any rename. Remote branches and no-op drops do nothing. */
 export function dropIntoFolder(d: DropDetail, folder: string) {
-  const repo = useRepoStore();
-  const ops = useOperationsStore();
   const branch = d.payload.id;
-  if (!repo.branchInfo?.branches.some((b) => b.kind === "local" && b.branch === branch)) return;
+  if (!useBranchesVM().branchInfo?.branches.some((b) => b.kind === "local" && b.branch === branch)) return;
   // Let go over a branch row (the dragged one itself, say): that is not a drop on the section.
   if (!folder && document.elementFromPoint(d.x, d.y)?.closest("[data-drop-id]")) return;
   const name = nameInFolder(branch, folder);
   if (name === branch) return;
-  void ops.run(async (r) => {
-    const problem = await api.branchNameProblem(r, name, branch);
-    if (problem) throw new Error(problem);
-    return api.renameBranch(r, branch, name);
-  });
+  useBranchesVM().renameChecked(branch, name);
 }

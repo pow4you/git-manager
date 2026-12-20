@@ -16,7 +16,7 @@ import { useSidebarSectionsStore } from "@/stores/sidebarSections";
 import type { TagRow } from "@/stores/tags";
 import { useTagsStore } from "@/stores/tags";
 import { nextVersion } from "@/tagVersions";
-import { useHistoryVM } from "@/viewmodels/history";
+import { useHistoryVM } from "./history";
 
 /** The mark beside a tag that is only here, only on the remote, or different there. */
 export interface TagMark {

@@ -9,13 +9,15 @@ import { useForgeVM } from "@/viewmodels/forge";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import ToolbarCount from "./ToolbarCount.vue";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 const forge = useForgeVM();
 const operations = useOperationsStore();
 const repo = useRepoStore();
+const branches = useBranchesVM();
 
 const title = computed(() => {
-  const b = repo.headBranch;
+  const b = branches.headBranch;
   if (!b) return "";
   return b.upstream
     ? t("toolbar.pullTitle", { upstream: b.upstream, branch: b.branch })
@@ -25,14 +27,14 @@ const title = computed(() => {
 
 <template>
   <ToolbarButton
-    v-if="repo.headBranch && !forge.canPublish"
+    v-if="branches.headBranch && !forge.canPublish"
     :icon="ArrowDownToLineIcon"
-    :disabled="operations.busy || repo.opBlocked || !repo.headBranch.upstream"
+    :disabled="operations.busy || repo.opBlocked || !branches.headBranch.upstream"
     :label="t('toolbar.pull')"
     collapse="late"
     :title="title"
     @click="operations.pull"
   >
-    <template #trail><ToolbarCount v-if="repo.headBranch.behind">&darr;{{ repo.headBranch.behind }}</ToolbarCount></template>
+    <template #trail><ToolbarCount v-if="branches.headBranch.behind">&darr;{{ branches.headBranch.behind }}</ToolbarCount></template>
   </ToolbarButton>
 </template>

@@ -10,12 +10,12 @@ import { useSidebarStore } from "@/stores/sidebar";
 import EmptyNote from "../list/EmptyNote.vue";
 import LocalSection from "../list/LocalSection.vue";
 import SidebarSection from "./SidebarSection.vue";
-import { useOperationsStore } from "@/stores/operations";
 import AddButton from "@/components/ui/AddButton.vue";
 import Button from "@/components/ui/Button.vue";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 const sidebar = useSidebarStore();
-const operations = useOperationsStore();
+const branches = useBranchesVM();
 const titled = computed(() => sidebar.localSections.length > 1 || sidebar.localSections[0]?.role !== null);
 
 /** The sort menu: recently used, recently committed, by name. Favourites stay on top in every order. */
@@ -45,7 +45,7 @@ function openSort(e: MouseEvent) {
       >
         <ArrowDownWideNarrowIcon :size="13" aria-hidden="true" />
       </Button>
-      <AddButton :title="t('sidebar.newBranch')" :label="t('sidebar.newBranchLabel')" @click="operations.newBranch()" />
+      <AddButton :title="t('sidebar.newBranch')" :label="t('sidebar.newBranchLabel')" @click="branches.newBranch()" />
     </template>
     <LocalSection v-for="sec in sidebar.localSections" :key="sec.role ?? 'local'" :section="sec" :titled="titled" />
     <EmptyNote v-if="sidebar.filtering && sidebar.local.length === 0">{{ t("sidebar.empty.noMatches") }}</EmptyNote>
