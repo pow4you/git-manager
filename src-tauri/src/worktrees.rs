@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use crate::git;
 use crate::git::rev;
-use crate::reshape::kind_in_progress;
+use crate::repo_state::kind_in_progress;
 
 /// One worktree of the repository.
 #[derive(Serialize, Debug, Clone, PartialEq)]

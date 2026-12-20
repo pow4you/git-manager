@@ -14,7 +14,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use crate::git;
-use crate::reshape::{git_path, kind_in_progress};
+use crate::repo_state::{git_path, kind_in_progress};
 
 /// Held by every fetch the app runs, so two never write the same refs at once. Fetches the user
 /// asked for wait for it; background fetches skip when it is taken.

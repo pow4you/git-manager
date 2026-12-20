@@ -25,7 +25,7 @@ pub fn guard(repo: &Path) -> usize {
     if git::try_run(repo, &["symbolic-ref", "-q", "HEAD"]).is_some() {
         return 0;
     }
-    if crate::reshape::kind_in_progress(repo).map(|k| k != "none").unwrap_or(true) {
+    if crate::repo_state::kind_in_progress(repo).map(|k| k != "none").unwrap_or(true) {
         return 0;
     }
     let Some(head) = git::rev(repo, "HEAD") else {

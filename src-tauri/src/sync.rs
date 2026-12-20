@@ -10,7 +10,8 @@ use serde::Serialize;
 
 use crate::git;
 use crate::git::rev;
-use crate::reshape::{current_branch, ensure_clean, ensure_idle, finish_step, track};
+use crate::reshape::{finish_step, track};
+use crate::repo_state::{current_branch, ensure_clean, ensure_idle};
 use crate::resplit::merge_trees;
 use crate::undo::{self, RefChange};
 

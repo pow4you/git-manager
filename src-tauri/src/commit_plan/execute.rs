@@ -17,7 +17,7 @@ use serde::Deserialize;
 
 use super::units::{self, Changes};
 use crate::git::rev;
-use crate::reshape::{current_branch, ensure_idle};
+use crate::repo_state::{current_branch, ensure_idle};
 use crate::resplit::{commit_tree, merge_trees, name_problem, pick_dated};
 use crate::suggest::{EMPTY_TREE, Status};
 use crate::undo::{self, RefChange};

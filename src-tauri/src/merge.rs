@@ -10,9 +10,8 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::git;
-use crate::reshape::{
-    OperationState, current_branch, ensure_clean, ensure_idle, finish_step, state, track,
-};
+use crate::reshape::{OperationState, finish_step, state, track};
+use crate::repo_state::{current_branch, ensure_clean, ensure_idle};
 use crate::git::rev;
 use crate::resplit::{commit_tree, merge_trees};
 use crate::undo::{self, RefChange};

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::git;
 use crate::git::rev;
-use crate::reshape::{current_branch, ensure_idle, now};
+use crate::repo_state::{current_branch, ensure_idle, now};
 use crate::undo::{self, RefChange};
 
 /// A commit the Redate dialog can change.

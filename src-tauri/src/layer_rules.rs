@@ -25,10 +25,10 @@ const LEFT: &[(&str, usize)] = &[
     // Only the git runner (`git.rs`) starts git. Other programs (IDEs, schtasks, winget) are
     // platform calls and may stay where they are.
     ("git_outside_runner", 0),
-    // Modules that borrow `reshape`'s helpers (`state_dir`, `read_json`, `write_json`, `now`,
-    // `ensure_idle`, `current_branch`), the knot that ties 15 modules to the rebase module.
-    // Step 2 moves them into `repo_state`.
-    ("reshape_helpers", 15),
+    // Modules that borrow the repository's state helpers (`now`, `git_path`, `state_dir`,
+    // `read_json`, `write_json`, `current_branch`, `kind_in_progress`, `ensure_idle`,
+    // `ensure_clean`) from `reshape`, the rebase module. They live in `repo_state` since step 2.
+    ("reshape_helpers", 0),
     // Process-wide mutable statics (`Mutex`, `OnceLock`, `LazyLock`, atomics, `thread_local!`).
     // State belongs to the service that owns it (step 3). See `STATICS_ALLOWED` for the two
     // that stay.
@@ -39,6 +39,10 @@ const LEFT: &[(&str, usize)] = &[
     // Modules that read or write their own JSON files instead of going through the store (step
     // 4). See `JSON_ALLOWED` for the files that stay.
     ("own_json_files", 7),
+    // Modules that run git with a bare path (`git::run(repo, ..)` and the like) instead of
+    // through a `RepoCtx` (`ctx.run(..)`), which carries the runner tests can swap. Step 3
+    // moves them over with their group.
+    ("git_calls_without_ctx", 40),
 ];
 
 /// Statics that stay, as `file:NAME`.
@@ -61,6 +65,10 @@ const JSON_ALLOWED: &[(&str, &str)] = &[
     (
         "undo.rs",
         "undo and redo in the git dir stay there (decided 2026-12-20)",
+    ),
+    (
+        "repo_state.rs",
+        "read_json and write_json for the git dir's state folder; their callers are counted",
     ),
     (
         "feedback.rs",
@@ -130,13 +138,16 @@ fn git_outside_runner(files: &[Source]) -> Vec<String> {
 }
 
 fn reshape_helpers(files: &[Source]) -> Vec<String> {
-    const HELPERS: [&str; 6] = [
+    const HELPERS: [&str; 9] = [
+        "now",
+        "git_path",
         "state_dir",
         "read_json",
         "write_json",
-        "now",
-        "ensure_idle",
         "current_branch",
+        "kind_in_progress",
+        "ensure_idle",
+        "ensure_clean",
     ];
     let list = Regex::new(r"reshape::\{([^}]*)\}").unwrap();
     let path = Regex::new(r"reshape::(\w+)").unwrap();
@@ -259,6 +270,52 @@ fn own_json_files(files: &[Source]) -> Vec<String> {
         .collect()
 }
 
+fn git_calls_without_ctx(files: &[Source]) -> Vec<String> {
+    const RUNS: [&str; 16] = [
+        "run",
+        "run_raw",
+        "run_env",
+        "run_with_input",
+        "run_with_input_raw",
+        "run_with_input_env",
+        "run_status",
+        "try_run",
+        "rev",
+        "commit_of",
+        "branch_tip",
+        "is_ancestor",
+        "subject",
+        "git_dir",
+        "run_progress_cancel",
+        "remove_lock",
+    ];
+    let qualified = Regex::new(&format!(r"\bgit::(?:{})\(", RUNS.join("|"))).unwrap();
+    let imports = Regex::new(r"use crate::git::(?:\{([^}]*)\}|(\w+);)").unwrap();
+    files
+        .iter()
+        .filter(|f| f.path != "git.rs" && f.path != "repo_ctx.rs")
+        .filter(|f| {
+            let imported: Vec<String> = imports
+                .captures_iter(&f.code)
+                .flat_map(|c| {
+                    let list = c.get(1).or(c.get(2)).unwrap().as_str();
+                    list.split(',')
+                        .map(|n| n.trim().to_string())
+                        .collect::<Vec<_>>()
+                })
+                .filter(|n| RUNS.contains(&n.as_str()))
+                .collect();
+            qualified.is_match(&f.code)
+                || imported.iter().any(|n| {
+                    Regex::new(&format!(r"(?:^|[^\w:.]){n}\("))
+                        .unwrap()
+                        .is_match(&f.code)
+                })
+        })
+        .map(|f| f.path.clone())
+        .collect()
+}
+
 /// Compares what a rule found with its number in [`LEFT`].
 fn check(rule: &str, found: Vec<String>) {
     let left = LEFT
@@ -299,6 +356,11 @@ fn rule_statics() {
 #[test]
 fn rule_commands_with_work() {
     check("commands_with_work", commands_with_work(&sources()));
+}
+
+#[test]
+fn rule_git_calls_without_ctx() {
+    check("git_calls_without_ctx", git_calls_without_ctx(&sources()));
 }
 
 #[test]
@@ -381,4 +443,10 @@ fn reads_the_rules_on_samples() {
         own_json_files(&src("undo.rs", "fs::write(p, serde_json::to_string(&v)?)")).len(),
         0
     );
+    let git_call = "let out = git::run(repo, &[\"status\"])?;";
+    let imported = "use crate::git::{rev, records};\nlet h = rev(repo, \"HEAD\");";
+    let through_ctx = "use crate::git::records;\nlet out = ctx.run(&[\"status\"])?;";
+    assert_eq!(git_calls_without_ctx(&src("x.rs", git_call)).len(), 1);
+    assert_eq!(git_calls_without_ctx(&src("x.rs", imported)).len(), 1);
+    assert_eq!(git_calls_without_ctx(&src("x.rs", through_ctx)).len(), 0);
 }

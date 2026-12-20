@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::git;
 use crate::git::rev;
-use crate::reshape::{ensure_idle, now, read_json, state_dir, write_json};
+use crate::repo_state::{ensure_idle, now, read_json, state_dir, write_json};
 use crate::undo::{self, RefChange};
 
 /// The tags one remote has: name to the object it points at (a tag object for annotated tags).

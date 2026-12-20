@@ -52,6 +52,8 @@ mod queue;
 mod redact;
 mod redate;
 mod repos;
+mod repo_ctx;
+mod repo_state;
 mod reshape;
 mod resplit;
 mod settings;

@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::git;
 use crate::git::{branch_tip, rev};
-use crate::reshape::{current_branch, now, read_json, write_json};
+use crate::repo_state::{current_branch, now, read_json, write_json};
 
 /// The app identifier from tauri.conf.json; the headless mode derives the config dir from it.
 pub const IDENTIFIER: &str = "dev.lea.gitmanager";

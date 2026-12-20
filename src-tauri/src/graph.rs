@@ -646,7 +646,7 @@ fn snapshot(repo: &Path, opts: &Options) -> Snapshot {
         let dirty = s.spawn(|| {
             git::try_run(repo, &["status", "--porcelain", "--untracked-files=normal"])
                 .is_some_and(|s| !s.trim().is_empty())
-                || crate::reshape::kind_in_progress(repo).is_ok_and(|k| k != "none")
+                || crate::repo_state::kind_in_progress(repo).is_ok_and(|k| k != "none")
         });
         let refs = git::try_run(
             repo,
@@ -820,7 +820,7 @@ fn lay(commits: &[Commit], laid: &mut Laid, opts: &Options, shallow: &HashSet<St
             parents: vec![head],
             author: String::new(),
             email: String::new(),
-            time: crate::reshape::now(),
+            time: crate::repo_state::now(),
             subject: "Uncommitted changes".into(),
             has_body: false,
             stash: None,

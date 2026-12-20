@@ -9,7 +9,7 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::git;
-use crate::reshape::now;
+use crate::repo_state::now;
 
 const PREFIX: &str = "refs/git-manager/archive/";
 

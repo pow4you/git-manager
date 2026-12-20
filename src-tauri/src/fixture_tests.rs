@@ -1296,7 +1296,7 @@ fn undo_refuses_after_later_work_and_reads_old_entries() {
     );
 
     // An undo.json written by M3 (single-branch entries) still works.
-    let dir = reshape::state_dir(&f.work).unwrap();
+    let dir = crate::repo_state::state_dir(&f.work).unwrap();
     let head = rev_of(&f, "HEAD");
     let legacy = format!(
         r#"[{{"label":"Reshape search","branch":"search","before":"{c1}","after":"{head}","time":1,"backupRef":"refs/git-manager/undo/legacy"}}]"#

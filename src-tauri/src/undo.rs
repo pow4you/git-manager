@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::git;
 use crate::git::rev;
-use crate::reshape::{current_branch, ensure_idle, now, read_json, state_dir, write_json};
+use crate::repo_state::{current_branch, ensure_idle, now, read_json, state_dir, write_json};
 
 /// How many operations the undo log keeps.
 const MAX_ENTRIES: usize = 20;

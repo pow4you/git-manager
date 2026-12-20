@@ -19,7 +19,7 @@ use crate::forge::{self, Host, NewAccount, RemoteRepo, auth};
 use crate::git;
 use crate::profiles::CREDENTIAL_KEY;
 use crate::git::rev;
-use crate::reshape::current_branch;
+use crate::repo_state::current_branch;
 
 /// Whether a GitHub or GitLab login is well formed (it ends up in URLs and git config).
 pub fn valid_login(login: &str) -> bool {

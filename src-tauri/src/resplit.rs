@@ -20,7 +20,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::git::rev;
-use crate::reshape::{PlanCommit, current_branch, ensure_clean, ensure_idle};
+use crate::reshape::PlanCommit;
+use crate::repo_state::{current_branch, ensure_clean, ensure_idle};
 use crate::undo::{self, RefChange};
 use crate::{branches, git, merge};
 

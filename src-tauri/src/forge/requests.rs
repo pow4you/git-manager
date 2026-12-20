@@ -12,7 +12,7 @@ use super::{ForgeRepo, Kind, PullRequest, connect, github, gitlab};
 use crate::git;
 use crate::undo::{self, RefChange};
 use crate::git::rev;
-use crate::reshape::ensure_idle;
+use crate::repo_state::ensure_idle;
 
 /// The most requests whose reviews are read on each load.
 const MAX_REVIEWED: usize = 20;
