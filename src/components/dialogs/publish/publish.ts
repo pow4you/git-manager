@@ -1,14 +1,13 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
-import type { Profile, PublishInfo } from "@/api";
+import type { Profile } from "@/gateway/accounts";
+import type { PublishInfo } from "@/gateway/repositories";
 import { useAccountsVM } from "@/viewmodels/accounts";
-import { api, errorText } from "@/api";
+import { errorText } from "@/format";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useNoticesStore } from "@/stores/notices";
-import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { dialogContext } from "../shared/dialogContext";
 
 /**
@@ -18,7 +17,7 @@ import { dialogContext } from "../shared/dialogContext";
 function create(request: DialogRequest<"publish">) {
   const dialogs = useDialogsStore();
   const forge = useForgeVM();
-  const repoPath = useReposStore().current?.path ?? "";
+  const repos = useRepositoriesVM();
   const close = () => dialogs.close(request);
 
   const profiles = ref<Profile[]>([]);
@@ -53,7 +52,7 @@ function create(request: DialogRequest<"publish">) {
     loading.value = true;
     error.value = null;
     try {
-      info.value = await api.publishInfo(repoPath, login);
+      info.value = await repos.publishInfo(login);
       owner.value = login;
       if (!name.value) name.value = info.value.name;
     } catch (e) {
@@ -81,11 +80,7 @@ function create(request: DialogRequest<"publish">) {
     busy.value = true;
     error.value = null;
     try {
-      const result = await api.publishRepo(repoPath, account.value, owner.value, name.value, description.value, isPrivate.value);
-      close();
-      useNoticesStore().say(result.message, { url: result.url });
-      await useRepoStore().refresh();
-      await forge.load();
+      await repos.publishRepo(account.value, owner.value, name.value, description.value, isPrivate.value, close);
     } catch (e) {
       error.value = errorText(e);
       confirming.value = false;

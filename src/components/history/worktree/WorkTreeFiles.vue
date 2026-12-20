@@ -5,14 +5,14 @@ import { statusTitle, workTreeLetter } from "@/fileStatus";
 import { useHistoryStore } from "@/stores/history";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import FileTree from "@/components/files/FileTree.vue";
 import type { TreeFile } from "@/fileTree";
 
 const history = useHistoryStore();
 const operations = useOperationsStore();
 const repo = useRepoStore();
-const repos = useReposStore();
+const repos = useRepositoriesVM();
 
 const files = computed<TreeFile[]>(() =>
   repo.files.map((f) => {

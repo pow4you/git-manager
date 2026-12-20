@@ -18,6 +18,7 @@ import { useReposStore } from "@/stores/repos";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
 import { useWorktreesStore } from "@/stores/worktrees";
 import { useAppVM } from "./app";
+import { useRepositoriesVM } from "./repositories";
 
 /** Where New worktree starts: the branch or commit, and whether git needs a new branch for it. */
 export interface WorktreeStart {
@@ -106,8 +107,8 @@ export const useWorktreesVM = defineStore("worktreesVM", () => {
   /** Switches this window to the worktree; a restart reopens it too. */
   async function open(w: Pick<Worktree, "path" | "name"> & Partial<Worktree>) {
     if (w.current || w.missing) return;
-    repos.rememberWorktree({ path: w.path, name: w.name });
-    await repos.open({ path: w.path, name: w.name });
+    useRepositoriesVM().rememberWorktree({ path: w.path, name: w.name });
+    await useRepositoriesVM().open({ path: w.path, name: w.name });
   }
 
   /** Opens New worktree from a branch, tag or commit. */

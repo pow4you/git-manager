@@ -1,5 +1,6 @@
 // Gateway: Repository list, new, clone and publish.
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 export interface RepoEntry {
   path: string;
@@ -122,4 +123,9 @@ export const repositoriesApi = {
   publishInfo: (repo: string, login: string) => invoke<PublishInfo>("publish_info", { repo, login }),
   publishRepo: (repo: string, login: string, owner: string, name: string, description: string, isPrivate: boolean) =>
     invoke<{ message: string; url: string }>("publish_repo", { repo, login, owner, name, description, private: isPrivate }),
+};
+
+export const repositoriesEvents = {
+  /** How far a clone, or This clone's fetch, is. Resolves to the function that stops listening. */
+  cloneProgress: (handler: (progress: CloneProgress) => void) => listen<CloneProgress>("clone-progress", (e) => handler(e.payload)),
 };

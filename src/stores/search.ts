@@ -18,6 +18,7 @@ import { useNoticesStore } from "./notices";
 import { useOperationsStore } from "./operations";
 import { useRepoStore } from "./repo";
 import { useReposStore } from "./repos";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import type { SettingsSection } from "./ui";
 import { useUiStore } from "./ui";
 import { newest } from "@/newest";
@@ -205,7 +206,7 @@ export const useSearchStore = defineStore("search", () => {
         label: r.name,
         detail: r.path,
         disabled: r.path === repos.current?.path ? t("search.openAlready") : false,
-        run: () => void repos.open(r),
+        run: () => void useRepositoriesVM().open(r),
       })),
       setting: (Object.keys(SECTIONS) as SettingsSection[]).map((s) => ({
         key: `setting:${s}`,

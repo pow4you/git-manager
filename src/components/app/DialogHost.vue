@@ -6,7 +6,7 @@ import { watch } from "vue";
 import type { DialogKind } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import AttachFilesDialog from "@/components/dialogs/attachFiles/AttachFilesDialog.vue";
 import BranchDialog from "@/components/dialogs/branch/BranchDialog.vue";
 import CleanupDialog from "@/components/dialogs/cleanup/CleanupDialog.vue";
@@ -36,7 +36,7 @@ import WorktreeDialog from "@/components/dialogs/worktree/WorktreeDialog.vue";
 
 const dialogs = useDialogsStore();
 const repo = useRepoStore();
-const repos = useReposStore();
+const repos = useRepositoriesVM();
 
 const components: Record<DialogKind, Component> = {
   attachFiles: AttachFilesDialog,

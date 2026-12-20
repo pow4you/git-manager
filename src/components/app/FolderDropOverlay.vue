@@ -2,25 +2,16 @@
 // Element: while a folder from Explorer or Finder is dragged over the window, says that dropping
 // adds it as a repository; dropping does.
 import { onBeforeUnmount, onMounted, ref } from "vue";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { t } from "@/i18n";
-import { useReposStore } from "@/stores/repos";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
-const repos = useReposStore();
+const repos = useRepositoriesVM();
 const over = ref(false);
 let unlisten: (() => void) | null = null;
 
 onMounted(async () => {
   try {
-    unlisten = await getCurrentWebview().onDragDropEvent((e) => {
-      const p = e.payload;
-      if (p.type === "enter" || p.type === "over") over.value = true;
-      else if (p.type === "leave") over.value = false;
-      else {
-        over.value = false;
-        void repos.addAndOpen(p.paths);
-      }
-    });
+    unlisten = await repos.followFolderDrops((yes) => (over.value = yes));
   } catch {
     // Not running in Tauri (the browser preview).
   }

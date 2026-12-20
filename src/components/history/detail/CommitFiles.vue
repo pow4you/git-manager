@@ -5,14 +5,14 @@ import type { CommitDetail } from "@/api";
 import { statusTitle } from "@/fileStatus";
 import { useHistoryStore } from "@/stores/history";
 import { useOperationsStore } from "@/stores/operations";
-import { useReposStore } from "@/stores/repos";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import FileTree from "@/components/files/FileTree.vue";
 import type { TreeFile } from "@/fileTree";
 
 const props = defineProps<{ commit: CommitDetail }>();
 const history = useHistoryStore();
 const operations = useOperationsStore();
-const repos = useReposStore();
+const repos = useRepositoriesVM();
 
 const files = computed<TreeFile[]>(() =>
   props.commit.files.map((f) => ({

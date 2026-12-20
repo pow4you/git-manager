@@ -2,13 +2,13 @@
 // Box: the window. Toolbar and bars on top, the repository (or the welcome) below, and the layers
 // that float over everything: drag ghost, folder drop, context menu and dialogs.
 import { onBeforeUnmount, onMounted } from "vue";
-import type { RepoEntry } from "./api";
+import type { RepoEntry } from "@/gateway/repositories";
 import { useAutoSync } from "./composables/useAutoSync";
 import { useSettingsDismiss } from "./composables/useSettingsDismiss";
 import { useFeedbackStore } from "./stores/feedback";
 import { useNoticesStore } from "./stores/notices";
 import { useQueueVM } from "./viewmodels/queue";
-import { useReposStore } from "./stores/repos";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useSettingsStore } from "./stores/settings";
 import { useUiStore } from "./stores/ui";
 import { useUpdatesStore } from "./stores/updates";
@@ -31,7 +31,7 @@ import SearchPalette from "@/components/search/SearchPalette.vue";
 
 const notices = useNoticesStore();
 const queue = useQueueVM();
-const repos = useReposStore();
+const repos = useRepositoriesVM();
 const settings = useSettingsStore();
 const ui = useUiStore();
 

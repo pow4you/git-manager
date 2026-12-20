@@ -1,18 +1,18 @@
 import { computed, onMounted, reactive, ref } from "vue";
-import type { Profile } from "@/api";
+import type { Profile } from "@/gateway/accounts";
 import { useAccountsVM } from "@/viewmodels/accounts";
-import { api, errorText } from "@/api";
+import { errorText } from "@/format";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useReposStore } from "@/stores/repos";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 
 /** New repository: where, its name, .gitignore, README and profile, and creating it. */
 function create(request: DialogRequest<"newRepo">) {
   const dialogs = useDialogsStore();
-  const repos = useReposStore();
+  const repos = useRepositoriesVM();
   const { busy, error, run } = dialogTask();
 
   const parent = ref(repos.defaultParent);
@@ -33,7 +33,7 @@ function create(request: DialogRequest<"newRepo">) {
       error.value = errorText(e);
     }
     try {
-      templates.value = await api.gitignoreTemplates();
+      templates.value = await repos.gitignoreTemplates();
     } catch (e) {
       templateError.value = errorText(e);
     }
@@ -54,9 +54,7 @@ function create(request: DialogRequest<"newRepo">) {
   async function submit() {
     if (!canSubmit.value) return;
     await run(async () => {
-      const added = await api.createRepo(parent.value, name.value, gitignore.value || null, readme.value, profile.value || null);
-      close();
-      await repos.created(added, "created");
+      await repos.createRepo(parent.value, name.value, gitignore.value || null, readme.value, profile.value || null, close);
     });
   }
 

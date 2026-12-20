@@ -4,7 +4,7 @@
 import { ChevronDownIcon } from "@lucide/vue";
 import { ref } from "vue";
 import { t } from "@/i18n";
-import { useReposStore } from "@/stores/repos";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import Dropdown from "@/components/ui/Dropdown.vue";
 import ToolbarButton from "../ToolbarButton.vue";
 import AddExistingButton from "./AddExistingButton.vue";
@@ -12,7 +12,7 @@ import CloneRepoButton from "./CloneRepoButton.vue";
 import NewRepoButton from "./NewRepoButton.vue";
 import RepoMenuItem from "./RepoMenuItem.vue";
 
-const repos = useReposStore();
+const repos = useRepositoriesVM();
 const open = ref(false);
 </script>
 

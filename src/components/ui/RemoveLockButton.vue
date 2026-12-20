@@ -6,11 +6,11 @@ import { LockOpenIcon } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { api, errorText, lockedFile } from "@/api";
 import { t } from "@/i18n";
-import { useReposStore } from "@/stores/repos";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import Button from "@/components/ui/Button.vue";
 
 const props = defineProps<{ error?: string | null }>();
-const repos = useReposStore();
+const repos = useRepositoriesVM();
 const lock = computed(() => lockedFile(props.error));
 const state = ref<"idle" | "removing" | "removed">("idle");
 const failure = ref<string | null>(null);

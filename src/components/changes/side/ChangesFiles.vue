@@ -4,13 +4,13 @@ import { computed } from "vue";
 import { statusTitle, workTreeLetter } from "@/fileStatus";
 import { useChangesStore } from "@/stores/changes";
 import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import FileTree from "@/components/files/FileTree.vue";
 import type { TreeFile } from "@/fileTree";
 
 const changes = useChangesStore();
 const repo = useRepoStore();
-const repos = useReposStore();
+const repos = useRepositoriesVM();
 
 const files = computed<TreeFile[]>(() =>
   repo.files.map((f) => {

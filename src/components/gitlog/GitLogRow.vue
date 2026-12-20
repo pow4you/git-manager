@@ -5,13 +5,13 @@ import { computed, nextTick, ref, watch } from "vue";
 import type { GitCall } from "@/api";
 import { t } from "@/i18n";
 import { callKey, samePath, useGitLogStore } from "@/stores/gitLog";
-import { useReposStore } from "@/stores/repos";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import Button from "@/components/ui/Button.vue";
 import FoldChevron from "@/components/ui/tree/FoldChevron.vue";
 
 const props = defineProps<{ call: GitCall }>();
 const log = useGitLogStore();
-const repos = useReposStore();
+const repos = useRepositoriesVM();
 const el = ref<HTMLElement | null>(null);
 
 const key = computed(() => callKey(props.call));
