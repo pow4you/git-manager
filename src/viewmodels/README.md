@@ -30,4 +30,6 @@ Any view-model may write the UI stores: `dialogs`, `menu`, `ui`, `notices`, `sid
 
 The dialogs' own `.ts` files (`components/dialogs/*/merge.ts` and the like) stay as screen state. They call a view-model here instead of `api`.
 
-Still open: plain composable or Pinia setup store; how one group asks another to reload.
+Each one is a Pinia setup store: `export const useTagsVM = defineStore("tagsVM", () => { ... })`. `tags.ts` is the template.
+
+Still open: how one group asks another to reload.

@@ -1,16 +1,10 @@
 import { defineStore } from "pinia";
-import { computed, ref, watch } from "vue";
-import type { RemoteTags, Tag } from "@/api";
-import { api } from "@/api";
-import { t } from "@/i18n";
+import { computed, ref } from "vue";
+import type { Tag } from "@/gateway/branches";
+import type { RemoteTags } from "@/gateway/tags";
 import { compareVersions } from "@/tagVersions";
-import { useDialogsStore } from "./dialogs";
 import { useForgeStore } from "./forge";
-import { useNoticesStore } from "./notices";
-import { useOperationsStore } from "./operations";
 import { useRepoStore } from "./repo";
-import { useReposStore } from "./repos";
-import { newest } from "@/newest";
 
 /** Where a tag is: here and on the remote, only here, only on the remote, or different there. */
 export type TagPlace = "both" | "local" | "remote" | "differs" | "unknown";
@@ -26,59 +20,18 @@ export interface TagRow {
   local: Tag | null;
 }
 
-/** Tags of the open repository with what the main remote has, and creating, pushing and deleting them. */
+/**
+ * The tags of the open repository with what the remotes had when last asked. Plain state and
+ * what follows from it; the tags view-model (`@/viewmodels/tags`) fills it.
+ */
 export const useTagsStore = defineStore("tags", () => {
   const repo = useRepoStore();
-  const repos = useReposStore();
-  const notices = useNoticesStore();
   const forge = useForgeStore();
 
+  /** What the remotes had when last asked; null before the first answer or without a repository. */
   const remote = ref<RemoteTags | null>(null);
+  /** The remotes are being asked right now. */
   const checking = ref(false);
-  /** Bumped by every load and check; a cache read never replaces what a newer check found. */
-  const token = newest();
-
-  /** The cached answer of the remotes; no network. */
-  async function load() {
-    const current = repos.current;
-    if (!current) {
-      token.drop();
-      remote.value = null;
-      return;
-    }
-    // While the remotes are being asked, their answer is newer than the cache.
-    if (checking.value) return;
-    const mine = token.begin();
-    try {
-      const found = await api.remoteTags(current.path);
-      if (mine()) remote.value = found;
-    } catch {
-      if (mine()) remote.value = null;
-    }
-  }
-
-  watch(
-    () => repo.branchInfo,
-    () => void load(),
-  );
-
-  /** Asks the remotes again (the refresh button). */
-  async function check() {
-    const current = repos.current;
-    if (!current || checking.value) return;
-    checking.value = true;
-    const mine = token.begin();
-    try {
-      const found = await api.refreshRemoteTags(current.path);
-      if (mine()) remote.value = found;
-      const failed = Object.entries(found.errors);
-      if (failed.length) notices.fail(failed.map(([r, e]) => `${r}: ${e}`).join("\n"));
-    } catch (e) {
-      notices.fail(e);
-    } finally {
-      checking.value = false;
-    }
-  }
 
   /** The remote tags are compared with: the one GitHub uses, else origin, else the first. */
   const mainRemote = computed(() => {
@@ -117,49 +70,5 @@ export const useTagsStore = defineStore("tags", () => {
     return out.sort((a, b) => compareVersions(a.name, b.name));
   });
 
-  function create(target: string, label?: string) {
-    useDialogsStore().open("tag", { target, label });
-  }
-
-  function push(name: string, to: string) {
-    void useOperationsStore().run((r) => api.pushTag(r, to, name));
-  }
-
-  function pushAll(to: string) {
-    void useOperationsStore().run((r) => api.pushAllTags(r, to));
-  }
-
-  /** Deletes the local tag; Undo brings it back. */
-  async function deleteLocal(name: string) {
-    const place = rows.value.find((r) => r.name === name)?.place;
-    const ok = await useDialogsStore().confirm({
-      title: t("tags.delete.title", { name }),
-      message: t(place === "both" ? "tags.delete.messagePushed" : "tags.delete.message", {
-        name,
-        remote: mainRemote.value ?? "",
-      }),
-      command: `git tag -d ${name}`,
-      confirmLabel: t("tags.delete.confirm"),
-      danger: true,
-      note: t("tags.delete.note"),
-    });
-    if (ok) void useOperationsStore().run((r) => api.deleteTag(r, name));
-  }
-
-  /** Deletes the tag on a remote; the local tag stays, so pushing it again undoes this. */
-  async function deleteRemote(name: string, from: string) {
-    const hasLocal = !!repo.branchInfo?.tags.some((x) => x.name === name);
-    const ok = await useDialogsStore().confirm({
-      title: t("tags.deleteRemote.title", { name, remote: from }),
-      message: t("tags.deleteRemote.message", { name, remote: from }),
-      warning: hasLocal ? undefined : t("tags.deleteRemote.noLocal", { name }),
-      command: `git push ${from} --delete refs/tags/${name}`,
-      confirmLabel: t("tags.deleteRemote.confirm"),
-      danger: true,
-      note: hasLocal ? t("tags.deleteRemote.note", { name }) : undefined,
-    });
-    if (ok) void useOperationsStore().run((r) => api.deleteRemoteTag(r, from, name));
-  }
-
-  return { remote, checking, errors, mainRemote, remotes, rows, load, check, create, push, pushAll, deleteLocal, deleteRemote };
+  return { remote, checking, errors, mainRemote, remotes, rows };
 });

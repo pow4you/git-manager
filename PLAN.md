@@ -1224,16 +1224,18 @@ Groups, with the stores each view-model owns:
 `dialogs`, `menu`, `ui`, `notices`, `sidebar` and `sidebarSections` are UI state with no backend group: any view-model may write them. `operations.ts` holds actions of almost every group; each group's step takes its actions out, and the file is gone at the end. `repo` is shared by four groups today; it splits along those lines when the last of them moves.
 
 Steps:
-1. `src/layerRules.test.ts`, in the style of `styleRules.test.ts`: views import no store, `api` value or `@tauri-apps`; stores import no `api` value and no view-model; only the gateway imports Tauri; a view-model calls only its own group's gateway file. Files not moved yet are on an allow-list that each step shortens.
-2. The gateway split and `format.ts`, re-exported from `api.ts` so nothing else changes yet. The five views that use Tauri go through a small `platform` part of the gateway.
-3. One group end to end as the template: tags (a store, a dialog, a sidebar section and 6 backend calls). Then worktrees, queue, undo, accounts, forge, repositories, app, history, changes, branches, sync, and rewrite last, which empties `operations.ts`.
+1. `src/layerRules.test.ts`, in the style of `styleRules.test.ts`: views import no store, `api` value or `@tauri-apps`; stores import no `api` value and no view-model; only the gateway imports Tauri; a view-model calls only its own group's gateway file. Files not moved yet are on an allow-list that each step shortens. **Done 2026-12-20**: the allow-list is a count per rule (`LEFT`, as in `styleProgress.test.ts`) that may only go down; a failing count names its files. Starting counts: 16 files use Tauri outside the gateway, 74 take values from `@/api`, 135 views and 37 dialog/menu files read stores, 22 stores do IO.
+2. The gateway split and `format.ts`, re-exported from `api.ts` so nothing else changes yet. The five views that use Tauri go through a small `platform` part of the gateway. **Done 2026-12-20** for the split: 13 files in `src/gateway/` (`tagsApi`, `branchesApi`, ...), `src/format.ts`, and `api.ts` now only re-exports them. `platform.ts` comes with the first group that needs it.
+3. One group end to end as the template: tags (a store, a dialog, a sidebar section and 6 backend calls). **Done 2026-12-20**: `src/viewmodels/tags.ts` (`useTagsVM`); the tags store keeps only state and its getters; TagsSection, TagRow, CheckTagsButton, the New tag dialog and the tag, remote and commit menus use the view-model. ReleaseRow, the release dialog and the release menu still read the tags store; they move with forge. Then worktrees, queue, undo, accounts, forge, repositories, app, history, changes, branches, sync, and rewrite last, which empties `operations.ts`.
 4. When the backend sends `state-changed` events (the class diagram's target tab), the gateway turns them into store invalidations, and the view-models stop calling `refresh()` after each action.
 
 Same rules as M40: no change in behaviour; `vue-tsc`, `vitest` and the browser build with mock data (`src/dev/mock-ipc.ts`, which mocks at the `invoke` level, so the split does not touch it) pass after each group; one commit per group.
 
 Done when the allow-list is empty.
 
-Open: whether a view-model is a plain composable shared as one instance, or a Pinia setup store kept in `src/viewmodels/` (devtools and one instance for free); how a view-model asks another group to reload after its action (a call into that view-model, or a store's `stale` flag that the owner watches) until step 4 makes it events. The M36 rule that views "read Pinia stores and take only a prop naming the item" becomes: views read view-models, and still take only that prop.
+Decided 2026-12-20: a view-model is a Pinia setup store in `src/viewmodels/`, named `use<Group>VM` with the store id `<group>VM` (devtools and one instance for free, and tests already set up Pinia). Until another group has its view-model, a view-model calls that group's store actions (tags calls `history.selectAndReveal`, `repo.refresh` and `operations.run`).
+
+Open: how a view-model asks another group to reload after its action (a call into that view-model, or a store's `stale` flag that the owner watches) until step 4 makes it events. The M36 rule that views "read Pinia stores and take only a prop naming the item" becomes: views read view-models, and still take only that prop.
 
 ## Appendix: original v1 design (2026-12-08)
 

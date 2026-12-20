@@ -3,7 +3,7 @@ import { t } from "@/i18n";
 import { useForgeStore } from "@/stores/forge";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
-import { useTagsStore } from "@/stores/tags";
+import { useTagsVM } from "@/viewmodels/tags";
 import { linkItem } from "./commit";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
@@ -11,7 +11,7 @@ import { tidy } from "./types";
 
 export function remoteItems(remote: string): MenuEntry[] {
   const ops = useOperationsStore();
-  const tags = useTagsStore();
+  const tags = useTagsVM();
   const gh = useForgeStore().status?.repo ?? null;
   return tidy([
     {

@@ -1,0 +1,228 @@
+// Gateway: GitHub and GitLab: requests, pipelines, releases, avatars, author logins.
+import { invoke } from "@tauri-apps/api/core";
+
+export type ForgeKind = "github" | "gitlab";
+
+/** The repository on GitHub or GitLab that a remote points to. */
+export interface ForgeRepo {
+  kind: ForgeKind;
+  host: string;
+  /** User or organization; on GitLab the namespace, which may hold subgroups. */
+  owner: string;
+  name: string;
+  remote: string;
+  webUrl: string;
+}
+
+export interface PullRequest {
+  number: number;
+  title: string;
+  url: string;
+  head: string;
+  headSha: string;
+  base: string;
+  draft: boolean;
+  author: string;
+  /** The head branch lives in a fork; it is fetched as `pull/<n>/head` to show or check out. */
+  fork: boolean;
+  /** Where review stands. */
+  review: ReviewState;
+}
+
+/** `changes`: changes requested; `waiting`: reviewers asked, no verdict yet. */
+export type ReviewState = "approved" | "changes" | "waiting" | "none";
+
+/** A GitHub workflow that can be started by hand (`workflow_dispatch`). */
+export interface Workflow {
+  /** Its file in .github/workflows, the API's id for it. */
+  file: string;
+  name: string;
+}
+
+/** What a new pipeline run can use: GitHub's manual workflows (none on GitLab), the forge's branches. */
+export interface RunChoices {
+  workflows: Workflow[];
+  branches: string[];
+  /** GitLab: .gitlab-ci.yml exists. */
+  ciFile: boolean;
+}
+
+/** One pipeline run: a GitHub Actions workflow run or a GitLab pipeline. */
+export interface Pipeline {
+  id: number;
+  number: number;
+  /** The workflow's name (GitLab: the pipeline's name, else what started it). */
+  name: string;
+  branch: string;
+  sha: string;
+  state: PipelineState;
+  url: string;
+  /** ISO 8601. */
+  startedAt: string;
+  /** ISO 8601; its end once it has finished. */
+  updatedAt: string;
+}
+
+export type PipelineState = "queued" | "running" | "waiting" | "success" | "failure" | "canceled" | "skipped";
+
+export interface Release {
+  /** GitHub's id; 0 on GitLab, where the tag names the release. */
+  id: number;
+  tag: string;
+  name: string;
+  draft: boolean;
+  prerelease: boolean;
+  /** Published, or made for a draft (ISO 8601). */
+  date: string;
+  url: string;
+  /** The files handed out with it, without the forge's own source archives. */
+  files: ReleaseFile[];
+  /** Workflow runs or pipelines its tag started, newest first; read for drafts and the newest
+   * release only. */
+  runs: Pipeline[];
+}
+
+/** One file of a release: a GitHub asset or a GitLab asset link. */
+export interface ReleaseFile {
+  id: number;
+  name: string;
+  /** Bytes; null on GitLab, whose links do not say. */
+  size: number | null;
+  /** Downloads so far; null on GitLab. */
+  downloads: number | null;
+  url: string;
+}
+
+/** Files from this computer to attach to a draft release. */
+export interface AttachFiles {
+  /** The release (GitHub's id). */
+  id: number;
+  paths: string[];
+  /** Replace files of the same name; otherwise such a name is refused. */
+  replace: boolean;
+  /** Add a SHA256SUMS file listing the files sent. */
+  checksums: boolean;
+}
+
+/** A file picked to attach, as the attach check sees it. */
+export interface LocalFile {
+  path: string;
+  name: string;
+  size: number;
+  /** Last changed before the tag's commit was made. */
+  older: boolean;
+}
+
+/** Whether picked files can be built from the tag: HEAD is its commit, nothing tracked changed. */
+export interface AttachCheck {
+  headIsTag: boolean;
+  dirty: boolean;
+  files: LocalFile[];
+}
+
+/** How far an upload is (the `release-upload` event). */
+export interface UploadProgress {
+  file: string;
+  /** Its place among the files (from 0), and how many there are. */
+  index: number;
+  count: number;
+  sent: number;
+  total: number;
+}
+
+export interface ReleaseDraft {
+  previous: string | null;
+  notes: string;
+  commits: number;
+  /** The forge remote has the tag; when not, it is pushed first. */
+  onRemote: boolean;
+  remote: string;
+  /** GitHub keeps new releases as drafts; GitLab publishes them right away. */
+  drafts: boolean;
+}
+
+export interface NewRelease {
+  tag: string;
+  name: string;
+  notes: string;
+  prerelease: boolean;
+  publish: boolean;
+  /** GitLab: files sent to the package registry before the release is made, then linked. */
+  files?: string[];
+  checksums?: boolean;
+}
+
+export interface Checks {
+  state: "success" | "failure" | "pending" | "none";
+  passed: number;
+  failed: number;
+  pending: number;
+  url: string | null;
+}
+
+export interface BranchChecks {
+  branch: string;
+  sha: string;
+  checks: Checks;
+}
+
+export interface ForgeStatus {
+  repo: ForgeRepo | null;
+  login: string | null;
+  prs: PullRequest[];
+  checks: BranchChecks[];
+  /** The repository's default branch on the forge. */
+  defaultBranch: string | null;
+  error: string | null;
+  /** When requests and checks were read (Unix seconds). */
+  fetchedAt: number | null;
+  /** They come from the copy saved on disk, not from the forge just now. */
+  stale: boolean;
+  /** Recent runs on the checked-out and the default branch, newest first. */
+  pipelines?: Pipeline[];
+  /** Releases, newest first. */
+  releases?: Release[];
+  /** Why pipelines or releases could not be loaded. */
+  extrasError?: string | null;
+}
+
+export interface PrDraft {
+  title: string;
+  body: string;
+  commits: number;
+  unpushed: number;
+  onRemote: boolean;
+  remote: string;
+}
+
+export const forgeApi = {
+  forgeAvatar: (login: string, host?: string) => invoke<string | null>("forge_avatar", { login, host }),
+  /** GitHub logins for the authors of these rows (`[hash, email]`), keyed by lower-case email. */
+  authorLogins: (repo: string, rows: [string, string][]) =>
+    invoke<Record<string, string>>("author_logins", { repo, rows }),
+  forgeStatus: (repo: string) => invoke<ForgeStatus>("forge_status", { repo }),
+  cachedForgeStatus: (repo: string) => invoke<ForgeStatus | null>("cached_forge_status", { repo }),
+  forgeSignInAgain: (repo: string) => invoke<null>("forge_sign_in_again", { repo }),
+  /** Signs in as the repository's login; Git Credential Manager shows its window when it has to. */
+  forgeSignIn: (repo: string) => invoke<null>("forge_sign_in", { repo }),
+  pushBranch: (repo: string, branch: string) => invoke<string>("push_branch", { repo, branch }),
+  prDraft: (repo: string, head: string, base: string) => invoke<PrDraft>("pr_draft", { repo, head, base }),
+  createPr: (repo: string, head: string, base: string, title: string, body: string, draft: boolean) =>
+    invoke<PullRequest>("create_pr", { repo, head, base, title, body, draft }),
+  fetchRequestHead: (repo: string, number: number) => invoke<string>("fetch_request_head", { repo, number }),
+  checkOutForkRequest: (repo: string, number: number) => invoke<string>("check_out_fork_request", { repo, number }),
+  runPipelineAgain: (repo: string, id: number) => invoke<string>("run_pipeline_again", { repo, id }),
+  pipelineChoices: (repo: string) => invoke<RunChoices>("pipeline_choices", { repo }),
+  runPipeline: (repo: string, workflow: string | null, branch: string) => invoke<string>("run_pipeline", { repo, workflow, branch }),
+  /** A pipeline file from a starter (GitHub: a workflow called `name`); its path in the work tree. */
+  createWorkflow: (repo: string, name: string) => invoke<string>("create_workflow", { repo, name }),
+  releaseDraft: (repo: string, tag: string) => invoke<ReleaseDraft>("release_draft", { repo, tag }),
+  createRelease: (repo: string, release: NewRelease) => invoke<Release>("create_release", { repo, release }),
+  publishRelease: (repo: string, id: number) => invoke<Release>("publish_release", { repo, id }),
+  deleteReleaseDraft: (repo: string, id: number) => invoke<null>("delete_release_draft", { repo, id }),
+  attachReleaseFiles: (repo: string, attach: AttachFiles) => invoke<Release>("attach_release_files", { repo, attach }),
+  checkReleaseFiles: (repo: string, tag: string, paths: string[]) =>
+    invoke<AttachCheck>("check_release_files", { repo, tag, paths }),
+  cancelReleaseUpload: () => invoke<null>("cancel_release_upload"),
+  deleteReleaseFile: (repo: string, id: number, file: number) => invoke<Release>("delete_release_file", { repo, id, file }),
+};

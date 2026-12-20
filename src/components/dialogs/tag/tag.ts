@@ -1,24 +1,17 @@
 import { computed, reactive, ref, watch } from "vue";
-import { api } from "@/api";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useNoticesStore } from "@/stores/notices";
-import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
-import { useTagsStore } from "@/stores/tags";
-import { nextVersion } from "@/tagVersions";
+import { useTagsVM } from "@/viewmodels/tags";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 
 /** New tag: its name, whether it is annotated and with what message, and pushing it. */
 function create(request: DialogRequest<"tag">) {
   const dialogs = useDialogsStore();
-  const repo = useRepoStore();
-  const repos = useReposStore();
-  const tags = useTagsStore();
+  const tags = useTagsVM();
   const { busy, error, run } = dialogTask();
 
-  const name = ref(nextVersion((repo.branchInfo?.tags ?? []).map((x) => x.name)));
+  const name = ref(tags.nextName());
   const annotated = ref(true);
   const message = ref(name.value);
   const messageEdited = ref(false);
@@ -40,12 +33,8 @@ function create(request: DialogRequest<"tag">) {
     name,
     async (n) => {
       const mine = token.begin();
-      if (!n.trim() || !repos.current) {
-        nameProblem.value = null;
-        return;
-      }
       try {
-        const p = await api.tagNameProblem(repos.current.path, n);
+        const p = await tags.nameProblem(n);
         if (mine()) nameProblem.value = p;
       } catch {
         if (mine()) nameProblem.value = null;
@@ -64,15 +53,13 @@ function create(request: DialogRequest<"tag">) {
 
   const close = () => dialogs.close(request);
   async function submit() {
-    const current = repos.current;
-    if (busy.value || !current || blocked.value) return;
+    if (busy.value || blocked.value) return;
     const n = name.value.trim();
     await run(async () => {
-      const done = await api.createTag(current.path, n, request.target, annotated.value ? message.value.trim() || n : "");
+      const done = await tags.createTag(n, request.target, annotated.value ? message.value.trim() || n : "");
+      if (done === null) return;
       close();
-      useNoticesStore().say(done);
-      await repo.refresh();
-      if (push.value && pushTo) tags.push(n, pushTo);
+      await tags.created(done, n, push.value ? pushTo : null);
     });
   }
 

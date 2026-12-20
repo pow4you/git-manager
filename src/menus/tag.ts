@@ -6,9 +6,8 @@ import { useForgeStore } from "@/stores/forge";
 import { useHistoryStore } from "@/stores/history";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
 import type { TagRow } from "@/stores/tags";
-import { useTagsStore } from "@/stores/tags";
+import { useTagsVM } from "@/viewmodels/tags";
 import { useWorktreesStore } from "@/stores/worktrees";
 import { copyShaItem } from "./commit";
 import { ICONS } from "./icons";
@@ -16,16 +15,15 @@ import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 
 export function tagItems(row: TagRow): MenuEntry[] {
-  const tags = useTagsStore();
+  const tags = useTagsVM();
   const ops = useOperationsStore();
-  const repo = useRepoStore();
   const history = useHistoryStore();
   const dialogs = useDialogsStore();
   const name = row.name;
   const hash = row.hash;
   const remotes = tags.remotes;
-  const theirs = (remote: string) => tags.remote?.remotes[remote]?.[name] !== undefined;
-  const inGraph = !!hash && !!repo.graph?.rows.some((r) => r.hash === hash);
+  const theirs = (remote: string) => tags.onRemote(name, remote);
+  const inGraph = tags.inGraph(hash);
   const noRemote = remotes.length ? false : t("menus.tag.noRemote");
 
   const items: MenuEntry[] = [];
@@ -92,7 +90,7 @@ export function tagItems(row: TagRow): MenuEntry[] {
         label: remote,
         hint: t("menus.tag.deleteRemoteHint", { remote }),
         command: `git push ${remote} --delete refs/tags/${name}`,
-        disabled: (theirs(remote) || !tags.remote?.checked ? false : t("menus.tag.notOnRemote", { remote })) as string | false,
+        disabled: (theirs(remote) || !tags.checked ? false : t("menus.tag.notOnRemote", { remote })) as string | false,
         run: () => void tags.deleteRemote(name, remote),
       })),
     ],

@@ -1,0 +1,170 @@
+// Gateway: The graph, commit detail, file diffs of a commit, search.
+import { invoke } from "@tauri-apps/api/core";
+
+/** A commit found by `searchCommits`. */
+/** Graph search: the matching commits, in no order. */
+export interface GraphSearch {
+  hashes: string[];
+  /** More commits matched than were asked for. */
+  truncated: boolean;
+}
+
+export interface CommitHit {
+  hash: string;
+  subject: string;
+  author: string;
+  /** Committer date, unix seconds. */
+  date: number;
+}
+
+export interface RefLabel {
+  name: string;
+  kind: "head" | "local" | "remote" | "tag";
+  /** On a commit inside a folded merge; shown on the merge row, greyed. */
+  folded?: boolean;
+}
+
+export type Segment = [number, number];
+
+export interface Row {
+  hash: string;
+  parents: string[];
+  author: string;
+  email: string;
+  time: number;
+  subject: string;
+  /** The message has more than its subject line. */
+  hasBody: boolean;
+  col: number;
+  top: Segment[];
+  bottom: Segment[];
+  /** Columns whose line in the top or bottom half is dotted (a stash's line to its base). */
+  dottedTop: number[];
+  dottedBottom: number[];
+  refs: RefLabel[];
+  /** A folded merge: how many commits it hides. */
+  folded: number | null;
+  /** A stash shown as a row above the commit it was made on. */
+  stash: { name: string; branch: string | null } | null;
+  /** A shallow clone's history stops at this commit: its parents were not downloaded. */
+  shallow?: boolean;
+}
+
+export interface Graph {
+  rows: Row[];
+  maxCols: number;
+  truncated: boolean;
+}
+
+/** What a graph request holds and asks for. */
+export interface GraphRequest {
+  /** Rows wanted in all. */
+  want: number;
+  /** The rows held: while their key still holds, only rows after them come back. */
+  have?: { key: string; rows: number } | null;
+  /** Load until one of these commits is a row (plus some rows below it). */
+  until?: string[];
+}
+
+/** Rows of the graph from `from` on: keep the rows held before `from`, drop the rest. */
+export interface GraphPage {
+  /** Names what the rows were laid out from (ref tips, HEAD, uncommitted changes, folds, stashes). */
+  key: string;
+  from: number;
+  rows: Row[];
+  maxCols: number;
+  /** Older commits exist below the last row. */
+  truncated: boolean;
+}
+
+/** Added and deleted lines of one file; binary files have no counts. */
+export interface LineCount {
+  added: number;
+  deleted: number;
+  binary: boolean;
+  /** Stopped at a limit (very large untracked files). */
+  capped: boolean;
+}
+
+export interface FileChange {
+  status: string;
+  path: string;
+  oldPath: string | null;
+  lines: LineCount | null;
+}
+
+export interface CommitDetail {
+  hash: string;
+  parents: string[];
+  author: string;
+  email: string;
+  time: number;
+  committer: string;
+  commitTime: number;
+  message: string;
+  files: FileChange[];
+}
+
+export interface DiffLine {
+  kind: " " | "+" | "-";
+  text: string;
+  oldNo: number | null;
+  newNo: number | null;
+  noNewline: boolean;
+}
+
+export interface Hunk {
+  id: string;
+  header: string;
+  oldStart: number;
+  oldCount: number;
+  newStart: number;
+  newCount: number;
+  lines: DiffLine[];
+}
+
+export interface Section {
+  hunks: Hunk[];
+  binary: boolean;
+}
+
+export interface CommitFileDiff {
+  path: string;
+  section: Section;
+  tooLarge: boolean;
+  text: boolean;
+  /** Set for merge commits: the parent the diff is against. */
+  firstParent: string | null;
+}
+
+/** Hash of the graph's pseudo row for uncommitted changes. */
+export const WORK_TREE = "worktree";
+
+/** The start of the error of a read that needs file contents a partial clone has not downloaded (`git::NOT_DOWNLOADED`). */
+export const NOT_DOWNLOADED = "not-downloaded";
+
+export const historyApi = {
+  /** A page of the graph; see `GraphRequest` and `GraphPage`. */
+  loadGraph: (repo: string, req: GraphRequest, folded: string[], stashes: boolean) =>
+    invoke<GraphPage>("load_graph", {
+      repo,
+      want: req.want,
+      haveKey: req.have?.key ?? null,
+      haveRows: req.have?.rows ?? null,
+      until: req.until ?? null,
+      folded,
+      stashes,
+    }),
+  /** Commits whose message or author contains the text, or that it names by SHA; newest first. */
+  searchCommits: (repo: string, query: string, limit?: number) =>
+    invoke<CommitHit[]>("search_commits", { repo, query, limit }),
+  /** Files tracked in the index, repository-relative. */
+  listFiles: (repo: string) => invoke<string[]>("list_files", { repo }),
+  graphSearch: (repo: string, query: string, diffs: boolean, limit?: number) =>
+    invoke<GraphSearch>("graph_search", { repo, query, diffs, limit }),
+  commitDetail: (repo: string, hash: string) =>
+    invoke<CommitDetail>("commit_detail", { repo, hash }),
+  /** Fails with an error starting with `NOT_DOWNLOADED` in a partial clone that lacks the contents, unless `download`. */
+  commitFileDiff: (repo: string, hash: string, path: string, oldPath: string | null, download = false) =>
+    invoke<CommitFileDiff>("commit_file_diff", { repo, hash, path, oldPath, download }),
+};

@@ -11,7 +11,7 @@ import { useNoticesStore } from "@/stores/notices";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
-import { useTagsStore } from "@/stores/tags";
+import { useTagsVM } from "@/viewmodels/tags";
 import { useUiStore } from "@/stores/ui";
 import { useWorktreesStore } from "@/stores/worktrees";
 import { ICONS } from "./icons";
@@ -194,7 +194,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
       label: t("menus.commit.createTag"),
       hint: t("menus.commit.createTagHint"),
       command: `git tag -a <name> ${short}`,
-      run: () => useTagsStore().create(row.hash, `${short} ${row.subject}`),
+      run: () => useTagsVM().create(row.hash, `${short} ${row.subject}`),
     },
     {
       icon: ICONS.openWorktree,
