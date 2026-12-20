@@ -1,6 +1,6 @@
 // Dev only: lets the UI run in a plain browser (`pnpm dev`, no Tauri) using backend output
 // recorded from a real repository. Regenerate fixture.json with the `dump_ui_fixture` test in
-// src-tauri/src/fixture_tests.rs. Writes only pretend to succeed; reshape keeps a little state
+// src-tauri/src/checks/fixture_tests.rs. Writes only pretend to succeed; reshape keeps a little state
 // so the operation bar and undo button can be seen.
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";

@@ -1,4 +1,4 @@
-// Dev only: a copy of the backend's lane layout (src-tauri/src/graph.rs: Layout, fold,
+// Dev only: a copy of the backend's lane layout (src-tauri/src/services/history/graph.rs: Layout, fold,
 // insert_stashes), so the mock can show folded merges and stash rows like the real app.
 import type { RefLabel, Row, Segment } from "../api";
 

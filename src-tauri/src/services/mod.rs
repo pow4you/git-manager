@@ -7,9 +7,22 @@
 //! A group with state gets a struct here, in [`AppServices`], which the app keeps as Tauri managed
 //! state and the commands reach with `State<'_, AppServices>`.
 //!
-//! Groups move here one at a time; until then they are modules at the top of the crate.
+//! Every group has its folder here (see `README.md`). A group not converted yet is still functions
+//! on paths, which the rest of the crate reaches by their old names (`crate::graph`, see `lib.rs`).
 
+pub mod accounts;
+pub mod app;
+pub mod branches;
+pub mod changes;
+pub mod forge;
+pub mod history;
+pub mod queue;
+pub mod repositories;
+pub mod rewrite;
+pub mod sync;
 pub mod tags;
+pub mod undo;
+pub mod worktrees;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

@@ -1,0 +1,19 @@
+# Commands
+
+What the frontend can call (`invoke("create_tag", ...)` in `src/gateway/`). One file per group.
+
+A command is a thin adapter, a few lines:
+1. takes the arguments the frontend sends,
+2. gets the repository's context from `AppServices`,
+3. calls one service function off the main thread (`blocking`),
+4. returns its result, or an error string the frontend shows.
+
+No work of its own. `checks/layer_rules.rs` counts the commands that still do some.
+
+Each group's file has a test that sends real IPC calls through Tauri's mock runtime (`testing` in `mod.rs`), so argument names and errors are checked as the frontend sees them.
+
+| File | Status |
+|---|---|
+| `tags.rs` | done |
+
+The other groups' commands are still in `lib.rs` until their group is converted.

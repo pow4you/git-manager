@@ -12,8 +12,7 @@
 //! what is left. The rework is done when every count is 0. The frontend has the same kind of
 //! test in `src/layerRules.test.ts`.
 //!
-//! Test code is not checked: inline `#[cfg(test)] mod … {` blocks, `fixture_tests.rs` and
-//! `test_git.rs`.
+//! Test code is not checked: inline `#[cfg(test)] mod … {` blocks and the tests in `checks/`.
 
 use std::fs;
 use std::path::Path;
@@ -48,10 +47,10 @@ const LEFT: &[(&str, usize)] = &[
 /// Statics that stay, as `path:NAME` (the path under `src/`).
 const STATICS_ALLOWED: &[(&str, &str)] = &[
     // The `log` crate takes only a `'static` logger.
-    ("logging.rs:LOGGER", "the log crate needs a 'static logger"),
+    ("core/logging.rs:LOGGER", "the log crate needs a 'static logger"),
     // The panic hook runs without the app's state.
     (
-        "feedback.rs:CRASH_DIR",
+        "services/app/feedback.rs:CRASH_DIR",
         "the panic hook has nothing else to reach",
     ),
 ];
@@ -59,23 +58,23 @@ const STATICS_ALLOWED: &[(&str, &str)] = &[
 /// Files that may keep their own JSON files, by their path under `src/`.
 const JSON_ALLOWED: &[(&str, &str)] = &[
     (
-        "reshape.rs",
+        "services/rewrite/reshape.rs",
         "operation state in the git dir stays there (decided 2026-12-20)",
     ),
     (
-        "undo.rs",
+        "services/undo/undo.rs",
         "undo and redo in the git dir stay there (decided 2026-12-20)",
     ),
     (
-        "repo_state.rs",
+        "core/repo_state.rs",
         "read_json and write_json for the git dir's state folder; their callers are counted",
     ),
     (
-        "feedback.rs",
+        "services/app/feedback.rs",
         "crash reports are written by the panic hook, before any store is open",
     ),
     (
-        "ide.rs",
+        "services/app/ide.rs",
         "reads the IDEs' own product-info.json and package.json",
     ),
 ];
@@ -109,7 +108,7 @@ fn sources() -> Vec<Source> {
                 .replace('\\', "/");
             if matches!(
                 rel.as_str(),
-                "fixture_tests.rs" | "test_git.rs" | "layer_rules.rs"
+                "checks/fixture_tests.rs" | "checks/test_git.rs" | "checks/layer_rules.rs"
             ) {
                 continue;
             }
@@ -127,7 +126,7 @@ fn git_outside_runner(files: &[Source]) -> Vec<String> {
         Regex::new(r#"Command::new\(\s*(?:"git"|&?\s*(?:crate::)?git::program)"#).unwrap();
     files
         .iter()
-        .filter(|f| f.path != "git.rs" && starts_git.is_match(&f.code))
+        .filter(|f| f.path != "core/git.rs" && starts_git.is_match(&f.code))
         .map(|f| f.path.clone())
         .collect()
 }
@@ -148,7 +147,7 @@ fn reshape_helpers(files: &[Source]) -> Vec<String> {
     let path = Regex::new(r"reshape::(\w+)").unwrap();
     files
         .iter()
-        .filter(|f| f.path != "reshape.rs")
+        .filter(|f| f.path != "services/rewrite/reshape.rs")
         .filter_map(|f| {
             let mut used: Vec<&str> = list
                 .captures_iter(&f.code)
@@ -287,7 +286,7 @@ fn git_calls_without_ctx(files: &[Source]) -> Vec<String> {
     let imports = Regex::new(r"use crate::git::(?:\{([^}]*)\}|(\w+);)").unwrap();
     files
         .iter()
-        .filter(|f| f.path != "git.rs" && f.path != "repo_ctx.rs")
+        .filter(|f| f.path != "core/git.rs" && f.path != "core/repo_ctx.rs")
         .filter(|f| {
             let imported: Vec<String> = imports
                 .captures_iter(&f.code)
@@ -326,7 +325,7 @@ fn check(rule: &str, found: Vec<String>) {
     assert_eq!(
         found.len(),
         left,
-        "{rule} went down to {}: set it to {} in LEFT in src-tauri/src/layer_rules.rs{list}",
+        "{rule} went down to {}: set it to {} in LEFT in src-tauri/src/checks/layer_rules.rs{list}",
         found.len(),
         found.len()
     );
@@ -367,9 +366,9 @@ fn finds_the_source_files() {
     let files = sources();
     assert!(files.len() > 50, "only {} files", files.len());
     assert!(files.iter().any(|f| f.path == "lib.rs"));
-    assert!(files.iter().any(|f| f.path == "forge/http.rs"));
+    assert!(files.iter().any(|f| f.path == "services/forge/http.rs"));
     // Test modules are cut off: undo.rs ends with one.
-    let undo = files.iter().find(|f| f.path == "undo.rs").unwrap();
+    let undo = files.iter().find(|f| f.path == "services/undo/undo.rs").unwrap();
     assert!(!undo.code.contains("#[cfg(test)]"));
 }
 
@@ -401,7 +400,7 @@ fn reads_the_rules_on_samples() {
         0
     );
     assert_eq!(
-        git_outside_runner(&src("git.rs", r#"Command::new("git")"#)).len(),
+        git_outside_runner(&src("core/git.rs", r#"Command::new("git")"#)).len(),
         0
     );
     assert_eq!(
@@ -424,7 +423,7 @@ fn reads_the_rules_on_samples() {
     );
     assert_eq!(
         statics(&src(
-            "logging.rs",
+            "core/logging.rs",
             "static LOGGER: OnceLock<L> = OnceLock::new();"
         ))
         .len(),
@@ -439,7 +438,7 @@ fn reads_the_rules_on_samples() {
         1
     );
     assert_eq!(
-        own_json_files(&src("undo.rs", "fs::write(p, serde_json::to_string(&v)?)")).len(),
+        own_json_files(&src("services/undo/undo.rs", "fs::write(p, serde_json::to_string(&v)?)")).len(),
         0
     );
     let git_call = "let out = git::run(repo, &[\"status\"])?;";

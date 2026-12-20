@@ -5,7 +5,7 @@
 //! with [`blocking`](crate::blocking), and returns its result. No work of its own: the
 //! `commands_with_work` rule in `layer_rules.rs` counts the ones that still do some.
 //!
-//! Groups move here one at a time; until then their commands are in `lib.rs`.
+//! The groups not converted yet still have their commands in `lib.rs`.
 
 pub mod tags;
 

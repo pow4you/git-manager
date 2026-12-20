@@ -22,58 +22,31 @@
 // The crate docs link to its private modules, which `--document-private-items` renders.
 #![allow(rustdoc::private_intra_doc_links)]
 
-mod archive;
-mod authors;
-mod autosync;
-mod bench;
+mod checks;
 mod commands;
-mod branches;
-mod branching;
-mod changes;
-mod cleanup;
-mod cloning;
-mod commit_plan;
-mod commits;
-mod detached;
-mod facts;
-mod feedback;
-mod find;
-mod forge;
-mod git;
-mod graph;
-mod hub;
-mod ide;
-mod logging;
-mod merge;
-mod nesting;
-mod numstat;
-mod precheck;
-mod profiles;
-mod queue;
-mod redact;
-mod redate;
-mod repos;
-mod repo_ctx;
-mod repo_state;
-mod reshape;
-mod resplit;
-mod settings;
-mod suggest;
-mod symbols;
+mod core;
 mod services;
-mod sync;
-mod titlebar;
-mod undo;
-mod updates;
-mod watch;
-mod worktrees;
 
+// Every module under its old name (`crate::graph`), so moving the files into their folders
+// changed no code. Each group's conversion (backend rework, step 3) switches its callers to
+// the folder paths and drops its line here.
 #[cfg(test)]
-mod fixture_tests;
-#[cfg(test)]
-mod layer_rules;
-#[cfg(test)]
-mod test_git;
+use checks::test_git;
+use checks::bench;
+use crate::core::{git, logging, redact, repo_ctx, repo_state};
+use services::accounts::profiles;
+use services::app::{feedback, ide, settings, titlebar, updates};
+use services::branches::{branches, branching, cleanup, nesting};
+use services::changes::engine as commit_plan;
+use services::changes::{changes, facts, suggest, symbols};
+use services::forge::{self as forge, authors};
+use services::history::{find, graph, numstat};
+use services::queue::queue;
+use services::repositories::{cloning, hub, repos};
+use services::rewrite::{commits, detached, merge, precheck, redate, reshape, resplit};
+use services::sync::{autosync, sync, watch};
+use services::undo::{archive, undo};
+use services::worktrees::worktrees;
 
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};

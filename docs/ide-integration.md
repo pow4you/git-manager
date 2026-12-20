@@ -1,6 +1,6 @@
 # Opening files in the IDE
 
-Detection (`src-tauri/src/ide.rs`) looks in Program Files (and its `JetBrains` folder), `%LOCALAPPDATA%\Programs`, JetBrains Toolbox (`%LOCALAPPDATA%\JetBrains\Toolbox\apps` and its `scripts` folder) and PATH; on macOS in `/Applications` and `~/Applications`. The newest version of each product wins. Without a choice in Settings the app uses WebStorm if installed, else the first IDE found. `cargo test show_detected_ides -- --ignored --nocapture` prints what this machine has.
+Detection (`src-tauri/src/services/app/ide.rs`) looks in Program Files (and its `JetBrains` folder), `%LOCALAPPDATA%\Programs`, JetBrains Toolbox (`%LOCALAPPDATA%\JetBrains\Toolbox\apps` and its `scripts` folder) and PATH; on macOS in `/Applications` and `~/Applications`. The newest version of each product wins. Without a choice in Settings the app uses WebStorm if installed, else the first IDE found. `cargo test show_detected_ides -- --ignored --nocapture` prints what this machine has.
 
 How a file at a line is opened:
 

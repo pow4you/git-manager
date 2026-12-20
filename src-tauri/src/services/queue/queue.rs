@@ -821,7 +821,7 @@ mod tests {
     #[test]
     fn identifier_matches_the_tauri_config() {
         assert!(
-            include_str!("../tauri.conf.json")
+            include_str!("../../../tauri.conf.json")
                 .contains(&format!("\"identifier\": \"{IDENTIFIER}\""))
         );
     }

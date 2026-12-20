@@ -12,6 +12,7 @@
 //! fill`, for the login the repo is pinned to, and is kept in memory only.
 
 pub mod auth;
+pub mod authors;
 pub mod cache;
 pub mod github;
 pub mod gitlab;
