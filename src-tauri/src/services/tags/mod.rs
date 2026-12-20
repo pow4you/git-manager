@@ -11,13 +11,11 @@
 //! puts it back.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::git;
-use crate::git::rev;
-use crate::repo_state::{ensure_idle, now, read_json, state_dir, write_json};
+use crate::repo_ctx::RepoCtx;
+use crate::repo_state::{ensure_idle, now, read_json, write_json};
 use crate::undo::{self, RefChange};
 
 /// The tags one remote has: name to the object it points at (a tag object for annotated tags).
@@ -37,20 +35,17 @@ pub struct RemoteTags {
 /// Environment for calls nobody asked for: no sign-in window.
 const QUIET: &[(&str, &str)] = &[("GCM_INTERACTIVE", "never")];
 
-fn cache_file(repo: &Path) -> Result<std::path::PathBuf, String> {
-    Ok(state_dir(repo)?.join("remote-tags.json"))
+fn cache_file(ctx: &RepoCtx) -> Result<std::path::PathBuf, String> {
+    Ok(ctx.state_dir()?.join("remote-tags.json"))
 }
 
 /// Local tags: name to object.
-fn local(repo: &Path) -> BTreeMap<String, String> {
-    git::try_run(
-        repo,
-        &[
-            "for-each-ref",
-            "--format=%(refname:strip=2) %(objectname)",
-            "refs/tags/",
-        ],
-    )
+fn local(ctx: &RepoCtx) -> BTreeMap<String, String> {
+    ctx.try_run(&[
+        "for-each-ref",
+        "--format=%(refname:strip=2) %(objectname)",
+        "refs/tags/",
+    ])
     .unwrap_or_default()
     .lines()
     .filter_map(|l| l.split_once(' '))
@@ -70,20 +65,21 @@ fn parse_ls_remote(out: &str) -> BTreeMap<String, String> {
 }
 
 /// The last answer of the remotes, with the local tags as they are now. No network.
-pub fn remote_tags(repo: &Path) -> RemoteTags {
-    let mut cached: RemoteTags = cache_file(repo)
+pub fn remote_tags(ctx: &RepoCtx) -> RemoteTags {
+    let mut cached: RemoteTags = cache_file(ctx)
         .ok()
         .and_then(|f| read_json(&f))
         .unwrap_or_default();
-    cached.local = local(repo);
+    cached.local = local(ctx);
     cached
 }
 
 /// Ask every remote for its tags and keep the answer. A remote that cannot be reached keeps its
 /// last answer and is listed in `errors`.
-pub fn refresh(repo: &Path) -> RemoteTags {
-    let mut tags = remote_tags(repo);
-    let remotes: Vec<String> = git::try_run(repo, &["remote"])
+pub fn refresh(ctx: &RepoCtx) -> RemoteTags {
+    let mut tags = remote_tags(ctx);
+    let remotes: Vec<String> = ctx
+        .try_run(&["remote"])
         .unwrap_or_default()
         .lines()
         .map(str::trim)
@@ -93,7 +89,7 @@ pub fn refresh(repo: &Path) -> RemoteTags {
     tags.remotes.retain(|r, _| remotes.contains(r));
     tags.errors.clear();
     for remote in remotes {
-        match git::run_env(repo, &["ls-remote", "--tags", "--refs", &remote], QUIET) {
+        match ctx.run_env(&["ls-remote", "--tags", "--refs", &remote], QUIET) {
             Ok(out) => {
                 tags.remotes.insert(remote, parse_ls_remote(&out));
             }
@@ -106,7 +102,7 @@ pub fn refresh(repo: &Path) -> RemoteTags {
     for (remote, e) in &tags.errors {
         log::warn!("git ls-remote --tags {remote} failed: {e}");
     }
-    match cache_file(repo).and_then(|f| write_json(&f, &tags)) {
+    match cache_file(ctx).and_then(|f| write_json(&f, &tags)) {
         Ok(()) => {}
         Err(e) => log::warn!("could not keep the remote tags: {e}"),
     }
@@ -114,15 +110,18 @@ pub fn refresh(repo: &Path) -> RemoteTags {
 }
 
 /// Why `name` cannot be a new tag, if it cannot.
-pub fn name_problem(repo: &Path, name: &str) -> Option<String> {
+pub fn name_problem(ctx: &RepoCtx, name: &str) -> Option<String> {
     let name = name.trim();
     if name.is_empty() {
         return Some("Give the tag a name.".into());
     }
-    if git::run(repo, &["check-ref-format", &format!("refs/tags/{name}")]).is_err() {
+    if ctx
+        .run(&["check-ref-format", &format!("refs/tags/{name}")])
+        .is_err()
+    {
         return Some(format!("\"{name}\" is not a valid tag name."));
     }
-    if rev(repo, &format!("refs/tags/{name}")).is_some() {
+    if ctx.rev(&format!("refs/tags/{name}")).is_some() {
         return Some(format!("A tag named {name} already exists."));
     }
     None
@@ -130,29 +129,30 @@ pub fn name_problem(repo: &Path, name: &str) -> Option<String> {
 
 /// Tag `target`. With a message the tag is annotated (`git tag -a`), without one it is
 /// lightweight. Recorded in the undo log.
-pub fn create(repo: &Path, name: &str, target: &str, message: &str) -> Result<String, String> {
-    ensure_idle(repo)?;
+pub fn create(ctx: &RepoCtx, name: &str, target: &str, message: &str) -> Result<String, String> {
+    ensure_idle(ctx.path())?;
     let name = name.trim();
-    if let Some(why) = name_problem(repo, name) {
+    if let Some(why) = name_problem(ctx, name) {
         return Err(why);
     }
-    let commit = rev(repo, &format!("{target}^{{commit}}"))
+    let commit = ctx
+        .rev(&format!("{target}^{{commit}}"))
         .ok_or_else(|| format!("{target} is not a commit."))?;
     let message = message.trim();
     if message.is_empty() {
-        git::run(repo, &["tag", name, &commit])?;
+        ctx.run(&["tag", name, &commit])?;
     } else {
-        git::run(repo, &["tag", "-a", name, "-m", message, &commit])?;
+        ctx.run(&["tag", "-a", name, "-m", message, &commit])?;
     }
-    let after = rev(repo, &format!("refs/tags/{name}"));
+    let after = ctx.rev(&format!("refs/tags/{name}"));
     let change = RefChange {
         name: format!("refs/tags/{name}"),
         before: None,
         after,
     };
-    if let Err(e) = undo::record(repo, &format!("Create tag {name}"), vec![change]) {
+    if let Err(e) = undo::record(ctx.path(), &format!("Create tag {name}"), vec![change]) {
         // Without its undo entry the tag is not made at all.
-        let _ = git::run(repo, &["tag", "-d", name]);
+        let _ = ctx.run(&["tag", "-d", name]);
         return Err(e);
     }
     Ok(format!(
@@ -162,9 +162,10 @@ pub fn create(repo: &Path, name: &str, target: &str, message: &str) -> Result<St
 }
 
 /// Delete a local tag; Undo brings it back.
-pub fn delete(repo: &Path, name: &str) -> Result<String, String> {
-    ensure_idle(repo)?;
-    let before = rev(repo, &format!("refs/tags/{name}"))
+pub fn delete(ctx: &RepoCtx, name: &str) -> Result<String, String> {
+    ensure_idle(ctx.path())?;
+    let before = ctx
+        .rev(&format!("refs/tags/{name}"))
         .ok_or_else(|| format!("There is no tag named {name}."))?;
     let change = RefChange {
         name: format!("refs/tags/{name}"),
@@ -172,8 +173,8 @@ pub fn delete(repo: &Path, name: &str) -> Result<String, String> {
         after: None,
     };
     // The entry and its backup ref come first, so the tag cannot be lost.
-    let intent = undo::intend(repo, &format!("Delete tag {name}"), &[change])?;
-    let deleted = git::run(repo, &["tag", "-d", name]);
+    let intent = undo::intend(ctx.path(), &format!("Delete tag {name}"), &[change])?;
+    let deleted = ctx.run(&["tag", "-d", name]);
     let settled = intent.done();
     deleted?;
     settled?;
@@ -182,30 +183,29 @@ pub fn delete(repo: &Path, name: &str) -> Result<String, String> {
 
 /// Push one tag. Never forced: a remote tag of the same name that points elsewhere is refused by
 /// git, and the message says so.
-pub fn push(repo: &Path, remote: &str, name: &str) -> Result<String, String> {
-    rev(repo, &format!("refs/tags/{name}"))
+pub fn push(ctx: &RepoCtx, remote: &str, name: &str) -> Result<String, String> {
+    ctx.rev(&format!("refs/tags/{name}"))
         .ok_or_else(|| format!("There is no tag named {name}."))?;
     let spec = format!("refs/tags/{name}:refs/tags/{name}");
-    git::run_env(repo, &["push", remote, &spec], &[])?;
-    refresh(repo);
+    ctx.run_env(&["push", remote, &spec], &[])?;
+    refresh(ctx);
     Ok(format!("Pushed the tag {name} to {remote}."))
 }
 
 /// Push every local tag the remote does not have. Never forced.
-pub fn push_all(repo: &Path, remote: &str) -> Result<String, String> {
-    git::run_env(repo, &["push", remote, "--tags"], &[])?;
-    refresh(repo);
+pub fn push_all(ctx: &RepoCtx, remote: &str) -> Result<String, String> {
+    ctx.run_env(&["push", remote, "--tags"], &[])?;
+    refresh(ctx);
     Ok(format!("Pushed the tags to {remote}."))
 }
 
 /// Delete a tag on a remote. The local tag, if any, stays.
-pub fn delete_remote(repo: &Path, remote: &str, name: &str) -> Result<String, String> {
-    git::run_env(
-        repo,
+pub fn delete_remote(ctx: &RepoCtx, remote: &str, name: &str) -> Result<String, String> {
+    ctx.run_env(
         &["push", remote, "--delete", &format!("refs/tags/{name}")],
         &[],
     )?;
-    refresh(repo);
+    refresh(ctx);
     Ok(format!("Deleted the tag {name} on {remote}."))
 }
 
@@ -214,7 +214,6 @@ mod tests {
     use super::*;
     use crate::test_git::sh;
     use std::path::PathBuf;
-
 
     /// A clone `work` of a bare `hub`, with one commit on main.
     fn setup(name: &str) -> (PathBuf, PathBuf) {
@@ -250,26 +249,27 @@ mod tests {
     #[test]
     fn create_push_delete_and_undo() {
         let (_hub, work) = setup("cycle");
-        create(&work, "v1.0", "HEAD", "First release").unwrap();
+        let ctx = RepoCtx::open(&work);
+        create(&ctx, "v1.0", "HEAD", "First release").unwrap();
         assert_eq!(
             sh(&work, &["cat-file", "-t", "v1.0"]),
             "tag",
             "annotated with a message"
         );
-        create(&work, "light", "HEAD", "").unwrap();
+        create(&ctx, "light", "HEAD", "").unwrap();
         assert_eq!(sh(&work, &["cat-file", "-t", "light"]), "commit");
-        assert!(name_problem(&work, "v1.0").unwrap().contains("exists"));
-        assert!(name_problem(&work, "bad name").is_some());
+        assert!(name_problem(&ctx, "v1.0").unwrap().contains("exists"));
+        assert!(name_problem(&ctx, "bad name").is_some());
 
-        assert!(remote_tags(&work).remotes.is_empty(), "nothing asked yet");
-        push(&work, "origin", "v1.0").unwrap();
-        let t = remote_tags(&work);
+        assert!(remote_tags(&ctx).remotes.is_empty(), "nothing asked yet");
+        push(&ctx, "origin", "v1.0").unwrap();
+        let t = remote_tags(&ctx);
         assert!(t.remotes["origin"].contains_key("v1.0"));
         assert!(!t.remotes["origin"].contains_key("light"));
         assert_eq!(t.remotes["origin"]["v1.0"], t.local["v1.0"]);
 
-        delete(&work, "v1.0").unwrap();
-        assert!(rev(&work, "refs/tags/v1.0").is_none());
+        delete(&ctx, "v1.0").unwrap();
+        assert!(ctx.rev("refs/tags/v1.0").is_none());
         undo::undo_last(&work).unwrap();
         assert_eq!(
             sh(&work, &["cat-file", "-t", "v1.0"]),
@@ -277,11 +277,8 @@ mod tests {
             "undo brings the tag object back"
         );
 
-        delete_remote(&work, "origin", "v1.0").unwrap();
-        assert!(!remote_tags(&work).remotes["origin"].contains_key("v1.0"));
-        assert!(
-            rev(&work, "refs/tags/v1.0").is_some(),
-            "the local tag stays"
-        );
+        delete_remote(&ctx, "origin", "v1.0").unwrap();
+        assert!(!remote_tags(&ctx).remotes["origin"].contains_key("v1.0"));
+        assert!(ctx.rev("refs/tags/v1.0").is_some(), "the local tag stays");
     }
 }

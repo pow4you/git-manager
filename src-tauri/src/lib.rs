@@ -26,6 +26,7 @@ mod archive;
 mod authors;
 mod autosync;
 mod bench;
+mod commands;
 mod branches;
 mod branching;
 mod changes;
@@ -59,8 +60,8 @@ mod resplit;
 mod settings;
 mod suggest;
 mod symbols;
+mod services;
 mod sync;
-mod tags;
 mod titlebar;
 mod undo;
 mod updates;
@@ -77,7 +78,10 @@ mod test_git;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use services::AppServices;
+use services::tags;
 
 /// Run blocking git work off the main thread.
 ///
@@ -225,11 +229,12 @@ async fn restore_branch(repo: String, target: cleanup::Target) -> Result<String,
 
 /// `git fetch --all --prune` for the repository.
 #[tauri::command]
-async fn fetch_all(repo: String) -> Result<String, String> {
+async fn fetch_all(services: State<'_, AppServices>, repo: String) -> Result<String, String> {
+    let ctx = services.repo(&repo);
     blocking(move || {
         let path = PathBuf::from(repo);
         let out = autosync::exclusive(|| cleanup::fetch(&path))?;
-        tags::refresh(&path);
+        tags::refresh(&ctx);
         Ok(out)
     })
     .await
@@ -237,12 +242,13 @@ async fn fetch_all(repo: String) -> Result<String, String> {
 
 /// Fetches without being asked (focus, timer); true when a remote-tracking branch moved.
 #[tauri::command]
-async fn background_fetch(repo: String, full: bool) -> Result<bool, String> {
+async fn background_fetch(services: State<'_, AppServices>, repo: String, full: bool) -> Result<bool, String> {
+    let ctx = services.repo(&repo);
     blocking(move || {
         let path = PathBuf::from(repo);
         let changed = autosync::background_fetch(&path, full)?;
         if full {
-            tags::refresh(&path);
+            tags::refresh(&ctx);
         }
         Ok(changed)
     })
@@ -1195,54 +1201,6 @@ async fn prune_worktrees(repo: String) -> Result<String, String> {
     blocking(move || worktrees::prune(&PathBuf::from(repo))).await
 }
 
-/// The tags each remote had when last asked, and the local ones; no network.
-#[tauri::command]
-async fn remote_tags(repo: String) -> Result<tags::RemoteTags, String> {
-    blocking(move || Ok(tags::remote_tags(&PathBuf::from(repo)))).await
-}
-
-/// Ask every remote for its tags (`git ls-remote --tags`) and keep the answer.
-#[tauri::command]
-async fn refresh_remote_tags(repo: String) -> Result<tags::RemoteTags, String> {
-    blocking(move || Ok(tags::refresh(&PathBuf::from(repo)))).await
-}
-
-/// Why this cannot be a new tag's name, if it cannot.
-#[tauri::command]
-async fn tag_name_problem(repo: String, name: String) -> Result<Option<String>, String> {
-    blocking(move || Ok(tags::name_problem(&PathBuf::from(repo), &name))).await
-}
-
-/// Tag a commit; annotated when there is a message. Undoable.
-#[tauri::command]
-async fn create_tag(repo: String, name: String, target: String, message: String) -> Result<String, String> {
-    blocking(move || tags::create(&PathBuf::from(repo), &name, &target, &message)).await
-}
-
-/// Delete a local tag. Undoable.
-#[tauri::command]
-async fn delete_tag(repo: String, name: String) -> Result<String, String> {
-    blocking(move || tags::delete(&PathBuf::from(repo), &name)).await
-}
-
-/// Push one tag to a remote, never forced.
-#[tauri::command]
-async fn push_tag(repo: String, remote: String, name: String) -> Result<String, String> {
-    blocking(move || tags::push(&PathBuf::from(repo), &remote, &name)).await
-}
-
-/// Push every tag to a remote, never forced.
-#[tauri::command]
-async fn push_all_tags(repo: String, remote: String) -> Result<String, String> {
-    blocking(move || tags::push_all(&PathBuf::from(repo), &remote)).await
-}
-
-/// Delete a tag on a remote; the local tag stays.
-#[tauri::command]
-async fn delete_remote_tag(repo: String, remote: String, name: String) -> Result<String, String> {
-    blocking(move || tags::delete_remote(&PathBuf::from(repo), &remote, &name)).await
-}
-
 /// The app's config dir (settings, repositories, profiles, queue and logs).
 fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_config_dir().map_err(|e| e.to_string())
@@ -1750,14 +1708,14 @@ pub fn run() {
             add_worktree,
             remove_worktree,
             prune_worktrees,
-            remote_tags,
-            refresh_remote_tags,
-            tag_name_problem,
-            create_tag,
-            delete_tag,
-            push_tag,
-            push_all_tags,
-            delete_remote_tag,
+            commands::tags::remote_tags,
+            commands::tags::refresh_remote_tags,
+            commands::tags::tag_name_problem,
+            commands::tags::create_tag,
+            commands::tags::delete_tag,
+            commands::tags::push_tag,
+            commands::tags::push_all_tags,
+            commands::tags::delete_remote_tag,
             search_commits,
             list_files,
             graph_search,
@@ -1889,6 +1847,7 @@ pub fn run() {
             send_feedback,
     ]);
     tauri::Builder::default()
+        .manage(AppServices::new())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {

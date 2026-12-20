@@ -48,6 +48,8 @@ notify = "9"
 [dev-dependencies]
 # For the layer rules test (src/layer_rules.rs).
 regex = "1"
+# Tauri's mock runtime, to send real IPC calls to the commands in tests (src/commands/).
+tauri = { version = "2", features = ["test"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }

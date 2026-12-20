@@ -42,10 +42,10 @@ const LEFT: &[(&str, usize)] = &[
     // Modules that run git with a bare path (`git::run(repo, ..)` and the like) instead of
     // through a `RepoCtx` (`ctx.run(..)`), which carries the runner tests can swap. Step 3
     // moves them over with their group.
-    ("git_calls_without_ctx", 40),
+    ("git_calls_without_ctx", 39),
 ];
 
-/// Statics that stay, as `file:NAME`.
+/// Statics that stay, as `path:NAME` (the path under `src/`).
 const STATICS_ALLOWED: &[(&str, &str)] = &[
     // The `log` crate takes only a `'static` logger.
     ("logging.rs:LOGGER", "the log crate needs a 'static logger"),
@@ -56,7 +56,7 @@ const STATICS_ALLOWED: &[(&str, &str)] = &[
     ),
 ];
 
-/// Files that may keep their own JSON files.
+/// Files that may keep their own JSON files, by their path under `src/`.
 const JSON_ALLOWED: &[(&str, &str)] = &[
     (
         "reshape.rs",
@@ -122,11 +122,6 @@ fn sources() -> Vec<Source> {
     out
 }
 
-/// The file name without its folders: `forge/cache.rs` → `cache.rs`.
-fn file_name(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
-}
-
 fn git_outside_runner(files: &[Source]) -> Vec<String> {
     let starts_git =
         Regex::new(r#"Command::new\(\s*(?:"git"|&?\s*(?:crate::)?git::program)"#).unwrap();
@@ -153,7 +148,7 @@ fn reshape_helpers(files: &[Source]) -> Vec<String> {
     let path = Regex::new(r"reshape::(\w+)").unwrap();
     files
         .iter()
-        .filter(|f| file_name(&f.path) != "reshape.rs")
+        .filter(|f| f.path != "reshape.rs")
         .filter_map(|f| {
             let mut used: Vec<&str> = list
                 .captures_iter(&f.code)
@@ -192,7 +187,7 @@ fn statics(files: &[Source]) -> Vec<String> {
             .map(|c| c[1].to_string())
             .chain(local.captures_iter(&f.code).map(|c| c[1].to_string()));
         for name in names {
-            let key = format!("{}:{name}", file_name(&f.path));
+            let key = format!("{}:{name}", f.path);
             if !STATICS_ALLOWED.iter().any(|(k, _)| *k == key) {
                 out.push(format!("{}:{name}", f.path));
             }
@@ -262,8 +257,7 @@ fn own_json_files(files: &[Source]) -> Vec<String> {
     files
         .iter()
         .filter(|f| {
-            !f.path.starts_with("store/")
-                && !JSON_ALLOWED.iter().any(|(n, _)| *n == file_name(&f.path))
+            !f.path.starts_with("store/") && !JSON_ALLOWED.iter().any(|(n, _)| *n == f.path)
         })
         .filter(|f| io.is_match(&f.code) && json.is_match(&f.code))
         .map(|f| f.path.clone())
@@ -381,8 +375,13 @@ fn finds_the_source_files() {
 
 #[test]
 fn finds_every_command() {
-    let lib = sources().into_iter().find(|f| f.path == "lib.rs").unwrap();
-    assert!(commands(&lib.code).len() > 150);
+    // In lib.rs and, once their group moved, in commands/.
+    let found: usize = sources()
+        .iter()
+        .filter(|f| f.path == "lib.rs" || f.path.starts_with("commands/"))
+        .map(|f| commands(&f.code).len())
+        .sum();
+    assert!(found > 150, "only {found} commands");
 }
 
 #[test]

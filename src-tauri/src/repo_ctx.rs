@@ -136,22 +136,37 @@ impl RepoCtx {
     }
 
     /// `<git dir>/git-manager`, where undo, the archive and a pending operation live; created if
-    /// needed, as [`crate::repo_state::state_dir`] does. Asked once.
+    /// needed, as [`crate::repo_state::state_dir`] does. Where it is is asked once; that it
+    /// exists is made sure on every call, in case it was deleted.
     pub fn state_dir(&self) -> Result<&Path, String> {
-        if let Some(dir) = self.state_dir.get() {
-            return Ok(dir);
-        }
-        let p = PathBuf::from(
-            self.run(&["rev-parse", "--git-path", "git-manager"])?
-                .trim(),
-        );
-        let dir = if p.is_absolute() {
-            p
-        } else {
-            self.path.join(p)
+        let dir = match self.state_dir.get() {
+            Some(dir) => dir,
+            None => {
+                let p = PathBuf::from(
+                    self.run(&["rev-parse", "--git-path", "git-manager"])?
+                        .trim(),
+                );
+                let dir = if p.is_absolute() {
+                    p
+                } else {
+                    self.path.join(p)
+                };
+                self.state_dir.get_or_init(|| dir)
+            }
         };
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        Ok(self.state_dir.get_or_init(|| dir))
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        Ok(dir)
+    }
+
+    /// The full hash `what` resolves to; `None` when it does not resolve.
+    pub fn rev(&self, what: &str) -> Option<String> {
+        self.try_run(&["rev-parse", "--verify", "--quiet", what])
+            .map(|s| s.trim().to_string())
+    }
+
+    /// Whether `other` is a clone of this context, sharing what it looked up.
+    pub fn shares_lookups_with(&self, other: &RepoCtx) -> bool {
+        Arc::ptr_eq(&self.git_dir, &other.git_dir)
     }
 }
 
