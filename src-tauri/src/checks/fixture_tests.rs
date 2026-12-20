@@ -2541,7 +2541,9 @@ fn suggests_a_message_from_staged_symbols() {
 
 // ---- M14: queue, drip-feed pushes, spread dates ----
 
-use crate::{queue, redate};
+use crate::core::repo_ctx::RepoCtx;
+use crate::services::queue::{self, Queue};
+use crate::redate;
 
 /// The fixture with a checked-out branch `timed` holding three commits no remote has.
 fn timed_repo() -> (Fixture, PathBuf, [String; 3]) {
@@ -2573,33 +2575,34 @@ fn origin_rev(f: &Fixture, r: &str) -> Option<String> {
 #[test]
 fn drip_feed_pushes_one_commit_at_a_time_and_stops_when_the_branch_moves() {
     let (f, dir, [c1, c2, _c3]) = timed_repo();
-    let src = queue::drip_source(&f.work, "timed").unwrap();
+    let (queue, ctx) = (Queue::new(dir), RepoCtx::open(&f.work));
+    let src = queue::drip_source(&ctx, "timed").unwrap();
     assert_eq!(src.remote, "origin");
     assert_eq!(src.commits.len(), 3);
     let t = now();
-    let items = queue::add_drip(&dir, &f.work, "timed", &[t - 10, t + 1000, t + 2000]).unwrap();
+    let items = queue.add_drip(&ctx, "timed", &[t - 10, t + 1000, t + 2000]).unwrap();
     assert_eq!(
         items[1].label,
         format!("Push 2 of 3 of timed to origin: {} Timed 2", &c2[..7])
     );
 
-    let out = queue::run_due(&dir, t);
+    let out = queue.run_due(t);
     assert_eq!(out.len(), 1, "{out:?}");
     assert!(out[0].ok, "{out:?}");
     assert_eq!(origin_rev(&f, "timed").as_deref(), Some(c1.as_str()));
     assert!(
-        queue::run_due(&dir, t + 10).is_empty(),
+        queue.run_due(t + 10).is_empty(),
         "the next step is not due yet"
     );
 
-    queue::run_due(&dir, t + 1000);
+    queue.run_due(t + 1000);
     assert_eq!(origin_rev(&f, "timed").as_deref(), Some(c2.as_str()));
 
     // A new local commit: the last step refuses and stays queued with the reason.
     write(&f, "t4.txt", "4\n");
     sh(&f.work, &["add", "."]);
     sh(&f.work, &["commit", "-q", "-m", "Timed 4"]);
-    let out = queue::run_due(&dir, t + 2000);
+    let out = queue.run_due(t + 2000);
     assert!(!out[0].ok);
     assert!(
         out[0]
@@ -2609,7 +2612,7 @@ fn drip_feed_pushes_one_commit_at_a_time_and_stops_when_the_branch_moves() {
         out[0].message
     );
     assert_eq!(origin_rev(&f, "timed").as_deref(), Some(c2.as_str()));
-    let list = queue::list(&dir).unwrap();
+    let list = queue.list().unwrap();
     let failed = list
         .iter()
         .find(|i| i.state == queue::State::Failed)
@@ -2617,35 +2620,36 @@ fn drip_feed_pushes_one_commit_at_a_time_and_stops_when_the_branch_moves() {
     assert_eq!(failed.step, Some(3));
 
     // Cancel it; a whole-branch push sends the rest and sets the upstream.
-    queue::cancel(&dir, &failed.id, true).unwrap();
-    queue::add_push(&dir, &f.work, "timed", t).unwrap();
-    let out = queue::run_due(&dir, now());
+    queue.cancel(&failed.id, true).unwrap();
+    queue.add_push(&ctx, "timed", t).unwrap();
+    let out = queue.run_due(now());
     assert!(out[0].ok, "{out:?}");
     assert_eq!(origin_rev(&f, "timed"), Some(rev_of(&f, "timed")));
     assert_eq!(sh(&f.work, &["config", "branch.timed.remote"]), "origin");
     assert!(
-        queue::add_push(&dir, &f.work, "timed", t)
+        queue.add_push(&ctx, "timed", t)
             .unwrap_err()
             .contains("already has every commit")
     );
-    assert!(!queue::has_pending(&dir));
+    assert!(!queue.has_pending());
 }
 
 #[test]
 fn scheduled_commit_uses_what_was_staged_and_refuses_a_moved_branch() {
     let (f, dir, [_, _, c3]) = timed_repo();
+    let (queue, ctx) = (Queue::new(dir), RepoCtx::open(&f.work));
     assert!(
-        queue::add_commit(&dir, &f.work, "Later", now())
+        queue.add_commit(&ctx, "Later", now())
             .unwrap_err()
             .contains("Nothing is staged")
     );
     write(&f, "t1.txt", "staged\n");
     sh(&f.work, &["add", "t1.txt"]);
-    let item = queue::add_commit(&dir, &f.work, "Commit later\n\nWith a body.", now() - 5).unwrap();
+    let item = queue.add_commit(&ctx, "Commit later\n\nWith a body.", now() - 5).unwrap();
     assert_eq!(item.label, "Commit on timed: Commit later");
     // Edits made after scheduling are not part of it.
     write(&f, "t1.txt", "changed afterwards\n");
-    let out = queue::run_due(&dir, now());
+    let out = queue.run_due(now());
     assert!(out[0].ok, "{out:?}");
     assert_eq!(sh(&f.work, &["show", "HEAD:t1.txt"]), "staged");
     assert_eq!(rev_of(&f, "HEAD~1"), c3);
@@ -2657,21 +2661,21 @@ fn scheduled_commit_uses_what_was_staged_and_refuses_a_moved_branch() {
     assert_eq!(sh(&f.work, &["for-each-ref", "refs/git-manager/queue"]), "");
 
     sh(&f.work, &["add", "t1.txt"]);
-    queue::add_commit(&dir, &f.work, "Second", now() - 5).unwrap();
+    queue.add_commit(&ctx, "Second", now() - 5).unwrap();
     sh(&f.work, &["commit", "-q", "-m", "Made by hand"]);
-    let out = queue::run_due(&dir, now());
+    let out = queue.run_due(now());
     assert!(!out[0].ok);
     assert!(
         out[0].message.contains("timed has moved"),
         "{}",
         out[0].message
     );
-    let failed = queue::list(&dir)
+    let failed = queue.list()
         .unwrap()
         .into_iter()
         .find(|i| i.state == queue::State::Failed)
         .unwrap();
-    queue::cancel(&dir, &failed.id, false).unwrap();
+    queue.cancel(&failed.id, false).unwrap();
     assert_eq!(sh(&f.work, &["for-each-ref", "refs/git-manager/queue"]), "");
 }
 

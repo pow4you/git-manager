@@ -41,7 +41,7 @@ use services::changes::engine as commit_plan;
 use services::changes::{changes, facts, suggest, symbols};
 use services::forge::{self as forge, authors};
 use services::history::{find, graph, numstat};
-use services::queue::queue;
+use services::queue;
 use services::repositories::{cloning, hub, repos};
 use services::rewrite::{commits, detached, merge, precheck, redate, reshape, resplit};
 use services::sync::{autosync, sync, watch};
@@ -841,124 +841,6 @@ async fn redo_last(repo: String) -> Result<String, String> {
     blocking(move || undo::redo_last(&PathBuf::from(repo))).await
 }
 
-/// The queue and whether the scheduled task that runs it is set up.
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct QueueState {
-    /// Every queued item, finished ones included.
-    items: Vec<queue::Item>,
-    /// The Windows scheduled task that runs the queue while the app is closed.
-    scheduler: queue::Scheduler,
-}
-
-/// The queue and the scheduled task, kept in step after every change.
-fn queue_state(dir: &std::path::Path) -> Result<QueueState, String> {
-    let scheduler = queue::sync_scheduler(dir);
-    Ok(QueueState {
-        items: queue::list(dir)?,
-        scheduler,
-    })
-}
-
-/// The queue and the state of its scheduled task.
-#[tauri::command]
-async fn queue_list(app: AppHandle) -> Result<QueueState, String> {
-    let dir = config_dir(&app)?;
-    blocking(move || queue_state(&dir)).await
-}
-
-/// Queue a push of a whole branch at `due` (Unix seconds).
-#[tauri::command]
-async fn queue_push(
-    app: AppHandle,
-    repo: String,
-    branch: String,
-    due: i64,
-) -> Result<QueueState, String> {
-    let dir = config_dir(&app)?;
-    blocking(move || {
-        queue::add_push(&dir, &PathBuf::from(repo), &branch, due)?;
-        queue_state(&dir)
-    })
-    .await
-}
-
-/// The commits a drip-feed would push one by one.
-#[tauri::command]
-async fn drip_source(repo: String, branch: String) -> Result<queue::DripSource, String> {
-    blocking(move || queue::drip_source(&PathBuf::from(repo), &branch)).await
-}
-
-/// Queue one push per unpushed commit of `branch`, at the given times (one per commit, in
-/// order).
-#[tauri::command]
-async fn queue_drip(
-    app: AppHandle,
-    repo: String,
-    branch: String,
-    dues: Vec<i64>,
-) -> Result<QueueState, String> {
-    let dir = config_dir(&app)?;
-    blocking(move || {
-        queue::add_drip(&dir, &PathBuf::from(repo), &branch, &dues)?;
-        queue_state(&dir)
-    })
-    .await
-}
-
-/// Queue a commit of what is staged now, on the checked-out branch, at `due`.
-#[tauri::command]
-async fn queue_commit(
-    app: AppHandle,
-    repo: String,
-    message: String,
-    due: i64,
-) -> Result<QueueState, String> {
-    let dir = config_dir(&app)?;
-    blocking(move || {
-        queue::add_commit(&dir, &PathBuf::from(repo), &message, due)?;
-        queue_state(&dir)
-    })
-    .await
-}
-
-/// Remove a queued item; with `rest`, also the later steps of its drip-feed.
-#[tauri::command]
-async fn queue_cancel(app: AppHandle, id: String, rest: bool) -> Result<QueueState, String> {
-    let dir = config_dir(&app)?;
-    blocking(move || {
-        queue::cancel(&dir, &id, rest)?;
-        queue_state(&dir)
-    })
-    .await
-}
-
-/// Make an item due now and run what is due right away.
-#[tauri::command]
-async fn queue_run_now(app: AppHandle, id: String) -> Result<Vec<queue::Outcome>, String> {
-    let dir = config_dir(&app)?;
-    let outcomes = blocking(move || {
-        queue::run_now(&dir, &id)?;
-        let out = queue::run_due(&dir, queue::now_secs());
-        queue::sync_scheduler(&dir);
-        Ok(out)
-    })
-    .await?;
-    let _ = app.emit("queue-ran", &outcomes);
-    Ok(outcomes)
-}
-
-/// Remove the finished items from the queue.
-#[tauri::command]
-async fn queue_clear_finished(app: AppHandle) -> Result<QueueState, String> {
-    let dir = config_dir(&app)?;
-    blocking(move || {
-        queue::clear_finished(&dir)?;
-        queue_state(&dir)
-    })
-    .await
-}
-
 /// The commits of `branch` with their dates, for the Redate dialog.
 #[tauri::command]
 async fn redate_load(repo: String, branch: String) -> Result<redate::RedateSource, String> {
@@ -978,17 +860,12 @@ async fn redate_apply(
 /// Runs due queue items every 20 seconds while the app is open and tells the window.
 fn start_queue_runner(app: AppHandle) {
     std::thread::spawn(move || {
-        let Ok(dir) = config_dir(&app) else { return };
-        queue::sync_scheduler(&dir);
-        loop {
-            let outcomes = queue::run_due(&dir, queue::now_secs());
-            if !outcomes.is_empty() {
-                queue::notify_outcomes(&outcomes, true);
-                queue::sync_scheduler(&dir);
-                let _ = app.emit("queue-ran", &outcomes);
-            }
-            std::thread::sleep(std::time::Duration::from_secs(20));
-        }
+        let Ok(queue) = app.state::<AppServices>().queue() else {
+            return;
+        };
+        queue.keep_running(std::time::Duration::from_secs(20), |outcomes| {
+            let _ = app.emit("queue-ran", outcomes);
+        })
     });
 }
 
@@ -1614,14 +1491,14 @@ pub fn run() {
         return;
     }
     let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
-            queue_list,
-            queue_push,
-            drip_source,
-            queue_drip,
-            queue_commit,
-            queue_cancel,
-            queue_run_now,
-            queue_clear_finished,
+            commands::queue::queue_list,
+            commands::queue::queue_push,
+            commands::queue::drip_source,
+            commands::queue::queue_drip,
+            commands::queue::queue_commit,
+            commands::queue::queue_cancel,
+            commands::queue::queue_run_now,
+            commands::queue::queue_clear_finished,
             redate_load,
             redate_apply,
             list_repos,

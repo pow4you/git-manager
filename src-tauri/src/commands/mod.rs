@@ -7,6 +7,7 @@
 //!
 //! The groups not converted yet still have their commands in `lib.rs`.
 
+pub mod queue;
 pub mod tags;
 pub mod worktrees;
 
@@ -34,8 +35,16 @@ pub mod testing {
         pub fn new(
             handler: impl Fn(tauri::ipc::Invoke<MockRuntime>) -> bool + Send + Sync + 'static,
         ) -> Self {
+            Self::with(AppServices::new(), handler)
+        }
+
+        /// The same, with these services (a test config dir, say).
+        pub fn with(
+            services: AppServices,
+            handler: impl Fn(tauri::ipc::Invoke<MockRuntime>) -> bool + Send + Sync + 'static,
+        ) -> Self {
             let app = mock_builder()
-                .manage(AppServices::new())
+                .manage(services)
                 .invoke_handler(handler)
                 .build(mock_context(noop_assets()))
                 .expect("the mock app builds");

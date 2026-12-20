@@ -21,7 +21,8 @@ use crate::repo_state::{current_branch, ensure_idle};
 use crate::resplit::{commit_tree, merge_trees, name_problem, pick_dated};
 use crate::suggest::{EMPTY_TREE, Status};
 use crate::undo::{self, RefChange};
-use crate::{git, merge, nesting, queue, redate};
+use crate::services::queue;
+use crate::{git, merge, nesting, redate};
 
 /// One commit of the reviewed plan. `units` holds block ids (the whole block) and line ids.
 #[derive(Deserialize, Debug, Clone, Default)]
