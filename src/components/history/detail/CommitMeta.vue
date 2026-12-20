@@ -8,15 +8,15 @@ import { t } from "@/i18n";
 import AvatarImg from "@/components/ui/AvatarImg.vue";
 import Button from "@/components/ui/Button.vue";
 import MetaRow from "@/components/ui/MetaRow.vue";
-import { useAuthorsStore } from "@/stores/authors";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useHistoryStore } from "@/stores/history";
 
 const props = defineProps<{ commit: CommitDetail }>();
-const authors = useAuthorsStore();
+const forge = useForgeVM();
 const history = useHistoryStore();
 watch(
   () => props.commit,
-  (c) => authors.want([{ hash: c.hash, email: c.email }]),
+  (c) => forge.wantAuthors([{ hash: c.hash, email: c.email }]),
   { immediate: true },
 );
 
@@ -29,7 +29,7 @@ function copyHash() {
   <dl class="grid grid-cols-[auto_1fr] gap-x-13 gap-y-2 m-0">
     <MetaRow :label="t('history.detail.author')" :title="commit.email">
       <span class="inline-flex items-center gap-8">
-        <AvatarImg :login="authors.loginOf(commit.email)" :label="commit.author" :size="1.5" />
+        <AvatarImg :login="forge.loginOf(commit.email)" :label="commit.author" :size="1.5" />
         {{ commit.author }}
       </span>
     </MetaRow>

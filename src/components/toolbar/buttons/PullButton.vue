@@ -5,12 +5,12 @@ import { ArrowDownToLineIcon } from "@lucide/vue";
 import ToolbarButton from "../ToolbarButton.vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import ToolbarCount from "./ToolbarCount.vue";
 
-const forge = useForgeStore();
+const forge = useForgeVM();
 const operations = useOperationsStore();
 const repo = useRepoStore();
 

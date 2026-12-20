@@ -4,7 +4,7 @@ import { api, WORK_TREE } from "@/api";
 import type { DropDetail } from "@/drag";
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useHistoryStore } from "@/stores/history";
 import { useMenuStore } from "@/stores/menu";
 import { useNoticesStore } from "@/stores/notices";
@@ -48,7 +48,7 @@ export function copyShaItem(hash: string): MenuEntry {
 /** A GitHub address: copy it or open it. */
 export function linkItem(label: string, url: string, hints: { copy: string; open: string }): MenuEntry {
   const ops = useOperationsStore();
-  const forge = useForgeStore();
+  const forge = useForgeVM();
   return {
     id: "link",
     icon: ICONS.link,
@@ -113,7 +113,7 @@ function checkoutItems(row: Row, ctx: CommitContext, blocked: string | false): M
 
 export function commitItems(row: Row, ctx: CommitContext, message: string): MenuEntry[] {
   const repo = useRepoStore();
-  const forge = useForgeStore();
+  const forge = useForgeVM();
   const dialogs = useDialogsStore();
   const ops = useOperationsStore();
   const busy = repo.opBlocked;

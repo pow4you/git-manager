@@ -3,24 +3,18 @@
 // how long it took or has been running. Click shows its commit in History, double-click opens it
 // on the forge, right-click opens its menu (Run failed jobs again).
 import { computed } from "vue";
-import type { Pipeline } from "@/api";
-import { relativeTime } from "@/api";
+import { relativeTime } from "@/format";
+import type { Pipeline } from "@/gateway/forge";
 import { isoSecs, runDuration, shortDuration } from "@/forgeTime";
 import { t } from "@/i18n";
 import { openPipelineMenu } from "@/menus";
-import { useForgeStore } from "@/stores/forge";
-import { useHistoryStore } from "@/stores/history";
-import { useNoticesStore } from "@/stores/notices";
-import { useRepoStore } from "@/stores/repo";
+import { useForgeVM } from "@/viewmodels/forge";
 import RowName from "@/components/ui/RowName.vue";
 import StatusDot from "@/components/ui/StatusDot.vue";
 import SidebarRow from "./SidebarRow.vue";
 
 const props = defineProps<{ run: Pipeline }>();
-const forge = useForgeStore();
-const history = useHistoryStore();
-const repo = useRepoStore();
-const notices = useNoticesStore();
+const forge = useForgeVM();
 
 const running = computed(() => props.run.state === "running" || props.run.state === "queued");
 const duration = computed(() => {
@@ -43,12 +37,6 @@ const title = computed(() => {
   lines.push(t("forge.pipeline.openHint", { ...forge.words }));
   return lines.join("\n");
 });
-
-function show() {
-  const sha = props.run.sha;
-  if (repo.graph?.rows.some((r) => r.hash === sha)) history.selectAndReveal(sha);
-  else notices.fail(t("history.olderThanLoaded", { branch: sha.slice(0, 7) }));
-}
 </script>
 
 <template>
@@ -56,7 +44,7 @@ function show() {
     class="pipeline"
     flat
     :title="title"
-    @click="show"
+    @click="forge.showPipeline(run)"
     @dblclick="forge.open(run.url)"
     @contextmenu.prevent.stop="openPipelineMenu(run, $event.clientX, $event.clientY)"
   >

@@ -6,7 +6,7 @@
 // as a draft (then sends the files) to publish later; GitLab publishes, after asking.
 import { GlobeIcon, SaveIcon } from "@lucide/vue";
 import { t } from "@/i18n";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
@@ -23,7 +23,7 @@ import { provideRelease } from "./release";
 
 const props = defineProps<{ request: DialogRequest<"release"> }>();
 const rel = provideRelease(props.request);
-const forge = useForgeStore();
+const forge = useForgeVM();
 const STATUS = "mt-8 mx-0 mb-0";
 </script>
 

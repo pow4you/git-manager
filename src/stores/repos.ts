@@ -6,7 +6,7 @@ import type { AddedRepo, RepoEntry } from "@/api";
 import { api, errorText } from "@/api";
 import { t } from "@/i18n";
 import { json, text, usePersisted } from "@/persisted";
-import { useForgeStore } from "./forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useHistoryStore } from "./history";
 import { useNoticesStore } from "./notices";
 import { useRepoStore } from "./repo";
@@ -86,7 +86,7 @@ export const useReposStore = defineStore("repos", () => {
    * because they read this one. */
   async function open(repo: RepoEntry | null) {
     const repoStore = useRepoStore();
-    const forge = useForgeStore();
+    const forge = useForgeVM();
     const history = useHistoryStore();
     setCurrent(repo);
     repoStore.reset();

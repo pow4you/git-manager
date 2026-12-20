@@ -1,7 +1,7 @@
 // The menu of a release in the Releases section.
 import type { Release } from "@/api";
 import { t } from "@/i18n";
-import { useForgeWorkStore } from "@/stores/forgeWork";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useHistoryStore } from "@/stores/history";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
@@ -13,7 +13,7 @@ import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 
 export function releaseItems(r: Release): MenuEntry[] {
-  const work = useForgeWorkStore();
+  const forge = useForgeVM();
   const ops = useOperationsStore();
   const repo = useRepoStore();
   const hash = useTagsStore().rows.find((x) => x.name === r.tag)?.hash ?? null;
@@ -21,9 +21,9 @@ export function releaseItems(r: Release): MenuEntry[] {
   return tidy([
     ...(r.draft
       ? [
-          { icon: ICONS.publish, label: t("forge.menu.publish"), hint: t("forge.menu.publishHint"), run: () => void work.publish(r) },
+          { icon: ICONS.publish, label: t("forge.menu.publish"), hint: t("forge.menu.publishHint"), run: () => void forge.publish(r) },
           ...(r.id
-            ? [{ icon: ICONS.attach, label: t("forge.menu.attachFiles"), hint: t("forge.menu.attachFilesHint"), run: () => work.attachFiles(r) }]
+            ? [{ icon: ICONS.attach, label: t("forge.menu.attachFiles"), hint: t("forge.menu.attachFilesHint"), run: () => forge.attachFiles(r) }]
             : []),
           "separator" as const,
         ]
@@ -50,7 +50,7 @@ export function releaseItems(r: Release): MenuEntry[] {
             label: t("forge.menu.deleteDraft"),
             hint: t("forge.menu.deleteDraftHint"),
             danger: true,
-            run: () => void work.deleteDraft(r),
+            run: () => void forge.deleteDraft(r),
           },
         ]
       : []),

@@ -6,7 +6,7 @@ import type { DropDetail } from "@/drag";
 import { t } from "@/i18n";
 import { useBranchesStore } from "@/stores/branches";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
 import { useHistoryStore } from "@/stores/history";
@@ -20,7 +20,7 @@ import { tidy } from "./types";
 
 export function branchItems(b: Branch): MenuEntry[] {
   const repo = useRepoStore();
-  const forge = useForgeStore();
+  const forge = useForgeVM();
   const dialogs = useDialogsStore();
   const ops = useOperationsStore();
   const worktrees = useWorktreesVM();

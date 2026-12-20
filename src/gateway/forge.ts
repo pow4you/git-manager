@@ -1,5 +1,6 @@
 // Gateway: GitHub and GitLab: requests, pipelines, releases, avatars, author logins.
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 export type ForgeKind = "github" | "gitlab";
 
@@ -225,4 +226,9 @@ export const forgeApi = {
     invoke<AttachCheck>("check_release_files", { repo, tag, paths }),
   cancelReleaseUpload: () => invoke<null>("cancel_release_upload"),
   deleteReleaseFile: (repo: string, id: number, file: number) => invoke<Release>("delete_release_file", { repo, id, file }),
+};
+
+export const forgeEvents = {
+  /** How far an upload to a release is. Resolves to the function that stops listening. */
+  upload: (handler: (progress: UploadProgress) => void) => listen<UploadProgress>("release-upload", (e) => handler(e.payload)),
 };

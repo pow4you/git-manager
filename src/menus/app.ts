@@ -32,7 +32,7 @@ import type { ShortcutId } from "@/shortcuts";
 import { SHORTCUT_IDS, shortcutLabel } from "@/shortcuts";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useFeedbackStore } from "@/stores/feedback";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useGitLogStore } from "@/stores/gitLog";
 import { useHistoryStore } from "@/stores/history";
 import { useNoticesStore } from "@/stores/notices";
@@ -42,6 +42,7 @@ import { useSettingsStore } from "@/stores/settings";
 import { useGraphSearchStore } from "@/stores/graphSearch";
 import { usePickerStore } from "@/stores/picker";
 import { useUiStore } from "@/stores/ui";
+import { useUndoVM } from "@/viewmodels/undo";
 import { stepZoom, zoomLabel } from "@/zoom";
 
 /** The actions the branch picker shows on top. */
@@ -64,7 +65,7 @@ export interface AppAction {
 export function appActions(): AppAction[] {
   const ops = useOperationsStore();
   const repo = useRepoStore();
-  const forge = useForgeStore();
+  const forge = useForgeVM();
   const ui = useUiStore();
   const dialogs = useDialogsStore();
   const settings = useSettingsStore();
@@ -126,7 +127,7 @@ export function appActions(): AppAction[] {
       icon: Undo2,
       label: t("menus.app.undo", { what: repo.op.undo }),
       disabled: ops.busy ? t("menus.blocked") : false,
-      run: () => void ops.undo(),
+      run: () => void useUndoVM().undo(),
     });
   if (repo.op?.redo)
     out.push({
@@ -134,7 +135,7 @@ export function appActions(): AppAction[] {
       icon: Redo2,
       label: t("menus.app.redo", { what: repo.op.redo }),
       disabled: ops.busy ? t("menus.blocked") : false,
-      run: () => void ops.redo(),
+      run: () => void useUndoVM().redo(),
     });
   out.push(
     { id: "cleanup", icon: BrushCleaning, label: t("menus.app.cleanup"), run: () => dialogs.open("cleanup") },

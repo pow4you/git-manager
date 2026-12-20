@@ -3,7 +3,7 @@
 // selection. Scrolls when the history store asks (reveal a commit, back to the top).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { t } from "@/i18n";
-import { useAuthorsStore } from "@/stores/authors";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useGraphColumnsStore, widthStyle } from "@/stores/graphColumns";
 import { useHistoryStore } from "@/stores/history";
 import { useRepoStore } from "@/stores/repo";
@@ -15,7 +15,7 @@ const OVERSCAN = 10;
 
 const history = useHistoryStore();
 const repo = useRepoStore();
-const authors = useAuthorsStore();
+const forge = useForgeVM();
 const columns = useGraphColumnsStore();
 
 const rows = computed(() => repo.graph?.rows ?? []);
@@ -41,7 +41,7 @@ const visible = computed(() => {
     .map((row, i) => ({ row, index: start + i }));
 });
 
-watch(visible, (v) => authors.want(v.map((x) => x.row)), { immediate: true });
+watch(visible, (v) => forge.wantAuthors(v.map((x) => x.row)), { immediate: true });
 
 // Near the end of the loaded rows, the next page of older commits loads.
 const NEAR_END = 200;

@@ -4,19 +4,17 @@
 // account), Edit (opens it in the form below) and Delete.
 import { CheckIcon, PencilLineIcon, Trash2Icon } from "@lucide/vue";
 import { computed } from "vue";
-import type { Profile } from "@/api";
+import type { Profile } from "@/gateway/accounts";
 import { t } from "@/i18n";
-import { useForgeStore } from "@/stores/forge";
-import { useProfilesStore } from "@/stores/profiles";
+import { useAccountsVM } from "@/viewmodels/accounts";
 import { useSettingsFormStore } from "@/stores/settingsForm";
 import AvatarImg from "@/components/ui/AvatarImg.vue";
 import Button from "@/components/ui/Button.vue";
 
 const props = defineProps<{ profile: Profile }>();
-const forge = useForgeStore();
 const form = useSettingsFormStore();
-const profiles = useProfilesStore();
-const inUse = computed(() => forge.identity?.profile === props.profile.id);
+const profiles = useAccountsVM();
+const inUse = computed(() => profiles.inUse(props.profile));
 const WHO = "text-12 text-muted truncate";
 </script>
 

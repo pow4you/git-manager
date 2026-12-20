@@ -4,7 +4,7 @@ import type { AboutInfo, BranchLayout, Ide, IdeChoice, LayoutKind, Period, RepoB
 import { api, errorText } from "@/api";
 import { t } from "@/i18n";
 import { branchingFor, periodName, preset, resolveRoles, withBranching, withPeriod } from "@/layout";
-import { useProfilesStore } from "./profiles";
+import { useAccountsVM } from "@/viewmodels/accounts";
 import { useRepoStore } from "./repo";
 import { useReposStore } from "./repos";
 import { useSettingsStore } from "./settings";
@@ -52,7 +52,7 @@ export const nameExamples = () => [
  * and About.
  */
 export const useSettingsFormStore = defineStore("settingsForm", () => {
-  const profiles = useProfilesStore();
+  const profiles = useAccountsVM();
   const repo = useRepoStore();
   const repos = useReposStore();
   const settings = useSettingsStore();

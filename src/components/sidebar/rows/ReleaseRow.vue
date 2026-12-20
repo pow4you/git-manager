@@ -4,17 +4,12 @@
 // Click shows its tag's commit in History, double-click opens it on the forge, right-click opens
 // its menu (Publish, Delete draft).
 import { computed } from "vue";
-import type { Release } from "@/api";
-import { relativeTime } from "@/api";
+import { relativeTime } from "@/format";
+import type { Release } from "@/gateway/forge";
 import { isoSecs } from "@/forgeTime";
 import { t } from "@/i18n";
 import { openReleaseMenu } from "@/menus";
-import { useForgeStore } from "@/stores/forge";
-import { useHistoryStore } from "@/stores/history";
-import { useNoticesStore } from "@/stores/notices";
-import { useReleaseFilesStore } from "@/stores/releaseFiles";
-import { useRepoStore } from "@/stores/repo";
-import { useTagsStore } from "@/stores/tags";
+import { useForgeVM } from "@/viewmodels/forge";
 import ItemCount from "@/components/ui/ItemCount.vue";
 import RowName from "@/components/ui/RowName.vue";
 import ReleaseFoldToggle from "./ReleaseFoldToggle.vue";
@@ -23,12 +18,7 @@ import RowBadge from "./RowBadge.vue";
 import SidebarRow from "./SidebarRow.vue";
 
 const props = defineProps<{ release: Release }>();
-const forge = useForgeStore();
-const history = useHistoryStore();
-const repo = useRepoStore();
-const notices = useNoticesStore();
-const tags = useTagsStore();
-const files = useReleaseFilesStore();
+const forge = useForgeVM();
 /** The fold column shows on every row once any release has files, so the names line up. */
 const anyFiles = computed(() => !!forge.status?.releases?.some((r) => r.files.length));
 
@@ -42,12 +32,6 @@ const title = computed(() =>
     t("forge.release.openHint", { ...forge.words }),
   ].join("\n"),
 );
-
-function show() {
-  const hash = tags.rows.find((r) => r.name === props.release.tag)?.hash;
-  if (hash && repo.graph?.rows.some((r) => r.hash === hash)) history.selectAndReveal(hash);
-  else notices.fail(t("history.olderThanLoaded", { branch: props.release.tag }));
-}
 </script>
 
 <template>
@@ -55,7 +39,7 @@ function show() {
     class="release"
     :flat="!anyFiles"
     :title="title"
-    @click="show"
+    @click="forge.showRelease(release)"
     @dblclick="forge.open(release.url)"
     @contextmenu.prevent.stop="openReleaseMenu(release, $event.clientX, $event.clientY)"
   >
@@ -63,7 +47,7 @@ function show() {
     <RowName>{{ release.name }}</RowName>
     <RowBadge v-if="release.draft" tone="warn" :title="t('forge.release.draftTitle')">{{ t("forge.release.draft") }}</RowBadge>
     <RowBadge v-if="release.prerelease" tone="tag">{{ t("forge.release.prerelease") }}</RowBadge>
-    <ItemCount v-if="release.files.length && !files.isOpen(release)" :count="release.files.length" />
+    <ItemCount v-if="release.files.length && !forge.filesOpen(release)" :count="release.files.length" />
     <ReleaseRunDot v-if="release.runs?.length" :release="release" />
     <span class="when shrink-0 text-10 text-muted">{{ when }}</span>
   </SidebarRow>

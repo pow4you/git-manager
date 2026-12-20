@@ -5,12 +5,13 @@
 import { ArrowUpFromLineIcon, CloudUploadIcon, RefreshCwIcon, Redo2Icon, SettingsIcon, ShuffleIcon, SquareArrowOutUpRightIcon, Undo2Icon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useSettingsStore } from "@/stores/settings";
 import { useUiStore } from "@/stores/ui";
+import { useUndoVM } from "@/viewmodels/undo";
 import BranchSwitcher from "./branch/BranchSwitcher.vue";
 import AccountButton from "./buttons/AccountButton.vue";
 import PullButton from "./buttons/PullButton.vue";
@@ -19,12 +20,13 @@ import RepoSwitcher from "./repo/RepoSwitcher.vue";
 import ToolbarButton from "./ToolbarButton.vue";
 
 const dialogs = useDialogsStore();
-const forge = useForgeStore();
+const forge = useForgeVM();
 const operations = useOperationsStore();
 const repo = useRepoStore();
 const repos = useReposStore();
 const settings = useSettingsStore();
 const ui = useUiStore();
+const undoVM = useUndoVM();
 
 /** Title of the repository's actions while none is open. */
 const noRepo = t("toolbar.noRepo");
@@ -94,22 +96,22 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
     </div>
     <span :class="SEP" aria-hidden="true" />
     <ToolbarButton
-      v-if="repos.current && repo.op?.undo"
+      v-if="undoVM.undoWhat"
       :icon="Undo2Icon"
       :label="t('toolbar.undo')"
       collapse
       :disabled="operations.busy"
-      :title="t('toolbar.undoTitle', { what: repo.op.undo })"
-      @click="operations.undo"
+      :title="t('toolbar.undoTitle', { what: undoVM.undoWhat })"
+      @click="undoVM.undo"
     />
     <ToolbarButton
-      v-if="repos.current && repo.op?.redo"
+      v-if="undoVM.redoWhat"
       :icon="Redo2Icon"
       :label="t('toolbar.redo')"
       collapse
       :disabled="operations.busy"
-      :title="t('toolbar.redoTitle', { what: repo.op.redo })"
-      @click="operations.redo"
+      :title="t('toolbar.redoTitle', { what: undoVM.redoWhat })"
+      @click="undoVM.redo"
     />
     <ToolbarButton
       :icon="ShuffleIcon"

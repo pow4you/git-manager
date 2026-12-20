@@ -15,12 +15,12 @@ import { startDrag } from "@/drag";
 import type { Bubble } from "@/graphRefs";
 import { t } from "@/i18n";
 import { dropOnBranch, openRefMenu } from "@/menus";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useOperationsStore } from "@/stores/operations";
 
 const props = defineProps<{ bubble: Bubble; color: string }>();
 defineEmits<{ hover: [name: string | null] }>();
-const forge = useForgeStore();
+const forge = useForgeVM();
 const ops = useOperationsStore();
 
 const name = computed(() => props.bubble.label.name);

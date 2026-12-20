@@ -1,10 +1,8 @@
 import { computed, reactive, ref } from "vue";
-import { api } from "@/api";
-import type { RunChoices } from "@/api";
+import type { RunChoices } from "@/gateway/forge";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useForgeStore } from "@/stores/forge";
-import { useNoticesStore } from "@/stores/notices";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
@@ -12,7 +10,7 @@ import { dialogContext, dialogTask } from "../shared/dialogContext";
 /** Run pipeline: which workflow (GitHub) on which of the forge's branches. */
 function create(request: DialogRequest<"runPipeline">) {
   const dialogs = useDialogsStore();
-  const forge = useForgeStore();
+  const forge = useForgeVM();
   const repo = useRepoStore();
   const repos = useReposStore();
   const { busy, error, run } = dialogTask();
@@ -24,10 +22,9 @@ function create(request: DialogRequest<"runPipeline">) {
   const gitlab = computed(() => fr.value?.kind === "gitlab");
 
   // The choices come from the work tree and remote-tracking branches: quick, no request.
-  const path = repos.current?.path;
-  if (path)
+  if (repos.current)
     void run(async () => {
-      const c = await api.pipelineChoices(path);
+      const c = await forge.pipelineChoices();
       choices.value = c;
       workflow.value = c.workflows[0]?.file ?? "";
       const wanted = [request.branch, repo.branchInfo?.head, repo.branchInfo?.defaultBranch];
@@ -48,14 +45,8 @@ function create(request: DialogRequest<"runPipeline">) {
 
   const close = () => dialogs.close(request);
   async function submit() {
-    const current = repos.current;
-    if (busy.value || !current || blocked.value) return;
-    await run(async () => {
-      const done = await api.runPipeline(current.path, gitlab.value ? null : workflow.value, branch.value);
-      close();
-      useNoticesStore().say(done);
-      void forge.load();
-    });
+    if (busy.value || !repos.current || blocked.value) return;
+    await run(() => forge.runPipeline(gitlab.value ? null : workflow.value, branch.value, close));
   }
 
   return reactive({ busy, error, choices, workflow, branch, gitlab, noWorkflows, noBranches, blocked, command, close, submit });

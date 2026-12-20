@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type { AddedRepo, CloneFolders, CloneProgress, Profile, RemoteHeads, RemoteRepo } from "@/api";
+import { useAccountsVM } from "@/viewmodels/accounts";
 import { api, errorText } from "@/api";
 import { cloneUrlFor } from "@/cloneUrl";
 import { cloneCommand, everything, formatSize, isEverything, toOptions } from "@/cloneOptions";
@@ -100,7 +101,7 @@ function create(request: DialogRequest<"clone">) {
   onMounted(async () => {
     if (!parent.value) parent.value = await repoList.suggestedParent();
     try {
-      profiles.value = await api.listProfiles();
+      profiles.value = await useAccountsVM().listProfiles();
       login.value = accounts.value[0] ?? "";
     } catch (e) {
       error.value = errorText(e);

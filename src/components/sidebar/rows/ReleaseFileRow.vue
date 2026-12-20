@@ -6,13 +6,13 @@ import type { Release, ReleaseFile } from "@/api";
 import { formatSize } from "@/cloneOptions";
 import { t } from "@/i18n";
 import { openReleaseFileMenu } from "@/menus";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import FileIcon from "@/components/files/row/FileIcon.vue";
 import RowName from "@/components/ui/RowName.vue";
 import SidebarRow from "./SidebarRow.vue";
 
 const props = defineProps<{ release: Release; file: ReleaseFile }>();
-const forge = useForgeStore();
+const forge = useForgeVM();
 
 const size = computed(() => (props.file.size === null ? "" : formatSize(props.file.size)));
 const title = computed(() => {

@@ -1,13 +1,12 @@
 import { computed, reactive, ref, watch } from "vue";
-import type { ReleaseDraft } from "@/api";
-import { api, errorText } from "@/api";
+import type { ReleaseDraft } from "@/gateway/forge";
+import { errorText } from "@/format";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useNoticesStore } from "@/stores/notices";
-import { useReposStore } from "@/stores/repos";
-import { useTagsStore } from "@/stores/tags";
+import { useTagsVM } from "@/viewmodels/tags";
 import { createFilesForm, provideFilesForm, STOPPED } from "../attachFiles/files";
 import { dialogContext } from "../shared/dialogContext";
 import { newest } from "@/newest";
@@ -18,13 +17,12 @@ import { newest } from "@/newest";
  * then links them (GitLab). */
 function create(request: DialogRequest<"release">) {
   const dialogs = useDialogsStore();
-  const forge = useForgeStore();
-  const repoPath = useReposStore().current?.path ?? "";
+  const forge = useForgeVM();
   const close = () => dialogs.close(request);
 
   const released = new Set((forge.status?.releases ?? []).map((r) => r.tag));
   /** Local tags, newest version first; those without a release come first. */
-  const tags = (useTagsStore().rows ?? []).filter((r) => !!r.hash).map((r) => r.name);
+  const tags = (useTagsVM().rows ?? []).filter((r) => !!r.hash).map((r) => r.name);
   const choices = [...tags.filter((x) => !released.has(x)), ...tags.filter((x) => released.has(x))];
   const tag = ref(request.tag ?? choices[0] ?? "");
 
@@ -38,7 +36,7 @@ function create(request: DialogRequest<"release">) {
   const busy = ref(false);
   const error = ref<string | null>(null);
   /** Files to attach once the draft is saved (GitHub). A new release has none yet. */
-  const files = provideFilesForm(createFilesForm(repoPath, tag, () => []));
+  const files = provideFilesForm(createFilesForm(tag, () => []));
   /** The draft was saved but its files failed: saving again would make a second one. */
   const saved = ref(false);
 
@@ -51,7 +49,7 @@ function create(request: DialogRequest<"release">) {
       loading.value = true;
       error.value = null;
       try {
-        const d = await api.releaseDraft(repoPath, tg);
+        const d = await forge.releaseDraft(tg);
         if (!mine()) return;
         draft.value = d;
         if (!touched.value) {
@@ -92,8 +90,8 @@ function create(request: DialogRequest<"release">) {
       const fields = { tag: tag.value, name: name.value, notes: notes.value, prerelease: prerelease.value, publish };
       const r =
         publish && files.paths.length
-          ? await files.track(() => api.createRelease(repoPath, { ...fields, files: files.paths, checksums: files.checksums }))
-          : await api.createRelease(repoPath, fields);
+          ? await files.track(() => forge.createRelease({ ...fields, files: files.paths, checksums: files.checksums }))
+          : await forge.createRelease(fields);
       if (r.draft && files.paths.length) {
         try {
           await files.upload(r.id);

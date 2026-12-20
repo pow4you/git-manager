@@ -6,7 +6,7 @@ import { t } from "@/i18n";
 import { useChangesStore } from "./changes";
 import { useDialogsStore } from "./dialogs";
 import type { ReshapePreset } from "./dialogs";
-import { useForgeStore } from "./forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useHistoryStore } from "./history";
 import { useNoticesStore } from "./notices";
 import { useRepoStore } from "./repo";
@@ -31,7 +31,7 @@ export const useOperationsStore = defineStore("operations", () => {
   const repos = useReposStore();
   const repo = useRepoStore();
   const settings = useSettingsStore();
-  const forge = useForgeStore();
+  const forge = useForgeVM();
   const dialogs = useDialogsStore();
   const ui = useUiStore();
 
@@ -174,8 +174,6 @@ export const useOperationsStore = defineStore("operations", () => {
 
   const continueOp = () => run(api.operationContinue);
   const abortOp = () => run(api.operationAbort);
-  const undo = () => run(api.undoLast);
-  const redo = () => run(api.redoLast);
 
   // ----- Syncing -----
 
@@ -562,8 +560,6 @@ export const useOperationsStore = defineStore("operations", () => {
     withCleanTree,
     continueOp,
     abortOp,
-    undo,
-    redo,
     pull,
     pullWith,
     pullBranch,

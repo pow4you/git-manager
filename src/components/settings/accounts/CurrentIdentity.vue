@@ -3,16 +3,16 @@
 // the stored sign-in of that account and signs in again.
 import { LogInIcon } from "@lucide/vue";
 import { t } from "@/i18n";
-import { useForgeStore } from "@/stores/forge";
-import { useProfilesStore } from "@/stores/profiles";
+import { useForgeVM } from "@/viewmodels/forge";
+import { useAccountsVM } from "@/viewmodels/accounts";
 import { useSettingsFormStore } from "@/stores/settingsForm";
 import Button from "@/components/ui/Button.vue";
 import SubTitle from "../fields/SubTitle.vue";
 import IdentityList from "./IdentityList.vue";
 
 const form = useSettingsFormStore();
-const forge = useForgeStore();
-const profiles = useProfilesStore();
+const forge = useForgeVM();
+const profiles = useAccountsVM();
 </script>
 
 <template>

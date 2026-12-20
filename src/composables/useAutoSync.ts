@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, watch } from "vue";
 import type { RepoChange } from "@/api";
 import { api } from "@/api";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
@@ -28,7 +28,7 @@ const FOCUS_CHECK_GAP = 15_000;
  */
 export function useAutoSync() {
   const dialogs = useDialogsStore();
-  const forge = useForgeStore();
+  const forge = useForgeVM();
   const operations = useOperationsStore();
   const repo = useRepoStore();
   const repos = useReposStore();

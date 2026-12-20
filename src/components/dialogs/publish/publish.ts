@@ -1,10 +1,11 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import type { Profile, PublishInfo } from "@/api";
+import { useAccountsVM } from "@/viewmodels/accounts";
 import { api, errorText } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
@@ -16,7 +17,7 @@ import { dialogContext } from "../shared/dialogContext";
  */
 function create(request: DialogRequest<"publish">) {
   const dialogs = useDialogsStore();
-  const forge = useForgeStore();
+  const forge = useForgeVM();
   const repoPath = useReposStore().current?.path ?? "";
   const close = () => dialogs.close(request);
 
@@ -38,7 +39,7 @@ function create(request: DialogRequest<"publish">) {
 
   onMounted(async () => {
     try {
-      profiles.value = await api.listProfiles();
+      profiles.value = await useAccountsVM().listProfiles();
     } catch (e) {
       error.value = errorText(e);
     }

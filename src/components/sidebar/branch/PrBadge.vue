@@ -1,18 +1,15 @@
 <script setup lang="ts">
 // Element: the open pull or merge request of a branch, with its author's avatar; a click opens it.
 import { computed } from "vue";
-import type { Branch } from "@/api";
+import type { Branch } from "@/gateway/branches";
 import { t } from "@/i18n";
-import { prOf } from "@/menus";
-import { useForgeStore } from "@/stores/forge";
-import { useRepoStore } from "@/stores/repo";
+import { useForgeVM } from "@/viewmodels/forge";
 import AvatarImg from "@/components/ui/AvatarImg.vue";
 
 const props = defineProps<{ branch: Branch }>();
-const forge = useForgeStore();
-const repo = useRepoStore();
+const forge = useForgeVM();
 
-const pr = computed(() => prOf(props.branch, repo.branchInfo, forge.status));
+const pr = computed(() => forge.requestOf(props.branch));
 const title = computed(() => {
   const p = pr.value;
   if (!p) return "";

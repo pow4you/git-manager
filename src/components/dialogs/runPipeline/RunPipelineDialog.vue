@@ -5,7 +5,7 @@
 import { PlayIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import Button from "@/components/ui/Button.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
@@ -18,7 +18,7 @@ import { provideRunPipeline } from "./runPipeline";
 
 const props = defineProps<{ request: DialogRequest<"runPipeline"> }>();
 const p = provideRunPipeline(props.request);
-const forge = useForgeStore();
+const forge = useForgeVM();
 </script>
 
 <template>

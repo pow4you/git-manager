@@ -2,9 +2,9 @@
 // Element: name, email and GitHub or GitLab account, each with the git config it comes from.
 import { computed } from "vue";
 import { t } from "@/i18n";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 
-const forge = useForgeStore();
+const forge = useForgeVM();
 
 const rows = computed(() => {
   const id = forge.identity;

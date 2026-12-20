@@ -1,12 +1,8 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import type { ForgeStatus, Identity } from "@/api";
-import { api } from "@/api";
-import { useNoticesStore } from "./notices";
+import type { Identity } from "@/gateway/accounts";
+import type { ForgeStatus } from "@/gateway/forge";
 import { useRepoStore } from "./repo";
-import { useReposStore } from "./repos";
-import { newest } from "@/newest";
 
 /** How the forge names things, for labels: "pull request" on GitHub, "merge request" on GitLab. */
 export interface ForgeWords {
@@ -23,26 +19,19 @@ export interface ForgeWords {
 const GITHUB_WORDS: ForgeWords = { forge: "GitHub", request: "pull request", Request: "Pull request", sign: "#" };
 const GITLAB_WORDS: ForgeWords = { forge: "GitLab", request: "merge request", Request: "Merge request", sign: "!" };
 
-/** While a check runs, ask again after 20 s, doubling up to 2 minutes. */
-const POLL_FIRST = 20_000;
-const POLL_MAX = 120_000;
-
 /**
- * Who commits in the open repository, and its pull or merge requests and checks on its forge
- * (GitHub or GitLab). The name stays "github" from before GitLab support.
+ * Who commits in the open repository, and its pull or merge requests, checks, pipelines and
+ * releases on its forge (GitHub or GitLab). Plain state and what follows from it; the forge
+ * view-model (`@/viewmodels/forge`) fills it.
  */
 export const useForgeStore = defineStore("forge", () => {
-  const notices = useNoticesStore();
-  const repos = useReposStore();
   const repo = useRepoStore();
 
   const identity = ref<Identity | null>(null);
   const status = ref<ForgeStatus | null>(null);
   const loading = ref(false);
-  let loadedAt = 0;
-  const token = newest();
-  let pollTimer: ReturnType<typeof setTimeout> | undefined;
-  let pollDelay = POLL_FIRST;
+  /** When the forge was last asked, ms; 0 before the first answer. */
+  const loadedAt = ref(0);
 
   /** Labels for the open repository's forge; GitHub's when it has none. */
   const words = computed<ForgeWords>(() => (status.value?.repo?.kind === "gitlab" ? GITLAB_WORDS : GITHUB_WORDS));
@@ -71,99 +60,5 @@ export const useForgeStore = defineStore("forge", () => {
     return !!b && (repo.hasRemote || !!status.value?.repo) && (!b.upstream || b.ahead > 0);
   });
 
-  /** While a check of a shown branch or a shown pipeline runs, load again later, backing off; stop when none runs. */
-  function schedulePoll() {
-    clearTimeout(pollTimer);
-    const running =
-      status.value?.checks.some((c) => c.checks.state === "pending") ||
-      status.value?.pipelines?.some((p) => p.state === "running" || p.state === "queued") ||
-      status.value?.releases?.some((r) => r.runs?.some((p) => p.state === "running" || p.state === "queued"));
-    if (!running || status.value?.stale) {
-      pollDelay = POLL_FIRST;
-      return;
-    }
-    pollTimer = setTimeout(() => {
-      if (document.hasFocus()) void load();
-      else schedulePoll();
-    }, pollDelay);
-    pollDelay = Math.min(pollDelay * 2, POLL_MAX);
-  }
-
-  /** Requests and checks; separate from `repo.refresh` because it talks to the forge. */
-  async function load() {
-    const current = repos.current;
-    if (!current) return;
-    const mine = token.begin();
-    loading.value = true;
-    clearTimeout(pollTimer);
-    // The last known state from disk, the moment a repository opens.
-    if (!status.value) {
-      api
-        .cachedForgeStatus(current.path)
-        .then((cached) => {
-          if (mine() && !status.value && cached) status.value = cached;
-        })
-        .catch(() => {});
-    }
-    try {
-      const [id, gh] = await Promise.all([api.repoIdentity(current.path), api.forgeStatus(current.path)]);
-      if (!mine()) return;
-      identity.value = id;
-      status.value = gh;
-      loadedAt = Date.now();
-      // GitHub's default branch outranks init.defaultBranch and the usual names; reload the
-      // branches when it decides differently.
-      const info = repo.branchInfo;
-      if (
-        gh.defaultBranch &&
-        info &&
-        ["init.defaultBranch", "name", ""].includes(info.defaultSource) &&
-        gh.defaultBranch !== info.defaultBranch
-      ) {
-        const fresh = await api.listBranches(current.path);
-        if (mine()) repo.branchInfo = fresh;
-      }
-    } catch (e) {
-      if (mine()) notices.fail(e);
-    } finally {
-      if (mine()) {
-        loading.value = false;
-        schedulePoll();
-      }
-    }
-  }
-
-  /** On window focus the forge is asked at most every two minutes; Fetch and Refresh ask right away. */
-  function loadIfStale() {
-    if (Date.now() - loadedAt > 120_000) void load();
-  }
-
-  function reset() {
-    token.drop();
-    clearTimeout(pollTimer);
-    pollDelay = POLL_FIRST;
-    loading.value = false;
-    identity.value = null;
-    status.value = null;
-  }
-
-  function open(url: string) {
-    openUrl(url).catch((e) => notices.fail(e));
-  }
-
-  return {
-    identity,
-    status,
-    loading,
-    words,
-    webLink,
-    pushRemote,
-    canPublish,
-    canPush,
-    prBases,
-    load,
-    loadIfStale,
-    reset,
-    open,
-  };
+  return { identity, status, loading, loadedAt, words, webLink, pushRemote, canPublish, canPush, prBases };
 });

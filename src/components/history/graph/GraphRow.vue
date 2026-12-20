@@ -15,7 +15,7 @@ import { openRowMenu, openStashMenu } from "@/menus";
 import AvatarImg from "@/components/ui/AvatarImg.vue";
 import Button from "@/components/ui/Button.vue";
 import FoldChevron from "@/components/ui/tree/FoldChevron.vue";
-import { useAuthorsStore } from "@/stores/authors";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useGraphSearchStore } from "@/stores/graphSearch";
 import { useHistoryStore } from "@/stores/history";
 import { useOperationsStore } from "@/stores/operations";
@@ -31,7 +31,7 @@ const history = useHistoryStore();
 const search = useGraphSearchStore();
 const operations = useOperationsStore();
 const repo = useRepoStore();
-const authors = useAuthorsStore();
+const forge = useForgeVM();
 
 const isWorkTree = computed(() => props.row.hash === WORK_TREE);
 /** Commits of the checked-out branch can be dragged onto each other to reorder (two or more). */
@@ -123,7 +123,7 @@ function drag(e: PointerEvent) {
       </span>
     </div>
     <div class="flex-none w-[var(--col-author)] px-8 flex items-center gap-5 min-w-0 text-muted" :title="row.email">
-      <AvatarImg v-if="row.author" :login="authors.loginOf(row.email)" :label="row.author" :size="1" />
+      <AvatarImg v-if="row.author" :login="forge.loginOf(row.email)" :label="row.author" :size="1" />
       <span class="truncate">{{ row.author }}</span>
     </div>
     <div v-if="!isWorkTree && !row.stash" class="flex-none w-[var(--col-sha)] px-8 overflow-hidden font-mono text-12 whitespace-nowrap text-muted">

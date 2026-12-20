@@ -1,10 +1,11 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import type { Profile } from "@/api";
+import { useAccountsVM } from "@/viewmodels/accounts";
 import { api, errorText } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 
@@ -26,8 +27,8 @@ function create(request: DialogRequest<"newRepo">) {
   onMounted(async () => {
     if (!parent.value) parent.value = await repos.suggestedParent();
     try {
-      profiles.value = await api.listProfiles();
-      profile.value = useForgeStore().identity?.profile ?? profiles.value[0]?.id ?? "";
+      profiles.value = await useAccountsVM().listProfiles();
+      profile.value = useForgeVM().identity?.profile ?? profiles.value[0]?.id ?? "";
     } catch (e) {
       error.value = errorText(e);
     }
