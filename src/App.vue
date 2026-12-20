@@ -10,8 +10,8 @@ import { useQueueVM } from "./viewmodels/queue";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useUiStore } from "./stores/ui";
 import { usePickerStore } from "./stores/picker";
-import { useSearchStore } from "./stores/search";
-import { useGraphSearchStore } from "./stores/graphSearch";
+
+
 import { appShortcuts } from "./menus/app";
 import { useShortcuts } from "./shortcuts";
 import DialogHost from "@/components/app/DialogHost.vue";
@@ -26,6 +26,7 @@ import DragGhost from "@/components/app/DragGhost.vue";
 import Toolbar from "@/components/toolbar/Toolbar.vue";
 import SearchPalette from "@/components/search/SearchPalette.vue";
 import { useAppVM } from "@/viewmodels/app";
+import { useHistoryVM } from "@/viewmodels/history";
 
 const notices = useNoticesStore();
 const queue = useQueueVM();
@@ -34,13 +35,13 @@ const app = useAppVM();
 const ui = useUiStore();
 
 useAutoSync();
-const search = useSearchStore();
+const search = useHistoryVM().search;
 useShortcuts({
   // Most run the same actions as the picker and search everything, with the same checks.
   ...appShortcuts(() => !!repos.current),
   branchPicker: () => repos.current && usePickerStore().toggle(),
   search: () => repos.current && search.toggle(),
-  graphSearch: () => repos.current && useGraphSearchStore().show(),
+  graphSearch: () => repos.current && useHistoryVM().graphSearch.show(),
 });
 useSettingsDismiss();
 

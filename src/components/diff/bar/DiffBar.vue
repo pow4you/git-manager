@@ -5,16 +5,15 @@
 import { XIcon } from "@lucide/vue";
 import { useDiff } from "@/composables/useDiff";
 import { t } from "@/i18n";
-import { useHistoryStore } from "@/stores/history";
 import Button from "@/components/ui/Button.vue";
 import OpenFileButton from "./OpenFileButton.vue";
+import { useHistoryVM } from "@/viewmodels/history";
 
 const diff = useDiff();
-const history = useHistoryStore();
+const history = useHistoryVM();
 
 function close() {
-  if (diff.source.file) history.workTreePreview = null;
-  else history.preview = null;
+  history.closeOnePreview(!!diff.source.file);
 }
 </script>
 

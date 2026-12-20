@@ -2,7 +2,6 @@
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useHistoryStore } from "@/stores/history";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
 import type { TagRow } from "@/stores/tags";
@@ -12,11 +11,12 @@ import { copyShaItem } from "./commit";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
+import { useHistoryVM } from "@/viewmodels/history";
 
 export function tagItems(row: TagRow): MenuEntry[] {
   const tags = useTagsVM();
   const ops = useOperationsStore();
-  const history = useHistoryStore();
+  const history = useHistoryVM();
   const dialogs = useDialogsStore();
   const name = row.name;
   const hash = row.hash;

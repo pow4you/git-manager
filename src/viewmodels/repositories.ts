@@ -15,13 +15,13 @@ import type {
 } from "@/gateway/repositories";
 import { repositoriesApi, repositoriesEvents } from "@/gateway/repositories";
 import { t } from "@/i18n";
-import { useHistoryStore } from "@/stores/history";
 import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useThisCloneStore } from "@/stores/thisClone";
 import { useAppVM } from "./app";
 import { useForgeVM } from "./forge";
+import { useHistoryVM } from "@/viewmodels/history";
 
 export const useRepositoriesVM = defineStore("repositoriesVM", () => {
   const repos = useReposStore();
@@ -70,7 +70,7 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
    * because they read the repos store. */
   async function open(r: RepoEntry | null) {
     const forge = useForgeVM();
-    const history = useHistoryStore();
+    const history = useHistoryVM();
     setCurrent(r);
     repo.reset();
     forge.reset();
@@ -78,7 +78,7 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     notices.clear();
     // Until these groups have their view-models, this goes straight to their stores.
     await repo.refresh();
-    history.scrollTop++;
+    history.scrollToTop();
     void forge.load();
     void useAppVM().loadIdeName();
   }

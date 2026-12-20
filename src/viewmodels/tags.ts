@@ -8,7 +8,6 @@ import { t } from "@/i18n";
 import { newest } from "@/newest";
 import { filterList } from "@/stores/sidebar";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useHistoryStore } from "@/stores/history";
 import { useNoticesStore } from "@/stores/notices";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
@@ -17,6 +16,7 @@ import { useSidebarSectionsStore } from "@/stores/sidebarSections";
 import type { TagRow } from "@/stores/tags";
 import { useTagsStore } from "@/stores/tags";
 import { nextVersion } from "@/tagVersions";
+import { useHistoryVM } from "@/viewmodels/history";
 
 /** The mark beside a tag that is only here, only on the remote, or different there. */
 export interface TagMark {
@@ -142,8 +142,7 @@ export const useTagsVM = defineStore("tagsVM", () => {
   function show(row: TagRow) {
     const hash = row.hash;
     if (!hash) return;
-    // Until History has its view-model, this goes straight to the history store.
-    if (inGraph(hash)) useHistoryStore().selectAndReveal(hash);
+    if (inGraph(hash)) useHistoryVM().selectAndReveal(hash);
     else notices.fail(t("history.olderThanLoaded", { branch: row.name }));
   }
 

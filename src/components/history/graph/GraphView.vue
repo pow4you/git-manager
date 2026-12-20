@@ -4,19 +4,19 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { t } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useGraphColumnsStore, widthStyle } from "@/stores/graphColumns";
-import { useHistoryStore } from "@/stores/history";
+import { widthStyle } from "@/stores/graphColumns";
 import { useRepoStore } from "@/stores/repo";
 import GraphHeader from "./GraphHeader.vue";
 import GraphRow from "./GraphRow.vue";
 import { ROW } from "./geometry";
+import { useHistoryVM } from "@/viewmodels/history";
 
 const OVERSCAN = 10;
 
-const history = useHistoryStore();
+const history = useHistoryVM();
 const repo = useRepoStore();
 const forge = useForgeVM();
-const columns = useGraphColumnsStore();
+const columns = useHistoryVM().columns;
 
 const rows = computed(() => repo.graph?.rows ?? []);
 const truncated = computed(() => repo.graph?.truncated ?? false);

@@ -2,14 +2,14 @@
 // Element: the uncommitted files as a tree; a click previews one below the graph.
 import { computed } from "vue";
 import { statusTitle, workTreeLetter } from "@/fileStatus";
-import { useHistoryStore } from "@/stores/history";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import FileTree from "@/components/files/FileTree.vue";
 import type { TreeFile } from "@/fileTree";
+import { useHistoryVM } from "@/viewmodels/history";
 
-const history = useHistoryStore();
+const history = useHistoryVM();
 const operations = useOperationsStore();
 const repo = useRepoStore();
 const repos = useRepositoriesVM();

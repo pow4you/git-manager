@@ -2,13 +2,13 @@
 import type { Pipeline } from "@/api";
 import { t } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useHistoryStore } from "@/stores/history";
 import { useMenuStore } from "@/stores/menu";
 import { useRepoStore } from "@/stores/repo";
 import { copyShaItem, linkItem } from "./commit";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
+import { useHistoryVM } from "@/viewmodels/history";
 
 export function pipelineItems(p: Pipeline): MenuEntry[] {
   const forge = useForgeVM();
@@ -38,7 +38,7 @@ export function pipelineItems(p: Pipeline): MenuEntry[] {
       icon: ICONS.showInGraph,
       label: t("forge.menu.showCommit"),
       disabled: inGraph ? false : t("menus.common.notInGraph"),
-      run: () => useHistoryStore().selectAndReveal(p.sha),
+      run: () => useHistoryVM().selectAndReveal(p.sha),
     },
   ]);
 }

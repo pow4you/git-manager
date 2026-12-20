@@ -9,11 +9,12 @@ import AvatarImg from "@/components/ui/AvatarImg.vue";
 import Button from "@/components/ui/Button.vue";
 import MetaRow from "@/components/ui/MetaRow.vue";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useHistoryStore } from "@/stores/history";
+import { useHistoryVM } from "@/viewmodels/history";
+
 
 const props = defineProps<{ commit: CommitDetail }>();
 const forge = useForgeVM();
-const history = useHistoryStore();
+const history = useHistoryVM();
 watch(
   () => props.commit,
   (c) => forge.wantAuthors([{ hash: c.hash, email: c.email }]),

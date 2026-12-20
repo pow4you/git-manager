@@ -6,12 +6,12 @@ import type { Stash } from "@/api";
 import { relativeTime } from "@/api";
 import { t } from "@/i18n";
 import { openStashMenu } from "@/menus";
-import { useHistoryStore } from "@/stores/history";
 import RowName from "@/components/ui/RowName.vue";
 import SidebarRow from "./SidebarRow.vue";
+import { useHistoryVM } from "@/viewmodels/history";
 
 const props = defineProps<{ stash: Stash }>();
-const history = useHistoryStore();
+const history = useHistoryVM();
 
 const title = computed(() => {
   const s = props.stash;

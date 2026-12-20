@@ -2,7 +2,6 @@
 import type { Release } from "@/api";
 import { t } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useHistoryStore } from "@/stores/history";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
@@ -11,6 +10,7 @@ import { linkItem } from "./commit";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
+import { useHistoryVM } from "@/viewmodels/history";
 
 export function releaseItems(r: Release): MenuEntry[] {
   const forge = useForgeVM();
@@ -40,7 +40,7 @@ export function releaseItems(r: Release): MenuEntry[] {
       icon: ICONS.showInGraph,
       label: t("forge.menu.showTag"),
       disabled: inGraph ? false : t("menus.common.notInGraph"),
-      run: () => hash && useHistoryStore().selectAndReveal(hash),
+      run: () => hash && useHistoryVM().selectAndReveal(hash),
     },
     ...(r.draft && r.id
       ? [

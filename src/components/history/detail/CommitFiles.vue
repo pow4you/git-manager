@@ -3,14 +3,14 @@
 import { computed } from "vue";
 import type { CommitDetail } from "@/api";
 import { statusTitle } from "@/fileStatus";
-import { useHistoryStore } from "@/stores/history";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import FileTree from "@/components/files/FileTree.vue";
 import type { TreeFile } from "@/fileTree";
+import { useHistoryVM } from "@/viewmodels/history";
 
 const props = defineProps<{ commit: CommitDetail }>();
-const history = useHistoryStore();
+const history = useHistoryVM();
 const operations = useOperationsStore();
 const repos = useRepositoriesVM();
 

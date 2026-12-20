@@ -13,6 +13,7 @@ import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useSettingsStore } from "@/stores/settings";
 import { newest } from "@/newest";
+import { useHistoryVM } from "@/viewmodels/history";
 
 /** A file of a commit, shown read-only against the commit's first parent. */
 export interface CommitFileRef {
@@ -93,7 +94,7 @@ function createDiff(source: () => DiffSource) {
     try {
       let d: FileDiff;
       if (commit) {
-        const c = await api.commitFileDiff(repoPath, commit.hash, commit.path, commit.oldPath, fetchContents);
+        const c = await useHistoryVM().commitFileDiff(repoPath, commit.hash, commit.path, commit.oldPath, fetchContents);
         if (!token()) return;
         firstParent.value = c.firstParent;
         notText.value = !c.text;

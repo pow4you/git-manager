@@ -32,16 +32,15 @@ import type { ShortcutId } from "@/shortcuts";
 import { SHORTCUT_IDS, shortcutLabel } from "@/shortcuts";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useHistoryStore } from "@/stores/history";
 import { useNoticesStore } from "@/stores/notices";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
-import { useGraphSearchStore } from "@/stores/graphSearch";
 import { usePickerStore } from "@/stores/picker";
 import { useUiStore } from "@/stores/ui";
 import { useUndoVM } from "@/viewmodels/undo";
 import { stepZoom, zoomLabel } from "@/zoom";
 import { useAppVM } from "@/viewmodels/app";
+import { useHistoryVM } from "@/viewmodels/history";
 
 /** The actions the branch picker shows on top. */
 export const PICKER_ACTIONS: readonly string[] = ["sync", "pull", "push", "commit", "newBranch"];
@@ -155,7 +154,7 @@ export function appActions(): AppAction[] {
       icon: Search,
       label: t("menus.app.graphSearch"),
       shortcut: shortcutLabel("graphSearch"),
-      run: () => useGraphSearchStore().show(),
+      run: () => useHistoryVM().graphSearch.show(),
     },
     { id: "showChanges", icon: FileDiff, label: t("menus.app.showChanges"), run: () => ui.show("changes") },
     { id: "showHistory", icon: GitGraph, label: t("menus.app.showHistory"), run: () => ui.show("history") },
@@ -166,7 +165,7 @@ export function appActions(): AppAction[] {
       label: t("menus.app.selectHead"),
       run: () => {
         ui.show("history");
-        useHistoryStore().selectHead();
+        useHistoryVM().selectHead();
       },
     },
     {

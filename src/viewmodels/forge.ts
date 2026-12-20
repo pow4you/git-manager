@@ -28,7 +28,6 @@ import { newest } from "@/newest";
 import { useAuthorsStore } from "@/stores/authors";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeStore } from "@/stores/forge";
-import { useHistoryStore } from "@/stores/history";
 import { useNoticesStore } from "@/stores/notices";
 import { useOperationsStore } from "@/stores/operations";
 import { useReleaseFilesStore } from "@/stores/releaseFiles";
@@ -42,6 +41,7 @@ import { useUiStore } from "@/stores/ui";
 import { useAccountsVM } from "./accounts";
 import { useAppVM } from "./app";
 import { useBranchesVM } from "./branches";
+import { useHistoryVM } from "@/viewmodels/history";
 
 /** While a check runs, ask again after 20 s, doubling up to 2 minutes. */
 const POLL_FIRST = 20_000;
@@ -241,8 +241,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
 
   /** Select the request's head in History, fetching it first when the graph does not have it. */
   async function show(pr: PullRequest) {
-    // Until History has its view-model, this goes straight to the history and ui stores.
-    const history = useHistoryStore();
+    const history = useHistoryVM();
     useUiStore().show("history");
     const inGraph = (hash: string) => !!hash && !!repo.graph?.rows.some((r) => r.hash === hash);
     if (inGraph(pr.headSha)) return history.selectAndReveal(pr.headSha);
@@ -314,8 +313,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
 
   /** Selects a commit in History, or says it is older than what is loaded (`name` says which). */
   function showCommit(hash: string | null | undefined, name: string) {
-    // Until History has its view-model, this goes straight to the history store.
-    if (hash && repo.graph?.rows.some((r) => r.hash === hash)) useHistoryStore().selectAndReveal(hash);
+    if (hash && repo.graph?.rows.some((r) => r.hash === hash)) useHistoryVM().selectAndReveal(hash);
     else notices.fail(t("history.olderThanLoaded", { branch: name }));
   }
 

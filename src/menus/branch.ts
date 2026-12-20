@@ -9,7 +9,6 @@ import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
-import { useHistoryStore } from "@/stores/history";
 import { useRepoStore } from "@/stores/repo";
 import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { linkItem } from "./commit";
@@ -17,6 +16,7 @@ import { prOf } from "./forge";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
+import { useHistoryVM } from "@/viewmodels/history";
 
 export function branchItems(b: Branch): MenuEntry[] {
   const repo = useRepoStore();
@@ -333,7 +333,7 @@ export function branchItems(b: Branch): MenuEntry[] {
     {
       icon: ICONS.showInGraph,
       label: t("menus.common.showInGraph"),
-      run: () => useHistoryStore().showBranch(b),
+      run: () => useHistoryVM().showBranch(b),
     },
   ]);
 }

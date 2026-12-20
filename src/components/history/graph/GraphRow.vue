@@ -16,8 +16,8 @@ import AvatarImg from "@/components/ui/AvatarImg.vue";
 import Button from "@/components/ui/Button.vue";
 import FoldChevron from "@/components/ui/tree/FoldChevron.vue";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useGraphSearchStore } from "@/stores/graphSearch";
-import { useHistoryStore } from "@/stores/history";
+
+
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import GraphLanes from "./GraphLanes.vue";
@@ -25,10 +25,11 @@ import { bubbles } from "@/graphRefs";
 import { laneColor } from "./geometry";
 import RefBubble from "./RefBubble.vue";
 import RowText from "./RowText.vue";
+import { useHistoryVM } from "@/viewmodels/history";
 
 const props = defineProps<{ row: Row }>();
-const history = useHistoryStore();
-const search = useGraphSearchStore();
+const history = useHistoryVM();
+const search = useHistoryVM().graphSearch;
 const operations = useOperationsStore();
 const repo = useRepoStore();
 const forge = useForgeVM();

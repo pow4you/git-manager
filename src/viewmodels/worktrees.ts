@@ -10,7 +10,6 @@ import { t } from "@/i18n";
 import { newest } from "@/newest";
 import { filterList } from "@/stores/sidebar";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useHistoryStore } from "@/stores/history";
 import { useNoticesStore } from "@/stores/notices";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
@@ -19,6 +18,7 @@ import { useSidebarSectionsStore } from "@/stores/sidebarSections";
 import { useWorktreesStore } from "@/stores/worktrees";
 import { useAppVM } from "./app";
 import { useRepositoriesVM } from "./repositories";
+import { useHistoryVM } from "@/viewmodels/history";
 
 /** Where New worktree starts: the branch or commit, and whether git needs a new branch for it. */
 export interface WorktreeStart {
@@ -100,8 +100,7 @@ export const useWorktreesVM = defineStore("worktreesVM", () => {
 
   /** Shows the worktree's commit in History when it is loaded. */
   function show(w: Worktree) {
-    // Until History has its view-model, this goes straight to the history store.
-    if (w.head && inGraph(w)) useHistoryStore().selectAndReveal(w.head);
+    if (w.head && inGraph(w)) useHistoryVM().selectAndReveal(w.head);
   }
 
   /** Switches this window to the worktree; a restart reopens it too. */

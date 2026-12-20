@@ -8,7 +8,6 @@ import { startDrag } from "@/drag";
 import { t } from "@/i18n";
 import { openBranchMenu, switchToBranch } from "@/menus";
 import { useBranchesStore } from "@/stores/branches";
-import { useHistoryStore } from "@/stores/history";
 import StarButton from "@/components/ui/StarButton.vue";
 import BranchMoreButton from "../branch/BranchMoreButton.vue";
 import ChecksDot from "../branch/ChecksDot.vue";
@@ -16,9 +15,10 @@ import PrBadge from "../branch/PrBadge.vue";
 import StatusTag from "../branch/StatusTag.vue";
 import RowName from "@/components/ui/RowName.vue";
 import SidebarRow from "./SidebarRow.vue";
+import { useHistoryVM } from "@/viewmodels/history";
 
 const props = defineProps<{ row: BranchTreeRow; nested: boolean }>();
-const history = useHistoryStore();
+const history = useHistoryVM();
 const branches = useBranchesStore();
 
 const b = computed(() => props.row.b);

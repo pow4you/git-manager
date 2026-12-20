@@ -7,12 +7,12 @@ import { useChangesStore } from "./changes";
 import { useDialogsStore } from "./dialogs";
 import type { ReshapePreset } from "./dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useHistoryStore } from "./history";
 import { useNoticesStore } from "./notices";
 import { useRepoStore } from "./repo";
 import { useReposStore } from "./repos";
 import { useSettingsStore } from "./settings";
 import { useUiStore } from "./ui";
+import { useHistoryVM } from "@/viewmodels/history";
 
 /** git's and this app's ways of saying that uncommitted changes are in the way. */
 function isDirtyError(text: string): boolean {
@@ -488,7 +488,7 @@ export const useOperationsStore = defineStore("operations", () => {
     useChangesStore().clearMessage();
     await repo.refresh();
     if (message !== ONE_COMMIT) notices.say(message);
-    useHistoryStore().selectHead();
+    useHistoryVM().selectHead();
   }
 
   // ----- Stashes -----

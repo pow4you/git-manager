@@ -5,7 +5,6 @@ import type { DropDetail } from "@/drag";
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useHistoryStore } from "@/stores/history";
 import { useMenuStore } from "@/stores/menu";
 import { useNoticesStore } from "@/stores/notices";
 import { useOperationsStore } from "@/stores/operations";
@@ -17,6 +16,7 @@ import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
+import { useHistoryVM } from "@/viewmodels/history";
 
 /** Why a commit cannot be moved or copied to another branch, or false when it can. */
 export function moveCopyBlockers(ctx: CommitContext, busy: boolean): { move: string | false; copy: string | false } {
@@ -270,12 +270,12 @@ export function openRowMenu(row: Row, x: number, y: number) {
     ]);
     return;
   }
-  const history = useHistoryStore();
+  const history = useHistoryVM();
   void menu.openAsync(x, y, async () => {
     try {
       const [ctx, d] = await Promise.all([
         api.commitContext(path, row.hash),
-        history.detail?.hash === row.hash ? Promise.resolve(history.detail) : api.commitDetail(path, row.hash),
+        history.commitDetail(row.hash),
       ]);
       return { title: `${row.hash.slice(0, 7)} ${row.subject}`, items: commitItems(row, ctx, d.message) };
     } catch (e) {
