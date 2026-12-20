@@ -34,6 +34,7 @@ mod cloning;
 mod commit_plan;
 mod commits;
 mod detached;
+mod facts;
 mod feedback;
 mod find;
 mod forge;

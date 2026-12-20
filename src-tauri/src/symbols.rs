@@ -544,24 +544,24 @@ fn named_defs(root: Node, src: &[u8]) -> Vec<Def> {
 
 /// A token of a lexer: Pygments' type name (`Name.Function`) and its text, where it starts.
 #[derive(Debug, Clone)]
-struct Tok {
+pub(crate) struct Tok {
     /// Pygments' type name.
-    kind: &'static str,
+    pub(crate) kind: &'static str,
     /// The text.
-    text: String,
-    /// Where it starts.
-    at: Pos,
+    pub(crate) text: String,
+    /// Where it starts: 0-based row and column.
+    pub(crate) at: Pos,
 }
 
 impl Tok {
     /// A comment (not a preprocessor line) or a doc string.
-    fn comment(&self) -> bool {
+    pub(crate) fn comment(&self) -> bool {
         (self.kind.starts_with("Comment") && !self.kind.starts_with("Comment.Preproc"))
             || self.kind.starts_with("Literal.String.Doc")
     }
 
     /// Only whitespace.
-    fn blank(&self) -> bool {
+    pub(crate) fn blank(&self) -> bool {
         self.text.trim().is_empty()
     }
 
@@ -600,8 +600,30 @@ fn lex(path: &str, text: &str) -> Option<Vec<Tok>> {
     Some(out)
 }
 
+/// The whole file's tokens; a Vue component's blocks each by the lexer of their language, at
+/// their rows in the file.
+pub(crate) fn tokens(path: &str, text: &str) -> Option<Vec<Tok>> {
+    if !is_vue(path) {
+        return lex(path, text);
+    }
+    let mut out = Vec::new();
+    for b in vue_blocks(text) {
+        let file = if b.tag == "template" {
+            "x.html".to_string()
+        } else {
+            block_file(&b)
+        };
+        let off = b.off as usize;
+        for mut t in lex(&file, b.body).unwrap_or_default() {
+            t.at.0 += off;
+            out.push(t);
+        }
+    }
+    Some(out)
+}
+
 /// The kind of definition a declaration keyword makes (`def`, `fn`, `class`, ...).
-fn declaration(word: &str) -> Option<&'static str> {
+pub(crate) fn declaration(word: &str) -> Option<&'static str> {
     Some(match word {
         "fn" | "func" | "function" | "def" | "fun" | "sub" | "proc" | "procedure" | "method" => {
             "function"
@@ -627,6 +649,26 @@ fn nameable(s: &str) -> bool {
         .next()
         .is_some_and(|c| c.is_alphabetic() || c == '_' || c == '$')
         && s.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$')
+}
+
+/// The index of the token before the parenthesised group that closes at `close`, when that group
+/// starts on the same row and follows a declaration keyword directly.
+fn receiver_keyword(sig: &[&Tok], close: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    for j in (0..=close).rev() {
+        let t = sig[j];
+        if t.at.0 != sig[close].at.0 {
+            return None;
+        }
+        depth += t.text.matches(')').count() as i32 - t.text.matches('(').count() as i32;
+        if depth == 0 {
+            let k = j.checked_sub(1)?;
+            let p = sig[k];
+            return (p.kind.starts_with("Keyword") && declaration(p.text.trim()).is_some())
+                .then_some(k);
+        }
+    }
+    None
 }
 
 /// Definitions from tokens: names the lexer marks as functions or classes, and names right
@@ -672,7 +714,16 @@ fn lexer_defs(path: &str, text: &str) -> Vec<Def> {
         if !t.name() || !nameable(t.text.trim()) {
             continue;
         }
-        let prev = i.checked_sub(1).map(|p| sig[p]);
+        let mut prev = i.checked_sub(1).map(|p| sig[p]);
+        // A receiver between the keyword and the name (`func (s *Server) handle(`).
+        if prev.is_some_and(|p| p.text.trim() == ")")
+            && sig
+                .get(i + 1)
+                .is_some_and(|n| n.text.trim_start().starts_with('('))
+            && let Some(k) = receiver_keyword(&sig, i - 1)
+        {
+            prev = Some(sig[k]);
+        }
         let kind = if t.kind.starts_with("Name.Function") && !t.kind.contains("Magic") {
             "function"
         } else if t.kind.starts_with("Name.Class") {
@@ -1176,10 +1227,15 @@ mod tests {
     #[test]
     fn languages_without_a_grammar_here_by_their_tokens() {
         // Go has no built-in grammar (tests never download one): its tokens are read.
-        let go = "package main\n\n// Render draws.\nfunc Render(x int) int {\n\treturn helper(x)\n}\n\ntype Repo struct {\n\tname string\n}\n";
+        let go = "package main\n\n// Render draws.\nfunc Render(x int) int {\n\treturn helper(x)\n}\n\ntype Repo struct {\n\tname string\n}\n\nfunc (r *Repo) Open(f func(x int) error) {\n}\n";
         assert_eq!(
             names("main.go", go),
-            ["module main 1-1", "function Render 4-6", "type Repo 8-10"]
+            [
+                "module main 1-1",
+                "function Render 4-6",
+                "type Repo 8-10",
+                "function Open 12-13"
+            ]
         );
         let kt = "class Box {\n    fun open() {\n        println(\"hi\")\n    }\n}\nfun greet(name: String) = println(name)\n";
         assert_eq!(

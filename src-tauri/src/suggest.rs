@@ -8,6 +8,7 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::changes::{Hunk, parse_diff};
+use crate::facts::{self, Fact};
 use crate::git;
 use crate::symbols::{self, Symbol};
 
@@ -72,6 +73,8 @@ pub struct Touched {
     pub uses: BTreeSet<String>,
     /// Plain names of added or changed definitions that other files can use.
     pub public: BTreeSet<String>,
+    /// What changed inside definitions changed in place (see `facts`), by name.
+    pub facts: Vec<(String, Vec<Fact>)>,
 }
 
 impl Touched {
@@ -488,6 +491,17 @@ pub fn summarize(f: &FileChange) -> FileSummary {
     for h in &f.hunks {
         t.merge(&touched(&p, h));
     }
+    let names: Vec<String> = t.changed.iter().map(|(_, n)| n.clone()).collect();
+    t.facts = facts::changed(
+        f.old_path.as_deref().unwrap_or(&f.path),
+        &f.old_text,
+        &p.old,
+        &f.path,
+        &f.new_text,
+        &p.new,
+        &f.hunks,
+        &names,
+    );
     FileSummary {
         path: f.path.clone(),
         old_path: f.old_path.clone(),
@@ -741,8 +755,23 @@ fn describe(f: &FileSummary) -> String {
     if !t.added.is_empty() {
         parts.push(format!("added {}", list_names(&t.added)));
     }
-    if !t.changed.is_empty() {
-        parts.push(format!("changed {}", list_names(&t.changed)));
+    // Definitions with facts get a part of their own; the rest are listed together.
+    let plain: Vec<(&'static str, String)> = t
+        .changed
+        .iter()
+        .filter(|(_, n)| !t.facts.iter().any(|(m, _)| m == n))
+        .cloned()
+        .collect();
+    if !plain.is_empty() {
+        parts.push(format!("changed {}", list_names(&plain)));
+    }
+    for (name, list) in &t.facts {
+        const SHOW: usize = 3;
+        let mut words: Vec<String> = list.iter().take(SHOW).map(facts::word).collect();
+        if list.len() > SHOW {
+            words.push(format!("{} more", list.len() - SHOW));
+        }
+        parts.push(format!("{name} {}", words.join(", ")));
     }
     if !t.removed.is_empty() {
         parts.push(format!("removed {}", list_names(&t.removed)));
@@ -770,6 +799,7 @@ pub fn message(files: &[FileSummary]) -> Suggestion {
                 .chain(&t.removed)
                 .all(|(_, n)| summary.contains(n.as_str()));
             let description = if f.status != Status::Renamed
+                && t.facts.is_empty()
                 && (all_named
                     || matches!(f.status, Status::Added | Status::Deleted) && t.added.is_empty())
             {
