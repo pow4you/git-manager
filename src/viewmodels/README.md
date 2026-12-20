@@ -1,0 +1,33 @@
+# View-models
+
+One per group of backend functions. The same groups as `src/gateway/`.
+
+A view-model:
+- asks its stores first, and calls its gateway file only when the stores don't hold the answer;
+- writes what comes back into its stores;
+- gives views state (read-only) and commands (`show(row)`, `merge(...)`);
+- formats for display (dates, `t()`) and turns errors into messages.
+
+It may read any store but writes only its own (table below). It never imports a `.vue` file.
+
+| View-model | Writes stores |
+|---|---|
+| `repositories.ts` | `repos`, `thisClone` |
+| `branches.ts` | `repo` (branch part), `branches`, `picker` |
+| `history.ts` | `history`, `graphSearch`, `search`, `graphColumns` |
+| `changes.ts` | `changes`, `commitPlan`, `fileTree` |
+| `rewrite.ts` | operation part of `repo` |
+| `undo.ts` | `archive` |
+| `sync.ts` | `repo` (status and stashes) |
+| `tags.ts` | `tags` |
+| `worktrees.ts` | `worktrees` |
+| `queue.ts` | `queue` |
+| `forge.ts` | `forge`, `forgeWork`, `releaseFiles`, `authors` |
+| `accounts.ts` | `profiles` |
+| `app.ts` | `settings`, `settingsForm`, `updates`, `gitLog`, `feedback` |
+
+Any view-model may write the UI stores: `dialogs`, `menu`, `ui`, `notices`, `sidebar`, `sidebarSections`.
+
+The dialogs' own `.ts` files (`components/dialogs/*/merge.ts` and the like) stay as screen state. They call a view-model here instead of `api`.
+
+Still open: plain composable or Pinia setup store; how one group asks another to reload.
