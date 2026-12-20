@@ -17,6 +17,7 @@ import type { TagRow } from "@/stores/tags";
 import { useTagsStore } from "@/stores/tags";
 import { nextVersion } from "@/tagVersions";
 import { useHistoryVM } from "./history";
+import { useSyncVM } from "./sync";
 
 /** The mark beside a tag that is only here, only on the remote, or different there. */
 export interface TagMark {
@@ -215,7 +216,7 @@ export const useTagsVM = defineStore("tagsVM", () => {
   /** After New tag closed: says what happened, reloads, and pushes the tag when asked. */
   async function created(done: string, name: string, pushTo: string | null) {
     notices.say(done);
-    await repo.refresh();
+    await useSyncVM().refresh();
     if (pushTo) push(name, pushTo);
   }
 

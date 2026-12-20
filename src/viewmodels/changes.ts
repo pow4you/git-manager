@@ -7,8 +7,8 @@
 // Besides the files and the message it has two parts, read as `useChangesVM().plan` and `.tree`,
 // so the views that use one part keep their names.
 //
-// The list of changed files itself (`git status`) is still loaded by the repo store's refresh,
-// which moves with sync.
+// The list of changed files (`git status`) is asked for here (`loadStatus`) and applied by sync's
+// reload.
 import { defineStore } from "pinia";
 import { computed, reactive, watch } from "vue";
 import type { CommitPlan, FileStatus, LaneChoice, PlanOptions, PlannedCommit, Selection, Suggestion } from "@/gateway/changes";
@@ -24,6 +24,7 @@ import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useUiStore } from "@/stores/ui";
+import { useSyncVM } from "./sync";
 
 type Draft = { summary?: string; description?: string; suggested?: Suggestion | null };
 
@@ -131,7 +132,7 @@ export const useChangesVM = defineStore("changesVM", () => {
     changes.busy = true;
     try {
       await action();
-      void repo.refresh();
+      void useSyncVM().refresh();
     } catch (e) {
       notices.fail(e);
     } finally {
@@ -169,6 +170,9 @@ export const useChangesVM = defineStore("changesVM", () => {
       changes.allState === "all" ? changesApi.unstageFiles(current.path, all) : changesApi.stageFiles(current.path, all),
     );
   }
+
+  /** The uncommitted files, as git says them now (for a reload, which applies them). */
+  const loadStatus = (path: string) => changesApi.workingStatus(path);
 
   /** A work tree file's diff, staged and unstaged. */
   const fileDiff = (path: string, file: string, untracked: boolean) => changesApi.fileDiff(path, file, untracked);
@@ -346,6 +350,7 @@ export const useChangesVM = defineStore("changesVM", () => {
     select,
     toggleFiles,
     toggleAll,
+    loadStatus,
     fileDiff,
     applyLines,
     removeLock,

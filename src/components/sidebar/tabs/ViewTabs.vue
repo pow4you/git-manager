@@ -3,12 +3,12 @@
 import { computed, ref, watch } from "vue";
 import { t } from "@/i18n";
 import { useQueueVM } from "@/viewmodels/queue";
-import { useRepoStore } from "@/stores/repo";
 import { useUiStore } from "@/stores/ui";
 import ViewTab from "./ViewTab.vue";
+import { useSyncVM } from "@/viewmodels/sync";
 
 const ui = useUiStore();
-const repo = useRepoStore();
+const sync = useSyncVM();
 const queue = useQueueVM();
 
 const tab = computed(() => (ui.view === "queue" ? 2 : ui.view === "history" ? 1 : 0));
@@ -39,7 +39,7 @@ function slid(e: TransitionEvent) {
       @transitionend="slid"
       @transitioncancel="slid"
     />
-    <ViewTab view="changes" :label="t('sidebar.tabs.changes')" :count="repo.files.length" />
+    <ViewTab view="changes" :label="t('sidebar.tabs.changes')" :count="sync.files.length" />
     <ViewTab view="history" :label="t('sidebar.tabs.history')" />
     <ViewTab view="queue" :label="t('sidebar.tabs.queue')" :title="t('sidebar.tabs.queueTitle')" :count="queue.count" />
   </nav>

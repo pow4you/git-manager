@@ -4,19 +4,18 @@ import { t } from "@/i18n";
 import { forkBranch, useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
 import { linkItem } from "./commit";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
+import { useHistoryVM } from "@/viewmodels/history";
 
 export function pullRequestItems(pr: PullRequest): MenuEntry[] {
   const ops = useOperationsStore();
-  const repo = useRepoStore();
   const forge = useForgeVM();
   const remote = forge.status?.repo?.remote ?? "origin";
   const local = forge.localBranchOf(pr);
-  const inGraph = !!repo.graph?.rows.some((r) => r.hash === pr.headSha);
+  const inGraph = !!useHistoryVM().graph?.rows.some((r) => r.hash === pr.headSha);
   const branch = pr.fork ? forkBranch(pr) : pr.head;
   return tidy([
     {

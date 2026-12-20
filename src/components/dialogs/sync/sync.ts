@@ -1,18 +1,16 @@
 import { computed, reactive, ref, watch } from "vue";
 import type { Divergence } from "@/api";
-import { api } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useOperationsStore } from "@/stores/operations";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext } from "../shared/dialogContext";
 import { errorText } from "@/format";
+import { useSyncVM } from "@/viewmodels/sync";
 
 /** Pull or Update from: how the branches differ, expected conflicts, and merge or rebase. */
 function create(request: DialogRequest<"sync">) {
   const dialogs = useDialogsStore();
-  const operations = useOperationsStore();
   const repos = useReposStore();
 
   const mode = request.mode;
@@ -29,7 +27,7 @@ function create(request: DialogRequest<"sync">) {
     loading.value = true;
     error.value = null;
     try {
-      d.value = await api.updateCheck(path, b);
+      d.value = await useSyncVM().updateCheck(path, b);
     } catch (e) {
       error.value = errorText(e);
     } finally {
@@ -52,7 +50,7 @@ function create(request: DialogRequest<"sync">) {
   const close = () => dialogs.close(request);
   function choose(how: "merge" | "rebase") {
     close();
-    operations.sync(mode, how, d.value.other);
+    useSyncVM().sync(mode, how, d.value.other);
   }
 
   return reactive({ mode, bases, d, base, loading, error, title, summary, close, choose });

@@ -1,11 +1,10 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import type { OperationState, ResetMode, Row, Stash } from "@/api";
+import type { OperationState, ResetMode, Row } from "@/api";
 import { api } from "@/api";
 import { t } from "@/i18n";
 import { useDialogsStore } from "./dialogs";
 import type { ReshapePreset } from "./dialogs";
-import { useForgeVM } from "@/viewmodels/forge";
 import { useNoticesStore } from "./notices";
 import { useRepoStore } from "./repo";
 import { useReposStore } from "./repos";
@@ -14,6 +13,7 @@ import { useUiStore } from "./ui";
 import { useHistoryVM } from "@/viewmodels/history";
 import { useChangesVM } from "@/viewmodels/changes";
 import { useBranchesVM } from "@/viewmodels/branches";
+import { useSyncVM } from "@/viewmodels/sync";
 import { errorText } from "@/format";
 
 /** git's and this app's ways of saying that uncommitted changes are in the way. */
@@ -33,7 +33,6 @@ export const useOperationsStore = defineStore("operations", () => {
   const repos = useReposStore();
   const repo = useRepoStore();
   const settings = useSettingsStore();
-  const forge = useForgeVM();
   const dialogs = useDialogsStore();
   const ui = useUiStore();
 
@@ -65,54 +64,16 @@ export const useOperationsStore = defineStore("operations", () => {
       // An action set with the same message (Restore it) stays with it.
       if (typeof result === "string" && result) notices.say(result);
     } catch (e) {
-      if (stashAs && isDirtyError(errorText(e))) void offerStash(stashAs, () => run(action));
+      if (stashAs && isDirtyError(errorText(e))) void useSyncVM().offerStash(stashAs, () => run(action));
       else {
         notices.fail(e);
         failed = true;
       }
     } finally {
       busy.value = false;
-      await repo.refresh({ keepError: failed });
+      await useSyncVM().refresh({ keepError: failed });
       if (repo.op?.split || repo.op?.conflicted.length) ui.view = "changes";
     }
-  }
-
-  function restoreAction(s: Stash) {
-    return {
-      label: t("operations.restoreStashed"),
-      run: () => void run((r) => api.stashApply(r, s.hash, true)),
-    };
-  }
-
-  async function offerStash(what: string, retry: () => Promise<unknown> | void) {
-    const message = t("operations.dirty.stashMessage", { what });
-    const ok = await dialogs.confirm({
-      title: t("operations.dirty.title"),
-      message: t("operations.dirty.message", { what }),
-      command: `git stash push -m "${message}"`,
-      confirmLabel: t("operations.dirty.confirm"),
-      note: t("operations.dirty.note"),
-    });
-    const current = repos.current;
-    if (!ok || !current) return;
-    try {
-      const s = await api.stashSave(current.path, message, false);
-      await retry();
-      const done = notices.notice;
-      notices.say(
-        done ? t("operations.stashedAfter", { done, message: s.message }) : t("operations.stashed", { message: s.message }),
-        { action: restoreAction(s) },
-      );
-    } catch (e) {
-      notices.fail(e);
-    }
-    await repo.refresh({ keepError: !!notices.error });
-  }
-
-  /** Runs `open` (usually opening a dialog) once the work tree is clean, offering to stash first. */
-  function withCleanTree(what: string, open: () => void) {
-    if (!repo.trackedChanges) return open();
-    void offerStash(what, open);
   }
 
   // ----- The operation in progress -----
@@ -166,84 +127,12 @@ export const useOperationsStore = defineStore("operations", () => {
   const continueOp = () => run(api.operationContinue);
   const abortOp = () => run(api.operationAbort);
 
-  // ----- Syncing -----
-
-  /** Fetch, then pull; asks how when both sides have new commits. */
-  async function pull() {
-    const current = repos.current;
-    if (!current) return;
-    busy.value = true;
-    try {
-      const d = await api.pullCheck(current.path);
-      if (d.behind === 0) {
-        notices.say(
-          d.ahead
-            ? t("operations.upToDateAhead", { branch: d.branch, other: d.other, ahead: d.ahead })
-            : t("operations.upToDate", { branch: d.branch, other: d.other }),
-        );
-        await repo.refresh();
-      } else if (d.ahead === 0) {
-        busy.value = false;
-        await run((r) => api.pull(r, "ff"), t("operations.what.pulling"));
-      } else {
-        await repo.refresh();
-        dialogs.open("sync", { mode: "pull", info: d });
-      }
-    } catch (e) {
-      notices.fail(e);
-    } finally {
-      busy.value = false;
-    }
-  }
-
-  /** Pull the checked-out branch in a given way, without asking (the Pull menu item's chips). */
-  function pullWith(mode: "ff" | "merge" | "rebase") {
-    void run((r) => api.pull(r, mode), t("operations.what.pulling"));
-  }
-
-  /** Pull a branch that is not checked out: fast-forward it to its upstream without switching. */
-  function pullBranch(branch: string) {
-    void run((r) => api.pullBranch(r, branch), t("operations.what.pullingBranch", { branch }));
-  }
-
-  /** "Update from main": asks how to bring `base` in. */
-  async function updateFrom(base: string) {
-    const current = repos.current;
-    if (!current) return;
-    try {
-      const info = await api.updateCheck(current.path, base);
-      const bases = [repo.branchInfo?.defaultRemoteBranch, repo.branchInfo?.defaultBranch].filter((b): b is string => !!b);
-      dialogs.open("sync", { mode: "update", info, bases });
-    } catch (e) {
-      notices.fail(e);
-    }
-  }
-
-  /** The sync dialog's answer. */
-  function sync(mode: "pull" | "update", how: "merge" | "rebase", other: string) {
-    if (mode === "pull") void run((r) => api.pull(r, how), t("operations.what.pulling"));
-    else void run((r) => api.updateFrom(r, other, how), t("operations.what.updating", { other }));
-  }
-
-  /** Sync: fetch every remote, reload branches, history and changes, then PRs and checks. */
-  async function syncNow() {
-    if (await repo.fetch()) void forge.load();
-  }
-
-  function push(branch: string) {
-    void run(async (r) => {
-      const msg = await api.pushBranch(r, branch);
-      void forge.load();
-      return msg;
-    });
-  }
-
   // ----- Branches -----
 
   /** Merging into the checked-out branch runs in the work tree, so it needs a clean one. */
   function merge(source: string, target: string) {
     const open = () => dialogs.open("merge", { source, target });
-    if (target === repo.branchInfo?.head) withCleanTree(t("operations.what.merging", { target }), open);
+    if (target === repo.branchInfo?.head) useSyncVM().withCleanTree(t("operations.what.merging", { target }), open);
     else open();
   }
 
@@ -251,7 +140,7 @@ export const useOperationsStore = defineStore("operations", () => {
   async function merged(state: OperationState, source: string, target: string) {
     afterOperation(state);
     if (!state.conflicted.length && state.kind === "none") notices.say(t("operations.merged", { source, target }));
-    await repo.refresh();
+    await useSyncVM().refresh();
     useBranchesVM().afterMerge(state);
   }
 
@@ -268,7 +157,7 @@ export const useOperationsStore = defineStore("operations", () => {
   // ----- Commits -----
 
   function reshape(base: string | null, preset: ReshapePreset | null = null) {
-    withCleanTree(t("operations.what.reshaping"), () => dialogs.open("reshape", { base, preset }));
+    useSyncVM().withCleanTree(t("operations.what.reshaping"), () => dialogs.open("reshape", { base, preset }));
   }
 
   /** A commit dragged onto another in the graph takes its place; Reshape opens with that order. */
@@ -350,46 +239,9 @@ export const useOperationsStore = defineStore("operations", () => {
   /** The commit button or the review sheet wrote commits: say what was made and select the tip. */
   async function committed(message: string) {
     useChangesVM().clearMessage();
-    await repo.refresh();
+    await useSyncVM().refresh();
     if (message !== ONE_COMMIT) notices.say(message);
     useHistoryVM().selectHead();
-  }
-
-  // ----- Stashes -----
-
-  function applyStash(s: Stash, pop: boolean) {
-    void run((r) => api.stashApply(r, s.hash, pop));
-  }
-
-  async function dropStash(s: Stash) {
-    const ok = await dialogs.confirm({
-      title: t("operations.dropStash.title"),
-      message: s.branch
-        ? t("operations.dropStash.messageBranch", { message: s.message, branch: s.branch })
-        : t("operations.dropStash.message", { message: s.message }),
-      command: `git stash drop ${s.name}`,
-      confirmLabel: t("operations.dropStash.confirm"),
-      danger: true,
-      note: t("operations.dropStash.note"),
-    });
-    if (!ok) return;
-    void run(async (r) => {
-      const dropped = await api.stashDrop(r, s.hash);
-      const message = t("operations.dropped", { message: dropped.message });
-      notices.say(message, {
-        action: {
-          label: t("operations.restoreDropped"),
-          run: () => void run((p) => api.stashRestore(p, dropped.hash, dropped.message, dropped.branch)),
-        },
-      });
-      return message;
-    });
-  }
-
-  /** The stash dialog made a stash. */
-  async function stashed(s: Stash) {
-    notices.say(t("operations.stashed", { message: s.message }), { action: restoreAction(s) });
-    await repo.refresh();
   }
 
   // ----- Other -----
@@ -420,16 +272,8 @@ export const useOperationsStore = defineStore("operations", () => {
     canContinue,
     run,
     afterOperation,
-    withCleanTree,
     continueOp,
     abortOp,
-    pull,
-    pullWith,
-    pullBranch,
-    updateFrom,
-    syncNow,
-    sync,
-    push,
     merge,
     merged,
     resplit,
@@ -443,9 +287,6 @@ export const useOperationsStore = defineStore("operations", () => {
     moveCommit,
     copyCommit,
     committed,
-    applyStash,
-    dropStash,
-    stashed,
     copyText,
     openInIde,
   };

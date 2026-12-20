@@ -5,7 +5,6 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { t } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
 import { widthStyle } from "@/stores/graphColumns";
-import { useRepoStore } from "@/stores/repo";
 import GraphHeader from "./GraphHeader.vue";
 import GraphRow from "./GraphRow.vue";
 import { ROW } from "./geometry";
@@ -14,12 +13,11 @@ import { useHistoryVM } from "@/viewmodels/history";
 const OVERSCAN = 10;
 
 const history = useHistoryVM();
-const repo = useRepoStore();
 const forge = useForgeVM();
 const columns = useHistoryVM().columns;
 
-const rows = computed(() => repo.graph?.rows ?? []);
-const truncated = computed(() => repo.graph?.truncated ?? false);
+const rows = computed(() => history.graph?.rows ?? []);
+const truncated = computed(() => history.graph?.truncated ?? false);
 
 const scroller = ref<HTMLElement | null>(null);
 const scrollTop = ref(0);
@@ -47,7 +45,7 @@ watch(visible, (v) => forge.wantAuthors(v.map((x) => x.row)), { immediate: true 
 const NEAR_END = 200;
 watch(visible, (v) => {
   const last = v.length ? v[v.length - 1].index : 0;
-  if (truncated.value && last >= rows.value.length - NEAR_END) void repo.loadMoreHistory();
+  if (truncated.value && last >= rows.value.length - NEAR_END) void history.loadMoreHistory();
 });
 
 function onScroll() {
@@ -95,7 +93,7 @@ function onKey(e: KeyboardEvent) {
     const fold = e.key === "ArrowLeft";
     if (fold === (row.folded === null)) {
       e.preventDefault();
-      repo.setFolded([row.hash], fold);
+      history.setFolded([row.hash], fold);
     }
     return;
   }
@@ -143,9 +141,9 @@ function onKey(e: KeyboardEvent) {
           v-if="truncated"
           class="absolute inset-x-0 h-row flex items-center pl-13 italic text-muted cursor-default hover:bg-bg-hover"
           :style="{ transform: `translateY(${rows.length * ROW}px)` }"
-          @click="repo.loadMoreHistory()"
+          @click="history.loadMoreHistory()"
         >
-          {{ repo.loadingOlder ? t("history.graph.loadingOlder") : t("history.graph.truncated", { n: rows.length }) }}
+          {{ history.loadingOlder ? t("history.graph.loadingOlder") : t("history.graph.truncated", { n: rows.length }) }}
         </div>
       </div>
     </div>

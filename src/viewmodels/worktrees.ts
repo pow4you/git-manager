@@ -19,6 +19,7 @@ import { useWorktreesStore } from "@/stores/worktrees";
 import { useAppVM } from "./app";
 import { useRepositoriesVM } from "./repositories";
 import { useHistoryVM } from "./history";
+import { useSyncVM } from "./sync";
 
 /** Where New worktree starts: the branch or commit, and whether git needs a new branch for it. */
 export interface WorktreeStart {
@@ -197,7 +198,7 @@ export const useWorktreesVM = defineStore("worktreesVM", () => {
   /** After New worktree closed: says what happened, reloads, and opens the new worktree when asked. */
   async function added(message: string, path: string, openAfter: boolean) {
     notices.say(message);
-    await repo.refresh();
+    await useSyncVM().refresh();
     if (!openAfter) return;
     const made = worktrees.list.find((w) => w.path.replace(/\\/g, "/") === path.replace(/\\/g, "/"));
     await open(made ?? { path, name: path.split(/[\\/]/).pop() ?? path });

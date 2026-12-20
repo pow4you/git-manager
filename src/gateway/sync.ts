@@ -1,5 +1,6 @@
 // Gateway: Fetch, pull, update from, stash, the watcher.
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 /** How the checked-out branch relates to its upstream or the default branch. */
 export interface Divergence {
@@ -51,4 +52,9 @@ export const syncApi = {
   stashDrop: (repo: string, hash: string) => invoke<Stash>("stash_drop", { repo, hash }),
   stashRestore: (repo: string, hash: string, message: string, branch: string | null) =>
     invoke<string>("stash_restore", { repo, hash, message, branch }),
+};
+
+export const syncEvents = {
+  /** What changed in the watched repository outside the app. Resolves to the function that stops listening. */
+  repoChanged: (handler: (change: RepoChange) => void) => listen<RepoChange>("repo-changed", (e) => handler(e.payload)),
 };

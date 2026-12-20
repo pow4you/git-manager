@@ -5,12 +5,12 @@ import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
-import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { defaultWindow, segments, spread } from "@/spread";
 import { offsetAt, toDateInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { errorText } from "@/format";
+import { useSyncVM } from "@/viewmodels/sync";
 
 /**
  * Spread commit dates: the unpushed commits of a branch, the oldest one that gets a new date, the
@@ -79,7 +79,7 @@ function create(request: DialogRequest<"redate">) {
       );
       close();
       useNoticesStore().say(msg);
-      await useRepoStore().refresh();
+      await useSyncVM().refresh();
     });
   }
 

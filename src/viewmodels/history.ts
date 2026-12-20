@@ -7,13 +7,13 @@
 // Besides the selection it has three parts, read as `useHistoryVM().graphSearch`, `.search` and
 // `.columns`, so the views that use one part keep their names.
 //
-// The graph itself (its pages, folds and reloads) is still loaded by the repo store's refresh,
-// which moves with sync.
+// The graph's pages and folds are loaded here; a full reload (sync's `refresh`) asks for the first
+// page through `loadGraphPage` and hands it back to `applyGraphPage`.
 import { defineStore, storeToRefs } from "pinia";
 import { computed, reactive, watch } from "vue";
 import type { Branch } from "@/gateway/branches";
 import type { FileStatus } from "@/gateway/changes";
-import type { CommitDetail, FileChange } from "@/gateway/history";
+import type { CommitDetail, FileChange, GraphPage } from "@/gateway/history";
 import { WORK_TREE, historyApi } from "@/gateway/history";
 import { relativeTime } from "@/format";
 import { fuzzyFind } from "@/fuzzy";
@@ -36,11 +36,15 @@ import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import type { RecentPick, Result, ResultGroup, ResultKind } from "@/stores/search";
 import { useSearchStore } from "@/stores/search";
+import { useSettingsStore } from "@/stores/settings";
 import type { SettingsSection } from "@/stores/ui";
 import { useUiStore } from "@/stores/ui";
 import { useRepositoriesVM } from "./repositories";
+import { useSyncVM } from "./sync";
 import { useBranchesVM } from "./branches";
 
+/** Rows in a page of the graph: the first page, and each one loaded near the end (`graph::PAGE`). */
+const GRAPH_PAGE = 2000;
 /** Graph search asks git this long after the last key. */
 const GRAPH_SEARCH_DELAY_MS = 200;
 /** Graph search marks at most this many matching commits. */
@@ -69,6 +73,136 @@ export const useHistoryVM = defineStore("historyVM", () => {
   const repos = useReposStore();
   const notices = useNoticesStore();
   const ui = useUiStore();
+
+  // ── The graph: pages of rows, loaded as needed, and folded merges ──
+
+  const settings = useSettingsStore();
+  const graph = computed(() => repo.graph);
+  const loadingOlder = computed(() => repo.loadingOlder);
+  const folded = computed(() => repo.folded);
+
+  /** What the graph's rows were laid out from; sent back so a reload that moved nothing sends no rows. */
+  let graphKey: string | null = null;
+  const olderToken = newest();
+
+  /** Asks for the rows held (at least a page), or `want` rows, or rows down to one of `until`. */
+  function loadGraphPage(path: string, opts: { want?: number; until?: string[] } = {}) {
+    const held = repo.graph && graphKey ? { key: graphKey, rows: repo.graph.rows.length } : null;
+    return historyApi.loadGraph(
+      path,
+      { want: opts.want ?? Math.max(held?.rows ?? 0, GRAPH_PAGE), have: held, until: opts.until },
+      [...repo.folded],
+      settings.values.graphStashes,
+    );
+  }
+
+  /**
+   * Keeps the rows before the page's start and adds its rows. Nothing changes when the page
+   * brings nothing new (rows under the same key are the same rows), or when it carries on from
+   * rows no longer held (a reload replaced them while it loaded).
+   */
+  function applyGraphPage(p: GraphPage) {
+    const old = repo.graph;
+    if (p.from > 0 && (!old || p.key !== graphKey || p.from > old.rows.length)) return;
+    if (old && p.key === graphKey && p.from + p.rows.length <= old.rows.length) return;
+    const rows = p.from > 0 && old ? old.rows.slice(0, p.from).concat(p.rows) : p.rows;
+    graphKey = p.key;
+    repo.graph = { rows, maxCols: p.maxCols, truncated: p.truncated };
+  }
+
+  /** The page load under way, which `loadUntil` waits for before asking for its commit. */
+  let olderRun: Promise<boolean> | null = null;
+
+  /**
+   * Loads the next page of older commits (scrolling near the end, the "older history" row), or
+   * pages down to one of `until` (a search match, a branch tip below the loaded rows). True when
+   * the page arrived.
+   */
+  function loadMoreHistory(until?: string[]): Promise<boolean> {
+    if (repo.loadingOlder && olderRun) return olderRun.then(() => false);
+    olderRun = loadOlderPage(until);
+    return olderRun;
+  }
+
+  async function loadOlderPage(until?: string[]): Promise<boolean> {
+    const current = repos.current;
+    if (!current || !repo.graph?.truncated) return false;
+    // Its own token: a reload under way goes on, and applyGraphPage drops this page if the
+    // reload replaced the rows it carries on from.
+    const token = olderToken.begin();
+    repo.loadingOlder = true;
+    try {
+      const p = await loadGraphPage(current.path, { want: repo.graph.rows.length + GRAPH_PAGE, until });
+      if (!token() || repos.current?.path !== current.path) return false;
+      applyGraphPage(p);
+      return true;
+    } catch (e) {
+      if (token()) notices.fail(e);
+      return false;
+    } finally {
+      if (token()) repo.loadingOlder = false;
+    }
+  }
+
+  /** Makes sure the commit is a row of the graph, loading older pages down to it; false when it is not in the history shown. */
+  async function loadUntil(hash: string): Promise<boolean> {
+    const has = () => !!repo.graph?.rows.some((r) => r.hash === hash);
+    if (has()) return true;
+    // A page loading for scrolling comes first; then ask for this commit.
+    while (repo.loadingOlder && olderRun) await olderRun;
+    if (has()) return true;
+    await loadMoreHistory([hash]);
+    return has();
+  }
+
+  /** Lays the graph out again: after folding, or showing or hiding stash rows. Counts as a reload:
+   * a full reload started later takes over. */
+  async function reloadGraph() {
+    const current = repos.current;
+    if (!current) return;
+    const sync = useSyncVM();
+    const token = sync.beginLoad();
+    try {
+      const g = await loadGraphPage(current.path);
+      if (token()) applyGraphPage(g);
+    } catch (e) {
+      if (token()) notices.fail(e);
+    } finally {
+      sync.endLoad(token);
+    }
+  }
+
+  /** Folds or unfolds merges (the chevron on a merge row, ← and →, the graph menu). */
+  function setFolded(hashes: Iterable<string>, fold: boolean) {
+    const path = repos.current?.path;
+    if (!path) return;
+    const next = new Set(repo.folded);
+    for (const h of hashes) {
+      if (fold) next.add(h);
+      else next.delete(h);
+    }
+    repo.foldedByRepo = { ...repo.foldedByRepo, [path]: [...next] };
+    void reloadGraph();
+  }
+
+  /** Fold every merge in the loaded history, or unfold all. */
+  function foldAll(fold: boolean) {
+    if (fold) setFolded((repo.graph?.rows ?? []).filter((r) => r.parents.length > 1 && !r.stash).map((r) => r.hash), true);
+    else setFolded(repo.folded, false);
+  }
+
+  watch(
+    () => settings.values.graphStashes,
+    () => void reloadGraph(),
+  );
+
+  /** Forgets the previous repository's graph (another one opens). */
+  function resetGraph() {
+    graphKey = null;
+    olderToken.drop();
+    repo.loadingOlder = false;
+    repo.graph = null;
+  }
 
   // ── Selection and details ──
 
@@ -112,7 +246,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
   /** A branch clicked in the sidebar: History, with its tip selected (loading older pages down to it). */
   async function showBranch(b: Branch) {
     ui.show("history");
-    if (await repo.loadUntil(b.hash)) selectAndReveal(b.hash);
+    if (await loadUntil(b.hash)) selectAndReveal(b.hash);
     else notices.fail(t("history.olderThanLoaded", { branch: b.name }));
   }
 
@@ -282,7 +416,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
   function loadOlder() {
     stepAfterReload = true;
     const loaded = new Set((repo.graph?.rows ?? []).map((r) => r.hash));
-    void repo.loadMoreHistory([...(gs.found.value ?? [])].filter((h) => !loaded.has(h)));
+    void loadMoreHistory([...(gs.found.value ?? [])].filter((h) => !loaded.has(h)));
   }
 
   function showGraphSearch() {
@@ -458,7 +592,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
    * show even when the graph does not have it). */
   async function showCommit(hash: string) {
     ui.show("history");
-    const shown = await repo.loadUntil(hash);
+    const shown = await loadUntil(hash);
     selectAndReveal(hash);
     if (!shown) notices.say(t("search.olderThanLoaded"));
   }
@@ -584,6 +718,17 @@ export const useHistoryVM = defineStore("historyVM", () => {
   });
 
   return {
+    graph,
+    loadingOlder,
+    folded,
+    loadGraphPage,
+    applyGraphPage,
+    loadMoreHistory,
+    loadUntil,
+    reloadGraph,
+    setFolded,
+    foldAll,
+    resetGraph,
     selected,
     detail,
     loading,

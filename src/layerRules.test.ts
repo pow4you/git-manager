@@ -15,17 +15,17 @@ import { describe, expect, it } from "vitest";
  */
 const LEFT = {
   /** Only the gateway talks to Tauri (`invoke`, `listen`, the plugins). */
-  tauriOutsideGateway: 1,
+  tauriOutsideGateway: 0,
   /** Only view-models call the gateway (`api.ts` re-exports it until the last group moves). */
   gatewayOutsideViewModels: 0,
   /** Nothing takes a value from `@/api`: commands come from a view-model, helpers from `@/format`. */
-  apiValues: 16,
+  apiValues: 12,
   /** Views read view-models, never a store. */
-  viewsReadingStores: 53,
+  viewsReadingStores: 47,
   /** Dialog state (`components/**.ts`) and menus call view-models, never a store's commands. Counted, not yet a rule. */
   screensReadingStores: 37,
   /** Stores are plain state: no view-model, no gateway, no `@/api`. */
-  storesDoingIO: 2,
+  storesDoingIO: 1,
   /** A view-model calls only its own group's gateway file (and `platform`), and never imports a `.vue` file. */
   viewModelsCrossing: 0,
 };

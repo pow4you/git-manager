@@ -2,18 +2,18 @@
 // Element: the changed files as a tree with staging checkboxes; a click shows a file's diff.
 import { computed } from "vue";
 import { statusTitle, workTreeLetter } from "@/fileStatus";
-import { useRepoStore } from "@/stores/repo";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import FileTree from "@/components/files/FileTree.vue";
 import type { TreeFile } from "@/fileTree";
 import { useChangesVM } from "@/viewmodels/changes";
+import { useSyncVM } from "@/viewmodels/sync";
 
 const changes = useChangesVM();
-const repo = useRepoStore();
+const sync = useSyncVM();
 const repos = useRepositoriesVM();
 
 const files = computed<TreeFile[]>(() =>
-  repo.files.map((f) => {
+  sync.files.map((f) => {
     const letter = workTreeLetter(f);
     return {
       path: f.path,

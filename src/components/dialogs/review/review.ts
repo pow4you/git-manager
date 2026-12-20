@@ -6,13 +6,13 @@ import { defaultWindow, segments, spread } from "@/spread";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { formatWhen, offsetAt, toDateInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { useChangesVM } from "@/viewmodels/changes";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { errorText } from "@/format";
+import { useRewriteVM } from "@/viewmodels/rewrite";
 
 /** Some or all lines of one block, in one commit. Whole blocks have no line ids. */
 export interface Card {
@@ -65,12 +65,11 @@ export const folder = (path: string) => {
  * in parts; every commit stays on the branch then, and the reshape's Abort covers it.
  */
 function create(request: DialogRequest<"review">) {
-  const repoStore = useRepoStore();
   const repoPath = useReposStore().current?.path ?? "";
   const plan = request.plan as CommitPlan;
   /** The checked-out branch, null when detached. */
-  const branch = useBranchesVM().branchInfo?.head ?? repoStore.op?.branch ?? null;
-  const splitting = !!repoStore.op?.split;
+  const branch = useBranchesVM().branchInfo?.head ?? useRewriteVM().op?.branch ?? null;
+  const splitting = !!useRewriteVM().op?.split;
   const dialogs = useDialogsStore();
   const close = () => dialogs.close(request);
 

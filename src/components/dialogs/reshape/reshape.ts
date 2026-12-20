@@ -5,11 +5,11 @@ import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 import { errorText } from "@/format";
+import { useSyncVM } from "@/viewmodels/sync";
 
 export interface ReshapeRow extends PlanCommit {
   action: StepAction;
@@ -37,7 +37,7 @@ function create(request: DialogRequest<"reshape">) {
   async function applied(state: OperationState) {
     close();
     useOperationsStore().afterOperation(state);
-    await useRepoStore().refresh();
+    await useSyncVM().refresh();
   }
 
   const plan = ref<Plan | null>(null);

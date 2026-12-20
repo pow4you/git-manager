@@ -29,7 +29,6 @@ import { useAuthorsStore } from "@/stores/authors";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeStore } from "@/stores/forge";
 import { useNoticesStore } from "@/stores/notices";
-import { useOperationsStore } from "@/stores/operations";
 import { useReleaseFilesStore } from "@/stores/releaseFiles";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
@@ -37,11 +36,13 @@ import { useSettingsStore } from "@/stores/settings";
 import { filterList } from "@/stores/sidebar";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
 import { useTagsStore } from "@/stores/tags";
+import { useOperationsStore } from "@/stores/operations";
 import { useUiStore } from "@/stores/ui";
 import { useAccountsVM } from "./accounts";
 import { useAppVM } from "./app";
 import { useBranchesVM } from "./branches";
 import { useHistoryVM } from "./history";
+import { useSyncVM } from "./sync";
 
 /** While a check runs, ask again after 20 s, doubling up to 2 minutes. */
 const POLL_FIRST = 20_000;
@@ -135,7 +136,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
     pollDelay = Math.min(pollDelay * 2, POLL_MAX);
   }
 
-  /** Requests and checks; separate from `repo.refresh` because it talks to the forge. */
+  /** Requests and checks; separate from `useSyncVM().refresh` because it talks to the forge. */
   async function load() {
     const current = repos.current;
     if (!current) return;
@@ -248,7 +249,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
     try {
       notices.say(t("forge.fetchingHead", { sign: forge.words.sign, number: pr.number }));
       const sha = await forgeApi.fetchRequestHead(path(), pr.number);
-      await repo.refresh();
+      await useSyncVM().refresh();
       notices.dismissNotice();
       if (inGraph(sha)) history.selectAndReveal(sha);
       else notices.fail(t("history.olderThanLoaded", { branch: `${forge.words.sign}${pr.number}` }));
@@ -274,6 +275,16 @@ export const useForgeVM = defineStore("forgeVM", () => {
     return forgeApi.pushBranch(path(), branch);
   }
 
+  /** The toolbar's Push: pushes a branch, then reloads pull requests and checks. Until rewrite has
+   * its view-model, it runs through the operations store's `run`. */
+  function push(branch: string) {
+    void useOperationsStore().run(async (r) => {
+      const msg = await forgeApi.pushBranch(r, branch);
+      void load();
+      return msg;
+    });
+  }
+
   /** Opens Create pull request for a branch. */
   function newRequest(branch: string) {
     useDialogsStore().open("createPr", { branch });
@@ -284,7 +295,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
     const pr = await forgeApi.createPr(path(), branch, base, title, body, draft);
     afterCreate();
     notices.say(t("operations.prOpened", { number: pr.number, title: pr.title, ...forge.words }), { url: pr.url });
-    await repo.refresh();
+    await useSyncVM().refresh();
     await load();
   }
 
@@ -346,7 +357,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
     const rel = await forgeApi.createWorkflow(repoPath, name);
     afterCreate();
     notices.say(t("dialogs.newWorkflow.created", { file: rel }));
-    void repo.refresh();
+    void useSyncVM().refresh();
     await useAppVM().openInIde(repoPath, rel);
   }
 
@@ -562,6 +573,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
     checkOut,
     prDraft,
     pushBranch,
+    push,
     createPr,
     runAgain,
     pipelineChoices,

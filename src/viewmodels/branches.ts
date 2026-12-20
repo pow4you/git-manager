@@ -25,6 +25,7 @@ import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { branchPicker } from "./branchPicker";
+import { useSyncVM } from "./sync";
 
 export const useBranchesVM = defineStore("branchesVM", () => {
   const repo = useRepoStore();
@@ -50,6 +51,11 @@ export const useBranchesVM = defineStore("branchesVM", () => {
 
   /** The branches of a repository, as git says them now (for a full reload, which applies it). */
   const loadBranchInfo = (path: string) => branchesApi.listBranches(path);
+
+  /** A full reload's branches. */
+  function applyBranchInfo(info: BranchInfo | null) {
+    repo.branchInfo = info;
+  }
 
   /** Reloads the branches only; `still` says whether the answer is still wanted when it comes. */
   async function reloadBranchInfo(path: string, still: () => boolean = () => true) {
@@ -189,7 +195,7 @@ export const useBranchesVM = defineStore("branchesVM", () => {
     try {
       await branchesApi.setBranchOff(current.path, branch, on ? null : false);
       notices.say(t(on ? "operations.branchOff.on" : "operations.branchOff.off", { branch }));
-      await repo.refresh();
+      await useSyncVM().refresh();
     } catch (e) {
       notices.fail(e);
     }
@@ -318,6 +324,7 @@ export const useBranchesVM = defineStore("branchesVM", () => {
     groupCounts,
     headLabel,
     loadBranchInfo,
+    applyBranchInfo,
     reloadBranchInfo,
     dismissStray,
     sortMode,

@@ -4,7 +4,6 @@ import { t } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
 import { useTagsStore } from "@/stores/tags";
 import { linkItem } from "./commit";
 import { ICONS } from "./icons";
@@ -15,9 +14,8 @@ import { useHistoryVM } from "@/viewmodels/history";
 export function releaseItems(r: Release): MenuEntry[] {
   const forge = useForgeVM();
   const ops = useOperationsStore();
-  const repo = useRepoStore();
   const hash = useTagsStore().rows.find((x) => x.name === r.tag)?.hash ?? null;
-  const inGraph = !!hash && !!repo.graph?.rows.some((x) => x.hash === hash);
+  const inGraph = !!hash && !!useHistoryVM().graph?.rows.some((x) => x.hash === hash);
   return tidy([
     ...(r.draft
       ? [

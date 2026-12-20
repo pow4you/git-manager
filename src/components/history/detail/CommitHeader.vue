@@ -2,14 +2,14 @@
 // Box: subject, message body, author, date, hash and parents of one commit, and Reshape from here.
 import { computed } from "vue";
 import type { CommitDetail } from "@/api";
-import { useRepoStore } from "@/stores/repo";
 import CommitMeta from "./CommitMeta.vue";
 import ReshapeFromHereButton from "./ReshapeFromHereButton.vue";
+import { useSyncVM } from "@/viewmodels/sync";
 
 const props = defineProps<{ commit: CommitDetail }>();
-const repo = useRepoStore();
+const sync = useSyncVM();
 /** A stash is not history to reshape from. */
-const isStash = computed(() => repo.stashes.some((s) => s.hash === props.commit.hash));
+const isStash = computed(() => sync.stashes.some((s) => s.hash === props.commit.hash));
 const lines = computed(() => props.commit.message.split("\n"));
 /** The message after its first line; empty when there is none. */
 const body = computed(() => lines.value.slice(1).join("\n").trim());

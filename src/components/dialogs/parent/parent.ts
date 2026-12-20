@@ -3,15 +3,14 @@ import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
-import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { useBranchesVM } from "@/viewmodels/branches";
+import { useSyncVM } from "@/viewmodels/sync";
 
 /** Parent: the branch a branch is grouped under (or none), and saving it. Only the grouping changes. */
 function create(request: DialogRequest<"parent">) {
   const dialogs = useDialogsStore();
-  const repo = useRepoStore();
   const repos = useReposStore();
   const { busy, error, run } = dialogTask();
 
@@ -49,7 +48,7 @@ function create(request: DialogRequest<"parent">) {
           ? t("dialogs.parent.nowUnder", { branch, parent: parent.value })
           : t("dialogs.parent.backAtTop", { branch }),
       );
-      void repo.refresh();
+      void useSyncVM().refresh();
     });
   }
 

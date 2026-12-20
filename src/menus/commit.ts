@@ -8,7 +8,6 @@ import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
 import { useNoticesStore } from "@/stores/notices";
 import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useTagsVM } from "@/viewmodels/tags";
 import { useUiStore } from "@/stores/ui";
@@ -18,6 +17,8 @@ import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 import { useHistoryVM } from "@/viewmodels/history";
 import { useBranchesVM } from "@/viewmodels/branches";
+import { useSyncVM } from "@/viewmodels/sync";
+import { useRewriteVM } from "@/viewmodels/rewrite";
 
 /** Why a commit cannot be moved or copied to another branch, or false when it can. */
 export function moveCopyBlockers(ctx: CommitContext, busy: boolean): { move: string | false; copy: string | false } {
@@ -63,13 +64,12 @@ export function linkItem(label: string, url: string, hints: { copy: string; open
 
 /** Fold every merge of the graph, or unfold them all. */
 export function foldItems(): MenuEntry[] {
-  const repo = useRepoStore();
-  const rows = repo.graph?.rows ?? [];
+  const rows = useHistoryVM().graph?.rows ?? [];
   const items: MenuEntry[] = [];
   if (rows.some((r) => r.parents.length > 1 && !r.stash && r.folded === null))
-    items.push({ icon: ICONS.foldAll, label: t("menus.commit.foldAll"), hint: t("menus.commit.foldAllHint"), run: () => repo.foldAll(true) });
-  if (repo.folded.size)
-    items.push({ icon: ICONS.unfoldAll, label: t("menus.commit.unfoldAll"), hint: t("menus.commit.unfoldAllHint"), run: () => repo.foldAll(false) });
+    items.push({ icon: ICONS.foldAll, label: t("menus.commit.foldAll"), hint: t("menus.commit.foldAllHint"), run: () => useHistoryVM().foldAll(true) });
+  if (useHistoryVM().folded.size)
+    items.push({ icon: ICONS.unfoldAll, label: t("menus.commit.unfoldAll"), hint: t("menus.commit.unfoldAllHint"), run: () => useHistoryVM().foldAll(false) });
   return items;
 }
 
@@ -113,11 +113,10 @@ function checkoutItems(row: Row, ctx: CommitContext, blocked: string | false): M
 }
 
 export function commitItems(row: Row, ctx: CommitContext, message: string): MenuEntry[] {
-  const repo = useRepoStore();
   const forge = useForgeVM();
   const dialogs = useDialogsStore();
   const ops = useOperationsStore();
-  const busy = repo.opBlocked;
+  const busy = useRewriteVM().opBlocked;
   const short = row.hash.slice(0, 7);
   const branch = ctx.branch;
   const blocked = busy ? t("menus.blocked") : false;
@@ -127,7 +126,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
   const why = moveCopyBlockers(ctx, busy);
   const target = { hash: row.hash, subject: row.subject };
   const resetBlocked = rewrite || (ctx.isHead ? t("menus.commit.alreadyHere", { branch: branch ?? "" }) : false);
-  const dirty = repo.files.some((f) => !f.untracked);
+  const dirty = useSyncVM().files.some((f) => !f.untracked);
   const on = { branch: branch ?? "" };
   const items: MenuEntry[] = [
     // reset
@@ -307,7 +306,7 @@ function dropConflicts(
 export function dropCommitItems(hash: string, ctx: CommitContext, target: string, check: CommitTargetCheck | null = null): MenuEntry[] {
   const ops = useOperationsStore();
   const short = hash.slice(0, 7);
-  const why = moveCopyBlockers(ctx, useRepoStore().opBlocked);
+  const why = moveCopyBlockers(ctx, useRewriteVM().opBlocked);
   const same = target === ctx.branch ? t("menus.drop.alreadyOn", { target }) : false;
   const conflicts = dropConflicts(check, target, ctx.branch);
   return [

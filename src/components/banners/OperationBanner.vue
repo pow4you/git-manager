@@ -4,18 +4,18 @@
 import { ArrowRightIcon, XIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
 import Button from "@/components/ui/Button.vue";
+import { useRewriteVM } from "@/viewmodels/rewrite";
 
 const operations = useOperationsStore();
-const repo = useRepoStore();
+const rewrite = useRewriteVM();
 </script>
 
 <template>
   <div
     v-if="operations.message"
     class="flex items-center justify-between gap-13 py-8 px-13 border-b border-border"
-    :class="repo.op?.conflicted.length ? 'bg-diff-del text-fg' : 'bg-badge-local text-badge-local-text'"
+    :class="rewrite.op?.conflicted.length ? 'bg-diff-del text-fg' : 'bg-badge-local text-badge-local-text'"
   >
     <span>{{ operations.message }}</span>
     <span class="flex shrink-0 gap-5">

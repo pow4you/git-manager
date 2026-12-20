@@ -2,13 +2,13 @@ import { computed, onMounted, reactive, ref } from "vue";
 import type { Candidate, Outcome, Target } from "@/api";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useUiStore } from "@/stores/ui";
 import { dialogContext } from "../shared/dialogContext";
 import { useAppVM } from "@/viewmodels/app";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { describeDeletion, errorText } from "@/format";
+import { useSyncVM } from "@/viewmodels/sync";
 
 /** What happened to one branch, and to restoring it. */
 export type CleanupOutcome = Outcome & { restored?: string; restoreError?: string };
@@ -23,7 +23,6 @@ export const targetLabel = (x: Target) => (x.kind === "remote" ? `${x.remote}/${
  */
 function create(request: DialogRequest<"cleanup">) {
   const dialogs = useDialogsStore();
-  const repo = useRepoStore();
   const repoPath = useReposStore().current?.path ?? "";
   const staleDays = useAppVM().staleDays;
   const close = () => dialogs.close(request);
@@ -90,7 +89,7 @@ function create(request: DialogRequest<"cleanup">) {
         repoPath,
         chosen.value.map((c) => c.target),
       );
-      void repo.refresh();
+      void useSyncVM().refresh();
     } catch (e) {
       error.value = errorText(e);
     } finally {
@@ -103,7 +102,7 @@ function create(request: DialogRequest<"cleanup">) {
     try {
       o.restored = await useBranchesVM().restore(repoPath, o.target);
       o.restoreError = undefined;
-      void repo.refresh();
+      void useSyncVM().refresh();
     } catch (e) {
       o.restoreError = errorText(e);
     } finally {

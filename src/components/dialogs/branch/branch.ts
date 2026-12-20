@@ -2,11 +2,11 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
-import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 import { useBranchesVM } from "@/viewmodels/branches";
+import { useSyncVM } from "@/viewmodels/sync";
 
 /**
  * New branch (from the current branch, any branch, or a commit picked in the graph) and rename.
@@ -14,7 +14,6 @@ import { useBranchesVM } from "@/viewmodels/branches";
  */
 function create(req: DialogRequest<"branch">) {
   const dialogs = useDialogsStore();
-  const repo = useRepoStore();
   const repos = useReposStore();
   const { busy, error, run } = dialogTask();
 
@@ -27,7 +26,7 @@ function create(req: DialogRequest<"branch">) {
   const path = repos.current?.path ?? "";
   const current = computed(() => useBranchesVM().branchInfo?.head ?? null);
   /** Local and remote branch names to start from. */
-  const branches = computed(() => [...repo.localBranches, ...repo.remoteBranchNames]);
+  const branches = computed(() => [...useBranchesVM().localBranches, ...useBranchesVM().remoteBranchNames]);
 
   const name = ref(from);
   const start = ref((req.mode === "create" ? req.start : undefined) ?? current.value ?? branches.value[0] ?? "HEAD");
@@ -91,7 +90,7 @@ function create(req: DialogRequest<"branch">) {
           : await useBranchesVM().create(path, n, start.value, switchTo.value, parent.value || null);
       close();
       useNoticesStore().say(msg);
-      await repo.refresh();
+      await useSyncVM().refresh();
     });
   }
 

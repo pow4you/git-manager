@@ -9,12 +9,12 @@ import type { Ranges } from "@/inlineDiff";
 import { changedWords } from "@/inlineDiff";
 import { useNoticesStore } from "@/stores/notices";
 import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useSettingsStore } from "@/stores/settings";
 import { newest } from "@/newest";
 import { useHistoryVM } from "@/viewmodels/history";
 import { useChangesVM } from "@/viewmodels/changes";
+import { useSyncVM } from "@/viewmodels/sync";
 
 /** A file of a commit, shown read-only against the commit's first parent. */
 export interface CommitFileRef {
@@ -58,7 +58,6 @@ function inRange(d: { start: Pos; end: Pos }, hunk: number, line: number) {
 function createDiff(source: () => DiffSource) {
   const notices = useNoticesStore();
   const operations = useOperationsStore();
-  const repo = useRepoStore();
   const repos = useReposStore();
   const settings = useSettingsStore();
 
@@ -127,7 +126,7 @@ function createDiff(source: () => DiffSource) {
 
   // A work tree file reloads whenever the work tree changes; a commit's file does not change.
   watch(
-    () => [repos.current?.path, path.value, source().file ? repo.version : 0, source().commit?.hash],
+    () => [repos.current?.path, path.value, source().file ? useSyncVM().version : 0, source().commit?.hash],
     load,
     { immediate: true },
   );
@@ -270,7 +269,7 @@ function createDiff(source: () => DiffSource) {
       // Once part of an untracked file is staged it is no longer untracked.
       const untracked = section === "unstaged" && diff.value.untracked;
       await useChangesVM().applyLines(repoPath, path.value, untracked, section, selections);
-      void repo.refresh();
+      void useSyncVM().refresh();
     } catch (e) {
       notices.fail(e);
       await load();

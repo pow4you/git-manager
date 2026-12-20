@@ -22,6 +22,7 @@ import { useThisCloneStore } from "@/stores/thisClone";
 import { useAppVM } from "./app";
 import { useForgeVM } from "./forge";
 import { useHistoryVM } from "./history";
+import { useSyncVM } from "./sync";
 
 export const useRepositoriesVM = defineStore("repositoriesVM", () => {
   const repos = useReposStore();
@@ -72,12 +73,12 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     const forge = useForgeVM();
     const history = useHistoryVM();
     setCurrent(r);
-    repo.reset();
+    useSyncVM().reset();
     forge.reset();
     history.reset();
     notices.clear();
     // Until these groups have their view-models, this goes straight to their stores.
-    await repo.refresh();
+    await useSyncVM().refresh();
     history.scrollToTop();
     void forge.load();
     void useAppVM().loadIdeName();
@@ -200,7 +201,7 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
   /** After This clone changed: read it again and refresh the repository. */
   async function cloneChanged() {
     await loadCloneState();
-    void repo.refresh();
+    void useSyncVM().refresh();
   }
 
   // ── Publish ──
@@ -212,7 +213,7 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     const result = await repositoriesApi.publishRepo(path(), login, owner, name, description, isPrivate);
     afterPublish();
     notices.say(result.message, { url: result.url });
-    await repo.refresh();
+    await useSyncVM().refresh();
     await useForgeVM().load();
   }
 

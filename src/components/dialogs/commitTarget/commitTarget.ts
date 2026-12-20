@@ -6,16 +6,15 @@ import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
 import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { useAppVM } from "@/viewmodels/app";
 import { useBranchesVM } from "@/viewmodels/branches";
+import { useSyncVM } from "@/viewmodels/sync";
 
 /** Move or copy one commit: the target branch, what that does, and doing it. */
 function create(request: DialogRequest<"commitTarget">) {
   const dialogs = useDialogsStore();
-  const repo = useRepoStore();
   const repos = useReposStore();
   const { busy, error, run } = dialogTask();
 
@@ -86,7 +85,7 @@ function create(request: DialogRequest<"commitTarget">) {
       close();
       useOperationsStore().afterOperation(state);
       useNoticesStore().say(message);
-      await repo.refresh();
+      await useSyncVM().refresh();
     });
   }
 

@@ -3,7 +3,6 @@ import type { Pipeline } from "@/api";
 import { t } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
-import { useRepoStore } from "@/stores/repo";
 import { copyShaItem, linkItem } from "./commit";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
@@ -12,10 +11,9 @@ import { useHistoryVM } from "@/viewmodels/history";
 
 export function pipelineItems(p: Pipeline): MenuEntry[] {
   const forge = useForgeVM();
-  const repo = useRepoStore();
   const words = forge.words;
   const failed = p.state === "failure" || p.state === "canceled";
-  const inGraph = !!repo.graph?.rows.some((r) => r.hash === p.sha);
+  const inGraph = !!useHistoryVM().graph?.rows.some((r) => r.hash === p.sha);
   return tidy([
     {
       icon: ICONS.pipeline,

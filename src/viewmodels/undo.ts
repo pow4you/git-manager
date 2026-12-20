@@ -17,6 +17,7 @@ import { useReposStore } from "@/stores/repos";
 import { useSettingsStore } from "@/stores/settings";
 import { filterList } from "@/stores/sidebar";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
+import { useSyncVM } from "./sync";
 
 const ARCHIVE_TITLES = {
   branch: "sidebar.archive.branchTitle",
@@ -105,7 +106,7 @@ export const useUndoVM = defineStore("undoVM", () => {
     if (!path) return;
     try {
       notices.say(await undoApi.archiveRestore(path, item.refName));
-      await repo.refresh();
+      await useSyncVM().refresh();
       await loadArchive();
     } catch (e) {
       notices.fail(e);

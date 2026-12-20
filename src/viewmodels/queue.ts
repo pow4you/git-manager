@@ -8,14 +8,13 @@ import { queueApi, queueEvents } from "@/gateway/queue";
 import { t } from "@/i18n";
 import { useNoticesStore } from "@/stores/notices";
 import { useQueueStore } from "@/stores/queue";
-import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
+import { useSyncVM } from "./sync";
 
 export const useQueueVM = defineStore("queueVM", () => {
   const queue = useQueueStore();
   const notices = useNoticesStore();
   const repos = useReposStore();
-  const repo = useRepoStore();
 
   // ---- reading -------------------------------------------------------------------------------
 
@@ -40,7 +39,7 @@ export const useQueueVM = defineStore("queueVM", () => {
           : t("queue.ranMany", outcomes.length),
       );
     const path = repos.current?.path.replace(/\\/g, "/");
-    if (path && outcomes.some((o) => o.repo === path)) await repo.refresh();
+    if (path && outcomes.some((o) => o.repo === path)) await useSyncVM().refresh();
   }
 
   /** Follows the background runner; returns the function that stops listening. */

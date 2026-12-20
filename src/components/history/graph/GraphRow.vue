@@ -19,7 +19,6 @@ import { useForgeVM } from "@/viewmodels/forge";
 
 
 import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
 import GraphLanes from "./GraphLanes.vue";
 import { bubbles } from "@/graphRefs";
 import { laneColor } from "./geometry";
@@ -27,17 +26,20 @@ import RefBubble from "./RefBubble.vue";
 import RowText from "./RowText.vue";
 import { useHistoryVM } from "@/viewmodels/history";
 import { relativeTime, shortDateTime } from "@/format";
+import { useSyncVM } from "@/viewmodels/sync";
+import { useRewriteVM } from "@/viewmodels/rewrite";
 
 const props = defineProps<{ row: Row }>();
 const history = useHistoryVM();
 const search = useHistoryVM().graphSearch;
 const operations = useOperationsStore();
-const repo = useRepoStore();
+const rewrite = useRewriteVM();
+const sync = useSyncVM();
 const forge = useForgeVM();
 
 const isWorkTree = computed(() => props.row.hash === WORK_TREE);
 /** Commits of the checked-out branch can be dragged onto each other to reorder (two or more). */
-const reorderable = computed(() => repo.ownCommits.length > 1 && repo.ownCommits.includes(props.row.hash));
+const reorderable = computed(() => rewrite.ownCommits.length > 1 && rewrite.ownCommits.includes(props.row.hash));
 
 function select() {
   void history.select(props.row.hash);
@@ -45,7 +47,7 @@ function select() {
 
 function menu(e: MouseEvent) {
   select();
-  const stash = props.row.stash && repo.stashes.find((s) => s.hash === props.row.hash);
+  const stash = props.row.stash && sync.stashes.find((s) => s.hash === props.row.hash);
   if (stash) openStashMenu(stash, e.clientX, e.clientY);
   else if (!props.row.stash) openRowMenu(props.row, e.clientX, e.clientY);
 }
@@ -68,7 +70,7 @@ const textClass = computed(() => [
 ]);
 
 function toggleFold() {
-  repo.setFolded([props.row.hash], props.row.folded === null);
+  history.setFolded([props.row.hash], props.row.folded === null);
 }
 
 function drag(e: PointerEvent) {

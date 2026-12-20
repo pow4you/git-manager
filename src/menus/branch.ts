@@ -15,6 +15,7 @@ import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 import { useHistoryVM } from "@/viewmodels/history";
 import { useBranchesVM } from "@/viewmodels/branches";
+import { useSyncVM } from "@/viewmodels/sync";
 
 export function branchItems(b: Branch): MenuEntry[] {
   const forge = useForgeVM();
@@ -133,7 +134,7 @@ export function branchItems(b: Branch): MenuEntry[] {
           label: t(`menus.branch.${mode}`),
           hint: t(`menus.branch.${mode}Hint`),
           command: mode === "ff" ? "git pull --ff-only" : `git pull --${mode === "rebase" ? "rebase" : "no-rebase"}`,
-          run: () => ops.pullWith(mode),
+          run: () => useSyncVM().pullWith(mode),
         })),
       });
     // A branch that is not checked out anywhere can catch up with its remote in place.
@@ -144,7 +145,7 @@ export function branchItems(b: Branch): MenuEntry[] {
         hint: t("menus.branch.pullBranchHint", { branch: name, upstream: b.upstream }),
         command: `git fetch ${remoteBranch?.remote ?? "origin"} ${name}:${name}`,
         disabled: b.ahead > 0 ? t("menus.branch.pullBranchAhead", { branch: name }) : false,
-        run: () => ops.pullBranch(name),
+        run: () => useSyncVM().pullBranch(name),
       });
     // The checked-out feature branch can take in what happened on the default branch.
     const base = info.defaultRemoteBranch ?? def;
@@ -154,7 +155,7 @@ export function branchItems(b: Branch): MenuEntry[] {
         label: t("menus.branch.updateFrom", { base }),
         hint: t("menus.branch.updateFromHint", { base }),
         command: t("menus.branch.updateFromCmd", { base }),
-        run: () => void ops.updateFrom(base),
+        run: () => void useSyncVM().updateFrom(base),
       });
     if (gh && unpushed)
       sync.push({
@@ -162,7 +163,7 @@ export function branchItems(b: Branch): MenuEntry[] {
         label: t("menus.branch.pushTo", { remote: gh.remote }),
         hint: t("menus.branch.pushHint", { remote: gh.remote }),
         command: `git push --set-upstream ${gh.remote} ${name}`,
-        run: () => ops.push(name),
+        run: () => useForgeVM().push(name),
       });
     if (unpushed)
       sync.push(

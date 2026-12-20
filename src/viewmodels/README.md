@@ -36,4 +36,4 @@ A view-model may have parts, read as `useAppVM().form` or `useBranchesVM().picke
 
 A view-model may call `src/gateway/platform.ts` (file manager, URLs, pickers) besides its own gateway file. It reaches another group through that group's view-model (worktrees calls `useAppVM().openInIde`), or that group's store while it has none.
 
-Still open: how one group asks another to reload.
+A group asks for a reload by calling the view-model that owns it: a full reload is `useSyncVM().refresh()`, which asks each group for its part (`loadBranchInfo`, `loadGraphPage`, `loadStatus`, `loadOperationState`) and hands it back to it.

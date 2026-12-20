@@ -5,13 +5,13 @@ import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
-import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 import { useChangesVM } from "@/viewmodels/changes";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { errorText } from "@/format";
+import { useSyncVM } from "@/viewmodels/sync";
 
 export interface Column {
   id: number;
@@ -30,7 +30,6 @@ export type MoveTarget = number | "out" | "new";
  * commits left out, checked as it changes; what happens to the source branch; and Create.
  */
 function create(request: DialogRequest<"resplit">) {
-  const repoStore = useRepoStore();
   const repoPath = useReposStore().current?.path ?? "";
   const branch = request.branch;
   // The host only opens this dialog while the branches are loaded.
@@ -44,7 +43,7 @@ function create(request: DialogRequest<"resplit">) {
   async function created(message: string) {
     close();
     useNoticesStore().say(message);
-    await repoStore.refresh();
+    await useSyncVM().refresh();
   }
 
   const source = ref<ResplitSource | null>(null);

@@ -5,16 +5,15 @@ import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useRepoStore } from "@/stores/repo";
 import { dialogContext } from "../shared/dialogContext";
 import { newest } from "@/newest";
+import { useSyncVM } from "@/viewmodels/sync";
 
 /** Create pull request: the base, a draft title and description from the commits, pushing the
  * branch first (asked when the remote has it but is behind), and opening it. */
 function create(request: DialogRequest<"createPr">) {
   const dialogs = useDialogsStore();
   const forge = useForgeVM();
-  const repo = useRepoStore();
   const branch = request.branch;
   const bases = forge.prBases(branch);
   const forgeRepo = forge.status?.repo;
@@ -77,7 +76,7 @@ function create(request: DialogRequest<"createPr">) {
       if (needsPush.value) {
         step.value = t("dialogs.createPr.pushing", { branch });
         await forge.pushBranch(branch);
-        void repo.refresh();
+        void useSyncVM().refresh();
       }
       step.value = t("dialogs.createPr.opening", { ...forge.words });
       await forge.createPr(branch, base.value, title.value, body.value, asDraft.value, close);
