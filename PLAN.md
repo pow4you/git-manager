@@ -1191,6 +1191,49 @@ From the Phase 8 brainstorm and the research, not sorted in yet:
 - Opening a repository on another machine over SSH (R11; Sublime Merge users keep asking).
 - Custom commands with the same preview and undo as built-in ones, never a blind shell (R11).
 
+## Rework: frontend MVVM (planned 2026-12-20)
+
+A rework, not a milestone: it changes how the frontend is built, not what the app does, and runs beside the milestones.
+
+Added 2026-12-20, from the class diagram of the whole app (`docs/architecture/class-diagram.html`). Today 138 of 282 views read Pinia stores directly, five call `api` themselves and five import Tauri; stores call the backend 100 times between them (`operations.ts` alone 26). Only the dialogs have view-models (25 `.ts` files such as `merge.ts`). The aim: the view is separate, so the UI can change without the backend changing with it.
+
+Layers, decided 2026-12-20:
+- **View** (`.vue`): template and bindings. It reads one or more view-models, its props, `t()`, icons, `ui/` parts and types. Never a store, never `api`, never `@tauri-apps`. State that is purely visual (hover, focus, an open fold) may stay in the view.
+- **View-model**, one per group of backend functions: the groups are the command areas of the class diagram. A view-model is the only code that talks to the backend for its group: it reads its stores first and goes to the backend when they do not hold the answer, writes what comes back into them, and offers the view state (read-only) and commands. It formats for display (dates, `t()`), and turns errors into messages.
+- **Stores** (Pinia): the frontend's own model, a cache and a shortcut. They keep backend data the UI already has, and state the backend never needs (selection, layout, dialogs, drafts). Plain state and getters; no `api`, no IO. A group's view-model writes its stores; any view-model may read any store.
+- **Gateway** (`api.ts`, split into one file per group): the typed commands and events, nothing else. The only place that imports `invoke`, `listen` and the Tauri plugins (opener, dialog, webview drop). Its date and error helpers (`relativeTime`, `formatDate`, `errorText`, …) move to `format.ts`, since 64 views import `@/api` only for those.
+- The dialog `.ts` files stay as screen state (form fields, the chosen target), and call their group's view-model instead of `api`.
+- Rule for the backend: a command speaks the domain (branches, commits, requests), never a screen. Anything only the UI needs stays in the stores or `localStorage` (`persisted.ts`).
+
+Groups, with the stores each view-model owns:
+
+| View-model | Backend functions (class diagram, IPC shell) | Stores it writes |
+|---|---|---|
+| repositories | Repositories; New, clone, publish | `repos`, `thisClone` |
+| branches | Branches (Clean up included) | `repo` (branch part), `branches`, `picker` |
+| history | History and search | `history`, `graphSearch`, `search`, `graphColumns` |
+| changes | Changes; Commit engine | `changes`, `commitPlan`, `fileTree` |
+| rewrite | Commits; Rewrite (reshape, resplit, merge, redate, operation bar) | the operation part of `repo` |
+| undo | Undo and archive | `archive` |
+| sync | Sync and stash (fetch, pull, update from, watcher) | `repo` (status and stashes) |
+| tags, worktrees, queue | one each | `tags`, `worktrees`, `queue` |
+| forge | Forge (requests, pipelines, releases, avatars, author logins) | `forge`, `forgeWork`, `releaseFiles`, `authors` |
+| accounts | Profiles | `profiles` |
+| app | Settings and platform (IDE, updates, git log, feedback) | `settings`, `settingsForm`, `updates`, `gitLog`, `feedback` |
+
+`dialogs`, `menu`, `ui`, `notices`, `sidebar` and `sidebarSections` are UI state with no backend group: any view-model may write them. `operations.ts` holds actions of almost every group; each group's step takes its actions out, and the file is gone at the end. `repo` is shared by four groups today; it splits along those lines when the last of them moves.
+
+Steps:
+1. `src/layerRules.test.ts`, in the style of `styleRules.test.ts`: views import no store, `api` value or `@tauri-apps`; stores import no `api` value and no view-model; only the gateway imports Tauri; a view-model calls only its own group's gateway file. Files not moved yet are on an allow-list that each step shortens.
+2. The gateway split and `format.ts`, re-exported from `api.ts` so nothing else changes yet. The five views that use Tauri go through a small `platform` part of the gateway.
+3. One group end to end as the template: tags (a store, a dialog, a sidebar section and 6 backend calls). Then worktrees, queue, undo, accounts, forge, repositories, app, history, changes, branches, sync, and rewrite last, which empties `operations.ts`.
+4. When the backend sends `state-changed` events (the class diagram's target tab), the gateway turns them into store invalidations, and the view-models stop calling `refresh()` after each action.
+
+Same rules as M40: no change in behaviour; `vue-tsc`, `vitest` and the browser build with mock data (`src/dev/mock-ipc.ts`, which mocks at the `invoke` level, so the split does not touch it) pass after each group; one commit per group.
+
+Done when the allow-list is empty.
+
+Open: whether a view-model is a plain composable shared as one instance, or a Pinia setup store kept in `src/viewmodels/` (devtools and one instance for free); how a view-model asks another group to reload after its action (a call into that view-model, or a store's `stale` flag that the owner watches) until step 4 makes it events. The M36 rule that views "read Pinia stores and take only a prop naming the item" becomes: views read view-models, and still take only that prop.
 
 ## Appendix: original v1 design (2026-12-08)
 
