@@ -8,6 +8,7 @@
 //! The groups not converted yet still have their commands in `lib.rs`.
 
 pub mod tags;
+pub mod worktrees;
 
 /// Sending real IPC calls to commands in tests, through Tauri's mock runtime: the same
 /// argument names, managed state and errors the frontend gets.

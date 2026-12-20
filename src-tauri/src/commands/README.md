@@ -15,5 +15,6 @@ Each group's file has a test that sends real IPC calls through Tauri's mock runt
 | File | Status |
 |---|---|
 | `tags.rs` | done |
+| `worktrees.rs` | done |
 
 The other groups' commands are still in `lib.rs` until their group is converted.

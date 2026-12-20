@@ -41,7 +41,7 @@ const LEFT: &[(&str, usize)] = &[
     // Modules that run git with a bare path (`git::run(repo, ..)` and the like) instead of
     // through a `RepoCtx` (`ctx.run(..)`), which carries the runner tests can swap. Step 3
     // moves them over with their group.
-    ("git_calls_without_ctx", 39),
+    ("git_calls_without_ctx", 38),
 ];
 
 /// Statics that stay, as `path:NAME` (the path under `src/`).

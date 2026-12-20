@@ -90,6 +90,12 @@ impl RepoCtx {
         }
     }
 
+    /// Another folder of the same repository (a linked worktree), run with the same git runner.
+    /// It looks up its own git dir and state folder.
+    pub fn at(&self, folder: impl Into<PathBuf>) -> Self {
+        Self::with_runner(folder, self.git.clone())
+    }
+
     /// The work tree (or bare repository) folder.
     pub fn path(&self) -> &Path {
         &self.path

@@ -17,4 +17,5 @@ A group with no state is a module of functions that take a `&RepoCtx`. A group w
 | Folder | Status |
 |---|---|
 | `tags/` | done: the template |
-| `repositories/`, `branches/`, `history/`, `changes/`, `rewrite/`, `undo/`, `sync/`, `worktrees/`, `queue/`, `forge/`, `accounts/`, `app/` | moved here, not converted yet: still functions on paths, reached by their old names (see `lib.rs`) |
+| `worktrees/` | done |
+| `repositories/`, `branches/`, `history/`, `changes/`, `rewrite/`, `undo/`, `sync/`, `queue/`, `forge/`, `accounts/`, `app/` | moved here, not converted yet: still functions on paths, reached by their old names (see `lib.rs`) |

@@ -155,7 +155,7 @@ pub fn merge(
 /// remote one exists (git's own `switch` guess).
 pub fn switch(repo: &Path, branch: &str) -> Result<(), String> {
     ensure_idle(repo)?;
-    if let Some(w) = crate::worktrees::checked_out_elsewhere(repo, branch) {
+    if let Some(w) = crate::services::worktrees::checked_out_elsewhere(&crate::core::repo_ctx::RepoCtx::open(repo), branch) {
         return Err(format!(
             "{branch} is checked out in the worktree {}. Open that worktree instead, or check out another branch there first.",
             w.path

@@ -109,7 +109,7 @@ pub fn pull_branch(repo: &Path, branch: &str) -> Result<String, String> {
     if current_branch(repo).ok().as_deref() == Some(branch) {
         return Err(format!("{branch} is checked out here. Use Pull."));
     }
-    if let Some(w) = crate::worktrees::checked_out_elsewhere(repo, branch) {
+    if let Some(w) = crate::services::worktrees::checked_out_elsewhere(&crate::core::repo_ctx::RepoCtx::open(repo), branch) {
         return Err(format!(
             "{branch} is checked out in {}. Pull it there, so its files move too.",
             w.path

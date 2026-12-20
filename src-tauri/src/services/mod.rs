@@ -3,7 +3,8 @@
 //! state, and gets what it needs passed in: the repository as a [`RepoCtx`], and later the
 //! store. It keeps no process-wide statics.
 //!
-//! A group with no state of its own is a module of functions that take a `&RepoCtx` (`tags`).
+//! A group with no state of its own is a module of functions that take a `&RepoCtx` (`tags`,
+//! `worktrees`).
 //! A group with state gets a struct here, in [`AppServices`], which the app keeps as Tauri managed
 //! state and the commands reach with `State<'_, AppServices>`.
 //!

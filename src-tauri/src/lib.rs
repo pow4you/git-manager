@@ -46,7 +46,6 @@ use services::repositories::{cloning, hub, repos};
 use services::rewrite::{commits, detached, merge, precheck, redate, reshape, resplit};
 use services::sync::{autosync, sync, watch};
 use services::undo::{archive, undo};
-use services::worktrees::worktrees;
 
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -1128,52 +1127,6 @@ async fn switch_branch(repo: String, branch: String) -> Result<(), String> {
     blocking(move || merge::switch(&PathBuf::from(repo), &branch)).await
 }
 
-/// Every worktree of the repository, the main one first, with its uncommitted changes counted.
-#[tauri::command]
-async fn list_worktrees(repo: String) -> Result<Vec<worktrees::Worktree>, String> {
-    blocking(move || worktrees::list(&PathBuf::from(repo))).await
-}
-
-/// The uncommitted changes of a worktree (`git status` lines), shown before removing it.
-#[tauri::command]
-async fn worktree_changes(path: String) -> Result<Vec<String>, String> {
-    blocking(move || worktrees::changes(&PathBuf::from(path))).await
-}
-
-/// Where a new worktree for this branch or name goes by default: `<repo>-<name>` next to it.
-#[tauri::command]
-async fn worktree_default_path(repo: String, name: String) -> Result<String, String> {
-    blocking(move || worktrees::default_path(&PathBuf::from(repo), &name)).await
-}
-
-/// `git worktree add`: a new branch at `start`, the local branch `start`, or `start` detached.
-#[tauri::command]
-async fn add_worktree(
-    repo: String,
-    path: String,
-    start: String,
-    new_branch: Option<String>,
-) -> Result<String, String> {
-    blocking(move || worktrees::add(&PathBuf::from(repo), &path, &start, new_branch.as_deref())).await
-}
-
-/// `git worktree remove`; `force` after the user saw its changes (`seen`) and agreed.
-#[tauri::command]
-async fn remove_worktree(
-    repo: String,
-    path: String,
-    force: bool,
-    seen: Vec<String>,
-) -> Result<String, String> {
-    blocking(move || worktrees::remove(&PathBuf::from(repo), &path, force, &seen)).await
-}
-
-/// `git worktree prune`: forget worktrees whose folders are gone.
-#[tauri::command]
-async fn prune_worktrees(repo: String) -> Result<String, String> {
-    blocking(move || worktrees::prune(&PathBuf::from(repo))).await
-}
-
 /// The app's config dir (settings, repositories, profiles, queue and logs).
 fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_config_dir().map_err(|e| e.to_string())
@@ -1675,12 +1628,12 @@ pub fn run() {
             add_repo,
             remove_repo,
             list_branches,
-            list_worktrees,
-            worktree_changes,
-            worktree_default_path,
-            add_worktree,
-            remove_worktree,
-            prune_worktrees,
+            commands::worktrees::list_worktrees,
+            commands::worktrees::worktree_changes,
+            commands::worktrees::worktree_default_path,
+            commands::worktrees::add_worktree,
+            commands::worktrees::remove_worktree,
+            commands::worktrees::prune_worktrees,
             commands::tags::remote_tags,
             commands::tags::refresh_remote_tags,
             commands::tags::tag_name_problem,

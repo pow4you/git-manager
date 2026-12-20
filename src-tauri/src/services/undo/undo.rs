@@ -388,7 +388,7 @@ fn blocker(repo: &Path, entry: &Entry) -> Option<String> {
             ));
         }
         if let Some(branch) = c.name.strip_prefix("refs/heads/")
-            && let Some(w) = crate::worktrees::checked_out_elsewhere(repo, branch)
+            && let Some(w) = crate::services::worktrees::checked_out_elsewhere(&crate::core::repo_ctx::RepoCtx::open(repo), branch)
         {
             return Some(format!(
                 "{branch} is checked out in the worktree {}; undo it there.",
@@ -533,7 +533,7 @@ fn redo_blocker(repo: &Path, entry: &Entry) -> Option<String> {
             ));
         }
         if let Some(branch) = c.name.strip_prefix("refs/heads/")
-            && let Some(w) = crate::worktrees::checked_out_elsewhere(repo, branch)
+            && let Some(w) = crate::services::worktrees::checked_out_elsewhere(&crate::core::repo_ctx::RepoCtx::open(repo), branch)
         {
             return Some(format!("{branch} is checked out in the worktree {}; redo it there.", w.path));
         }

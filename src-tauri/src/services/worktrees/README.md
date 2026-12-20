@@ -4,6 +4,6 @@ More than one checked-out folder of the same repository.
 
 | File | What it does |
 |---|---|
-| `worktrees.rs` | Listing, adding, removing and pruning worktrees. |
+| `mod.rs` | The worktrees service: listing, adding, removing and pruning worktrees. Every function takes a `&RepoCtx`. |
 
-Status: moved here, not converted yet. Its functions still take a path, and the rest of the backend reaches them by their old names (`crate::worktrees`), set up in `lib.rs`. The frontend's side is `src/viewmodels/worktrees.ts`.
+Status: done. Its commands are in `commands/worktrees.rs`, the frontend's side is `src/viewmodels/worktrees.ts`. Merge, sync and undo ask it whether a branch is checked out in another worktree (`checked_out_elsewhere`).
