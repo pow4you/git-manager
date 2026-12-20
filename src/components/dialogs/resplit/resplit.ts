@@ -9,6 +9,7 @@ import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
+import { useChangesVM } from "@/viewmodels/changes";
 
 export interface Column {
   id: number;
@@ -167,7 +168,7 @@ function create(request: DialogRequest<"resplit">) {
     suggesting.value = true;
     error.value = null;
     try {
-      const groups = await api.suggestBranches(
+      const groups = await useChangesVM().plan.suggestBranches(
         repoPath,
         source.value.commits.map((c) => c.hash),
       );

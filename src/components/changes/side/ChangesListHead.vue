@@ -4,11 +4,11 @@
 // what belongs in the next commit and suggests its message.
 import { ListChecksIcon } from "@lucide/vue";
 import { t } from "@/i18n";
-import { useChangesStore } from "@/stores/changes";
 import { useRepoStore } from "@/stores/repo";
 import Button from "@/components/ui/Button.vue";
+import { useChangesVM } from "@/viewmodels/changes";
 
-const changes = useChangesStore();
+const changes = useChangesVM();
 const repo = useRepoStore();
 </script>
 

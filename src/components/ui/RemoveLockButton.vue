@@ -4,10 +4,11 @@
 // The backend refuses a lock a running program wrote just now.
 import { LockOpenIcon } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
-import { api, errorText, lockedFile } from "@/api";
+import { errorText, lockedFile } from "@/format";
 import { t } from "@/i18n";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import Button from "@/components/ui/Button.vue";
+import { useChangesVM } from "@/viewmodels/changes";
 
 const props = defineProps<{ error?: string | null }>();
 const repos = useRepositoriesVM();
@@ -24,7 +25,7 @@ async function remove() {
   state.value = "removing";
   failure.value = null;
   try {
-    await api.removeLock(repos.current.path, lock.value);
+    await useChangesVM().removeLock(lock.value);
     state.value = "removed";
   } catch (e) {
     failure.value = errorText(e);

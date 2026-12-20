@@ -5,8 +5,8 @@
 // list above and this form split the column φ : 1; the form grows past that only to fit.
 import { ClockIcon } from "@lucide/vue";
 import { t } from "@/i18n";
-import { useChangesStore } from "@/stores/changes";
-import { useCommitPlanStore } from "@/stores/commitPlan";
+
+
 import { useDialogsStore } from "@/stores/dialogs";
 import { useRepoStore } from "@/stores/repo";
 import Button from "@/components/ui/Button.vue";
@@ -14,10 +14,11 @@ import CommitButton from "./CommitButton.vue";
 import SuggestButton from "./SuggestButton.vue";
 import SuggestSplitButton from "./SuggestSplitButton.vue";
 import SummaryInput from "./SummaryInput.vue";
+import { useChangesVM } from "@/viewmodels/changes";
 
-const changes = useChangesStore();
+const changes = useChangesVM();
 const dialogs = useDialogsStore();
-const plan = useCommitPlanStore();
+const plan = useChangesVM().plan;
 const repo = useRepoStore();
 
 function later() {

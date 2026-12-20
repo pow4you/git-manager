@@ -1,7 +1,7 @@
 import type { InjectionKey } from "vue";
 import { computed, inject, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from "vue";
 import type { FileDiff, FileStatus, Hunk, Selection } from "@/api";
-import { api, NOT_DOWNLOADED } from "@/api";
+import { NOT_DOWNLOADED } from "@/api";
 import type { Token } from "@/highlight";
 import { languageFor, tokenize } from "@/highlight";
 import { t } from "@/i18n";
@@ -14,6 +14,7 @@ import { useReposStore } from "@/stores/repos";
 import { useSettingsStore } from "@/stores/settings";
 import { newest } from "@/newest";
 import { useHistoryVM } from "@/viewmodels/history";
+import { useChangesVM } from "@/viewmodels/changes";
 
 /** A file of a commit, shown read-only against the commit's first parent. */
 export interface CommitFileRef {
@@ -108,7 +109,7 @@ function createDiff(source: () => DiffSource) {
           lineStaging: false,
         };
       } else {
-        d = await api.fileDiff(repoPath, file!.path, file!.untracked);
+        d = await useChangesVM().fileDiff(repoPath, file!.path, file!.untracked);
         if (!token()) return;
       }
       diff.value = d;
@@ -268,7 +269,7 @@ function createDiff(source: () => DiffSource) {
     try {
       // Once part of an untracked file is staged it is no longer untracked.
       const untracked = section === "unstaged" && diff.value.untracked;
-      await api.applyLines(repoPath, path.value, untracked, section, selections);
+      await useChangesVM().applyLines(repoPath, path.value, untracked, section, selections);
       void repo.refresh();
     } catch (e) {
       notices.fail(e);

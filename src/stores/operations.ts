@@ -3,7 +3,6 @@ import { computed, ref } from "vue";
 import type { Branch, OperationState, ResetMode, Row, Stash, Target } from "@/api";
 import { api, errorText } from "@/api";
 import { t } from "@/i18n";
-import { useChangesStore } from "./changes";
 import { useDialogsStore } from "./dialogs";
 import type { ReshapePreset } from "./dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
@@ -13,6 +12,7 @@ import { useReposStore } from "./repos";
 import { useSettingsStore } from "./settings";
 import { useUiStore } from "./ui";
 import { useHistoryVM } from "@/viewmodels/history";
+import { useChangesVM } from "@/viewmodels/changes";
 
 /** git's and this app's ways of saying that uncommitted changes are in the way. */
 function isDirtyError(text: string): boolean {
@@ -485,7 +485,7 @@ export const useOperationsStore = defineStore("operations", () => {
 
   /** The commit button or the review sheet wrote commits: say what was made and select the tip. */
   async function committed(message: string) {
-    useChangesStore().clearMessage();
+    useChangesVM().clearMessage();
     await repo.refresh();
     if (message !== ONE_COMMIT) notices.say(message);
     useHistoryVM().selectHead();

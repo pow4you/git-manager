@@ -2,13 +2,13 @@
 // Element: the changed files as a tree with staging checkboxes; a click shows a file's diff.
 import { computed } from "vue";
 import { statusTitle, workTreeLetter } from "@/fileStatus";
-import { useChangesStore } from "@/stores/changes";
 import { useRepoStore } from "@/stores/repo";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import FileTree from "@/components/files/FileTree.vue";
 import type { TreeFile } from "@/fileTree";
+import { useChangesVM } from "@/viewmodels/changes";
 
-const changes = useChangesStore();
+const changes = useChangesVM();
 const repo = useRepoStore();
 const repos = useRepositoriesVM();
 
@@ -34,7 +34,7 @@ const files = computed<TreeFile[]>(() =>
     :state-key="`changes:${repos.current?.path}`"
     checkable
     :busy="changes.busy"
-    @select="changes.selectedPath = $event"
+    @select="changes.select($event)"
     @toggle="(items, stage) => changes.toggleFiles(items.map((i) => i.path), stage)"
   />
 </template>

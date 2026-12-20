@@ -11,6 +11,7 @@ import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { formatWhen, offsetAt, toDateInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { useChangesVM } from "@/viewmodels/changes";
 
 /** Some or all lines of one block, in one commit. Whole blocks have no line ids. */
 export interface Card {
@@ -434,7 +435,7 @@ function create(request: DialogRequest<"review">) {
         continue;
       }
       try {
-        const s = await api.commitPlanMessage(repoPath, ids);
+        const s = await useChangesVM().plan.message(repoPath, ids);
         if (!g.auto || suggestedFor.get(g.id) !== key) continue;
         g.summary = s.summary;
         g.description = s.description;
@@ -542,7 +543,7 @@ function create(request: DialogRequest<"review">) {
           ...(time ? { time, offset: offsetAt(time) } : {}),
         };
       });
-      const message = await api.commitPlanApply(repoPath, commits, laneChoices, mergeBack.value);
+      const message = await useChangesVM().plan.apply(repoPath, commits, laneChoices, mergeBack.value);
       close();
       await useOperationsStore().committed(message);
     });

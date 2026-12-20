@@ -3,10 +3,10 @@
 import { WandSparklesIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
-import { useChangesStore } from "@/stores/changes";
 import Button from "@/components/ui/Button.vue";
+import { useChangesVM } from "@/viewmodels/changes";
 
-const changes = useChangesStore();
+const changes = useChangesVM();
 
 const blocked = computed(() => changes.stagedCount === 0 || (!changes.summaryFree && !changes.descriptionFree));
 const title = computed(() => {

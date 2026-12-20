@@ -4,11 +4,11 @@ import { errorText } from "@/format";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useChangesStore } from "@/stores/changes";
 import { useNoticesStore } from "@/stores/notices";
 import { useQueueVM } from "@/viewmodels/queue";
 import { formatWhen, fromLocalInput, nextHour, nowSecs, toLocalInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { useChangesVM } from "@/viewmodels/changes";
 
 const TITLES = { push: "dialogs.schedule.titlePush", drip: "dialogs.schedule.titleDrip", commit: "dialogs.schedule.titleCommit" } as const;
 
@@ -97,7 +97,7 @@ function create(request: DialogRequest<"schedule">) {
         await queueVM.scheduleCommit(message ?? "", at);
         text = t("dialogs.schedule.queuedCommit", { branch, when: formatWhen(at) });
         // The message went with it.
-        useChangesStore().clearMessage();
+        useChangesVM().clearMessage();
       }
       close();
       useNoticesStore().say(text);
