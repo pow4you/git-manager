@@ -1250,6 +1250,41 @@ Decided 2026-12-20: a view-model is a Pinia setup store in `src/viewmodels/`, na
 
 Decided 2026-12-20: a view-model asks another group to reload by calling that view-model; a full reload is `useSyncVM().refresh()`, until step 4 makes it events. The M36 rule that views "read Pinia stores and take only a prop naming the item" becomes: views read view-models, and still take only that prop.
 
+## Rework: backend services and cache-first (planned 2026-12-20)
+
+A rework, not a milestone: it changes how the backend is built, not what the app does, and runs beside the milestones. Branch `rework/backend`, from `rework/mvvm` (its last step finishes the frontend rework's step 4).
+
+Added 2026-12-20, from the class diagram's Target tab (`docs/architecture/class-diagram.html`). Today: 158 commands in `lib.rs`, each a closure on tokio's blocking pool; 42 modules of free functions with no repository object; nothing orders or limits the work per repository (git's `index.lock` and one fetch mutex are the only guards); reads go back to git on every call, except the graph's walk cache; 34 process-wide statics; app data in JSON files (`settings.json`, `repos.json`, `profiles.json`, `queue.json`) and caches in more (forge status, `remote-tags.json`); 15 modules borrow `state_dir`, `read_json`, `write_json`, `now`, `ensure_idle` or `current_branch` from `reshape.rs`. The aim: services with clear jobs, the work spread over threads by kind, and every read answered from a local database first.
+
+Decided 2026-12-20:
+- Services live inside the app, not as separate processes: one service per group, the same groups as `src/gateway/` and `src/viewmodels/` (repositories, branches, history, changes, rewrite, undo, sync, tags, worktrees, queue, forge, accounts, app). The commit engine stays one service the changes service calls.
+- The database holds the caches (what git and the forge said: branches, graph pages, status, requests, checks, author logins, avatars, remote tags) and the app's data (settings, repositories, profiles, the queue). Undo, redo, the archive and operation state stay in each repository's `.git` folder: they go with the repository and must survive a crash.
+
+Layers:
+- **Commands** (`src-tauri/src/commands/<group>.rs`, out of `lib.rs`): thin adapters. They take the IPC arguments, look up the repository, call one service method and return its result. No work of their own.
+- **Services** (`src-tauri/src/services/<group>/`): own their group's work and state. A service gets what it needs passed in (the repository context, the git runner, the store); it keeps no process-wide statics. Today's modules move under the service that owns them (`tags.rs` into `services/tags/`), boxes in boxes.
+- **Repository** (`RepoCtx`, `RepoHandle`): one per open repository, holding its paths, its write lane (one write at a time, in order), a limit on parallel git reads, and its refs fingerprint.
+- **Git runner** (`git.rs`, behind a `GitRunner` trait): the only place that starts git. Tests can swap it.
+- **Store** (`CacheStore` trait, SQLite through `rusqlite` with WAL): `app.db` in the config dir for the app's data, `cache.db` in the cache dir for everything that can be rebuilt (deleting it only makes the next start slower). One writer thread, many readers. The headless queue (`--run-queue`) opens the same `app.db`, which replaces its lock file.
+- **Events**: `state-changed` with the repository, the domain (branches, graph, status, operation, stashes, forge, ...) and a version, so the frontend reloads only what changed.
+
+Threads, by kind of work: writes to one repository go through its write lane; git reads through that repository's bounded read pool; graph layout, the commit engine and tree-sitter on a small CPU pool (`rayon`); forge HTTP as async tasks with a limit per account; SQLite writes on its one writer thread; the watcher, the queue and the refresh scheduler as long-lived tasks.
+
+Steps:
+1. `src-tauri/src/layer_rules.rs`, a test in the style of `src/layerRules.test.ts`: a count per rule (`LEFT`) that may only go down, naming its files when it fails. Rules: git started outside the git runner (today `ide.rs`, `queue.rs`, `updates.rs`, `watch.rs` use `Command::new`; IDEs and the scheduler may stay platform calls), modules using `reshape`'s helpers (15), process-wide statics outside the service registry (34), commands with work of their own, JSON files read or written outside the store.
+2. `RepoCtx` and the `GitRunner` trait around `git.rs`; untie the `reshape` knot by moving its helpers into `repo_state`. No change in behaviour.
+3. The service registry (`AppServices`, Tauri managed state) and `commands/<group>.rs`, one group at a time, tags first as the template, as in the frontend. Each group's statics move into its service.
+4. The store: `app.db` and `cache.db`, with numbered migrations. Settings, repositories, profiles and the queue move in first, imported once from their JSON files (kept, renamed `.imported`, for one version). Then the caches that already exist: forge status, remote tags, author logins, avatars, IDE detection, update checks.
+5. The write lane and read pool per repository, and the CPU pool. Every action that changes a repository goes through its lane.
+6. Cache-first reads: branches, status, operation state, stashes and graph pages come from `cache.db` by refs fingerprint at once, marked stale when old, and are recomputed in the background; the graph's walk cache becomes the first one kept in SQLite. When a recompute finishes, `state-changed` goes out.
+7. The frontend rework's step 4: the gateway turns `state-changed` into reloads of just that domain, and the view-models stop calling `refresh()` after each action.
+
+Same rules as M40: no change in behaviour until step 6; `cargo test`, `cargo clippy`, `vue-tsc`, `vitest` and the browser build with mock data pass after each step; one commit per step or group. `--bench <repo>` times opening a repository before step 1 and after step 6.
+
+Done when every count in `layer_rules.rs` is 0 and a repository opens from `cache.db` before git has answered.
+
+Open: how big `cache.db` may grow and what it forgets first (oldest repository, or graph pages past the first few); whether `state-changed` carries the new data or only says what changed.
+
 ## Appendix: original v1 design (2026-12-08)
 
 The scope and sketches that M1 to M5 were built from, kept for reference.
