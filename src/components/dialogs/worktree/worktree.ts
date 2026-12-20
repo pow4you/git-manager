@@ -1,30 +1,21 @@
 import { computed, reactive, ref, watch } from "vue";
-import { api } from "@/api";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useNoticesStore } from "@/stores/notices";
-import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
-import { useWorktreesStore } from "@/stores/worktrees";
+import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 
 /** New worktree: from what, with which new branch if any, into which folder. */
 function create(request: DialogRequest<"worktree">) {
   const dialogs = useDialogsStore();
-  const repo = useRepoStore();
-  const repos = useReposStore();
-  const worktrees = useWorktreesStore();
+  const worktrees = useWorktreesVM();
   const { busy, error, run } = dialogTask();
 
   const start = request.start;
-  const branches = repo.branchInfo?.branches ?? [];
-  const local = branches.find((b) => b.kind === "local" && b.branch === start);
-  const remote = branches.find((b) => b.kind === "remote" && b.name === start);
-  /** A local branch that is checked out here or in another worktree: git needs a new branch. */
-  const taken = !!local && (local.isHead || worktrees.byBranch.has(start));
+  /** `taken`: a local branch that is checked out here or in another worktree: git needs a new branch. */
+  const { local, remote, taken, remoteOnly } = worktrees.startOf(start);
 
-  const newBranch = ref(taken || (!!remote && !branches.some((b) => b.kind === "local" && b.branch === remote.branch)));
+  const newBranch = ref(taken || remoteOnly);
   const branchName = ref(remote ? remote.branch : taken ? `${start}-2` : "");
   const folder = ref("");
   const folderEdited = ref(false);
@@ -36,11 +27,11 @@ function create(request: DialogRequest<"worktree">) {
   watch(
     folderFor,
     async (name) => {
-      if (folderEdited.value || !repos.current) return;
+      if (folderEdited.value) return;
       const mine = folderToken.begin();
       try {
-        const path = await api.worktreeDefaultPath(repos.current.path, name);
-        if (mine() && !folderEdited.value) folder.value = path;
+        const path = await worktrees.defaultPath(name);
+        if (path !== null && mine() && !folderEdited.value) folder.value = path;
       } catch {
         // Leave the field for the user.
       }
@@ -63,18 +54,13 @@ function create(request: DialogRequest<"worktree">) {
 
   const close = () => dialogs.close(request);
   async function submit() {
-    const current = repos.current;
-    if (busy.value || !current || problem.value) return;
+    if (busy.value || problem.value) return;
     const path = folder.value.trim();
     await run(async () => {
-      const message = await api.addWorktree(current.path, path, start, newBranch.value ? branchName.value.trim() : null);
+      const message = await worktrees.add(path, start, newBranch.value ? branchName.value.trim() : null);
+      if (message === null) return;
       close();
-      useNoticesStore().say(message);
-      await repo.refresh();
-      if (openAfter.value) {
-        const made = worktrees.list.find((w) => w.path.replace(/\\/g, "/") === path.replace(/\\/g, "/"));
-        await worktrees.open(made ?? { path, name: path.split(/[\\/]/).pop() ?? path });
-      }
+      await worktrees.added(message, path, openAfter.value);
     });
   }
 

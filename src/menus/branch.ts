@@ -11,7 +11,7 @@ import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
 import { useHistoryStore } from "@/stores/history";
 import { useRepoStore } from "@/stores/repo";
-import { useWorktreesStore } from "@/stores/worktrees";
+import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { linkItem } from "./commit";
 import { prOf } from "./forge";
 import { ICONS } from "./icons";
@@ -23,7 +23,7 @@ export function branchItems(b: Branch): MenuEntry[] {
   const forge = useForgeStore();
   const dialogs = useDialogsStore();
   const ops = useOperationsStore();
-  const worktrees = useWorktreesStore();
+  const worktrees = useWorktreesVM();
   const info = repo.branchInfo;
   if (!info) return [];
   const head = info.head;
@@ -367,7 +367,7 @@ export function openRefMenu(label: RefLabel, x: number, y: number) {
  * worktree; a remote branch switches to its local branch, made to track it if there is none yet. */
 export function switchToBranch(b: Branch) {
   const ops = useOperationsStore();
-  const worktrees = useWorktreesStore();
+  const worktrees = useWorktreesVM();
   const name = b.branch;
   const elsewhere = worktrees.byBranch.get(name);
   if (elsewhere) return void worktrees.open(elsewhere);

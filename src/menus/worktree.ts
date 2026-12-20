@@ -1,23 +1,19 @@
 // The menu of a worktree in the sidebar.
-import type { Worktree } from "@/api";
+import type { Worktree } from "@/gateway/worktrees";
 import { t } from "@/i18n";
-import { useHistoryStore } from "@/stores/history";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
 import { useSettingsStore } from "@/stores/settings";
-import { useWorktreesStore } from "@/stores/worktrees";
+import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 
 export function worktreeItems(w: Worktree): MenuEntry[] {
-  const worktrees = useWorktreesStore();
+  const worktrees = useWorktreesVM();
   const ops = useOperationsStore();
-  const repo = useRepoStore();
-  const history = useHistoryStore();
   const ide = useSettingsStore().ideName;
-  const inGraph = !!w.head && !!repo.graph?.rows.some((r) => r.hash === w.head);
+  const inGraph = worktrees.inGraph(w);
   const removeBlocked = w.main ? t("menus.worktree.isMain") : w.current ? t("menus.worktree.isOpen") : false;
 
   return tidy([
@@ -78,7 +74,7 @@ export function worktreeItems(w: Worktree): MenuEntry[] {
       icon: ICONS.showInGraph,
       label: t("menus.common.showInGraph"),
       disabled: inGraph ? false : t("menus.common.notInGraph"),
-      run: () => w.head && history.selectAndReveal(w.head),
+      run: () => worktrees.show(w),
     },
   ]);
 }

@@ -13,7 +13,7 @@ import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useTagsVM } from "@/viewmodels/tags";
 import { useUiStore } from "@/stores/ui";
-import { useWorktreesStore } from "@/stores/worktrees";
+import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
@@ -201,7 +201,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
       label: t("menus.commit.newWorktree"),
       hint: t("menus.commit.newWorktreeHint"),
       command: `git worktree add <folder> ${short}`,
-      run: () => useWorktreesStore().create(row.hash, `${short} ${row.subject}`),
+      run: () => useWorktreesVM().create(row.hash, `${short} ${row.subject}`),
     },
     {
       icon: ICONS.move,

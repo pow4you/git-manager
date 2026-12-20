@@ -15,18 +15,18 @@ import { describe, expect, it } from "vitest";
  */
 const LEFT = {
   /** Only the gateway talks to Tauri (`invoke`, `listen`, the plugins). */
-  tauriOutsideGateway: 16,
+  tauriOutsideGateway: 15,
   /** Only view-models call the gateway (`api.ts` re-exports it until the last group moves). */
   gatewayOutsideViewModels: 0,
   /** Nothing takes a value from `@/api`: commands come from a view-model, helpers from `@/format`. */
-  apiValues: 74,
+  apiValues: 72,
   /** Views read view-models, never a store. */
-  viewsReadingStores: 135,
+  viewsReadingStores: 132,
   /** Dialog state (`components/**.ts`) and menus call view-models, never a store's commands. Counted, not yet a rule. */
   screensReadingStores: 37,
   /** Stores are plain state: no view-model, no gateway, no `@/api`. */
-  storesDoingIO: 22,
-  /** A view-model calls only its own group's gateway file, and never imports a `.vue` file. */
+  storesDoingIO: 21,
+  /** A view-model calls only its own group's gateway file (and `platform`), and never imports a `.vue` file. */
   viewModelsCrossing: 0,
 };
 
@@ -108,7 +108,7 @@ const breaking: Record<keyof typeof LEFT, (f: File) => boolean> = {
   viewModelsCrossing: (f) => {
     if (!f.viewModel) return false;
     const own = `gateway/${f.path.slice("viewmodels/".length).replace(/\.ts$/, "")}`;
-    return f.imports.some((i) => i.target.endsWith(".vue") || (!i.typeOnly && isGateway(i.target) && i.target !== own));
+    return f.imports.some((i) => i.target.endsWith(".vue") || (!i.typeOnly && isGateway(i.target) && i.target !== own && i.target !== "gateway/platform"));
   },
 };
 

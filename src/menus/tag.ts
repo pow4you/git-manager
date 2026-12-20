@@ -8,7 +8,7 @@ import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
 import type { TagRow } from "@/stores/tags";
 import { useTagsVM } from "@/viewmodels/tags";
-import { useWorktreesStore } from "@/stores/worktrees";
+import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { copyShaItem } from "./commit";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
@@ -66,7 +66,7 @@ export function tagItems(row: TagRow): MenuEntry[] {
         icon: ICONS.openWorktree,
         label: t("menus.tag.newWorktree"),
         command: `git worktree add --detach <folder> ${name}`,
-        run: () => useWorktreesStore().create(name),
+        run: () => useWorktreesVM().create(name),
       },
       "separator",
     );
