@@ -1,9 +1,10 @@
-import type { PalettePref, ThemePref } from "./api";
+import type { PalettePref, ThemePref } from "./gateway/app";
 import { oneOf, readStored, writeStored } from "./persisted";
 
 // The effective theme is `data-theme` on <html>: "light" or "dark"; the palette is `data-palette`
 // (src/palettes.css). index.html sets both before the first paint from the last preferences; this
-// module follows the settings and the system.
+// module follows the settings and the system. The native window (title bar) follows through
+// `followTheme`, which the app view-model subscribes to.
 
 const media = window.matchMedia("(prefers-color-scheme: dark)");
 /** The stored preference, as plain text (index.html reads the same key before the first paint). */
@@ -19,36 +20,28 @@ export const paletteCodec = oneOf<PalettePref>(PALETTES);
 
 let palette: PalettePref = readStored(PALETTE_KEY, "classic", paletteCodec);
 
+/** What the window shows once the page has: the preference, and the toolbar's colors. */
+export interface AppliedTheme {
+  pref: ThemePref;
+  background: string;
+  text: string;
+}
+
+let follower: ((applied: AppliedTheme) => void) | null = null;
+
 function apply() {
   const dark = pref === "dark" || (pref === "system" && media.matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   document.documentElement.dataset.palette = palette;
-  void colorTitleBar();
-}
-
-/** Gives the native title bar the toolbar's colors (Windows 11; ignored elsewhere). */
-async function colorTitleBar() {
-  if (!("__TAURI_INTERNALS__" in window)) return;
+  if (!follower) return;
   const css = getComputedStyle(document.documentElement);
-  const background = css.getPropertyValue("--surface-toolbar").trim();
-  const text = css.getPropertyValue("--toolbar-text").trim();
-  try {
-    const { invoke } = await import("@tauri-apps/api/core");
-    await invoke("set_title_bar_color", { background, text });
-  } catch {
-    /* The title bar keeps the system colors. */
-  }
+  follower({ pref, background: css.getPropertyValue("--surface-toolbar").trim(), text: css.getPropertyValue("--toolbar-text").trim() });
 }
 
-/** Also colours the native title bar; `null` follows the system. Outside Tauri this does nothing. */
-async function applyWindow() {
-  if (!("__TAURI_INTERNALS__" in window)) return;
-  try {
-    const { getCurrentWindow } = await import("@tauri-apps/api/window");
-    await getCurrentWindow().setTheme(pref === "system" ? null : pref);
-  } catch {
-    /* The title bar keeps the system colours. */
-  }
+/** Calls `handler` now and after every change of theme or palette, for the native window. */
+export function followTheme(handler: (applied: AppliedTheme) => void) {
+  follower = handler;
+  apply();
 }
 
 export function setTheme(next: ThemePref) {
@@ -56,7 +49,6 @@ export function setTheme(next: ThemePref) {
   pref = next;
   writeStored(THEME_KEY, next, themeCodec);
   apply();
-  void applyWindow();
 }
 
 export function setPalette(next: PalettePref) {
@@ -68,4 +60,3 @@ export function setPalette(next: PalettePref) {
 
 media.addEventListener("change", apply);
 apply();
-void applyWindow();

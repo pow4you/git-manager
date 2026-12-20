@@ -7,12 +7,12 @@ import { computed } from "vue";
 import type { Profile } from "@/gateway/accounts";
 import { t } from "@/i18n";
 import { useAccountsVM } from "@/viewmodels/accounts";
-import { useSettingsFormStore } from "@/stores/settingsForm";
 import AvatarImg from "@/components/ui/AvatarImg.vue";
 import Button from "@/components/ui/Button.vue";
+import { useAppVM } from "@/viewmodels/app";
 
 const props = defineProps<{ profile: Profile }>();
-const form = useSettingsFormStore();
+const form = useAppVM().form;
 const profiles = useAccountsVM();
 const inUse = computed(() => profiles.inUse(props.profile));
 const WHO = "text-12 text-muted truncate";

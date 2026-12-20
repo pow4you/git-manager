@@ -9,7 +9,6 @@ import { useForgeVM } from "@/viewmodels/forge";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
-import { useSettingsStore } from "@/stores/settings";
 import { useUiStore } from "@/stores/ui";
 import { useUndoVM } from "@/viewmodels/undo";
 import BranchSwitcher from "./branch/BranchSwitcher.vue";
@@ -18,13 +17,14 @@ import PullButton from "./buttons/PullButton.vue";
 import ToolbarCount from "./buttons/ToolbarCount.vue";
 import RepoSwitcher from "./repo/RepoSwitcher.vue";
 import ToolbarButton from "./ToolbarButton.vue";
+import { useAppVM } from "@/viewmodels/app";
 
 const dialogs = useDialogsStore();
 const forge = useForgeVM();
 const operations = useOperationsStore();
 const repo = useRepoStore();
 const repos = useRepositoriesVM();
-const settings = useSettingsStore();
+const settings = useAppVM();
 const ui = useUiStore();
 const undoVM = useUndoVM();
 

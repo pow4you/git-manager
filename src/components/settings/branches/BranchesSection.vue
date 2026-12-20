@@ -4,7 +4,7 @@
 // go into {name}, and example messages with the names the pattern makes from them); and the layout
 // (which branches are protected and how work flows between them).
 import { t } from "@/i18n";
-import { nameExamples, useSettingsFormStore, validPattern } from "@/stores/settingsForm";
+import { nameExamples, validPattern } from "@/stores/settingsForm";
 import DraftInput from "../fields/DraftInput.vue";
 import SectionTitle from "../fields/SectionTitle.vue";
 import SettingHint from "../fields/SettingHint.vue";
@@ -14,8 +14,9 @@ import SubTitle from "../fields/SubTitle.vue";
 import DefaultBranchRow from "./DefaultBranchRow.vue";
 import LayoutFields from "./LayoutFields.vue";
 import LayoutRow from "./LayoutRow.vue";
+import { useAppVM } from "@/viewmodels/app";
 
-const form = useSettingsFormStore();
+const form = useAppVM().form;
 const messages = nameExamples();
 const PLACEHOLDER = "{type}/{name}";
 </script>

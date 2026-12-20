@@ -5,14 +5,14 @@ import { ref, watch } from "vue";
 import type { GitCall } from "@/api";
 import { shownError } from "@/api";
 import { t } from "@/i18n";
-import { useGitLogStore } from "@/stores/gitLog";
 import { useNoticesStore } from "@/stores/notices";
 import DismissButton from "@/components/ui/DismissButton.vue";
 import Button from "@/components/ui/Button.vue";
 import RemoveLockButton from "@/components/ui/RemoveLockButton.vue";
+import { useAppVM } from "@/viewmodels/app";
 
 const notices = useNoticesStore();
-const gitLog = useGitLogStore();
+const gitLog = useAppVM().gitLog;
 const failed = ref<GitCall | null>(null);
 
 watch(

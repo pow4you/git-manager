@@ -31,19 +31,17 @@ import { t } from "@/i18n";
 import type { ShortcutId } from "@/shortcuts";
 import { SHORTCUT_IDS, shortcutLabel } from "@/shortcuts";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useFeedbackStore } from "@/stores/feedback";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useGitLogStore } from "@/stores/gitLog";
 import { useHistoryStore } from "@/stores/history";
 import { useNoticesStore } from "@/stores/notices";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
-import { useSettingsStore } from "@/stores/settings";
 import { useGraphSearchStore } from "@/stores/graphSearch";
 import { usePickerStore } from "@/stores/picker";
 import { useUiStore } from "@/stores/ui";
 import { useUndoVM } from "@/viewmodels/undo";
 import { stepZoom, zoomLabel } from "@/zoom";
+import { useAppVM } from "@/viewmodels/app";
 
 /** The actions the branch picker shows on top. */
 export const PICKER_ACTIONS: readonly string[] = ["sync", "pull", "push", "commit", "newBranch"];
@@ -68,7 +66,7 @@ export function appActions(): AppAction[] {
   const forge = useForgeVM();
   const ui = useUiStore();
   const dialogs = useDialogsStore();
-  const settings = useSettingsStore();
+  const settings = useAppVM();
   const head = repo.headBranch;
   const zoom = settings.values.zoom;
   const blocked = ops.busy || repo.opBlocked ? t("menus.blocked") : false;
@@ -186,7 +184,7 @@ export function appActions(): AppAction[] {
       label: t(ui.view === "log" ? "menus.app.closeGitLog" : "menus.app.gitLog"),
       command: t("menus.app.gitLogHint"),
       run: () => {
-        void useGitLogStore().load();
+        void useAppVM().gitLog.load();
         ui.toggleLog();
       },
     },
@@ -212,7 +210,7 @@ export function appActions(): AppAction[] {
       run: () => settings.zoom(0),
     },
     { id: "settings", icon: Settings, label: t("menus.app.settings"), run: () => ui.openSettings() },
-    { id: "feedback", icon: MessageCircleMore, label: t("menus.app.feedback"), run: () => useFeedbackStore().open() },
+    { id: "feedback", icon: MessageCircleMore, label: t("menus.app.feedback"), run: () => useAppVM().feedback.open() },
   );
   // Every action with a shortcut shows it.
   for (const a of out) if (!a.shortcut && isShortcut(a.id)) a.shortcut = shortcutLabel(a.id);

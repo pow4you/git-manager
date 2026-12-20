@@ -1,8 +1,9 @@
 // Gateway: the operating system through Tauri's plugins: the file manager, URLs, file pickers,
-// folders dropped on the window.
+// folders dropped on the window, the window's theme and zoom.
 // Every group's view-model may call this one.
 import { documentDir, join } from "@tauri-apps/api/path";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 
@@ -17,9 +18,9 @@ export const platformApi = {
     if (!picked) return null;
     return Array.isArray(picked) ? picked : [picked];
   },
-  /** Lets the user pick a folder; its path, or null when cancelled. */
-  pickFolder: async (title: string): Promise<string | null> => {
-    const picked = await openDialog({ directory: true, title });
+  /** Lets the user pick a folder, starting in `start`; its path, or null when cancelled. */
+  pickFolder: async (title: string, start?: string): Promise<string | null> => {
+    const picked = await openDialog({ directory: true, title, defaultPath: start || undefined });
     return typeof picked === "string" ? picked : null;
   },
   /** A folder inside the user's Documents folder, e.g. Documents/GitHub. */
@@ -38,4 +39,8 @@ export const platformApi = {
         dropped(p.paths);
       }
     }),
+  /** The native window's light or dark theme; null follows the system. */
+  setWindowTheme: async (theme: "light" | "dark" | null) => getCurrentWindow().setTheme(theme),
+  /** Scales the whole window's content, like a browser's page zoom. */
+  setZoom: async (level: number) => getCurrentWebview().setZoom(level),
 };

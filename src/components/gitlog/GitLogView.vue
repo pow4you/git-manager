@@ -3,17 +3,16 @@
 // newest first. Read again every few seconds while it is open.
 import { FolderOpenIcon } from "@lucide/vue";
 import { onBeforeUnmount, onMounted } from "vue";
-import { api } from "@/api";
 import { t } from "@/i18n";
-import { callKey, useGitLogStore } from "@/stores/gitLog";
-import { useNoticesStore } from "@/stores/notices";
+import { callKey } from "@/stores/gitLog";
 import DialogCheck from "@/components/dialogs/shared/DialogCheck.vue";
 import Button from "@/components/ui/Button.vue";
 import FilterInput from "@/components/ui/FilterInput.vue";
 import GitLogRow from "./GitLogRow.vue";
+import { useAppVM } from "@/viewmodels/app";
 
-const log = useGitLogStore();
-const openFolder = () => api.openLogFolder().catch((e) => useNoticesStore().fail(e));
+const log = useAppVM().gitLog;
+const openFolder = log.openFolder;
 let timer: ReturnType<typeof setInterval> | undefined;
 onMounted(() => {
   void log.load();

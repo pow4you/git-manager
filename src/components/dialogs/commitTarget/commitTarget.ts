@@ -8,8 +8,8 @@ import { useNoticesStore } from "@/stores/notices";
 import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
-import { useSettingsStore } from "@/stores/settings";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { useAppVM } from "@/viewmodels/app";
 
 /** Move or copy one commit: the target branch, what that does, and doing it. */
 function create(request: DialogRequest<"commitTarget">) {
@@ -47,7 +47,7 @@ function create(request: DialogRequest<"commitTarget">) {
     if (files.length) {
       // Only a copy onto the checked-out branch runs in the work tree and can stop for them.
       const key = mode === "copy" && target.value === current.value ? "conflictsHere" : "conflictsElsewhere";
-      return { files, refuses: key === "conflictsElsewhere", message: t(`dialogs.commitTarget.${key}`, { target: target.value, ide: useSettingsStore().ideName }, files.length) };
+      return { files, refuses: key === "conflictsElsewhere", message: t(`dialogs.commitTarget.${key}`, { target: target.value, ide: useAppVM().ideName }, files.length) };
     }
     const replay = check.value?.replay;
     if (replay)

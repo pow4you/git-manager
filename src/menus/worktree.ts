@@ -3,16 +3,16 @@ import type { Worktree } from "@/gateway/worktrees";
 import { t } from "@/i18n";
 import { useMenuStore } from "@/stores/menu";
 import { useOperationsStore } from "@/stores/operations";
-import { useSettingsStore } from "@/stores/settings";
 import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
+import { useAppVM } from "@/viewmodels/app";
 
 export function worktreeItems(w: Worktree): MenuEntry[] {
   const worktrees = useWorktreesVM();
   const ops = useOperationsStore();
-  const ide = useSettingsStore().ideName;
+  const ide = useAppVM().ideName;
   const inGraph = worktrees.inGraph(w);
   const removeBlocked = w.main ? t("menus.worktree.isMain") : w.current ? t("menus.worktree.isOpen") : false;
 

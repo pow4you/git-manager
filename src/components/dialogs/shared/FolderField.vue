@@ -2,8 +2,8 @@
 // Box: a folder path with Browse, which opens the system folder picker; `problem` marks the field
 // red and says what is wrong under it.
 import { FolderOpenIcon } from "@lucide/vue";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { t } from "@/i18n";
+import { useAppVM } from "@/viewmodels/app";
 import Button from "@/components/ui/Button.vue";
 import DialogField from "./DialogField.vue";
 import DialogInput from "./DialogInput.vue";
@@ -13,8 +13,8 @@ const props = defineProps<{ label: string; disabled?: boolean; pickerTitle?: str
 const model = defineModel<string>({ required: true });
 
 async function browse() {
-  const folder = await openDialog({ directory: true, title: props.pickerTitle ?? props.label, defaultPath: model.value || undefined });
-  if (typeof folder === "string") model.value = folder;
+  const folder = await useAppVM().pickFolder(props.pickerTitle ?? props.label, model.value);
+  if (folder) model.value = folder;
 }
 </script>
 

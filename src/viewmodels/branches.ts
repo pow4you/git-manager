@@ -13,5 +13,9 @@ export const useBranchesVM = defineStore("branchesVM", () => {
     if (still()) repo.branchInfo = fresh;
   }
 
-  return { reloadBranchInfo };
+  /** Branch names a naming pattern makes from these commit subjects. */
+  const branchNamePreview = (pattern: string, words: number, subjects: string[]) =>
+    branchesApi.branchNamePreview(pattern, words, subjects);
+
+  return { reloadBranchInfo, branchNamePreview };
 });

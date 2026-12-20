@@ -183,9 +183,9 @@ export const appApi = {
   updateStatus: (online: boolean, force = false) => invoke<UpdateStatus>("update_status", { online, force }),
   /** Installs or updates a tool; returns what happened. */
   installTool: (id: Tool["id"]) => invoke<string>("install_tool", { id }),
-  /** Writes a line to the backend's log file. Never throws. */
   gitLog: () => invoke<GitCall[]>("git_log"),
   openLogFolder: () => invoke<void>("open_log_folder"),
+  /** Writes a line to the backend's log file. Never throws. */
   logFrontend: (level: "error" | "warn" | "info", message: string) =>
     invoke<void>("log_frontend", { level, message }).catch(() => undefined),
   takeCrashReports: () => invoke<Crash[]>("take_crash_reports"),
@@ -194,4 +194,6 @@ export const appApi = {
     invoke<SentReport>("send_feedback", { login, title, body }),
   openInIde: (repo: string, file?: string, line?: number) =>
     invoke<null>("open_in_ide", { repo, file: file ?? null, line: line ?? null }),
+  /** Gives the native title bar these colors (Windows 11; ignored elsewhere). */
+  setTitleBarColor: (background: string, text: string) => invoke<void>("set_title_bar_color", { background, text }),
 };

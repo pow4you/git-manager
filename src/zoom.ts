@@ -1,9 +1,9 @@
-import { readStored, writeStored } from "./persisted";
 import type { Codec } from "./persisted";
 
 // The whole app's zoom, like a browser's page zoom: Tauri scales the webview, so rem and px,
 // icons and the history graph all grow or shrink together. Saved in Settings; also kept in
-// localStorage so the last level comes back before the settings have loaded.
+// localStorage so the last level comes back before the settings have loaded. The app view-model
+// applies it to the window.
 
 /** The levels Ctrl+= and Ctrl+- step through, as a browser's do. */
 export const ZOOM_STEPS: readonly number[] = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -25,20 +25,5 @@ export function stepZoom(level: number, dir: -1 | 1): number {
 /** As shown: "110 %". */
 export const zoomLabel = (level: number) => `${Math.round(level * 100)} %`;
 
-let current = 1;
-
-/** Scales the window to `level`. Outside Tauri it only remembers the level. */
-export function applyZoom(level: number) {
-  const next = ZOOM_STEPS.includes(level) ? level : 1;
-  if (next === current) return;
-  current = next;
-  writeStored(ZOOM_KEY, next, zoomCodec);
-  if (!("__TAURI_INTERNALS__" in window)) return;
-  void import("@tauri-apps/api/webview")
-    .then(({ getCurrentWebview }) => getCurrentWebview().setZoom(next))
-    .catch(() => {
-      /* The window stays at its size. */
-    });
-}
-
-if (typeof window !== "undefined") applyZoom(readStored(ZOOM_KEY, 1, zoomCodec));
+/** One of the steps: anything else is 100 %. */
+export const validZoom = (level: number) => (ZOOM_STEPS.includes(level) ? level : 1);

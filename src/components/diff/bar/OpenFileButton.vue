@@ -3,11 +3,11 @@
 import { SquareArrowOutUpRightIcon } from "@lucide/vue";
 import { useDiff } from "@/composables/useDiff";
 import { t } from "@/i18n";
-import { useSettingsStore } from "@/stores/settings";
 import Button from "@/components/ui/Button.vue";
+import { useAppVM } from "@/viewmodels/app";
 
 const diff = useDiff();
-const settings = useSettingsStore();
+const settings = useAppVM();
 </script>
 
 <template>

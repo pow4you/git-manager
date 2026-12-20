@@ -4,12 +4,12 @@ import { computed } from "vue";
 import type { Branch } from "@/api";
 import { t } from "@/i18n";
 import { useRepoStore } from "@/stores/repo";
-import { useSettingsStore } from "@/stores/settings";
 import RowBadge from "../rows/RowBadge.vue";
+import { useAppVM } from "@/viewmodels/app";
 
 const props = defineProps<{ branch: Branch }>();
 const repo = useRepoStore();
-const settings = useSettingsStore();
+const settings = useAppVM();
 
 const tag = computed<{ kind: "stale" | "merged"; text: string; title?: string } | null>(() => {
   const b = props.branch;

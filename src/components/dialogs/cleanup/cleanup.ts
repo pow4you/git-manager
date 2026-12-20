@@ -5,9 +5,9 @@ import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
-import { useSettingsStore } from "@/stores/settings";
 import { useUiStore } from "@/stores/ui";
 import { dialogContext } from "../shared/dialogContext";
+import { useAppVM } from "@/viewmodels/app";
 
 /** What happened to one branch, and to restoring it. */
 export type CleanupOutcome = Outcome & { restored?: string; restoreError?: string };
@@ -24,7 +24,7 @@ function create(request: DialogRequest<"cleanup">) {
   const dialogs = useDialogsStore();
   const repo = useRepoStore();
   const repoPath = useReposStore().current?.path ?? "";
-  const staleDays = useSettingsStore().staleDays;
+  const staleDays = useAppVM().staleDays;
   const close = () => dialogs.close(request);
 
   function openSettings() {

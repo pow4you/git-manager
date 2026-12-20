@@ -5,14 +5,14 @@
 import { SearchIcon, SquareArrowOutUpRightIcon } from "@lucide/vue";
 import { onMounted } from "vue";
 import { t } from "@/i18n";
-import { useSettingsFormStore } from "@/stores/settingsForm";
 import Button from "@/components/ui/Button.vue";
 import SectionTitle from "../fields/SectionTitle.vue";
 import SubTitle from "../fields/SubTitle.vue";
 import GlobalIdeBlock from "./GlobalIdeBlock.vue";
 import RepoIdeBlock from "./RepoIdeBlock.vue";
+import { useAppVM } from "@/viewmodels/app";
 
-const form = useSettingsFormStore();
+const form = useAppVM().form;
 onMounted(() => form.scan(false));
 const TD = "pt-3 pr-13 pb-3 pl-0 align-top";
 </script>

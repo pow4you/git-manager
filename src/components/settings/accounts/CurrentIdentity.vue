@@ -5,12 +5,12 @@ import { LogInIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useAccountsVM } from "@/viewmodels/accounts";
-import { useSettingsFormStore } from "@/stores/settingsForm";
 import Button from "@/components/ui/Button.vue";
 import SubTitle from "../fields/SubTitle.vue";
 import IdentityList from "./IdentityList.vue";
+import { useAppVM } from "@/viewmodels/app";
 
-const form = useSettingsFormStore();
+const form = useAppVM().form;
 const forge = useForgeVM();
 const profiles = useAccountsVM();
 </script>

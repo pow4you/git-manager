@@ -19,8 +19,8 @@ import { useHistoryStore } from "@/stores/history";
 import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
-import { useSettingsStore } from "@/stores/settings";
 import { useThisCloneStore } from "@/stores/thisClone";
+import { useAppVM } from "./app";
 import { useForgeVM } from "./forge";
 
 export const useRepositoriesVM = defineStore("repositoriesVM", () => {
@@ -80,7 +80,7 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     await repo.refresh();
     history.scrollTop++;
     void forge.load();
-    void useSettingsStore().loadIdeName();
+    void useAppVM().loadIdeName();
   }
 
   /**

@@ -1,16 +1,16 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { computed, reactive, ref, watch } from "vue";
-import type { ReportContext } from "@/api";
-import { api, errorText } from "@/api";
+import { errorText } from "@/format";
+import type { ReportContext } from "@/gateway/app";
 import type { ReportKind } from "@/feedback";
 import { BODY_MAX, issueUrl, reportBody, reportTitle } from "@/feedback";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useFeedbackStore } from "@/stores/feedback";
 import { useNoticesStore } from "@/stores/notices";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
+import { useAccountsVM } from "@/viewmodels/accounts";
+import { useAppVM } from "@/viewmodels/app";
 
 /** How many log lines "Include the log" adds. */
 export const LOG_LINES = 100;
@@ -22,7 +22,7 @@ export const LOG_LINES = 100;
  */
 function create(request: DialogRequest<"feedback">) {
   const dialogs = useDialogsStore();
-  const feedback = useFeedbackStore();
+  const feedback = useAppVM().feedback;
   const notices = useNoticesStore();
   const { busy, error, run } = dialogTask();
 
@@ -47,7 +47,7 @@ function create(request: DialogRequest<"feedback">) {
     async (log) => {
       const mine = token.begin();
       try {
-        const c = await api.reportContext(log ? LOG_LINES : 0);
+        const c = await feedback.context(log ? LOG_LINES : 0);
         if (mine()) context.value = c;
       } catch (e) {
         if (mine()) error.value = errorText(e);
@@ -60,7 +60,7 @@ function create(request: DialogRequest<"feedback">) {
   const accounts = ref<string[]>([]);
   /** A login, or "" for the browser. */
   const sendAs = ref("");
-  void api
+  void useAccountsVM()
     .listProfiles()
     .then((list) => {
       accounts.value = [...new Set(list.filter((p) => p.login && (p.host || "github.com") === "github.com").map((p) => p.login))];
@@ -87,14 +87,14 @@ function create(request: DialogRequest<"feedback">) {
     if (busy.value || blocked.value) return;
     await run(async () => {
       if (sendAs.value) {
-        const sent = await api.sendFeedback(sendAs.value, fullTitle.value, body.value);
+        const sent = await feedback.send(sendAs.value, fullTitle.value, body.value);
         close();
         notices.say(t("dialogs.feedback.sent", { number: sent.number }), { url: sent.url });
         return;
       }
       const { url, fits } = issueUrl(fullTitle.value, body.value, t("dialogs.feedback.pasteHere"));
       if (!fits) await navigator.clipboard.writeText(body.value);
-      await openUrl(url);
+      await feedback.openIssuePage(url);
       close();
       notices.say(t(fits ? "dialogs.feedback.openedBrowser" : "dialogs.feedback.copiedBrowser"));
     });

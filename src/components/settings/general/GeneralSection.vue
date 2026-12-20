@@ -11,15 +11,16 @@ import SectionTitle from "../fields/SectionTitle.vue";
 import SettingHint from "../fields/SettingHint.vue";
 import SettingRow from "../fields/SettingRow.vue";
 import SettingSelect from "../fields/SettingSelect.vue";
-import { useSettingsStore } from "@/stores/settings";
-import { useSettingsFormStore } from "@/stores/settingsForm";
+
+
 import ForgeHostsRow from "./ForgeHostsRow.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
 import { PALETTES } from "@/theme";
 import { ZOOM_STEPS, zoomLabel } from "@/zoom";
+import { useAppVM } from "@/viewmodels/app";
 
-const form = useSettingsFormStore();
-const settings = useSettingsStore();
+const form = useAppVM().form;
+const settings = useAppVM();
 const THEMES: Settings["theme"][] = ["system", "light", "dark"];
 const LOG_LEVELS: LogLevel[] = ["", "error", "warn", "info", "debug", "trace"];
 </script>

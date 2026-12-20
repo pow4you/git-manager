@@ -3,12 +3,11 @@
 import { MessageCircleMoreIcon } from "@lucide/vue";
 import { onMounted } from "vue";
 import { t } from "@/i18n";
-import { useSettingsFormStore } from "@/stores/settingsForm";
 import Button from "@/components/ui/Button.vue";
-import { useFeedbackStore } from "@/stores/feedback";
 import SectionTitle from "../fields/SectionTitle.vue";
+import { useAppVM } from "@/viewmodels/app";
 
-const form = useSettingsFormStore();
+const form = useAppVM().form;
 onMounted(form.loadAbout);
 const DD = "m-0 select-text break-all";
 </script>
@@ -28,6 +27,6 @@ const DD = "m-0 select-text break-all";
       <dt class="text-muted">{{ t("settings.about.undoLog") }}</dt>
       <dd :class="DD"><span class="font-mono text-12">.git/git-manager/</span> {{ t("settings.about.undoLogWhere") }}</dd>
     </dl>
-    <Button class="mt-13" variant="danger" @click="useFeedbackStore().open()"><MessageCircleMoreIcon :size="14" aria-hidden="true" />{{ t("settings.about.feedback") }}</Button>
+    <Button class="mt-13" variant="danger" @click="useAppVM().feedback.open()"><MessageCircleMoreIcon :size="14" aria-hidden="true" />{{ t("settings.about.feedback") }}</Button>
   </section>
 </template>

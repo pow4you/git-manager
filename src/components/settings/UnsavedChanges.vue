@@ -3,11 +3,11 @@
 // editing.
 import { CheckIcon, PencilLineIcon, Undo2Icon } from "@lucide/vue";
 import { t } from "@/i18n";
-import { useSettingsFormStore } from "@/stores/settingsForm";
 import { useUiStore } from "@/stores/ui";
 import Button from "@/components/ui/Button.vue";
+import { useAppVM } from "@/viewmodels/app";
 
-const form = useSettingsFormStore();
+const form = useAppVM().form;
 const ui = useUiStore();
 </script>
 

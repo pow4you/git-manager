@@ -2,10 +2,11 @@
 // Element: a text, number or date field edited as a draft and saved on Enter or when it loses
 // focus. `num` makes a short number field; `mono` one for names and commands.
 import type { Drafts } from "@/stores/settingsForm";
-import { useSettingsFormStore } from "@/stores/settingsForm";
+import { useAppVM } from "@/viewmodels/app";
+
 
 const props = defineProps<{ field: keyof Drafts; num?: boolean; mono?: boolean; type?: string }>();
-const form = useSettingsFormStore();
+const form = useAppVM().form;
 
 function input(e: Event) {
   const el = e.target as HTMLInputElement;

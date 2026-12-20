@@ -8,14 +8,14 @@ import { computed } from "vue";
 import type { Period } from "@/api";
 import { t } from "@/i18n";
 import { useRepoStore } from "@/stores/repo";
-import { useSettingsFormStore } from "@/stores/settingsForm";
 import SelectOption from "@/components/ui/SelectOption.vue";
 import DraftInput from "../fields/DraftInput.vue";
 import SettingHint from "../fields/SettingHint.vue";
 import SettingRow from "../fields/SettingRow.vue";
 import SettingSelect from "../fields/SettingSelect.vue";
+import { useAppVM } from "@/viewmodels/app";
 
-const form = useSettingsFormStore();
+const form = useAppVM().form;
 const repo = useRepoStore();
 const kind = computed(() => form.branching.layout.kind);
 const env = computed(() => kind.value === "environments");
