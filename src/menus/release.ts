@@ -3,7 +3,7 @@ import type { Release } from "@/api";
 import { t } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
-import { useTagsStore } from "@/stores/tags";
+import { useTagsVM } from "@/viewmodels/tags";
 import { linkItem } from "./commit";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
@@ -13,7 +13,7 @@ import { useAppVM } from "@/viewmodels/app";
 
 export function releaseItems(r: Release): MenuEntry[] {
   const forge = useForgeVM();
-  const hash = useTagsStore().rows.find((x) => x.name === r.tag)?.hash ?? null;
+  const hash = useTagsVM().rows.find((x) => x.name === r.tag)?.hash ?? null;
   const inGraph = !!hash && !!useHistoryVM().graph?.rows.some((x) => x.hash === hash);
   return tidy([
     ...(r.draft

@@ -26,7 +26,7 @@ It may read any store but writes only its own (table below). It never imports a 
 | `accounts.ts` | `profiles` |
 | `app.ts` | `settings`, `settingsForm`, `updates`, `gitLog`, `feedback` |
 
-Any view-model may write the UI stores: `dialogs`, `menu`, `ui`, `notices`, `sidebar`, `sidebarSections`.
+Any view-model may write the UI stores: `dialogs`, `menu`, `ui`, `notices`, `sidebar`, `sidebarSections`. Views, dialog state and menus may read them too (no backend group owns them); every other store they reach through its view-model. `src/layerRules.test.ts` keeps both.
 
 The dialogs' own `.ts` files (`components/dialogs/*/merge.ts` and the like) stay as screen state. They call a view-model here instead of `api`.
 

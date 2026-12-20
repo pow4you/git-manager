@@ -8,7 +8,7 @@
 // snap to whole device pixels, so rows join without seams or darker overlaps.
 import { computed } from "vue";
 import type { Row } from "@/api";
-import { WORK_TREE } from "@/api";
+import { WORK_TREE } from "@/viewmodels/history";
 import { BLEED, laneColor, lanesWidth, laneX, ROW, segmentPaths } from "./geometry";
 
 const props = defineProps<{ row: Row }>();

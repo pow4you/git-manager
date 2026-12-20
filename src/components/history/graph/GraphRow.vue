@@ -7,7 +7,7 @@
 // lanes are cut off on the right; the author, hash and date columns keep their place either way.
 import { computed } from "vue";
 import type { Row } from "@/api";
-import { WORK_TREE } from "@/api";
+import { WORK_TREE } from "@/viewmodels/history";
 import type { DropDetail } from "@/drag";
 import { startDrag } from "@/drag";
 import { t } from "@/i18n";

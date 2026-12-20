@@ -3,12 +3,12 @@ import type { OperationState, Plan, PlanCommit, Step, StepAction, StepConflict }
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 import { errorText } from "@/format";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 export interface ReshapeRow extends PlanCommit {
   action: StepAction;
@@ -27,7 +27,7 @@ export const ACTIONS: StepAction[] = ["pick", "reword", "squash", "split", "drop
  * the graph (a new order, oldest first).
  */
 function create(request: DialogRequest<"reshape">) {
-  const repoPath = useReposStore().current?.path ?? "";
+  const repoPath = useRepositoriesVM().current?.path ?? "";
   const { base, preset } = request;
   const dialogs = useDialogsStore();
   const close = () => dialogs.close(request);

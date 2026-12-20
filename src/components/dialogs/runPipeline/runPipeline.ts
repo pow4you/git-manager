@@ -3,15 +3,15 @@ import type { RunChoices } from "@/gateway/forge";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { useBranchesVM } from "@/viewmodels/branches";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 /** Run pipeline: which workflow (GitHub) on which of the forge's branches. */
 function create(request: DialogRequest<"runPipeline">) {
   const dialogs = useDialogsStore();
   const forge = useForgeVM();
-  const repos = useReposStore();
+  const repositories = useRepositoriesVM();
   const { busy, error, run } = dialogTask();
 
   const choices = ref<RunChoices | null>(null);
@@ -21,7 +21,7 @@ function create(request: DialogRequest<"runPipeline">) {
   const gitlab = computed(() => fr.value?.kind === "gitlab");
 
   // The choices come from the work tree and remote-tracking branches: quick, no request.
-  if (repos.current)
+  if (repositories.current)
     void run(async () => {
       const c = await forge.pipelineChoices();
       choices.value = c;
@@ -44,7 +44,7 @@ function create(request: DialogRequest<"runPipeline">) {
 
   const close = () => dialogs.close(request);
   async function submit() {
-    if (busy.value || !repos.current || blocked.value) return;
+    if (busy.value || !repositories.current || blocked.value) return;
     await run(() => forge.runPipeline(gitlab.value ? null : workflow.value, branch.value, close));
   }
 

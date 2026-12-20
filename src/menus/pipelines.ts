@@ -6,15 +6,15 @@ import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
 import { useNoticesStore } from "@/stores/notices";
-import { useReposStore } from "@/stores/repos";
 import type { MenuEntry } from "./types";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 const GITLAB_CI = ".gitlab-ci.yml";
 
 export async function openNewPipelineMenu(x: number, y: number) {
   const forge = useForgeVM();
   const fr = forge.status?.repo;
-  const path = useReposStore().current?.path;
+  const path = useRepositoriesVM().current?.path;
   if (!fr || !path) return;
   const gitlab = fr.kind === "gitlab";
   const web = gitlab ? `${fr.webUrl}/-/ci/editor` : `${fr.webUrl}/actions/new`;

@@ -1,13 +1,12 @@
 // The commit menu (graph rows) and the menu for a commit dropped onto a branch.
 import type { CommitContext, CommitTargetCheck, Row } from "@/api";
-import { WORK_TREE } from "@/api";
+import { WORK_TREE } from "@/viewmodels/history";
 import type { DropDetail } from "@/drag";
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
 import { useNoticesStore } from "@/stores/notices";
-import { useReposStore } from "@/stores/repos";
 import { useTagsVM } from "@/viewmodels/tags";
 import { useUiStore } from "@/stores/ui";
 import { useWorktreesVM } from "@/viewmodels/worktrees";
@@ -19,6 +18,7 @@ import { useBranchesVM } from "@/viewmodels/branches";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 import { useAppVM } from "@/viewmodels/app";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 /** Why a commit cannot be moved or copied to another branch, or false when it can. */
 export function moveCopyBlockers(ctx: CommitContext, busy: boolean): { move: string | false; copy: string | false } {
@@ -256,7 +256,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
 /** The menu of a graph row: the work tree row has its own, a commit loads what it needs first. */
 export function openRowMenu(row: Row, x: number, y: number) {
   const menu = useMenuStore();
-  const path = useReposStore().current?.path;
+  const path = useRepositoriesVM().current?.path;
   if (!path) return;
   if (row.hash === WORK_TREE) {
     const ui = useUiStore();
@@ -323,7 +323,7 @@ export function dropCommitItems(hash: string, ctx: CommitContext, target: string
 
 /** Something dropped onto a branch: a branch merges into it, a commit opens Move here / Copy here. */
 export function dropOnBranch(d: DropDetail, target: string) {
-  const path = useReposStore().current?.path;
+  const path = useRepositoriesVM().current?.path;
   if (!path) return;
   if (d.payload.tags.includes("branch")) return useRewriteVM().merge(d.payload.id, target);
   const hash = d.payload.id;

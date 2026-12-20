@@ -2,13 +2,13 @@ import { computed, onMounted, reactive, ref } from "vue";
 import type { Candidate, Outcome, Target } from "@/api";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useReposStore } from "@/stores/repos";
 import { useUiStore } from "@/stores/ui";
 import { dialogContext } from "../shared/dialogContext";
 import { useAppVM } from "@/viewmodels/app";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { describeDeletion, errorText } from "@/format";
 import { useSyncVM } from "@/viewmodels/sync";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 /** What happened to one branch, and to restoring it. */
 export type CleanupOutcome = Outcome & { restored?: string; restoreError?: string };
@@ -23,7 +23,7 @@ export const targetLabel = (x: Target) => (x.kind === "remote" ? `${x.remote}/${
  */
 function create(request: DialogRequest<"cleanup">) {
   const dialogs = useDialogsStore();
-  const repoPath = useReposStore().current?.path ?? "";
+  const repoPath = useRepositoriesVM().current?.path ?? "";
   const staleDays = useAppVM().staleDays;
   const close = () => dialogs.close(request);
 

@@ -3,15 +3,15 @@ import type { Divergence } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useReposStore } from "@/stores/repos";
 import { dialogContext } from "../shared/dialogContext";
 import { errorText } from "@/format";
 import { useSyncVM } from "@/viewmodels/sync";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 /** Pull or Update from: how the branches differ, expected conflicts, and merge or rebase. */
 function create(request: DialogRequest<"sync">) {
   const dialogs = useDialogsStore();
-  const repos = useReposStore();
+  const repositories = useRepositoriesVM();
 
   const mode = request.mode;
   const bases = request.bases ?? [];
@@ -22,7 +22,7 @@ function create(request: DialogRequest<"sync">) {
 
   // Another base for "Update from": compare again.
   watch(base, async (b) => {
-    const path = repos.current?.path;
+    const path = repositories.current?.path;
     if (b === d.value.other || !path) return;
     loading.value = true;
     error.value = null;

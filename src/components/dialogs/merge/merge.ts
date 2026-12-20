@@ -2,17 +2,17 @@ import { computed, reactive, ref, watch } from "vue";
 import type { MergePreview, OperationState } from "@/api";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useReposStore } from "@/stores/repos";
 import { dialogContext } from "../shared/dialogContext";
 import { newest } from "@/newest";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { errorText } from "@/format";
 import { useRewriteVM } from "@/viewmodels/rewrite";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 /** Merge a branch into another: the target, what it brings, expected conflicts, the message. */
 function create(request: DialogRequest<"merge">) {
   const dialogs = useDialogsStore();
-  const repoPath = useReposStore().current?.path ?? "";
+  const repoPath = useRepositoriesVM().current?.path ?? "";
   const source = request.source;
   const targets = computed(() => useBranchesVM().localBranches.filter((b) => b !== source));
   const close = () => dialogs.close(request);

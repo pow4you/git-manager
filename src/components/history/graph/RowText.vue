@@ -4,7 +4,7 @@
 import { computed } from "vue";
 import { CornerDownLeft } from "@lucide/vue";
 import type { Row } from "@/api";
-import { WORK_TREE } from "@/api";
+import { WORK_TREE } from "@/viewmodels/history";
 import { t } from "@/i18n";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";

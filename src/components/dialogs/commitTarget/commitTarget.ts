@@ -4,17 +4,17 @@ import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
-import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { useAppVM } from "@/viewmodels/app";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 /** Move or copy one commit: the target branch, what that does, and doing it. */
 function create(request: DialogRequest<"commitTarget">) {
   const dialogs = useDialogsStore();
-  const repos = useReposStore();
+  const repositories = useRepositoriesVM();
   const { busy, error, run } = dialogTask();
 
   const { mode, hash, subject } = request;
@@ -32,7 +32,7 @@ function create(request: DialogRequest<"commitTarget">) {
   const check = ref<CommitTargetCheck | null>(null);
   const checking = ref(true);
   onMounted(async () => {
-    const path = repos.current?.path;
+    const path = repositories.current?.path;
     if (path && targets.value.length)
       check.value = await useRewriteVM().checkCommitTargets(path, hash, targets.value, mode === "move").catch(() => null);
     checking.value = false;
@@ -70,7 +70,7 @@ function create(request: DialogRequest<"commitTarget">) {
 
   const close = () => dialogs.close(request);
   async function submit() {
-    const path = repos.current?.path;
+    const path = repositories.current?.path;
     if (!target.value || busy.value || checking.value || !path || conflicts.value?.refuses) return;
     await run(async () => {
       let message: string;

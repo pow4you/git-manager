@@ -12,6 +12,10 @@ import { describe, expect, it } from "vitest";
  * and names the files left. The rework is done when every count is 0.
  *
  * Type imports are always fine: a view may name `TagRow` or `Branch`. The rules are about values.
+ *
+ * Views, dialog state and menus may read the UI stores (`UI_STORES`): state no backend group owns,
+ * which any view-model may write too (src/viewmodels/README.md). Every other store goes through
+ * the view-model that writes it.
  */
 const LEFT = {
   /** Only the gateway talks to Tauri (`invoke`, `listen`, the plugins). */
@@ -19,16 +23,19 @@ const LEFT = {
   /** Only view-models call the gateway (`api.ts` re-exports it until the last group moves). */
   gatewayOutsideViewModels: 0,
   /** Nothing takes a value from `@/api`: commands come from a view-model, helpers from `@/format`. */
-  apiValues: 6,
-  /** Views read view-models, never a store. */
-  viewsReadingStores: 39,
-  /** Dialog state (`components/**.ts`) and menus call view-models, never a store's commands. Counted, not yet a rule. */
-  screensReadingStores: 37,
+  apiValues: 0,
+  /** Views read view-models and the UI stores, never a group's store. */
+  viewsReadingStores: 0,
+  /** Dialog state (`components/**.ts`) and menus read view-models and the UI stores, never a group's store. */
+  screensReadingStores: 0,
   /** Stores are plain state: no view-model, no gateway, no `@/api`. */
   storesDoingIO: 0,
   /** A view-model calls only its own group's gateway file (and `platform`), and never imports a `.vue` file. */
   viewModelsCrossing: 0,
 };
+
+/** Stores of the UI itself (open dialogs, menus, the view, notices, the sidebar's layout). */
+const UI_STORES = ["dialogs", "menu", "ui", "notices", "sidebar", "sidebarSections"].map((s) => `stores/${s}`);
 
 const sources = import.meta.glob<string>(["./**/*.vue", "./**/*.ts", "!./**/*.test.ts", "!./dev/**"], {
   query: "?raw",
@@ -41,6 +48,8 @@ interface Import {
   target: string;
   /** Only types come in (`import type`, or every name marked `type`). */
   typeOnly: boolean;
+  /** The value names it brings in (`useTagsStore`, `filterList`), for static imports. */
+  names?: string[];
 }
 
 /** `./x` or `../x` against the file's folder, `@/x` from src; packages as they are. */
@@ -65,7 +74,11 @@ function importsOf(file: string, text: string): Import[] {
     const names = m[3].match(/\{([^}]*)\}/)?.[1];
     const defaultName = m[3].split("{")[0].replace(",", "").trim();
     const allTyped = !!names && !defaultName && names.split(",").map((n) => n.trim()).filter(Boolean).every((n) => n.startsWith("type "));
-    out.push({ target: resolve(file, m[4]), typeOnly: !!m[2] || allTyped });
+    const valueNames = [
+      ...(defaultName ? [defaultName] : []),
+      ...(names ?? "").split(",").map((n) => n.trim()).filter((n) => n && !n.startsWith("type ")).map((n) => n.split(/\s+as\s+/).pop()!),
+    ];
+    out.push({ target: resolve(file, m[4]), typeOnly: !!m[2] || allTyped, names: m[2] ? [] : valueNames });
   }
   for (const m of text.matchAll(/^\s*import\s+["']([^"']+)["']/gm)) out.push({ target: resolve(file, m[1]), typeOnly: false });
   for (const m of text.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) out.push({ target: resolve(file, m[1]), typeOnly: false });
@@ -92,9 +105,19 @@ const isGateway = (t: string) => t.startsWith("gateway/");
 const isTauri = (t: string) => t.startsWith("@tauri-apps/");
 const isApi = (t: string) => t === "api";
 const isViewModel = (t: string) => t.startsWith("viewmodels/");
-/** A store file's helper functions (`filterList`, `fuzzyFind`) are not its state; a hook is. */
-const storeHooks = (f: File, text: string) =>
-  values(f).some((i) => isStore(i.target)) && /\buse\w+Store\b/.test(text.replace(/import[^;]*;/g, ""));
+/**
+ * A group's store hook that the file imports and uses. A store file's helper functions
+ * (`filterList`, `fuzzyFind`) are not its state, and the UI stores may be read.
+ */
+const storeHooks = (f: File, text: string) => {
+  const body = text.replace(/import[^;]*;/g, "");
+  return values(f).some(
+    (i) =>
+      isStore(i.target) &&
+      !UI_STORES.includes(i.target) &&
+      (i.names ?? []).some((n) => /^use\w+Store$/.test(n) && new RegExp(`\\b${n}\\b`).test(body)),
+  );
+};
 
 const textOf = Object.fromEntries(Object.entries(sources).map(([file, text]) => [file.slice(2), text]));
 
@@ -133,7 +156,8 @@ describe("layers", () => {
     expect(parse('import type { A } from "@/api";').typeOnly).toBe(true);
     expect(parse('import { type A, type B } from "@/api";').typeOnly).toBe(true);
     expect(parse('import { type A, b } from "@/api";').typeOnly).toBe(false);
-    expect(parse('import { api } from "./api";')).toEqual({ target: "api", typeOnly: false });
+    expect(parse('import { api } from "./api";')).toEqual({ target: "api", typeOnly: false, names: ["api"] });
     expect(parse('import X from "../stores/tags";').target).toBe("stores/tags");
+    expect(parse('import { useTagsStore, type T, filterList as f } from "@/stores/tags";').names).toEqual(["useTagsStore", "f"]);
   });
 });

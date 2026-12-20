@@ -15,6 +15,8 @@ import type { Branch } from "@/gateway/branches";
 import type { FileStatus } from "@/gateway/changes";
 import type { CommitDetail, FileChange, GraphPage } from "@/gateway/history";
 import { WORK_TREE, historyApi } from "@/gateway/history";
+/** The backend's markers: the work tree row's hash, and a file whose contents were never downloaded. Views take them from here. */
+export { NOT_DOWNLOADED, WORK_TREE } from "@/gateway/history";
 import { relativeTime } from "@/format";
 import { fuzzyFind } from "@/fuzzy";
 import type { MessageKey } from "@/i18n";

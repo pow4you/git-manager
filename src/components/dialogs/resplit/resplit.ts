@@ -4,7 +4,6 @@ import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
-import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 import { useChangesVM } from "@/viewmodels/changes";
@@ -12,6 +11,7 @@ import { useBranchesVM } from "@/viewmodels/branches";
 import { errorText } from "@/format";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 export interface Column {
   id: number;
@@ -30,7 +30,7 @@ export type MoveTarget = number | "out" | "new";
  * commits left out, checked as it changes; what happens to the source branch; and Create.
  */
 function create(request: DialogRequest<"resplit">) {
-  const repoPath = useReposStore().current?.path ?? "";
+  const repoPath = useRepositoriesVM().current?.path ?? "";
   const branch = request.branch;
   // The host only opens this dialog while the branches are loaded.
   const info = computed(() => useBranchesVM().branchInfo!);

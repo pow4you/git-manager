@@ -3,15 +3,15 @@ import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
-import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { useSyncVM } from "@/viewmodels/sync";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 /** Parent: the branch a branch is grouped under (or none), and saving it. Only the grouping changes. */
 function create(request: DialogRequest<"parent">) {
   const dialogs = useDialogsStore();
-  const repos = useReposStore();
+  const repositories = useRepositoriesVM();
   const { busy, error, run } = dialogTask();
 
   const branch = request.branch;
@@ -38,7 +38,7 @@ function create(request: DialogRequest<"parent">) {
 
   const close = () => dialogs.close(request);
   async function submit() {
-    const path = repos.current?.path;
+    const path = repositories.current?.path;
     if (!path) return;
     await run(async () => {
       await useBranchesVM().setParent(path, branch, parent.value || null);

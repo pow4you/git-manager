@@ -1,7 +1,7 @@
 import type { InjectionKey } from "vue";
 import { computed, inject, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from "vue";
 import type { FileDiff, FileStatus, Hunk, Selection } from "@/api";
-import { NOT_DOWNLOADED } from "@/api";
+import { NOT_DOWNLOADED } from "@/viewmodels/history";
 import type { Token } from "@/highlight";
 import { languageFor, tokenize } from "@/highlight";
 import { t } from "@/i18n";

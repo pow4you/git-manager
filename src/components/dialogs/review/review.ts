@@ -5,13 +5,13 @@ import { t } from "@/i18n";
 import { defaultWindow, segments, spread } from "@/spread";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useReposStore } from "@/stores/repos";
 import { formatWhen, offsetAt, toDateInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { useChangesVM } from "@/viewmodels/changes";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { errorText } from "@/format";
 import { useRewriteVM } from "@/viewmodels/rewrite";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 /** Some or all lines of one block, in one commit. Whole blocks have no line ids. */
 export interface Card {
@@ -64,7 +64,7 @@ export const folder = (path: string) => {
  * in parts; every commit stays on the branch then, and the reshape's Abort covers it.
  */
 function create(request: DialogRequest<"review">) {
-  const repoPath = useReposStore().current?.path ?? "";
+  const repoPath = useRepositoriesVM().current?.path ?? "";
   const plan = request.plan as CommitPlan;
   /** The checked-out branch, null when detached. */
   const branch = useBranchesVM().branchInfo?.head ?? useRewriteVM().op?.branch ?? null;
