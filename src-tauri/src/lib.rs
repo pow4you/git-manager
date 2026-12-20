@@ -68,6 +68,8 @@ mod worktrees;
 #[cfg(test)]
 mod fixture_tests;
 #[cfg(test)]
+mod layer_rules;
+#[cfg(test)]
 mod test_git;
 
 use std::path::PathBuf;

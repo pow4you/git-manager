@@ -45,6 +45,10 @@ rubricator = { version = "0.7", features = ["all"] }
 notify-rust = "4.19.0"
 notify = "9"
 
+[dev-dependencies]
+# For the layer rules test (src/layer_rules.rs).
+regex = "1"
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
 

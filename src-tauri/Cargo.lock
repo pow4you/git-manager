@@ -1353,6 +1353,7 @@ dependencies = [
  "log",
  "notify",
  "notify-rust",
+ "regex",
  "rubricator",
  "serde",
  "serde_json",

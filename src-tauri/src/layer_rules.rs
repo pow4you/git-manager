@@ -1,0 +1,384 @@
+//! The backend's layers (Rework: backend services and cache-first in PLAN.md), checked over
+//! every source file:
+//!
+//! ```text
+//! Commands (commands/) → Services (services/) → Git runner (git.rs) ══ git
+//!                                ↓
+//!                         Store (app.db, cache.db)
+//! ```
+//!
+//! Each rule counts what still breaks it. A count may only go down. When a step lowers one, lower
+//! its number in [`LEFT`] too, so it cannot creep back up; the failing test says which and names
+//! what is left. The rework is done when every count is 0. The frontend has the same kind of
+//! test in `src/layerRules.test.ts`.
+//!
+//! Test code is not checked: inline `#[cfg(test)] mod … {` blocks, `fixture_tests.rs` and
+//! `test_git.rs`.
+
+use std::fs;
+use std::path::Path;
+
+use regex::Regex;
+
+/// What is left of each rule. Lower a number when a step brings its count down.
+const LEFT: &[(&str, usize)] = &[
+    // Only the git runner (`git.rs`) starts git. Other programs (IDEs, schtasks, winget) are
+    // platform calls and may stay where they are.
+    ("git_outside_runner", 0),
+    // Modules that borrow `reshape`'s helpers (`state_dir`, `read_json`, `write_json`, `now`,
+    // `ensure_idle`, `current_branch`), the knot that ties 15 modules to the rebase module.
+    // Step 2 moves them into `repo_state`.
+    ("reshape_helpers", 15),
+    // Process-wide mutable statics (`Mutex`, `OnceLock`, `LazyLock`, atomics, `thread_local!`).
+    // State belongs to the service that owns it (step 3). See `STATICS_ALLOWED` for the two
+    // that stay.
+    ("statics", 29),
+    // Commands that do work of their own instead of calling one service: any `if`, `match` or
+    // loop, or more than two statements.
+    ("commands_with_work", 18),
+    // Modules that read or write their own JSON files instead of going through the store (step
+    // 4). See `JSON_ALLOWED` for the files that stay.
+    ("own_json_files", 7),
+];
+
+/// Statics that stay, as `file:NAME`.
+const STATICS_ALLOWED: &[(&str, &str)] = &[
+    // The `log` crate takes only a `'static` logger.
+    ("logging.rs:LOGGER", "the log crate needs a 'static logger"),
+    // The panic hook runs without the app's state.
+    (
+        "feedback.rs:CRASH_DIR",
+        "the panic hook has nothing else to reach",
+    ),
+];
+
+/// Files that may keep their own JSON files.
+const JSON_ALLOWED: &[(&str, &str)] = &[
+    (
+        "reshape.rs",
+        "operation state in the git dir stays there (decided 2026-12-20)",
+    ),
+    (
+        "undo.rs",
+        "undo and redo in the git dir stay there (decided 2026-12-20)",
+    ),
+    (
+        "feedback.rs",
+        "crash reports are written by the panic hook, before any store is open",
+    ),
+    (
+        "ide.rs",
+        "reads the IDEs' own product-info.json and package.json",
+    ),
+];
+
+/// A source file: its path under `src/` with `/` separators, and its code without test modules.
+struct Source {
+    path: String,
+    code: String,
+}
+
+fn sources() -> Vec<Source> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let test_module =
+        Regex::new(r"\n#\[cfg\(test\)\]\s*\n(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{").unwrap();
+    let mut out = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+                continue;
+            }
+            let rel = path
+                .strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            if matches!(
+                rel.as_str(),
+                "fixture_tests.rs" | "test_git.rs" | "layer_rules.rs"
+            ) {
+                continue;
+            }
+            let text = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+            let code = test_module.split(&text).next().unwrap_or("").to_string();
+            out.push(Source { path: rel, code });
+        }
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
+}
+
+/// The file name without its folders: `forge/cache.rs` → `cache.rs`.
+fn file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+fn git_outside_runner(files: &[Source]) -> Vec<String> {
+    let starts_git =
+        Regex::new(r#"Command::new\(\s*(?:"git"|&?\s*(?:crate::)?git::program)"#).unwrap();
+    files
+        .iter()
+        .filter(|f| f.path != "git.rs" && starts_git.is_match(&f.code))
+        .map(|f| f.path.clone())
+        .collect()
+}
+
+fn reshape_helpers(files: &[Source]) -> Vec<String> {
+    const HELPERS: [&str; 6] = [
+        "state_dir",
+        "read_json",
+        "write_json",
+        "now",
+        "ensure_idle",
+        "current_branch",
+    ];
+    let list = Regex::new(r"reshape::\{([^}]*)\}").unwrap();
+    let path = Regex::new(r"reshape::(\w+)").unwrap();
+    files
+        .iter()
+        .filter(|f| file_name(&f.path) != "reshape.rs")
+        .filter_map(|f| {
+            let mut used: Vec<&str> = list
+                .captures_iter(&f.code)
+                .flat_map(|c| {
+                    c.get(1)
+                        .unwrap()
+                        .as_str()
+                        .split(',')
+                        .map(str::trim)
+                        .collect::<Vec<_>>()
+                })
+                .chain(
+                    path.captures_iter(&f.code)
+                        .map(|c| c.get(1).unwrap().as_str()),
+                )
+                .filter(|n| HELPERS.contains(n))
+                .collect();
+            used.sort_unstable();
+            used.dedup();
+            (!used.is_empty()).then(|| format!("{} ({})", f.path, used.join(", ")))
+        })
+        .collect()
+}
+
+fn statics(files: &[Source]) -> Vec<String> {
+    let item =
+        Regex::new(r"(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?static\s+(\w+)\s*:\s*([^=;]+)").unwrap();
+    let local =
+        Regex::new(r"thread_local!\s*\{\s*(?:pub(?:\([^)]*\))?\s+)?static\s+(\w+)").unwrap();
+    let mutable = Regex::new(r"Mutex|RwLock|Cell|Atomic|OnceLock|LazyLock").unwrap();
+    let mut out = Vec::new();
+    for f in files {
+        let names = item
+            .captures_iter(&f.code)
+            .filter(|c| mutable.is_match(&c[2]))
+            .map(|c| c[1].to_string())
+            .chain(local.captures_iter(&f.code).map(|c| c[1].to_string()));
+        for name in names {
+            let key = format!("{}:{name}", file_name(&f.path));
+            if !STATICS_ALLOWED.iter().any(|(k, _)| *k == key) {
+                out.push(format!("{}:{name}", f.path));
+            }
+        }
+    }
+    out
+}
+
+/// The body of each `#[tauri::command]` function in `src`, with its name.
+fn commands(code: &str) -> Vec<(String, String)> {
+    let start = Regex::new(
+        r"#\[tauri::command[^\]]*\]\s*(?:#\[[^\]]*\]\s*)*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)",
+    )
+    .unwrap();
+    let mut out = Vec::new();
+    for c in start.captures_iter(code) {
+        let after = c.get(0).unwrap().end();
+        let Some(open) = code[after..].find('{').map(|i| after + i) else {
+            continue;
+        };
+        let mut depth = 0;
+        let mut close = open;
+        for (i, ch) in code[open..].char_indices() {
+            match ch {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = open + i;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        out.push((c[1].to_string(), code[open + 1..close].to_string()));
+    }
+    out
+}
+
+fn commands_with_work(files: &[Source]) -> Vec<String> {
+    let control = Regex::new(r"\b(?:if|match|for|while|loop)\b").unwrap();
+    let statement = Regex::new(r"(?m);\s*(?://.*)?$").unwrap();
+    let mut out = Vec::new();
+    for f in files
+        .iter()
+        .filter(|f| f.path == "lib.rs" || f.path.starts_with("commands/"))
+    {
+        for (name, body) in commands(&f.code) {
+            let code: String = body
+                .lines()
+                .filter(|l| !l.trim_start().starts_with("//"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let statements = statement.find_iter(&code).count();
+            if control.is_match(&code) || statements > 2 {
+                out.push(format!("{}:{name}", f.path));
+            }
+        }
+    }
+    out
+}
+
+fn own_json_files(files: &[Source]) -> Vec<String> {
+    let io = Regex::new(r"\bfs::(?:write|read|read_to_string|rename|copy)\b|File::(?:create|open)|OpenOptions|read_json|write_json").unwrap();
+    let json = Regex::new(r"serde_json::(?:from_str|from_slice|from_reader|to_string|to_string_pretty|to_vec|to_vec_pretty|to_writer|to_writer_pretty)|read_json|write_json").unwrap();
+    files
+        .iter()
+        .filter(|f| {
+            !f.path.starts_with("store/")
+                && !JSON_ALLOWED.iter().any(|(n, _)| *n == file_name(&f.path))
+        })
+        .filter(|f| io.is_match(&f.code) && json.is_match(&f.code))
+        .map(|f| f.path.clone())
+        .collect()
+}
+
+/// Compares what a rule found with its number in [`LEFT`].
+fn check(rule: &str, found: Vec<String>) {
+    let left = LEFT
+        .iter()
+        .find(|(r, _)| *r == rule)
+        .map(|(_, n)| *n)
+        .unwrap();
+    let list: String = found.iter().map(|p| format!("\n  {p}")).collect();
+    assert!(
+        found.len() <= left,
+        "{rule} went up to {}: move it behind a service (PLAN.md, Rework: backend){list}",
+        found.len()
+    );
+    assert_eq!(
+        found.len(),
+        left,
+        "{rule} went down to {}: set it to {} in LEFT in src-tauri/src/layer_rules.rs{list}",
+        found.len(),
+        found.len()
+    );
+}
+
+#[test]
+fn rule_git_outside_runner() {
+    check("git_outside_runner", git_outside_runner(&sources()));
+}
+
+#[test]
+fn rule_reshape_helpers() {
+    check("reshape_helpers", reshape_helpers(&sources()));
+}
+
+#[test]
+fn rule_statics() {
+    check("statics", statics(&sources()));
+}
+
+#[test]
+fn rule_commands_with_work() {
+    check("commands_with_work", commands_with_work(&sources()));
+}
+
+#[test]
+fn rule_own_json_files() {
+    check("own_json_files", own_json_files(&sources()));
+}
+
+#[test]
+fn finds_the_source_files() {
+    let files = sources();
+    assert!(files.len() > 50, "only {} files", files.len());
+    assert!(files.iter().any(|f| f.path == "lib.rs"));
+    assert!(files.iter().any(|f| f.path == "forge/http.rs"));
+    // Test modules are cut off: undo.rs ends with one.
+    let undo = files.iter().find(|f| f.path == "undo.rs").unwrap();
+    assert!(!undo.code.contains("#[cfg(test)]"));
+}
+
+#[test]
+fn finds_every_command() {
+    let lib = sources().into_iter().find(|f| f.path == "lib.rs").unwrap();
+    assert!(commands(&lib.code).len() > 150);
+}
+
+#[test]
+fn reads_the_rules_on_samples() {
+    let src = |path: &str, code: &str| {
+        vec![Source {
+            path: path.into(),
+            code: code.into(),
+        }]
+    };
+    assert_eq!(
+        git_outside_runner(&src("x.rs", r#"Command::new("git").arg("status")"#)).len(),
+        1
+    );
+    assert_eq!(
+        git_outside_runner(&src("x.rs", r#"Command::new("schtasks")"#)).len(),
+        0
+    );
+    assert_eq!(
+        git_outside_runner(&src("git.rs", r#"Command::new("git")"#)).len(),
+        0
+    );
+    assert_eq!(
+        reshape_helpers(&src(
+            "x.rs",
+            "use crate::reshape::{ensure_idle, OperationState};\nreshape::now();"
+        )),
+        vec!["x.rs (ensure_idle, now)"]
+    );
+    assert_eq!(
+        reshape_helpers(&src("x.rs", "use crate::reshape::OperationState;")).len(),
+        0
+    );
+    assert_eq!(
+        statics(&src(
+            "x.rs",
+            "static A: Mutex<()> = Mutex::new(());\nstatic B: &str = \"b\";"
+        )),
+        vec!["x.rs:A"]
+    );
+    assert_eq!(
+        statics(&src(
+            "logging.rs",
+            "static LOGGER: OnceLock<L> = OnceLock::new();"
+        ))
+        .len(),
+        0
+    );
+    let thin = "#[tauri::command]\nasync fn a(repo: String) -> Result<(), String> {\n    let p = path(repo);\n    blocking(move || x::a(&p)).await\n}";
+    let busy = "#[tauri::command]\nasync fn b(repo: String) -> Result<(), String> {\n    if repo.is_empty() { return Ok(()); }\n    blocking(move || x::b()).await\n}";
+    assert_eq!(commands_with_work(&src("lib.rs", thin)).len(), 0);
+    assert_eq!(commands_with_work(&src("lib.rs", busy)), vec!["lib.rs:b"]);
+    assert_eq!(
+        own_json_files(&src("x.rs", "fs::write(p, serde_json::to_string(&v)?)")).len(),
+        1
+    );
+    assert_eq!(
+        own_json_files(&src("undo.rs", "fs::write(p, serde_json::to_string(&v)?)")).len(),
+        0
+    );
+}
