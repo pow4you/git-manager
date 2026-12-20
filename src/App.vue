@@ -7,7 +7,7 @@ import { useAutoSync } from "./composables/useAutoSync";
 import { useSettingsDismiss } from "./composables/useSettingsDismiss";
 import { useFeedbackStore } from "./stores/feedback";
 import { useNoticesStore } from "./stores/notices";
-import { useQueueStore } from "./stores/queue";
+import { useQueueVM } from "./viewmodels/queue";
 import { useReposStore } from "./stores/repos";
 import { useSettingsStore } from "./stores/settings";
 import { useUiStore } from "./stores/ui";
@@ -30,7 +30,7 @@ import Toolbar from "@/components/toolbar/Toolbar.vue";
 import SearchPalette from "@/components/search/SearchPalette.vue";
 
 const notices = useNoticesStore();
-const queue = useQueueStore();
+const queue = useQueueVM();
 const repos = useReposStore();
 const settings = useSettingsStore();
 const ui = useUiStore();

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // Element: takes an item out of the queue. Not while it runs.
 import { XIcon } from "@lucide/vue";
-import type { QueueItem } from "@/api";
+import type { QueueItem } from "@/gateway/queue";
 import { t } from "@/i18n";
-import { useQueueStore } from "@/stores/queue";
+import { useQueueVM } from "@/viewmodels/queue";
 import Button from "@/components/ui/Button.vue";
 
 const props = defineProps<{ item: QueueItem }>();
-const queue = useQueueStore();
+const queue = useQueueVM();
 </script>
 
 <template>

@@ -4,23 +4,14 @@
 // failed and wait for Retry or Cancel, the items waiting for their time or running now, and the
 // items that ran, with Clear.
 import { BrushCleaningIcon } from "@lucide/vue";
-import { computed } from "vue";
 import { t } from "@/i18n";
-import { useQueueStore } from "@/stores/queue";
+import { useQueueVM } from "@/viewmodels/queue";
 import Button from "@/components/ui/Button.vue";
 import FailedItem from "./item/FailedItem.vue";
 import FinishedItem from "./item/FinishedItem.vue";
 import ScheduledItem from "./item/ScheduledItem.vue";
 
-const queue = useQueueStore();
-
-const scheduler = computed(() => {
-  const s = queue.state?.scheduler;
-  if (!s) return "";
-  if (!s.supported) return t("queue.scheduler.unsupported");
-  if (s.error) return t("queue.scheduler.error", { error: s.error });
-  return s.active ? t("queue.scheduler.active") : t("queue.scheduler.inactive");
-});
+const queue = useQueueVM();
 
 /** A section's title, with room for an action after it. */
 const HEAD = "flex items-center gap-8 mt-13 mx-0 mb-5 text-12 font-semibold text-muted";
@@ -30,7 +21,7 @@ const HEAD = "flex items-center gap-8 mt-13 mx-0 mb-5 text-12 font-semibold text
   <div class="queue flex flex-col min-h-0 min-w-0">
     <header class="pt-13 px-21 pb-8 border-b border-border">
       <h2 class="mt-0 mx-0 mb-5 text-16">{{ t("queue.title") }}</h2>
-      <p class="m-0 max-w-[80ch] text-muted">{{ scheduler }}</p>
+      <p class="m-0 max-w-[80ch] text-muted">{{ queue.scheduler }}</p>
     </header>
     <div class="flex-1 min-h-0 overflow-y-auto pt-8 px-21 pb-21">
       <p v-if="!queue.items.length" class="py-21 px-0 text-muted">{{ t("queue.empty") }}</p>

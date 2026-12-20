@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // Box: a finished item: what it was, when it ran and how it went.
-import type { QueueItem } from "@/api";
-import { useQueueStore } from "@/stores/queue";
+import type { QueueItem } from "@/gateway/queue";
+import { useQueueVM } from "@/viewmodels/queue";
 import { formatWhen } from "@/when";
 import ItemMeta from "./ItemMeta.vue";
 import QueueCard from "./QueueCard.vue";
 
 const props = defineProps<{ item: QueueItem }>();
-const queue = useQueueStore();
+const queue = useQueueVM();
 </script>
 
 <template>

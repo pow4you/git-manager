@@ -2,14 +2,14 @@
 // Box: the Changes, History and Queue tabs, with one pill sliding to the active one.
 import { computed, ref, watch } from "vue";
 import { t } from "@/i18n";
-import { useQueueStore } from "@/stores/queue";
+import { useQueueVM } from "@/viewmodels/queue";
 import { useRepoStore } from "@/stores/repo";
 import { useUiStore } from "@/stores/ui";
 import ViewTab from "./ViewTab.vue";
 
 const ui = useUiStore();
 const repo = useRepoStore();
-const queue = useQueueStore();
+const queue = useQueueVM();
 
 const tab = computed(() => (ui.view === "queue" ? 2 : ui.view === "history" ? 1 : 0));
 

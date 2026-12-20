@@ -1,13 +1,12 @@
 import { computed, onMounted, reactive, ref } from "vue";
-import type { DripSource, QueueState } from "@/api";
-import { api, errorText } from "@/api";
+import type { DripSource } from "@/gateway/queue";
+import { errorText } from "@/format";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useChangesStore } from "@/stores/changes";
 import { useNoticesStore } from "@/stores/notices";
-import { useQueueStore } from "@/stores/queue";
-import { useReposStore } from "@/stores/repos";
+import { useQueueVM } from "@/viewmodels/queue";
 import { formatWhen, fromLocalInput, nextHour, nowSecs, toLocalInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 
@@ -21,7 +20,7 @@ const isWeekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
  */
 function create(request: DialogRequest<"schedule">) {
   const dialogs = useDialogsStore();
-  const repoPath = useReposStore().current?.path ?? "";
+  const queueVM = useQueueVM();
   const { mode, branch, message } = request;
   const close = () => dialogs.close(request);
   const title = t(TITLES[mode], { branch });
@@ -44,7 +43,7 @@ function create(request: DialogRequest<"schedule">) {
   onMounted(async () => {
     if (mode !== "drip") return;
     try {
-      source.value = await api.dripSource(repoPath, branch);
+      source.value = await queueVM.dripSource(branch);
       if (!source.value.commits.length) error.value = t("dialogs.schedule.allPushed", { remote: source.value.remote, branch });
     } catch (e) {
       error.value = errorText(e);
@@ -87,22 +86,20 @@ function create(request: DialogRequest<"schedule">) {
     const at = startSecs.value;
     if (!canQueue.value || at === null) return;
     await run(async () => {
-      let state: QueueState;
       let text: string;
       if (mode === "push") {
-        state = await api.queuePush(repoPath, branch, at);
+        await queueVM.schedulePush(branch, at);
         text = t("dialogs.schedule.queuedPush", { branch, when: formatWhen(at) });
       } else if (mode === "drip") {
-        state = await api.queueDrip(repoPath, branch, dues.value);
+        await queueVM.scheduleDrip(branch, dues.value);
         text = t("dialogs.schedule.queuedDrip", { branch, when: formatWhen(dues.value[0]) }, dues.value.length);
       } else {
-        state = await api.queueCommit(repoPath, message ?? "", at);
+        await queueVM.scheduleCommit(message ?? "", at);
         text = t("dialogs.schedule.queuedCommit", { branch, when: formatWhen(at) });
         // The message went with it.
         useChangesStore().clearMessage();
       }
       close();
-      useQueueStore().state = state;
       useNoticesStore().say(text);
     });
   }

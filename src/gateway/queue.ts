@@ -1,5 +1,6 @@
 // Gateway: Timed pushes and commits.
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 export type QueueAction =
   | { type: "Push"; branch: string; remote: string; expect: string; commit: string | null }
@@ -50,4 +51,9 @@ export const queueApi = {
   queueCancel: (id: string, rest: boolean) => invoke<QueueState>("queue_cancel", { id, rest }),
   queueRunNow: (id: string) => invoke<QueueOutcome[]>("queue_run_now", { id }),
   queueClearFinished: () => invoke<QueueState>("queue_clear_finished"),
+};
+
+export const queueEvents = {
+  /** The queue ran something, in the background or from Run now. Resolves to the function that stops listening. */
+  ran: (handler: (outcomes: QueueOutcome[]) => void) => listen<QueueOutcome[]>("queue-ran", (e) => handler(e.payload)),
 };

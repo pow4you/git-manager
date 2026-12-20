@@ -2,9 +2,9 @@
 // Box: a failed item: what it is, when it was due, why it failed, what waits for it; Retry (runs it
 // again now), Cancel, and Cancel the rest (it and the later drip-feed steps waiting for it).
 import { RotateCwIcon, XIcon } from "@lucide/vue";
-import type { QueueItem } from "@/api";
+import type { QueueItem } from "@/gateway/queue";
 import { t } from "@/i18n";
-import { useQueueStore } from "@/stores/queue";
+import { useQueueVM } from "@/viewmodels/queue";
 import { formatWhen } from "@/when";
 import Button from "@/components/ui/Button.vue";
 import CancelButton from "./CancelButton.vue";
@@ -12,7 +12,7 @@ import ItemMeta from "./ItemMeta.vue";
 import QueueCard from "./QueueCard.vue";
 
 const props = defineProps<{ item: QueueItem }>();
-const queue = useQueueStore();
+const queue = useQueueVM();
 </script>
 
 <template>
