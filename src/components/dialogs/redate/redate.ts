@@ -1,6 +1,5 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import type { RedateSource } from "@/api";
-import { api } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
@@ -11,6 +10,7 @@ import { offsetAt, toDateInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { errorText } from "@/format";
 import { useSyncVM } from "@/viewmodels/sync";
+import { useRewriteVM } from "@/viewmodels/rewrite";
 
 /**
  * Spread commit dates: the unpushed commits of a branch, the oldest one that gets a new date, the
@@ -32,7 +32,7 @@ function create(request: DialogRequest<"redate">) {
 
   onMounted(async () => {
     try {
-      const s = await api.redateLoad(repoPath, branch);
+      const s = await useRewriteVM().loadRedate(repoPath, branch);
       source.value = s;
       const first = s.baseTime ?? s.commits[0]?.authorTime;
       if (first) win.value.fromDate = toDateInput(first);
@@ -72,7 +72,7 @@ function create(request: DialogRequest<"redate">) {
   async function apply() {
     if (!canApply.value) return;
     await run(async () => {
-      const msg = await api.redateApply(
+      const msg = await useRewriteVM().applyRedate(
         repoPath,
         branch,
         range.value.map((c, i) => ({ hash: c.hash, time: times.value[i], offset: offsetAt(times.value[i]) })),

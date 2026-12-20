@@ -11,7 +11,6 @@ import { newest } from "@/newest";
 import { filterList } from "@/stores/sidebar";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
-import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
@@ -20,6 +19,7 @@ import { useAppVM } from "./app";
 import { useRepositoriesVM } from "./repositories";
 import { useHistoryVM } from "./history";
 import { useSyncVM } from "./sync";
+import { useRewriteVM } from "./rewrite";
 
 /** Where New worktree starts: the branch or commit, and whether git needs a new branch for it. */
 export interface WorktreeStart {
@@ -119,11 +119,10 @@ export const useWorktreesVM = defineStore("worktreesVM", () => {
   /** Removes a worktree. One with changes lists them and asks first; a missing one is forgotten. */
   async function remove(w: Worktree) {
     const dialogs = useDialogsStore();
-    const ops = useOperationsStore();
     const current = repos.current;
     if (!current || w.main || w.current) return;
     if (w.missing) {
-      void ops.run((r) => worktreesApi.removeWorktree(r, w.path, false));
+      void useRewriteVM().run((r) => worktreesApi.removeWorktree(r, w.path, false));
       return;
     }
     let changes: string[] = [];
@@ -150,12 +149,12 @@ export const useWorktreesVM = defineStore("worktreesVM", () => {
       note: w.branch ? t("worktrees.remove.noteBranch", { branch: w.branch }) : undefined,
     });
     if (!ok) return;
-    void ops.run((r) => worktreesApi.removeWorktree(r, w.path, force, changes));
+    void useRewriteVM().run((r) => worktreesApi.removeWorktree(r, w.path, force, changes));
   }
 
   /** Forgets the worktrees whose folder is gone. */
   function prune() {
-    void useOperationsStore().run((r) => worktreesApi.pruneWorktrees(r));
+    void useRewriteVM().run((r) => worktreesApi.pruneWorktrees(r));
   }
 
   function reveal(w: Worktree) {

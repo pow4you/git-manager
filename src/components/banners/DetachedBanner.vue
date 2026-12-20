@@ -4,18 +4,18 @@
 import { GitBranchPlusIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useOperationsStore } from "@/stores/operations";
 import Button from "@/components/ui/Button.vue";
 import { useBranchesVM } from "@/viewmodels/branches";
+import { useRewriteVM } from "@/viewmodels/rewrite";
 
 const dialogs = useDialogsStore();
-const operations = useOperationsStore();
+const rewrite = useRewriteVM();
 const branches = useBranchesVM();
 </script>
 
 <template>
   <div
-    v-if="branches.branchInfo?.detachedWork && branches.branchInfo.headHash && !operations.message"
+    v-if="branches.branchInfo?.detachedWork && branches.branchInfo.headHash && !rewrite.message"
     class="flex items-center justify-between gap-13 py-8 px-13 border-b border-border bg-badge-local text-badge-local-text"
   >
     <span>{{ t("banners.detached", branches.branchInfo.detachedWork) }}</span>

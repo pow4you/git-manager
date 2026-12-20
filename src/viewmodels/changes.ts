@@ -20,11 +20,11 @@ import { useCommitPlanStore } from "@/stores/commitPlan";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useFileTreeStore } from "@/stores/fileTree";
 import { useNoticesStore } from "@/stores/notices";
-import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useUiStore } from "@/stores/ui";
 import { useSyncVM } from "./sync";
+import { useRewriteVM } from "./rewrite";
 
 type Draft = { summary?: string; description?: string; suggested?: Suggestion | null };
 
@@ -270,8 +270,7 @@ export const useChangesVM = defineStore("changesVM", () => {
       };
       const lanes = c.lane === 0 ? [choice(0)] : [choice(0), choice(c.lane)];
       const done = await changesApi.commitPlanApply(path, [{ message, units: c.units, lane: c.lane === 0 ? 0 : 1 }], lanes, false);
-      // Until rewrite has its view-model, what follows a commit goes through the operations store.
-      await useOperationsStore().committed(done);
+      await useRewriteVM().committed(done);
     } catch (e) {
       notices.fail(e);
     } finally {

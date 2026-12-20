@@ -13,10 +13,10 @@ import { ICONS } from "@/menus/icons";
 import { wrapRuns } from "@/menus/types";
 import { useBranchesStore } from "@/stores/branches";
 import { useMenuStore } from "@/stores/menu";
-import { useOperationsStore } from "@/stores/operations";
 import type { PickerOptions, PickerRow } from "@/stores/picker";
 import { usePickerStore } from "@/stores/picker";
 import { useRepoStore } from "@/stores/repo";
+import { useRewriteVM } from "./rewrite";
 
 /** At most this many matches per group while searching. */
 const SEARCH_LIMIT = 50;
@@ -47,9 +47,8 @@ export function branchPicker(switchTo: (branch: string) => unknown) {
     return (order.isFavourite(b) ? 0.1 : 0) + (i >= 0 ? 0.05 * (1 - i / recent.length) : 0);
   }
 
-  // Until rewrite has its view-model, checking out a revision goes through the operations store.
   const checkoutRevision = (rev: string, shown: string, subject: string) =>
-    useOperationsStore().checkoutRevision(rev, shown, subject);
+    useRewriteVM().checkoutRevision(rev, shown, subject);
 
   const rows = computed<PickerRow[]>(() => {
     const info = repo.branchInfo;

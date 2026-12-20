@@ -3,15 +3,14 @@ import type { PullRequest } from "@/api";
 import { t } from "@/i18n";
 import { forkBranch, useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
-import { useOperationsStore } from "@/stores/operations";
 import { linkItem } from "./commit";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 import { useHistoryVM } from "@/viewmodels/history";
+import { useAppVM } from "@/viewmodels/app";
 
 export function pullRequestItems(pr: PullRequest): MenuEntry[] {
-  const ops = useOperationsStore();
   const forge = useForgeVM();
   const remote = forge.status?.repo?.remote ?? "origin";
   const local = forge.localBranchOf(pr);
@@ -41,7 +40,7 @@ export function pullRequestItems(pr: PullRequest): MenuEntry[] {
       icon: ICONS.copyName,
       label: t("menus.branch.copyName"),
       command: pr.head,
-      run: () => ops.copyText(pr.head, t("menus.branch.name")),
+      run: () => useAppVM().copyText(pr.head, t("menus.branch.name")),
     },
     "separator",
     {

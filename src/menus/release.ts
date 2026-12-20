@@ -3,17 +3,16 @@ import type { Release } from "@/api";
 import { t } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
-import { useOperationsStore } from "@/stores/operations";
 import { useTagsStore } from "@/stores/tags";
 import { linkItem } from "./commit";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 import { useHistoryVM } from "@/viewmodels/history";
+import { useAppVM } from "@/viewmodels/app";
 
 export function releaseItems(r: Release): MenuEntry[] {
   const forge = useForgeVM();
-  const ops = useOperationsStore();
   const hash = useTagsStore().rows.find((x) => x.name === r.tag)?.hash ?? null;
   const inGraph = !!hash && !!useHistoryVM().graph?.rows.some((x) => x.hash === hash);
   return tidy([
@@ -31,7 +30,7 @@ export function releaseItems(r: Release): MenuEntry[] {
       icon: ICONS.copyName,
       label: t("menus.tag.copyName"),
       command: r.tag,
-      run: () => ops.copyText(r.tag, t("menus.tag.name")),
+      run: () => useAppVM().copyText(r.tag, t("menus.tag.name")),
     },
     "separator",
     {

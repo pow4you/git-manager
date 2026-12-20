@@ -1,15 +1,14 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import type { OperationState, Plan, PlanCommit, Step, StepAction, StepConflict } from "@/api";
-import { api } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useOperationsStore } from "@/stores/operations";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 import { errorText } from "@/format";
 import { useSyncVM } from "@/viewmodels/sync";
+import { useRewriteVM } from "@/viewmodels/rewrite";
 
 export interface ReshapeRow extends PlanCommit {
   action: StepAction;
@@ -36,7 +35,7 @@ function create(request: DialogRequest<"reshape">) {
   /** A split stops the rebase so the commit can be redone in parts in Changes. */
   async function applied(state: OperationState) {
     close();
-    useOperationsStore().afterOperation(state);
+    useRewriteVM().afterOperation(state);
     await useSyncVM().refresh();
   }
 
@@ -47,7 +46,7 @@ function create(request: DialogRequest<"reshape">) {
 
   onMounted(async () => {
     try {
-      const p = await api.reshapeLoad(repoPath, base);
+      const p = await useRewriteVM().loadReshape(repoPath, base);
       plan.value = p;
       rows.value = p.commits.map((c) => ({
         ...c,
@@ -181,7 +180,7 @@ function create(request: DialogRequest<"reshape">) {
       }
       checking.value = true;
       timer = setTimeout(async () => {
-        const found = await api.checkReshape(repoPath, base, steps()).catch(() => null);
+        const found = await useRewriteVM().checkReshape(repoPath, base, steps()).catch(() => null);
         if (!n()) return;
         stop.value = found;
         checking.value = false;
@@ -197,7 +196,7 @@ function create(request: DialogRequest<"reshape">) {
     if (!p) return;
     await run(async () => {
       const { branch, base: onto } = p;
-      const state = await api.reshapeApply(repoPath, branch, onto, steps(), t("dialogs.reshape.undoLabel", { branch }));
+      const state = await useRewriteVM().applyReshape(repoPath, branch, onto, steps(), t("dialogs.reshape.undoLabel", { branch }));
       await applied(state);
     });
   }

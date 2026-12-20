@@ -2,15 +2,14 @@
 import type { Stash } from "@/api";
 import { t } from "@/i18n";
 import { useMenuStore } from "@/stores/menu";
-import { useOperationsStore } from "@/stores/operations";
 import { copyShaItem } from "./commit";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 import { useSyncVM } from "@/viewmodels/sync";
+import { useAppVM } from "@/viewmodels/app";
 
 export function stashItems(s: Stash): MenuEntry[] {
-  const ops = useOperationsStore();
   const blocked = useRewriteVM().opBlocked ? t("menus.stash.blocked") : false;
   return [
     {
@@ -45,7 +44,7 @@ export function stashItems(s: Stash): MenuEntry[] {
       label: t("menus.commit.copyMessage"),
       hint: t("menus.commit.copyMessageHint"),
       command: s.message,
-      run: () => ops.copyText(s.message, t("menus.commit.message")),
+      run: () => useAppVM().copyText(s.message, t("menus.commit.message")),
     },
   ];
 }

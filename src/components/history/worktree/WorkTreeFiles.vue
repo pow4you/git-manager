@@ -2,15 +2,15 @@
 // Element: the uncommitted files as a tree; a click previews one below the graph.
 import { computed } from "vue";
 import { statusTitle, workTreeLetter } from "@/fileStatus";
-import { useOperationsStore } from "@/stores/operations";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import FileTree from "@/components/files/FileTree.vue";
 import type { TreeFile } from "@/fileTree";
 import { useHistoryVM } from "@/viewmodels/history";
 import { useSyncVM } from "@/viewmodels/sync";
+import { useAppVM } from "@/viewmodels/app";
 
 const history = useHistoryVM();
-const operations = useOperationsStore();
+const app = useAppVM();
 const sync = useSyncVM();
 const repos = useRepositoriesVM();
 
@@ -41,6 +41,6 @@ function preview(path: string) {
     :state-key="`worktree:${repos.current?.path}`"
     openable
     @select="preview"
-    @open="operations.openInIde"
+    @open="app.openRepoInIde"
   />
 </template>

@@ -6,8 +6,7 @@
 //
 // How one group asks another to reload (decided 2026-12-20): it calls `useSyncVM().refresh()`.
 //
-// Actions that change the repository run through the operations store's `run` (its notice and
-// the reload after it), which moves with rewrite.
+// Actions that change the repository run through rewrite's `run` (its notice and the reload after it).
 import { defineStore } from "pinia";
 import { computed, watch } from "vue";
 import type { RepoChange, Stash } from "@/gateway/sync";
@@ -16,7 +15,6 @@ import { t } from "@/i18n";
 import { newest } from "@/newest";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
-import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useSettingsStore } from "@/stores/settings";
@@ -37,8 +35,8 @@ export const useSyncVM = defineStore("syncVM", () => {
   const notices = useNoticesStore();
   const dialogs = useDialogsStore();
   const settings = useSettingsStore();
-  /** Until rewrite has its view-model: runs an action, says its outcome and reloads. */
-  const run = (action: (repo: string) => Promise<unknown>, stashAs?: string) => useOperationsStore().run(action, stashAs);
+  /** Runs an action, says its outcome and reloads. */
+  const run = (action: (repo: string) => Promise<unknown>, stashAs?: string) => useRewriteVM().run(action, stashAs);
 
   const files = computed(() => repo.files);
   const stashes = computed(() => repo.stashes);
@@ -179,8 +177,8 @@ export const useSyncVM = defineStore("syncVM", () => {
   async function pull() {
     const current = repos.current;
     if (!current) return;
-    const ops = useOperationsStore();
-    ops.busy = true;
+    const rewrite = useRewriteVM();
+    rewrite.setBusy(true);
     try {
       const d = await syncApi.pullCheck(current.path);
       if (d.behind === 0) {
@@ -191,7 +189,7 @@ export const useSyncVM = defineStore("syncVM", () => {
         );
         await refresh();
       } else if (d.ahead === 0) {
-        ops.busy = false;
+        rewrite.setBusy(false);
         await run((r) => syncApi.pull(r, "ff"), t("operations.what.pulling"));
       } else {
         await refresh();
@@ -200,7 +198,7 @@ export const useSyncVM = defineStore("syncVM", () => {
     } catch (e) {
       notices.fail(e);
     } finally {
-      ops.busy = false;
+      rewrite.setBusy(false);
     }
   }
 
@@ -332,7 +330,7 @@ export const useSyncVM = defineStore("syncVM", () => {
   let lastCheck = 0;
   let lastFull = Date.now();
 
-  const blocked = () => dialogs.isOpen || useOperationsStore().busy || repo.loading || repo.fetching;
+  const blocked = () => dialogs.isOpen || repo.busy || repo.loading || repo.fetching;
 
   function applyPending() {
     if (!pending || blocked()) return;

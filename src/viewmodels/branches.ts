@@ -7,8 +7,8 @@
 // Besides the branches it has one part, read as `useBranchesVM().picker` (the toolbar branch
 // picker, in `branchPicker.ts`).
 //
-// Actions that change the repository run through the operations store's `run` (its notice,
-// "Stash and continue" and the reload after it), which moves with rewrite.
+// Actions that change the repository run through rewrite's `run` (its notice, "Stash and
+// continue" and the reload after it).
 import { defineStore } from "pinia";
 import { computed, watch } from "vue";
 import type { Branch, BranchInfo, Target } from "@/gateway/branches";
@@ -21,11 +21,11 @@ import { newest } from "@/newest";
 import { useBranchesStore } from "@/stores/branches";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
-import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { branchPicker } from "./branchPicker";
 import { useSyncVM } from "./sync";
+import { useRewriteVM } from "./rewrite";
 
 export const useBranchesVM = defineStore("branchesVM", () => {
   const repo = useRepoStore();
@@ -33,8 +33,8 @@ export const useBranchesVM = defineStore("branchesVM", () => {
   const order = useBranchesStore();
   const dialogs = useDialogsStore();
   const notices = useNoticesStore();
-  /** Until rewrite has its view-model: runs an action, says its outcome and reloads. */
-  const run = (action: (repo: string) => Promise<unknown>, stashAs?: string) => useOperationsStore().run(action, stashAs);
+  /** Runs an action, says its outcome and reloads. */
+  const run = (action: (repo: string) => Promise<unknown>, stashAs?: string) => useRewriteVM().run(action, stashAs);
 
   // ── What git says about the branches ──
 

@@ -30,6 +30,8 @@ export const useRepoStore = defineStore("repo", () => {
   const version = ref(0);
   const loading = ref(false);
   const fetching = ref(false);
+  /** An action started from the toolbar or a bar is running. */
+  const busy = ref(false);
 
   // ----- Derived -----
 
@@ -125,6 +127,7 @@ export const useRepoStore = defineStore("repo", () => {
     version,
     loading,
     fetching,
+    busy,
     localBranches,
     remoteBranchNames,
     headBranch,

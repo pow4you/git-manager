@@ -6,7 +6,6 @@ import { ArrowUpFromLineIcon, CloudUploadIcon, RefreshCwIcon, Redo2Icon, Setting
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useOperationsStore } from "@/stores/operations";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useUiStore } from "@/stores/ui";
 import { useUndoVM } from "@/viewmodels/undo";
@@ -23,7 +22,6 @@ import { useRewriteVM } from "@/viewmodels/rewrite";
 
 const dialogs = useDialogsStore();
 const forge = useForgeVM();
-const operations = useOperationsStore();
 const rewrite = useRewriteVM();
 const sync = useSyncVM();
 const branches = useBranchesVM();
@@ -76,7 +74,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
         segment
         :icon="ArrowUpFromLineIcon"
         :primary="branches.headBranch.ahead > 0"
-        :disabled="operations.busy || rewrite.opBlocked"
+        :disabled="rewrite.busy || rewrite.opBlocked"
         :title="t('toolbar.pushTitle', { remote: forge.pushRemote ?? '', branch: branches.headBranch.branch })"
         :label="t('toolbar.push')"
         collapse="late"
@@ -93,7 +91,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
         segment
         :icon="CloudUploadIcon"
         :label="t('toolbar.publish')"
-        :disabled="operations.busy || rewrite.opBlocked"
+        :disabled="rewrite.busy || rewrite.opBlocked"
         :title="t('toolbar.publishTitle')"
         @click="dialogs.open('publish')"
       />
@@ -104,7 +102,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       :icon="Undo2Icon"
       :label="t('toolbar.undo')"
       collapse
-      :disabled="operations.busy"
+      :disabled="rewrite.busy"
       :title="t('toolbar.undoTitle', { what: undoVM.undoWhat })"
       @click="undoVM.undo"
     />
@@ -113,7 +111,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       :icon="Redo2Icon"
       :label="t('toolbar.redo')"
       collapse
-      :disabled="operations.busy"
+      :disabled="rewrite.busy"
       :title="t('toolbar.redoTitle', { what: undoVM.redoWhat })"
       @click="undoVM.redo"
     />
@@ -123,7 +121,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       collapse
       :disabled="!repos.current || !branches.branchInfo?.head || rewrite.op?.kind !== 'none'"
       :title="repos.current ? t('toolbar.reshapeTitle') : noRepo"
-      @click="operations.reshape(null)"
+      @click="rewrite.reshape(null)"
     />
     <ToolbarButton
       :icon="SquareArrowOutUpRightIcon"
@@ -131,7 +129,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       :short="t('toolbar.open')"
       :disabled="!repos.current"
       :title="repos.current ? t('toolbar.openInIdeTitle', { ide: settings.ideName }) : noRepo"
-      @click="operations.openInIde()"
+      @click="settings.openRepoInIde()"
     />
     <span :class="SEP" aria-hidden="true" />
     <AccountButton />

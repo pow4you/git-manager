@@ -11,13 +11,13 @@ import { newest } from "@/newest";
 import { useArchiveStore } from "@/stores/archive";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
-import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useSettingsStore } from "@/stores/settings";
 import { filterList } from "@/stores/sidebar";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
 import { useSyncVM } from "./sync";
+import { useRewriteVM } from "./rewrite";
 
 const ARCHIVE_TITLES = {
   branch: "sidebar.archive.branchTitle",
@@ -43,9 +43,9 @@ export const useUndoVM = defineStore("undoVM", () => {
   /** What Redo would do again; null when there is nothing. */
   const redoWhat = computed(() => (repos.current ? (repo.op?.redo ?? null) : null));
 
-  // Both run through the operation bar, which the rewrite group still keeps in the operations store.
-  const undo = () => useOperationsStore().run(undoApi.undoLast);
-  const redo = () => useOperationsStore().run(undoApi.redoLast);
+  // Both run through rewrite's `run`, as any action that changes the repository.
+  const undo = () => useRewriteVM().run(undoApi.undoLast);
+  const redo = () => useRewriteVM().run(undoApi.redoLast);
 
   // ---- the Archive: reading ------------------------------------------------------------------
 

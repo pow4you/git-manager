@@ -18,7 +18,6 @@ import FoldChevron from "@/components/ui/tree/FoldChevron.vue";
 import { useForgeVM } from "@/viewmodels/forge";
 
 
-import { useOperationsStore } from "@/stores/operations";
 import GraphLanes from "./GraphLanes.vue";
 import { bubbles } from "@/graphRefs";
 import { laneColor } from "./geometry";
@@ -32,7 +31,6 @@ import { useRewriteVM } from "@/viewmodels/rewrite";
 const props = defineProps<{ row: Row }>();
 const history = useHistoryVM();
 const search = useHistoryVM().graphSearch;
-const operations = useOperationsStore();
 const rewrite = useRewriteVM();
 const sync = useSyncVM();
 const forge = useForgeVM();
@@ -93,7 +91,7 @@ function drag(e: PointerEvent) {
     @click="select"
     @contextmenu.prevent="menu"
     @pointerdown="drag"
-    @gm-drop="operations.reorder(($event as CustomEvent<DropDetail>).detail.payload.id, row.hash)"
+    @gm-drop="rewrite.reorder(($event as CustomEvent<DropDetail>).detail.payload.id, row.hash)"
   >
     <GraphLanes class="min-w-0" :row="row" />
     <div class="flex-1 min-w-[var(--min-message)] ml-8 pr-8 flex items-center gap-5 overflow-hidden">

@@ -1,16 +1,15 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import type { CommitTargetCheck, OperationState } from "@/api";
-import { api } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
-import { useOperationsStore } from "@/stores/operations";
 import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { useAppVM } from "@/viewmodels/app";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { useSyncVM } from "@/viewmodels/sync";
+import { useRewriteVM } from "@/viewmodels/rewrite";
 
 /** Move or copy one commit: the target branch, what that does, and doing it. */
 function create(request: DialogRequest<"commitTarget">) {
@@ -35,7 +34,7 @@ function create(request: DialogRequest<"commitTarget">) {
   onMounted(async () => {
     const path = repos.current?.path;
     if (path && targets.value.length)
-      check.value = await api.checkCommitTargets(path, hash, targets.value, mode === "move").catch(() => null);
+      check.value = await useRewriteVM().checkCommitTargets(path, hash, targets.value, mode === "move").catch(() => null);
     checking.value = false;
   });
   /** Files that conflict when the commit lands on `b`; empty while unchecked or clean. */
@@ -77,13 +76,13 @@ function create(request: DialogRequest<"commitTarget">) {
       let message: string;
       let state: OperationState | null = null;
       if (mode === "move") {
-        message = await api.moveCommit(path, hash, target.value);
+        message = await useRewriteVM().moveCommitNow(path, hash, target.value);
       } else {
-        state = await api.copyCommit(path, hash, target.value);
+        state = await useRewriteVM().copyCommitNow(path, hash, target.value);
         message = state.conflicted.length ? "" : t("operations.copiedTo", { target: target.value });
       }
       close();
-      useOperationsStore().afterOperation(state);
+      useRewriteVM().afterOperation(state);
       useNoticesStore().say(message);
       await useSyncVM().refresh();
     });

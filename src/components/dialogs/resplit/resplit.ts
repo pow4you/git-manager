@@ -1,6 +1,5 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import type { GroupPreview, PlanCommit, ResplitSource } from "@/api";
-import { api } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
@@ -12,6 +11,7 @@ import { useChangesVM } from "@/viewmodels/changes";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { errorText } from "@/format";
 import { useSyncVM } from "@/viewmodels/sync";
+import { useRewriteVM } from "@/viewmodels/rewrite";
 
 export interface Column {
   id: number;
@@ -104,7 +104,7 @@ function create(request: DialogRequest<"resplit">) {
     loading.value = true;
     error.value = null;
     try {
-      const s = await api.resplitLoad(repoPath, branch, base);
+      const s = await useRewriteVM().loadResplit(repoPath, branch, base);
       source.value = s;
       baseRef.value = s.baseRef;
       onePerCommit();
@@ -201,7 +201,7 @@ function create(request: DialogRequest<"resplit">) {
         const mine = token.begin();
         const cols = filled.value;
         try {
-          const res = await api.resplitPreview(
+          const res = await useRewriteVM().previewResplit(
             repoPath,
             branch,
             baseRef.value!,
@@ -275,7 +275,7 @@ function create(request: DialogRequest<"resplit">) {
     const base = baseRef.value;
     if (!s || !base) return;
     await run(async () => {
-      const msg = await api.resplitCreate(
+      const msg = await useRewriteVM().createResplit(
         repoPath,
         branch,
         base,

@@ -33,7 +33,6 @@ import { SHORTCUT_IDS, shortcutLabel } from "@/shortcuts";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useNoticesStore } from "@/stores/notices";
-import { useOperationsStore } from "@/stores/operations";
 import { useUiStore } from "@/stores/ui";
 import { useUndoVM } from "@/viewmodels/undo";
 import { stepZoom, zoomLabel } from "@/zoom";
@@ -61,14 +60,13 @@ export interface AppAction {
 }
 
 export function appActions(): AppAction[] {
-  const ops = useOperationsStore();
   const forge = useForgeVM();
   const ui = useUiStore();
   const dialogs = useDialogsStore();
   const settings = useAppVM();
   const head = useBranchesVM().headBranch;
   const zoom = settings.values.zoom;
-  const blocked = ops.busy || useRewriteVM().opBlocked ? t("menus.blocked") : false;
+  const blocked = useRewriteVM().busy || useRewriteVM().opBlocked ? t("menus.blocked") : false;
 
   const out: AppAction[] = [
     {
@@ -115,7 +113,7 @@ export function appActions(): AppAction[] {
       label: t("menus.app.reshape"),
       command: t("toolbar.reshapeTitle"),
       disabled: !useBranchesVM().branchInfo?.head ? t("menus.detached") : useRewriteVM().op?.kind !== "none" ? t("menus.blocked") : false,
-      run: () => void ops.reshape(null),
+      run: () => void useRewriteVM().reshape(null),
     },
   );
   if (useRewriteVM().op?.undo)
@@ -123,7 +121,7 @@ export function appActions(): AppAction[] {
       id: "undo",
       icon: Undo2,
       label: t("menus.app.undo", { what: useRewriteVM().op?.undo ?? "" }),
-      disabled: ops.busy ? t("menus.blocked") : false,
+      disabled: useRewriteVM().busy ? t("menus.blocked") : false,
       run: () => void useUndoVM().undo(),
     });
   if (useRewriteVM().op?.redo)
@@ -131,7 +129,7 @@ export function appActions(): AppAction[] {
       id: "redo",
       icon: Redo2,
       label: t("menus.app.redo", { what: useRewriteVM().op?.redo ?? "" }),
-      disabled: ops.busy ? t("menus.blocked") : false,
+      disabled: useRewriteVM().busy ? t("menus.blocked") : false,
       run: () => void useUndoVM().redo(),
     });
   out.push(
@@ -140,7 +138,7 @@ export function appActions(): AppAction[] {
       id: "openInIde",
       icon: SquareArrowOutUpRight,
       label: t("toolbar.openInIde", { ide: settings.ideName }),
-      run: () => void ops.openInIde(),
+      run: () => void useAppVM().openRepoInIde(),
     },
     {
       id: "branchPicker",

@@ -67,6 +67,22 @@ export const useAppVM = defineStore("appVM", () => {
     }
   }
 
+  /** Opens the open repository (and a file in it, at a line) in the chosen IDE. */
+  function openRepoInIde(file?: string, line?: number) {
+    const current = repos.current;
+    if (current) return openInIde(current.path, file, line);
+  }
+
+  /** Copies text to the clipboard and says so (`what` names it). */
+  async function copyText(text: string, what: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      notices.say(t("operations.copied", { what }));
+    } catch (e) {
+      notices.fail(e);
+    }
+  }
+
   /** Opens a web page in the default browser. */
   async function openPage(url: string) {
     try {
@@ -636,6 +652,8 @@ export const useAppVM = defineStore("appVM", () => {
 
   return {
     openInIde,
+    openRepoInIde,
+    copyText,
     openPage,
     pickFolder,
     values,

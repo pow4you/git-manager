@@ -3,7 +3,6 @@ import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
-import { useOperationsStore } from "@/stores/operations";
 import type { TagRow } from "@/stores/tags";
 import { useTagsVM } from "@/viewmodels/tags";
 import { useWorktreesVM } from "@/viewmodels/worktrees";
@@ -12,10 +11,10 @@ import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 import { useHistoryVM } from "@/viewmodels/history";
+import { useAppVM } from "@/viewmodels/app";
 
 export function tagItems(row: TagRow): MenuEntry[] {
   const tags = useTagsVM();
-  const ops = useOperationsStore();
   const history = useHistoryVM();
   const dialogs = useDialogsStore();
   const name = row.name;
@@ -100,7 +99,7 @@ export function tagItems(row: TagRow): MenuEntry[] {
       icon: ICONS.copyName,
       label: t("menus.tag.copyName"),
       command: name,
-      run: () => ops.copyText(name, t("menus.tag.name")),
+      run: () => useAppVM().copyText(name, t("menus.tag.name")),
     },
     hash ? copyShaItem(hash) : "separator",
     "separator",

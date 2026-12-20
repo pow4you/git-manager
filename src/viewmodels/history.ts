@@ -31,7 +31,6 @@ import { COLUMNS, COLUMN_DEFAULTS, COLUMN_MAX, COLUMN_MIN, useGraphColumnsStore 
 import { useGraphSearchStore } from "@/stores/graphSearch";
 import { useHistoryStore } from "@/stores/history";
 import { useNoticesStore } from "@/stores/notices";
-import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import type { RecentPick, Result, ResultGroup, ResultKind } from "@/stores/search";
@@ -42,6 +41,8 @@ import { useUiStore } from "@/stores/ui";
 import { useRepositoriesVM } from "./repositories";
 import { useSyncVM } from "./sync";
 import { useBranchesVM } from "./branches";
+import { useRewriteVM } from "./rewrite";
+import { useAppVM } from "./app";
 
 /** Rows in a page of the graph: the first page, and each one loaded near the end (`graph::PAGE`). */
 const GRAPH_PAGE = 2000;
@@ -498,10 +499,8 @@ export const useHistoryVM = defineStore("historyVM", () => {
     }, COMMIT_DELAY_MS);
   });
 
-  // What can be found. Until these groups have their view-models, switching and opening go
-  // through the operations store.
+  // What can be found.
   const candidates = computed<Record<Exclude<ResultKind, "recent" | "commit">, Result[]>>(() => {
-    const ops = useOperationsStore();
     const info = repo.branchInfo;
     const branches = [...(info?.branches ?? [])].filter((b) => b.branch !== "HEAD").sort(useBranchesStore().compare);
     return {
@@ -545,7 +544,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
         kind: "tag",
         label: tag.name,
         detail: relativeTime(tag.date),
-        run: () => void ops.checkoutRevision(tag.hash, tag.name, tag.name),
+        run: () => void useRewriteVM().checkoutRevision(tag.hash, tag.name, tag.name),
       })),
       stash: repo.stashes.map((st) => ({
         key: `stash:${st.hash}`,
@@ -559,7 +558,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
         kind: "file",
         label: path,
         dim: dimOf(path),
-        run: () => void ops.openInIde(path),
+        run: () => void useAppVM().openRepoInIde(path),
       })),
       repo: repos.list.map((r) => ({
         key: `repo:${r.path}`,

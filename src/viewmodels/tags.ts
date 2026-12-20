@@ -9,7 +9,6 @@ import { newest } from "@/newest";
 import { filterList } from "@/stores/sidebar";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
-import { useOperationsStore } from "@/stores/operations";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
@@ -18,6 +17,7 @@ import { useTagsStore } from "@/stores/tags";
 import { nextVersion } from "@/tagVersions";
 import { useHistoryVM } from "./history";
 import { useSyncVM } from "./sync";
+import { useRewriteVM } from "./rewrite";
 
 /** The mark beside a tag that is only here, only on the remote, or different there. */
 export interface TagMark {
@@ -153,11 +153,11 @@ export const useTagsVM = defineStore("tagsVM", () => {
   }
 
   function push(name: string, to: string) {
-    void useOperationsStore().run((r) => tagsApi.pushTag(r, to, name));
+    void useRewriteVM().run((r) => tagsApi.pushTag(r, to, name));
   }
 
   function pushAll(to: string) {
-    void useOperationsStore().run((r) => tagsApi.pushAllTags(r, to));
+    void useRewriteVM().run((r) => tagsApi.pushAllTags(r, to));
   }
 
   /** Deletes the local tag; Undo brings it back. */
@@ -174,7 +174,7 @@ export const useTagsVM = defineStore("tagsVM", () => {
       danger: true,
       note: t("tags.delete.note"),
     });
-    if (ok) void useOperationsStore().run((r) => tagsApi.deleteTag(r, name));
+    if (ok) void useRewriteVM().run((r) => tagsApi.deleteTag(r, name));
   }
 
   /** Deletes the tag on a remote; the local tag stays, so pushing it again undoes this. */
@@ -189,7 +189,7 @@ export const useTagsVM = defineStore("tagsVM", () => {
       danger: true,
       note: hasLocal ? t("tags.deleteRemote.note", { name }) : undefined,
     });
-    if (ok) void useOperationsStore().run((r) => tagsApi.deleteRemoteTag(r, from, name));
+    if (ok) void useRewriteVM().run((r) => tagsApi.deleteRemoteTag(r, from, name));
   }
 
   // ---- for New tag ---------------------------------------------------------------------------

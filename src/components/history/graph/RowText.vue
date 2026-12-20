@@ -6,17 +6,15 @@ import { CornerDownLeft } from "@lucide/vue";
 import type { Row } from "@/api";
 import { WORK_TREE } from "@/api";
 import { t } from "@/i18n";
-import { useOperationsStore } from "@/stores/operations";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 
 const props = defineProps<{ row: Row }>();
-const operations = useOperationsStore();
 const rewrite = useRewriteVM();
 const sync = useSyncVM();
 
 const workTreeLabel = computed(() => {
-  if (rewrite.opBlocked) return operations.title;
+  if (rewrite.opBlocked) return rewrite.title;
   let added = 0;
   let deleted = 0;
   for (const f of sync.files) {

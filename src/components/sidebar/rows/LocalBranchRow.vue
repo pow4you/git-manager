@@ -8,7 +8,6 @@ import type { DropDetail } from "@/drag";
 import { startDrag } from "@/drag";
 import { t } from "@/i18n";
 import { dropOnBranch, openBranchMenu, switchToBranch } from "@/menus";
-import { useOperationsStore } from "@/stores/operations";
 import { useSidebarStore } from "@/stores/sidebar";
 import StarButton from "@/components/ui/StarButton.vue";
 import BranchMoreButton from "../branch/BranchMoreButton.vue";
@@ -27,12 +26,13 @@ import Button from "@/components/ui/Button.vue";
 import { useHistoryVM } from "@/viewmodels/history";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { relativeTime } from "@/format";
+import { useRewriteVM } from "@/viewmodels/rewrite";
 
 const props = defineProps<{ row: BranchTreeRow; nested: boolean }>();
 const history = useHistoryVM();
 const branchesVM = useBranchesVM();
 const sidebar = useSidebarStore();
-const operations = useOperationsStore();
+const rewrite = useRewriteVM();
 
 const b = computed(() => props.row.b);
 const title = computed(() => {
@@ -101,7 +101,7 @@ const title = computed(() => {
       variant="quiet"
       class="groups shrink-0 py-0 px-5 rounded-full align-middle text-10 leading-pill bg-bg border-border text-accent hover:enabled:bg-bg-hover"
       :title="t('sidebar.groupsTitle', { n: branchesVM.groupCounts[b.branch] })"
-      @click.stop="operations.resplit(b.branch)"
+      @click.stop="rewrite.resplit(b.branch)"
     >
       {{ t("sidebar.groups", { n: branchesVM.groupCounts[b.branch] }) }}
     </Button>

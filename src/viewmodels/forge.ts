@@ -36,13 +36,13 @@ import { useSettingsStore } from "@/stores/settings";
 import { filterList } from "@/stores/sidebar";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
 import { useTagsStore } from "@/stores/tags";
-import { useOperationsStore } from "@/stores/operations";
 import { useUiStore } from "@/stores/ui";
 import { useAccountsVM } from "./accounts";
 import { useAppVM } from "./app";
 import { useBranchesVM } from "./branches";
 import { useHistoryVM } from "./history";
 import { useSyncVM } from "./sync";
+import { useRewriteVM } from "./rewrite";
 
 /** While a check runs, ask again after 20 s, doubling up to 2 minutes. */
 const POLL_FIRST = 20_000;
@@ -260,9 +260,8 @@ export const useForgeVM = defineStore("forgeVM", () => {
 
   /** Switch to the request's branch; one from a fork becomes `pr-<n>`. */
   function checkOut(pr: PullRequest) {
-    const ops = useOperationsStore();
     if (!pr.fork) return useBranchesVM().switchTo(pr.head);
-    void ops.run((r) => forgeApi.checkOutForkRequest(r, pr.number), t("forge.checkingOut", { branch: forkBranch(pr) }));
+    void useRewriteVM().run((r) => forgeApi.checkOutForkRequest(r, pr.number), t("forge.checkingOut", { branch: forkBranch(pr) }));
   }
 
   /** The title and description Create pull request starts with, from the commits. */
@@ -275,10 +274,9 @@ export const useForgeVM = defineStore("forgeVM", () => {
     return forgeApi.pushBranch(path(), branch);
   }
 
-  /** The toolbar's Push: pushes a branch, then reloads pull requests and checks. Until rewrite has
-   * its view-model, it runs through the operations store's `run`. */
+  /** The toolbar's Push: pushes a branch, then reloads pull requests and checks. */
   function push(branch: string) {
-    void useOperationsStore().run(async (r) => {
+    void useRewriteVM().run(async (r) => {
       const msg = await forgeApi.pushBranch(r, branch);
       void load();
       return msg;

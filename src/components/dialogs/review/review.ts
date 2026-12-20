@@ -5,7 +5,6 @@ import { t } from "@/i18n";
 import { defaultWindow, segments, spread } from "@/spread";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useOperationsStore } from "@/stores/operations";
 import { useReposStore } from "@/stores/repos";
 import { formatWhen, offsetAt, toDateInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
@@ -545,7 +544,7 @@ function create(request: DialogRequest<"review">) {
       });
       const message = await useChangesVM().plan.apply(repoPath, commits, laneChoices, mergeBack.value);
       close();
-      await useOperationsStore().committed(message);
+      await useRewriteVM().committed(message);
     });
   }
 

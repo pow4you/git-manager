@@ -8,13 +8,13 @@ import { t } from "@/i18n";
 import type { Ranges } from "@/inlineDiff";
 import { changedWords } from "@/inlineDiff";
 import { useNoticesStore } from "@/stores/notices";
-import { useOperationsStore } from "@/stores/operations";
 import { useReposStore } from "@/stores/repos";
 import { useSettingsStore } from "@/stores/settings";
 import { newest } from "@/newest";
 import { useHistoryVM } from "@/viewmodels/history";
 import { useChangesVM } from "@/viewmodels/changes";
 import { useSyncVM } from "@/viewmodels/sync";
+import { useAppVM } from "@/viewmodels/app";
 
 /** A file of a commit, shown read-only against the commit's first parent. */
 export interface CommitFileRef {
@@ -57,7 +57,6 @@ function inRange(d: { start: Pos; end: Pos }, hunk: number, line: number) {
 /** Loads a file's diff, highlights it, and stages or unstages lines and hunks of it. */
 function createDiff(source: () => DiffSource) {
   const notices = useNoticesStore();
-  const operations = useOperationsStore();
   const repos = useReposStore();
   const settings = useSettingsStore();
 
@@ -295,7 +294,7 @@ function createDiff(source: () => DiffSource) {
   }
 
   function open(line?: number) {
-    if (!deleted.value) void operations.openInIde(path.value, line);
+    if (!deleted.value) void useAppVM().openRepoInIde(path.value, line);
   }
 
   return reactive({

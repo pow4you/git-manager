@@ -1,13 +1,12 @@
 // The commit menu (graph rows) and the menu for a commit dropped onto a branch.
 import type { CommitContext, CommitTargetCheck, Row } from "@/api";
-import { api, WORK_TREE } from "@/api";
+import { WORK_TREE } from "@/api";
 import type { DropDetail } from "@/drag";
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
 import { useNoticesStore } from "@/stores/notices";
-import { useOperationsStore } from "@/stores/operations";
 import { useReposStore } from "@/stores/repos";
 import { useTagsVM } from "@/viewmodels/tags";
 import { useUiStore } from "@/stores/ui";
@@ -19,6 +18,7 @@ import { useHistoryVM } from "@/viewmodels/history";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
+import { useAppVM } from "@/viewmodels/app";
 
 /** Why a commit cannot be moved or copied to another branch, or false when it can. */
 export function moveCopyBlockers(ctx: CommitContext, busy: boolean): { move: string | false; copy: string | false } {
@@ -35,28 +35,26 @@ export function moveCopyBlockers(ctx: CommitContext, busy: boolean): { move: str
 
 /** Copy a commit's id: the short one or the full one. */
 export function copyShaItem(hash: string): MenuEntry {
-  const ops = useOperationsStore();
   return {
     id: "copySha",
     icon: ICONS.copySha,
     label: t("menus.commit.copySha"),
     variants: [
-      { label: t("menus.common.short"), hint: t("menus.common.shortHint"), command: hash.slice(0, 7), run: () => ops.copyText(hash.slice(0, 7), t("menus.commit.hash")) },
-      { label: t("menus.common.full"), hint: t("menus.common.fullHint"), command: hash, run: () => ops.copyText(hash, t("menus.commit.hash")) },
+      { label: t("menus.common.short"), hint: t("menus.common.shortHint"), command: hash.slice(0, 7), run: () => useAppVM().copyText(hash.slice(0, 7), t("menus.commit.hash")) },
+      { label: t("menus.common.full"), hint: t("menus.common.fullHint"), command: hash, run: () => useAppVM().copyText(hash, t("menus.commit.hash")) },
     ],
   };
 }
 
 /** A GitHub address: copy it or open it. */
 export function linkItem(label: string, url: string, hints: { copy: string; open: string }): MenuEntry {
-  const ops = useOperationsStore();
   const forge = useForgeVM();
   return {
     id: "link",
     icon: ICONS.link,
     label,
     variants: [
-      { label: t("menus.common.copyLink"), hint: hints.copy, command: url, run: () => ops.copyText(url, t("menus.common.copied")) },
+      { label: t("menus.common.copyLink"), hint: hints.copy, command: url, run: () => useAppVM().copyText(url, t("menus.common.copied")) },
       { label: t("menus.common.open"), hint: hints.open, command: url, run: () => forge.open(url), preferred: true },
     ],
   };
@@ -75,7 +73,6 @@ export function foldItems(): MenuEntry[] {
 
 /** Check out ›: the branches at this commit, then the commit itself. */
 function checkoutItems(row: Row, ctx: CommitContext, blocked: string | false): MenuEntry[] {
-  const ops = useOperationsStore();
   const short = row.hash.slice(0, 7);
   const locals = row.refs.filter((r) => r.kind === "local").map((r) => r.name);
   const remotes = row.refs
@@ -107,7 +104,7 @@ function checkoutItems(row: Row, ctx: CommitContext, blocked: string | false): M
     hint: t("menus.commit.checkoutDetachedHint"),
     command: `git switch --detach ${short}`,
     disabled: blocked || (ctx.isHead && !ctx.branch ? t("menus.commit.alreadyCheckedOut") : false),
-    run: () => void ops.checkout(row),
+    run: () => void useRewriteVM().checkout(row),
   });
   return items;
 }
@@ -115,7 +112,6 @@ function checkoutItems(row: Row, ctx: CommitContext, blocked: string | false): M
 export function commitItems(row: Row, ctx: CommitContext, message: string): MenuEntry[] {
   const forge = useForgeVM();
   const dialogs = useDialogsStore();
-  const ops = useOperationsStore();
   const busy = useRewriteVM().opBlocked;
   const short = row.hash.slice(0, 7);
   const branch = ctx.branch;
@@ -142,7 +138,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
         command: `git reset --${mode} ${short}`,
         disabled: mode === "hard" && dirty ? t("menus.commit.hardDirty") : false,
         preferred: mode === "mixed",
-        run: () => void ops.resetTo(row, mode),
+        run: () => void useRewriteVM().resetTo(row, mode),
       })),
     },
     { icon: ICONS.checkout, label: t("menus.commit.checkoutMenu"), submenu: checkoutItems(row, ctx, blocked) },
@@ -154,7 +150,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
       hint: t("menus.commit.reshapeHint"),
       command: `git rebase -i ${short}^`,
       disabled: reshape,
-      run: () => ops.reshape(`${row.hash}^`),
+      run: () => useRewriteVM().reshape(`${row.hash}^`),
     },
     {
       icon: ICONS.reword,
@@ -162,7 +158,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
       hint: t("menus.commit.rewordHint"),
       command: `git rebase -i ${short}^ (reword)`,
       disabled: reshape,
-      run: () => ops.reshape(`${row.hash}^`, { hash: row.hash, action: "reword" }),
+      run: () => useRewriteVM().reshape(`${row.hash}^`, { hash: row.hash, action: "reword" }),
     },
     {
       icon: ICONS.squash,
@@ -170,7 +166,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
       hint: t("menus.commit.squashHint"),
       command: `git rebase -i ${short}~2 (fixup)`,
       disabled: rewrite || (ctx.root || ctx.merge ? t("menus.commit.needsPrevious") : false),
-      run: () => ops.reshape(`${row.hash}~2`, { hash: row.hash, action: "squash" }),
+      run: () => useRewriteVM().reshape(`${row.hash}~2`, { hash: row.hash, action: "squash" }),
     },
     {
       icon: ICONS.revert,
@@ -178,7 +174,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
       hint: t("menus.commit.revertHint"),
       command: `git revert ${ctx.merge ? "-m 1 " : ""}${short}`,
       disabled: blocked || (!branch ? t("menus.detached") : false),
-      run: () => void ops.revert(row),
+      run: () => void useRewriteVM().revert(row),
     },
     "separator",
     // branch
@@ -229,7 +225,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
       command: `git rebase -i ${short}^ (drop)`,
       danger: true,
       disabled: reshape,
-      run: () => ops.reshape(`${row.hash}^`, { hash: row.hash, action: "drop" }),
+      run: () => useRewriteVM().reshape(`${row.hash}^`, { hash: row.hash, action: "drop" }),
     },
     "separator",
     // copy
@@ -239,7 +235,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
       label: t("menus.commit.copyMessage"),
       hint: t("menus.commit.copyMessageHint"),
       command: message.split("\n")[0],
-      run: () => ops.copyText(message, t("menus.commit.message")),
+      run: () => useAppVM().copyText(message, t("menus.commit.message")),
     },
   ];
   // links
@@ -274,7 +270,7 @@ export function openRowMenu(row: Row, x: number, y: number) {
   void menu.openAsync(x, y, async () => {
     try {
       const [ctx, d] = await Promise.all([
-        api.commitContext(path, row.hash),
+        useRewriteVM().commitContext(path, row.hash),
         history.commitDetail(row.hash),
       ]);
       return { title: `${row.hash.slice(0, 7)} ${row.subject}`, items: commitItems(row, ctx, d.message) };
@@ -304,7 +300,6 @@ function dropConflicts(
 }
 
 export function dropCommitItems(hash: string, ctx: CommitContext, target: string, check: CommitTargetCheck | null = null): MenuEntry[] {
-  const ops = useOperationsStore();
   const short = hash.slice(0, 7);
   const why = moveCopyBlockers(ctx, useRewriteVM().opBlocked);
   const same = target === ctx.branch ? t("menus.drop.alreadyOn", { target }) : false;
@@ -314,14 +309,14 @@ export function dropCommitItems(hash: string, ctx: CommitContext, target: string
       label: t("menus.drop.moveTo", { target }),
       command: t("menus.drop.moveToCmd", { short, target, from: ctx.branch ?? t("menus.drop.here") }),
       disabled: same || why.move || conflicts.move,
-      run: () => ops.moveCommit(hash, target),
+      run: () => useRewriteVM().moveCommit(hash, target),
     },
     {
       label: t("menus.drop.copyTo", { target }),
       hint: conflicts.copyHint,
       command: t("menus.drop.copyToCmd", { short, target }),
       disabled: why.copy || conflicts.copy,
-      run: () => ops.copyCommit(hash, target),
+      run: () => useRewriteVM().copyCommit(hash, target),
     },
   ];
 }
@@ -330,14 +325,14 @@ export function dropCommitItems(hash: string, ctx: CommitContext, target: string
 export function dropOnBranch(d: DropDetail, target: string) {
   const path = useReposStore().current?.path;
   if (!path) return;
-  if (d.payload.tags.includes("branch")) return useOperationsStore().merge(d.payload.id, target);
+  if (d.payload.tags.includes("branch")) return useRewriteVM().merge(d.payload.id, target);
   const hash = d.payload.id;
   void useMenuStore().openAsync(d.x, d.y, async () => {
     try {
       // Conflict check before acting; a failed check only loses the marks.
       const [ctx, check] = await Promise.all([
-        api.commitContext(path, hash),
-        api.checkCommitTargets(path, hash, [target], true).catch(() => null),
+        useRewriteVM().commitContext(path, hash),
+        useRewriteVM().checkCommitTargets(path, hash, [target], true).catch(() => null),
       ]);
       return { title: d.payload.label, items: dropCommitItems(hash, ctx, target, check) };
     } catch (e) {

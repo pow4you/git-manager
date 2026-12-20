@@ -6,14 +6,12 @@ import ToolbarButton from "../ToolbarButton.vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
-import { useOperationsStore } from "@/stores/operations";
 import ToolbarCount from "./ToolbarCount.vue";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 import { useSyncVM } from "@/viewmodels/sync";
 
 const forge = useForgeVM();
-const operations = useOperationsStore();
 const sync = useSyncVM();
 const rewrite = useRewriteVM();
 const branches = useBranchesVM();
@@ -31,7 +29,7 @@ const title = computed(() => {
   <ToolbarButton
     v-if="branches.headBranch && !forge.canPublish"
     :icon="ArrowDownToLineIcon"
-    :disabled="operations.busy || rewrite.opBlocked || !branches.headBranch.upstream"
+    :disabled="rewrite.busy || rewrite.opBlocked || !branches.headBranch.upstream"
     :label="t('toolbar.pull')"
     collapse="late"
     :title="title"

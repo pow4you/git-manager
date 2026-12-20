@@ -6,7 +6,6 @@ import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
-import { useOperationsStore } from "@/stores/operations";
 import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { linkItem } from "./commit";
 import { prOf } from "./forge";
@@ -16,11 +15,12 @@ import { tidy } from "./types";
 import { useHistoryVM } from "@/viewmodels/history";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { useSyncVM } from "@/viewmodels/sync";
+import { useRewriteVM } from "@/viewmodels/rewrite";
+import { useAppVM } from "@/viewmodels/app";
 
 export function branchItems(b: Branch): MenuEntry[] {
   const forge = useForgeVM();
   const dialogs = useDialogsStore();
-  const ops = useOperationsStore();
   const worktrees = useWorktreesVM();
   const info = useBranchesVM().branchInfo;
   if (!info) return [];
@@ -47,7 +47,7 @@ export function branchItems(b: Branch): MenuEntry[] {
       label: t("menus.branch.mergeInto", { target }),
       hint: t("menus.branch.mergeIntoHint", { source, target }),
       command: t("menus.branch.mergeIntoCmd", { source, target }),
-      run: () => ops.merge(source, target),
+      run: () => useRewriteVM().merge(source, target),
     });
   };
   if (pr)
@@ -100,7 +100,7 @@ export function branchItems(b: Branch): MenuEntry[] {
       icon: ICONS.copyName,
       label: t("menus.branch.copyName"),
       hint: t("menus.branch.copyRemoteHint", { remote: b.name }),
-      run: () => ops.copyText(b.name, t("menus.branch.name")),
+      run: () => useAppVM().copyText(b.name, t("menus.branch.name")),
     });
   } else {
     const name = b.branch;
@@ -196,13 +196,13 @@ export function branchItems(b: Branch): MenuEntry[] {
           icon: ICONS.resplit,
           label: t("menus.branch.resplit"),
           command: t("menus.branch.resplitCmd"),
-          run: () => ops.resplit(name),
+          run: () => useRewriteVM().resplit(name),
         },
         {
           icon: ICONS.intoChildren,
           label: t("menus.branch.intoChildren"),
           command: t("menus.branch.intoChildrenCmd"),
-          run: () => ops.resplit(name, { intoChildren: true }),
+          run: () => useRewriteVM().resplit(name, { intoChildren: true }),
         },
       );
 
@@ -299,13 +299,13 @@ export function branchItems(b: Branch): MenuEntry[] {
         {
           label: t("menus.common.local"),
           hint: t("menus.branch.copyLocalHint", { branch: name }),
-          run: () => ops.copyText(name, t("menus.branch.name")),
+          run: () => useAppVM().copyText(name, t("menus.branch.name")),
         },
         {
           label: t("menus.common.remote"),
           hint: remoteBranch ? t("menus.branch.copyRemoteHint", { remote: remoteBranch.name }) : undefined,
           disabled: noRemote,
-          run: () => remoteBranch && ops.copyText(remoteBranch.name, t("menus.branch.name")),
+          run: () => remoteBranch && useAppVM().copyText(remoteBranch.name, t("menus.branch.name")),
         },
       ],
     });

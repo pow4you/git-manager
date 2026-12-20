@@ -8,4 +8,4 @@ They keep:
 
 Plain state and getters. No `api`, no Tauri, no fetching. A view-model fills them (see `src/viewmodels/README.md` for which one writes which). The UI can search and filter what's here without asking the backend.
 
-During the rework, stores that still call `api` are moved one group at a time. `operations.ts` empties out and goes last.
+Since the MVVM rework (2026-12-20) no store calls the backend; `src/layerRules.test.ts` keeps it that way.

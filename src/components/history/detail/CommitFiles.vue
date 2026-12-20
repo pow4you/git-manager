@@ -3,15 +3,15 @@
 import { computed } from "vue";
 import type { CommitDetail } from "@/api";
 import { statusTitle } from "@/fileStatus";
-import { useOperationsStore } from "@/stores/operations";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import FileTree from "@/components/files/FileTree.vue";
 import type { TreeFile } from "@/fileTree";
 import { useHistoryVM } from "@/viewmodels/history";
+import { useAppVM } from "@/viewmodels/app";
 
 const props = defineProps<{ commit: CommitDetail }>();
 const history = useHistoryVM();
-const operations = useOperationsStore();
+const app = useAppVM();
 const repos = useRepositoriesVM();
 
 const files = computed<TreeFile[]>(() =>
@@ -38,6 +38,6 @@ function preview(path: string) {
     :state-key="`commit:${repos.current?.path}`"
     openable
     @select="preview"
-    @open="operations.openInIde"
+    @open="app.openRepoInIde"
   />
 </template>
