@@ -2519,7 +2519,11 @@ fn suggests_a_message_from_staged_symbols() {
         s.summary,
         "Add highlightMatch and update search in search.ts"
     );
-    assert_eq!(s.description, "");
+    // What changed inside `search` is worth a description even though the summary names it.
+    assert_eq!(
+        s.description,
+        "- src/search.ts: added highlightMatch; search calls q.trim()"
+    );
     write(
         &f,
         "src/box.ts",
@@ -2531,7 +2535,7 @@ fn suggests_a_message_from_staged_symbols() {
     assert_eq!(s.summary, "Update kept, box and 1 more (3 files)");
     assert_eq!(
         s.description,
-        "- kept.txt: renamed from gone.txt\n- src/box.ts: new file with box\n- src/search.ts: added highlightMatch; changed search"
+        "- kept.txt: renamed from gone.txt\n- src/box.ts: new file with box\n- src/search.ts: added highlightMatch; search calls q.trim()"
     );
 }
 
