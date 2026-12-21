@@ -1,13 +1,13 @@
 //! The services (backend rework, step 3): one per group of backend functions, the same groups
 //! as `src/gateway/` and `src/viewmodels/` in the frontend. A service owns its group's work and
-//! state, and gets what it needs passed in: the repository as a [`RepoCtx`], and later the
-//! store. It keeps no process-wide statics.
+//! state, and gets what it needs passed in: the repository as a [`RepoCtx`], which also has the
+//! caches, and the app's database as a [`Db`]. It keeps no process-wide statics.
 //!
 //! Most groups are functions that take a `&RepoCtx` (`tags`, `worktrees`). What a group remembers
 //! while the app runs is a struct of its own that it reaches through the context (`undo`,
 //! `history`; see [`crate::core::shared`]). A group whose state is not about repositories gets a
-//! struct here, in [`AppServices`] (`app`, `accounts`, `repositories`, `queue`: their files in
-//! the config dir; `sync`: the watcher), which the app keeps as Tauri managed state and the
+//! struct here, in [`AppServices`] (`app`, `accounts`, `repositories`, `queue`: their tables
+//! in `app.db`; `sync`: the watcher), which the app keeps as Tauri managed state and the
 //! commands reach with `State<'_, AppServices>`.
 //!
 //! Every group has its folder here (see `README.md`).
@@ -29,6 +29,7 @@ pub mod worktrees;
 use std::path::{Path, PathBuf};
 
 use crate::core::repo_ctx::{Contexts, RepoCtx};
+use crate::core::store::Db;
 use accounts::Accounts;
 use app::{Application, settings::Settings};
 use queue::Queue;
@@ -40,14 +41,15 @@ pub struct AppServices {
     contexts: Contexts,
     /// Watches the open repository's files.
     watcher: RepoWatcher,
-    /// Where copies of what the forges answered are kept; none when it cannot be found.
-    cache_dir: Option<PathBuf>,
-    /// The services with files in the app's config dir; none when that dir cannot be found.
+    /// The services with data in the app's config dir; none when that dir cannot be found.
     in_config: Option<InConfig>,
 }
 
-/// The services that keep their state in the app's config dir.
+/// The services that keep their data in the app's config dir.
 struct InConfig {
+    /// What they all keep it in.
+    #[cfg(test)]
+    db: Db,
     app: Application,
     accounts: Accounts,
     repositories: Repositories,
@@ -56,12 +58,15 @@ struct InConfig {
 
 impl InConfig {
     fn new(dir: PathBuf, contexts: &Contexts) -> Self {
-        let accounts = Accounts::new(&dir, contexts.clone());
+        let db = Db::app(&dir);
+        let accounts = Accounts::new(db.clone(), contexts.clone());
         Self {
-            app: Application::new(&dir, contexts.clone()),
-            repositories: Repositories::new(&dir, contexts.clone(), accounts.clone()),
+            app: Application::new(dir, db.clone(), contexts.clone()),
+            repositories: Repositories::new(db.clone(), contexts.clone(), accounts.clone()),
             accounts,
-            queue: Queue::new(dir, contexts.clone()),
+            queue: Queue::new(db.clone(), contexts.clone()),
+            #[cfg(test)]
+            db,
         }
     }
 }
@@ -73,10 +78,9 @@ impl AppServices {
         if cfg!(test) {
             panic!("tests use with_config_dir: this is the config dir of the app installed here");
         }
-        let contexts = Contexts::default();
+        let contexts = Contexts::new(Db::cache(queue::cache_dir_without_app().as_deref()));
         Self {
             in_config: queue::config_dir_without_app().map(|dir| InConfig::new(dir, &contexts)),
-            cache_dir: queue::cache_dir_without_app(),
             contexts,
             watcher: RepoWatcher::default(),
         }
@@ -86,15 +90,22 @@ impl AppServices {
     #[cfg(test)]
     pub fn with_config_dir(config_dir: impl Into<PathBuf>) -> Self {
         let dir = config_dir.into();
-        let contexts = Contexts::default();
+        let contexts = Contexts::new(Db::cache(Some(&dir.join("cache"))));
+        let mut in_config = InConfig::new(dir, &contexts);
+        in_config.queue = in_config.queue.without_scheduler();
         Self {
-            cache_dir: Some(dir.join("cache")),
-            in_config: Some(InConfig {
-                queue: Queue::new(&dir, contexts.clone()).without_scheduler(),
-                ..InConfig::new(dir, &contexts)
-            }),
+            in_config: Some(in_config),
             contexts,
             watcher: RepoWatcher::default(),
+        }
+    }
+
+    /// Close the databases, so that a test can remove their folder.
+    #[cfg(test)]
+    pub fn close(&self) {
+        self.anywhere().cache().close();
+        if let Some(c) = &self.in_config {
+            c.db.close();
         }
     }
 
@@ -122,11 +133,6 @@ impl AppServices {
     /// The queue of timed pushes and commits.
     pub fn queue(&self) -> Result<Queue, String> {
         Ok(self.in_config()?.queue.clone())
-    }
-
-    /// The folder for copies that can be loaded again.
-    pub fn cache_dir(&self) -> Option<PathBuf> {
-        self.cache_dir.clone()
     }
 
     /// The watcher of the open repository.
@@ -163,5 +169,117 @@ impl AppServices {
     /// A context for git calls that need no repository.
     pub fn anywhere(&self) -> RepoCtx {
         self.contexts.anywhere()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    /// The files Git Manager 0.0.41 left in its config dir.
+    const FILES: [(&str, &str); 4] = [
+        (
+            "settings.json",
+            r#"{ "staleDays": 30, "theme": "dark", "repoIde": {},
+                 "forgeHosts": { "git.example.org": "gitlab" }, "someOldOne": true }"#,
+        ),
+        (
+            "repos.json",
+            r#"[{ "path": "C:/work/card", "name": "card" },
+                { "path": "C:/work/Zebra", "name": "Zebra" }]"#,
+        ),
+        (
+            "profiles.json",
+            r#"[{ "id": "p3", "label": "Work", "name": "Demo", "email": "demo@example.invalid" }]"#,
+        ),
+        (
+            "queue.json",
+            r#"{ "items": [
+                { "id": "a-1", "repo": "C:/work/card", "label": "Push main to origin",
+                  "action": { "type": "push", "branch": "main", "remote": "origin",
+                              "expect": "abc", "commit": null },
+                  "due": 4000000000, "created": 1700000000, "state": "pending", "message": null,
+                  "started": null, "finished": null, "group": "g", "step": 1, "steps": 2 },
+                { "id": "a-2", "repo": "C:/work/card", "label": "Commit on main: Hi",
+                  "action": { "type": "commit", "branch": "main", "message": "Hi", "tree": "def",
+                              "parent": null },
+                  "due": 1700000100, "created": 1700000000, "state": "failed",
+                  "message": "Moved.", "started": 1700000100, "finished": 1700000101,
+                  "group": null, "step": null, "steps": null }] }"#,
+        ),
+    ];
+
+    fn check(services: &AppServices) {
+        let settings = services.settings().unwrap();
+        assert_eq!((settings.stale_days, settings.theme.as_str()), (30, "dark"));
+        assert_eq!(settings.forge_hosts["git.example.org"], "gitlab");
+        assert!(
+            settings.refresh_on_focus,
+            "missing settings keep their defaults"
+        );
+        let repos = services.repositories().unwrap().list().unwrap();
+        let names: Vec<_> = repos.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["card", "Zebra"]);
+        let profiles = services.accounts().unwrap().list().unwrap();
+        assert_eq!((profiles[0].id.as_str(), profiles.len()), ("p3", 1));
+        assert_eq!(profiles[0].host, "github.com");
+        let queue = services.queue().unwrap();
+        assert!(queue.has_pending());
+        let before: serde_json::Value = serde_json::from_str(FILES[3].1).unwrap();
+        assert_eq!(
+            serde_json::to_value(queue.list().unwrap()).unwrap(),
+            before["items"]
+        );
+    }
+
+    #[test]
+    fn data_from_before_the_store_is_taken_over() {
+        let dir = std::env::temp_dir().join(format!("git-manager-services-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        for (name, text) in FILES {
+            fs::write(dir.join(name), text).unwrap();
+        }
+        let services = AppServices::with_config_dir(&dir);
+        check(&services);
+        for (name, text) in FILES {
+            assert!(!dir.join(name).exists(), "{name}");
+            let kept = fs::read_to_string(dir.join(format!("{name}.imported"))).unwrap();
+            assert_eq!(kept, text);
+        }
+        services.close();
+        // The next start.
+        let services = AppServices::with_config_dir(&dir);
+        check(&services);
+        services.close();
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_is_not_valid_stops_only_its_own_service() {
+        let dir = std::env::temp_dir().join(format!("git-manager-invalid-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        for (name, _) in FILES {
+            fs::write(dir.join(name), "{ nonsense").unwrap();
+        }
+        let services = AppServices::with_config_dir(&dir);
+        // As before the store: said for the lists, and the rest starts anew.
+        let error = services.repositories().unwrap().list().unwrap_err();
+        assert!(error.contains("repos.json is not valid"), "{error}");
+        assert!(services.accounts().unwrap().list().is_err());
+        assert!(services.queue().unwrap().list().unwrap().is_empty());
+        let mut settings = services.settings().unwrap();
+        assert_eq!(settings, Settings::default());
+        settings.stale_days = 7;
+        services.save_settings(&settings).unwrap();
+        assert_eq!(services.settings().unwrap().stale_days, 7);
+        for (name, _) in FILES {
+            assert!(dir.join(name).exists(), "{name} is left for repair");
+        }
+        services.close();
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

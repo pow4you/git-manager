@@ -11,8 +11,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use crate::core::shared::Shared;
 use crate::core::git;
+use crate::core::shared::Shared;
+use crate::core::store::Db;
 
 /// Runs git. [`GitCli`] runs the real program through `git.rs`; tests can record or answer
 /// calls instead.
@@ -123,6 +124,8 @@ pub struct RepoCtx {
     git: Arc<dyn GitRunner>,
     git_dir: Arc<Mutex<Option<PathBuf>>>,
     shared: Shared,
+    /// See [`RepoCtx::cache`].
+    cache: Db,
     /// See [`RepoCtx::interactive`].
     interactive: bool,
 }
@@ -141,6 +144,7 @@ impl RepoCtx {
             git,
             git_dir: Arc::default(),
             shared: Shared::default(),
+            cache: Db::default(),
             interactive: false,
         }
     }
@@ -164,6 +168,7 @@ impl RepoCtx {
     pub fn at(&self, folder: impl Into<PathBuf>) -> Self {
         Self {
             shared: self.shared.clone(),
+            cache: self.cache.clone(),
             interactive: self.interactive,
             ..Self::with_runner(folder, self.git.clone())
         }
@@ -173,6 +178,12 @@ impl RepoCtx {
     /// [`Shared`]).
     pub fn shared<T: Default + Send + Sync + 'static>(&self) -> Arc<T> {
         self.shared.get()
+    }
+
+    /// The app's `cache.db`: what the forges and remotes last said. A context made on its own
+    /// ([`RepoCtx::open`]) has one in memory.
+    pub fn cache(&self) -> &Db {
+        &self.cache
     }
 
     /// The work tree (or bare repository) folder.
@@ -296,9 +307,19 @@ impl RepoCtx {
 pub struct Contexts {
     open: Arc<Mutex<HashMap<PathBuf, RepoCtx>>>,
     shared: Shared,
+    cache: Db,
 }
 
 impl Contexts {
+    /// Contexts that keep copies of what the forges and remotes say in `cache`. The default
+    /// ones forget them with the app.
+    pub fn new(cache: Db) -> Self {
+        Self {
+            cache,
+            ..Self::default()
+        }
+    }
+
     /// The context of the repository at `path`.
     pub fn get(&self, path: impl AsRef<Path>) -> RepoCtx {
         let path = path.as_ref();
@@ -319,6 +340,7 @@ impl Contexts {
     fn new_at(&self, path: impl Into<PathBuf>) -> RepoCtx {
         RepoCtx {
             shared: self.shared.clone(),
+            cache: self.cache.clone(),
             ..RepoCtx::open(path)
         }
     }

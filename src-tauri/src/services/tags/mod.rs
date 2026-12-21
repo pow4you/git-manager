@@ -2,7 +2,7 @@
 //!
 //! The local tags come with the branch list (`branches::list`). What the remotes have comes from
 //! `git ls-remote --tags`, which asks the server; the answer is kept in
-//! `<git dir>/git-manager/remote-tags.json` and asked again after each full fetch, a push or a
+//! `cache.db` and asked again after each full fetch, a push or a
 //! remote delete, and when the Tags section's refresh button is pressed. So the marks for
 //! local-only and remote-only tags show up without a network call.
 //!
@@ -12,10 +12,12 @@
 
 use std::collections::BTreeMap;
 
+use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::core::repo_state::{ensure_idle, now, read_json, write_json};
+use crate::core::repo_state::{ensure_idle, now};
+use crate::core::store::repo_key;
 use crate::services::undo::{self, RefChange};
 
 /// The tags one remote has: name to the object it points at (a tag object for annotated tags).
@@ -35,8 +37,26 @@ pub struct RemoteTags {
 /// Environment for calls nobody asked for: no sign-in window.
 const QUIET: &[(&str, &str)] = &[("GCM_INTERACTIVE", "never")];
 
-fn cache_file(ctx: &RepoCtx) -> Result<std::path::PathBuf, String> {
-    Ok(ctx.state_dir()?.join("remote-tags.json"))
+/// The last answer that was kept, if any.
+fn load(ctx: &RepoCtx) -> Result<Option<RemoteTags>, String> {
+    ctx.cache().read(|c| {
+        let sql = "SELECT tags FROM remote_tags WHERE repo = ?1";
+        let text: Option<String> = c
+            .query_row(sql, [repo_key(ctx.path())], |r| r.get(0))
+            .optional()?;
+        Ok(text.map(|t| serde_json::from_str(&t)).transpose()?)
+    })
+}
+
+/// Keep an answer.
+fn save(ctx: &RepoCtx, tags: &RemoteTags) -> Result<(), String> {
+    ctx.cache().change(|tx| {
+        tx.execute(
+            "INSERT OR REPLACE INTO remote_tags (repo, tags) VALUES (?1, ?2)",
+            (repo_key(ctx.path()), serde_json::to_string(tags)?),
+        )?;
+        Ok(())
+    })
 }
 
 /// Local tags: name to object.
@@ -66,10 +86,7 @@ fn parse_ls_remote(out: &str) -> BTreeMap<String, String> {
 
 /// The last answer of the remotes, with the local tags as they are now. No network.
 pub fn remote_tags(ctx: &RepoCtx) -> RemoteTags {
-    let mut cached: RemoteTags = cache_file(ctx)
-        .ok()
-        .and_then(|f| read_json(&f))
-        .unwrap_or_default();
+    let mut cached = load(ctx).ok().flatten().unwrap_or_default();
     cached.local = local(ctx);
     cached
 }
@@ -102,9 +119,8 @@ pub fn refresh(ctx: &RepoCtx) -> RemoteTags {
     for (remote, e) in &tags.errors {
         log::warn!("git ls-remote --tags {remote} failed: {e}");
     }
-    match cache_file(ctx).and_then(|f| write_json(&f, &tags)) {
-        Ok(()) => {}
-        Err(e) => log::warn!("could not keep the remote tags: {e}"),
+    if let Err(e) = save(ctx, &tags) {
+        log::warn!("could not keep the remote tags: {e}");
     }
     tags
 }

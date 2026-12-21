@@ -1,23 +1,21 @@
 //! Account profiles (name, email, a GitHub or GitLab login) and which one a repository uses.
 //!
-//! Profiles are kept in `profiles.json` in the app config dir. Using a profile for a repo writes
+//! Profiles are kept in `app.db`. Using a profile for a repo writes
 //! the repo's own git config: `user.name`, `user.email` and `credential.https://<host>.username`.
 //! The last one makes Git Credential Manager pick that account for pushes and for the token the
 //! app uses for the forge's API, so no secret is stored by the app. The profile a repo uses is
 //! not stored separately; it is the profile whose fields match the repo's effective config.
 //!
-//! [`Accounts`] is the saved profiles in one config dir. What reads or writes a repository's
+//! [`Accounts`] is the saved profiles. What reads or writes a repository's
 //! config takes its `&RepoCtx`. Signing in to a new account is in [`sign_in`].
 
 pub mod sign_in;
 
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-
+use rusqlite::{Connection, Transaction};
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::{Contexts, RepoCtx};
+use crate::core::store::{Db, Problem};
 use crate::services::forge::{self, auth::credential_key};
 use sign_in::valid_login;
 
@@ -75,26 +73,35 @@ pub struct Identity {
     pub profile: Option<String>,
 }
 
-/// `profiles.json` in the config dir.
-fn store(dir: &Path) -> PathBuf {
-    dir.join("profiles.json")
+/// The saved profiles, in the order they were added; empty when none were saved yet.
+fn load(c: &Connection) -> Result<Vec<Profile>, Problem> {
+    let mut q = c.prepare(
+        "SELECT id, label, name, email, login, host FROM profile ORDER BY position",
+    )?;
+    let rows = q.query_map([], |r| {
+        Ok(Profile {
+            id: r.get(0)?,
+            label: r.get(1)?,
+            name: r.get(2)?,
+            email: r.get(3)?,
+            login: r.get(4)?,
+            host: r.get(5)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// The saved profiles; empty when none were saved yet.
-fn load(dir: &Path) -> Result<Vec<Profile>, String> {
-    let path = store(dir);
-    if !path.exists() {
-        return Ok(Vec::new());
+/// Make `list` the saved profiles.
+fn write(tx: &Transaction, list: &[Profile]) -> Result<(), Problem> {
+    tx.execute("DELETE FROM profile", [])?;
+    let mut q = tx.prepare(
+        "INSERT INTO profile (id, label, name, email, login, host)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+    )?;
+    for p in list {
+        q.execute((&p.id, &p.label, &p.name, &p.email, &p.login, &p.host))?;
     }
-    let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    serde_json::from_str(&text).map_err(|e| format!("{} is not valid: {e}", path.display()))
-}
-
-/// Write the profiles.
-fn save(dir: &Path, list: &[Profile]) -> Result<(), String> {
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let text = serde_json::to_string_pretty(list).map_err(|e| e.to_string())?;
-    fs::write(store(dir), text).map_err(|e| e.to_string())
+    Ok(())
 }
 
 /// Check that a profile has a label, a name and a plausible email.
@@ -122,29 +129,30 @@ fn validate(ctx: &RepoCtx, p: &Profile) -> Result<(), String> {
     Ok(())
 }
 
-/// The saved profiles in one config dir (`profiles.json`).
+/// The saved profiles, in `app.db`.
 #[derive(Clone)]
 pub struct Accounts {
-    dir: PathBuf,
+    db: Db,
     /// For the hosts Settings names (see [`forge::kind_of`]).
     contexts: Contexts,
-    /// Held while the file is read, changed and written, so two changes cannot overlap.
-    changing: Arc<Mutex<()>>,
 }
 
 impl Accounts {
-    /// The profiles in `dir`, the app's config dir.
-    pub fn new(dir: impl Into<PathBuf>, contexts: Contexts) -> Self {
-        Self {
-            dir: dir.into(),
-            contexts,
-            changing: Arc::default(),
-        }
+    /// The profiles in `db`.
+    pub fn new(db: Db, contexts: Contexts) -> Self {
+        Self { db, contexts }
+    }
+
+    /// The database, with the profiles from before the store in it.
+    fn db(&self) -> Result<&Db, String> {
+        self.db
+            .import("profiles.json", |tx, list: Vec<Profile>| write(tx, &list))?;
+        Ok(&self.db)
     }
 
     /// The saved profiles; empty when none were saved yet.
     pub fn list(&self) -> Result<Vec<Profile>, String> {
-        load(&self.dir)
+        self.db()?.read(load)
     }
 
     /// Change the list and write it; returns the new list.
@@ -152,11 +160,12 @@ impl Accounts {
         &self,
         f: impl FnOnce(&mut Vec<Profile>) -> Result<(), String>,
     ) -> Result<Vec<Profile>, String> {
-        let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
-        let mut list = load(&self.dir)?;
-        f(&mut list)?;
-        save(&self.dir, &list)?;
-        Ok(list)
+        self.db()?.change(|tx| {
+            let mut list = load(tx)?;
+            f(&mut list)?;
+            write(tx, &list)?;
+            Ok(list)
+        })
     }
 
     /// Add a profile (empty id) or replace the one with the same id; returns the list.

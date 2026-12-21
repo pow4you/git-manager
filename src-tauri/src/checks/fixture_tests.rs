@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::checks::test_git::{sh, sh_env};
 use crate::core::repo_ctx::{Contexts, RepoCtx};
+use crate::core::store::Db;
 use crate::services::accounts::{self, Accounts};
 use crate::services::{branches, forge, undo};
 use crate::services::branches::cleanup;
@@ -1340,7 +1341,7 @@ fn profile(label: &str, login: &str) -> accounts::Profile {
 #[test]
 fn profiles_are_stored_and_applied_per_repo() {
     let f = plain_repo();
-    let saved = Accounts::new(f.root.join("config"), Default::default());
+    let saved = Accounts::new(Db::app(&f.root.join("config")), Default::default());
     let ctx = f.ctx();
     let list = saved.save(profile("Work", "work-login")).unwrap();
     let list2 = saved.save(profile("Personal", "")).unwrap();
@@ -1585,7 +1586,7 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     );
 
     // Without a GitHub login the rest of the app works; PRs are just not loaded.
-    let st = forge::status(&f.ctx(), None);
+    let st = forge::status(&f.ctx());
     assert_eq!(
         st.repo.as_ref().map(|r| r.web_url.as_str()),
         Some("https://github.com/lea/demo")
@@ -1596,7 +1597,7 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     // SAFETY: only this test reads or writes this variable.
     unsafe { std::env::set_var("GIT_MANAGER_GITHUB_API", &base) };
     accounts::apply(&f.ctx(), &profile("Work", "test-login")).unwrap();
-    let st = forge::status(&f.ctx(), None);
+    let st = forge::status(&f.ctx());
     assert!(st.error.is_none(), "{:?}", st.error);
     assert_eq!(st.login.as_deref(), Some("test-login"));
     assert_eq!(st.prs.len(), 1);
@@ -1673,7 +1674,7 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     assert_eq!(rev_of(&f, "HEAD"), fork_tip);
     assert_eq!(sh(&f.work, &["symbolic-ref", "--short", "HEAD"]), "pr-4");
     sh(&f.work, &["checkout", "-q", "mixed"]);
-    forge::status(&f.ctx(), None);
+    forge::status(&f.ctx());
     assert!(
         sh(&f.work, &["for-each-ref", "refs/pull/"]).is_empty(),
         "closed requests' heads are deleted"
@@ -1809,8 +1810,7 @@ fn gitlab_merge_requests_pipelines_and_the_disk_cache() {
     let id = accounts::identity(&f.ctx(), &[accounts::Profile { id: "p1".into(), ..p.clone() }]);
     assert_eq!((id.host.as_str(), id.profile.as_deref()), ("gitlab.com", Some("p1")));
 
-    let cache = f.root.join("cache");
-    let st = forge::status(&f.ctx(), Some(&cache));
+    let st = forge::status(&f.ctx());
     assert!(st.error.is_none(), "{:?}", st.error);
     let fr = st.repo.clone().unwrap();
     assert_eq!((fr.kind, fr.owner.as_str(), fr.name.as_str()), (forge::Kind::Gitlab, "team/web", "demo"));
@@ -1823,7 +1823,7 @@ fn gitlab_merge_requests_pipelines_and_the_disk_cache() {
     assert_eq!(by_branch.get("search"), Some(&"failure"));
 
     // Asking again sends the ETag; the 304 gives the same merge requests.
-    let again = forge::status(&f.ctx(), Some(&cache));
+    let again = forge::status(&f.ctx());
     assert_eq!(not_modified.load(std::sync::atomic::Ordering::SeqCst), 1);
     assert_eq!(again.prs, st.prs);
 
@@ -1884,7 +1884,7 @@ fn gitlab_merge_requests_pipelines_and_the_disk_cache() {
         &f.work,
         &["config", "--add", "credential.helper", "!f() { echo username=gl-login; echo password=wrong; }; f"],
     );
-    let failed = forge::status(&f.ctx(), Some(&cache));
+    let failed = forge::status(&f.ctx());
     assert!(failed.error.as_deref().unwrap().contains("did not accept"), "{:?}", failed.error);
     assert!(failed.stale);
     assert_eq!(failed.prs, st.prs);
@@ -2592,7 +2592,7 @@ fn origin_rev(f: &Fixture, r: &str) -> Option<String> {
 #[test]
 fn drip_feed_pushes_one_commit_at_a_time_and_stops_when_the_branch_moves() {
     let (f, dir, [c1, c2, _c3]) = timed_repo();
-    let (queue, ctx) = (Queue::new(dir, Contexts::default()), f.ctx());
+    let (queue, ctx) = (Queue::new(Db::app(&dir), Contexts::default()), f.ctx());
     let src = queue::drip_source(&ctx, "timed").unwrap();
     assert_eq!(src.remote, "origin");
     assert_eq!(src.commits.len(), 3);
@@ -2654,7 +2654,7 @@ fn drip_feed_pushes_one_commit_at_a_time_and_stops_when_the_branch_moves() {
 #[test]
 fn scheduled_commit_uses_what_was_staged_and_refuses_a_moved_branch() {
     let (f, dir, [_, _, c3]) = timed_repo();
-    let (queue, ctx) = (Queue::new(dir, Contexts::default()), f.ctx());
+    let (queue, ctx) = (Queue::new(Db::app(&dir), Contexts::default()), f.ctx());
     assert!(
         queue.add_commit(&ctx, "Later", now())
             .unwrap_err()

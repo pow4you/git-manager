@@ -1,5 +1,5 @@
-//! App: the app itself, not a repository. [`Application`] has its settings, logs and crash files
-//! in the config dir; with it come IDEs, updates of the tools the app runs, reports, and the
+//! App: the app itself, not a repository. [`Application`] has its settings, and its logs and
+//! crash files in the config dir; with it come IDEs, updates of the tools the app runs, reports, and the
 //! title bar's colors. See `README.md`.
 
 pub mod feedback;
@@ -14,6 +14,7 @@ use serde::Serialize;
 
 use crate::core::logging;
 use crate::core::repo_ctx::{Contexts, RepoCtx};
+use crate::core::store::Db;
 use settings::{ResolvedIde, Settings};
 
 /// The facts shown in Settings › About.
@@ -34,19 +35,21 @@ pub struct AboutInfo {
 #[derive(Clone)]
 pub struct Application {
     dir: PathBuf,
+    db: Db,
     contexts: Contexts,
 }
 
 impl Application {
-    /// The app with its files in `dir`, the config dir.
-    pub fn new(dir: impl Into<PathBuf>, contexts: Contexts) -> Self {
+    /// The app with its files in `dir`, the config dir, and its settings in `db`.
+    pub fn new(dir: impl Into<PathBuf>, db: Db, contexts: Contexts) -> Self {
         Self {
             dir: dir.into(),
+            db,
             contexts,
         }
     }
 
-    /// The config dir (settings, repositories, profiles, queue and logs).
+    /// The config dir (`app.db`, logs and crash files).
     pub fn config_dir(&self) -> &Path {
         &self.dir
     }
@@ -58,12 +61,12 @@ impl Application {
 
     /// The saved settings.
     pub fn settings(&self) -> Settings {
-        settings::load(&self.dir)
+        settings::load(&self.db)
     }
 
     /// Validate and save the settings, then log at the level they name.
     pub fn save_settings(&self, new: &Settings) -> Result<Settings, String> {
-        let saved = settings::save(&self.dir, new)?;
+        let saved = settings::save(&self.db, new)?;
         logging::set_level(Some(&saved.log_level));
         log::info!("settings saved");
         Ok(saved)

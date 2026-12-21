@@ -1,12 +1,13 @@
-//! App settings, stored as `settings.json` in the app config dir. Values for one repository are
-//! keyed by its path (compared case-insensitively on Windows).
+//! App settings, kept in `app.db`, one row per setting. Values for one repository are keyed by
+//! its path (compared case-insensitively on Windows).
 
 use std::collections::BTreeMap;
-use std::fs;
-use std::path::{Path, PathBuf};
 
+use rusqlite::Transaction;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
+use crate::core::store::{Db, Problem};
 use crate::services::branches::branching::{self, RepoBranching};
 use crate::services::app::ide::{self, IdeChoice};
 
@@ -43,7 +44,7 @@ fn classic() -> String {
 /// The palettes the frontend has (src/palettes.css).
 const PALETTES: [&str; 5] = ["classic", "graphite", "paper", "harbor", "violet"];
 
-/// Everything in Settings, as saved in `settings.json`. Missing keys load as their defaults,
+/// Everything in Settings, as saved. Missing keys load as their defaults,
 /// so files from older versions keep working.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -146,22 +147,45 @@ impl Default for Settings {
     }
 }
 
-/// The settings file in the config dir.
-fn store(dir: &Path) -> PathBuf {
-    dir.join("settings.json")
+/// Read the settings; ones that are not saved keep their defaults, and all do when what is
+/// saved cannot be read.
+pub fn load(db: &Db) -> Settings {
+    import(db);
+    let rows = db.read(|c| {
+        let mut q = c.prepare("SELECT name, value FROM setting")?;
+        let rows = q.query_map([], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?;
+        let mut all = Map::new();
+        for row in rows {
+            let (name, value) = row?;
+            all.insert(name, serde_json::from_str(&value)?);
+        }
+        Ok(serde_json::from_value(Value::Object(all))?)
+    });
+    rows.unwrap_or_else(|e| {
+        log::warn!("could not read the settings, using the defaults: {e}");
+        Settings::default()
+    })
 }
 
-/// Read the settings; a missing or unreadable file gives the defaults, and missing keys keep
-/// their defaults.
-pub fn load(dir: &Path) -> Settings {
-    fs::read_to_string(store(dir))
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+/// Read `settings.json`, from before the store. One that is not valid counts as none.
+fn import(db: &Db) {
+    if let Err(e) = db.import("settings.json", |tx, all| write(tx, &all)) {
+        log::warn!("the settings from before were not taken over: {e}");
+    }
+}
+
+/// Make these the only settings that are saved.
+fn write(tx: &Transaction, all: &Map<String, Value>) -> Result<(), Problem> {
+    tx.execute("DELETE FROM setting", [])?;
+    let mut q = tx.prepare("INSERT INTO setting (name, value) VALUES (?1, ?2)")?;
+    for (name, value) in all {
+        q.execute((name, value.to_string()))?;
+    }
+    Ok(())
 }
 
 /// Validate and write the settings, dropping empty per-repo overrides. Returns what was saved.
-pub fn save(dir: &Path, s: &Settings) -> Result<Settings, String> {
+pub fn save(db: &Db, s: &Settings) -> Result<Settings, String> {
     if !(1..=3650).contains(&s.stale_days) {
         return Err("Stale age must be between 1 and 3650 days.".into());
     }
@@ -191,9 +215,11 @@ pub fn save(dir: &Path, s: &Settings) -> Result<Settings, String> {
         return Err(p);
     }
     s.forge_hosts = clean_hosts(&s.forge_hosts)?;
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let text = serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?;
-    fs::write(store(dir), text).map_err(|e| e.to_string())?;
+    import(db);
+    let Value::Object(all) = serde_json::to_value(&s).map_err(|e| e.to_string())? else {
+        unreachable!("settings are a struct");
+    };
+    db.change(|tx| write(tx, &all))?;
     Ok(s)
 }
 
@@ -266,6 +292,8 @@ pub fn resolve(s: &Settings, repo: &str, detected: &[ide::Ide]) -> ResolvedIde {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn choice(id: &str) -> IdeChoice {
@@ -281,18 +309,19 @@ mod tests {
     fn defaults_save_and_resolve() {
         let dir = std::env::temp_dir().join(format!("gm-settings-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        let s = load(&dir);
+        let s = load(&Db::app(&dir));
         assert_eq!(s, Settings::default());
-        // Old or partial files keep the defaults for missing keys.
+        // The file from before the store is taken over; missing keys keep their defaults.
         fs::create_dir_all(&dir).unwrap();
-        fs::write(store(&dir), r#"{"staleDays": 30}"#).unwrap();
-        let s = load(&dir);
+        fs::write(dir.join("settings.json"), r#"{"staleDays": 30}"#).unwrap();
+        let db = Db::app(&dir);
+        let s = load(&db);
         assert_eq!((s.stale_days, s.refresh_on_focus), (30, true));
 
         let mut s = Settings::default();
         assert!(
             save(
-                &dir,
+                &db,
                 &Settings {
                     stale_days: 0,
                     ..s.clone()
@@ -304,23 +333,23 @@ mod tests {
             theme: "blue".into(),
             ..s.clone()
         };
-        assert!(save(&dir, &blue).is_err());
+        assert!(save(&db, &blue).is_err());
         let neon = Settings {
             palette: "neon".into(),
             ..s.clone()
         };
-        assert!(save(&dir, &neon).is_err());
+        assert!(save(&db, &neon).is_err());
         let loud = Settings {
             log_level: "loud".into(),
             ..s.clone()
         };
-        assert!(save(&dir, &loud).is_err());
-        assert_eq!(load(&dir).theme, "system");
-        assert_eq!(load(&dir).palette, "classic");
+        assert!(save(&db, &loud).is_err());
+        assert_eq!(load(&db).theme, "system");
+        assert_eq!(load(&db).palette, "classic");
         s.ide = Some(choice("vscode"));
         s.repo_ide.insert("C:/work/card".into(), choice("webstorm"));
-        save(&dir, &s).unwrap();
-        let s = load(&dir);
+        save(&db, &s).unwrap();
+        let s = load(&db);
         let detected = vec![ide::Ide {
             id: "zed".into(),
             name: "Zed".into(),

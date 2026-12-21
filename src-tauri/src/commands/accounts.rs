@@ -138,6 +138,7 @@ mod tests {
             ),
             Err(json!("\"not a login\" is not a login."))
         );
+        drop(app);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -1,26 +1,27 @@
 //! Timed work: pushes and commits queued for a set time, and drip-feed pushes (one commit of a
-//! branch at a time). The queue lives in `<config dir>/queue.json` and is shared by the open
-//! app (a background thread) and the headless `--run-queue` mode that Windows Task Scheduler
-//! starts while the app is closed. A lock file guards each read-modify-write; it is never held
+//! branch at a time). The queue lives in `app.db` and is shared by the open app (a background
+//! thread) and the headless `--run-queue` mode that Windows Task Scheduler starts while the app
+//! is closed. Each change is one transaction, which the other process waits for; none is open
 //! while git runs.
 //!
 //! Every item records what it expects to find: a push the branch tip at scheduling time, a
 //! commit the commit it goes on top of. If that changed, the item fails with the reason and
 //! stays in the queue. Nothing is ever forced.
 //!
-//! A [`Queue`] is the queue in one config dir. What reads a repository takes its `&RepoCtx`;
+//! A [`Queue`] is the queue in one database. What reads a repository takes its `&RepoCtx`;
 //! a queued item runs in a context for the repository it names.
 
-use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
+use rusqlite::{Connection, Transaction, params};
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::{Contexts, RepoCtx};
-use crate::core::repo_state::{current_branch, now, read_json, write_json};
+use crate::core::repo_state::{current_branch, now};
+use crate::core::store::{Db, Problem};
 
 /// The app identifier from tauri.conf.json; the headless mode derives the config dir from it.
 pub const IDENTIFIER: &str = "dev.lea.gitmanager";
@@ -109,9 +110,9 @@ pub struct Item {
     pub steps: Option<u32>,
 }
 
-/// The queue file's content.
-#[derive(Serialize, Deserialize, Debug, Default)]
-struct Store {
+/// What `queue.json` held, before the store.
+#[derive(Deserialize)]
+struct QueueFile {
     /// Every item.
     items: Vec<Item>,
 }
@@ -137,54 +138,80 @@ pub fn now_secs() -> i64 {
     now()
 }
 
-/// `queue.json` in the config dir.
-fn store_path(dir: &Path) -> PathBuf {
-    dir.join("queue.json")
-}
-
-/// Exclusive lock on the queue file, released on drop.
-struct Lock(PathBuf);
-
-impl Drop for Lock {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
-
-/// Take the queue lock (`queue.lock`), waiting up to five seconds and breaking a lock older
-/// than a minute (left by a crash).
-fn lock(dir: &Path) -> Result<Lock, String> {
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let path = dir.join("queue.lock");
-    for _ in 0..200 {
-        match OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(_) => return Ok(Lock(path)),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                // Locks are held for milliseconds; an old one was left by a crash.
-                let old = std::fs::metadata(&path)
-                    .and_then(|m| m.modified())
-                    .ok()
-                    .and_then(|t| t.elapsed().ok())
-                    .is_some_and(|age| age > Duration::from_secs(60));
-                if old {
-                    let _ = std::fs::remove_file(&path);
-                } else {
-                    std::thread::sleep(Duration::from_millis(25));
-                }
-            }
-            Err(e) => return Err(e.to_string()),
+impl State {
+    /// Its name in the database, the same as in the frontend.
+    fn name(self) -> &'static str {
+        match self {
+            State::Pending => "pending",
+            State::Running => "running",
+            State::Done => "done",
+            State::Failed => "failed",
         }
     }
-    Err("The queue is busy; try again.".into())
+
+    fn named(name: &str) -> Result<Self, Problem> {
+        [State::Pending, State::Running, State::Done, State::Failed]
+            .into_iter()
+            .find(|s| s.name() == name)
+            .ok_or_else(|| format!("The queue has an item in an unknown state ({name}).").into())
+    }
 }
 
-/// Read-modify-write the queue under the lock.
-fn update<T>(dir: &Path, f: impl FnOnce(&mut Vec<Item>) -> Result<T, String>) -> Result<T, String> {
-    let _lock = lock(dir)?;
-    let mut store: Store = read_json(&store_path(dir)).unwrap_or_default();
-    let out = f(&mut store.items)?;
-    write_json(&store_path(dir), &store)?;
-    Ok(out)
+/// Every queued item, in the order they were added.
+fn load(c: &Connection) -> Result<Vec<Item>, Problem> {
+    let mut q = c.prepare(
+        "SELECT id, repo, label, action, due, created, state, message, started, finished,
+                series, step, steps
+         FROM queue_item ORDER BY position",
+    )?;
+    let mut rows = q.query([])?;
+    let mut items = Vec::new();
+    while let Some(r) = rows.next()? {
+        items.push(Item {
+            id: r.get(0)?,
+            repo: r.get(1)?,
+            label: r.get(2)?,
+            action: serde_json::from_str(&r.get::<_, String>(3)?)?,
+            due: r.get(4)?,
+            created: r.get(5)?,
+            state: State::named(&r.get::<_, String>(6)?)?,
+            message: r.get(7)?,
+            started: r.get(8)?,
+            finished: r.get(9)?,
+            group: r.get(10)?,
+            step: r.get(11)?,
+            steps: r.get(12)?,
+        });
+    }
+    Ok(items)
+}
+
+/// Make `items` the queue.
+fn write(tx: &Transaction, items: &[Item]) -> Result<(), Problem> {
+    tx.execute("DELETE FROM queue_item", [])?;
+    let mut q = tx.prepare(
+        "INSERT INTO queue_item (id, repo, label, action, due, created, state, message, started,
+                                 finished, series, step, steps)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+    )?;
+    for i in items {
+        q.execute(params![
+            i.id,
+            i.repo,
+            i.label,
+            serde_json::to_string(&i.action)?,
+            i.due,
+            i.created,
+            i.state.name(),
+            i.message,
+            i.started,
+            i.finished,
+            i.group,
+            i.step,
+            i.steps,
+        ])?;
+    }
+    Ok(())
 }
 
 /// A new item id, unique within the session (through `made`) and across processes.
@@ -221,10 +248,10 @@ pub struct QueueState {
     pub scheduler: Scheduler,
 }
 
-/// The queue in one config dir (`queue.json`), shared by the open app and the headless mode.
+/// The queue, in `app.db`, shared by the open app and the headless mode.
 #[derive(Clone)]
 pub struct Queue {
-    dir: PathBuf,
+    db: Db,
     /// Where items get the context of the repository they name.
     contexts: Contexts,
     /// How many ids this session made.
@@ -234,10 +261,10 @@ pub struct Queue {
 }
 
 impl Queue {
-    /// The queue in `dir`, the app's config dir, running items in `contexts`.
-    pub fn new(dir: impl Into<PathBuf>, contexts: Contexts) -> Self {
+    /// The queue in `db`, running items in `contexts`.
+    pub fn new(db: Db, contexts: Contexts) -> Self {
         Self {
-            dir: dir.into(),
+            db,
             contexts,
             made: Arc::default(),
             scheduler: true,
@@ -251,6 +278,32 @@ impl Queue {
             scheduler: false,
             ..self
         }
+    }
+
+    /// The database, with the queue from before the store in it. A file that is not valid
+    /// counts as an empty queue.
+    fn db(&self) -> &Db {
+        let import = self
+            .db
+            .import("queue.json", |tx, old: QueueFile| write(tx, &old.items));
+        if let Err(e) = import {
+            log::warn!("the queue from before was not taken over: {e}");
+        }
+        &self.db
+    }
+
+    /// Change the queue with `f`. No other change, here or in another process, happens between
+    /// what `f` sees and what it leaves.
+    fn update<T>(&self, f: impl FnOnce(&mut Vec<Item>) -> Result<T, String>) -> Result<T, String> {
+        self.db().change(|tx| {
+            let before = load(tx)?;
+            let mut items = before.clone();
+            let out = f(&mut items)?;
+            if items != before {
+                write(tx, &items)?;
+            }
+            Ok(out)
+        })
     }
 
     /// The queue and its scheduled task, kept in step: what the frontend shows after every
@@ -289,7 +342,7 @@ impl Queue {
     /// All items: pending and running first by due time, then finished ones, newest first.
     /// Finished items older than a week are dropped.
     pub fn list(&self) -> Result<Vec<Item>, String> {
-        update(&self.dir, |items| {
+        self.update(|items| {
             let cutoff = now() - KEEP_DONE_SECS;
             items.retain(|i| i.state != State::Done || i.finished.unwrap_or(i.due) >= cutoff);
             let mut out = items.clone();
@@ -302,10 +355,10 @@ impl Queue {
         })
     }
 
-    /// Whether anything is pending or running, without taking the lock.
+    /// Whether anything is pending or running, without waiting for a change.
     pub fn has_pending(&self) -> bool {
-        read_json::<Store>(&store_path(&self.dir)).is_some_and(|s| {
-            s.items
+        self.db().read(load).is_ok_and(|items| {
+            items
                 .iter()
                 .any(|i| matches!(i.state, State::Pending | State::Running))
         })
@@ -377,7 +430,7 @@ impl Queue {
             },
             due,
         );
-        update(&self.dir, |items| {
+        self.update(|items| {
             items.push(item.clone());
             Ok(item)
         })
@@ -496,7 +549,7 @@ impl Queue {
                 item
             })
             .collect();
-        update(&self.dir, |all| {
+        self.update(|all| {
             all.extend(items.iter().cloned());
             Ok(items)
         })
@@ -531,7 +584,7 @@ impl Queue {
         );
         // Keep the staged tree alive until the commit is made (git gc prunes unreachable objects).
         ctx.run(&["update-ref", &keep_ref(&item.id), &tree])?;
-        update(&self.dir, |items| {
+        self.update(|items| {
             items.push(item.clone());
             Ok(item)
         })
@@ -548,7 +601,7 @@ fn drop_keep_ref(ctx: &RepoCtx, item: &Item) {
 impl Queue {
     /// Remove an item; with `rest_of_group`, also the later steps of its drip-feed.
     pub fn cancel(&self, id: &str, rest_of_group: bool) -> Result<(), String> {
-        let removed = update(&self.dir, |items| {
+        let removed = self.update(|items| {
             let item = items
                 .iter()
                 .find(|i| i.id == id)
@@ -578,7 +631,7 @@ impl Queue {
 
     /// Make an item due now (also to retry a failed one).
     pub fn make_due(&self, id: &str) -> Result<(), String> {
-        update(&self.dir, |items| {
+        self.update(|items| {
             let item = items
                 .iter_mut()
                 .find(|i| i.id == id)
@@ -597,7 +650,7 @@ impl Queue {
 
     /// Remove the items that ran successfully.
     pub fn clear_finished(&self) -> Result<(), String> {
-        update(&self.dir, |items| {
+        self.update(|items| {
             items.retain(|i| i.state != State::Done);
             Ok(())
         })
@@ -615,7 +668,7 @@ fn held(items: &[Item], item: &Item) -> bool {
 impl Queue {
     /// Take the next due item and mark it running.
     fn claim(&self, at: i64) -> Result<Option<Item>, String> {
-        update(&self.dir, |items| {
+        self.update(|items| {
             for i in items.iter_mut() {
                 if i.state == State::Running && i.started.is_some_and(|s| at - s > STALE_RUNNING_SECS) {
                     i.state = State::Failed;
@@ -640,7 +693,7 @@ impl Queue {
 
     /// Mark an item done or failed with the result's message.
     fn finish(&self, id: &str, result: &Result<String, String>) -> Result<(), String> {
-        update(&self.dir, |items| {
+        self.update(|items| {
             if let Some(i) = items.iter_mut().find(|i| i.id == id) {
                 i.state = if result.is_ok() {
                     State::Done
@@ -904,11 +957,7 @@ pub fn notify_outcomes(outcomes: &[Outcome], failures_only: bool) {
 }
 
 /// `git-manager --run-queue`: run what is due, notify, and keep the scheduled task in step.
-pub fn headless() {
-    let Some(dir) = config_dir_without_app() else {
-        return;
-    };
-    let queue = Queue::new(dir, Contexts::default());
+pub fn headless(queue: &Queue) {
     let outcomes = queue.run_due(now());
     notify_outcomes(&outcomes, false);
     queue.sync_scheduler();

@@ -1,7 +1,5 @@
 //! Commands of the forge group (`src/gateway/forge.ts`): GitHub and GitLab: sign-in, requests, pipelines and releases.
 
-use std::path::PathBuf;
-
 use tauri::{AppHandle, Emitter, Runtime, State};
 
 use crate::services::AppServices;
@@ -18,46 +16,43 @@ pub async fn forge_avatar(
     host: Option<String>,
     login: String,
 ) -> Result<Option<String>, String> {
-    let (ctx, dir) = (services.anywhere(), services.cache_dir());
+    let ctx = services.anywhere();
     let host = host.unwrap_or_default();
-    blocking(move || Ok(dir.and_then(|dir| hub::avatar(&ctx, &dir, &host, &login)))).await
+    blocking(move || Ok(hub::avatar(&ctx, &host, &login))).await
 }
 
 /// GitHub logins for the authors of the rows in view (`[hash, email]`), keyed by lower-case
-/// email. Cached on disk.
+/// email. Cached in `cache.db`.
 #[tauri::command]
 pub async fn author_logins(
     services: State<'_, AppServices>,
     repo: String,
     rows: Vec<[String; 2]>,
 ) -> Result<std::collections::BTreeMap<String, String>, String> {
-    let dir = services
-        .cache_dir()
-        .ok_or("The app's cache folder could not be found.")?;
     let ctx = services.repo(repo);
-    blocking(move || Ok(authors::logins(&dir, &ctx, &rows))).await
+    blocking(move || Ok(authors::logins(&ctx, &rows))).await
 }
 
 /// The forge state of the repository (GitHub or GitLab): remote, login, requests and checks.
 /// Never fails: when the forge cannot be reached, the result carries the reason and the last
-/// state saved on disk.
+/// state that was saved.
 #[tauri::command]
 pub async fn forge_status(
     services: State<'_, AppServices>,
     repo: String,
 ) -> Result<forge::ForgeStatus, String> {
-    let (ctx, cache) = (services.repo(repo), services.cache_dir());
-    blocking(move || Ok(forge::status(&ctx, cache.as_deref()))).await
+    let ctx = services.repo(repo);
+    blocking(move || Ok(forge::status(&ctx))).await
 }
 
-/// The last forge state saved on disk for the repository, shown while the fresh one loads.
+/// The last forge state saved for the repository, shown while the fresh one loads.
 #[tauri::command]
-pub fn cached_forge_status(
+pub async fn cached_forge_status(
     services: State<'_, AppServices>,
     repo: String,
-) -> Option<forge::ForgeStatus> {
-    let cache = services.cache_dir()?;
-    forge::cache::load(&cache, &PathBuf::from(repo))
+) -> Result<Option<forge::ForgeStatus>, String> {
+    let ctx = services.repo(repo);
+    blocking(move || Ok(forge::cache::load(&ctx))).await
 }
 
 /// Sign in as the repository's login, showing Git Credential Manager's window when it has no

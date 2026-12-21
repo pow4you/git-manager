@@ -44,6 +44,7 @@ tree-sitter-language-pack = "2.2"
 rubricator = { version = "0.7", features = ["all"] }
 notify-rust = "4.19.0"
 notify = "9"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 
 [dev-dependencies]
 # For the layer rules test (src/layer_rules.rs).

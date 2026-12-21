@@ -1,14 +1,14 @@
-//! The last good forge state of each repository, on disk, so a repository shows its requests
-//! and checks the moment it opens, and keeps showing them (with their age) when the forge
-//! cannot be reached.
+//! The last good forge state of each repository, in `cache.db`, so a repository shows its
+//! requests and checks the moment it opens, and keeps showing them (with their age) when the
+//! forge cannot be reached.
 
-use std::collections::hash_map::DefaultHasher;
-use std::fs;
-use std::hash::{Hash, Hasher};
-use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use rusqlite::OptionalExtension;
+
 use super::ForgeStatus;
+use crate::core::repo_ctx::RepoCtx;
+use crate::core::store::repo_key;
 
 /// Seconds since the Unix epoch.
 pub fn now() -> u64 {
@@ -18,36 +18,42 @@ pub fn now() -> u64 {
         .unwrap_or(0)
 }
 
-/// `<cache>/forge/<hash of the repo path>.json`.
-fn file(cache_dir: &Path, repo: &Path) -> PathBuf {
-    let mut h = DefaultHasher::new();
-    repo.to_string_lossy().to_lowercase().hash(&mut h);
-    cache_dir
-        .join("forge")
-        .join(format!("{:016x}.json", h.finish()))
-}
-
 /// Save a state that was just read from the forge (without its error).
-pub fn save(cache_dir: &Path, repo: &Path, st: &ForgeStatus) {
-    let path = file(cache_dir, repo);
+pub fn save(ctx: &RepoCtx, st: &ForgeStatus) {
     let saved = ForgeStatus {
         error: None,
         stale: false,
         ..st.clone()
     };
-    if let Some(dir) = path.parent()
-        && fs::create_dir_all(dir).is_ok()
-        && let Ok(text) = serde_json::to_string(&saved)
-        && let Err(e) = fs::write(&path, text)
-    {
-        log::debug!("could not save the forge state of {}: {e}", repo.display());
+    let result = ctx.cache().change(|tx| {
+        tx.execute(
+            "INSERT OR REPLACE INTO forge_status (repo, status) VALUES (?1, ?2)",
+            (repo_key(ctx.path()), serde_json::to_string(&saved)?),
+        )?;
+        Ok(())
+    });
+    if let Err(e) = result {
+        log::debug!(
+            "could not save the forge state of {}: {e}",
+            ctx.path().display()
+        );
     }
 }
 
 /// The last saved state, marked stale; None when there is none or it cannot be read.
-pub fn load(cache_dir: &Path, repo: &Path) -> Option<ForgeStatus> {
-    let text = fs::read_to_string(file(cache_dir, repo)).ok()?;
-    let mut st: ForgeStatus = serde_json::from_str(&text).ok()?;
+pub fn load(ctx: &RepoCtx) -> Option<ForgeStatus> {
+    let text: Option<String> = ctx
+        .cache()
+        .read(|c| {
+            let sql = "SELECT status FROM forge_status WHERE repo = ?1";
+            Ok(c.query_row(sql, [repo_key(ctx.path())], |r| r.get(0))
+                .optional()?)
+        })
+        .unwrap_or_else(|e| {
+            log::debug!("could not read a saved forge state: {e}");
+            None
+        });
+    let mut st: ForgeStatus = serde_json::from_str(&text?).ok()?;
     st.stale = true;
     Some(st)
 }
@@ -59,10 +65,8 @@ mod tests {
 
     #[test]
     fn a_saved_state_comes_back_stale() {
-        let dir = std::env::temp_dir().join(format!("gm-forge-cache-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        let repo = Path::new("/work/card");
-        assert!(load(&dir, repo).is_none());
+        let ctx = RepoCtx::open("/work/card");
+        assert!(load(&ctx).is_none());
         let st = ForgeStatus {
             repo: Some(ForgeRepo {
                 kind: Kind::Gitlab,
@@ -88,14 +92,16 @@ mod tests {
             fetched_at: Some(42),
             ..Default::default()
         };
-        save(&dir, repo, &st);
-        let back = load(&dir, repo).unwrap();
+        save(&ctx, &st);
+        let back = load(&ctx).unwrap();
         assert!(back.stale);
         assert_eq!(back.error, None);
         assert_eq!(back.fetched_at, Some(42));
         assert_eq!(back.prs, st.prs);
         assert_eq!(back.repo, st.repo);
-        assert!(load(&dir, Path::new("/work/other")).is_none());
-        let _ = fs::remove_dir_all(&dir);
+        assert!(load(&ctx.at("/work/other")).is_none());
+        // The next one replaces it.
+        save(&ctx, &ForgeStatus::default());
+        assert!(load(&ctx).unwrap().prs.is_empty());
     }
 }

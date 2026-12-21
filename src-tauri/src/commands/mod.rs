@@ -29,7 +29,7 @@ pub mod testing {
         INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets,
     };
     use tauri::webview::InvokeRequest;
-    use tauri::{Listener, WebviewWindow, WebviewWindowBuilder};
+    use tauri::{Listener, Manager, WebviewWindow, WebviewWindowBuilder};
 
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -121,6 +121,7 @@ pub mod testing {
 
     impl Drop for App {
         fn drop(&mut self) {
+            self.app.state::<AppServices>().close();
             if let Some(dir) = &self.config {
                 let _ = std::fs::remove_dir_all(dir);
             }

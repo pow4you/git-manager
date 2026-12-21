@@ -5,14 +5,14 @@
 pub mod cloning;
 pub mod hub;
 
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 
+use rusqlite::{Connection, Transaction};
 use serde::{Deserialize, Serialize};
 
-use crate::core::repo_ctx::Contexts;
 use crate::core::git;
+use crate::core::repo_ctx::Contexts;
+use crate::core::store::{Db, Problem};
 use crate::services::accounts::{self, Accounts, Profile};
 use crate::services::forge;
 
@@ -62,45 +62,57 @@ pub struct CloneRequest {
     pub options: cloning::Options,
 }
 
-/// The repository list in one config dir (`repos.json`).
+/// The saved list, by name; empty when nothing was saved yet.
+fn load(c: &Connection) -> Result<Vec<RepoEntry>, Problem> {
+    let mut q = c.prepare("SELECT path, name FROM repository ORDER BY position")?;
+    let rows = q.query_map([], |r| {
+        Ok(RepoEntry {
+            path: r.get(0)?,
+            name: r.get(1)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Make `list` the saved list.
+fn write(tx: &Transaction, list: &[RepoEntry]) -> Result<(), Problem> {
+    tx.execute("DELETE FROM repository", [])?;
+    // The list from before the store may name a folder twice.
+    let mut q = tx.prepare("INSERT OR IGNORE INTO repository (path, name) VALUES (?1, ?2)")?;
+    for r in list {
+        q.execute((&r.path, &r.name))?;
+    }
+    Ok(())
+}
+
+/// The repository list, in `app.db`.
 #[derive(Clone)]
 pub struct Repositories {
-    dir: PathBuf,
+    db: Db,
     contexts: Contexts,
     accounts: Accounts,
-    /// Held while the file is read, changed and written, so two changes cannot overlap.
-    changing: Arc<Mutex<()>>,
 }
 
 impl Repositories {
-    /// The list in `dir`, the app's config dir, with the profiles new repositories can use.
-    pub fn new(dir: impl Into<PathBuf>, contexts: Contexts, accounts: Accounts) -> Self {
+    /// The list in `db`, with the profiles new repositories can use.
+    pub fn new(db: Db, contexts: Contexts, accounts: Accounts) -> Self {
         Self {
-            dir: dir.into(),
+            db,
             contexts,
             accounts,
-            changing: Arc::default(),
         }
     }
 
-    fn store(&self) -> PathBuf {
-        self.dir.join("repos.json")
+    /// The database, with the list from before the store in it.
+    fn db(&self) -> Result<&Db, String> {
+        self.db
+            .import("repos.json", |tx, list: Vec<RepoEntry>| write(tx, &list))?;
+        Ok(&self.db)
     }
 
-    /// The saved list; empty when nothing was saved yet.
+    /// The saved list, by name; empty when nothing was saved yet.
     pub fn list(&self) -> Result<Vec<RepoEntry>, String> {
-        let path = self.store();
-        if !path.exists() {
-            return Ok(Vec::new());
-        }
-        let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        serde_json::from_str(&text).map_err(|e| format!("{} is not valid: {e}", path.display()))
-    }
-
-    fn save(&self, repos: &[RepoEntry]) -> Result<(), String> {
-        fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-        let text = serde_json::to_string_pretty(repos).map_err(|e| e.to_string())?;
-        fs::write(self.store(), text).map_err(|e| e.to_string())
+        self.db()?.read(load)
     }
 
     /// Add a folder. Any folder inside a work tree resolves to the work tree's top level.
@@ -117,23 +129,27 @@ impl Repositories {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| top.clone());
         let entry = RepoEntry { path: top, name };
-        let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
-        let mut repos = self.list()?;
-        if !repos.iter().any(|r| same_path(&r.path, &entry.path)) {
-            repos.push(entry.clone());
-            repos.sort_by_key(|r| r.name.to_lowercase());
-            self.save(&repos)?;
-            log::info!("added repository {}", entry.path);
-        }
+        let repos = self.db()?.change(|tx| {
+            let mut repos = load(tx)?;
+            if !repos.iter().any(|r| same_path(&r.path, &entry.path)) {
+                repos.push(entry.clone());
+                repos.sort_by_key(|r| r.name.to_lowercase());
+                write(tx, &repos)?;
+                log::info!("added repository {}", entry.path);
+            }
+            Ok(repos)
+        })?;
         Ok(AddedRepo { repos, entry })
     }
 
     /// Drop a repository from the list (its folder is left alone).
     pub fn remove(&self, path: &str) -> Result<Vec<RepoEntry>, String> {
-        let _changing = self.changing.lock().unwrap_or_else(|e| e.into_inner());
-        let mut repos = self.list()?;
-        repos.retain(|r| !same_path(&r.path, path));
-        self.save(&repos)?;
+        let repos = self.db()?.change(|tx| {
+            let mut repos = load(tx)?;
+            repos.retain(|r| !same_path(&r.path, path));
+            write(tx, &repos)?;
+            Ok(repos)
+        })?;
         log::info!("removed repository {path}");
         Ok(repos)
     }

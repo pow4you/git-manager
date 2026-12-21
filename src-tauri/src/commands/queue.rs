@@ -190,6 +190,7 @@ mod tests {
             ),
             Err(json!("Nothing is staged."))
         );
+        drop(app);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

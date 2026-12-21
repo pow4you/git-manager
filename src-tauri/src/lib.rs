@@ -6,8 +6,9 @@
 //! serializable result or an error string that the frontend shows in its error bar.
 //!
 //! [`services`] do the work, one folder per group; [`core`] is what they stand on: the git CLI,
-//! a repository's context, the shared state and the logs. App state lives in JSON files in the
-//! app config dir. [`core::logging`] writes leveled, rotating log files to `<config dir>/logs`
+//! a repository's context, the shared state, the databases and the logs. The app's data is in
+//! `app.db` in the config dir, and what can be loaded again in `cache.db` in the cache dir (see
+//! [`core::store`]). [`core::logging`] writes leveled, rotating log files to `<config dir>/logs`
 //! (see that module for levels and the `GIT_MANAGER_LOG` override), and [`core::redact`] masks
 //! credentials before anything is logged.
 //!
@@ -32,7 +33,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use checks::bench;
 use crate::core::{logging, redact};
-use services::app::{feedback, settings};
+use services::app::feedback;
 use services::{AppServices, queue};
 
 /// Run blocking git work off the main thread.
@@ -86,11 +87,15 @@ pub fn run() {
     }
     // Started by Windows Task Scheduler while the app is closed: run the queue, no window.
     if std::env::args().any(|a| a == "--run-queue") {
+        let services = AppServices::new();
         let dir = queue::config_dir_without_app();
-        let level = dir.as_deref().map(|d| settings::load(d).log_level);
+        let level = services.settings().ok().map(|s| s.log_level);
         logging::init(dir.as_deref(), logging::Process::Queue, level.as_deref());
         logging::install_panic_hook();
-        queue::headless();
+        match services.queue() {
+            Ok(queue) => queue::headless(&queue),
+            Err(e) => log::error!("the queue was not run: {e}"),
+        }
         log::info!("queue run finished");
         log::logger().flush();
         return;

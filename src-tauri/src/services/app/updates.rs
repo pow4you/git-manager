@@ -14,10 +14,12 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use rusqlite::OptionalExtension;
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::git;
+use crate::core::repo_state::now;
 
 /// How long a newest version read from GitHub counts as current.
 const FRESH: Duration = Duration::from_secs(6 * 3600);
@@ -179,7 +181,32 @@ struct Releases(Mutex<Vec<(String, Instant, Answer)>>);
 /// Tag and page of the newest release, if there is one.
 type Answer = Result<Option<(String, String)>, String>;
 
-/// [`latest_release`], remembered for [`FRESH`]; `force` asks again.
+/// The newest release asked for less than [`FRESH`] ago, by this or an earlier start of the app.
+fn kept(ctx: &RepoCtx, key: &str) -> Result<Option<Option<(String, String)>>, String> {
+    ctx.cache().read(|c| {
+        let sql = "SELECT tag, page FROM release WHERE source = ?1 AND asked BETWEEN ?2 AND ?3";
+        let fresh = (key, now() - FRESH.as_secs() as i64, now());
+        let row: Option<(String, String)> = c
+            .query_row(sql, fresh, |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
+        Ok(row.map(|(tag, page)| (!tag.is_empty()).then_some((tag, page))))
+    })
+}
+
+/// Keep an answer for the next start of the app.
+fn keep(ctx: &RepoCtx, key: &str, newest: &Option<(String, String)>) -> Result<(), String> {
+    let (tag, page) = newest.clone().unwrap_or_default();
+    ctx.cache().change(|tx| {
+        tx.execute(
+            "INSERT OR REPLACE INTO release (source, tag, page, asked) VALUES (?1, ?2, ?3, ?4)",
+            (key, tag, page, now()),
+        )?;
+        Ok(())
+    })
+}
+
+/// [`latest_release`], remembered for [`FRESH`]; `force` asks again. A failure is remembered
+/// only until the app closes.
 fn latest_cached(ctx: &RepoCtx, repo: &str, prereleases: bool, force: bool) -> Answer {
     let releases = ctx.shared::<Releases>();
     let key = format!("{repo}{}", if prereleases { " +pre" } else { "" });
@@ -193,9 +220,17 @@ fn latest_cached(ctx: &RepoCtx, repo: &str, prereleases: bool, force: bool) -> A
             return answer.clone();
         }
     }
+    if !force && let Ok(Some(newest)) = kept(ctx, repo_key) {
+        return Ok(newest);
+    }
     let answer = latest_release(repo, prereleases);
-    if let Err(e) = &answer {
-        log::info!("newest release of {repo}: {e}");
+    match &answer {
+        Ok(newest) => {
+            if let Err(e) = keep(ctx, repo_key, newest) {
+                log::debug!("could not keep the newest release of {repo}: {e}");
+            }
+        }
+        Err(e) => log::info!("newest release of {repo}: {e}"),
     }
     let mut cache = releases.0.lock().unwrap_or_else(|e| e.into_inner());
     cache.retain(|(r, ..)| r != repo_key);

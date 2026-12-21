@@ -38,7 +38,9 @@ const LEFT: &[(&str, usize)] = &[
     ("commands_with_work", 0),
     // Modules that read or write their own JSON files instead of going through the store (step
     // 4). See `JSON_ALLOWED` for the files that stay.
-    ("own_json_files", 7),
+    ("own_json_files", 0),
+    // Modules that open a database themselves: `core/store/` does (step 4).
+    ("databases_outside_store", 0),
     // Modules that run git with a bare path (`git::run(repo, ..)` and the like) instead of
     // through a `RepoCtx` (`ctx.run(..)`), which carries the runner tests can swap.
     ("git_calls_without_ctx", 0),
@@ -116,7 +118,8 @@ fn sources() -> Vec<Source> {
             if matches!(
                 rel.as_str(),
                 "checks/fixture_tests.rs" | "checks/test_git.rs" | "checks/layer_rules.rs"
-            ) {
+            ) || rel.ends_with("/tests.rs")
+            {
                 continue;
             }
             let text = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
@@ -263,9 +266,18 @@ fn own_json_files(files: &[Source]) -> Vec<String> {
     files
         .iter()
         .filter(|f| {
-            !f.path.starts_with("store/") && !JSON_ALLOWED.iter().any(|(n, _)| *n == f.path)
+            !f.path.starts_with("core/store/") && !JSON_ALLOWED.iter().any(|(n, _)| *n == f.path)
         })
         .filter(|f| io.is_match(&f.code) && json.is_match(&f.code))
+        .map(|f| f.path.clone())
+        .collect()
+}
+
+fn databases_outside_store(files: &[Source]) -> Vec<String> {
+    let opens = Regex::new(r"Connection::open|sqlite3?_open").unwrap();
+    files
+        .iter()
+        .filter(|f| !f.path.starts_with("core/store/") && opens.is_match(&f.code))
         .map(|f| f.path.clone())
         .collect()
 }
@@ -378,6 +390,11 @@ fn rule_own_json_files() {
 }
 
 #[test]
+fn rule_databases_outside_store() {
+    check("databases_outside_store", databases_outside_store(&sources()));
+}
+
+#[test]
 fn rule_contexts_of_their_own() {
     check("contexts_of_their_own", contexts_of_their_own(&sources()));
 }
@@ -452,6 +469,9 @@ fn reads_the_rules_on_samples() {
     );
     let thin = "#[tauri::command]\nasync fn a(repo: String) -> Result<(), String> {\n    let p = path(repo);\n    blocking(move || x::a(&p)).await\n}";
     let busy = "#[tauri::command]\nasync fn b(repo: String) -> Result<(), String> {\n    if repo.is_empty() { return Ok(()); }\n    blocking(move || x::b()).await\n}";
+    let opens = "let c = Connection::open(path)?;";
+    assert_eq!(databases_outside_store(&src("x.rs", opens)).len(), 1);
+    assert_eq!(databases_outside_store(&src("core/store/mod.rs", opens)).len(), 0);
     let own = "fn f(p: &Path) { RepoCtx::open(p).run(&[]) }";
     assert_eq!(contexts_of_their_own(&src("services/tags/mod.rs", own)).len(), 1);
     let given = "fn f(c: &RepoCtx, p: &Path) { c.at(p).run(&[]) }";

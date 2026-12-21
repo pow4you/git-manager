@@ -22,7 +22,6 @@ pub mod releases;
 pub mod requests;
 
 use std::collections::{BTreeMap, HashSet};
-use std::path::Path;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
@@ -426,9 +425,9 @@ fn checked_branches(ctx: &RepoCtx, fr: &ForgeRepo, prs: &[PullRequest]) -> Vec<(
     out
 }
 
-/// The repository's forge state. Never fails: errors go into [`ForgeStatus::error`]. With a
-/// cache folder, a good answer is saved there, and a failed one shows the last saved state.
-pub fn status(ctx: &RepoCtx, cache_dir: Option<&Path>) -> ForgeStatus {
+/// The repository's forge state. Never fails: errors go into [`ForgeStatus::error`]. A
+/// good answer is saved in `cache.db`, and a failed one shows the last saved state.
+pub fn status(ctx: &RepoCtx) -> ForgeStatus {
     let Some(fr) = repo_of(ctx) else {
         return ForgeStatus::default();
     };
@@ -440,13 +439,11 @@ pub fn status(ctx: &RepoCtx, cache_dir: Option<&Path>) -> ForgeStatus {
     match load_remote_state(ctx, &fr, &mut st) {
         Ok(()) => {
             st.fetched_at = Some(cache::now());
-            if let Some(dir) = cache_dir {
-                cache::save(dir, ctx.path(), &st);
-            }
+            cache::save(ctx, &st);
         }
         Err(e) => {
             st.error = Some(e);
-            if let Some(old) = cache_dir.and_then(|d| cache::load(d, ctx.path()))
+            if let Some(old) = cache::load(ctx)
                 && old.repo.as_ref() == Some(&fr)
             {
                 st.prs = old.prs;

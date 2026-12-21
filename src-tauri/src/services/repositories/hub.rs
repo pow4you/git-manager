@@ -6,9 +6,10 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use base64::Engine;
+use rusqlite::OptionalExtension;
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
@@ -18,12 +19,12 @@ use crate::services::forge::{self, Host, RemoteRepo, auth};
 use crate::core::git;
 use crate::services::accounts::CREDENTIAL_KEY;
 use crate::services::accounts::sign_in::{host_named, valid_login};
-use crate::core::repo_state::current_branch;
+use crate::core::repo_state::{current_branch, now};
 
 // ----- profile pictures -----
 
 /// How long a cached profile picture counts as fresh.
-const AVATAR_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 3600);
+const AVATAR_MAX_AGE: i64 = 7 * 24 * 3600;
 /// The largest profile picture downloaded.
 const AVATAR_MAX_BYTES: u64 = 1 << 20;
 
@@ -82,30 +83,45 @@ fn fetch_avatar(ctx: &RepoCtx, host: &Host, login: &str) -> Result<Vec<u8>, Stri
     Ok(bytes)
 }
 
-/// The account's profile picture as a data URL, cached on disk per host and login for a week.
-/// A stale copy is used when the forge cannot be reached; None when there is no copy at all.
-/// github.com pictures keep their place from before GitLab (`avatars/<login>.img`).
-pub fn avatar(ctx: &RepoCtx, cache_dir: &Path, host: &str, login: &str) -> Option<String> {
+/// The picture kept for an account, and when it was fetched.
+fn kept_avatar(ctx: &RepoCtx, host: &str, login: &str) -> Result<Option<(Vec<u8>, i64)>, String> {
+    ctx.cache().read(|c| {
+        let sql = "SELECT image, fetched FROM avatar WHERE host = ?1 AND login = ?2";
+        Ok(c.query_row(sql, (host, login), |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?)
+    })
+}
+
+/// Keep a picture that was fetched at `at` (unix seconds).
+fn keep_avatar(ctx: &RepoCtx, host: &str, login: &str, image: &[u8], at: i64) -> Result<(), String> {
+    ctx.cache().change(|tx| {
+        tx.execute(
+            "INSERT OR REPLACE INTO avatar (host, login, image, fetched) VALUES (?1, ?2, ?3, ?4)",
+            (host, login, image, at),
+        )?;
+        Ok(())
+    })
+}
+
+/// The account's profile picture as a data URL, cached per host and login for a week. A stale
+/// copy is used when the forge cannot be reached; None when there is no copy at all.
+pub fn avatar(ctx: &RepoCtx, host: &str, login: &str) -> Option<String> {
     let host = host_named(ctx, host).ok()?;
     if !valid_login(login) {
         return None;
     }
-    let mut folder = cache_dir.join("avatars");
-    if host.name != "github.com" {
-        folder = folder.join(host.name.replace(':', "_"));
-    }
-    let path = folder.join(format!("{}.img", login.to_lowercase()));
-    let fresh = fs::metadata(&path)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| SystemTime::now().duration_since(t).ok())
-        .is_some_and(|age| age < AVATAR_MAX_AGE);
+    let key = login.to_lowercase();
+    let kept = kept_avatar(ctx, &host.name, &key).ok().flatten();
+    let fresh = kept
+        .as_ref()
+        .is_some_and(|(_, at)| (0..AVATAR_MAX_AGE).contains(&(now() - at)));
     if !fresh && let Ok(bytes) = fetch_avatar(ctx, &host, login) {
-        let _ = fs::create_dir_all(path.parent()?);
-        let _ = fs::write(&path, &bytes);
+        if let Err(e) = keep_avatar(ctx, &host.name, &key, &bytes, now()) {
+            log::debug!("could not keep the picture of {login}: {e}");
+        }
         return data_url(&bytes);
     }
-    data_url(&fs::read(&path).ok()?)
+    data_url(&kept?.0)
 }
 
 // ----- new repository -----
@@ -579,16 +595,12 @@ mod tests {
 
     #[test]
     fn avatars_come_from_the_cache_when_fresh() {
-        let dir = std::env::temp_dir().join(format!("gm-avatar-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(dir.join("avatars")).unwrap();
         let png = [0x89, b'P', b'N', b'G', 0, 0, 0, 0];
-        fs::write(dir.join("avatars").join("octo.img"), png).unwrap();
         let anywhere = RepoCtx::open(std::env::temp_dir());
-        let url = avatar(&anywhere, &dir, "", "Octo").unwrap();
+        keep_avatar(&anywhere, "github.com", "octo", &png, now() - 60).unwrap();
+        let url = avatar(&anywhere, "", "Octo").unwrap();
         assert!(url.starts_with("data:image/png;base64,"), "{url}");
-        assert!(avatar(&anywhere, &dir, "github.com", "../x").is_none());
-        assert!(avatar(&anywhere, &dir, "unknown.example.org", "octo").is_none());
-        let _ = fs::remove_dir_all(&dir);
+        assert!(avatar(&anywhere, "github.com", "../x").is_none());
+        assert!(avatar(&anywhere, "unknown.example.org", "octo").is_none());
     }
 }
