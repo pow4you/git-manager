@@ -36,7 +36,7 @@ use checks::bench;
 use crate::core::{git, logging, redact, repo_ctx, repo_state};
 use services::accounts;
 use services::app::{feedback, ide, settings, titlebar, updates};
-use services::branches::{branches, branching, cleanup, nesting};
+use services::branches::{self, branching, cleanup, nesting};
 use services::changes::engine as commit_plan;
 use services::changes::{changes, facts, suggest, symbols};
 use services::forge::{self as forge, authors};
@@ -295,8 +295,7 @@ pub fn run() {
             }
             logging::install_panic_hook();
             if let Some(s) = &settings {
-                branching::install(&s.repo_branching);
-                forge::install_rules(&s.forge_hosts);
+                app.state::<AppServices>().use_settings(s);
             }
             start_queue_runner(app.handle().clone());
             Ok(())

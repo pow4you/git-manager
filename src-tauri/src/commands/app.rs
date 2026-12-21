@@ -1,11 +1,11 @@
 //! Commands of the app group (`src/gateway/app.ts`): settings, IDEs, updates, logs and feedback.
 
-use tauri::AppHandle;
+use tauri::{AppHandle, State};
 
 use crate::repo_ctx::RepoCtx;
+use crate::services::AppServices;
 use crate::{
-    blocking, branching, config_dir, feedback, forge, git, ide, logging, redact, settings,
-    titlebar, updates,
+    blocking, config_dir, feedback, forge, git, ide, logging, redact, settings, titlebar, updates,
 };
 
 /// The facts shown in Settings › About.
@@ -24,10 +24,12 @@ pub struct AboutInfo {
 
 /// The settings, also installing the branching rules they hold.
 #[tauri::command]
-pub fn get_settings(app: AppHandle) -> Result<settings::Settings, String> {
+pub fn get_settings(
+    app: AppHandle,
+    services: State<'_, AppServices>,
+) -> Result<settings::Settings, String> {
     let s = settings::load(&config_dir(&app)?);
-    branching::install(&s.repo_branching);
-    forge::install_rules(&s.forge_hosts);
+    services.use_settings(&s);
     Ok(s)
 }
 
@@ -35,11 +37,11 @@ pub fn get_settings(app: AppHandle) -> Result<settings::Settings, String> {
 #[tauri::command]
 pub fn save_settings(
     app: AppHandle,
+    services: State<'_, AppServices>,
     settings: settings::Settings,
 ) -> Result<settings::Settings, String> {
     let saved = settings::save(&config_dir(&app)?, &settings)?;
-    branching::install(&saved.repo_branching);
-    forge::install_rules(&saved.forge_hosts);
+    services.use_settings(&saved);
     logging::set_level(Some(&saved.log_level));
     log::info!("settings saved");
     Ok(saved)

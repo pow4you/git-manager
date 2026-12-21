@@ -1,13 +1,9 @@
 //! Commands of the branches group (`src/gateway/branches.ts`): the branch list, creating, renaming, deleting and nesting branches, and Clean up.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use tauri::State;
 
 use crate::services::AppServices;
-use crate::{
-    blocking, branches, branching, cleanup, commit_plan, commits, merge, nesting, resplit,
-};
+use crate::{blocking, branches, branching, cleanup, commits, merge, nesting, repo_state};
 
 /// Local and remote branches, the default branch and the checked-out branch, for the sidebar.
 #[tauri::command]
@@ -27,12 +23,8 @@ pub async fn cleanup_candidates(
     repo: String,
     stale_days: Option<i64>,
 ) -> Result<cleanup::Candidates, String> {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
     let ctx = services.repo(repo);
-    blocking(move || cleanup::candidates(&ctx, stale_days.unwrap_or(90), now)).await
+    blocking(move || cleanup::candidates(&ctx, stale_days.unwrap_or(90), repo_state::now())).await
 }
 
 /// Delete the chosen branches (local and remote), one outcome per branch.
@@ -92,25 +84,7 @@ pub async fn branch_groups(
     branches: Vec<String>,
 ) -> Result<Vec<(String, usize)>, String> {
     let ctx = services.repo(repo);
-    blocking(move || {
-        let mut out = Vec::new();
-        for b in branches.iter().take(12) {
-            let Ok(source) = resplit::load(&ctx, b, None) else {
-                continue;
-            };
-            if source.commits.len() < 2 || source.commits.len() > 40 {
-                continue;
-            }
-            let hashes: Vec<String> = source.commits.iter().map(|c| c.hash.clone()).collect();
-            if let Ok(groups) = commit_plan::suggest_branches(&ctx, &hashes)
-                && groups.len() > 1
-            {
-                out.push((b.clone(), groups.len()));
-            }
-        }
-        Ok(out)
-    })
-    .await
+    blocking(move || Ok(branches::groups(&ctx, &branches))).await
 }
 
 /// Why `name` cannot be used for a new branch, if it cannot; `except` is the branch being
@@ -140,16 +114,7 @@ pub async fn create_branch(
     parent: Option<String>,
 ) -> Result<String, String> {
     let ctx = services.repo(repo);
-    blocking(move || {
-        let msg = commits::create_branch(&ctx, &name, &start, switch)?;
-        match parent.filter(|p| !p.is_empty()) {
-            Some(p) => nesting::set_parent(&ctx, &name, Some(&p))
-                .map(|_| msg.clone())
-                .or_else(|e| Ok(format!("{msg} It could not be put under {p}: {e}"))),
-            None => Ok(msg),
-        }
-    })
-    .await
+    blocking(move || branches::create(&ctx, &name, &start, switch, parent.as_deref())).await
 }
 
 /// Put `branch` under `parent` in the sidebar, or back at the top with None.
@@ -209,4 +174,117 @@ pub async fn switch_branch(
 ) -> Result<(), String> {
     let ctx = services.repo(repo);
     blocking(move || merge::switch(&ctx, &branch)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::testing::{App, TestRepo, invoke};
+    use serde_json::json;
+
+    #[test]
+    fn the_frontend_reaches_the_branches_service() {
+        let r = TestRepo::new("branches").with_origin();
+        let repo = r.path();
+        let app = App::new(tauri::generate_handler![
+            list_branches,
+            cleanup_candidates,
+            delete_branches,
+            restore_branch,
+            branch_name_for,
+            branch_name_preview,
+            branch_groups,
+            branch_name_problem,
+            create_branch,
+            set_branch_parent,
+            set_branch_off,
+            rename_branch,
+            delete_branch,
+            switch_branch,
+        ]);
+        let list = || invoke(&app, "list_branches", json!({ "repo": repo })).unwrap();
+
+        let create = |name: &str, parent: Option<&str>| {
+            let args = json!({ "repo": repo, "name": name, "start": "main", "switch": false, "parent": parent });
+            invoke(&app, "create_branch", args)
+        };
+        create("epic", None).unwrap();
+        create("epic-a", Some("epic")).unwrap();
+        assert_eq!(list()["parents"]["epic-a"], json!("epic"));
+        // The branch is made even when it cannot go under the parent asked for.
+        let msg = create("lost", Some("no-such-branch")).unwrap();
+        assert!(
+            msg.to_string()
+                .contains("could not be put under no-such-branch"),
+            "{msg}"
+        );
+
+        let args = json!({ "repo": repo, "branch": "epic-a", "parent": null });
+        invoke(&app, "set_branch_parent", args).unwrap();
+        assert_eq!(list()["parents"], json!({}));
+        let args = json!({ "repo": repo, "branch": "epic", "on": false });
+        invoke(&app, "set_branch_off", args).unwrap();
+        let off = list()["branchOff"].clone();
+        assert!(!off.as_array().unwrap().contains(&json!("epic")), "{off}");
+
+        // `old` and `new`, as the frontend spells them.
+        let args = json!({ "repo": repo, "old": "epic-a", "new": "epic-b" });
+        invoke(&app, "rename_branch", args).unwrap();
+        let problem = |name: &str, except: Option<&str>| {
+            let args = json!({ "repo": repo, "name": name, "except": except });
+            invoke(&app, "branch_name_problem", args).unwrap()
+        };
+        assert!(problem("epic-b", None).is_string());
+        assert!(problem("epic-b", Some("epic-b")).is_null());
+        assert!(problem("free", None).is_null());
+
+        invoke(
+            &app,
+            "switch_branch",
+            json!({ "repo": repo, "branch": "epic-b" }),
+        )
+        .unwrap();
+        assert_eq!(list()["head"], json!("epic-b"));
+        invoke(
+            &app,
+            "switch_branch",
+            json!({ "repo": repo, "branch": "main" }),
+        )
+        .unwrap();
+
+        let args = json!({ "repo": repo, "subject": "Fix the search box" });
+        let name = invoke(&app, "branch_name_for", args).unwrap();
+        assert!(name.as_str().unwrap().ends_with("/search-box"), "{name}");
+        let args =
+            json!({ "pattern": "lea/{name}", "words": 2, "subjects": ["Fix the search box"] });
+        assert_eq!(
+            invoke(&app, "branch_name_preview", args),
+            Ok(json!(["lea/search-box"]))
+        );
+        let args = json!({ "repo": repo, "branches": ["epic", "main"] });
+        assert_eq!(invoke(&app, "branch_groups", args), Ok(json!([])));
+
+        // Clean up: everything here is merged.
+        let args = json!({ "repo": repo, "staleDays": 90 });
+        let found = invoke(&app, "cleanup_candidates", args).unwrap();
+        let lost = found["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == json!("lost"))
+            .unwrap_or_else(|| panic!("{found}"));
+        let args = json!({ "repo": repo, "targets": [lost["target"]] });
+        let gone = invoke(&app, "delete_branches", args).unwrap();
+        assert_eq!(gone[0]["ok"], json!(true), "{gone}");
+        assert!(!r.git(&["branch"]).contains("lost"));
+        let args = json!({ "repo": repo, "target": lost["target"] });
+        invoke(&app, "restore_branch", args).unwrap();
+        invoke(
+            &app,
+            "delete_branch",
+            json!({ "repo": repo, "name": "lost" }),
+        )
+        .unwrap();
+        assert!(!r.git(&["branch"]).contains("lost"));
+    }
 }

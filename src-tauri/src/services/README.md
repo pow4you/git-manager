@@ -24,4 +24,6 @@ Most groups are functions that take a `&RepoCtx`. State goes in one of two place
 | `accounts/` | done: a group with state, like `queue/` |
 | `undo/` | done: a group with state (what runs now, in `core/shared.rs`) |
 | `history/` | done: remembers its graph walks in `core/shared.rs` |
-| `repositories/`, `branches/`, `changes/`, `rewrite/`, `sync/`, `forge/`, `app/` | moved here and on `RepoCtx`; still reached by their old names (see `lib.rs`) |
+| `branches/` | done |
+| `rewrite/` | done |
+| `repositories/`, `changes/`, `sync/`, `forge/`, `app/` | moved here and on `RepoCtx`; still reached by their old names (see `lib.rs`) |

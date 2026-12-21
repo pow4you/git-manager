@@ -32,6 +32,7 @@ use std::path::PathBuf;
 
 use crate::repo_ctx::{Contexts, RepoCtx};
 use accounts::Accounts;
+use app::settings::Settings;
 use queue::Queue;
 
 /// Everything the commands reach: the open repositories' contexts and the services with state.
@@ -94,6 +95,13 @@ impl AppServices {
     /// The context of the repository at `path`, the same one every time (see [`Contexts`]).
     pub fn repo(&self, path: impl AsRef<Path>) -> RepoCtx {
         self.contexts.get(path)
+    }
+
+    /// Use the parts of the settings the services follow: each repository's branching rules and
+    /// the kinds of self-hosted forges. On start and after every load or save.
+    pub fn use_settings(&self, settings: &Settings) {
+        branches::branching::install(&self.anywhere(), &settings.repo_branching);
+        forge::install_rules(&settings.forge_hosts);
     }
 
     /// A context for git calls that need no repository.

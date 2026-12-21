@@ -284,3 +284,173 @@ pub async fn merge_branch(
     let ctx = services.repo(repo);
     blocking(move || merge::merge(&ctx, &source, &target, &message)).await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::testing::{App, TestRepo, invoke};
+    use serde_json::{Value, json};
+
+    fn app() -> App {
+        App::new(tauri::generate_handler![
+            reshape_load,
+            reshape_apply,
+            check_reshape,
+            operation_state,
+            operation_continue,
+            operation_abort,
+            commit_context,
+            move_commit,
+            copy_commit,
+            check_commit_targets,
+            revert_commit,
+            check_revert,
+            reset_to,
+            checkout_commit,
+            redate_load,
+            redate_apply,
+            resplit_load,
+            resplit_preview,
+            resplit_create,
+            merge_preview,
+            merge_branch,
+        ])
+    }
+
+    #[test]
+    fn the_frontend_reaches_single_commit_actions() {
+        let r = TestRepo::new("rewrite-commits");
+        r.git(&["branch", "other"]);
+        r.git(&["switch", "-q", "-c", "work"]);
+        let second = r.commit("b.txt", "two\n", "second");
+        let third = r.commit("c.txt", "three\n", "third");
+        let (repo, app) = (r.path(), app());
+        let subjects = |rev: &str| r.git(&["log", "--format=%s", rev]);
+
+        let at = json!({ "repo": repo, "hash": third });
+        let about = invoke(&app, "commit_context", at.clone()).unwrap();
+        assert_eq!(about["isHead"], json!(true), "{about}");
+        let args = json!({ "repo": repo, "hash": third, "targets": ["other"], "moving": true });
+        let check = invoke(&app, "check_commit_targets", args).unwrap();
+        assert_eq!(check["targets"][0]["files"], json!([]), "{check}");
+        let args = json!({ "repo": repo, "hash": third, "target": "other" });
+        invoke(&app, "move_commit", args).unwrap();
+        assert_eq!(
+            (subjects("work"), subjects("other")),
+            ("second\nfirst".into(), "third\nfirst".into())
+        );
+        let args = json!({ "repo": repo, "hash": second, "target": "other" });
+        let state = invoke(&app, "copy_commit", args).unwrap();
+        assert_eq!(state["kind"], json!("none"));
+        assert_eq!(subjects("other"), "second\nthird\nfirst");
+
+        let at = json!({ "repo": repo, "hash": second });
+        assert_eq!(invoke(&app, "check_revert", at.clone()), Ok(json!([])));
+        invoke(&app, "revert_commit", at.clone()).unwrap();
+        assert!(!r.dir.join("b.txt").exists());
+        invoke(
+            &app,
+            "reset_to",
+            json!({ "repo": repo, "hash": second, "mode": "hard" }),
+        )
+        .unwrap();
+        assert!(r.dir.join("b.txt").exists());
+        invoke(&app, "checkout_commit", at).unwrap();
+        assert_eq!(r.git(&["branch", "--show-current"]), "");
+    }
+
+    #[test]
+    fn the_frontend_reaches_whole_branch_actions() {
+        let r = TestRepo::new("rewrite-branch");
+        let base = r.git(&["rev-parse", "HEAD"]);
+        r.git(&["switch", "-q", "-c", "work"]);
+        r.commit("b.txt", "two\n", "second");
+        r.commit("c.txt", "three\n", "third");
+        let (repo, app) = (r.path(), app());
+        let hashes = || -> Vec<String> {
+            let log = r.git(&["log", "--reverse", "--format=%H", "main..work"]);
+            log.lines().map(String::from).collect()
+        };
+
+        let plan = invoke(&app, "reshape_load", json!({ "repo": repo, "base": base })).unwrap();
+        assert_eq!(plan["commits"].as_array().unwrap().len(), 2, "{plan}");
+        let steps: Vec<Value> = hashes()
+            .iter()
+            .rev()
+            .map(|h| json!({ "hash": h, "action": "pick", "message": null }))
+            .collect();
+        let args = json!({ "repo": repo, "base": base, "steps": steps });
+        assert_eq!(invoke(&app, "check_reshape", args), Ok(Value::Null));
+        let args = json!({ "repo": repo, "branch": "work", "base": base, "steps": steps, "label": "Reorder" });
+        let state = invoke(&app, "reshape_apply", args).unwrap();
+        assert_eq!(
+            (&state["kind"], &state["undo"]),
+            (&json!("none"), &json!("Reorder"))
+        );
+        assert_eq!(r.git(&["log", "--format=%s", "-2"]), "second\nthird");
+
+        let at = json!({ "repo": repo, "branch": "work" });
+        let dates = invoke(&app, "redate_load", at).unwrap();
+        assert_eq!(dates["commits"].as_array().unwrap().len(), 3, "{dates}");
+        let made: i64 = r.git(&["log", "-1", "--format=%ct"]).parse().unwrap();
+        let new = json!([{ "hash": hashes()[1], "time": made, "offset": 60 }]);
+        invoke(
+            &app,
+            "redate_apply",
+            json!({ "repo": repo, "branch": "work", "dates": new }),
+        )
+        .unwrap();
+        assert_eq!(
+            r.git(&["log", "-1", "--date=raw", "--format=%ad"]),
+            format!("{made} +0100")
+        );
+
+        let args = json!({ "repo": repo, "branch": "work", "base": null });
+        let source = invoke(&app, "resplit_load", args).unwrap();
+        let groups = json!([{ "name": "feat/two", "commits": [hashes()[1]] }]);
+        let args = json!({ "repo": repo, "branch": "work", "baseRef": source["baseRef"], "groups": groups });
+        let preview = invoke(&app, "resplit_preview", args).unwrap();
+        assert_eq!(
+            (&preview[0]["problem"], &preview[0]["conflict"]),
+            (&Value::Null, &Value::Null)
+        );
+        let args = json!({
+            "repo": repo, "branch": "work", "baseRef": source["baseRef"], "base": source["base"],
+            "groups": groups, "deleteSource": false, "mergeInto": null, "moveOff": false, "intoChildren": false,
+        });
+        invoke(&app, "resplit_create", args).unwrap();
+        assert_eq!(r.git(&["log", "--format=%s", "feat/two"]), "second\nfirst");
+    }
+
+    #[test]
+    fn the_frontend_merges_and_leaves_a_conflict() {
+        let r = TestRepo::new("rewrite-merge");
+        r.git(&["switch", "-q", "-c", "side"]);
+        r.commit("a.txt", "side\n", "side");
+        r.git(&["switch", "-q", "main"]);
+        r.commit("a.txt", "main\n", "main");
+        let (repo, app) = (r.path(), app());
+
+        let args = json!({ "repo": repo, "source": "side", "target": "main" });
+        let preview = invoke(&app, "merge_preview", args).unwrap();
+        assert_eq!(preview["conflicts"], json!(["a.txt"]), "{preview}");
+        let merge =
+            json!({ "repo": repo, "source": "side", "target": "main", "message": "Merge side" });
+        let state = invoke(&app, "merge_branch", merge.clone()).unwrap();
+        assert_eq!(state["kind"], json!("merge"), "{state}");
+        let at = json!({ "repo": repo });
+        assert_eq!(
+            invoke(&app, "operation_state", at.clone()).unwrap()["conflicted"],
+            json!(["a.txt"])
+        );
+        let state = invoke(&app, "operation_abort", at.clone()).unwrap();
+        assert_eq!(state["kind"], json!("none"));
+
+        invoke(&app, "merge_branch", merge).unwrap();
+        r.write("a.txt", "both\n");
+        r.git(&["add", "a.txt"]);
+        let state = invoke(&app, "operation_continue", at).unwrap();
+        assert_eq!(state["kind"], json!("none"), "{state}");
+        assert_eq!(r.git(&["log", "-1", "--format=%s"]), "Merge side");
+    }
+}

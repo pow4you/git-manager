@@ -7,7 +7,7 @@
 //! GitHub's default branch is remembered here when the GitHub status loads.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
@@ -128,53 +128,57 @@ fn key(repo: &str) -> String {
     if cfg!(windows) { p.to_lowercase() } else { p }
 }
 
-/// The rules of each repository, from the settings.
-static RULES: LazyLock<Mutex<HashMap<String, RepoBranching>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-/// Default branches reported by GitHub this session, by repository.
-static GITHUB_DEFAULTS: LazyLock<Mutex<HashMap<String, String>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+/// What the app knows about each repository's branches, by [`key`]; shared by every context.
+#[derive(Default)]
+struct Known {
+    /// The rules, from the settings.
+    rules: Mutex<HashMap<String, RepoBranching>>,
+    /// Default branches reported by GitHub this session.
+    github_defaults: Mutex<HashMap<String, String>>,
+}
 
-/// Use these rules from now on (called whenever the settings are loaded or saved).
-pub fn install(rules: &BTreeMap<String, RepoBranching>) {
+impl Known {
+    fn rules(&self) -> MutexGuard<'_, HashMap<String, RepoBranching>> {
+        self.rules.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn github_defaults(&self) -> MutexGuard<'_, HashMap<String, String>> {
+        self.github_defaults.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Use these rules from now on, in every context that shares state with `ctx` (called whenever
+/// the settings are loaded or saved).
+pub fn install(ctx: &RepoCtx, rules: &BTreeMap<String, RepoBranching>) {
     let map = rules.iter().map(|(k, v)| (key(k), v.clone())).collect();
-    *RULES.lock().unwrap_or_else(|e| e.into_inner()) = map;
+    *ctx.shared::<Known>().rules() = map;
 }
 
 /// Set the rules of one repository (tests).
 #[cfg(test)]
 pub fn install_for(ctx: &RepoCtx, rules: RepoBranching) {
-    RULES
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(key(&ctx.path().to_string_lossy()), rules);
+    ctx.shared::<Known>().rules().insert(key(&ctx.path().to_string_lossy()), rules);
 }
 
 /// The rules of a repository; defaults when it has none.
 pub fn rules_for(ctx: &RepoCtx) -> RepoBranching {
-    RULES
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(&key(&ctx.path().to_string_lossy()))
-        .cloned()
-        .unwrap_or_default()
+    let known = ctx.shared::<Known>();
+    let rules = known.rules();
+    rules.get(&key(&ctx.path().to_string_lossy())).cloned().unwrap_or_default()
 }
 
 /// Remember the default branch GitHub reports for a repository.
 pub fn remember_github_default(ctx: &RepoCtx, branch: &str) {
-    GITHUB_DEFAULTS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
+    ctx.shared::<Known>()
+        .github_defaults()
         .insert(key(&ctx.path().to_string_lossy()), branch.to_string());
 }
 
 /// The default branch GitHub reported for a repository this session, if any.
 pub fn github_default(ctx: &RepoCtx) -> Option<String> {
-    GITHUB_DEFAULTS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(&key(&ctx.path().to_string_lossy()))
-        .cloned()
+    let known = ctx.shared::<Known>();
+    let defaults = known.github_defaults();
+    defaults.get(&key(&ctx.path().to_string_lossy())).cloned()
 }
 
 // ---------------------------------------------------------------------------------------------

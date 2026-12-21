@@ -12,4 +12,4 @@ Changing commits that already exist.
 | `precheck.rs` | Conflict check before acting, in memory. |
 | `detached.rs` | Keeping work done on a detached HEAD. |
 
-Status: moved here, not converted yet. Its functions still take a path, and the rest of the backend reaches them by their old names (`crate::reshape`), set up in `lib.rs`. The frontend's side is `src/viewmodels/rewrite.ts`.
+Status: done. Its commands are in `commands/rewrite.rs`, the frontend's side is `src/viewmodels/rewrite.ts`.
