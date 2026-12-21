@@ -6,7 +6,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::test_git::{sh, sh_env};
-use crate::core::repo_ctx::RepoCtx;
+use crate::core::repo_ctx::{Contexts, RepoCtx};
 use crate::services::accounts::{self, Accounts};
 use crate::{branches, cleanup, cloning, find, forge, graph, merge, resplit, undo};
 
@@ -15,12 +15,14 @@ static COUNTER: AtomicU32 = AtomicU32::new(0);
 struct Fixture {
     root: PathBuf,
     work: PathBuf,
+    ctx: RepoCtx,
 }
 
 impl Fixture {
-    /// The work tree's repository, as the services take it.
+    /// The work tree's repository, as the services take it: the same one every time, as in the
+    /// app.
     fn ctx(&self) -> RepoCtx {
-        RepoCtx::open(&self.work)
+        self.ctx.clone()
     }
 }
 
@@ -105,7 +107,8 @@ fn fixture() -> Fixture {
     sh(&work, &["checkout", "-q", "main"]);
     sh(&work, &["branch", "-q", "-D", "snyk-upgrade-1"]);
 
-    Fixture { root, work }
+    let ctx = RepoCtx::open(&work);
+    Fixture { root, work, ctx }
 }
 
 fn now() -> i64 {
@@ -473,7 +476,7 @@ fn a_partial_clone_shows_not_downloaded_until_asked() {
         let err = diff.err().expect("contents are not downloaded");
         assert!(crate::git::not_downloaded(&err), "{err}");
     }
-    let diff = crate::git::with_downloads(|| crate::changes::commit_file_diff(&RepoCtx::open(&dir), &first, "a.txt", None))
+    let diff = crate::git::with_downloads(true, || crate::changes::commit_file_diff(&RepoCtx::open(&dir), &first, "a.txt", None))
         .unwrap();
     assert!(!diff.section.hunks.is_empty());
 }
@@ -536,7 +539,8 @@ fn plain_repo() -> Fixture {
     std::fs::write(work.join("gone.txt"), "x\ny\nz\n").unwrap();
     sh(&work, &["add", "."]);
     sh(&work, &["commit", "-q", "-m", "base"]);
-    Fixture { root, work }
+    let ctx = RepoCtx::open(&work);
+    Fixture { root, work, ctx }
 }
 
 fn cached(f: &Fixture, path: &str) -> String {
@@ -2584,7 +2588,7 @@ fn origin_rev(f: &Fixture, r: &str) -> Option<String> {
 #[test]
 fn drip_feed_pushes_one_commit_at_a_time_and_stops_when_the_branch_moves() {
     let (f, dir, [c1, c2, _c3]) = timed_repo();
-    let (queue, ctx) = (Queue::new(dir), f.ctx());
+    let (queue, ctx) = (Queue::new(dir, Contexts::default()), f.ctx());
     let src = queue::drip_source(&ctx, "timed").unwrap();
     assert_eq!(src.remote, "origin");
     assert_eq!(src.commits.len(), 3);
@@ -2646,7 +2650,7 @@ fn drip_feed_pushes_one_commit_at_a_time_and_stops_when_the_branch_moves() {
 #[test]
 fn scheduled_commit_uses_what_was_staged_and_refuses_a_moved_branch() {
     let (f, dir, [_, _, c3]) = timed_repo();
-    let (queue, ctx) = (Queue::new(dir), f.ctx());
+    let (queue, ctx) = (Queue::new(dir, Contexts::default()), f.ctx());
     assert!(
         queue.add_commit(&ctx, "Later", now())
             .unwrap_err()

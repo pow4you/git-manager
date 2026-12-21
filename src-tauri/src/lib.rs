@@ -45,7 +45,7 @@ use services::queue;
 use services::repositories::{cloning, hub, repos};
 use services::rewrite::{commits, detached, merge, precheck, redate, reshape, resplit};
 use services::sync::{autosync, sync, watch};
-use services::undo::{archive, undo};
+use services::undo::{self, archive};
 
 use std::path::PathBuf;
 

@@ -9,10 +9,12 @@ command → service ──→ core/ (git, the repository's context and state)
 
 A service:
 - runs git through a `RepoCtx` (`ctx.run(...)`), never with a bare path;
-- keeps no process-wide statics: state it needs lives in `AppServices` (`mod.rs`);
+- keeps no process-wide statics (see below);
 - calls another group's service when it needs it.
 
-A group with no state is a module of functions that take a `&RepoCtx`. A group with state gets a struct in `AppServices`.
+Most groups are functions that take a `&RepoCtx`. State goes in one of two places:
+- what belongs to the app's config folder or to the window gets a struct in `AppServices` (`mod.rs`), like `queue/`;
+- what the group remembers while it works on repositories (caches, locks) is a struct of its own that it gets from the context, `ctx.shared::<Remembered>()` (`core/shared.rs`), like `undo/`. The app's contexts all share it; a test's context has its own.
 
 | Folder | Status |
 |---|---|
@@ -20,4 +22,6 @@ A group with no state is a module of functions that take a `&RepoCtx`. A group w
 | `worktrees/` | done |
 | `queue/` | done: a group with state (its config folder, in `AppServices`) |
 | `accounts/` | done: a group with state, like `queue/` |
-| `repositories/`, `branches/`, `history/`, `changes/`, `rewrite/`, `undo/`, `sync/`, `forge/`, `app/` | moved here, not converted yet: still functions on paths, reached by their old names (see `lib.rs`) |
+| `undo/` | done: a group with state (what runs now, in `core/shared.rs`) |
+| `history/` | done: remembers its graph walks in `core/shared.rs` |
+| `repositories/`, `branches/`, `changes/`, `rewrite/`, `sync/`, `forge/`, `app/` | moved here and on `RepoCtx`; still reached by their old names (see `lib.rs`) |

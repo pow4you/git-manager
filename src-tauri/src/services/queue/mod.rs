@@ -13,11 +13,13 @@
 
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::core::repo_ctx::RepoCtx;
+use crate::core::repo_ctx::{Contexts, RepoCtx};
 use crate::core::repo_state::{current_branch, now, read_json, write_json};
 
 /// The app identifier from tauri.conf.json; the headless mode derives the config dir from it.
@@ -185,10 +187,8 @@ fn update<T>(dir: &Path, f: impl FnOnce(&mut Vec<Item>) -> Result<T, String>) ->
     Ok(out)
 }
 
-/// A new item id, unique within the session and across processes.
-fn new_id() -> String {
-    use std::sync::atomic::{AtomicU32, Ordering};
-    static N: AtomicU32 = AtomicU32::new(0);
+/// A new item id, unique within the session (through `made`) and across processes.
+fn new_id(made: &AtomicU32) -> String {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.subsec_nanos())
@@ -197,7 +197,7 @@ fn new_id() -> String {
         "{:x}-{:x}-{:x}",
         now(),
         nanos,
-        N.fetch_add(1, Ordering::SeqCst)
+        made.fetch_add(1, Ordering::SeqCst)
     )
 }
 
@@ -222,18 +222,24 @@ pub struct QueueState {
 }
 
 /// The queue in one config dir (`queue.json`), shared by the open app and the headless mode.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Queue {
     dir: PathBuf,
+    /// Where items get the context of the repository they name.
+    contexts: Contexts,
+    /// How many ids this session made.
+    made: Arc<AtomicU32>,
     /// Whether a Windows scheduled task runs the queue while the app is closed (not in tests).
     scheduler: bool,
 }
 
 impl Queue {
-    /// The queue in `dir`, the app's config dir.
-    pub fn new(dir: impl Into<PathBuf>) -> Self {
+    /// The queue in `dir`, the app's config dir, running items in `contexts`.
+    pub fn new(dir: impl Into<PathBuf>, contexts: Contexts) -> Self {
         Self {
             dir: dir.into(),
+            contexts,
+            made: Arc::default(),
             scheduler: true,
         }
     }
@@ -331,26 +337,26 @@ pub fn remote_for(ctx: &RepoCtx, branch: &str) -> Result<String, String> {
     }
 }
 
-/// A pending item due at `due`, made now.
-fn base_item(repo: &Path, label: String, action: Action, due: i64) -> Item {
-    Item {
-        id: new_id(),
-        repo: repo.to_string_lossy().replace('\\', "/"),
-        label,
-        action,
-        due,
-        created: now(),
-        state: State::Pending,
-        message: None,
-        started: None,
-        finished: None,
-        group: None,
-        step: None,
-        steps: None,
-    }
-}
-
 impl Queue {
+    /// A pending item due at `due`, made now.
+    fn base_item(&self, repo: &Path, label: String, action: Action, due: i64) -> Item {
+        Item {
+            id: new_id(&self.made),
+            repo: repo.to_string_lossy().replace('\\', "/"),
+            label,
+            action,
+            due,
+            created: now(),
+            state: State::Pending,
+            message: None,
+            started: None,
+            finished: None,
+            group: None,
+            step: None,
+            steps: None,
+        }
+    }
+
     /// Queue a push of a whole branch.
     pub fn add_push(&self, ctx: &RepoCtx, branch: &str, due: i64) -> Result<Item, String> {
         let remote = remote_for(ctx, branch)?;
@@ -360,7 +366,7 @@ impl Queue {
                 "{remote}/{branch} already has every commit of {branch}."
             ));
         }
-        let item = base_item(
+        let item = self.base_item(
             ctx.path(),
             format!("Push {branch} to {remote}"),
             Action::Push {
@@ -459,7 +465,7 @@ impl Queue {
             return Err("The push times must be in order.".into());
         }
         let tip = ctx.branch_tip(branch)?;
-        let group = new_id();
+        let group = new_id(&self.made);
         let n = src.commits.len() as u32;
         let items: Vec<Item> = src
             .commits
@@ -467,7 +473,7 @@ impl Queue {
             .zip(dues)
             .enumerate()
             .map(|(i, (c, &due))| {
-                let mut item = base_item(
+                let mut item = self.base_item(
                     ctx.path(),
                     format!(
                         "Push {} of {n} of {branch} to {}: {} {}",
@@ -512,7 +518,7 @@ impl Queue {
             return Err("Nothing is staged.".into());
         }
         let summary = message.lines().next().unwrap_or("");
-        let item = base_item(
+        let item = self.base_item(
             ctx.path(),
             format!("Commit on {branch}: {summary}"),
             Action::Commit {
@@ -533,9 +539,9 @@ impl Queue {
 }
 
 /// Drop the keep ref of a commit item once it ran.
-fn drop_keep_ref(item: &Item) {
+fn drop_keep_ref(ctx: &RepoCtx, item: &Item) {
     if matches!(item.action, Action::Commit { .. }) {
-        let _ = RepoCtx::open(&item.repo).run(&["update-ref", "-d", &keep_ref(&item.id)]);
+        let _ = ctx.run(&["update-ref", "-d", &keep_ref(&item.id)]);
     }
 }
 
@@ -564,7 +570,9 @@ impl Queue {
             items.retain(|i| !gone(i));
             Ok(removed)
         })?;
-        removed.iter().for_each(drop_keep_ref);
+        for item in &removed {
+            drop_keep_ref(&self.contexts.get(&item.repo), item);
+        }
         Ok(())
     }
 
@@ -653,7 +661,8 @@ impl Queue {
         let mut out = Vec::new();
         while let Ok(Some(item)) = self.claim(at) {
             log::info!("queue: running {} ({}) in {}", item.id, item.label, item.repo);
-            let result = execute(&item);
+            let ctx = self.contexts.get(&item.repo);
+            let result = execute(&ctx, &item);
             match &result {
                 Ok(m) => log::info!("queue: {} done: {}", item.id, m.trim()),
                 Err(e) => log::warn!("queue: {} failed: {}", item.id, crate::redact::secrets(e.trim())),
@@ -662,7 +671,7 @@ impl Queue {
                 break;
             }
             if result.is_ok() {
-                drop_keep_ref(&item);
+                drop_keep_ref(&ctx, &item);
             }
             out.push(Outcome {
                 id: item.id.clone(),
@@ -679,8 +688,7 @@ impl Queue {
 }
 
 /// Run one item's action in its repository; the message describes what happened.
-fn execute(item: &Item) -> Result<String, String> {
-    let ctx = RepoCtx::open(&item.repo);
+fn execute(ctx: &RepoCtx, item: &Item) -> Result<String, String> {
     if !ctx.path().is_dir() {
         return Err(format!("{} does not exist any more.", item.repo));
     }
@@ -885,7 +893,7 @@ pub fn headless() {
     let Some(dir) = config_dir_without_app() else {
         return;
     };
-    let queue = Queue::new(dir);
+    let queue = Queue::new(dir, Contexts::default());
     let outcomes = queue.run_due(now());
     notify_outcomes(&outcomes, false);
     queue.sync_scheduler();

@@ -110,12 +110,79 @@ pub async fn commit_file_diff(
 ) -> Result<changes::CommitFileDiff, String> {
     let ctx = services.repo(repo);
     blocking(move || {
-        let read = || changes::commit_file_diff(&ctx, &hash, &path, old_path.as_deref());
-        if download.unwrap_or(false) {
-            git::with_downloads(read)
-        } else {
-            read()
-        }
+        git::with_downloads(download.unwrap_or(false), || {
+            changes::commit_file_diff(&ctx, &hash, &path, old_path.as_deref())
+        })
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::testing::{App, TestRepo, invoke};
+    use serde_json::json;
+
+    #[test]
+    fn the_frontend_reaches_the_history_service() {
+        let r = TestRepo::new("history");
+        let first = r.git(&["rev-parse", "HEAD"]);
+        let second = r.commit("a.txt", "one\ntwo\n", "Add a second line");
+        let repo = r.path();
+        let app = App::new(tauri::generate_handler![
+            load_graph,
+            graph_search,
+            search_commits,
+            list_files,
+            commit_detail,
+            commit_file_diff,
+        ]);
+
+        let page = invoke(&app, "load_graph", json!({ "repo": repo })).unwrap();
+        let rows = page["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 2, "{page}");
+        assert_eq!(rows[0]["hash"], json!(second));
+        // The rows already held are not sent again: the walk is remembered between calls.
+        let next = invoke(
+            &app,
+            "load_graph",
+            json!({ "repo": repo, "want": 100, "haveKey": page["key"], "haveRows": 2 }),
+        )
+        .unwrap();
+        assert_eq!(next["from"], json!(2), "{next}");
+        assert_eq!(next["rows"], json!([]));
+
+        let found = invoke(
+            &app,
+            "graph_search",
+            json!({ "repo": repo, "query": "second line", "diffs": false }),
+        )
+        .unwrap();
+        assert!(found.to_string().contains(&second), "{found}");
+        let hits = invoke(
+            &app,
+            "search_commits",
+            json!({ "repo": repo, "query": "first" }),
+        );
+        assert!(hits.unwrap().to_string().contains(&first));
+        assert_eq!(
+            invoke(&app, "list_files", json!({ "repo": repo })),
+            Ok(json!(["a.txt"]))
+        );
+
+        let detail = invoke(
+            &app,
+            "commit_detail",
+            json!({ "repo": repo, "hash": second }),
+        )
+        .unwrap();
+        assert_eq!(detail["files"][0]["path"], json!("a.txt"), "{detail}");
+        let diff = invoke(
+            &app,
+            "commit_file_diff",
+            json!({ "repo": repo, "hash": second, "path": "a.txt", "oldPath": null }),
+        )
+        .unwrap();
+        assert!(diff.to_string().contains("two"), "{diff}");
+    }
 }

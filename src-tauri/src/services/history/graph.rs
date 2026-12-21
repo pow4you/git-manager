@@ -8,7 +8,7 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use serde::Serialize;
@@ -594,22 +594,26 @@ struct Snapshot {
 /// The cached walks by repository, with when each was last asked for.
 type Walks = HashMap<PathBuf, (Instant, Arc<Mutex<Walk>>)>;
 
-/// The walks, created on first use.
-fn walks() -> &'static Mutex<Walks> {
-    static WALKS: OnceLock<Mutex<Walks>> = OnceLock::new();
-    WALKS.get_or_init(|| Mutex::new(HashMap::new()))
+/// What the graph remembers while the app runs.
+#[derive(Default)]
+struct Remembered {
+    /// The walks, so scrolling and refreshing read only what is new.
+    walks: Mutex<Walks>,
+    /// Repositories whose commit-graph file was brought up to date in this session.
+    kept: Mutex<HashSet<PathBuf>>,
 }
 
-/// Drop the cached walk of `repo`, so the next request walks from scratch.
+/// Drop the cached walk of the repository, so the next request walks from scratch.
 pub fn forget(ctx: &RepoCtx) {
-    if let Ok(mut w) = walks().lock() {
+    if let Ok(mut w) = ctx.shared::<Remembered>().walks.lock() {
         w.remove(ctx.path());
     }
 }
 
-/// The walk of `repo`, creating it; the least recently used walk goes when too many are kept.
+/// The walk of the repository, creating it; the least recently used walk goes when too many are kept.
 fn walk_of(ctx: &RepoCtx) -> Arc<Mutex<Walk>> {
-    let mut map = walks().lock().unwrap_or_else(|e| e.into_inner());
+    let remembered = ctx.shared::<Remembered>();
+    let mut map = remembered.walks.lock().unwrap_or_else(|e| e.into_inner());
     if !map.contains_key(ctx.path()) && map.len() >= CACHED_REPOS {
         if let Some(oldest) = map.iter().min_by_key(|(_, (t, _))| *t).map(|(k, _)| k.clone()) {
             map.remove(&oldest);
@@ -1023,12 +1027,6 @@ pub fn load_with(ctx: &RepoCtx, limit: usize, opts: &Options) -> Result<Graph, S
     })
 }
 
-/// Repositories whose commit-graph file was brought up to date in this session.
-fn graph_kept() -> &'static Mutex<HashSet<PathBuf>> {
-    static KEPT: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
-    KEPT.get_or_init(|| Mutex::new(HashSet::new()))
-}
-
 /// Bring the repository's commit-graph file up to date, once per session, in the background.
 ///
 /// Git reads commits from that file instead of unpacking them, and uses its generation numbers
@@ -1042,7 +1040,8 @@ fn keep_commit_graph(ctx: &RepoCtx) {
     if cfg!(test) {
         return;
     }
-    let mut kept = graph_kept().lock().unwrap_or_else(|e| e.into_inner());
+    let remembered = ctx.shared::<Remembered>();
+    let mut kept = remembered.kept.lock().unwrap_or_else(|e| e.into_inner());
     if !kept.insert(ctx.path().to_path_buf()) {
         return;
     }
@@ -1060,7 +1059,7 @@ fn keep_commit_graph(ctx: &RepoCtx) {
         ) {
             // Another git may hold the lock: the next new walk tries again.
             log::warn!("could not update the commit-graph file: {e}");
-            if let Ok(mut kept) = graph_kept().lock() {
+            if let Ok(mut kept) = ctx.shared::<Remembered>().kept.lock() {
                 kept.remove(ctx.path());
             }
         }

@@ -6,10 +6,12 @@
 //! fingerprint on it. The `git_calls_without_ctx` rule in `layer_rules.rs` keeps modules from
 //! calling `git::` with a path.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex};
 
+use crate::core::shared::Shared;
 use crate::git;
 
 /// Runs git. [`GitCli`] runs the real program through `git.rs`; tests can record or answer
@@ -119,11 +121,13 @@ impl GitRunner for GitCli {
 pub struct RepoCtx {
     path: PathBuf,
     git: Arc<dyn GitRunner>,
-    git_dir: Arc<OnceLock<PathBuf>>,
+    git_dir: Arc<Mutex<Option<PathBuf>>>,
+    shared: Shared,
 }
 
 impl RepoCtx {
-    /// The repository at `path`, run with the real git.
+    /// The repository at `path`, run with the real git, sharing nothing with other contexts.
+    /// The app's contexts come from [`Contexts`].
     pub fn open(path: impl Into<PathBuf>) -> Self {
         Self::with_runner(path, Arc::new(GitCli))
     }
@@ -134,13 +138,23 @@ impl RepoCtx {
             path: path.into(),
             git,
             git_dir: Arc::default(),
+            shared: Shared::default(),
         }
     }
 
-    /// Another folder of the same repository (a linked worktree), run with the same git runner.
-    /// It looks up its own git dir and state folder.
+    /// The same runner and shared state in another folder: a linked worktree, or a repository
+    /// just made. It looks up its own git dir and state folder.
     pub fn at(&self, folder: impl Into<PathBuf>) -> Self {
-        Self::with_runner(folder, self.git.clone())
+        Self {
+            shared: self.shared.clone(),
+            ..Self::with_runner(folder, self.git.clone())
+        }
+    }
+
+    /// The service state of type `T`, the same one for every context of the app (see
+    /// [`Shared`]).
+    pub fn shared<T: Default + Send + Sync + 'static>(&self) -> Arc<T> {
+        self.shared.get()
     }
 
     /// The work tree (or bare repository) folder.
@@ -207,13 +221,15 @@ impl RepoCtx {
     }
 
     /// The repository's own git dir, absolute (a linked worktree's, not the shared one).
-    /// Asked once.
-    pub fn git_dir(&self) -> Result<&Path, String> {
-        if let Some(dir) = self.git_dir.get() {
+    /// Asked once, and again when it is gone (the repository was deleted and made again).
+    pub fn git_dir(&self) -> Result<PathBuf, String> {
+        let known = self.git_dir.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if let Some(dir) = known.filter(|d| d.is_dir()) {
             return Ok(dir);
         }
         let dir = PathBuf::from(self.run(&["rev-parse", "--absolute-git-dir"])?.trim());
-        Ok(self.git_dir.get_or_init(|| dir))
+        *self.git_dir.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir.clone());
+        Ok(dir)
     }
 
     /// `<git dir>/git-manager`, where undo, the archive and a pending operation live; created if
@@ -253,11 +269,40 @@ impl RepoCtx {
             .map(|s| s.trim().to_string())
             .unwrap_or_default()
     }
+}
 
-    /// Whether `other` is a clone of this context, sharing what it looked up.
-    #[cfg(test)]
-    pub fn shares_lookups_with(&self, other: &RepoCtx) -> bool {
-        Arc::ptr_eq(&self.git_dir, &other.git_dir)
+/// The app's contexts: one per repository, made the first time and then shared, so what it
+/// looked up is looked up once per session. All of them share the services' state. Clones are
+/// the same registry; [`AppServices`](crate::services::AppServices) and the queue hold one.
+#[derive(Clone, Default)]
+pub struct Contexts {
+    open: Arc<Mutex<HashMap<PathBuf, RepoCtx>>>,
+    shared: Shared,
+}
+
+impl Contexts {
+    /// The context of the repository at `path`.
+    pub fn get(&self, path: impl AsRef<Path>) -> RepoCtx {
+        let path = path.as_ref();
+        self.open
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(path.to_path_buf())
+            .or_insert_with(|| self.new_at(path))
+            .clone()
+    }
+
+    /// A context for git calls that need no repository (`git --version`, `git ls-remote <url>`,
+    /// `git credential`), in the temp folder.
+    pub fn anywhere(&self) -> RepoCtx {
+        self.new_at(std::env::temp_dir())
+    }
+
+    fn new_at(&self, path: impl Into<PathBuf>) -> RepoCtx {
+        RepoCtx {
+            shared: self.shared.clone(),
+            ..RepoCtx::open(path)
+        }
     }
 }
 
@@ -360,12 +405,39 @@ mod tests {
 
     #[test]
     fn the_git_dir_is_asked_once_and_shared_by_clones() {
-        let git = Recorder::new("/work/repo/.git\n");
+        // Any folder that exists.
+        let there = std::env::temp_dir();
+        let git = Recorder::new(&format!("{}\n", there.display()));
         let ctx = RepoCtx::with_runner("/work/repo", git.clone());
         let copy = ctx.clone();
-        assert_eq!(ctx.git_dir().unwrap(), Path::new("/work/repo/.git"));
-        assert_eq!(copy.git_dir().unwrap(), Path::new("/work/repo/.git"));
+        assert_eq!(ctx.git_dir().unwrap(), there);
+        assert_eq!(copy.git_dir().unwrap(), there);
         assert_eq!(git.calls().len(), 1);
+    }
+
+    #[test]
+    fn a_git_dir_that_is_gone_is_asked_for_again() {
+        let git = Recorder::new("/work/no-such-repo/.git\n");
+        let ctx = RepoCtx::with_runner("/work/no-such-repo", git.clone());
+        ctx.git_dir().unwrap();
+        ctx.git_dir().unwrap();
+        assert_eq!(git.calls().len(), 2);
+    }
+
+    #[test]
+    fn a_repository_gets_one_context_and_all_share_the_services_state() {
+        let contexts = Contexts::default();
+        let (a, again) = (contexts.get("/work/a"), contexts.get("/work/a"));
+        let b = contexts.clone().get("/work/b");
+        assert_eq!(a.path(), again.path());
+        assert!(Arc::ptr_eq(&a.git_dir, &again.git_dir));
+        assert!(!Arc::ptr_eq(&a.git_dir, &b.git_dir));
+        *a.shared::<Mutex<u8>>().lock().unwrap() = 7;
+        for ctx in [&b, &a.at("/work/c"), &contexts.anywhere()] {
+            assert_eq!(*ctx.shared::<Mutex<u8>>().lock().unwrap(), 7);
+        }
+        let alone = RepoCtx::open("/work/a");
+        assert_eq!(*alone.shared::<Mutex<u8>>().lock().unwrap(), 0);
     }
 
     #[test]

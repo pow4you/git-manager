@@ -31,10 +31,10 @@ const LEFT: &[(&str, usize)] = &[
     // Process-wide mutable statics (`Mutex`, `OnceLock`, `LazyLock`, atomics, `thread_local!`).
     // State belongs to the service that owns it (step 3). See `STATICS_ALLOWED` for the two
     // that stay.
-    ("statics", 29),
+    ("statics", 24),
     // Commands that do work of their own instead of calling one service: any `if`, `match` or
     // loop, or more than two statements.
-    ("commands_with_work", 16),
+    ("commands_with_work", 15),
     // Modules that read or write their own JSON files instead of going through the store (step
     // 4). See `JSON_ALLOWED` for the files that stay.
     ("own_json_files", 7),
@@ -61,7 +61,7 @@ const JSON_ALLOWED: &[(&str, &str)] = &[
         "operation state in the git dir stays there (decided 2026-12-20)",
     ),
     (
-        "services/undo/undo.rs",
+        "services/undo/mod.rs",
         "undo and redo in the git dir stay there (decided 2026-12-20)",
     ),
     (
@@ -366,8 +366,8 @@ fn finds_the_source_files() {
     assert!(files.len() > 50, "only {} files", files.len());
     assert!(files.iter().any(|f| f.path == "lib.rs"));
     assert!(files.iter().any(|f| f.path == "services/forge/http.rs"));
-    // Test modules are cut off: undo.rs ends with one.
-    let undo = files.iter().find(|f| f.path == "services/undo/undo.rs").unwrap();
+    // Test modules are cut off: undo/mod.rs ends with one.
+    let undo = files.iter().find(|f| f.path == "services/undo/mod.rs").unwrap();
     assert!(!undo.code.contains("#[cfg(test)]"));
 }
 
@@ -437,7 +437,7 @@ fn reads_the_rules_on_samples() {
         1
     );
     assert_eq!(
-        own_json_files(&src("services/undo/undo.rs", "fs::write(p, serde_json::to_string(&v)?)")).len(),
+        own_json_files(&src("services/undo/mod.rs", "fs::write(p, serde_json::to_string(&v)?)")).len(),
         0
     );
     let git_call = "let out = git::run(repo, &[\"status\"])?;";

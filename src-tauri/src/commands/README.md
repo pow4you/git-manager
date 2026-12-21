@@ -15,8 +15,10 @@ Each group's file has a test that sends real IPC calls through Tauri's mock runt
 | File | Status |
 |---|---|
 | `accounts.rs` | done |
+| `history.rs` | done |
 | `queue.rs` | done |
 | `tags.rs` | done |
+| `undo.rs` | done |
 | `worktrees.rs` | done |
 
-The other groups' commands are still in `lib.rs` until their group is converted.
+The other groups' commands are here too, but some still do work that belongs in their service.

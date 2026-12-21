@@ -396,10 +396,10 @@ thread_local! {
     static DOWNLOADS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Run `f` with reads allowed to download what a partial clone is missing (the Download button
-/// on "Not downloaded"). Git batches the missing objects of one command into one fetch.
-pub fn with_downloads<T>(f: impl FnOnce() -> T) -> T {
-    DOWNLOADS.with(|d| d.set(true));
+/// Run `f`, with `allow` letting reads download what a partial clone is missing (the Download
+/// button on "Not downloaded"). Git batches the missing objects of one command into one fetch.
+pub fn with_downloads<T>(allow: bool, f: impl FnOnce() -> T) -> T {
+    DOWNLOADS.with(|d| d.set(allow));
     let out = f();
     DOWNLOADS.with(|d| d.set(false));
     out

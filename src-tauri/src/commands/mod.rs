@@ -31,7 +31,82 @@ pub mod testing {
     use tauri::webview::InvokeRequest;
     use tauri::{WebviewWindow, WebviewWindowBuilder};
 
+    use std::path::{Path, PathBuf};
+
     use crate::services::AppServices;
+    use crate::test_git::sh;
+
+    /// A repository on `main` with one commit (`a.txt`), in a folder of its own that goes when
+    /// this is dropped.
+    pub struct TestRepo {
+        pub root: PathBuf,
+        /// The work tree, `<root>/repo`.
+        pub dir: PathBuf,
+    }
+
+    impl TestRepo {
+        /// `name` tells the tests' folders apart.
+        pub fn new(name: &str) -> Self {
+            let root =
+                std::env::temp_dir().join(format!("git-manager-cmd-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            let dir = root.join("repo");
+            std::fs::create_dir_all(&dir).unwrap();
+            sh(&dir, &["init", "-q", "-b", "main"]);
+            for (key, value) in [
+                ("user.name", "Test"),
+                ("user.email", "test@example.invalid"),
+                ("commit.gpgsign", "false"),
+                ("core.autocrlf", "false"),
+            ] {
+                sh(&dir, &["config", key, value]);
+            }
+            let repo = Self { root, dir };
+            repo.commit("a.txt", "one\n", "first");
+            repo
+        }
+
+        /// The path, as the frontend sends it.
+        pub fn path(&self) -> String {
+            self.dir.to_string_lossy().into_owned()
+        }
+
+        pub fn git(&self, args: &[&str]) -> String {
+            sh(&self.dir, args)
+        }
+
+        pub fn write(&self, file: &str, text: &str) {
+            let path = self.dir.join(file);
+            std::fs::create_dir_all(path.parent().unwrap_or(Path::new("."))).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+
+        /// Writes a file and commits it; the new commit's hash.
+        pub fn commit(&self, file: &str, text: &str, message: &str) -> String {
+            self.write(file, text);
+            self.git(&["add", file]);
+            self.git(&["commit", "-q", "-m", message]);
+            self.git(&["rev-parse", "HEAD"])
+        }
+
+        /// A bare repository next to it, added as the remote `origin` with `main` pushed.
+        pub fn with_origin(self) -> Self {
+            sh(
+                &self.root,
+                &["init", "-q", "--bare", "-b", "main", "origin.git"],
+            );
+            let origin = self.root.join("origin.git");
+            self.git(&["remote", "add", "origin", &origin.to_string_lossy()]);
+            self.git(&["push", "-q", "-u", "origin", "main"]);
+            self
+        }
+    }
+
+    impl Drop for TestRepo {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
 
     /// A mock app with [`AppServices`] and the given commands, and its window.
     pub struct App {
