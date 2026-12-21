@@ -95,6 +95,7 @@ fn config_set(ctx: &RepoCtx, branch: &str, var: &str, value: Option<&str>) -> Re
 
 /// Put `branch` under `parent`, or back at the top with None.
 pub fn set_parent(ctx: &RepoCtx, branch: &str, parent: Option<&str>) -> Result<(), String> {
+    let _lane = ctx.write_lane();
     if !local_exists(ctx, branch) {
         return Err(format!("{branch} is not a local branch."));
     }
@@ -116,6 +117,7 @@ pub fn set_parent(ctx: &RepoCtx, branch: &str, parent: Option<&str>) -> Result<(
 
 /// Choose whether commits on `branch` start child branches; None goes back to the default.
 pub fn set_branch_off(ctx: &RepoCtx, branch: &str, on: Option<bool>) -> Result<(), String> {
+    let _lane = ctx.write_lane();
     if !local_exists(ctx, branch) {
         return Err(format!("{branch} is not a local branch."));
     }

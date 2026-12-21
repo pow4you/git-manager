@@ -103,6 +103,7 @@ pub fn merge(
     target: &str,
     message: &str,
 ) -> Result<OperationState, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     let p = preview(ctx, source, target)?;
     if p.already_merged {
@@ -151,6 +152,7 @@ pub fn merge(
 /// Check out a local branch, or create a local branch tracking `origin/<name>` when only the
 /// remote one exists (git's own `switch` guess).
 pub fn switch(ctx: &RepoCtx, branch: &str) -> Result<(), String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     if let Some(w) = crate::services::worktrees::checked_out_elsewhere(ctx, branch) {
         return Err(format!(

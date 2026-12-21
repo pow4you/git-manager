@@ -105,15 +105,15 @@ pub async fn install_tool(services: State<'_, AppServices>, id: String) -> Resul
 /// The git commands the app ran this session (the last [`git::HISTORY_LEN`]), oldest first,
 /// masked, for the Git log panel.
 #[tauri::command]
-pub fn git_log() -> Vec<git::GitCall> {
-    git::history()
+pub fn git_log(services: State<'_, AppServices>) -> Vec<git::GitCall> {
+    services.anywhere().git().history()
 }
 
 /// The last git invocations of this session (newest last), with masked arguments and output.
 /// For the planned "Git log" panel (PLAN.md M23).
 #[tauri::command]
-pub fn git_call_history() -> Vec<git::GitCall> {
-    git::history()
+pub fn git_call_history(services: State<'_, AppServices>) -> Vec<git::GitCall> {
+    services.anywhere().git().history()
 }
 
 /// Open the folder with the log files in the file manager.

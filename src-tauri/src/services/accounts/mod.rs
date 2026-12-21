@@ -270,6 +270,7 @@ pub fn identity(ctx: &RepoCtx, profiles: &[Profile]) -> Identity {
 /// The login goes under the profile's host; a profile without one removes the login of the
 /// repository's own host.
 pub fn apply(ctx: &RepoCtx, p: &Profile) -> Result<(), String> {
+    let _lane = ctx.write_lane();
     ctx.run(&["config", "--local", "user.name", &p.name])?;
     ctx.run(&["config", "--local", "user.email", &p.email])?;
     if p.login.is_empty() {

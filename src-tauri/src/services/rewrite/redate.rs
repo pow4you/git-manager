@@ -152,6 +152,7 @@ fn read_raw(ctx: &RepoCtx, hash: &str) -> Result<Raw, String> {
 
 /// Rewrite the commits from `dates[0].hash` to the branch tip with the new dates.
 pub fn apply(ctx: &RepoCtx, branch: &str, dates: &[NewDate]) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     let src = load(ctx, branch)?;
     let first = dates.first().ok_or("Pick the commits to redate.")?;

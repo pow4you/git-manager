@@ -9,6 +9,8 @@ command → service ──→ core/ (git, the repository's context and state)
 
 A service:
 - runs git through a `RepoCtx` (`ctx.run(...)`), never with a bare path;
+- takes the repository's write lane on the first line of anything that changes it: `let _lane = ctx.write_lane();`. A change outside it fails in the tests. Fetches and pushes take long, so they stay outside it: fetch first, then take the lane;
+- does heavy computing in `ctx.compute(...)`;
 - keeps no process-wide statics (see below);
 - keeps its data in the store: `app.db` for what the user made, `ctx.cache()` for copies;
 - calls another group's service when it needs it.
@@ -27,7 +29,7 @@ Most groups are functions that take a `&RepoCtx`. State goes in one of two place
 | `history/` | done: remembers its graph walks in `core/shared.rs` |
 | `branches/` | done |
 | `rewrite/` | done |
-| `sync/` | done: the watcher in `AppServices`, the fetch lock in `core/shared.rs` |
+| `sync/` | done: the watcher in `AppServices`; fetches take the repository's fetch lane |
 | `changes/` | done |
 | `forge/` | done: host rules, tokens and HTTP connections in `core/shared.rs` |
 | `repositories/` | done: the list is `Repositories` in `AppServices` |

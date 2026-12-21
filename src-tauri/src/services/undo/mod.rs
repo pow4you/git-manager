@@ -274,9 +274,15 @@ fn read_log(ctx: &RepoCtx) -> Vec<Entry> {
 }
 
 /// The undo log, with pending entries of operations that are no longer running settled (and
-/// saved): the app stopped between writing one and moving its refs, or after.
+/// saved): the app stopped between writing one and moving its refs, or after. While another
+/// action is changing the repository they are left for the next time.
 fn load(ctx: &RepoCtx) -> Vec<Entry> {
+    // Before reading, so that nobody adds an entry between reading and saving.
+    let lane = ctx.try_write_lane();
     let mut log = read_log(ctx);
+    if lane.is_none() {
+        return log;
+    }
     let busy = Running::of(ctx).ids().clone();
     let mut changed = false;
     log.retain_mut(|e| {
@@ -428,6 +434,7 @@ pub fn last_label(ctx: &RepoCtx) -> Option<String> {
 
 /// Put every ref of the newest operation back where it was.
 pub fn undo_last(ctx: &RepoCtx) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     let mut log = load(ctx);
     let entry = log.last().cloned().ok_or("Nothing to undo.")?;
@@ -511,8 +518,16 @@ fn clear_redo(ctx: &RepoCtx) {
 /// The redo list, tidied: an undone operation whose refs are already back at their redone
 /// values (a pull brought the merge back, say) leaves it, and once a ref has moved anywhere else
 /// (a commit from the terminal, an older build of this app that does not know the list) nothing
-/// on it can be redone safely, so the whole list goes, as when new work starts here.
+/// on it can be redone safely, so the whole list goes, as when new work starts here. While
+/// another action is changing the repository, what leaves the list is only left out of the answer:
+/// that action may be half done.
 fn redo_list(ctx: &RepoCtx) -> Vec<Entry> {
+    let lane = ctx.try_write_lane();
+    let forget = |e: &Entry| {
+        if lane.is_some() {
+            drop_backups(ctx, e);
+        }
+    };
     let mut list = load_redo(ctx);
     let before = list.len();
     while let Some(top) = list.last() {
@@ -522,14 +537,14 @@ fn redo_list(ctx: &RepoCtx) -> Vec<Entry> {
         }
         if top.refs.iter().zip(&at).all(|(c, a)| *a == c.after) {
             let done = list.pop().expect("checked above");
-            drop_backups(ctx, &done);
+            forget(&done);
             continue;
         }
         for e in list.drain(..) {
-            drop_backups(ctx, &e);
+            forget(&e);
         }
     }
-    if list.len() != before {
+    if lane.is_some() && list.len() != before {
         let _ = save_redo(ctx, &list);
     }
     list
@@ -571,6 +586,7 @@ pub fn redo_label(ctx: &RepoCtx) -> Option<String> {
 /// Apply the newest undone operation again. Its entry goes back to the undo log first, so it
 /// can be undone again.
 pub fn redo_last(ctx: &RepoCtx) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     let mut list = redo_list(ctx);
     let entry = list.last().cloned().ok_or("Nothing to redo.")?;
@@ -623,6 +639,23 @@ mod tests {
         sh(&dir, &["branch", "side", &first]);
         sh(&dir, &["branch", "other", &first]);
         (dir, first, second)
+    }
+
+    // An action has the write lane when it uses these.
+
+    fn intend(ctx: &RepoCtx, label: &str, changes: &[RefChange]) -> Result<Intent, String> {
+        let _lane = ctx.write_lane();
+        super::intend(ctx, label, changes)
+    }
+
+    fn apply(ctx: &RepoCtx, label: &str, changes: &[RefChange]) -> Result<(), String> {
+        let _lane = ctx.write_lane();
+        super::apply(ctx, label, changes)
+    }
+
+    fn move_refs(ctx: &RepoCtx, label: &str, changes: Vec<RefChange>) -> Result<(), String> {
+        let _lane = ctx.write_lane();
+        super::move_refs(ctx, label, changes)
     }
 
     fn side(first: &str, second: &str) -> RefChange {
@@ -744,6 +777,43 @@ mod tests {
         redo_last(&ctx).unwrap();
         assert_eq!(ctx.rev("refs/heads/side"), Some(made));
         assert!(sh(&dir, &["for-each-ref", "refs/git-manager/redo"]).is_empty(), "its redo ref goes once redone");
+    }
+
+    #[test]
+    fn actions_at_the_same_time_all_get_their_undo_entry() {
+        let (dir, _, _) = repo("at-once");
+        let ctx = RepoCtx::open(&dir);
+        std::thread::scope(|s| {
+            for i in 0..6 {
+                let ctx = &ctx;
+                s.spawn(move || {
+                    let name = format!("new-{i}");
+                    crate::services::rewrite::commits::create_branch(ctx, &name, "HEAD", false).unwrap();
+                    last_label(ctx);
+                });
+            }
+        });
+        assert_eq!(read_log(&ctx).len(), 6);
+        for _ in 0..6 {
+            undo_last(&ctx).unwrap();
+        }
+        assert_eq!(sh(&dir, &["branch", "--list", "new-*"]), "");
+    }
+
+    #[test]
+    fn a_look_during_another_action_changes_nothing() {
+        let (dir, first, second) = repo("meanwhile");
+        let ctx = RepoCtx::open(&dir);
+        move_refs(&ctx, "Move side", vec![side(&first, &second)]).unwrap();
+        undo_last(&ctx).unwrap();
+        let _lane = ctx.write_lane();
+        // Another action has moved side and not finished yet.
+        sh(&dir, &["branch", "-f", "side", &sh(&dir, &["commit-tree", "-m", "x", "HEAD^{tree}"])]);
+        let look = || std::thread::scope(|s| s.spawn(|| redo_label(&ctx)).join().unwrap());
+        assert_eq!(look(), None);
+        assert_eq!(load_redo(&ctx).len(), 1);
+        sh(&dir, &["branch", "-f", "side", &first]);
+        assert_eq!(look().as_deref(), Some("Move side"));
     }
 
     #[test]

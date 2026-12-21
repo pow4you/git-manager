@@ -46,6 +46,7 @@ pub fn keep_stash(ctx: &RepoCtx, hash: &str) -> Result<(), String> {
 
 /// Take a stash back out of the Archive: it stayed on the stash list after all.
 pub fn unkeep_stash(ctx: &RepoCtx, hash: &str) {
+    let _lane = ctx.write_lane();
     for line in ctx.try_run(&["for-each-ref", "--format=%(refname) %(objectname)", &format!("{PREFIX}stash/")])
         .unwrap_or_default()
         .lines()
@@ -59,6 +60,7 @@ pub fn unkeep_stash(ctx: &RepoCtx, hash: &str) {
 }
 
 fn keep(ctx: &RepoCtx, kind: &str, name: &str, hash: &str) -> Result<(), String> {
+    let _lane = ctx.write_lane();
     let r = format!("{PREFIX}{kind}/{}/{name}", now());
     ctx.run(&["update-ref", "-m", &format!("git-manager: archive {name}"), &r, hash]).map(|_| ())
 }
@@ -72,6 +74,9 @@ pub fn list(ctx: &RepoCtx, keep_days: u32) -> Vec<Archived> {
     .unwrap_or_default();
     let oldest = now() - i64::from(keep_days) * 86_400;
     let stashes = ctx.try_run(&["stash", "list", "--format=%H"]).unwrap_or_default();
+    // Entries that go are taken off the list either way; while something is changing, their refs
+    // stay until the next time.
+    let lane = ctx.try_write_lane();
     let mut items = Vec::new();
     for line in out.lines() {
         let f: Vec<&str> = line.split('\0').collect();
@@ -84,7 +89,9 @@ pub fn list(ctx: &RepoCtx, keep_days: u32) -> Vec<Archived> {
             _ => false,
         };
         if back || (keep_days > 0 && item.time < oldest) {
-            let _ = ctx.run(&["update-ref", "-d", ref_name]);
+            if lane.is_some() {
+                let _ = ctx.run(&["update-ref", "-d", ref_name]);
+            }
             continue;
         }
         items.push(item);
@@ -122,6 +129,7 @@ fn parse(ref_name: &str, hash: &str, subject: &str, committed: i64) -> Option<Ar
 /// of the same name), the stash onto the stash list. Detached work gets a branch through the
 /// branch dialog instead.
 pub fn restore(ctx: &RepoCtx, ref_name: &str) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     let hash = ctx.rev(ref_name).ok_or("It is no longer in the archive.")?;
     let item = parse(ref_name, &hash, "", 0).ok_or("It is no longer in the archive.")?;
     let message = match item.kind.as_str() {
@@ -150,6 +158,7 @@ pub fn restore(ctx: &RepoCtx, ref_name: &str) -> Result<String, String> {
 
 /// Remove one entry for good; its commits go with git's next gc unless something else has them.
 pub fn forget(ctx: &RepoCtx, ref_name: &str) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     if !(ref_name.starts_with(PREFIX) || ref_name.starts_with(crate::services::rewrite::detached::PREFIX)) {
         return Err("Not an archive entry.".into());
     }

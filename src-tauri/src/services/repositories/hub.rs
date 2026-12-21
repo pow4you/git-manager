@@ -228,6 +228,7 @@ pub fn create_repo(anywhere: &RepoCtx, r: &NewRepo) -> Result<PathBuf, String> {
     let path = target.to_string_lossy().into_owned();
     anywhere.at(r.parent).run(&["init", "-q", "-b", "main", &path])?;
     let ctx = anywhere.at(&target);
+    let _lane = ctx.write_lane();
     if let Some((name, email, login, host)) = r.identity {
         ctx.run(&["config", "--local", "user.name", name])?;
         ctx.run(&["config", "--local", "user.email", email])?;
@@ -551,9 +552,13 @@ pub fn publish(
 /// Adds `url` as a remote, pins the GitHub account for this repo, and pushes the branch with
 /// upstream. Split out so it can be tested against a local bare repository.
 pub fn connect_and_push(ctx: &RepoCtx, login: &str, url: &str, branch: &str) -> Result<(), String> {
-    let remote = remote_name(ctx);
-    ctx.run(&["remote", "add", &remote, url])?;
-    ctx.run(&["config", "--local", CREDENTIAL_KEY, login])?;
+    let remote = {
+        let _lane = ctx.write_lane();
+        let remote = remote_name(ctx);
+        ctx.run(&["remote", "add", &remote, url])?;
+        ctx.run(&["config", "--local", CREDENTIAL_KEY, login])?;
+        remote
+    };
     let spec = format!("refs/heads/{branch}:refs/heads/{branch}");
     ctx.run_env(&["push", "--set-upstream", &remote, &spec], &[])
         .map_err(|e| format!("The repository was created, but the push failed: {e}"))?;

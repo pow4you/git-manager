@@ -980,7 +980,7 @@ pub fn page(ctx: &RepoCtx, req: &Request, opts: &Options) -> Result<Page, String
             ..
         } = &mut *walk;
         let laid = laid.as_mut().expect("laid out above");
-        lay(commits, laid, opts, shallow);
+        ctx.compute(|| lay(commits, laid, opts, shallow));
         if !found {
             if let Some(i) = laid.rows.iter().position(|r| until.contains(r.hash.as_str())) {
                 found = true;

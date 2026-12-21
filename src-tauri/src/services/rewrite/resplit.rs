@@ -424,6 +424,7 @@ pub fn create(
     groups: &[Group],
     finish: &Finish,
 ) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     let Finish {
         delete_source,
         merge_into,

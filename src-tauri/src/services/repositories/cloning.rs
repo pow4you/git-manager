@@ -265,6 +265,7 @@ pub fn set_folders(
     folders: Option<&[String]>,
     on_progress: &mut dyn FnMut(CloneProgress),
 ) -> Result<(), String> {
+    let _lane = ctx.write_lane();
     let args = folder_args(folders, &self::folders(ctx)?)?;
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     run(ctx, &args, on_progress)
@@ -444,14 +445,19 @@ pub fn download_all(ctx: &RepoCtx, on_progress: &mut dyn FnMut(CloneProgress)) -
     if filter.trim().is_empty() {
         return Ok(());
     }
-    ctx.run(&["config", "--unset", &key])?;
+    // Only around the config: the download takes long.
+    let set = |args: &[&str]| {
+        let _lane = ctx.write_lane();
+        ctx.run(args)
+    };
+    set(&["config", "--unset", &key])?;
     let out = run(
         ctx,
         &["fetch", "--progress", "--refetch", &remote],
         on_progress,
     );
     if out.is_err() {
-        let _ = ctx.run(&["config", &key, filter.trim()]);
+        let _ = set(&["config", &key, filter.trim()]);
     }
     out
 }
@@ -462,7 +468,10 @@ pub fn fetch_every_branch(
     on_progress: &mut dyn FnMut(CloneProgress),
 ) -> Result<(), String> {
     let remote = clone_remote(ctx).ok_or("This repository has no remote.")?;
-    ctx.run(&["remote", "set-branches", &remote, "*"])?;
+    {
+        let _lane = ctx.write_lane();
+        ctx.run(&["remote", "set-branches", &remote, "*"])?;
+    }
     run(ctx, &["fetch", "--progress", &remote], on_progress)
 }
 

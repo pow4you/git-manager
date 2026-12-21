@@ -481,7 +481,7 @@ fn a_partial_clone_shows_not_downloaded_until_asked() {
         let err = diff.err().expect("contents are not downloaded");
         assert!(crate::core::git::not_downloaded(&err), "{err}");
     }
-    let diff = crate::core::git::with_downloads(true, || crate::services::changes::commit_file_diff(&RepoCtx::open(&dir), &first, "a.txt", None))
+    let diff = crate::services::changes::commit_file_diff(&RepoCtx::open(&dir).downloading(true), &first, "a.txt", None)
         .unwrap();
     assert!(!diff.section.hunks.is_empty());
 }
@@ -3845,7 +3845,7 @@ fn a_commit_of_many_files_takes_a_few_git_calls() {
     let p = plan_with(&f, Options { one_commit: true, no_branching: true, ..Default::default() });
     let (commits, lanes) = reviewed(&p);
     // Every fixture's work tree is called `work`, so match the whole path: tests run in parallel.
-    let calls = || crate::core::git::history().iter().filter(|c| Path::new(&c.repo) == f.work).count();
+    let calls = || f.ctx().git().history().iter().filter(|c| Path::new(&c.repo) == f.work).count();
     let before = calls();
     let started = std::time::Instant::now();
     commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap();

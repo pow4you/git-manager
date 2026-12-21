@@ -146,6 +146,7 @@ fn delete_one(ctx: &RepoCtx, t: &Target) -> Result<String, String> {
             if !merged {
                 return Err("Not merged into the default branch; not deleting".into());
             }
+            let _lane = ctx.write_lane();
             ctx.run(&["branch", "-D", &t.branch])?;
             let _ = crate::services::undo::archive::keep_branch(ctx, &t.branch, &t.hash, None);
             Ok(format!(
@@ -188,12 +189,14 @@ pub fn delete(ctx: &RepoCtx, targets: &[Target]) -> Vec<Outcome> {
 pub fn restore(ctx: &RepoCtx, t: &Target) -> Result<String, String> {
     match (&*t.kind, &t.remote) {
         ("local", _) => {
+            let _lane = ctx.write_lane();
             ctx.run(&["branch", &t.branch, &t.hash])?;
             Ok(format!("Restored {}", t.branch))
         }
         ("remote", Some(remote)) => {
             let spec = format!("{}:refs/heads/{}", t.hash, t.branch);
             ctx.run(&["push", remote, &spec])?;
+            let _lane = ctx.write_lane();
             // Recreate the remote-tracking ref so the graph shows it again without a fetch.
             ctx.run(
                 &[

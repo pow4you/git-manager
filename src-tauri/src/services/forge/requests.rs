@@ -59,6 +59,10 @@ pub(crate) fn forget_closed(ctx: &RepoCtx, fr: &ForgeRepo, open: &[PullRequest])
     let Some(list) = ctx.try_run(&["for-each-ref", "--format=%(refname)", &prefix]) else {
         return;
     };
+    // Something is changing: the next refresh does it.
+    let Some(_lane) = ctx.try_write_lane() else {
+        return;
+    };
     for r in list.lines().map(str::trim) {
         let n = r.strip_prefix(&prefix).and_then(|n| n.parse::<u64>().ok());
         if n.is_some_and(|n| !open.iter().any(|p| p.number == n)) {
@@ -93,6 +97,8 @@ pub fn check_out_fork(ctx: &RepoCtx, number: u64) -> Result<String, String> {
     ensure_idle(ctx)?;
     let (fr, _) = connect(ctx)?;
     let sha = fetch_head(ctx, number)?;
+    let _lane = ctx.write_lane();
+    ensure_idle(ctx)?;
     let branch = fork_branch(number);
     let local = format!("refs/heads/{branch}");
     match ctx.rev(&local) {

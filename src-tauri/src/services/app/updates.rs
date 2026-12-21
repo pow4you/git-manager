@@ -18,7 +18,6 @@ use rusqlite::OptionalExtension;
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::core::git;
 use crate::core::repo_state::now;
 
 /// How long a newest version read from GitHub counts as current.
@@ -293,7 +292,7 @@ pub fn install(ctx: &RepoCtx, id: &str) -> Result<String, String> {
         let winget = winget().ok_or(
             "winget is not available. Install Git from https://git-scm.com/downloads instead.",
         )?;
-        let installed = git_version(ctx).is_ok() && git::program().is_some_and(|p| !is_desktop(&p));
+        let installed = git_version(ctx).is_ok() && ctx.git().program().is_some_and(|p| !is_desktop(&p));
         let verb = if installed { "upgrade" } else { "install" };
         let mut cmd = std::process::Command::new(winget);
         cmd.args([
@@ -316,7 +315,7 @@ pub fn install(ctx: &RepoCtx, id: &str) -> Result<String, String> {
         let out = cmd
             .output()
             .map_err(|e| format!("Could not run winget: {e}"))?;
-        git::forget_program();
+        ctx.git().forget_program();
         let text = String::from_utf8_lossy(&out.stdout);
         if out.status.success() {
             return Ok(if installed { "Git is up to date." } else { "Git is installed." }.into());
@@ -335,7 +334,7 @@ pub fn install(ctx: &RepoCtx, id: &str) -> Result<String, String> {
             .arg("--install")
             .status()
             .map_err(|e| format!("Could not run xcode-select: {e}"))?;
-        git::forget_program();
+        ctx.git().forget_program();
         Ok("Follow Apple's installer; Git Manager finds git once it is done.".into())
     }
     #[cfg(not(any(windows, target_os = "macos")))]
@@ -380,7 +379,7 @@ pub fn status(
     prereleases: bool,
     force: bool,
 ) -> Status {
-    let git_path = git::program();
+    let git_path = ctx.git().program();
     let git = git_version(ctx).ok();
     let latest = git.as_ref().filter(|_| online).and_then(|_| latest_git(ctx, force));
     // GitHub Desktop's copy is updated with GitHub Desktop, not on its own.

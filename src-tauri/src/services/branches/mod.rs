@@ -342,6 +342,7 @@ pub fn create(
     switch: bool,
     parent: Option<&str>,
 ) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     let msg = commits::create_branch(ctx, name, start, switch)?;
     let Some(parent) = parent.filter(|p| !p.is_empty()) else {
         return Ok(msg);

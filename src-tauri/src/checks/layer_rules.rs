@@ -30,9 +30,8 @@ const LEFT: &[(&str, usize)] = &[
     ("reshape_helpers", 0),
     // Process-wide mutable statics (`Mutex`, `OnceLock`, `LazyLock`, atomics, `thread_local!`).
     // State belongs to the service that owns it (step 3). See `STATICS_ALLOWED` for the ones
-    // that stay. Left are git's own three (`core/git.rs`: the program, the calls of the Git log
-    // panel, and whether file contents may be downloaded), for when step 5 reworks the runner.
-    ("statics", 3),
+    // that stay.
+    ("statics", 0),
     // Commands that do work of their own instead of calling one service: any `if`, `match` or
     // loop, or more than two statements.
     ("commands_with_work", 0),
@@ -42,7 +41,9 @@ const LEFT: &[(&str, usize)] = &[
     // Modules that open a database themselves: `core/store/` does (step 4).
     ("databases_outside_store", 0),
     // Modules that run git with a bare path (`git::run(repo, ..)` and the like) instead of
-    // through a `RepoCtx` (`ctx.run(..)`), which carries the runner tests can swap.
+    // through a `RepoCtx` (`ctx.run(..)`), which carries the runner tests can swap and puts the
+    // call in the repository's lanes. (That every change is made in the write lane is checked
+    // while the tests run: see `RepoCtx::in_lane`.)
     ("git_calls_without_ctx", 0),
     // Modules that make a context with `RepoCtx::open` instead of getting the app's
     // (`services.repo(..)`, `ctx.at(..)`): it would share no state with the others.
@@ -310,7 +311,8 @@ fn git_calls_without_ctx(files: &[Source]) -> Vec<String> {
         "run_progress_cancel",
         "remove_lock",
     ];
-    let qualified = Regex::new(&format!(r"\bgit::(?:{})\(", RUNS.join("|"))).unwrap();
+    let qualified =
+        Regex::new(&format!(r"(?:\bgit::|\.git\(\)\s*\.)(?:{})\(", RUNS.join("|"))).unwrap();
     let imports = Regex::new(r"use crate::core::git::(?:\{([^}]*)\}|(\w+);)").unwrap();
     files
         .iter()
@@ -488,8 +490,10 @@ fn reads_the_rules_on_samples() {
     );
     let git_call = "let out = git::run(repo, &[\"status\"])?;";
     let imported = "use crate::core::git::{rev, records};\nlet h = rev(repo, \"HEAD\");";
+    let past_the_lanes = "let out = ctx.git().run(path, &[\"add\", \"a\"])?;";
     let through_ctx = "use crate::core::git::records;\nlet out = ctx.run(&[\"status\"])?;";
     assert_eq!(git_calls_without_ctx(&src("x.rs", git_call)).len(), 1);
     assert_eq!(git_calls_without_ctx(&src("x.rs", imported)).len(), 1);
+    assert_eq!(git_calls_without_ctx(&src("x.rs", past_the_lanes)).len(), 1);
     assert_eq!(git_calls_without_ctx(&src("x.rs", through_ctx)).len(), 0);
 }

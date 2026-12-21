@@ -304,6 +304,7 @@ pub fn apply(
     steps: &[Step],
     label: &str,
 ) -> Result<OperationState, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     if current_branch(ctx)? != branch {
         return Err(format!("{branch} is no longer checked out."));
@@ -442,10 +443,19 @@ fn handle_edit_stop(ctx: &RepoCtx) -> Result<(), String> {
 }
 
 /// Record a finished operation in the undo log, or drop the pending record if it was aborted.
+/// Not while another action is changing the repository: it may have written the record and not
+/// started git yet.
 fn finalize_pending(ctx: &RepoCtx) -> Result<(), String> {
+    let Some(_lane) = ctx.try_write_lane() else {
+        return Ok(());
+    };
     let Some(p) = load_pending(ctx) else {
         return Ok(());
     };
+    // That action may have ended, and stopped for conflicts, since the caller looked.
+    if kind_in_progress(ctx)? != "none" {
+        return Ok(());
+    }
     let tip = ctx.rev(&format!("refs/heads/{}", p.branch));
     clear_pending(ctx);
     undo::record(
@@ -497,6 +507,7 @@ pub fn state(ctx: &RepoCtx) -> Result<OperationState, String> {
 /// Continue the operation in progress (`--continue`); refuses a split that still has
 /// uncommitted changes.
 pub fn continue_op(ctx: &RepoCtx) -> Result<OperationState, String> {
+    let _lane = ctx.write_lane();
     let kind = kind_in_progress(ctx)?;
     let args: &[&str] = match kind {
         "rebase" => {
@@ -565,6 +576,7 @@ fn clear_untracked_for_abort(ctx: &RepoCtx) -> Result<(), String> {
 
 /// Abort the operation in progress (`--abort`).
 pub fn abort_op(ctx: &RepoCtx) -> Result<OperationState, String> {
+    let _lane = ctx.write_lane();
     if kind_in_progress(ctx)? == "rebase" {
         clear_untracked_for_abort(ctx)?;
     }
@@ -582,6 +594,28 @@ pub fn abort_op(ctx: &RepoCtx) -> Result<OperationState, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::checks::test_git::sh;
+
+    #[test]
+    fn a_look_does_not_end_an_operation_that_is_about_to_start() {
+        let dir = std::env::temp_dir().join(format!("git-manager-pending-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        sh(&dir, &["init", "-q", "-b", "main"]);
+        sh(&dir, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        let ctx = RepoCtx::open(&dir);
+        let head = ctx.rev("HEAD").unwrap();
+        let lane = ctx.write_lane();
+        track(&ctx, "Pull", "main", &head).unwrap();
+        // The window asks for the state before git has started.
+        std::thread::scope(|s| s.spawn(|| state(&ctx).unwrap().kind).join().unwrap());
+        assert!(load_pending(&ctx).is_some());
+        sh(&dir, &["commit", "-q", "--allow-empty", "-m", "second"]);
+        drop(lane);
+        assert_eq!(state(&ctx).unwrap().undo.as_deref(), Some("Pull"));
+        assert!(load_pending(&ctx).is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     fn step(hash: &str, action: &str, message: Option<&str>) -> Step {
         Step {

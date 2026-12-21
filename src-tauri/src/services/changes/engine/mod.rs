@@ -419,6 +419,7 @@ pub fn message_for(ctx: &RepoCtx, ids: &[String]) -> Result<Suggestion, String> 
 /// staged. Returns its suggested message. A change with no link to any other is a commit on its
 /// own.
 pub fn suggest_stage(ctx: &RepoCtx) -> Result<Suggestion, String> {
+    let _lane = ctx.write_lane();
     let (head, ch) = load_from(ctx, true)?;
     if ch.files.is_empty() {
         return Err("There is nothing to stage.".into());
@@ -441,6 +442,7 @@ pub fn apply(
     lanes: &[LaneChoice],
     merge_back: bool,
 ) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     let (_, ch) = load(ctx)?;
     execute::apply(ctx, &ch, commits, lanes, merge_back)
 }

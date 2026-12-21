@@ -146,6 +146,7 @@ pub fn name_problem(ctx: &RepoCtx, name: &str) -> Option<String> {
 /// Tag `target`. With a message the tag is annotated (`git tag -a`), without one it is
 /// lightweight. Recorded in the undo log.
 pub fn create(ctx: &RepoCtx, name: &str, target: &str, message: &str) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     let name = name.trim();
     if let Some(why) = name_problem(ctx, name) {
@@ -179,6 +180,7 @@ pub fn create(ctx: &RepoCtx, name: &str, target: &str, message: &str) -> Result<
 
 /// Delete a local tag; Undo brings it back.
 pub fn delete(ctx: &RepoCtx, name: &str) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     let before = ctx
         .rev(&format!("refs/tags/{name}"))

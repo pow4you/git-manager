@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
@@ -839,7 +840,8 @@ pub fn suggest_staged(ctx: &RepoCtx) -> Result<Suggestion, String> {
     if files.is_empty() {
         return Err("Stage some changes first.".into());
     }
-    Ok(message(&files.iter().map(summarize).collect::<Vec<_>>()))
+    let read: Vec<FileSummary> = ctx.compute(|| files.par_iter().map(summarize).collect());
+    Ok(message(&read))
 }
 
 // ---------------------------------------------------------------------------------------------

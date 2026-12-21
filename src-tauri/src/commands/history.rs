@@ -4,7 +4,6 @@ use tauri::State;
 
 use crate::services::AppServices;
 use crate::blocking;
-use crate::core::git;
 use crate::services::changes;
 use crate::services::history::{find, graph};
 
@@ -111,13 +110,10 @@ pub async fn commit_file_diff(
     old_path: Option<String>,
     download: Option<bool>,
 ) -> Result<changes::CommitFileDiff, String> {
-    let ctx = services.repo(repo);
-    blocking(move || {
-        git::with_downloads(download.unwrap_or(false), || {
-            changes::commit_file_diff(&ctx, &hash, &path, old_path.as_deref())
-        })
-    })
-    .await
+    let ctx = services
+        .repo(repo)
+        .downloading(download.unwrap_or(false));
+    blocking(move || changes::commit_file_diff(&ctx, &hash, &path, old_path.as_deref())).await
 }
 
 #[cfg(test)]

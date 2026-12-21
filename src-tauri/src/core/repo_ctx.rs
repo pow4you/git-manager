@@ -2,8 +2,9 @@
 //! commands go through, and its git dir and the app's state folder in it, each looked up once.
 //!
 //! Services take a [`RepoCtx`] instead of a bare path, so a test can hand them a fake
-//! [`GitRunner`], and later steps can hang the repository's write lane, read limit and refs
-//! fingerprint on it. The `git_calls_without_ctx` rule in `layer_rules.rs` keeps modules from
+//! [`GitRunner`]. The repository's lanes (see [`crate::core::lanes`]) hang on it too: an action that
+//! changes the repository takes its [`write_lane`](RepoCtx::write_lane), and every git call that
+//! reads counts against the repository's read limit. The `git_calls_without_ctx` rule in `layer_rules.rs` keeps modules from
 //! calling `git::` with a path.
 
 use std::collections::HashMap;
@@ -11,11 +12,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use crate::core::git;
+use crate::core::cpu::Cpu;
+use crate::core::git::{self, GitCall, GitCli};
+use crate::core::lanes::{AllLanes, Lanes, Turn, shared_git_dir};
 use crate::core::shared::Shared;
 use crate::core::store::Db;
 
-/// Runs git. [`GitCli`] runs the real program through `git.rs`; tests can record or answer
+/// Runs git. [`GitCli`] runs the real program; tests can record or answer
 /// calls instead.
 pub trait GitRunner: Send + Sync {
     /// `git -C <repo> <args>`: raw stdout, or stderr as the error.
@@ -61,59 +64,24 @@ pub trait GitRunner: Send + Sync {
         self.run_raw(repo, args)
             .map(|b| String::from_utf8_lossy(&b).into_owned())
     }
-}
 
-/// The git program, through `git.rs` (its logging, the Git log panel's history, lock waits).
-pub struct GitCli;
-
-impl GitRunner for GitCli {
-    fn run_raw(&self, repo: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
-        git::run_raw(repo, args)
+    /// Where the git program is, if there is one.
+    fn program(&self) -> Option<PathBuf> {
+        None
     }
 
-    fn run_env(&self, repo: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<String, String> {
-        git::run_env(repo, args, env)
+    /// Look for git again on the next call: after installing or updating it.
+    fn forget_program(&self) {}
+
+    /// The last [`git::HISTORY_LEN`] invocations of this session, oldest first, masked.
+    fn history(&self) -> Vec<GitCall> {
+        Vec::new()
     }
 
-    fn run_with_input(&self, repo: &Path, args: &[&str], input: &[u8]) -> Result<String, String> {
-        git::run_with_input(repo, args, input)
-    }
-
-    fn run_with_input_raw(
-        &self,
-        repo: &Path,
-        args: &[&str],
-        input: &[u8],
-    ) -> Result<Vec<u8>, String> {
-        git::run_with_input_raw(repo, args, input)
-    }
-
-    fn run_with_input_env(
-        &self,
-        repo: &Path,
-        args: &[&str],
-        input: &[u8],
-        env: &[(&str, &str)],
-    ) -> Result<String, String> {
-        git::run_with_input_env(repo, args, input, env)
-    }
-
-    fn run_status(&self, repo: &Path, args: &[&str]) -> Result<(i32, String), String> {
-        git::run_status(repo, args)
-    }
-
-    fn run_progress_cancel(
-        &self,
-        repo: &Path,
-        args: &[&str],
-        on_line: &mut dyn FnMut(&str),
-        cancel: &AtomicBool,
-    ) -> Result<(), String> {
-        git::run_progress_cancel(repo, args, on_line, cancel)
-    }
-
-    fn run(&self, repo: &Path, args: &[&str]) -> Result<String, String> {
-        git::run(repo, args)
+    /// The same runner, but its reads may download what a partial clone is missing (the
+    /// Download button on "Not downloaded"). `None` when it makes no difference.
+    fn downloading(&self) -> Option<Arc<dyn GitRunner>> {
+        None
     }
 }
 
@@ -123,18 +91,21 @@ pub struct RepoCtx {
     path: PathBuf,
     git: Arc<dyn GitRunner>,
     git_dir: Arc<Mutex<Option<PathBuf>>>,
+    lanes: Arc<Mutex<Option<Arc<Lanes>>>>,
     shared: Shared,
     /// See [`RepoCtx::cache`].
     cache: Db,
     /// See [`RepoCtx::interactive`].
     interactive: bool,
+    /// See [`RepoCtx::downloading`].
+    downloads: bool,
 }
 
 impl RepoCtx {
     /// The repository at `path`, run with the real git, sharing nothing with other contexts.
     /// The app's contexts come from [`Contexts`].
     pub fn open(path: impl Into<PathBuf>) -> Self {
-        Self::with_runner(path, Arc::new(GitCli))
+        Self::with_runner(path, Arc::new(GitCli::default()))
     }
 
     /// The repository at `path`, run with `git`.
@@ -143,9 +114,11 @@ impl RepoCtx {
             path: path.into(),
             git,
             git_dir: Arc::default(),
+            lanes: Arc::default(),
             shared: Shared::default(),
             cache: Db::default(),
             interactive: false,
+            downloads: false,
         }
     }
 
@@ -163,6 +136,22 @@ impl RepoCtx {
         self.interactive
     }
 
+    /// This repository for something the user asked to download: with `allow`, reads may fetch
+    /// the contents a partial clone is missing. Git batches those of one command into one fetch.
+    pub fn downloading(&self, allow: bool) -> Self {
+        let mut ctx = self.clone();
+        if let Some(git) = self.git.downloading().filter(|_| allow) {
+            ctx.git = git;
+            ctx.downloads = true;
+        }
+        ctx
+    }
+
+    /// The runner: where git is, and what it ran.
+    pub fn git(&self) -> &dyn GitRunner {
+        &*self.git
+    }
+
     /// The same runner and shared state in another folder: a linked worktree, or a repository
     /// just made. It looks up its own git dir and state folder.
     pub fn at(&self, folder: impl Into<PathBuf>) -> Self {
@@ -170,6 +159,7 @@ impl RepoCtx {
             shared: self.shared.clone(),
             cache: self.cache.clone(),
             interactive: self.interactive,
+            downloads: self.downloads,
             ..Self::with_runner(folder, self.git.clone())
         }
     }
@@ -178,6 +168,12 @@ impl RepoCtx {
     /// [`Shared`]).
     pub fn shared<T: Default + Send + Sync + 'static>(&self) -> Arc<T> {
         self.shared.get()
+    }
+
+    /// Run heavy computing on the app's few threads for it (see [`crate::core::cpu`]). Not for
+    /// work that runs git or waits for the network.
+    pub fn compute<T: Send>(&self, work: impl FnOnce() -> T + Send) -> T {
+        self.shared::<Cpu>().run(work)
     }
 
     /// The app's `cache.db`: what the forges and remotes last said. A context made on its own
@@ -191,29 +187,93 @@ impl RepoCtx {
         &self.path
     }
 
+    /// This repository's lanes, which its linked worktrees share.
+    fn lanes(&self) -> Arc<Lanes> {
+        let mut known = self.lanes.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(lanes) = &*known {
+            return lanes.clone();
+        }
+        let all = self.shared::<AllLanes>();
+        match shared_git_dir(&self.path) {
+            Some(dir) => known.insert(all.of(dir)).clone(),
+            // Not a repository yet; looked up again on the next call.
+            None => all.of(self.path.clone()),
+        }
+    }
+
+    /// Wait for this repository's turn to change something, and keep it until the result is
+    /// dropped. Every action that changes refs, the index, the work tree or the config takes it
+    /// on its first line; it may call others that do. Not for fetches and pushes: they take
+    /// long, so an action takes it after its fetch.
+    pub fn write_lane(&self) -> Turn {
+        self.lanes().writes.enter()
+    }
+
+    /// The turn to change something if nothing is changing now: for clean-up that can wait
+    /// until next time.
+    pub fn try_write_lane(&self) -> Option<Turn> {
+        self.lanes().writes.try_enter()
+    }
+
+    /// Wait for this repository's turn to fetch, and keep it until the result is dropped.
+    pub fn fetch_lane(&self) -> Turn {
+        let lanes = self.lanes();
+        debug_assert!(
+            lanes.fetches.is_mine() || !lanes.writes.is_mine(),
+            "take the fetch lane before the write lane, or two threads could wait for each other"
+        );
+        lanes.fetches.enter()
+    }
+
+    /// The turn to fetch if nothing is fetching now.
+    pub fn try_fetch_lane(&self) -> Option<Turn> {
+        self.lanes().fetches.try_enter()
+    }
+
+    /// Run one git call where it belongs: a read counts against the read limit, and a change
+    /// needs the write lane. In tests a change outside it fails, so that no action forgets it.
+    fn in_lane<T>(&self, args: &[&str], call: impl FnOnce() -> T) -> T {
+        let lanes = self.lanes();
+        match git::kind(args) {
+            git::Kind::Read if !self.downloads => {
+                let _place = lanes.reads.enter();
+                call()
+            }
+            git::Kind::Change if !lanes.writes.is_mine() => {
+                let shown = crate::core::redact::args(args);
+                if cfg!(test) {
+                    panic!("git {shown} changes the repository outside its write lane");
+                }
+                log::warn!("git {shown} ran outside the write lane");
+                call()
+            }
+            _ => call(),
+        }
+    }
+
     /// `git <args>` in this repository: stdout as text.
     pub fn run(&self, args: &[&str]) -> Result<String, String> {
-        self.git.run(&self.path, args)
+        self.in_lane(args, || self.git.run(&self.path, args))
     }
 
     /// Raw stdout.
     pub fn run_raw(&self, args: &[&str]) -> Result<Vec<u8>, String> {
-        self.git.run_raw(&self.path, args)
+        self.in_lane(args, || self.git.run_raw(&self.path, args))
     }
 
     /// With extra environment variables.
     pub fn run_env(&self, args: &[&str], env: &[(&str, &str)]) -> Result<String, String> {
-        self.git.run_env(&self.path, args, env)
+        self.in_lane(args, || self.git.run_env(&self.path, args, env))
     }
 
     /// With `input` on stdin.
     pub fn run_with_input(&self, args: &[&str], input: &[u8]) -> Result<String, String> {
-        self.git.run_with_input(&self.path, args, input)
+        self.in_lane(args, || self.git.run_with_input(&self.path, args, input))
     }
 
     /// With `input` on stdin: raw stdout (`git cat-file --batch`).
     pub fn run_with_input_raw(&self, args: &[&str], input: &[u8]) -> Result<Vec<u8>, String> {
-        self.git.run_with_input_raw(&self.path, args, input)
+        self.in_lane(args, || self.git.run_with_input_raw(&self.path, args, input))
     }
 
     /// With `input` on stdin and extra environment variables (author identity for
@@ -224,7 +284,10 @@ impl RepoCtx {
         input: &[u8],
         env: &[(&str, &str)],
     ) -> Result<String, String> {
-        self.git.run_with_input_env(&self.path, args, input, env)
+        self.in_lane(args, || {
+            self.git
+                .run_with_input_env(&self.path, args, input, env)
+        })
     }
 
     /// Passing each progress line to `on_line` (clones, fetches); stops when `cancel` becomes
@@ -235,13 +298,15 @@ impl RepoCtx {
         on_line: &mut dyn FnMut(&str),
         cancel: &AtomicBool,
     ) -> Result<(), String> {
-        self.git
-            .run_progress_cancel(&self.path, args, on_line, cancel)
+        self.in_lane(args, || {
+            self.git
+                .run_progress_cancel(&self.path, args, on_line, cancel)
+        })
     }
 
     /// `(exit code, stdout)`, where exit code 1 is not an error.
     pub fn run_status(&self, args: &[&str]) -> Result<(i32, String), String> {
-        self.git.run_status(&self.path, args)
+        self.in_lane(args, || self.git.run_status(&self.path, args))
     }
 
     /// Like [`run`](Self::run), but a failing command yields `None`.
@@ -306,6 +371,7 @@ impl RepoCtx {
 #[derive(Clone, Default)]
 pub struct Contexts {
     open: Arc<Mutex<HashMap<PathBuf, RepoCtx>>>,
+    git: Arc<GitCli>,
     shared: Shared,
     cache: Db,
 }
@@ -341,7 +407,7 @@ impl Contexts {
         RepoCtx {
             shared: self.shared.clone(),
             cache: self.cache.clone(),
-            ..RepoCtx::open(path)
+            ..RepoCtx::with_runner(path, self.git.clone())
         }
     }
 }

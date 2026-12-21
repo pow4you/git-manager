@@ -18,9 +18,12 @@ pub fn unsaved(ctx: &RepoCtx, tip: &str) -> usize {
 /// On a detached HEAD with commits on no branch: keeps them under a hidden ref (replacing kept
 /// refs that are now part of it) and returns how many there are. Kept refs whose commits a
 /// branch, tag or remote has by now are pruned. Quiet during a rebase or merge, whose HEAD is
-/// detached on purpose.
+/// detached on purpose. While something is changing it only counts; the next look keeps them.
 pub fn guard(ctx: &RepoCtx) -> usize {
-    prune(ctx);
+    let lane = ctx.try_write_lane();
+    if lane.is_some() {
+        prune(ctx);
+    }
     if ctx.try_run(&["symbolic-ref", "-q", "HEAD"]).is_some() {
         return 0;
     }
@@ -35,7 +38,7 @@ pub fn guard(ctx: &RepoCtx) -> usize {
         return 0;
     }
     let name = format!("{PREFIX}{head}");
-    if ctx.rev(&name).is_none() {
+    if lane.is_some() && ctx.rev(&name).is_none() {
         let _ = ctx.run(&["update-ref", "-m", "git-manager: keep detached work", &name, &head]);
         // Earlier kept tips that this one contains are kept through it now.
         for (r, sha) in kept(ctx) {

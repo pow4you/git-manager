@@ -10,21 +10,15 @@
 //! `FETCH_HEAD`, starts no auto-maintenance, and never opens a credential prompt.
 
 use std::collections::BTreeMap;
-use std::sync::Mutex;
 
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::{git_path, kind_in_progress};
 use crate::services::tags;
 
-/// Held by every fetch the app runs, whatever the repository, so two never write the same refs at
-/// once. Fetches the user asked for wait for it; background fetches skip when it is taken.
-#[derive(Default)]
-struct Fetching(Mutex<()>);
-
-/// Runs a fetch the user asked for (Sync, Pull), after any background fetch has finished.
+/// Runs a fetch the user asked for (Sync, Pull), after any other fetch of this repository.
+/// Background fetches skip while one runs.
 pub fn exclusive<T>(ctx: &RepoCtx, f: impl FnOnce() -> T) -> T {
-    let fetching = ctx.shared::<Fetching>();
-    let _guard = fetching.0.lock().unwrap_or_else(|e| e.into_inner());
+    let _lane = ctx.fetch_lane();
     f()
 }
 
@@ -144,8 +138,7 @@ fn fetch_args(remote: &str) -> [&str; 6] {
 /// branch tips moved, after a quick `ls-remote`. Returns true when a remote-tracking branch
 /// changed, so the caller reloads. Skips quietly (false) when it would get in the way.
 pub fn background_fetch(ctx: &RepoCtx, full: bool) -> Result<bool, String> {
-    let fetching = ctx.shared::<Fetching>();
-    let Ok(_guard) = fetching.0.try_lock() else {
+    let Some(_lane) = ctx.try_fetch_lane() else {
         return Ok(false);
     };
     if busy(ctx).is_some() {
@@ -293,7 +286,8 @@ mod tests {
         let ctx = RepoCtx::open(&work);
         commit(&other, "new");
         sh(&other, &["push", "-q", "origin", "main"]);
-        let skipped = exclusive(&ctx, || background_fetch(&ctx, true).unwrap());
+        let elsewhere = || std::thread::scope(|s| s.spawn(|| background_fetch(&ctx, true).unwrap()).join().unwrap());
+        let skipped = exclusive(&ctx, elsewhere);
         assert!(!skipped);
         assert!(background_fetch(&ctx, true).unwrap());
     }

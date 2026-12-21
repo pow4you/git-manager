@@ -174,6 +174,7 @@ pub const GITLAB_CI: &str = ".gitlab-ci.yml";
 /// `.github/workflows/<name>.yml` (started on push, pull requests and by hand), on GitLab
 /// `.gitlab-ci.yml`. Never overwrites a file.
 pub fn create_workflow(ctx: &RepoCtx, name: &str) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     let fr = repo_of(ctx).ok_or("This repository is not on GitHub or GitLab.")?;
     let (rel, text) = match fr.kind {
         Kind::Github => {

@@ -662,6 +662,7 @@ pub fn apply_lines(
     section: &str,
     selections: &[Selection],
 ) -> Result<(), String> {
+    let _lane = ctx.write_lane();
     let reverse = match section {
         "unstaged" => false,
         "staged" => true,
@@ -708,6 +709,7 @@ pub fn apply_lines(
 /// Stage whole files. A path that is in neither the work tree nor the index is a deletion that
 /// is staged already; `git add` would fail on it ("pathspec did not match"), so it is skipped.
 pub fn stage_files(ctx: &RepoCtx, paths: &[String]) -> Result<(), String> {
+    let _lane = ctx.write_lane();
     if paths.is_empty() {
         return Ok(());
     }
@@ -730,6 +732,7 @@ pub fn stage_files(ctx: &RepoCtx, paths: &[String]) -> Result<(), String> {
 
 /// Unstage whole files (`git reset -q -- <paths>`).
 pub fn unstage_files(ctx: &RepoCtx, paths: &[String]) -> Result<(), String> {
+    let _lane = ctx.write_lane();
     if paths.is_empty() {
         return Ok(());
     }
@@ -740,6 +743,7 @@ pub fn unstage_files(ctx: &RepoCtx, paths: &[String]) -> Result<(), String> {
 
 /// Commit the index. Returns the new commit's hash.
 pub fn commit(ctx: &RepoCtx, message: &str) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     if message.trim().is_empty() {
         return Err("Write a commit message first".into());
     }

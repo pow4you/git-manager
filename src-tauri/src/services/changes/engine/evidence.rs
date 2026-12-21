@@ -8,6 +8,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+use rayon::prelude::*;
+
 use crate::core::repo_ctx::RepoCtx;
 use super::units::{Block, Changes, Kind, is_lockfile, is_manifest, last_part, locks};
 use crate::services::changes::suggest::{self, FileChange, Status, Touched};
@@ -418,7 +420,7 @@ pub fn of_commits(ctx: &RepoCtx, commits: &[String]) -> Result<Vec<CommitFoot>, 
         let (hash, subject) = head.split_once('\u{2}').unwrap_or((head, ""));
         let hash = hash.trim().to_string();
         let files = suggest::read_patch(ctx, patch, &format!("{hash}^"))?;
-        let mut feet: Vec<FileFoot> = files.iter().map(of_file).collect();
+        let mut feet: Vec<FileFoot> = ctx.compute(|| files.par_iter().map(of_file).collect());
         finish(&mut feet);
         found.insert(
             hash.clone(),

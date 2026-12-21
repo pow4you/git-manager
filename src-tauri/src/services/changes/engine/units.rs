@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+use rayon::prelude::*;
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
@@ -351,126 +352,28 @@ struct Keyed {
     hunk: usize,
 }
 
-/// Cut the changes into atoms and blocks.
+/// Cut the changes into atoms and blocks, several files at a time: reading their code is most of
+/// the work.
 pub fn build(ctx: &RepoCtx, files: Vec<FileChange>) -> Changes {
+    let cut: Vec<(Vec<Atom>, Vec<Block>)> = ctx.compute(|| {
+        files
+            .par_iter()
+            .enumerate()
+            .map(|(fi, f)| build_file(ctx, fi, f))
+            .collect()
+    });
     let mut atoms: Vec<Atom> = Vec::new();
     let mut blocks: Vec<Block> = Vec::new();
-    for (fi, f) in files.iter().enumerate() {
-        let n_lines: usize = f.hunks.iter().map(|h| h.lines.len()).sum();
-        let parsed = suggest::parse(f);
-        if f.whole || is_lockfile(&f.path) || n_lines > MAX_LINES {
-            blocks.push(whole_block(ctx, fi, f, &parsed));
-            continue;
-        }
-        let hunks = realigned(f, &parsed);
-        let old_path = f.old_path.as_deref().unwrap_or(&f.path);
-        let old_refs = (f.old_text.len() <= MAX_PARSE)
-            .then(|| symbols::references(old_path, &f.old_text))
-            .flatten();
-        let new_refs = (f.new_text.len() <= MAX_PARSE)
-            .then(|| symbols::references(&f.path, &f.new_text))
-            .flatten();
-        let old_comments = (f.old_text.len() <= MAX_PARSE)
-            .then(|| symbols::comment_lines(old_path, &f.old_text))
-            .flatten();
-        let new_comments = (f.new_text.len() <= MAX_PARSE)
-            .then(|| symbols::comment_lines(&f.path, &f.new_text))
-            .flatten();
+    for (mut file_atoms, mut file_blocks) in cut {
+        // Atoms are numbered within their file so far.
         let first = atoms.len();
-        let mut hunk_of: Vec<usize> = Vec::new();
-        for (hi, h) in hunks.iter().enumerate() {
-            let text = hunk_text(h);
-            let insert_at = if h.old_count == 0 {
-                h.old_start
-            } else {
-                h.old_start - 1 + h.old_count
-            } as usize;
-            for (li, l) in h.lines.iter().enumerate() {
-                if l.kind == ' ' {
-                    continue;
-                }
-                let removal = l.kind == '-';
-                let (refs, comments, no, path) = if removal {
-                    (&old_refs, &old_comments, l.old_no, old_path)
-                } else {
-                    (&new_refs, &new_comments, l.new_no, f.path.as_str())
-                };
-                let names = line_names(path, refs.as_deref(), no, &l.text);
-                let comment = match (comments, no) {
-                    (Some(c), Some(n)) => c.get(n as usize - 1).copied().unwrap_or(false),
-                    _ => symbols::is_comment_line(path, &l.text),
-                };
-                atoms.push(Atom {
-                    id: hash_id(&[&f.path, "line", &text, &li.to_string()]),
-                    file: fi,
-                    removal,
-                    at: if removal {
-                        l.old_no.unwrap_or(1).saturating_sub(1) as usize
-                    } else {
-                        insert_at
-                    },
-                    seq: atoms.len(),
-                    text: l.text.clone(),
-                    no_newline: l.no_newline,
-                    old_no: l.old_no,
-                    new_no: l.new_no,
-                    names,
-                    comment,
-                });
-                hunk_of.push(hi);
-            }
-        }
-        let ids: Vec<usize> = (first..atoms.len()).collect();
-        if f.status != Status::Modified {
-            let lines: Vec<DiffLine> = ids.iter().map(|&i| diff_line(&atoms[i])).collect();
-            let touched = touched_by(&parsed, lines.clone());
-            let (added, removed) = counts(&lines);
-            let deleted = f.status == Status::Deleted;
-            let label = label_for(&touched, &[]);
-            let mut b = Block {
-                id: hash_id(&[
-                    &f.path,
-                    "file",
-                    &format!("{:?}", f.status),
-                    &f.new_text,
-                    &f.old_text,
-                ]),
-                file: fi,
-                path: f.path.clone(),
-                file_block: true,
-                whole: false,
-                symbol: if deleted { "deleted file" } else { "new file" }.into(),
-                label: if !label.is_empty() {
-                    label
-                } else if deleted {
-                    "deleted".into()
-                } else {
-                    "new file".into()
-                },
-                kind: Kind::Code,
-                atoms: ids,
-                preview: Vec::new(),
-                more_lines: 0,
-                added,
-                removed,
-                defines: if f.path.ends_with(".json") || deleted {
-                    Vec::new()
-                } else {
-                    touched.defines()
-                },
-                touched,
-                plus: BTreeSet::new(),
-                minus: BTreeSet::new(),
-                signature: BTreeSet::new(),
-                rename: None,
-                import_for: None,
-            };
-            fill_idents(&mut b, &atoms);
-            b.kind = classify(&b, f, &atoms);
-            blocks.push(b);
-            continue;
-        }
-        blocks.extend(symbol_blocks(fi, f, &parsed, &atoms, &ids, &hunk_of));
+        file_atoms.iter_mut().for_each(|a| a.seq += first);
+        file_blocks
+            .iter_mut()
+            .flat_map(|b| &mut b.atoms)
+            .for_each(|i| *i += first);
+        atoms.append(&mut file_atoms);
+        blocks.append(&mut file_blocks);
     }
     Changes {
         files,
@@ -479,6 +382,124 @@ pub fn build(ctx: &RepoCtx, files: Vec<FileChange>) -> Changes {
         staged: false,
         index: Default::default(),
     }
+}
+
+/// The atoms and blocks of one file.
+fn build_file(ctx: &RepoCtx, fi: usize, f: &FileChange) -> (Vec<Atom>, Vec<Block>) {
+    let n_lines: usize = f.hunks.iter().map(|h| h.lines.len()).sum();
+    let parsed = suggest::parse(f);
+    if f.whole || is_lockfile(&f.path) || n_lines > MAX_LINES {
+        return (Vec::new(), vec![whole_block(ctx, fi, f, &parsed)]);
+    }
+    let hunks = realigned(f, &parsed);
+    let old_path = f.old_path.as_deref().unwrap_or(&f.path);
+    let old_refs = (f.old_text.len() <= MAX_PARSE)
+        .then(|| symbols::references(old_path, &f.old_text))
+        .flatten();
+    let new_refs = (f.new_text.len() <= MAX_PARSE)
+        .then(|| symbols::references(&f.path, &f.new_text))
+        .flatten();
+    let old_comments = (f.old_text.len() <= MAX_PARSE)
+        .then(|| symbols::comment_lines(old_path, &f.old_text))
+        .flatten();
+    let new_comments = (f.new_text.len() <= MAX_PARSE)
+        .then(|| symbols::comment_lines(&f.path, &f.new_text))
+        .flatten();
+    let mut atoms: Vec<Atom> = Vec::new();
+    let mut hunk_of: Vec<usize> = Vec::new();
+    for (hi, h) in hunks.iter().enumerate() {
+        let text = hunk_text(h);
+        let insert_at = if h.old_count == 0 {
+            h.old_start
+        } else {
+            h.old_start - 1 + h.old_count
+        } as usize;
+        for (li, l) in h.lines.iter().enumerate() {
+            if l.kind == ' ' {
+                continue;
+            }
+            let removal = l.kind == '-';
+            let (refs, comments, no, path) = if removal {
+                (&old_refs, &old_comments, l.old_no, old_path)
+            } else {
+                (&new_refs, &new_comments, l.new_no, f.path.as_str())
+            };
+            let names = line_names(path, refs.as_deref(), no, &l.text);
+            let comment = match (comments, no) {
+                (Some(c), Some(n)) => c.get(n as usize - 1).copied().unwrap_or(false),
+                _ => symbols::is_comment_line(path, &l.text),
+            };
+            atoms.push(Atom {
+                id: hash_id(&[&f.path, "line", &text, &li.to_string()]),
+                file: fi,
+                removal,
+                at: if removal {
+                    l.old_no.unwrap_or(1).saturating_sub(1) as usize
+                } else {
+                    insert_at
+                },
+                seq: atoms.len(),
+                text: l.text.clone(),
+                no_newline: l.no_newline,
+                old_no: l.old_no,
+                new_no: l.new_no,
+                names,
+                comment,
+            });
+            hunk_of.push(hi);
+        }
+    }
+    let ids: Vec<usize> = (0..atoms.len()).collect();
+    if f.status != Status::Modified {
+        let lines: Vec<DiffLine> = ids.iter().map(|&i| diff_line(&atoms[i])).collect();
+        let touched = touched_by(&parsed, lines.clone());
+        let (added, removed) = counts(&lines);
+        let deleted = f.status == Status::Deleted;
+        let label = label_for(&touched, &[]);
+        let mut b = Block {
+            id: hash_id(&[
+                &f.path,
+                "file",
+                &format!("{:?}", f.status),
+                &f.new_text,
+                &f.old_text,
+            ]),
+            file: fi,
+            path: f.path.clone(),
+            file_block: true,
+            whole: false,
+            symbol: if deleted { "deleted file" } else { "new file" }.into(),
+            label: if !label.is_empty() {
+                label
+            } else if deleted {
+                "deleted".into()
+            } else {
+                "new file".into()
+            },
+            kind: Kind::Code,
+            atoms: ids,
+            preview: Vec::new(),
+            more_lines: 0,
+            added,
+            removed,
+            defines: if f.path.ends_with(".json") || deleted {
+                Vec::new()
+            } else {
+                touched.defines()
+            },
+            touched,
+            plus: BTreeSet::new(),
+            minus: BTreeSet::new(),
+            signature: BTreeSet::new(),
+            rename: None,
+            import_for: None,
+        };
+        fill_idents(&mut b, &atoms);
+        b.kind = classify(&b, f, &atoms);
+        return (atoms, vec![b]);
+    }
+    let blocks = symbol_blocks(fi, f, &parsed, &atoms, &ids, &hunk_of);
+    (atoms, blocks)
 }
 
 /// Names a line refers to: from the whole file's grammar or lexer when it was read, otherwise

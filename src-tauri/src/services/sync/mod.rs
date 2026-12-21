@@ -133,6 +133,9 @@ pub fn pull_branch(ctx: &RepoCtx, branch: &str) -> Result<String, String> {
     if remote != "." {
         ctx.run(&["fetch", "--prune", &remote])?;
     }
+    // The fetch may have taken long: look again before changing something.
+    let _lane = ctx.write_lane();
+    ensure_idle(ctx)?;
     let full = format!("refs/heads/{branch}");
     let before = ctx.rev(&full).ok_or_else(|| format!("There is no branch {branch}."))?;
     let after = ctx.rev(&format!("{branch}@{{upstream}}"))
@@ -160,6 +163,7 @@ pub fn pull_branch(ctx: &RepoCtx, branch: &str) -> Result<String, String> {
 
 /// `mode`: `ff` (only fast-forward), `merge` or `rebase`.
 pub fn pull(ctx: &RepoCtx, mode: &str) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     let branch = current_branch(ctx)?;
     let up = upstream(ctx, &branch)?;
@@ -221,6 +225,7 @@ pub fn update_check(ctx: &RepoCtx, base: &str) -> Result<Divergence, String> {
 
 /// Brings `base` into the checked-out branch: a merge commit, or a rebase onto it.
 pub fn update_from(ctx: &RepoCtx, base: &str, mode: &str) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     let branch = current_branch(ctx)?;
     let r = base_ref(ctx, base)?;
@@ -307,6 +312,7 @@ fn find(ctx: &RepoCtx, hash: &str) -> Result<Stash, String> {
 
 /// Stashes the uncommitted changes (and untracked files if asked). Returns the new stash.
 pub fn stash_save(ctx: &RepoCtx, message: &str, untracked: bool) -> Result<Stash, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     let status = ctx.run(
         &[
@@ -350,6 +356,7 @@ fn conflicted(ctx: &RepoCtx) -> Vec<String> {
 
 /// Applies a stash; `pop` also drops it when it applied cleanly (git keeps it on conflicts).
 pub fn stash_apply(ctx: &RepoCtx, hash: &str, pop: bool) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     let s = find(ctx, hash)?;
     let verb = if pop { "pop" } else { "apply" };
@@ -384,6 +391,7 @@ pub fn stash_apply(ctx: &RepoCtx, hash: &str, pop: bool) -> Result<String, Strin
 
 /// Drop a stash; returns it so that it can be restored with [`stash_restore`].
 pub fn stash_drop(ctx: &RepoCtx, hash: &str) -> Result<Stash, String> {
+    let _lane = ctx.write_lane();
     let s = find(ctx, hash)?;
     // Kept in the Archive first, so the dropped stash can come back later too.
     crate::services::undo::archive::keep_stash(ctx, &s.hash)?;
@@ -401,6 +409,7 @@ pub fn stash_restore(
     message: &str,
     branch: Option<&str>,
 ) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     let subject = match branch {
         Some(b) => format!("On {b}: {message}"),
         None => message.to_string(),

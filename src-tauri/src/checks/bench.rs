@@ -2,15 +2,15 @@
 //!
 //! Run as `git-manager --bench <repo>...` or `scripts/bench <repo>...`. Each step calls the same
 //! function its IPC command calls, a few times, and prints the fastest and the median run in
-//! milliseconds, followed by the git calls that step made (from [`crate::core::git::history`]), so a
+//! milliseconds, followed by the git calls that step made (from `GitRunner::history`), so a
 //! slow step shows whether git or the app's own work is the cost.
 
 use std::path::Path;
 use std::time::Instant;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::core::git;
-use crate::services::{branches, changes, sync};
+use crate::services::changes::engine;
+use crate::services::{branches, changes, sync, tags, worktrees};
 use crate::services::history::graph;
 use crate::services::rewrite::reshape;
 
@@ -99,6 +99,20 @@ fn report(repo: &Path) {
                 None => Ok("no HEAD".into()),
             }),
         ),
+        (
+            "all of it at once, as on opening",
+            Box::new(|| {
+                graph::forget(ctx);
+                Ok(format!("{} reads", at_once(ctx, head.as_deref())))
+            }),
+        ),
+        (
+            "commit plan of the changes",
+            Box::new(|| {
+                let plan = engine::propose(ctx, &engine::Options::default())?;
+                Ok(format!("{} units, {} commits", plan.units.len(), plan.commits.len()))
+            }),
+        ),
     ];
     for (name, step) in &steps {
         let mut times = Vec::with_capacity(RUNS);
@@ -113,7 +127,9 @@ fn report(repo: &Path) {
             }
             times.push(started.elapsed().as_secs_f64() * 1000.0);
             if i == RUNS - 1 {
-                calls = git::history()
+                calls = ctx
+                    .git()
+                    .history()
                     .into_iter()
                     .filter(|c| c.started_ms >= since)
                     .collect();
@@ -132,6 +148,27 @@ fn report(repo: &Path) {
             println!("{:<34} {:>9} {:>9}    git {}", "", "", c.duration_ms, args);
         }
     }
+}
+
+/// What the window asks for when it opens a repository, all at the same time. Gives how many
+/// reads that were.
+fn at_once(ctx: &RepoCtx, head: Option<&str>) -> usize {
+    let reads: Vec<Box<dyn Fn() + Send + Sync + '_>> = vec![
+        Box::new(|| drop(branches::list(ctx))),
+        Box::new(|| drop(changes::status(ctx))),
+        Box::new(|| drop(reshape::state(ctx))),
+        Box::new(|| drop(sync::stash_list(ctx))),
+        Box::new(|| drop(graph_page(ctx, graph::PAGE))),
+        Box::new(|| drop(worktrees::list(ctx))),
+        Box::new(|| drop(tags::remote_tags(ctx))),
+        Box::new(move || drop(head.map(|h| graph::detail(ctx, h)))),
+    ];
+    std::thread::scope(|s| {
+        for read in &reads {
+            s.spawn(read);
+        }
+    });
+    reads.len()
 }
 
 /// Load `have` rows, then ask again holding them and wanting `more` rows on top: `more` 0 is a

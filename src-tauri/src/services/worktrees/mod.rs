@@ -221,6 +221,7 @@ pub fn add(
     start: &str,
     new_branch: Option<&str>,
 ) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     let path = path.trim();
     if path.is_empty() {
         return Err("Pick a folder for the worktree.".into());
@@ -252,6 +253,7 @@ pub fn add(
 /// `seen`, the list the user was shown and agreed to lose. The main worktree, the one open in the
 /// app, a locked one and one in the middle of a rebase, merge or other operation are refused.
 pub fn remove(ctx: &RepoCtx, path: &str, force: bool, seen: &[String]) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     let all = list(ctx)?;
     let w = all
         .iter()
@@ -316,6 +318,7 @@ pub fn remove(ctx: &RepoCtx, path: &str, force: bool, seen: &[String]) -> Result
 
 /// Forget worktrees whose folders are gone.
 pub fn prune(ctx: &RepoCtx) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     ctx.run(&["worktree", "prune", "--expire=now"])?;
     Ok("Forgot worktrees whose folders were gone.".into())
 }
@@ -471,6 +474,7 @@ mod tests {
         sh(&dir, &["commit", "-q", "--allow-empty", "-m", "second"]);
         let second = sh(&dir, &["rev-parse", "HEAD"]);
         sh(&dir, &["branch", "-f", "side", &second]);
+        let lane = ctx.write_lane();
         crate::services::undo::record(
             &ctx,
             "Move side",
@@ -481,6 +485,7 @@ mod tests {
             )],
         )
         .unwrap();
+        drop(lane);
         let path = default_path(&ctx, "side").unwrap();
         add(&ctx, &path, "side", None).unwrap();
         let err = crate::services::undo::undo_last(&ctx).unwrap_err();

@@ -86,6 +86,7 @@ fn check_name(ctx: &RepoCtx, name: &str, except: Option<&str>) -> Result<(), Str
 /// `git branch <name> <start>`, or `git switch -c` when `switch` is set (uncommitted changes
 /// come along, or git refuses if they would be overwritten).
 pub fn create_branch(ctx: &RepoCtx, name: &str, start: &str, switch: bool) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     check_name(ctx, name, None)?;
     let tip = commit_id(ctx, start)?;
@@ -107,6 +108,7 @@ pub fn create_branch(ctx: &RepoCtx, name: &str, start: &str, switch: bool) -> Re
 
 /// Rename a local branch, recorded in the undo log; refuses during a rebase or merge.
 pub fn rename_branch(ctx: &RepoCtx, old: &str, new: &str) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     check_name(ctx, new, Some(old))?;
     if old == new {
@@ -127,6 +129,7 @@ pub fn rename_branch(ctx: &RepoCtx, old: &str, new: &str) -> Result<String, Stri
 
 /// Deletes a local branch, merged or not; the undo log keeps its commits reachable.
 pub fn delete_branch(ctx: &RepoCtx, name: &str) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     if current_branch(ctx).ok().as_deref() == Some(name) {
         return Err(format!(
@@ -221,6 +224,7 @@ fn copy_onto(ctx: &RepoCtx, hash: &str, onto: &str, target: &str) -> Result<Stri
 /// Copies the commit onto `target` and drops it from the checked-out branch, as one undoable
 /// operation. Everything happens in memory first; refs only move once both sides worked.
 pub fn move_commit(ctx: &RepoCtx, hash: &str, target: &str) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     let branch = current_branch(ctx)?;
     if target == branch {
@@ -291,6 +295,7 @@ pub fn move_commit(ctx: &RepoCtx, hash: &str, target: &str) -> Result<String, St
 /// Copies the commit onto `target`: in memory for another branch, with `git cherry-pick` (which
 /// may stop for conflicts) when `target` is checked out.
 pub fn copy_commit(ctx: &RepoCtx, hash: &str, target: &str) -> Result<OperationState, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     let hash = commit_id(ctx, hash)?;
     if parents(ctx, &hash)?.len() > 1 {
@@ -314,6 +319,7 @@ pub fn copy_commit(ctx: &RepoCtx, hash: &str, target: &str) -> Result<OperationS
 /// A new commit on the checked-out branch that undoes `hash` (merge commits against their
 /// first parent). Conflicts stop like a merge and go to the operation bar.
 pub fn revert_commit(ctx: &RepoCtx, hash: &str) -> Result<OperationState, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     ensure_clean(ctx)?;
     let branch = current_branch(ctx)?;
@@ -338,6 +344,7 @@ pub fn revert_commit(ctx: &RepoCtx, hash: &str) -> Result<OperationState, String
 /// keeps the commits' changes staged, mixed as uncommitted changes; hard drops them, and refuses
 /// while tracked files have uncommitted changes, so Undo can bring everything back.
 pub fn reset_to(ctx: &RepoCtx, hash: &str, mode: &str) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     let flag = match mode {
         "soft" => "--soft",
@@ -396,6 +403,7 @@ pub fn reset_to(ctx: &RepoCtx, hash: &str, mode: &str) -> Result<String, String>
 
 /// `git switch --detach`; git refuses if uncommitted changes would be overwritten.
 pub fn checkout_commit(ctx: &RepoCtx, hash: &str) -> Result<String, String> {
+    let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     let hash = commit_id(ctx, hash)?;
     ctx.run(&["switch", "--detach", &hash])?;

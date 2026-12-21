@@ -561,6 +561,7 @@ impl Queue {
         if message.is_empty() {
             return Err("Write a commit message first.".into());
         }
+        let _lane = ctx.write_lane();
         let branch = current_branch(ctx).map_err(|_| "Check out a branch first.".to_string())?;
         let tree = ctx.run(&["write-tree"])?.trim().to_string();
         let parent = ctx.rev("HEAD");
@@ -593,6 +594,7 @@ impl Queue {
 
 /// Drop the keep ref of a commit item once it ran.
 fn drop_keep_ref(ctx: &RepoCtx, item: &Item) {
+    let _lane = ctx.write_lane();
     if matches!(item.action, Action::Commit { .. }) {
         let _ = ctx.run(&["update-ref", "-d", &keep_ref(&item.id)]);
     }
@@ -787,6 +789,7 @@ fn execute(ctx: &RepoCtx, item: &Item) -> Result<String, String> {
             tree,
             parent,
         } => {
+            let _lane = ctx.write_lane();
             let now_at = ctx.rev(&format!("refs/heads/{branch}"));
             if &now_at != parent {
                 return Err(format!(
