@@ -30,4 +30,4 @@ Most groups are functions that take a `&RepoCtx`. State goes in one of two place
 | `changes/` | done |
 | `forge/` | done: host rules, tokens and HTTP connections in `core/shared.rs` |
 | `repositories/` | done: the list is `Repositories` in `AppServices` |
-| `app/` | moved here and on `RepoCtx`; still reached by their old names (see `lib.rs`) |
+| `app/` | done: `Application` in `AppServices` has the config dir |

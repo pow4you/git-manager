@@ -28,7 +28,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::repo_state::ensure_idle;
+use crate::core::repo_state::ensure_idle;
 
 pub use auth::{sign_in, sign_in_again};
 use http::Client;
@@ -472,7 +472,7 @@ fn load_remote_state(ctx: &RepoCtx, fr: &ForgeRepo, st: &mut ForgeStatus) -> Res
         Kind::Gitlab => gitlab::default_branch(&client, fr),
     };
     if let Ok(Some(b)) = default {
-        crate::branching::remember_github_default(ctx, &b);
+        crate::services::branches::branching::remember_github_default(ctx, &b);
         st.default_branch = Some(b);
     }
     st.prs = match fr.kind {

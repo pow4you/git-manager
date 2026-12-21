@@ -6,11 +6,11 @@
 //! Most groups are functions that take a `&RepoCtx` (`tags`, `worktrees`). What a group remembers
 //! while the app runs is a struct of its own that it reaches through the context (`undo`,
 //! `history`; see [`crate::core::shared`]). A group whose state is not about repositories gets a
-//! struct here, in [`AppServices`] (`queue`, `accounts`: their config dir), which the app keeps as
-//! Tauri managed state and the commands reach with `State<'_, AppServices>`.
+//! struct here, in [`AppServices`] (`app`, `accounts`, `repositories`, `queue`: their files in
+//! the config dir; `sync`: the watcher), which the app keeps as Tauri managed state and the
+//! commands reach with `State<'_, AppServices>`.
 //!
-//! Every group has its folder here (see `README.md`). A group not converted yet is still functions
-//! on paths, which the rest of the crate reaches by their old names (`crate::graph`, see `lib.rs`).
+//! Every group has its folder here (see `README.md`).
 
 pub mod accounts;
 pub mod app;
@@ -28,9 +28,9 @@ pub mod worktrees;
 
 use std::path::{Path, PathBuf};
 
-use crate::repo_ctx::{Contexts, RepoCtx};
+use crate::core::repo_ctx::{Contexts, RepoCtx};
 use accounts::Accounts;
-use app::settings::Settings;
+use app::{Application, settings::Settings};
 use queue::Queue;
 use repositories::Repositories;
 use sync::watch::RepoWatcher;
@@ -48,6 +48,7 @@ pub struct AppServices {
 
 /// The services that keep their state in the app's config dir.
 struct InConfig {
+    app: Application,
     accounts: Accounts,
     repositories: Repositories,
     queue: Queue,
@@ -57,6 +58,7 @@ impl InConfig {
     fn new(dir: PathBuf, contexts: &Contexts) -> Self {
         let accounts = Accounts::new(&dir, contexts.clone());
         Self {
+            app: Application::new(&dir, contexts.clone()),
             repositories: Repositories::new(&dir, contexts.clone(), accounts.clone()),
             accounts,
             queue: Queue::new(dir, contexts.clone()),
@@ -68,10 +70,9 @@ impl AppServices {
     /// The services of the app, in its config dir (the one the headless `--run-queue` mode
     /// uses too).
     pub fn new() -> Self {
-        assert!(
-            !cfg!(test),
-            "tests use with_config_dir: this is the config dir of the app installed here"
-        );
+        if cfg!(test) {
+            panic!("tests use with_config_dir: this is the config dir of the app installed here");
+        }
         let contexts = Contexts::default();
         Self {
             in_config: queue::config_dir_without_app().map(|dir| InConfig::new(dir, &contexts)),
@@ -101,6 +102,11 @@ impl AppServices {
         self.in_config
             .as_ref()
             .ok_or_else(|| "The app's config folder could not be found.".into())
+    }
+
+    /// The app's own files: settings, logs and crash files.
+    pub fn app(&self) -> Result<Application, String> {
+        Ok(self.in_config()?.app.clone())
     }
 
     /// The saved profiles.
@@ -133,9 +139,23 @@ impl AppServices {
         self.contexts.get(path)
     }
 
+    /// The saved settings, which the services follow from here on.
+    pub fn settings(&self) -> Result<Settings, String> {
+        let settings = self.app()?.settings();
+        self.use_settings(&settings);
+        Ok(settings)
+    }
+
+    /// Validate and save the settings, which the services follow from here on.
+    pub fn save_settings(&self, new: &Settings) -> Result<Settings, String> {
+        let saved = self.app()?.save_settings(new)?;
+        self.use_settings(&saved);
+        Ok(saved)
+    }
+
     /// Use the parts of the settings the services follow: each repository's branching rules and
-    /// the kinds of self-hosted forges. On start and after every load or save.
-    pub fn use_settings(&self, settings: &Settings) {
+    /// the kinds of self-hosted forges.
+    fn use_settings(&self, settings: &Settings) {
         branches::branching::install(&self.anywhere(), &settings.repo_branching);
         forge::install_rules(&self.anywhere(), &settings.forge_hosts);
     }

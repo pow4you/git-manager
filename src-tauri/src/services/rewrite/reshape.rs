@@ -17,11 +17,12 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::repo_state::{
+use crate::core::repo_state::{
     current_branch, ensure_clean, ensure_idle, git_path, kind_in_progress, read_json, write_json,
 };
-use crate::undo::{self, RefChange};
-use crate::{branches, git};
+use crate::services::undo::{self, RefChange};
+use crate::core::git;
+use crate::services::branches;
 
 /// A commit on the Reshape board.
 #[derive(Serialize, Debug, Clone)]

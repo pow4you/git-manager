@@ -1,14 +1,15 @@
 //! Git Manager's Rust backend: the Tauri app and the commands the Vue frontend invokes.
 //!
-//! The frontend calls the `#[tauri::command]` functions in this file over IPC (see
-//! `src/api.ts`). Each command is a thin adapter: it turns IPC arguments into paths and
-//! options, runs the work in a feature module off the main thread with [`blocking`], and
-//! returns a serializable result or an error string that the frontend shows in its error bar.
+//! The frontend calls the commands in [`commands`] over IPC, one file per group. A command is a
+//! thin adapter: it gets the repository's context from [`services::AppServices`], calls one
+//! function of its group's service off the main thread with [`blocking`], and returns a
+//! serializable result or an error string that the frontend shows in its error bar.
 //!
-//! Feature modules shell out to the git CLI through [`git`]; app state lives in JSON files in
-//! the app config dir ([`settings`], [`repos`], [`accounts`], [`queue`]). [`logging`] writes
-//! leveled, rotating log files to `<config dir>/logs` (see that module for levels and the
-//! `GIT_MANAGER_LOG` override), and [`redact`] masks credentials before anything is logged.
+//! [`services`] do the work, one folder per group; [`core`] is what they stand on: the git CLI,
+//! a repository's context, the shared state and the logs. App state lives in JSON files in the
+//! app config dir. [`core::logging`] writes leveled, rotating log files to `<config dir>/logs`
+//! (see that module for levels and the `GIT_MANAGER_LOG` override), and [`core::redact`] masks
+//! credentials before anything is logged.
 //!
 //! Started with `--bench <repo>...`, it times the reads it makes when a repository opens and
 //! prints them (see [`bench`]).
@@ -27,30 +28,12 @@ mod commands;
 mod core;
 mod services;
 
-// Every module under its old name (`crate::graph`), so moving the files into their folders
-// changed no code. Each group's conversion (backend rework, step 3) switches its callers to
-// the folder paths and drops its line here.
-#[cfg(test)]
-use checks::test_git;
-use checks::bench;
-use crate::core::{git, logging, redact, repo_ctx, repo_state};
-use services::app::{feedback, ide, settings, titlebar, updates};
-use services::branches::{self, branching, cleanup, nesting};
-use services::changes::engine as commit_plan;
-use services::changes::{self, facts, suggest, symbols};
-use services::forge::{self as forge, authors};
-use services::history::{find, graph, numstat};
-use services::queue;
-use services::repositories::{cloning, hub};
-use services::rewrite::{commits, detached, merge, precheck, redate, reshape, resplit};
-use services::sync::{self, autosync};
-use services::undo::{self, archive};
-
-use std::path::PathBuf;
-
 use tauri::{AppHandle, Emitter, Manager};
 
-use services::AppServices;
+use checks::bench;
+use crate::core::{logging, redact};
+use services::app::{feedback, settings};
+use services::{AppServices, queue};
 
 /// Run blocking git work off the main thread.
 ///
@@ -89,11 +72,6 @@ fn start_queue_runner(app: AppHandle) {
             let _ = app.emit("queue-ran", outcomes);
         })
     });
-}
-
-/// The app's config dir (settings, repositories, profiles, queue and logs).
-fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path().app_config_dir().map_err(|e| e.to_string())
 }
 
 /// Start the app: set up logging and the panic hook, then either run the queue headless
@@ -281,8 +259,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let dir = config_dir(app.handle()).ok();
-            let settings = dir.as_deref().map(settings::load);
+            let services = app.state::<AppServices>();
+            let dir = services.app().ok().map(|a| a.config_dir().to_path_buf());
+            let settings = services.settings().ok();
             logging::init(
                 dir.as_deref(),
                 logging::Process::App,
@@ -292,9 +271,6 @@ pub fn run() {
                 feedback::install(dir);
             }
             logging::install_panic_hook();
-            if let Some(s) = &settings {
-                app.state::<AppServices>().use_settings(s);
-            }
             start_queue_runner(app.handle().clone());
             Ok(())
         })

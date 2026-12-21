@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::branching::{self, RepoBranching};
-use crate::ide::{self, IdeChoice};
+use crate::services::branches::branching::{self, RepoBranching};
+use crate::services::app::ide::{self, IdeChoice};
 
 /// Default for [`Settings::stale_days`].
 fn default_stale_days() -> u32 {
@@ -107,7 +107,7 @@ pub struct Settings {
     pub ask_at_startup: bool,
     /// Which Git Manager releases the update check offers: `pre` (pre-releases too), `stable`
     /// (full releases only), or empty for the build's default
-    /// ([`crate::updates::PRERELEASES_BY_DEFAULT`]), so changing that default reaches everyone
+    /// ([`crate::services::app::updates::PRERELEASES_BY_DEFAULT`]), so changing that default reaches everyone
     /// who never picked.
     #[serde(default)]
     pub release_channel: String,
@@ -177,7 +177,7 @@ pub fn save(dir: &Path, s: &Settings) -> Result<Settings, String> {
     if !PALETTES.contains(&s.palette.as_str()) {
         return Err(format!("Unknown palette \"{}\".", s.palette));
     }
-    if !s.log_level.is_empty() && crate::logging::parse_level(&s.log_level).is_none() {
+    if !s.log_level.is_empty() && crate::core::logging::parse_level(&s.log_level).is_none() {
         return Err(format!("Unknown log level \"{}\".", s.log_level));
     }
     if !["", "pre", "stable"].contains(&s.release_channel.as_str()) {

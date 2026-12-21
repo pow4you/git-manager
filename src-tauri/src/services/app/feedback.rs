@@ -5,11 +5,11 @@
 //! ([`send`]) or, without one, opened as a prefilled issue page in the browser (built in the
 //! frontend). The user sees the whole report before it goes out.
 //!
-//! - **Crashes**: the panic hook ([`crate::logging::install_panic_hook`]) calls
+//! - **Crashes**: the panic hook ([`crate::core::logging::install_panic_hook`]) calls
 //!   [`record_crash`], which writes `<config dir>/crashes/crash-<ms>.json`. Release builds abort
 //!   on panic, so the file is what is left to report; at the next start the frontend takes the
 //!   files ([`take_crashes`]) and offers to report them, when the `offerReports` setting is on.
-//! - **Privacy**: everything that can go into a report passes through [`crate::redact::secrets`]
+//! - **Privacy**: everything that can go into a report passes through [`crate::core::redact::secrets`]
 //!   and [`anonymize`], which replaces the home folder with `~`. Log lines can still name
 //!   repositories and branches, so the log is left out unless the user ticks it.
 
@@ -21,9 +21,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::forge::Host;
-use crate::forge::http::Client;
-use crate::{logging, redact};
+use crate::services::forge::Host;
+use crate::services::forge::http::Client;
+use crate::core::{logging, redact};
 
 /// The owner of the repository that reports are filed on.
 pub const ISSUES_OWNER: &str = "pow4you";

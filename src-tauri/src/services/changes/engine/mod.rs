@@ -21,8 +21,8 @@ pub use placement::{BranchSuggestion, Lane};
 pub use units::Kind;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::changes::{DiffLine, Hunk};
-use crate::suggest::{self, EMPTY_TREE, FileChange, Status, Suggestion};
+use crate::services::changes::{DiffLine, Hunk};
+use crate::services::changes::suggest::{self, EMPTY_TREE, FileChange, Status, Suggestion};
 use units::Changes;
 
 /// A changed line of a block. `id` is empty for lines of whole-file blocks, which cannot be

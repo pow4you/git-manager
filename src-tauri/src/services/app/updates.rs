@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::git;
+use crate::core::git;
 
 /// How long a newest version read from GitHub counts as current.
 const FRESH: Duration = Duration::from_secs(6 * 3600);
@@ -112,15 +112,15 @@ pub fn newer(latest: &str, installed: &str) -> bool {
     numbers(latest) > numbers(installed)
 }
 
-/// `git --version` without the words: `2.47.1.windows.2`.
-fn git_version() -> Option<String> {
-    let out = RepoCtx::open(std::env::temp_dir()).run(&["--version"]).ok()?;
-    Some(out.trim().trim_start_matches("git version ").to_string())
+/// `git --version` without the words: `2.47.1.windows.2`; the error says why git could not run.
+pub fn git_version(ctx: &RepoCtx) -> Result<String, String> {
+    let out = ctx.run(&["--version"])?;
+    Ok(out.trim().trim_start_matches("git version ").to_string())
 }
 
 /// `git credential-manager --version` without build metadata: `2.6.1`.
-fn gcm_version() -> Option<String> {
-    let out = RepoCtx::open(std::env::temp_dir()).run(&["credential-manager", "--version"]).ok()?;
+fn gcm_version(ctx: &RepoCtx) -> Option<String> {
+    let out = ctx.run(&["credential-manager", "--version"]).ok()?;
     let v = out.lines().next()?.trim();
     let v = v.split('+').next().unwrap_or(v).trim();
     (!v.is_empty()).then(|| v.to_string())
@@ -173,15 +173,19 @@ fn newest(list: &[serde_json::Value]) -> Option<(String, String)> {
 
 /// Answers of [`latest_release`] by repository (and whether pre-releases counted), with when
 /// they were asked.
-type Cache = Vec<(String, Instant, Result<Option<(String, String)>, String>)>;
-static RELEASES: Mutex<Cache> = Mutex::new(Vec::new());
+#[derive(Default)]
+struct Releases(Mutex<Vec<(String, Instant, Answer)>>);
+
+/// Tag and page of the newest release, if there is one.
+type Answer = Result<Option<(String, String)>, String>;
 
 /// [`latest_release`], remembered for [`FRESH`]; `force` asks again.
-fn latest_cached(repo: &str, prereleases: bool, force: bool) -> Result<Option<(String, String)>, String> {
+fn latest_cached(ctx: &RepoCtx, repo: &str, prereleases: bool, force: bool) -> Answer {
+    let releases = ctx.shared::<Releases>();
     let key = format!("{repo}{}", if prereleases { " +pre" } else { "" });
     let repo_key = key.as_str();
     {
-        let cache = RELEASES.lock().unwrap_or_else(|e| e.into_inner());
+        let cache = releases.0.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((_, at, answer)) = cache.iter().find(|(r, ..)| r == repo_key)
             && !force
             && at.elapsed() < FRESH
@@ -193,18 +197,18 @@ fn latest_cached(repo: &str, prereleases: bool, force: bool) -> Result<Option<(S
     if let Err(e) = &answer {
         log::info!("newest release of {repo}: {e}");
     }
-    let mut cache = RELEASES.lock().unwrap_or_else(|e| e.into_inner());
+    let mut cache = releases.0.lock().unwrap_or_else(|e| e.into_inner());
     cache.retain(|(r, ..)| r != repo_key);
     cache.push((key.clone(), Instant::now(), answer.clone()));
     answer
 }
 
 /// The newest Git for Windows, as `git --version` would print it (`2.47.1.windows.2`).
-fn latest_git(force: bool) -> Option<String> {
+fn latest_git(ctx: &RepoCtx, force: bool) -> Option<String> {
     if !cfg!(windows) {
         return None;
     }
-    let (tag, _) = latest_cached("git-for-windows/git", false, force).ok()??;
+    let (tag, _) = latest_cached(ctx, "git-for-windows/git", false, force).ok()??;
     Some(tag.trim_start_matches('v').to_string())
 }
 
@@ -245,7 +249,7 @@ fn can_install(id: &str, installed: bool) -> bool {
 /// Install or update `id` (`git` or `gcm`). Git Credential Manager comes with Git for Windows,
 /// so on Windows both install or update Git. Waits for the installer; Windows asks for an
 /// administrator's OK on the way.
-pub fn install(id: &str) -> Result<String, String> {
+pub fn install(ctx: &RepoCtx, id: &str) -> Result<String, String> {
     if !matches!(id, "git" | "gcm") {
         return Err(format!("\"{id}\" is not a tool Git Manager installs."));
     }
@@ -254,7 +258,7 @@ pub fn install(id: &str) -> Result<String, String> {
         let winget = winget().ok_or(
             "winget is not available. Install Git from https://git-scm.com/downloads instead.",
         )?;
-        let installed = git_version().is_some() && git::program().is_some_and(|p| !is_desktop(&p));
+        let installed = git_version(ctx).is_ok() && git::program().is_some_and(|p| !is_desktop(&p));
         let verb = if installed { "upgrade" } else { "install" };
         let mut cmd = std::process::Command::new(winget);
         cmd.args([
@@ -334,17 +338,23 @@ fn is_desktop(git: &std::path::Path) -> bool {
 /// The tools and versions; `force` asks GitHub again instead of using what it said lately, and
 /// without `online` GitHub is not asked at all (update checks turned off). `prereleases`: Git
 /// Manager's pre-releases count as newer versions too.
-pub fn status(app_version: &str, online: bool, prereleases: bool, force: bool) -> Status {
+pub fn status(
+    ctx: &RepoCtx,
+    app_version: &str,
+    online: bool,
+    prereleases: bool,
+    force: bool,
+) -> Status {
     let git_path = git::program();
-    let git = git_version();
-    let latest = git.as_ref().filter(|_| online).and_then(|_| latest_git(force));
+    let git = git_version(ctx).ok();
+    let latest = git.as_ref().filter(|_| online).and_then(|_| latest_git(ctx, force));
     // GitHub Desktop's copy is updated with GitHub Desktop, not on its own.
     let desktop = git_path.as_deref().is_some_and(is_desktop);
     let git_outdated = match (&git, &latest) {
         (Some(v), Some(l)) => newer(l, v),
         _ => false,
     };
-    let gcm = git.as_ref().and_then(|_| gcm_version());
+    let gcm = git.as_ref().and_then(|_| gcm_version(ctx));
     let tools = vec![
         Tool {
             id: "git",
@@ -372,7 +382,7 @@ pub fn status(app_version: &str, online: bool, prereleases: bool, force: bool) -
         },
     ];
     let release = if online {
-        latest_cached(APP_RELEASES, prereleases, force)
+        latest_cached(ctx, APP_RELEASES, prereleases, force)
     } else {
         Ok(None)
     };
@@ -442,10 +452,10 @@ mod tests {
     #[test]
     #[ignore]
     fn live() {
-        let s = status("0.0.36", true, true, true);
+        let s = status(&RepoCtx::open(std::env::temp_dir()), "0.0.36", true, true, true);
         eprintln!("{s:#?}");
         assert!(s.app.outdated, "a pre-release newer than 0.0.36 is out");
-        let stable = status("0.0.36", true, false, true);
+        let stable = status(&RepoCtx::open(std::env::temp_dir()), "0.0.36", true, false, true);
         assert_eq!(stable.app.error, None);
     }
 

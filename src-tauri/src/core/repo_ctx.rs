@@ -12,7 +12,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use crate::core::shared::Shared;
-use crate::git;
+use crate::core::git;
 
 /// Runs git. [`GitCli`] runs the real program through `git.rs`; tests can record or answer
 /// calls instead.
@@ -327,7 +327,7 @@ impl Contexts {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_git::sh;
+    use crate::checks::test_git::sh;
     use std::sync::Mutex;
 
     /// Answers every command with `answer` and keeps what it was asked.

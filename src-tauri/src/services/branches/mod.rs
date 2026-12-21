@@ -11,7 +11,9 @@ use std::collections::HashSet;
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::{commit_plan, commits, find, resplit};
+use crate::services::changes::engine as commit_plan;
+use crate::services::history::find;
+use crate::services::rewrite::{commits, resplit};
 
 /// Branch names taken as the default branch when nothing else tells.
 const NAMES: &[&str] = &["main", "master", "trunk", "develop"];
@@ -268,7 +270,7 @@ pub fn list(ctx: &RepoCtx) -> Result<BranchInfo, String> {
     }
 
     // Parent branches: a child counts as merged once its parent has all of it.
-    let nest = crate::nesting::load(ctx);
+    let nest = crate::services::branches::nesting::load(ctx);
     let locals: HashSet<String> = branches
         .iter()
         .filter(|b| b.kind == "local")
@@ -314,7 +316,7 @@ pub fn list(ctx: &RepoCtx) -> Result<BranchInfo, String> {
         .map(|b| b.branch.clone());
     let head_hash = ctx.rev("HEAD");
     // Also prunes kept detached work that a branch has by now.
-    let detached_work = crate::detached::guard(ctx);
+    let detached_work = crate::services::rewrite::detached::guard(ctx);
 
     Ok(BranchInfo {
         branches,

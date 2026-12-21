@@ -13,12 +13,12 @@ use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
 use super::cloning;
-use crate::forge::http::Client;
-use crate::forge::{self, Host, RemoteRepo, auth};
-use crate::git;
+use crate::services::forge::http::Client;
+use crate::services::forge::{self, Host, RemoteRepo, auth};
+use crate::core::git;
 use crate::services::accounts::CREDENTIAL_KEY;
 use crate::services::accounts::sign_in::{host_named, valid_login};
-use crate::repo_state::current_branch;
+use crate::core::repo_state::current_branch;
 
 // ----- profile pictures -----
 

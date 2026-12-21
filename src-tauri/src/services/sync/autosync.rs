@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::repo_state::{git_path, kind_in_progress};
+use crate::core::repo_state::{git_path, kind_in_progress};
 use crate::services::tags;
 
 /// Held by every fetch the app runs, whatever the repository, so two never write the same refs at
@@ -180,7 +180,7 @@ pub fn background_fetch(ctx: &RepoCtx, full: bool) -> Result<bool, String> {
 mod tests {
     use super::*;
     use std::path::Path;
-    use crate::test_git::sh;
+    use crate::checks::test_git::sh;
     use std::path::PathBuf;
 
     fn temp(name: &str) -> PathBuf {

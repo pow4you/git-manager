@@ -1,6 +1,6 @@
 //! The commands the frontend invokes, one file per group (backend rework, step 3), the same
 //! groups as `src/gateway/` in the frontend. A command is a thin adapter: it takes the IPC
-//! arguments, gets the repository's [`RepoCtx`](crate::repo_ctx::RepoCtx) from
+//! arguments, gets the repository's [`RepoCtx`](crate::core::repo_ctx::RepoCtx) from
 //! [`AppServices`](crate::services::AppServices), calls one service function off the main thread
 //! with [`blocking`](crate::blocking), and returns its result. No work of its own: the
 //! `commands_with_work` rule in `layer_rules.rs` counts the ones that still do some.
@@ -36,7 +36,7 @@ pub mod testing {
     use std::sync::mpsc::{Receiver, channel};
 
     use crate::services::AppServices;
-    use crate::test_git::sh;
+    use crate::checks::test_git::sh;
 
     /// A repository on `main` with one commit (`a.txt`), in a folder of its own that goes when
     /// this is dropped.

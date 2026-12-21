@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::branches;
+use crate::services::branches;
 
 /// A branch to delete or restore, as Clean up names it.
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -147,7 +147,7 @@ fn delete_one(ctx: &RepoCtx, t: &Target) -> Result<String, String> {
                 return Err("Not merged into the default branch; not deleting".into());
             }
             ctx.run(&["branch", "-D", &t.branch])?;
-            let _ = crate::archive::keep_branch(ctx, &t.branch, &t.hash, None);
+            let _ = crate::services::undo::archive::keep_branch(ctx, &t.branch, &t.hash, None);
             Ok(format!(
                 "Deleted {} (was {})",
                 t.branch,
@@ -158,7 +158,7 @@ fn delete_one(ctx: &RepoCtx, t: &Target) -> Result<String, String> {
             // The lease makes the push fail if someone moved the branch in the meantime.
             let lease = format!("--force-with-lease=refs/heads/{}:{}", t.branch, t.hash);
             ctx.run(&["push", &lease, remote, "--delete", &t.branch])?;
-            let _ = crate::archive::keep_branch(ctx, &t.branch, &t.hash, Some(remote));
+            let _ = crate::services::undo::archive::keep_branch(ctx, &t.branch, &t.hash, Some(remote));
             Ok(format!("Deleted {remote}/{}", t.branch))
         }
         _ => Err("Unknown branch kind".into()),

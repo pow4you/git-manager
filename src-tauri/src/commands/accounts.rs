@@ -72,7 +72,7 @@ pub async fn use_profile(
 mod tests {
     use super::*;
     use crate::commands::testing::{App, invoke};
-    use crate::test_git::sh;
+    use crate::checks::test_git::sh;
     use serde_json::{Value, json};
 
     /// Saves, uses and deletes a profile. Signing in needs Git Credential Manager and a host,

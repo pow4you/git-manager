@@ -607,7 +607,7 @@ pub fn redo_last(ctx: &RepoCtx) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_git::sh;
+    use crate::checks::test_git::sh;
     use std::path::PathBuf;
 
     /// A repository with `main` at a second commit and `side` and `other` at the first.
@@ -750,7 +750,7 @@ mod tests {
     fn a_deleted_branch_comes_back() {
         let (dir, first, _) = repo("delete");
         let ctx = RepoCtx::open(&dir);
-        crate::commits::delete_branch(&ctx, "side").unwrap();
+        crate::services::rewrite::commits::delete_branch(&ctx, "side").unwrap();
         assert_eq!(ctx.rev("refs/heads/side"), None);
         undo_last(&ctx).unwrap();
         assert_eq!(ctx.rev("refs/heads/side"), Some(first));

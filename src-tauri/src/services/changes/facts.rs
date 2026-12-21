@@ -10,8 +10,8 @@ use std::collections::HashSet;
 
 use serde::Serialize;
 
-use crate::changes::Hunk;
-use crate::symbols::{self, Symbol, Tok};
+use crate::services::changes::Hunk;
+use crate::services::changes::symbols::{self, Symbol, Tok};
 
 /// One thing that changed inside a definition.
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -603,7 +603,7 @@ pub fn word(f: &Fact) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::changes::parse_diff;
+    use crate::services::changes::parse_diff;
 
     /// A `-U0` patch between two texts, by the longest common run of lines.
     fn patch(path: &str, old: &str, new: &str) -> String {

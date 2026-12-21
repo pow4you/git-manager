@@ -18,9 +18,10 @@ use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
 use super::evidence::{self, CommitFoot, Footprint, builds_on, related};
-use crate::repo_state::current_branch;
-use crate::suggest::Groups;
-use crate::{branches, branching, nesting};
+use crate::core::repo_state::current_branch;
+use crate::services::changes::suggest::Groups;
+use crate::services::branches;
+use crate::services::branches::{branching, nesting};
 
 /// At most this many child and sibling branches are read.
 const MAX_BRANCHES: usize = 12;

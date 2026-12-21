@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::core::repo_ctx::RepoCtx;
 use super::units::{Block, Changes, Kind, is_lockfile, is_manifest, last_part, locks};
-use crate::suggest::{self, FileChange, Status, Touched};
-use crate::symbols;
+use crate::services::changes::suggest::{self, FileChange, Status, Touched};
+use crate::services::changes::symbols;
 
 
 /// Why one block of changes needs another, or belongs with it.

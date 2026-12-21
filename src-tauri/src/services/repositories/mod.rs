@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::Contexts;
-use crate::git;
+use crate::core::git;
 use crate::services::accounts::{self, Accounts, Profile};
 use crate::services::forge;
 

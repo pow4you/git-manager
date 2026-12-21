@@ -12,10 +12,10 @@ pub mod watch;
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::reshape::{finish_step, track};
-use crate::repo_state::{current_branch, ensure_clean, ensure_idle};
-use crate::resplit::merge_trees;
-use crate::undo::{self, RefChange};
+use crate::services::rewrite::reshape::{finish_step, track};
+use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
+use crate::services::rewrite::resplit::merge_trees;
+use crate::services::undo::{self, RefChange};
 
 /// How the checked-out branch relates to another branch (its upstream, or the default branch).
 #[derive(Serialize, Debug)]
@@ -355,11 +355,11 @@ pub fn stash_apply(ctx: &RepoCtx, hash: &str, pop: bool) -> Result<String, Strin
     let verb = if pop { "pop" } else { "apply" };
     // A pop drops the stash: it goes to the Archive first, and leaves it if git keeps the stash.
     if pop {
-        crate::archive::keep_stash(ctx, &s.hash)?;
+        crate::services::undo::archive::keep_stash(ctx, &s.hash)?;
     }
     let applied = ctx.run(&["stash", verb, &s.name]);
     if pop && applied.is_err() {
-        crate::archive::unkeep_stash(ctx, &s.hash);
+        crate::services::undo::archive::unkeep_stash(ctx, &s.hash);
     }
     match applied {
         Ok(_) => Ok(if pop {
@@ -386,9 +386,9 @@ pub fn stash_apply(ctx: &RepoCtx, hash: &str, pop: bool) -> Result<String, Strin
 pub fn stash_drop(ctx: &RepoCtx, hash: &str) -> Result<Stash, String> {
     let s = find(ctx, hash)?;
     // Kept in the Archive first, so the dropped stash can come back later too.
-    crate::archive::keep_stash(ctx, &s.hash)?;
+    crate::services::undo::archive::keep_stash(ctx, &s.hash)?;
     if let Err(e) = ctx.run(&["stash", "drop", "-q", &s.name]) {
-        crate::archive::unkeep_stash(ctx, &s.hash);
+        crate::services::undo::archive::unkeep_stash(ctx, &s.hash);
         return Err(e);
     }
     Ok(s)
@@ -412,7 +412,7 @@ pub fn stash_restore(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_git::sh;
+    use crate::checks::test_git::sh;
     use std::path::PathBuf;
 
 

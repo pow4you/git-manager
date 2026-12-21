@@ -7,9 +7,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::changes::{Hunk, parse_diff};
-use crate::facts::{self, Fact};
-use crate::symbols::{self, Symbol};
+use crate::services::changes::{Hunk, parse_diff};
+use crate::services::changes::facts::{self, Fact};
+use crate::services::changes::symbols::{self, Symbol};
 
 /// Git's empty tree, the base for a repository without commits.
 pub const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";

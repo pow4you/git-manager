@@ -9,8 +9,8 @@
 use crate::core::repo_ctx::RepoCtx;
 use super::http::Client;
 use super::{ForgeRepo, Kind, PullRequest, connect, github, gitlab};
-use crate::undo::{self, RefChange};
-use crate::repo_state::ensure_idle;
+use crate::services::undo::{self, RefChange};
+use crate::core::repo_state::ensure_idle;
 
 /// The most requests whose reviews are read on each load.
 const MAX_REVIEWED: usize = 20;
@@ -73,7 +73,7 @@ pub fn fetch_head(ctx: &RepoCtx, number: u64) -> Result<String, String> {
     let fr = super::repo_of(ctx).ok_or(super::NO_FORGE)?;
     let local = head_ref(&fr.remote, number);
     let spec = format!("+{}:{local}", forge_ref(fr.kind, number));
-    crate::autosync::exclusive(ctx, || {
+    crate::services::sync::autosync::exclusive(ctx, || {
         ctx.run_env(
             &["fetch", "--no-tags", "--no-write-fetch-head", &fr.remote, &spec],
             &[],
@@ -97,11 +97,11 @@ pub fn check_out_fork(ctx: &RepoCtx, number: u64) -> Result<String, String> {
     let local = format!("refs/heads/{branch}");
     match ctx.rev(&local) {
         None => {
-            crate::commits::create_branch(ctx, &branch, &sha, true)?;
+            crate::services::rewrite::commits::create_branch(ctx, &branch, &sha, true)?;
             Ok(format!("Checked out {}{number} as {branch}.", sign(fr.kind)))
         }
         Some(old) => {
-            crate::merge::switch(ctx, &branch)?;
+            crate::services::rewrite::merge::switch(ctx, &branch)?;
             if old == sha {
                 return Ok(format!("Switched to {branch}."));
             }

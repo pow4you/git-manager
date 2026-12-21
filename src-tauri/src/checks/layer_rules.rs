@@ -30,17 +30,21 @@ const LEFT: &[(&str, usize)] = &[
     ("reshape_helpers", 0),
     // Process-wide mutable statics (`Mutex`, `OnceLock`, `LazyLock`, atomics, `thread_local!`).
     // State belongs to the service that owns it (step 3). See `STATICS_ALLOWED` for the ones
-    // that stay.
-    ("statics", 5),
+    // that stay. Left are git's own three (`core/git.rs`: the program, the calls of the Git log
+    // panel, and whether file contents may be downloaded), for when step 5 reworks the runner.
+    ("statics", 3),
     // Commands that do work of their own instead of calling one service: any `if`, `match` or
     // loop, or more than two statements.
-    ("commands_with_work", 6),
+    ("commands_with_work", 0),
     // Modules that read or write their own JSON files instead of going through the store (step
     // 4). See `JSON_ALLOWED` for the files that stay.
     ("own_json_files", 7),
     // Modules that run git with a bare path (`git::run(repo, ..)` and the like) instead of
     // through a `RepoCtx` (`ctx.run(..)`), which carries the runner tests can swap.
     ("git_calls_without_ctx", 0),
+    // Modules that make a context with `RepoCtx::open` instead of getting the app's
+    // (`services.repo(..)`, `ctx.at(..)`): it would share no state with the others.
+    ("contexts_of_their_own", 0),
 ];
 
 /// Statics that stay, as `path:NAME` (the path under `src/`).
@@ -266,6 +270,15 @@ fn own_json_files(files: &[Source]) -> Vec<String> {
         .collect()
 }
 
+fn contexts_of_their_own(files: &[Source]) -> Vec<String> {
+    files
+        .iter()
+        .filter(|f| f.path != "core/repo_ctx.rs" && !f.path.starts_with("checks/"))
+        .filter(|f| f.code.contains("RepoCtx::open("))
+        .map(|f| f.path.clone())
+        .collect()
+}
+
 fn git_calls_without_ctx(files: &[Source]) -> Vec<String> {
     const RUNS: [&str; 16] = [
         "run",
@@ -286,7 +299,7 @@ fn git_calls_without_ctx(files: &[Source]) -> Vec<String> {
         "remove_lock",
     ];
     let qualified = Regex::new(&format!(r"\bgit::(?:{})\(", RUNS.join("|"))).unwrap();
-    let imports = Regex::new(r"use crate::git::(?:\{([^}]*)\}|(\w+);)").unwrap();
+    let imports = Regex::new(r"use crate::core::git::(?:\{([^}]*)\}|(\w+);)").unwrap();
     files
         .iter()
         .filter(|f| f.path != "core/git.rs" && f.path != "core/repo_ctx.rs")
@@ -365,6 +378,11 @@ fn rule_own_json_files() {
 }
 
 #[test]
+fn rule_contexts_of_their_own() {
+    check("contexts_of_their_own", contexts_of_their_own(&sources()));
+}
+
+#[test]
 fn finds_the_source_files() {
     let files = sources();
     assert!(files.len() > 50, "only {} files", files.len());
@@ -409,12 +427,12 @@ fn reads_the_rules_on_samples() {
     assert_eq!(
         reshape_helpers(&src(
             "x.rs",
-            "use crate::reshape::{ensure_idle, OperationState};\nreshape::now();"
+            "use crate::services::rewrite::reshape::{ensure_idle, OperationState};\nreshape::now();"
         )),
         vec!["x.rs (ensure_idle, now)"]
     );
     assert_eq!(
-        reshape_helpers(&src("x.rs", "use crate::reshape::OperationState;")).len(),
+        reshape_helpers(&src("x.rs", "use crate::services::rewrite::reshape::OperationState;")).len(),
         0
     );
     assert_eq!(
@@ -434,6 +452,10 @@ fn reads_the_rules_on_samples() {
     );
     let thin = "#[tauri::command]\nasync fn a(repo: String) -> Result<(), String> {\n    let p = path(repo);\n    blocking(move || x::a(&p)).await\n}";
     let busy = "#[tauri::command]\nasync fn b(repo: String) -> Result<(), String> {\n    if repo.is_empty() { return Ok(()); }\n    blocking(move || x::b()).await\n}";
+    let own = "fn f(p: &Path) { RepoCtx::open(p).run(&[]) }";
+    assert_eq!(contexts_of_their_own(&src("services/tags/mod.rs", own)).len(), 1);
+    let given = "fn f(c: &RepoCtx, p: &Path) { c.at(p).run(&[]) }";
+    assert_eq!(contexts_of_their_own(&src("services/tags/mod.rs", given)).len(), 0);
     assert_eq!(commands_with_work(&src("lib.rs", thin)).len(), 0);
     assert_eq!(commands_with_work(&src("lib.rs", busy)), vec!["lib.rs:b"]);
     assert_eq!(
@@ -445,8 +467,8 @@ fn reads_the_rules_on_samples() {
         0
     );
     let git_call = "let out = git::run(repo, &[\"status\"])?;";
-    let imported = "use crate::git::{rev, records};\nlet h = rev(repo, \"HEAD\");";
-    let through_ctx = "use crate::git::records;\nlet out = ctx.run(&[\"status\"])?;";
+    let imported = "use crate::core::git::{rev, records};\nlet h = rev(repo, \"HEAD\");";
+    let through_ctx = "use crate::core::git::records;\nlet out = ctx.run(&[\"status\"])?;";
     assert_eq!(git_calls_without_ctx(&src("x.rs", git_call)).len(), 1);
     assert_eq!(git_calls_without_ctx(&src("x.rs", imported)).len(), 1);
     assert_eq!(git_calls_without_ctx(&src("x.rs", through_ctx)).len(), 0);

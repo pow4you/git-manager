@@ -5,7 +5,10 @@ use std::path::PathBuf;
 use tauri::State;
 
 use crate::services::AppServices;
-use crate::{blocking, changes, commit_plan, repo_state, suggest};
+use crate::blocking;
+use crate::core::repo_state;
+use crate::services::changes;
+use crate::services::changes::{engine as commit_plan, suggest};
 
 /// The working tree's changed files, staged and unstaged.
 #[tauri::command]

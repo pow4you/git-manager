@@ -19,10 +19,12 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::reshape::PlanCommit;
-use crate::repo_state::{current_branch, ensure_clean, ensure_idle};
-use crate::undo::{self, RefChange};
-use crate::{branches, git, merge};
+use crate::services::rewrite::reshape::PlanCommit;
+use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
+use crate::services::undo::{self, RefChange};
+use crate::core::git;
+use crate::services::branches;
+use crate::services::rewrite::merge;
 
 /// A branch to split, for the Resplit board.
 #[derive(Serialize, Debug)]
@@ -272,7 +274,7 @@ pub fn load(ctx: &RepoCtx, branch: &str, base: Option<&str>) -> Result<Source, S
         .to_string();
     let names = commits
         .iter()
-        .map(|c| crate::branching::name_for(ctx, &c.subject))
+        .map(|c| crate::services::branches::branching::name_for(ctx, &c.subject))
         .collect();
     Ok(Source {
         branch: branch.to_string(),
@@ -692,7 +694,7 @@ fn into_children_of(
     // Same tree, so a checked-out branch needs no reset: the index still matches.
     undo::move_refs(ctx, &label, changes)?;
     for n in &names {
-        let _ = crate::nesting::set_parent(ctx, n, Some(branch));
+        let _ = crate::services::branches::nesting::set_parent(ctx, n, Some(branch));
     }
     Ok(format!(
         "Created {} under {branch}, which is now a merge of each, with the same files.",

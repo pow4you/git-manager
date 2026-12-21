@@ -6,7 +6,7 @@
 //! Every invocation is observed (see [`observe`]): it is logged with its duration and exit
 //! code, its output goes to the `trace` level, and it is kept in a short in-memory history
 //! ([`history`]) for a future "Git log" panel. Arguments and output are masked with
-//! [`crate::redact`] before they are logged or kept, so tokens in URLs or credential output
+//! [`crate::core::redact`] before they are logged or kept, so tokens in URLs or credential output
 //! never reach a log file.
 
 use std::collections::VecDeque;
@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use crate::redact;
+use crate::core::redact;
 
 /// How many finished git invocations [`history`] keeps.
 pub const HISTORY_LEN: usize = 1000;
@@ -187,7 +187,7 @@ fn observe(repo: &Path, args: &[&str], started: (u128, Instant), seen: Observed)
 /// The start of an invocation, for [`observe`]: wall clock for the record, monotonic clock for
 /// the duration.
 fn start() -> (u128, Instant) {
-    (crate::logging::now_millis(), Instant::now())
+    (crate::core::logging::now_millis(), Instant::now())
 }
 
 /// Observe a finished `output()`/`wait_with_output()` call.

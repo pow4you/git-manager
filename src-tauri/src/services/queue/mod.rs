@@ -665,7 +665,7 @@ impl Queue {
             let result = execute(&ctx, &item);
             match &result {
                 Ok(m) => log::info!("queue: {} done: {}", item.id, m.trim()),
-                Err(e) => log::warn!("queue: {} failed: {}", item.id, crate::redact::secrets(e.trim())),
+                Err(e) => log::warn!("queue: {} failed: {}", item.id, crate::core::redact::secrets(e.trim())),
             }
             if self.finish(&item.id, &result).is_err() {
                 break;

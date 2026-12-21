@@ -3,7 +3,11 @@
 use tauri::State;
 
 use crate::services::AppServices;
-use crate::{blocking, branches, branching, cleanup, commits, merge, nesting, repo_state};
+use crate::blocking;
+use crate::core::repo_state;
+use crate::services::branches;
+use crate::services::branches::{branching, cleanup, nesting};
+use crate::services::rewrite::{commits, merge};
 
 /// Local and remote branches, the default branch and the checked-out branch, for the sidebar.
 #[tauri::command]

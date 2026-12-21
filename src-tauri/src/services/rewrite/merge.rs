@@ -9,10 +9,10 @@
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::reshape::{OperationState, finish_step, state, track};
-use crate::repo_state::{current_branch, ensure_clean, ensure_idle};
-use crate::resplit::{commit_tree, merge_trees};
-use crate::undo::{self, RefChange};
+use crate::services::rewrite::reshape::{OperationState, finish_step, state, track};
+use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
+use crate::services::rewrite::resplit::{commit_tree, merge_trees};
+use crate::services::undo::{self, RefChange};
 
 /// What merging one branch into another would do, for the Merge dialog.
 #[derive(Serialize, Debug)]
@@ -54,7 +54,7 @@ pub(crate) fn default_message(ctx: &RepoCtx, source_ref: &str, source: &str, tar
     } else {
         format!("Merge branch '{source}'")
     };
-    let default = crate::branches::list(ctx)
+    let default = crate::services::branches::list(ctx)
         .ok()
         .and_then(|i| i.default_branch);
     if default.as_deref() == Some(target)

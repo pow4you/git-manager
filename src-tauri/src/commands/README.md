@@ -15,6 +15,7 @@ Each group's file has a test that sends real IPC calls through Tauri's mock runt
 | File | Status |
 |---|---|
 | `accounts.rs` | done |
+| `app.rs` | done |
 | `branches.rs` | done |
 | `changes.rs` | done |
 | `forge.rs` | done |
@@ -26,5 +27,3 @@ Each group's file has a test that sends real IPC calls through Tauri's mock runt
 | `tags.rs` | done |
 | `undo.rs` | done |
 | `worktrees.rs` | done |
-
-The other groups' commands are here too, but some still do work that belongs in their service.

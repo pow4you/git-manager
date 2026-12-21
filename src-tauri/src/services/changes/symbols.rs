@@ -29,7 +29,7 @@ use rubricator::{Lexer, Options};
 use tree_sitter::{Language, Node, Parser, Query, QueryCursor, StreamingIterator};
 use tree_sitter_language_pack as pack;
 
-use crate::suggest::is_identifier;
+use crate::services::changes::suggest::is_identifier;
 
 /// A definition found in a file: a function, class, CSS rule, key and so on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1113,7 +1113,7 @@ pub fn references(path: &str, text: &str) -> Option<Vec<Vec<String>>> {
                         let no = i as u32 + 1;
                         if no > b.start && no < b.end {
                             let mut found = BTreeSet::new();
-                            crate::suggest::identifiers(line, &mut found);
+                            crate::services::changes::suggest::identifiers(line, &mut found);
                             out[i].extend(found);
                         }
                     }
@@ -1135,7 +1135,7 @@ pub fn line_names(path: &str, line: &str) -> Vec<String> {
         return out.pop().unwrap_or_default();
     }
     let mut found = BTreeSet::new();
-    crate::suggest::identifiers(line, &mut found);
+    crate::services::changes::suggest::identifiers(line, &mut found);
     found.into_iter().collect()
 }
 

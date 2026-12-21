@@ -55,7 +55,7 @@ pub fn load(cache_dir: &Path, repo: &Path) -> Option<ForgeStatus> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::forge::{ForgeRepo, Kind, PullRequest};
+    use crate::services::forge::{ForgeRepo, Kind, PullRequest};
 
     #[test]
     fn a_saved_state_comes_back_stale() {

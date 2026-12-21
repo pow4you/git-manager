@@ -100,7 +100,7 @@ pub async fn delete_remote_tag(
 mod tests {
     use super::*;
     use crate::commands::testing::{App, invoke};
-    use crate::test_git::sh;
+    use crate::checks::test_git::sh;
     use serde_json::json;
 
     fn app() -> App {

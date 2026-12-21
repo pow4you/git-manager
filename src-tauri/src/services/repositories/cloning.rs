@@ -494,7 +494,7 @@ pub fn local_size(ctx: &RepoCtx) -> u64 {
 /// See [`SizeEstimate`].
 pub fn estimate(ctx: &RepoCtx) -> SizeEstimate {
     SizeEstimate {
-        full: crate::forge::repo_size(ctx),
+        full: crate::services::forge::repo_size(ctx),
         local: local_size(ctx),
     }
 }

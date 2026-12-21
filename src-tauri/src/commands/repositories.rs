@@ -6,7 +6,8 @@ use tauri::{AppHandle, Emitter, Runtime, State};
 
 use crate::services::AppServices;
 use crate::services::repositories::{AddedRepo, CloneRequest, CreateRequest, RepoEntry};
-use crate::{blocking, cloning, hub};
+use crate::blocking;
+use crate::services::repositories::{cloning, hub};
 
 /// The saved repository list for the switcher; empty when nothing was added yet.
 #[tauri::command]
@@ -205,7 +206,7 @@ pub async fn publish_repo(
 mod tests {
     use super::*;
     use crate::commands::testing::{App, TestRepo, invoke};
-    use crate::test_git::sh;
+    use crate::checks::test_git::sh;
     use serde_json::json;
 
     fn app() -> App {

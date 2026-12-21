@@ -8,10 +8,12 @@
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+
+use crate::core::repo_ctx::RepoCtx;
 
 /// How an IDE is started and told which file and line to open.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -397,14 +399,13 @@ fn compare_versions(a: Option<&str>, b: Option<&str>) -> std::cmp::Ordering {
 }
 
 /// The session's detection result; None until the first detection.
-fn cache() -> &'static Mutex<Option<Vec<Ide>>> {
-    static CACHE: OnceLock<Mutex<Option<Vec<Ide>>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(None))
-}
+#[derive(Default)]
+struct Detected(Mutex<Option<Vec<Ide>>>);
 
 /// Installed IDEs, cached for the session; `rescan` looks again.
-pub fn detect(rescan: bool) -> Vec<Ide> {
-    let mut c = cache().lock().unwrap();
+pub fn detect(ctx: &RepoCtx, rescan: bool) -> Vec<Ide> {
+    let detected = ctx.shared::<Detected>();
+    let mut c = detected.0.lock().unwrap();
     if rescan || c.is_none() {
         *c = Some(detect_in(&Places::system()));
     }
@@ -514,7 +515,7 @@ pub fn command_for(
 
 /// Start an IDE without a console window, its output discarded.
 fn spawn(program: &str, args: &[String]) -> Result<std::process::Child, String> {
-    log::info!("starting {program} {}", crate::redact::secrets(&args.join(" ")));
+    log::info!("starting {program} {}", crate::core::redact::secrets(&args.join(" ")));
     let lower = program.to_lowercase();
     let mut cmd = if cfg!(windows) && (lower.ends_with(".cmd") || lower.ends_with(".bat")) {
         let mut c = Command::new("cmd");

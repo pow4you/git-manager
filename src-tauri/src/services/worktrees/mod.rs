@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::repo_state::kind_in_progress;
+use crate::core::repo_state::kind_in_progress;
 
 /// One worktree of the repository.
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -323,7 +323,7 @@ pub fn prune(ctx: &RepoCtx) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_git::sh;
+    use crate::checks::test_git::sh;
 
 
     fn repo(name: &str) -> PathBuf {
@@ -471,10 +471,10 @@ mod tests {
         sh(&dir, &["commit", "-q", "--allow-empty", "-m", "second"]);
         let second = sh(&dir, &["rev-parse", "HEAD"]);
         sh(&dir, &["branch", "-f", "side", &second]);
-        crate::undo::record(
+        crate::services::undo::record(
             &ctx,
             "Move side",
-            vec![crate::undo::RefChange::branch(
+            vec![crate::services::undo::RefChange::branch(
                 "side",
                 Some(first),
                 Some(second),
@@ -483,7 +483,7 @@ mod tests {
         .unwrap();
         let path = default_path(&ctx, "side").unwrap();
         add(&ctx, &path, "side", None).unwrap();
-        let err = crate::undo::undo_last(&ctx).unwrap_err();
+        let err = crate::services::undo::undo_last(&ctx).unwrap_err();
         assert!(err.contains("checked out in the worktree"), "{err}");
     }
 }

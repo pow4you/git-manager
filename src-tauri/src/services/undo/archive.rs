@@ -1,14 +1,14 @@
 //! The archive: what deleting would otherwise lose, kept under hidden refs and restorable for a
 //! while. Deleted branches (local, or remote ones deleted in Clean up) and dropped or popped
 //! stashes live under `refs/git-manager/archive/<kind>/<unix seconds>/<name>`; kept detached work
-//! (see [`crate::detached`]) is listed with them. Entries older than the days the user keeps
+//! (see [`crate::services::rewrite::detached`]) is listed with them. Entries older than the days the user keeps
 //! them are pruned when the archive is read.
 
 
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::repo_state::now;
+use crate::core::repo_state::now;
 
 const PREFIX: &str = "refs/git-manager/archive/";
 
@@ -67,7 +67,7 @@ fn keep(ctx: &RepoCtx, kind: &str, name: &str, hash: &str) -> Result<(), String>
 /// and branches that are back at the same tip (after Undo, say).
 pub fn list(ctx: &RepoCtx, keep_days: u32) -> Vec<Archived> {
     let out = ctx.try_run(
-        &["for-each-ref", "--format=%(refname)%00%(objectname)%00%(contents:subject)%00%(committerdate:unix)", PREFIX, crate::detached::PREFIX],
+        &["for-each-ref", "--format=%(refname)%00%(objectname)%00%(contents:subject)%00%(committerdate:unix)", PREFIX, crate::services::rewrite::detached::PREFIX],
     )
     .unwrap_or_default();
     let oldest = now() - i64::from(keep_days) * 86_400;
@@ -103,7 +103,7 @@ fn parse(ref_name: &str, hash: &str, subject: &str, committed: i64) -> Option<Ar
         subject: subject.into(),
         time,
     };
-    if let Some(sha) = ref_name.strip_prefix(crate::detached::PREFIX) {
+    if let Some(sha) = ref_name.strip_prefix(crate::services::rewrite::detached::PREFIX) {
         return Some(item("detached", sha[..sha.len().min(8)].to_string(), committed));
     }
     let rest = ref_name.strip_prefix(PREFIX)?;
@@ -134,7 +134,7 @@ pub fn restore(ctx: &RepoCtx, ref_name: &str) -> Result<String, String> {
             if ctx.rev(&format!("refs/heads/{branch}")).is_some() {
                 return Err(format!("A branch named {branch} exists. Rename it first."));
             }
-            crate::commits::create_branch(ctx, branch, &hash, false)?;
+            crate::services::rewrite::commits::create_branch(ctx, branch, &hash, false)?;
             format!("Restored {branch}.")
         }
         "stash" => {
@@ -150,7 +150,7 @@ pub fn restore(ctx: &RepoCtx, ref_name: &str) -> Result<String, String> {
 
 /// Remove one entry for good; its commits go with git's next gc unless something else has them.
 pub fn forget(ctx: &RepoCtx, ref_name: &str) -> Result<String, String> {
-    if !(ref_name.starts_with(PREFIX) || ref_name.starts_with(crate::detached::PREFIX)) {
+    if !(ref_name.starts_with(PREFIX) || ref_name.starts_with(crate::services::rewrite::detached::PREFIX)) {
         return Err("Not an archive entry.".into());
     }
     ctx.run(&["update-ref", "-d", ref_name])?;
@@ -160,7 +160,7 @@ pub fn forget(ctx: &RepoCtx, ref_name: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_git::sh;
+    use crate::checks::test_git::sh;
 
     fn repo(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("git-manager-archive-{}-{name}", std::process::id()));
@@ -179,7 +179,7 @@ mod tests {
         sh(&dir, &["commit", "-q", "--allow-empty", "-m", "work"]);
         let tip = sh(&dir, &["rev-parse", "HEAD"]);
         sh(&dir, &["switch", "-q", "main"]);
-        crate::commits::delete_branch(&ctx, "feat/x").unwrap();
+        crate::services::rewrite::commits::delete_branch(&ctx, "feat/x").unwrap();
         let items = list(&ctx, 30);
         assert_eq!((items[0].kind.as_str(), items[0].name.as_str(), items[0].subject.as_str()), ("branch", "feat/x", "work"));
         restore(&ctx, &items[0].ref_name).unwrap();
@@ -192,8 +192,8 @@ mod tests {
         let dir = repo("undo");
         let ctx = RepoCtx::open(&dir);
         sh(&dir, &["branch", "side"]);
-        crate::commits::delete_branch(&ctx, "side").unwrap();
-        crate::undo::undo_last(&ctx).unwrap();
+        crate::services::rewrite::commits::delete_branch(&ctx, "side").unwrap();
+        crate::services::undo::undo_last(&ctx).unwrap();
         assert!(list(&ctx, 30).is_empty());
     }
 
@@ -217,11 +217,11 @@ mod tests {
         sh(&dir, &["add", "a.txt"]);
         sh(&dir, &["stash", "push", "-q", "-m", "one"]);
         let one = sh(&dir, &["rev-parse", "stash@{0}"]);
-        let dropped = crate::sync::stash_drop(&ctx, &one).unwrap();
+        let dropped = crate::services::sync::stash_drop(&ctx, &one).unwrap();
         assert_eq!(list(&ctx, 30).len(), 1);
-        crate::sync::stash_restore(&ctx, &one, &dropped.message, dropped.branch.as_deref()).unwrap();
+        crate::services::sync::stash_restore(&ctx, &one, &dropped.message, dropped.branch.as_deref()).unwrap();
         assert!(list(&ctx, 30).is_empty(), "back on the stash list");
-        crate::sync::stash_apply(&ctx, &one, true).unwrap();
+        crate::services::sync::stash_apply(&ctx, &one, true).unwrap();
         assert_eq!(list(&ctx, 30).len(), 1, "a pop archives it too");
     }
 

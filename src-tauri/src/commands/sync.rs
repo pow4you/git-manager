@@ -3,7 +3,9 @@
 use tauri::{AppHandle, Emitter, Runtime, State};
 
 use crate::services::AppServices;
-use crate::{autosync, blocking, sync};
+use crate::blocking;
+use crate::services::sync;
+use crate::services::sync::autosync;
 
 /// `git fetch --all --prune` for the repository.
 #[tauri::command]
@@ -158,7 +160,7 @@ pub async fn stash_restore(
 mod tests {
     use super::*;
     use crate::commands::testing::{App, TestRepo, invoke};
-    use crate::test_git::sh;
+    use crate::checks::test_git::sh;
     use serde_json::json;
     use std::time::Duration;
 

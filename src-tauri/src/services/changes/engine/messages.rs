@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::units::{Block, Changes, Kind, is_manifest, last_part};
-use crate::suggest::{self, FileSummary, Status, Suggestion, Touched, and_list, file_name, topic};
+use crate::services::changes::suggest::{self, FileSummary, Status, Suggestion, Touched, and_list, file_name, topic};
 
 /// The longest summary line a suggestion uses.
 const SUMMARY_MAX: usize = 72;

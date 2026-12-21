@@ -2,7 +2,7 @@
 //! process-wide statics (backend rework, step 3): caches, locks and the ids of what is running.
 //!
 //! A service declares its own struct (`#[derive(Default)]`, private to it) and reaches it with
-//! [`RepoCtx::shared`](crate::repo_ctx::RepoCtx::shared); it is made the first time. Every
+//! [`RepoCtx::shared`](crate::core::repo_ctx::RepoCtx::shared); it is made the first time. Every
 //! context of the app hands out the same one, whatever its repository, and a test's contexts
 //! have their own.
 

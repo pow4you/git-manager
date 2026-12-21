@@ -2,14 +2,17 @@
 //!
 //! Run as `git-manager --bench <repo>...` or `scripts/bench <repo>...`. Each step calls the same
 //! function its IPC command calls, a few times, and prints the fastest and the median run in
-//! milliseconds, followed by the git calls that step made (from [`crate::git::history`]), so a
+//! milliseconds, followed by the git calls that step made (from [`crate::core::git::history`]), so a
 //! slow step shows whether git or the app's own work is the cost.
 
 use std::path::Path;
 use std::time::Instant;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::{branches, changes, git, graph, reshape, sync};
+use crate::core::git;
+use crate::services::{branches, changes, sync};
+use crate::services::history::graph;
+use crate::services::rewrite::reshape;
 
 /// How often each step runs; the first run warms the disk cache.
 const RUNS: usize = 5;
@@ -102,7 +105,7 @@ fn report(repo: &Path) {
         let mut note = String::new();
         let mut calls = Vec::new();
         for i in 0..RUNS {
-            let since = crate::logging::now_millis() as u64;
+            let since = crate::core::logging::now_millis() as u64;
             let started = Instant::now();
             match step() {
                 Ok(n) => note = n,

@@ -279,7 +279,7 @@ impl Client {
             Err(ureq::Error::Status(code, _)) => code.to_string(),
             Err(_) => "no response".into(),
         };
-        let shown = crate::redact::secrets(path);
+        let shown = crate::core::redact::secrets(path);
         let ms = started.elapsed().as_millis();
         let level = if method == "GET" {
             log::Level::Debug
@@ -295,7 +295,7 @@ impl Client {
         if let Err(e) = &value {
             log::warn!(
                 "{label} {method} {shown} failed: {}",
-                crate::redact::secrets(e)
+                crate::core::redact::secrets(e)
             );
         }
         value

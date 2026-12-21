@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::forge::{self, Kind, http::Client};
+use crate::services::forge::{self, Kind, http::Client};
 
 /// The login a GitHub noreply address stands for.
 pub fn noreply_login(email: &str) -> Option<String> {

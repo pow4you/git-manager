@@ -6,11 +6,11 @@
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::branches;
-use crate::reshape::{OperationState, finish_step, state, track};
-use crate::repo_state::{current_branch, ensure_clean, ensure_idle};
-use crate::resplit::pick;
-use crate::undo::{self, RefChange};
+use crate::services::branches;
+use crate::services::rewrite::reshape::{OperationState, finish_step, state, track};
+use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
+use crate::services::rewrite::resplit::pick;
+use crate::services::undo::{self, RefChange};
 
 /// `refs/heads/<name>`.
 fn head_ref(name: &str) -> String {
@@ -141,7 +141,7 @@ pub fn delete_branch(ctx: &RepoCtx, name: &str) -> Result<String, String> {
     deleted?;
     settled?;
     // Listed in the Archive section until it is restored or ages out.
-    let _ = crate::archive::keep_branch(ctx, name, &tip, None);
+    let _ = crate::services::undo::archive::keep_branch(ctx, name, &tip, None);
     Ok(format!("Deleted {name}."))
 }
 

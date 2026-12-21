@@ -15,6 +15,6 @@ Frontend ══ IPC ══ commands/ → services/ → core/ ══ git
 | `core/` | What every service stands on: running git, a repository's context and state, the log, masking secrets. |
 | `checks/` | Tests that guard the whole backend, and `--bench`. |
 
-`lib.rs` starts the app: it registers the services and the commands. Until every group is converted it still holds the commands of the groups that are not (backend rework in `PLAN.md`).
+`lib.rs` starts the app: it registers the services and the commands.
 
 Each folder has its own README.

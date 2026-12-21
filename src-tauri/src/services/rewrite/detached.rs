@@ -24,7 +24,7 @@ pub fn guard(ctx: &RepoCtx) -> usize {
     if ctx.try_run(&["symbolic-ref", "-q", "HEAD"]).is_some() {
         return 0;
     }
-    if crate::repo_state::kind_in_progress(ctx).map(|k| k != "none").unwrap_or(true) {
+    if crate::core::repo_state::kind_in_progress(ctx).map(|k| k != "none").unwrap_or(true) {
         return 0;
     }
     let Some(head) = ctx.rev("HEAD") else {
@@ -68,7 +68,7 @@ fn prune(ctx: &RepoCtx) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_git::sh;
+    use crate::checks::test_git::sh;
 
     fn repo(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("git-manager-detached-{}-{name}", std::process::id()));

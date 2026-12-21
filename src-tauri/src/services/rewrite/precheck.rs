@@ -14,8 +14,8 @@
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::reshape::Step;
-use crate::resplit::{merge_trees, pick};
+use crate::services::rewrite::reshape::Step;
+use crate::services::rewrite::resplit::{merge_trees, pick};
 
 /// The step that would stop on a conflict.
 #[derive(Serialize, Debug, Clone, PartialEq)]

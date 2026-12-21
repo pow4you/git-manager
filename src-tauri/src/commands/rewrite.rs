@@ -3,7 +3,8 @@
 use tauri::State;
 
 use crate::services::AppServices;
-use crate::{blocking, commits, merge, precheck, redate, reshape, resplit};
+use crate::blocking;
+use crate::services::rewrite::{commits, merge, precheck, redate, reshape, resplit};
 
 /// The commits of the checked-out branch since `base`, for the Reshape (interactive rebase)
 /// board.

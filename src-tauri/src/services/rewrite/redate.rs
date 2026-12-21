@@ -7,8 +7,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::repo_state::{current_branch, ensure_idle, now};
-use crate::undo::{self, RefChange};
+use crate::core::repo_state::{current_branch, ensure_idle, now};
+use crate::services::undo::{self, RefChange};
 
 /// A commit the Redate dialog can change.
 #[derive(Serialize, Debug, Clone, PartialEq)]

@@ -18,7 +18,7 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::numstat::{self, LineCount};
+use crate::services::history::numstat::{self, LineCount};
 
 /// Above this many diff lines the UI shows a notice instead of the hunks.
 const MAX_LINES: usize = 5000;
@@ -183,7 +183,7 @@ pub fn commit_file_diff(
     args.extend(paths.iter().copied());
     let mut raw = ctx.run_raw(&args)?;
     // A stash keeps its untracked files in a third parent, which has no parent of its own.
-    if raw.is_empty() && parents.len() == 3 && crate::graph::is_stash(ctx, hash) {
+    if raw.is_empty() && parents.len() == 3 && crate::services::history::graph::is_stash(ctx, hash) {
         let mut untracked = vec![
             "diff-tree",
             "-p",

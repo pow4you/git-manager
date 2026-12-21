@@ -3,7 +3,10 @@
 use tauri::State;
 
 use crate::services::AppServices;
-use crate::{blocking, changes, find, git, graph};
+use crate::blocking;
+use crate::core::git;
+use crate::services::changes;
+use crate::services::history::{find, graph};
 
 /// A page of the history graph: rows laid out in lanes, with `folded` merges collapsed and
 /// stashes as rows when asked. `have_key` and `have_rows` name the rows the frontend holds, so

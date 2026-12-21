@@ -81,7 +81,7 @@ pub(crate) fn ensure_clean(ctx: &RepoCtx) -> Result<(), String> {
 }
 
 /// Remove a lock file a git program that stopped left behind (Remove lock file, on an error
-/// with [`LOCKED`](crate::git::LOCKED)). Only a `.lock` file in this repository's git
+/// with [`LOCKED`](crate::core::git::LOCKED)). Only a `.lock` file in this repository's git
 /// directories, and not one written in the last few seconds: that one belongs to a program
 /// still running.
 pub(crate) fn remove_lock(ctx: &RepoCtx, lock: &Path) -> Result<(), String> {

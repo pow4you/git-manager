@@ -5,10 +5,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use crate::test_git::{sh, sh_env};
+use crate::checks::test_git::{sh, sh_env};
 use crate::core::repo_ctx::{Contexts, RepoCtx};
 use crate::services::accounts::{self, Accounts};
-use crate::{branches, cleanup, cloning, find, forge, graph, merge, resplit, undo};
+use crate::services::{branches, forge, undo};
+use crate::services::branches::cleanup;
+use crate::services::history::{find, graph};
+use crate::services::repositories::cloning;
+use crate::services::rewrite::{merge, resplit};
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -354,7 +358,7 @@ fn graph_folds_merges_and_shows_stash_rows() {
     let detail = graph::detail(&f.ctx(), &g.rows[s].hash).unwrap();
     assert!(detail.files.iter().any(|f| f.path == "new-idea.txt" && f.status == "A"));
     let diff =
-        crate::changes::commit_file_diff(&f.ctx(), &g.rows[s].hash, "new-idea.txt", None).unwrap();
+        crate::services::changes::commit_file_diff(&f.ctx(), &g.rows[s].hash, "new-idea.txt", None).unwrap();
     assert!(!diff.section.hunks.is_empty());
 }
 
@@ -471,12 +475,12 @@ fn a_partial_clone_shows_not_downloaded_until_asked() {
     // The commit panel lists files without downloading them.
     let detail = graph::detail(&RepoCtx::open(&dir), &first).unwrap();
     assert_eq!(detail.files[0].path, "a.txt");
-    let diff = crate::changes::commit_file_diff(&RepoCtx::open(&dir), &first, "a.txt", None);
+    let diff = crate::services::changes::commit_file_diff(&RepoCtx::open(&dir), &first, "a.txt", None);
     if minor >= 44 {
         let err = diff.err().expect("contents are not downloaded");
-        assert!(crate::git::not_downloaded(&err), "{err}");
+        assert!(crate::core::git::not_downloaded(&err), "{err}");
     }
-    let diff = crate::git::with_downloads(true, || crate::changes::commit_file_diff(&RepoCtx::open(&dir), &first, "a.txt", None))
+    let diff = crate::core::git::with_downloads(true, || crate::services::changes::commit_file_diff(&RepoCtx::open(&dir), &first, "a.txt", None))
         .unwrap();
     assert!(!diff.section.hunks.is_empty());
 }
@@ -497,13 +501,13 @@ fn dump_ui_fixture() {
         .map(|r| (r.hash.clone(), graph::detail(&RepoCtx::open(&repo), &r.hash).unwrap()))
         .collect();
     let candidates = cleanup::candidates(&RepoCtx::open(&repo), 90, now()).unwrap();
-    let status = crate::changes::status(&RepoCtx::open(&repo)).unwrap();
-    let diffs: std::collections::HashMap<String, crate::changes::FileDiff> = status
+    let status = crate::services::changes::status(&RepoCtx::open(&repo)).unwrap();
+    let diffs: std::collections::HashMap<String, crate::services::changes::FileDiff> = status
         .iter()
         .map(|f| {
             (
                 f.path.clone(),
-                crate::changes::file_diff(&RepoCtx::open(&repo), &f.path, f.untracked).unwrap(),
+                crate::services::changes::file_diff(&RepoCtx::open(&repo), &f.path, f.untracked).unwrap(),
             )
         })
         .collect();
@@ -521,7 +525,7 @@ fn dump_ui_fixture() {
 
 // ---- M2: status, line staging, commit ----
 
-use crate::changes;
+use crate::services::changes;
 
 fn plain_repo() -> Fixture {
     let n = COUNTER.fetch_add(1, Ordering::SeqCst);
@@ -727,7 +731,7 @@ fn stage_files_and_commit() {
 
 // ---- M3: reshape, split, undo ----
 
-use crate::reshape::{self, Step};
+use crate::services::rewrite::reshape::{self, Step};
 
 /// main: base. mixed: c1 search (uses helper), c2 helper + footer fix, c3 underline.
 fn mixed_repo() -> (Fixture, [String; 3]) {
@@ -798,7 +802,7 @@ fn reshape_reorders_rewords_drops_and_undoes() {
     );
     assert_eq!(s.undo.as_deref(), Some("Reshape mixed"));
 
-    crate::undo::undo_last(&f.ctx()).unwrap();
+    crate::services::undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), tip);
     assert!(reshape::state(&f.ctx()).unwrap().undo.is_none());
 }
@@ -1976,7 +1980,7 @@ fn merge_commit_files_are_against_the_first_parent() {
 
 // ---- M9: acting from the graph and the sidebar ----
 
-use crate::commits;
+use crate::services::rewrite::commits;
 
 fn tip(f: &Fixture, r: &str) -> String {
     sh(&f.work, &["rev-parse", r])
@@ -2095,7 +2099,7 @@ fn copy_a_commit_in_memory_or_by_cherry_pick() {
     sh(&f.work, &["switch", "-q", "other"]);
     commits::copy_commit(&f.ctx(), &one, "other").unwrap();
     assert_eq!(log_range(&f, "main..other"), ["one"]);
-    assert!(crate::reshape::state(&f.ctx()).unwrap().undo.is_some());
+    assert!(crate::services::rewrite::reshape::state(&f.ctx()).unwrap().undo.is_some());
 }
 
 #[test]
@@ -2160,7 +2164,7 @@ fn uncommitted_changes_are_the_top_graph_row() {
 
 // ---- M10: pull, update from main, stash ----
 
-use crate::sync;
+use crate::services::sync;
 
 /// A second clone of the fixture's remote, to make commits the first clone has to pull.
 fn other_clone(f: &Fixture) -> PathBuf {
@@ -2292,7 +2296,7 @@ fn stash_save_apply_pop_drop_and_restore() {
 
 // ---- M11: new repository, clone, publish ----
 
-use crate::hub;
+use crate::services::repositories::hub;
 
 #[test]
 fn create_a_new_repository_with_a_first_commit() {
@@ -2500,7 +2504,7 @@ fn resplit_then_merge_each_branch_into_main() {
 
 // ---- M13: message suggestions, automatic split, branch suggestions ----
 
-use crate::suggest;
+use crate::services::changes::suggest;
 
 fn write(f: &Fixture, path: &str, text: &str) {
     let p = f.work.join(path);
@@ -2556,7 +2560,7 @@ fn suggests_a_message_from_staged_symbols() {
 // ---- M14: queue, drip-feed pushes, spread dates ----
 
 use crate::services::queue::{self, Queue};
-use crate::redate;
+use crate::services::rewrite::redate;
 
 /// The fixture with a checked-out branch `timed` holding three commits no remote has.
 fn timed_repo() -> (Fixture, PathBuf, [String; 3]) {
@@ -2754,7 +2758,7 @@ fn spreads_dates_of_unpushed_commits_and_undoes() {
 
 // ---- M16: default branch, naming, commit to new branch, moving commits off a branch ----
 
-use crate::branching;
+use crate::services::branches::branching;
 
 #[test]
 fn default_branch_detection_order() {
@@ -2932,11 +2936,11 @@ fn head_time(f: &Fixture) -> i64 {
 #[test]
 fn branch_names_skip_file_counts_and_repeated_words() {
     assert_eq!(
-        crate::branching::name_words("Update src-tauri/src (4 files)", 4),
+        crate::services::branches::branching::name_words("Update src-tauri/src (4 files)", 4),
         "src-tauri"
     );
     assert_eq!(
-        crate::branching::name_words("Update vue to 3.5.13", 4),
+        crate::services::branches::branching::name_words("Update vue to 3.5.13", 4),
         "vue-3-5-13"
     );
 }
@@ -2958,7 +2962,7 @@ fn epic_repo() -> Fixture {
     );
     sh(&f.work, &["commit", "-q", "-am", "Add formatDate helper"]);
     sh(&f.work, &["checkout", "-q", "M15"]);
-    crate::nesting::set_parent(&f.ctx(), "dates", Some("M15")).unwrap();
+    crate::services::branches::nesting::set_parent(&f.ctx(), "dates", Some("M15")).unwrap();
     f
 }
 
@@ -2966,9 +2970,9 @@ fn epic_repo() -> Fixture {
 fn parents_are_stored_per_branch_and_follow_renames() {
     let f = epic_repo();
     sh(&f.work, &["branch", "sub", "dates"]);
-    crate::nesting::set_parent(&f.ctx(), "sub", Some("dates")).unwrap();
+    crate::services::branches::nesting::set_parent(&f.ctx(), "sub", Some("dates")).unwrap();
     // Any depth, but no loops.
-    let err = crate::nesting::set_parent(&f.ctx(), "M15", Some("sub")).unwrap_err();
+    let err = crate::services::branches::nesting::set_parent(&f.ctx(), "M15", Some("sub")).unwrap_err();
     assert!(err.contains("would make a loop"), "{err}");
     sh(&f.work, &["branch", "-m", "dates", "feat/dates"]);
     let info = branches::list(&f.ctx()).unwrap();
@@ -2978,7 +2982,7 @@ fn parents_are_stored_per_branch_and_follow_renames() {
     );
     // The child's own record moved with it; the grandchild still names the old name, which is gone.
     assert!(!info.parents.contains_key("sub"));
-    crate::nesting::set_parent(&f.ctx(), "sub", Some("feat/dates")).unwrap();
+    crate::services::branches::nesting::set_parent(&f.ctx(), "sub", Some("feat/dates")).unwrap();
     let info = branches::list(&f.ctx()).unwrap();
     assert_eq!(
         info.parents.get("sub").map(String::as_str),
@@ -2986,11 +2990,11 @@ fn parents_are_stored_per_branch_and_follow_renames() {
     );
     // The auto brancher picks branches everywhere unless turned off for a branch.
     assert!(info.branch_off.contains(&"main".to_string()));
-    crate::nesting::set_branch_off(&f.ctx(), "M15", Some(false)).unwrap();
+    crate::services::branches::nesting::set_branch_off(&f.ctx(), "M15", Some(false)).unwrap();
     let info = branches::list(&f.ctx()).unwrap();
     assert!(!info.branch_off.contains(&"M15".to_string()));
     assert!(info.branch_off.contains(&"main".to_string()));
-    crate::nesting::set_parent(&f.ctx(), "sub", None).unwrap();
+    crate::services::branches::nesting::set_parent(&f.ctx(), "sub", None).unwrap();
     assert!(!branches::list(&f.ctx()).unwrap().parents.contains_key("sub"));
 }
 
@@ -3069,7 +3073,7 @@ fn a_parents_commits_become_child_branches_with_the_same_files() {
 
 // ---- M18: one commit button ----
 
-use crate::commit_plan::{self, LaneChoice, Options, Plan, PlannedCommit};
+use crate::services::changes::engine::{self as commit_plan, LaneChoice, Options, Plan, PlannedCommit};
 
 fn plan_with(f: &Fixture, opts: Options) -> Plan {
     commit_plan::propose(&f.ctx(), &opts).unwrap()
@@ -3501,7 +3505,7 @@ fn on_main_unrelated_work_goes_to_a_new_branch_and_it_is_checked_out() {
     // Turned off for main, the same kind of change stays.
     sh(&f.work, &["checkout", "-q", "main"]);
     write(&f, "f.txt", "1\n2\nTHREE\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n");
-    crate::nesting::set_branch_off(&f.ctx(), "main", Some(false)).unwrap();
+    crate::services::branches::nesting::set_branch_off(&f.ctx(), "main", Some(false)).unwrap();
     assert!(plan(&f).direct);
 }
 
@@ -3683,7 +3687,7 @@ fn on_an_epic_work_goes_to_the_child_it_builds_on_or_a_new_child() {
     let p = plan_with(&f, Options { message: "Fix the page constant".into(), ..Default::default() });
     let l = &p.lanes[1];
     assert_eq!((l.kind, l.start.as_deref(), l.parent.as_deref()), ("new", Some("M15"), Some("M15")));
-    crate::nesting::set_branch_off(&f.ctx(), "feat/release-notes", Some(false)).unwrap();
+    crate::services::branches::nesting::set_branch_off(&f.ctx(), "feat/release-notes", Some(false)).unwrap();
     assert!(plan(&f).direct);
 }
 
@@ -3735,7 +3739,7 @@ fn staging_skips_deletions_that_are_staged_already() {
     sh(&f.work, &["mv", "f.txt", "g.txt"]);
     write(&f, "new.txt", "new\n");
     let paths: Vec<String> = ["gone.txt", "f.txt", "g.txt", "new.txt"].map(String::from).to_vec();
-    crate::changes::stage_files(&f.ctx(), &paths).unwrap();
+    crate::services::changes::stage_files(&f.ctx(), &paths).unwrap();
     assert_eq!(
         sh(&f.work, &["diff", "--cached", "--name-status", "-M"]),
         "R100\tf.txt\tg.txt\nD\tgone.txt\nA\tnew.txt"
@@ -3841,7 +3845,7 @@ fn a_commit_of_many_files_takes_a_few_git_calls() {
     let p = plan_with(&f, Options { one_commit: true, no_branching: true, ..Default::default() });
     let (commits, lanes) = reviewed(&p);
     // Every fixture's work tree is called `work`, so match the whole path: tests run in parallel.
-    let calls = || crate::git::history().iter().filter(|c| Path::new(&c.repo) == f.work).count();
+    let calls = || crate::core::git::history().iter().filter(|c| Path::new(&c.repo) == f.work).count();
     let before = calls();
     let started = std::time::Instant::now();
     commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap();
@@ -3864,26 +3868,26 @@ fn a_lock_left_behind_is_named_and_can_be_removed() {
     let lock = f.work.join(".git/index.lock");
     std::fs::write(&lock, "").unwrap();
     let err = commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap_err();
-    let named = err.lines().find_map(|l| l.strip_prefix(crate::git::LOCKED)).expect(&err);
+    let named = err.lines().find_map(|l| l.strip_prefix(crate::core::git::LOCKED)).expect(&err);
     assert_eq!(std::fs::canonicalize(named).unwrap(), std::fs::canonicalize(&lock).unwrap());
     // Not a file outside the repository's git directory, and not a lock written just now.
     let outside = f.work.join("x.lock");
     std::fs::write(&outside, "").unwrap();
-    assert!(crate::repo_state::remove_lock(&f.ctx(), &outside).is_err());
+    assert!(crate::core::repo_state::remove_lock(&f.ctx(), &outside).is_err());
     std::fs::File::options()
         .write(true)
         .open(&lock)
         .unwrap()
         .set_modified(std::time::SystemTime::now())
         .unwrap();
-    assert!(crate::repo_state::remove_lock(&f.ctx(), std::path::Path::new(named)).is_err());
+    assert!(crate::core::repo_state::remove_lock(&f.ctx(), std::path::Path::new(named)).is_err());
     std::fs::File::options()
         .write(true)
         .open(&lock)
         .unwrap()
         .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(60))
         .unwrap();
-    crate::repo_state::remove_lock(&f.ctx(), std::path::Path::new(named)).unwrap();
+    crate::core::repo_state::remove_lock(&f.ctx(), std::path::Path::new(named)).unwrap();
     assert!(!lock.exists());
     std::fs::remove_file(&outside).unwrap();
     commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap();
@@ -3956,7 +3960,7 @@ fn precheck_repo() -> (Fixture, String, String) {
 
 #[test]
 fn precheck_finds_conflicts_without_changing_anything() {
-    use crate::precheck;
+    use crate::services::rewrite::precheck;
     let (f, a, a2) = precheck_repo();
     let head = sh(&f.work, &["rev-parse", "HEAD"]);
     let refs = sh(&f.work, &["for-each-ref"]);

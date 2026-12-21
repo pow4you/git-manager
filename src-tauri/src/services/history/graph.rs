@@ -14,7 +14,7 @@ use std::time::Instant;
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::git;
+use crate::core::git;
 
 /// Hash of the pseudo row for uncommitted changes at the top of the graph.
 pub const WORK_TREE: &str = "worktree";
@@ -651,7 +651,7 @@ fn snapshot(ctx: &RepoCtx, opts: &Options) -> Snapshot {
         let dirty = s.spawn(|| {
             ctx.try_run(&["status", "--porcelain", "--untracked-files=normal"])
                 .is_some_and(|s| !s.trim().is_empty())
-                || crate::repo_state::kind_in_progress(ctx).is_ok_and(|k| k != "none")
+                || crate::core::repo_state::kind_in_progress(ctx).is_ok_and(|k| k != "none")
         });
         let refs = ctx.try_run(
             &[
@@ -668,7 +668,7 @@ fn snapshot(ctx: &RepoCtx, opts: &Options) -> Snapshot {
         let head = ctx.rev("HEAD");
         let detached = head.is_some()
             && ctx.try_run(&["symbolic-ref", "--quiet", "HEAD"]).is_none();
-        let trunk = crate::branches::default_tip(ctx);
+        let trunk = crate::services::branches::default_tip(ctx);
         let stashes = if opts.stashes {
             ctx.try_run(
                 &["stash", "list", "--format=%H%x1f%P%x1f%ct%x1f%gd%x1f%gs"],
@@ -823,7 +823,7 @@ fn lay(commits: &[Commit], laid: &mut Laid, opts: &Options, shallow: &HashSet<St
             parents: vec![head],
             author: String::new(),
             email: String::new(),
-            time: crate::repo_state::now(),
+            time: crate::core::repo_state::now(),
             subject: "Uncommitted changes".into(),
             has_body: false,
             stash: None,
@@ -1077,7 +1077,7 @@ pub struct FileChange {
     /// The path before a rename or copy.
     pub old_path: Option<String>,
     /// Lines added and deleted; None when they could not be counted.
-    pub lines: Option<crate::numstat::LineCount>,
+    pub lines: Option<crate::services::history::numstat::LineCount>,
 }
 
 /// What the commit panel shows about one commit.
@@ -1180,7 +1180,7 @@ pub fn detail(ctx: &RepoCtx, hash: &str) -> Result<CommitDetail, String> {
         other => other?,
     };
     let list = |what: &str| list_with(what, renames);
-    let counts = crate::numstat::parse(&list("--numstat").unwrap_or_default());
+    let counts = crate::services::history::numstat::parse(&list("--numstat").unwrap_or_default());
     let mut files = parse_name_status(&files_out);
     for f in &mut files {
         f.lines = counts.get(&f.path).copied();
@@ -1200,7 +1200,7 @@ pub fn detail(ctx: &RepoCtx, hash: &str) -> Result<CommitDetail, String> {
                 ],
             )
         };
-        let counts = crate::numstat::parse(&list("--numstat").unwrap_or_default());
+        let counts = crate::services::history::numstat::parse(&list("--numstat").unwrap_or_default());
         for mut f in parse_name_status(&list("--name-status").unwrap_or_default()) {
             f.lines = counts.get(&f.path).copied();
             files.push(f);

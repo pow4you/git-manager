@@ -5,7 +5,10 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Runtime, State};
 
 use crate::services::AppServices;
-use crate::{authors, blocking, forge, hub};
+use crate::blocking;
+use crate::services::forge;
+use crate::services::forge::authors;
+use crate::services::repositories::hub;
 
 /// An account's profile picture on `host` (empty: github.com) as a data URL, cached for a
 /// week; None when there is no copy and the forge cannot be reached.

@@ -18,7 +18,7 @@
 //! - **Panics**: [`install_panic_hook`] logs every panic, with its location and a backtrace,
 //!   before the default hook runs. Release builds abort on panic, so this is the only trace one
 //!   leaves.
-//! - **Secrets**: callers mask credentials with [`crate::redact`] before logging; the git
+//! - **Secrets**: callers mask credentials with [`crate::core::redact`] before logging; the git
 //!   wrapper does this for every command line and output it logs.
 //!
 //! Debug builds also echo every record to stderr.
@@ -241,7 +241,7 @@ pub fn parse_level(name: &str) -> Option<LevelFilter> {
 }
 
 /// Log every panic (thread, location, message, backtrace) at `error`, write a crash file for a
-/// report ([`crate::feedback::record_crash`]), then run the previous hook. Call once, after
+/// report ([`crate::services::app::feedback::record_crash`]), then run the previous hook. Call once, after
 /// [`init`].
 pub fn install_panic_hook() {
     let previous = std::panic::take_hook();
@@ -261,11 +261,11 @@ pub fn install_panic_hook() {
         let name = thread.name().unwrap_or("?");
         log::error!(
             "panic on thread {name} at {location}: {}\n{backtrace}",
-            crate::redact::secrets(&message),
+            crate::core::redact::secrets(&message),
         );
         log::logger().flush();
         // Kept for a report at the next start (release builds abort right after this hook).
-        crate::feedback::record_crash(name, &location, &message, &backtrace);
+        crate::services::app::feedback::record_crash(name, &location, &message, &backtrace);
         previous(info);
     }));
 }

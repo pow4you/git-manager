@@ -11,9 +11,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::changes::{DiffLine, Hunk};
-use crate::suggest::{self, FileChange, Status, Touched, and_list, dir_of, file_name, is_docs, is_test};
-use crate::symbols;
+use crate::services::changes::{DiffLine, Hunk};
+use crate::services::changes::suggest::{self, FileChange, Status, Touched, and_list, dir_of, file_name, is_docs, is_test};
+use crate::services::changes::symbols;
 
 /// Blocks of files with more changed lines than this move only as a whole.
 const MAX_LINES: usize = 2000;
@@ -1216,7 +1216,7 @@ mod tests {
     #[test]
     fn imports_by_language() {
         assert!(is_import_line("a.ts", "import { x } from './x';"));
-        assert!(is_import_line("a.rs", "use crate::git;"));
+        assert!(is_import_line("a.rs", "use crate::core::git;"));
         assert!(is_import_line("a.py", "from x import y"));
         assert!(!is_import_line("a.ts", "const important = 1;"));
     }

@@ -14,9 +14,9 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::repo_ctx::RepoCtx;
-use crate::repo_state::{ensure_idle, now, read_json, write_json};
-use crate::undo::{self, RefChange};
+use crate::core::repo_ctx::RepoCtx;
+use crate::core::repo_state::{ensure_idle, now, read_json, write_json};
+use crate::services::undo::{self, RefChange};
 
 /// The tags one remote has: name to the object it points at (a tag object for annotated tags).
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
@@ -212,7 +212,7 @@ pub fn delete_remote(ctx: &RepoCtx, remote: &str, name: &str) -> Result<String, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_git::sh;
+    use crate::checks::test_git::sh;
     use std::path::PathBuf;
 
     /// A clone `work` of a bare `hub`, with one commit on main.
