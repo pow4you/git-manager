@@ -162,6 +162,8 @@ export const useBranchesVM = defineStore("branchesVM", () => {
   const nameFor = (path: string, subject: string) => branchesApi.branchNameFor(path, subject);
   /** Why a branch name cannot be used (`from` is the branch being renamed), or null. */
   const nameProblem = (path: string, name: string, from: string | null) => branchesApi.branchNameProblem(path, name, from);
+  /** The same for new branches that are made together. */
+  const nameProblems = (path: string, names: string[]) => branchesApi.branchNameProblems(path, names);
   /** Branch names a naming pattern makes from these commit subjects. */
   const branchNamePreview = (pattern: string, words: number, subjects: string[]) =>
     branchesApi.branchNamePreview(pattern, words, subjects);
@@ -198,7 +200,7 @@ export const useBranchesVM = defineStore("branchesVM", () => {
   // ── Deleting and Clean up ──
 
   async function deleteBranch(b: Branch) {
-    const base = repo.branchInfo?.defaultBranch ?? t("operations.deleteBranch.defaultBranch");
+    const base = b.mergedParent ?? repo.branchInfo?.defaultBranch ?? t("operations.deleteBranch.defaultBranch");
     const ok = await dialogs.confirm({
       title: t("operations.deleteBranch.title", { branch: b.branch }),
       message: t(b.merged ? "operations.deleteBranch.merged" : "operations.deleteBranch.unmerged", { branch: b.branch, base }),
@@ -332,6 +334,7 @@ export const useBranchesVM = defineStore("branchesVM", () => {
     newBranch,
     nameFor,
     nameProblem,
+    nameProblems,
     branchNamePreview,
     create,
     rename,

@@ -184,6 +184,21 @@ function mockGraph(folded: string[], stashes: MockStash[] | null) {
   return { rows, maxCols, truncated: false };
 }
 
+/** What the backend finds wrong with a new branch's name (`before`: names made with it). */
+function nameProblem(name: string, before: string[] = [], except: string | null = null): string | null {
+  if (!name) return "Enter a name.";
+  if (/\s|\.\.|[~^:?*[\\]|^-|\.lock$|\/$/.test(name)) return "Not a valid branch name (mock check).";
+  const low = name.toLowerCase();
+  const local = fixture.branches.branches.filter((b) => b.kind === "local" && b.branch !== except).map((b) => b.branch);
+  for (const b of [...local, ...before]) {
+    const other = b.toLowerCase();
+    if (b === name) return before.includes(b) ? `${name} is used twice.` : `A branch named ${name} already exists.`;
+    if (other === low) return `${b} already exists and differs only in case.`;
+    if (low.startsWith(`${other}/`) || other.startsWith(`${low}/`)) return `${b} exists; a branch cannot be both a name and a folder of names.`;
+  }
+  return null;
+}
+
 /** Whether `hash` is reachable from `from` through the recorded parents. */
 function reachable(hash: string, from: string): boolean {
   const byHash = new Map(fixture.graph.rows.map((r) => [r.hash, r]));
@@ -717,15 +732,10 @@ export function installMockIpc() {
         // main is checked out and is the default branch in the demo.
         return { branch: "main", onHead, isHead: hash === head, onDefault: onHead, merge: parents.length > 1, root: !parents.length };
       }
-      case "branch_name_problem": {
-        const name = (a.name as string) ?? "";
-        if (!name) return "Enter a name.";
-        if (/\s|\.\.|[~^:?*[\\]|^-|\.lock$|\/$/.test(name)) return "Not a valid branch name (mock check).";
-        if (name === a.except) return null;
-        const taken = fixture.branches.branches.find((b) => b.kind === "local" && b.branch.toLowerCase() === name.toLowerCase());
-        if (taken) return taken.branch === name ? `A branch named ${name} already exists.` : `${taken.branch} already exists and differs only in case.`;
-        return null;
-      }
+      case "branch_name_problem":
+        return nameProblem((a.name as string) ?? "", [], a.except as string | null);
+      case "branch_name_problems":
+        return (a.names as string[]).map((n, i, all) => nameProblem(n, all.slice(0, i)));
       case "create_branch":
       case "rename_branch":
       case "delete_branch":
@@ -762,7 +772,8 @@ export function installMockIpc() {
       case "commit_file_diff":
         return fakeCommitDiff(a.hash as string, a.path as string);
       case "cleanup_candidates":
-        return fixture.candidates;
+        // The first one is merged into its parent branch only.
+        return { ...fixture.candidates, candidates: fixture.candidates.candidates.map((c, i) => ({ ...c, mergedParent: i ? null : "epic" })) };
       case "delete_branches":
         return (a.targets as { branch: string; remote: string | null }[]).map((t) => ({
           target: t,
@@ -1023,14 +1034,8 @@ export function installMockIpc() {
       case "resplit_preview": {
         // Pretend the second commit needs the first one: it conflicts unless both share a branch.
         const [c1, c2] = mixedCommits().map((c) => c.hash);
-        const local = new Set(fixture.branches.branches.filter((b) => b.kind === "local").map((b) => b.branch));
-        const seen = new Set<string>();
-        return (a.groups as { name: string; commits: string[] }[]).map((g) => {
-          let problem: string | null = null;
-          if (!g.name.trim()) problem = "Give the branch a name.";
-          else if (local.has(g.name)) problem = `A branch named ${g.name} already exists.`;
-          else if (seen.has(g.name)) problem = `${g.name} is used twice.`;
-          seen.add(g.name);
+        return (a.groups as { name: string; commits: string[] }[]).map((g, i, all) => {
+          const problem = nameProblem(g.name.trim(), all.slice(0, i).map((x) => x.name.trim()));
           const conflict =
             g.commits.includes(c2) && !g.commits.includes(c1)
               ? { hash: c2, subject: "Helper plus footer fix", files: ["src/search.ts"] }

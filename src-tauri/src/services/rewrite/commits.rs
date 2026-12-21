@@ -6,7 +6,7 @@
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::services::branches;
+use crate::services::branches::{self, names};
 use crate::services::rewrite::reshape::{OperationState, finish_step, state, track};
 use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
 use crate::services::rewrite::resplit::pick;
@@ -34,61 +34,12 @@ fn commit_id(ctx: &RepoCtx, what: &str) -> Result<String, String> {
 
 // ----- branches -----
 
-/// Why `name` cannot be used for a new branch, if it cannot. `except` is the branch being
-/// renamed, which may keep its name.
-pub fn branch_name_problem(ctx: &RepoCtx, name: &str, except: Option<&str>) -> Option<String> {
-    if name.is_empty() {
-        return Some("Enter a name.".into());
-    }
-    if name != name.trim() || name.starts_with('-') {
-        return Some("A branch name cannot start with \"-\" or a space.".into());
-    }
-    if ctx.try_run(&["check-ref-format", &head_ref(name)]).is_none() || name == "HEAD" {
-        return Some(
-            "Not a valid branch name: no spaces, \"..\", \"~\", \"^\", \":\", \"?\", \"*\", \"[\", \"\\\", or a trailing \".\" or \".lock\"."
-                .into(),
-        );
-    }
-    if except == Some(name) {
-        return None;
-    }
-    let existing = ctx.try_run(
-        &["for-each-ref", "--format=%(refname:short)", "refs/heads"],
-    )
-    .unwrap_or_default();
-    let lower = name.to_lowercase();
-    for b in existing.lines().filter(|b| Some(*b) != except) {
-        let other = b.to_lowercase();
-        if b == name {
-            return Some(format!("A branch named {name} already exists."));
-        }
-        if other == lower {
-            // Loose refs are files; on Windows and macOS these would collide.
-            return Some(format!("{b} already exists and differs only in case."));
-        }
-        if lower.starts_with(&format!("{other}/")) || other.starts_with(&format!("{lower}/")) {
-            return Some(format!(
-                "{b} exists; a branch cannot be both a name and a folder of names."
-            ));
-        }
-    }
-    None
-}
-
-/// [`branch_name_problem`] as a `Result`.
-fn check_name(ctx: &RepoCtx, name: &str, except: Option<&str>) -> Result<(), String> {
-    match branch_name_problem(ctx, name, except) {
-        Some(p) => Err(p),
-        None => Ok(()),
-    }
-}
-
 /// `git branch <name> <start>`, or `git switch -c` when `switch` is set (uncommitted changes
 /// come along, or git refuses if they would be overwritten).
 pub fn create_branch(ctx: &RepoCtx, name: &str, start: &str, switch: bool) -> Result<String, String> {
     let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
-    check_name(ctx, name, None)?;
+    names::check(ctx, name, None)?;
     let tip = commit_id(ctx, start)?;
     let intent = undo::intend(ctx, &format!("Create branch {name}"), &[RefChange::branch(name, None, Some(tip.clone()))])?;
     let made = if switch {
@@ -110,7 +61,7 @@ pub fn create_branch(ctx: &RepoCtx, name: &str, start: &str, switch: bool) -> Re
 pub fn rename_branch(ctx: &RepoCtx, old: &str, new: &str) -> Result<String, String> {
     let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
-    check_name(ctx, new, Some(old))?;
+    names::check(ctx, new, Some(old))?;
     if old == new {
         return Ok(format!("{old} keeps its name."));
     }

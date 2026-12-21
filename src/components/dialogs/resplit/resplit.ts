@@ -1,5 +1,6 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import type { GroupPreview, PlanCommit, ResplitSource } from "@/api";
+import { freeName } from "@/branchNames";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
@@ -92,8 +93,7 @@ function create(request: DialogRequest<"resplit">) {
   }
 
   function uniqueName(wanted: string, taken: Set<string>): string {
-    let name = wanted;
-    for (let i = 2; existing.value.has(name) || taken.has(name); i++) name = `${wanted}-${i}`;
+    const name = freeName(wanted, [...existing.value, ...taken]);
     taken.add(name);
     return name;
   }

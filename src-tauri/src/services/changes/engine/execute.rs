@@ -17,11 +17,11 @@ use serde::Deserialize;
 use crate::core::repo_ctx::RepoCtx;
 use super::units::{self, Changes};
 use crate::core::repo_state::{current_branch, ensure_idle};
-use crate::services::rewrite::resplit::{commit_tree, merge_trees, name_problem, pick_dated};
+use crate::services::rewrite::resplit::{commit_tree, merge_trees, pick_dated};
 use crate::services::changes::reading::{EMPTY_TREE, Status};
 use crate::services::undo::{self, RefChange};
 use crate::services::queue;
-use crate::services::branches::nesting;
+use crate::services::branches::{names, nesting};
 use crate::services::rewrite::{merge, redate};
 
 /// One commit of the reviewed plan. `units` holds block ids (the whole block) and line ids.
@@ -562,12 +562,11 @@ fn commit_to_branches(
             if !seen.insert(lane.branch.clone()) {
                 return Err(format!("{} is used twice.", lane.branch));
             }
-        } else {
-            if let Some(p) = name_problem(ctx, &lane.branch, &seen) {
-                return Err(p);
-            }
-            seen.insert(lane.branch.clone());
         }
+    }
+    let new: Vec<&str> = used.iter().map(|&l| &lanes[l]).filter(|l| l.kind != "existing").map(|l| l.branch.as_str()).collect();
+    if let Some(p) = names::problems(ctx, &new).into_iter().flatten().next() {
+        return Err(p);
     }
     let here_count = commits.iter().filter(|c| c.lane == 0).count();
     // All the work goes to one other branch, which is then checked out.

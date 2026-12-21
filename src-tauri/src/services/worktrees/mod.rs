@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::kind_in_progress;
+use crate::services::branches::names;
 
 /// One worktree of the repository.
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -241,6 +242,9 @@ pub fn add(
             "{start} is already checked out in {}. Open that worktree, or make a new branch for this one.",
             w.path
         ));
+    }
+    if let Some(b) = new_branch.map(str::trim).filter(|b| !b.is_empty()) {
+        names::check(ctx, b, None)?;
     }
     let args = add_args(ctx, path, start, new_branch);
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();

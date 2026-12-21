@@ -129,6 +129,7 @@ pub fn run() {
         commands::branches::delete_branches,
         commands::branches::restore_branch,
         commands::branches::branch_name_problem,
+        commands::branches::branch_name_problems,
         commands::branches::create_branch,
         commands::branches::set_branch_parent,
         commands::branches::set_branch_off,

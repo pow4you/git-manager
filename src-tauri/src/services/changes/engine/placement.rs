@@ -12,7 +12,7 @@
 //!   the checked-out commit on the default branch; next to a feature with work of its own (under
 //!   its parent); or from the default branch.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 
 use serde::Serialize;
 
@@ -21,7 +21,7 @@ use super::evidence::{self, CommitFoot, Footprint, builds_on, related};
 use crate::core::repo_state::current_branch;
 use crate::services::changes::reading::Groups;
 use crate::services::branches;
-use crate::services::branches::{branching, nesting};
+use crate::services::branches::{branching, names, nesting};
 
 /// At most this many child and sibling branches are read.
 const MAX_BRANCHES: usize = 12;
@@ -225,7 +225,7 @@ pub fn place(
     }
     let mut has_work = !around.own.is_empty();
     let mut current_reasons: Vec<String> = Vec::new();
-    let mut taken: HashSet<String> = HashSet::new();
+    let mut taken: Vec<String> = Vec::new();
     for set in g.sets() {
         let other = set.iter().find_map(|&c| {
             around.others
@@ -262,13 +262,8 @@ pub fn place(
             0
         } else {
             let subject = telling(set.iter().map(|&c| subjects[c].as_str()));
-            let mut name = branching::unique(ctx, &branching::name_for(ctx, subject));
-            let mut k = 2;
-            while taken.contains(&name.to_lowercase()) {
-                name = branching::unique(ctx, &format!("{}-{k}", branching::name_for(ctx, subject)));
-                k += 1;
-            }
-            taken.insert(name.to_lowercase());
+            let name = names::free(ctx, &branching::name_for(ctx, subject), &taken);
+            taken.push(name.clone());
             let (start, parent, reason) = if !around.kids.is_empty() {
                 (
                     head.clone(),

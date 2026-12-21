@@ -1,9 +1,10 @@
 //! Branches: the list with tracking info and "merged into default branch" state, the rules for
-//! naming and the default branch ([`branching`]), parent branches to any depth ([`nesting`]), and
+//! naming and the default branch ([`branching`]), which names a new branch can have ([`names`]), parent branches to any depth ([`nesting`]), and
 //! Clean up ([`cleanup`]). See `README.md`.
 
 pub mod branching;
 pub mod cleanup;
+pub mod names;
 pub mod nesting;
 
 use std::collections::HashSet;
@@ -109,8 +110,11 @@ pub struct Branch {
     pub upstream_gone: bool,
     /// The branch is checked out.
     pub is_head: bool,
-    /// Fully contained in the default branch (local or remote-tracking).
+    /// Fully contained in the default branch (local or remote-tracking), or in its parent
+    /// branch. The one rule for "merged": Clean up offers and deletes by it.
     pub merged: bool,
+    /// The parent branch, when that is the only one of them that has all of it.
+    pub merged_parent: Option<String>,
     /// Committer date of the tip, unix seconds.
     pub last_commit: i64,
 }
@@ -188,11 +192,14 @@ pub const BRANCHES: Read<BranchInfo> = Read {
     },
 };
 
+/// Raised when [`Branch`] tells something new, so that a saved list without it is asked for again.
+const LIST_SHAPE: u32 = 2;
+
 /// A number that changes when a ref does, or what decides which branch is the default one.
 pub fn basis(ctx: &RepoCtx) -> Option<u64> {
     let chosen = branching::rules_for(ctx).default_branch;
     let mut h = DefaultHasher::new();
-    (refs::fingerprint(ctx)?, chosen, branching::github_default(ctx)).hash(&mut h);
+    (LIST_SHAPE, refs::fingerprint(ctx)?, chosen, branching::github_default(ctx)).hash(&mut h);
     Some(h.finish())
 }
 
@@ -249,6 +256,7 @@ pub fn list(ctx: &RepoCtx) -> Result<BranchInfo, String> {
             upstream_gone,
             is_head: f[6] == "*",
             merged: false,
+            merged_parent: None,
             last_commit: f[5].parse().unwrap_or(0),
         });
     }
@@ -315,12 +323,13 @@ pub fn list(ctx: &RepoCtx) -> Result<BranchInfo, String> {
             into_parent.insert(p, merged_into(ctx, &format!("refs/heads/{p}")));
         }
     }
-    for b in branches.iter_mut().filter(|b| b.kind == "local") {
+    for b in branches.iter_mut().filter(|b| b.kind == "local" && !b.merged) {
         if let Some(p) = parents.get(&b.branch)
             && hash_of.get(p) != Some(&b.hash)
             && into_parent[p.as_str()].contains(&b.full_ref)
         {
             b.merged = true;
+            b.merged_parent = Some(p.clone());
         }
     }
     let branch_off: Vec<String> = locals

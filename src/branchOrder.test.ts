@@ -15,6 +15,7 @@ const local = (branch: string, lastCommit: number, isHead = false): Branch => ({
   upstreamGone: false,
   isHead,
   merged: false,
+  mergedParent: null,
   lastCommit,
 });
 const remote = (branch: string, lastCommit: number): Branch => ({

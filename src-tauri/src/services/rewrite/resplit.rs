@@ -23,7 +23,7 @@ use crate::services::rewrite::reshape::PlanCommit;
 use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
 use crate::services::undo::{self, RefChange};
 use crate::core::git;
-use crate::services::branches;
+use crate::services::branches::{self, names};
 use crate::services::rewrite::merge;
 
 /// A branch to split, for the Resplit board.
@@ -287,24 +287,6 @@ pub fn load(ctx: &RepoCtx, branch: &str, base: Option<&str>) -> Result<Source, S
     })
 }
 
-/// Why `name` cannot be used for a new branch of the resplit, if it cannot (`seen` holds the
-/// names already used in this resplit).
-pub(crate) fn name_problem(ctx: &RepoCtx, name: &str, seen: &HashSet<String>) -> Option<String> {
-    if name.trim().is_empty() {
-        return Some("Give the branch a name.".into());
-    }
-    if ctx.run(&["check-ref-format", "--branch", name]).is_err() || name.starts_with('-') {
-        return Some(format!("\"{name}\" is not a valid branch name."));
-    }
-    if ctx.rev(&format!("refs/heads/{name}")).is_some() {
-        return Some(format!("A branch named {name} already exists."));
-    }
-    if seen.contains(name) {
-        return Some(format!("{name} is used twice."));
-    }
-    None
-}
-
 /// Order each group's commits like the source branch and check that every commit belongs to
 /// the source and is used at most once. Groups without commits are left out.
 fn normalize(source: &Source, groups: &[Group]) -> Result<Vec<Group>, String> {
@@ -357,11 +339,9 @@ fn run_preview(
         .iter()
         .map(|c| (c.hash.as_str(), c.subject.as_str()))
         .collect();
-    let mut seen = HashSet::new();
+    let names: Vec<&str> = groups.iter().map(|g| g.name.as_str()).collect();
     let mut out = Vec::new();
-    for g in groups {
-        let problem = name_problem(ctx, &g.name, &seen);
-        seen.insert(g.name.clone());
+    for (g, problem) in groups.iter().zip(names::problems(ctx, &names)) {
         let mut tip = source.base.clone();
         let mut conflict = None;
         for c in &g.commits {

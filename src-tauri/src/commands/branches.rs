@@ -7,7 +7,7 @@ use crate::services::AppServices;
 use crate::blocking;
 use crate::core::repo_state;
 use crate::services::branches;
-use crate::services::branches::{branching, cleanup, nesting};
+use crate::services::branches::{branching, cleanup, names, nesting};
 use crate::services::rewrite::{commits, merge};
 
 /// Local and remote branches, the default branch and the checked-out branch, for the sidebar. `since`
@@ -65,9 +65,10 @@ pub async fn branch_name_for(
 ) -> Result<String, String> {
     let ctx = services.repo(repo);
     blocking(move || {
-        Ok(branching::unique(
+        Ok(names::free(
             &ctx,
             &branching::name_for(&ctx, &subject),
+            &[],
         ))
     })
     .await
@@ -104,7 +105,7 @@ pub async fn branch_name_problem(
     except: Option<String>,
 ) -> Result<Option<String>, String> {
     let ctx = services.repo(repo);
-    blocking(move || Ok(commits::branch_name_problem(&ctx, &name, except.as_deref())))
+    blocking(move || Ok(names::problem(&ctx, &name, except.as_deref())))
         .await
         .or(Ok(None))
 }
@@ -122,6 +123,21 @@ pub async fn create_branch(
 ) -> Result<String, String> {
     let ctx = services.repo(repo);
     blocking(move || branches::create(&ctx, &name, &start, switch, parent.as_deref())).await
+}
+
+/// The same for new branches that are made together: a name also cannot clash with one before it.
+#[tauri::command]
+pub async fn branch_name_problems(
+    services: State<'_, AppServices>,
+    repo: String,
+    names: Vec<String>,
+) -> Result<Vec<Option<String>>, String> {
+    let ctx = services.repo(repo);
+    blocking(move || {
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        Ok(names::problems(&ctx, &names))
+    })
+    .await
 }
 
 /// Put `branch` under `parent` in the sidebar, or back at the top with None.
@@ -202,6 +218,7 @@ mod tests {
             branch_name_preview,
             branch_groups,
             branch_name_problem,
+            branch_name_problems,
             create_branch,
             set_branch_parent,
             set_branch_off,
@@ -244,6 +261,9 @@ mod tests {
         assert!(problem("epic-b", None).is_string());
         assert!(problem("epic-b", Some("epic-b")).is_null());
         assert!(problem("free", None).is_null());
+        let args = json!({ "repo": repo, "names": ["epic-b", "free", "free/too"] });
+        let problems = invoke(&app, "branch_name_problems", args).unwrap();
+        assert!(problems[0].is_string() && problems[1].is_null() && problems[2].is_string(), "{problems}");
 
         invoke(
             &app,

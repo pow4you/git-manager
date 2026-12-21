@@ -6,7 +6,7 @@
 //! layout itself is resolved in the frontend, which knows the local date for period branches.
 //! GitHub's default branch is remembered here when the GitHub status loads.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
@@ -420,25 +420,6 @@ pub fn apply(pattern: &str, words: u32, subject: &str) -> String {
 pub fn name_for(ctx: &RepoCtx, subject: &str) -> String {
     let r = rules_for(ctx);
     apply(&r.pattern, r.words, subject)
-}
-
-/// `name`, or `name-2`, `name-3` ... when a local branch already has it (case-insensitively, as
-/// loose refs collide on Windows and macOS).
-pub fn unique(ctx: &RepoCtx, name: &str) -> String {
-    let taken: HashSet<String> = ctx.try_run(
-        &["for-each-ref", "--format=%(refname:short)", "refs/heads"],
-    )
-    .unwrap_or_default()
-    .lines()
-    .map(str::to_lowercase)
-    .collect();
-    let mut candidate = name.to_string();
-    let mut n = 2;
-    while taken.contains(&candidate.to_lowercase()) {
-        candidate = format!("{name}-{n}");
-        n += 1;
-    }
-    candidate
 }
 
 #[cfg(test)]

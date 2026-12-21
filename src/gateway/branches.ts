@@ -14,7 +14,10 @@ export interface Branch {
   behind: number;
   upstreamGone: boolean;
   isHead: boolean;
+  /** All of it is in the default branch or in its parent branch. */
   merged: boolean;
+  /** The parent branch, when only that has all of it. */
+  mergedParent: string | null;
   lastCommit: number;
 }
 
@@ -58,6 +61,8 @@ export interface Candidate {
   target: Target;
   name: string;
   reason: "merged" | "stale";
+  /** The parent branch, when it is merged into that and not into the default branch. */
+  mergedParent: string | null;
   lastCommit: number;
   preselect: boolean;
 }
@@ -89,6 +94,8 @@ export const branchesApi = {
   branchGroups: (repo: string, branches: string[]) => invoke<[string, number][]>("branch_groups", { repo, branches }),
   branchNameProblem: (repo: string, name: string, except: string | null) =>
     invoke<string | null>("branch_name_problem", { repo, name, except }),
+  /** The same for new branches made together, which also cannot clash with each other. */
+  branchNameProblems: (repo: string, names: string[]) => invoke<(string | null)[]>("branch_name_problems", { repo, names }),
   createBranch: (repo: string, name: string, start: string, switchTo: boolean, parent: string | null = null) =>
     invoke<string>("create_branch", { repo, name, start, switch: switchTo, parent }),
   setBranchParent: (repo: string, branch: string, parent: string | null) =>

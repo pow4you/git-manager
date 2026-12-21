@@ -11,9 +11,11 @@ use crate::core::store::Db;
 use crate::services::accounts::{self, Accounts};
 use crate::services::{branches, forge, undo};
 use crate::services::branches::cleanup;
+use crate::services::branches::{names, nesting};
 use crate::services::history::{find, graph};
 use crate::services::repositories::cloning;
 use crate::services::rewrite::{merge, resplit};
+use crate::services::worktrees;
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -250,6 +252,39 @@ fn delete_and_restore_round_trip() {
     let remote_heads = sh(&f.work, &["ls-remote", "--heads", "origin"]);
     assert!(remote_heads.contains("feature/search") && remote_heads.contains("snyk-upgrade-1"));
     assert!(sh(&f.work, &["branch", "--list", "feature/*"]).contains("feature/footer"));
+}
+
+/// What Clean up lists as merged it deletes, also when that is only in the parent branch.
+#[test]
+fn clean_up_deletes_branches_merged_into_their_parent() {
+    let f = plain_repo();
+    // `low` is in `epic`, `epic` is in `big`, and `big` has work that is not in main.
+    sh(&f.work, &["checkout", "-q", "-b", "low", "main"]);
+    commit(&f.work, "low.txt", "low");
+    sh(&f.work, &["checkout", "-q", "-b", "epic"]);
+    commit(&f.work, "epic.txt", "epic");
+    sh(&f.work, &["checkout", "-q", "-b", "big"]);
+    commit(&f.work, "big.txt", "big");
+    sh(&f.work, &["checkout", "-q", "main"]);
+    nesting::set_parent(&f.ctx(), "epic", Some("big")).unwrap();
+    nesting::set_parent(&f.ctx(), "low", Some("epic")).unwrap();
+
+    let listed = cleanup::candidates(&f.ctx(), 90, now()).unwrap().candidates;
+    let shown: Vec<_> = listed.iter().map(|c| (c.name.as_str(), c.merged_parent.as_deref(), c.preselect)).collect();
+    assert_eq!(shown, [("epic", Some("big"), true), ("low", Some("epic"), true)]);
+
+    // `epic` goes first, and `low` still counts as merged.
+    let targets: Vec<_> = listed.into_iter().map(|c| c.target).collect();
+    let outcomes = cleanup::delete(&f.ctx(), &targets);
+    assert!(outcomes.iter().all(|o| o.ok), "{outcomes:?}");
+    assert_eq!(sh(&f.work, &["branch", "--format=%(refname:short)"]), "big\nmain");
+
+    // In the default branch as well: that is what it is merged into.
+    sh(&f.work, &["branch", "low", &targets[1].hash]);
+    nesting::set_parent(&f.ctx(), "low", Some("big")).unwrap();
+    sh(&f.work, &["merge", "-q", "--ff-only", "big"]);
+    let low = branches::list(&f.ctx()).unwrap().branches.into_iter().find(|b| b.branch == "low").unwrap();
+    assert!(low.merged && low.merged_parent.is_none());
 }
 
 #[test]
@@ -1129,7 +1164,7 @@ fn resplit_reports_conflicts_and_bad_names() {
         ],
     )
     .unwrap();
-    assert!(p[0].problem.as_ref().unwrap().contains("not a valid"));
+    assert!(p[0].problem.as_ref().unwrap().contains("Not a valid"));
     // Commits used twice, deleting a checked-out source, leaving commits behind.
     assert!(
         resplit::preview(
@@ -2008,7 +2043,7 @@ fn topic_fixture() -> Fixture {
 #[test]
 fn branch_names_are_checked() {
     let f = topic_fixture();
-    let problem = |n: &str| commits::branch_name_problem(&f.ctx(), n, None);
+    let problem = |n: &str| names::problem(&f.ctx(), n, None);
     assert!(problem("fresh/name").is_none());
     assert!(problem("").is_some());
     assert!(problem("has space").is_some());
@@ -2018,7 +2053,48 @@ fn branch_names_are_checked() {
     assert!(problem("TOPIC").unwrap().contains("case"));
     assert!(problem("topic/sub").unwrap().contains("folder"));
     assert!(problem("feature").unwrap().contains("folder"));
-    assert!(commits::branch_name_problem(&f.ctx(), "topic", Some("topic")).is_none());
+    assert!(names::problem(&f.ctx(), "topic", Some("topic")).is_none());
+}
+
+/// The Resplit board, the split sheet and a new worktree refuse what New branch refuses.
+#[test]
+fn branch_names_are_checked_the_same_everywhere() {
+    let f = topic_fixture();
+    let ctx = f.ctx();
+    let start = tip(&f, "topic");
+    let base = tip(&f, "main");
+    let commits: Vec<String> = ["topic~2", "topic~1", "topic"].iter().map(|c| rev_of(&f, c)).collect();
+    std::fs::write(f.work.join("new.txt"), "new\n").unwrap();
+    let p = plan_here(&f);
+    let (mut planned, _) = reviewed(&p);
+    planned.iter_mut().for_each(|c| c.lane = 1);
+    for bad in ["TOPIC", "topic/sub", "feature", "a b", "-x", "topic"] {
+        let why = names::problem(&ctx, bad, None).unwrap();
+        let groups = [group(bad, &[&commits[0]])];
+        let board = resplit::preview(&ctx, "topic", "main", &groups).unwrap();
+        assert_eq!(board[0].problem.as_ref(), Some(&why));
+        let folder = f.root.join("tree");
+        assert_eq!(worktrees::add(&ctx, folder.to_str().unwrap(), "main", Some(bad)).unwrap_err(), why);
+        // On its own branch in the split sheet; `topic` is the one checked out there.
+        if bad != "topic" {
+            let lanes = [lane("topic", "current", None), lane(bad, "new", Some("main"))];
+            assert_eq!(commit_plan::apply(&ctx, &planned, &lanes, false).unwrap_err(), why);
+        }
+    }
+
+    // Names that get in each other's way among the new ones.
+    let groups = [group("Fresh", &[&commits[0]]), group("fresh", &[&commits[1]]), group("fresh/sub", &[&commits[2]])];
+    let board = resplit::preview(&ctx, "topic", "main", &groups).unwrap();
+    assert!(board[0].problem.is_none());
+    assert!(board[1].problem.as_ref().unwrap().contains("differs only in case"));
+    assert!(board[2].problem.as_ref().unwrap().contains("folder"));
+    assert_eq!(names::problems(&ctx, &["x", "", "x"])[1..], [Some("Enter a name.".into()), Some("x is used twice.".into())]);
+    assert_eq!((tip(&f, "topic"), tip(&f, "main")), (start, base));
+
+    // Suggested names step out of the way.
+    assert_eq!(names::free(&ctx, "Topic", &[]), "Topic-2");
+    assert_eq!(names::free(&ctx, "feature", &["feature-2".into()]), "feature-3");
+    assert_eq!(names::free(&ctx, "own", &[]), "own");
 }
 
 #[test]

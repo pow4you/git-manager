@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::services::branches;
+use crate::services::branches::{self, BranchInfo};
 
 /// A branch to delete or restore, as Clean up names it.
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -30,6 +30,8 @@ pub struct Candidate {
     pub name: String,
     /// `merged` or `stale`.
     pub reason: String,
+    /// The parent branch, when it is merged into that and not into the default branch.
+    pub merged_parent: Option<String>,
     /// Committer date of the tip, unix seconds.
     pub last_commit: i64,
     /// Ticked when the dialog opens (merged branches are).
@@ -58,7 +60,7 @@ pub struct Candidates {
     pub merged_into: Option<String>,
 }
 
-/// Local and remote branches that are merged into the default branch, or have had no
+/// Local and remote branches that are merged (see [`branches::Branch::merged`]), or have had no
 /// commits since `stale_days` before `now` (unix seconds).
 pub fn candidates(ctx: &RepoCtx, stale_days: i64, now: i64) -> Result<Candidates, String> {
     let info = branches::list(ctx)?;
@@ -93,6 +95,7 @@ pub fn candidates(ctx: &RepoCtx, stale_days: i64, now: i64) -> Result<Candidates
             },
             name: b.name.clone(),
             reason: reason.into(),
+            merged_parent: b.merged_parent.clone(),
             last_commit: b.last_commit,
             preselect: reason == "merged",
         });
@@ -116,8 +119,9 @@ pub fn candidates(ctx: &RepoCtx, stale_days: i64, now: i64) -> Result<Candidates
 }
 
 /// Delete one branch, refusing when its tip moved since the user saw it. A local branch must
-/// be merged into the default branch; a remote one is deleted with a leased `git push --delete`.
-fn delete_one(ctx: &RepoCtx, t: &Target) -> Result<String, String> {
+/// be merged in `info`, as [`candidates`] lists it; a remote one is deleted with a leased
+/// `git push --delete`.
+fn delete_one(ctx: &RepoCtx, info: &BranchInfo, t: &Target) -> Result<String, String> {
     match (&*t.kind, &t.remote) {
         ("local", _) => {
             let full = format!("refs/heads/{}", t.branch);
@@ -127,24 +131,10 @@ fn delete_one(ctx: &RepoCtx, t: &Target) -> Result<String, String> {
                     "Branch has new commits since the list was loaded; refresh first".into(),
                 );
             }
-            // `git branch -d` only checks against HEAD or the upstream, so check the default
-            // branch ourselves and then delete with -D.
-            let info = branches::list(ctx)?;
-            let bases: Vec<String> = info
-                .default_branch
-                .iter()
-                .map(|b| format!("refs/heads/{b}"))
-                .chain(
-                    info.default_remote_branch
-                        .iter()
-                        .map(|b| format!("refs/remotes/{b}")),
-                )
-                .collect();
-            let merged = bases.iter().any(|base| {
-                ctx.is_ancestor(&t.hash, base).unwrap_or(false)
-            });
-            if !merged {
-                return Err("Not merged into the default branch; not deleting".into());
+            // `git branch -d` only checks against HEAD or the upstream, so check it ourselves
+            // and then delete with -D.
+            if !info.branches.iter().any(|b| b.full_ref == full && b.hash == t.hash && b.merged) {
+                return Err("Not merged into the default branch or its parent branch; not deleting".into());
             }
             let _lane = ctx.write_lane();
             ctx.run(&["branch", "-D", &t.branch])?;
@@ -166,21 +156,20 @@ fn delete_one(ctx: &RepoCtx, t: &Target) -> Result<String, String> {
     }
 }
 
-/// Delete each target, one outcome per target; a failure does not stop the rest.
+/// Delete each target, one outcome per target; a failure does not stop the rest. What is merged
+/// is read once, before the first one goes: a branch stays merged when the parent that has all
+/// of it is deleted too, because that one is merged itself.
 pub fn delete(ctx: &RepoCtx, targets: &[Target]) -> Vec<Outcome> {
+    let info = branches::list(ctx);
     targets
         .iter()
-        .map(|t| match delete_one(ctx, t) {
-            Ok(message) => Outcome {
+        .map(|t| {
+            let deleted = info.as_ref().map_err(String::clone).and_then(|info| delete_one(ctx, info, t));
+            Outcome {
                 target: t.clone(),
-                ok: true,
-                message,
-            },
-            Err(message) => Outcome {
-                target: t.clone(),
-                ok: false,
-                message,
-            },
+                ok: deleted.is_ok(),
+                message: deleted.unwrap_or_else(|e| e),
+            }
         })
         .collect()
 }
