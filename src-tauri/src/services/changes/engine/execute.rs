@@ -18,7 +18,7 @@ use crate::core::repo_ctx::RepoCtx;
 use super::units::{self, Changes};
 use crate::core::repo_state::{current_branch, ensure_idle};
 use crate::services::rewrite::resplit::{commit_tree, merge_trees, name_problem, pick_dated};
-use crate::services::changes::suggest::{EMPTY_TREE, Status};
+use crate::services::changes::reading::{EMPTY_TREE, Status};
 use crate::services::undo::{self, RefChange};
 use crate::services::queue;
 use crate::services::branches::nesting;
@@ -448,7 +448,7 @@ pub fn apply(
         return Err("Resolve the conflicts first.".into());
     }
     let sels = select(ch, &commits)?;
-    let head = crate::services::changes::suggest::head_rev(ctx);
+    let head = crate::services::changes::reading::head_rev(ctx);
     let branch = current_branch(ctx).ok();
     let elsewhere = commits.iter().any(|c| c.lane != 0);
     if !elsewhere {
@@ -506,7 +506,7 @@ fn commit_here(
     if made > 0
         && let Some(b) = branch
     {
-        let after = crate::services::changes::suggest::head_rev(ctx);
+        let after = crate::services::changes::reading::head_rev(ctx);
         undo::record_reset(ctx, &parts_label(made), RefChange::branch(b, before, Some(after)))?;
     }
     match failure {

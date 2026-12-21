@@ -9,7 +9,7 @@ use crate::services::AppServices;
 use crate::blocking;
 use crate::core::repo_state;
 use crate::services::changes;
-use crate::services::changes::{engine as commit_plan, suggest};
+use crate::services::changes::engine as commit_plan;
 
 /// The working tree's changed files, staged and unstaged. `since`
 /// says which saved answer will do (see [`crate::core::saved`]).
@@ -87,9 +87,9 @@ pub async fn commit(
 pub async fn suggest_message(
     services: State<'_, AppServices>,
     repo: String,
-) -> Result<suggest::Suggestion, String> {
+) -> Result<commit_plan::Suggestion, String> {
     let ctx = services.repo(repo);
-    blocking(move || suggest::suggest_staged(&ctx)).await
+    blocking(move || commit_plan::message_for_staged(&ctx)).await
 }
 
 /// What clicking Commit would do with the changes: commits, branches and messages.
@@ -119,7 +119,7 @@ pub async fn commit_plan_message(
     services: State<'_, AppServices>,
     repo: String,
     units: Vec<String>,
-) -> Result<suggest::Suggestion, String> {
+) -> Result<commit_plan::Suggestion, String> {
     let ctx = services.repo(repo);
     blocking(move || commit_plan::message_for(&ctx, &units)).await
 }

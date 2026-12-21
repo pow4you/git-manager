@@ -1,7 +1,7 @@
 //! Changes: the working tree's status, per-file diffs split into staged and unstaged hunks, and
-//! staging of whole files, hunks or single lines. With it come rule-based commit messages
-//! ([`suggest`]), the commit engine behind Suggest split ([`engine`]) and the code reading it needs
-//! ([`symbols`], [`facts`]). See `README.md`.
+//! staging of whole files, hunks or single lines. With it comes the commit engine behind Suggest and
+//! Suggest split ([`engine`], which writes every commit message) and the code reading it needs
+//! ([`reading`], [`symbols`], [`facts`]). See `README.md`.
 //!
 //! Line staging builds a patch from the same diff the UI showed and feeds it to
 //! `git apply --cached`. Staging works on the unstaged diff (index -> work tree), unstaging
@@ -10,7 +10,7 @@
 
 pub mod engine;
 pub mod facts;
-pub mod suggest;
+pub mod reading;
 pub mod symbols;
 
 use std::collections::HashSet;

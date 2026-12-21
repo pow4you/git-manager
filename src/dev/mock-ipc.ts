@@ -300,6 +300,24 @@ export function installMockIpc() {
       [line("-", ".footer{color:red}", 4, null), line("+", ".footer {", null, 4), line("+", "  color: red;", null, 5), line("+", "}", null, 6)],
       { reason: "Formatting only." }),
   ];
+
+  /** The new helper and what uses it, one commit in the demo data. */
+  const HELPER_UNITS = ["u-helper", "u-search-imports", "u-search"];
+
+  /** The message for some blocks and lines: one writer for Suggest, Commit and the split sheet. */
+  function planMessage(ids: string[]): { summary: string; description: string } {
+    const touched = splitUnits.filter((u) => ids.includes(u.id) || u.lines.some((l) => ids.includes(l.id)));
+    const told = touched.map((u) => u.id).sort().join();
+    if (told === "u-fmt") return { summary: "Format footer.css", description: "" };
+    if (told === "u-readme") return { summary: "Remove readme.md", description: "" };
+    if (told === [...HELPER_UNITS].sort().join())
+      return { summary: "Add helper and use it in search", description: "- src/helper.ts: new file with helper\n- src/search.ts: search calls helper(q)" };
+    const names = [...new Set(touched.map((u) => u.path.split("/").pop()))];
+    return {
+      summary: names.length === 1 ? `Update ${names[0]}` : `Update ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`,
+      description: touched.length > 1 ? touched.map((u) => `- ${u.path}: ${u.label}`).join("\n") : "",
+    };
+  }
   // M14: a drip-feed in progress, one failed push, one finished commit.
   const qItem = (id: string, label: string, due: number, state: string, extra: Record<string, unknown> = {}) => ({
     id, repo: "C:/demo/work", label, due, created: t0 - 3 * hour, state, message: null as string | null,
@@ -914,9 +932,7 @@ export function installMockIpc() {
       case "suggest_message":
         if (![...stagedNow.values()].includes("all") && !fixture.status.some((f) => f.staged !== "none"))
           throw "Stage some changes first.";
-        return [...stagedNow.entries()].some(([p, s]) => s === "all" && /helper\.ts$/.test(p))
-          ? { summary: "Add helper.ts, update search", description: "- src/helper.ts: new file with helper\n- src/search.ts: search calls helper(q)" }
-          : { summary: "Remove readme.md", description: "" };
+        return planMessage([...stagedNow.entries()].some(([p, s]) => s === "all" && /helper\.ts$/.test(p)) ? HELPER_UNITS : ["u-readme"]);
       case "commit_plan": {
         // Footer formatting builds on the unpushed work on main, the search helper on the open
         // child projects-search; removing the readme goes to a branch of its own.
@@ -931,7 +947,7 @@ export function installMockIpc() {
           return {
             staged: true,
             units: splitUnits.filter((u) => u.id === "u-readme"),
-            commits: [{ summary: typed || "Remove readme.md", description: "", units: ["u-readme"], lane: elsewhere ? 1 : 0 }],
+            commits: [{ ...planMessage(["u-readme"]), ...(typed && { summary: typed }), units: ["u-readme"], lane: elsewhere ? 1 : 0 }],
             lanes,
             direct: !elsewhere,
             headTime: Math.floor(Date.now() / 1000) - 3 * 86_400,
@@ -947,14 +963,9 @@ export function installMockIpc() {
             { branch: branchName(a.repo as string, "Remove readme.md"), kind: "new", start: "main", parent: "main", reason: "It does not build on the work on main, so it starts a new branch under it." },
           );
         const commits = [
-          { summary: "Format footer.css", description: "", units: ["u-fmt"], lane: 0 },
-          {
-            summary: "Add helper and use it in search",
-            description: "- src/helper.ts: helper (new)\n- src/search.ts, imports: imports for search\n- src/search.ts: search",
-            units: ["u-helper", "u-search-imports", "u-search"],
-            lane: branching ? 1 : 0,
-          },
-          { summary: "Remove readme.md", description: "", units: ["u-readme"], lane: branching ? 2 : 0 },
+          { ...planMessage(["u-fmt"]), units: ["u-fmt"], lane: 0 },
+          { ...planMessage(HELPER_UNITS), units: HELPER_UNITS, lane: branching ? 1 : 0 },
+          { ...planMessage(["u-readme"]), units: ["u-readme"], lane: branching ? 2 : 0 },
         ];
         // A protected main takes no commits: the footer work goes to a branch of its own.
         if (o.protected && !o.noBranching) {
@@ -970,15 +981,8 @@ export function installMockIpc() {
         // The first suggested commit: the helper and its use in search.
         for (const f of fixture.status) stagedNow.set(f.path, /helper\.ts$|search\.ts$/.test(f.path) ? "all" : "none");
         return null;
-      case "commit_plan_message": {
-        const ids = a.units as string[];
-        const touched = splitUnits.filter((u) => ids.includes(u.id) || u.lines.some((l) => ids.includes(l.id)));
-        const paths = [...new Set(touched.map((u) => u.path.split("/").pop()))];
-        return {
-          summary: paths.length === 1 ? `Update ${paths[0]}` : `Update ${paths.slice(0, -1).join(", ")} and ${paths[paths.length - 1]}`,
-          description: touched.length > 1 ? touched.map((u) => `- ${u.path}: ${u.label}`).join("\n") : "",
-        };
-      }
+      case "commit_plan_message":
+        return planMessage(a.units as string[]);
       case "commit_plan_apply": {
         console.info(cmd, a);
         // `?locked`: a git program that stopped left index.lock behind, until Remove lock file.

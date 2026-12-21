@@ -12,7 +12,7 @@ use rayon::prelude::*;
 
 use crate::core::repo_ctx::RepoCtx;
 use super::units::{Block, Changes, Kind, is_lockfile, is_manifest, last_part, locks};
-use crate::services::changes::suggest::{self, FileChange, Status, Touched};
+use crate::services::changes::reading::{self, FileChange, Status, Touched};
 use crate::services::changes::symbols;
 
 
@@ -89,7 +89,7 @@ pub fn edges(ch: &Changes) -> Vec<Edge> {
             for &d in definers.get(name.as_str()).into_iter().flatten() {
                 let def = &blocks[d];
                 if d == u
-                    || !suggest::reaches(&b.path, &def.path, def.touched.public.contains(name))
+                    || !reading::reaches(&b.path, &def.path, def.touched.public.contains(name))
                     || !seen.insert((u, d))
                 {
                     continue;
@@ -112,7 +112,7 @@ pub fn edges(ch: &Changes) -> Vec<Edge> {
             }
             // Call sites of a symbol whose signature changed.
             let reach =
-                |n: &str| suggest::reaches(&b.path, &other.path, other.touched.public.contains(n));
+                |n: &str| reading::reaches(&b.path, &other.path, other.touched.public.contains(n));
             if let Some(n) = other
                 .signature
                 .iter()
@@ -362,10 +362,10 @@ fn finish(files: &mut [FileFoot]) {
 
 /// The footprint of a file change read from a commit's diff.
 fn of_file(f: &FileChange) -> FileFoot {
-    let parsed = suggest::parse(f);
+    let parsed = reading::parse(f);
     let mut t = Touched::default();
     for h in &f.hunks {
-        t.merge(&suggest::touched(&parsed, h));
+        t.merge(&reading::touched(&parsed, h));
     }
     let mut x = foot(&f.path, f.old_path.as_deref(), f.status, &t);
     let refs = symbols::references(&f.path, &f.new_text);
@@ -378,7 +378,7 @@ fn of_file(f: &FileChange) -> FileFoot {
                     x.uses
                         .extend(r.get(n as usize - 1).into_iter().flatten().cloned());
                 }
-                _ => suggest::identifiers(&l.text, &mut x.uses),
+                _ => reading::identifiers(&l.text, &mut x.uses),
             }
         }
     }
@@ -419,7 +419,7 @@ pub fn of_commits(ctx: &RepoCtx, commits: &[String]) -> Result<Vec<CommitFoot>, 
         let (head, patch) = rec.split_once('\n').unwrap_or((rec, ""));
         let (hash, subject) = head.split_once('\u{2}').unwrap_or((head, ""));
         let hash = hash.trim().to_string();
-        let files = suggest::read_patch(ctx, patch, &format!("{hash}^"))?;
+        let files = reading::read_patch(ctx, patch, &format!("{hash}^"))?;
         let mut feet: Vec<FileFoot> = ctx.compute(|| files.par_iter().map(of_file).collect());
         finish(&mut feet);
         found.insert(
@@ -452,7 +452,7 @@ pub fn builds_on(later: &Footprint, earlier: &Footprint) -> Option<String> {
                 continue;
             }
             let hit = earlier.files.iter().any(|ef| {
-                ef.defines.contains(u) && suggest::reaches(&lf.path, &ef.path, ef.public.contains(u))
+                ef.defines.contains(u) && reading::reaches(&lf.path, &ef.path, ef.public.contains(u))
             });
             if hit {
                 return Some(format!("uses {u}"));
@@ -461,7 +461,7 @@ pub fn builds_on(later: &Footprint, earlier: &Footprint) -> Option<String> {
     }
     for lf in &later.files {
         for ef in earlier.files.iter().filter(|ef| ef.path == lf.old_path) {
-            let name = suggest::file_name(&ef.path);
+            let name = reading::file_name(&ef.path);
             if ef.status == Status::Added || lf.status == Status::Deleted {
                 return Some(format!("changes {name}, which it adds"));
             }
@@ -487,7 +487,7 @@ pub fn related(a: &Footprint, b: &Footprint) -> bool {
 
 /// Group commits (oldest first) into sets that build on each other, oldest first within each.
 pub fn group_commits(feet: &[CommitFoot]) -> Vec<Vec<usize>> {
-    let mut g = suggest::Groups::new(feet.len());
+    let mut g = reading::Groups::new(feet.len());
     for j in 0..feet.len() {
         for i in 0..j {
             if related(&feet[i].foot, &feet[j].foot) {

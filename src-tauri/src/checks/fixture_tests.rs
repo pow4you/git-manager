@@ -2504,7 +2504,6 @@ fn resplit_then_merge_each_branch_into_main() {
 
 // ---- M13: message suggestions, automatic split, branch suggestions ----
 
-use crate::services::changes::suggest;
 
 fn write(f: &Fixture, path: &str, text: &str) {
     let p = f.work.join(path);
@@ -2528,11 +2527,11 @@ fn suggests_a_message_from_staged_symbols() {
     sh(&f.work, &["commit", "-q", "-m", "search"]);
     write(&f, "src/search.ts", SEARCH_V2);
     assert!(
-        suggest::suggest_staged(&f.ctx()).is_err(),
+        commit_plan::message_for_staged(&f.ctx()).is_err(),
         "nothing staged yet"
     );
     sh(&f.work, &["add", "src/search.ts"]);
-    let s = suggest::suggest_staged(&f.ctx()).unwrap();
+    let s = commit_plan::message_for_staged(&f.ctx()).unwrap();
     assert_eq!(
         s.summary,
         "Add highlightMatch and update search in search.ts"
@@ -2549,12 +2548,156 @@ fn suggests_a_message_from_staged_symbols() {
     );
     sh(&f.work, &["add", "src/box.ts"]);
     sh(&f.work, &["mv", "gone.txt", "kept.txt"]);
-    let s = suggest::suggest_staged(&f.ctx()).unwrap();
+    let s = commit_plan::message_for_staged(&f.ctx()).unwrap();
     assert_eq!(s.summary, "Update kept, box and 1 more (3 files)");
     assert_eq!(
         s.description,
         "- kept.txt: renamed from gone.txt\n- src/box.ts: new file with box\n- src/search.ts: search calls q.trim()\n- src/search.ts: highlightMatch (new)"
     );
+}
+
+/// One set of changes and the message it gets.
+struct Told {
+    name: &'static str,
+    before: &'static [(&'static str, &'static str)],
+    after: &'static [(&'static str, &'static str)],
+    removed: &'static [&'static str],
+    summary: &'static str,
+    description: &'static str,
+}
+
+/// Suggest, Commit with an empty summary and the split sheet are one writer (`messages.rs`).
+#[test]
+fn every_button_writes_the_same_message() {
+    const TWO: &str = "export function one() {\n  return 1;\n}\n\nexport function two() {\n  return 2;\n}\n";
+    let cases = [
+        Told {
+            name: "a dependency",
+            before: &[("package.json", "{\n  \"dependencies\": {\n    \"vue\": \"^3.5.13\"\n  }\n}\n"), ("pnpm-lock.yaml", "vue: 3.5.13\n")],
+            after: &[("package.json", "{\n  \"dependencies\": {\n    \"vue\": \"^3.6.0\"\n  }\n}\n"), ("pnpm-lock.yaml", "vue: 3.6.0\n")],
+            removed: &[],
+            summary: "Update vue to 3.6.0",
+            description: "- package.json: dependencies.vue ^3.5.13 → ^3.6.0\n- pnpm-lock.yaml: lock file",
+        },
+        Told {
+            name: "formatting",
+            before: &[("a.ts", "export function f(a:number) {\n  return a+1;\n}\n")],
+            after: &[("a.ts", "export function f(a: number) {\n  return a + 1;\n}\n")],
+            removed: &[],
+            summary: "Format a.ts",
+            description: "",
+        },
+        Told {
+            name: "a moved function",
+            before: &[("a.ts", TWO), ("b.ts", "export const three = 3;\n")],
+            after: &[("a.ts", "export function one() {\n  return 1;\n}\n"), ("b.ts", "export const three = 3;\n\nexport function two() {\n  return 2;\n}\n")],
+            removed: &[],
+            summary: "Move two to b.ts",
+            description: "- a.ts: two (removed)\n- b.ts: two (new)",
+        },
+        Told {
+            name: "a new function and its use",
+            before: &[("search.ts", "export const query = 1;\n"), ("box.ts", "export function box() {\n  return 1;\n}\n")],
+            after: &[("search.ts", "export const query = 1;\n\nexport function mark(s: string) {\n  return s;\n}\n"), ("box.ts", "import { mark } from './search';\nexport function box() {\n  return mark('x');\n}\n")],
+            removed: &[],
+            summary: "Add mark and use it in box",
+            description: "- box.ts: box calls mark('x')\n- search.ts: mark (new)",
+        },
+        Told {
+            name: "the same with a file that has nothing to do with it",
+            before: &[("search.ts", "export const query = 1;\n"), ("box.ts", "export function box() {\n  return 1;\n}\n"), ("foot.ts", "export function foot() {\n  return 1;\n}\n")],
+            after: &[("search.ts", "export const query = 1;\n\nexport function mark(s: string) {\n  return s;\n}\n"), ("box.ts", "import { mark } from './search';\nexport function box() {\n  return mark('x');\n}\n"), ("foot.ts", "export function foot() {\n  return 7;\n}\n")],
+            removed: &[],
+            summary: "Add mark to search.ts, update box and foot",
+            description: "- box.ts: box calls mark('x')\n- foot.ts: foot 1 → 7\n- search.ts: mark (new)",
+        },
+        Told {
+            name: "a renamed file",
+            before: &[("src/old.ts", TWO)],
+            after: &[("src/new.ts", TWO)],
+            removed: &["src/old.ts"],
+            summary: "Rename old.ts to new.ts",
+            description: "- src/new.ts: renamed from src/old.ts",
+        },
+        Told {
+            name: "a renamed file with a change, and who imports it",
+            before: &[("src/old.ts", TWO), ("src/box.ts", "import { one } from './old';\nexport const box = one();\n")],
+            after: &[("src/new.ts", "export function one() {\n  return 1;\n}\n\nexport function two() {\n  return 22;\n}\n"), ("src/box.ts", "import { one } from './new';\nexport const box = one();\n")],
+            removed: &["src/old.ts"],
+            summary: "Rename old.ts to new.ts, update box",
+            description: "- src/box.ts: imports only\n- src/new.ts: renamed from src/old.ts\n- src/new.ts: two 2 → 22",
+        },
+        Told {
+            name: "two functions of one file",
+            before: &[("game/player.gd", "extends Node\nvar health = 10\n\nfunc take_damage(n):\n\thealth -= n\n")],
+            after: &[("game/player.gd", "extends Node\nvar health = 10\n\nfunc take_damage(n):\n\thealth -= n\n\tif health <= 0:\n\t\tqueue_free()\n\nfunc heal(n):\n\thealth += n\n")],
+            removed: &[],
+            summary: "Add heal and update take_damage in player.gd",
+            description: "- game/player.gd: take_damage calls queue_free() if health <= 0\n- game/player.gd: heal (new)",
+        },
+        Told {
+            name: "a new file",
+            before: &[],
+            after: &[("notes.txt", "hello\n")],
+            removed: &[],
+            summary: "Add notes.txt",
+            description: "",
+        },
+        Told {
+            name: "different things",
+            before: &[("a.ts", TWO), ("b.ts", TWO)],
+            after: &[("a.ts", "export function one() {\n  return 11;\n}\n\nexport function two() {\n  return 2;\n}\n"), ("b.ts", "export function one() {\n  return 1;\n}\n")],
+            removed: &[],
+            summary: "Update a.ts and b.ts",
+            description: "- a.ts: one 1 → 11\n- b.ts: two (removed)",
+        },
+    ];
+    for c in cases {
+        let f = plain_repo();
+        identity(&f);
+        for (path, text) in c.before {
+            write(&f, path, text);
+        }
+        sh(&f.work, &["add", "."]);
+        sh(&f.work, &["commit", "-q", "--allow-empty", "-m", "before"]);
+        for path in c.removed {
+            std::fs::remove_file(f.work.join(path)).unwrap();
+        }
+        for (path, text) in c.after {
+            write(&f, path, text);
+        }
+        // Nothing staged: the split sheet reads all changes, new files included.
+        let whole = |f: &Fixture| {
+            let p = plan_with(f, Options { no_branching: true, ..Default::default() });
+            let ids: Vec<String> = p.units.iter().map(|u| u.id.clone()).collect();
+            commit_plan::message_for(&f.ctx(), &ids).unwrap()
+        };
+        let sheet = whole(&f);
+        assert_eq!((sheet.summary.as_str(), sheet.description.as_str()), (c.summary, c.description), "{}", c.name);
+        sh(&f.work, &["add", "-A"]);
+        assert_eq!(whole(&f), sheet, "{}: staged, in the sheet", c.name);
+        assert_eq!(commit_plan::message_for_staged(&f.ctx()).unwrap(), sheet, "{}: Suggest", c.name);
+        let p = plan_with(&f, Options { one_commit: true, no_branching: true, ..Default::default() });
+        let commit = (p.commits[0].summary.as_str(), p.commits[0].description.as_str());
+        assert_eq!(commit, (c.summary, c.description), "{}: Commit", c.name);
+    }
+}
+
+/// Files without text are renamed when they are identical, and only then.
+#[test]
+fn a_renamed_picture_is_told() {
+    let f = plain_repo();
+    identity(&f);
+    let bytes = |n: u8| -> Vec<u8> { [0u8, 159, 146, 150, n].repeat(40) };
+    std::fs::write(f.work.join("a.png"), bytes(1)).unwrap();
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "picture"]);
+    std::fs::rename(f.work.join("a.png"), f.work.join("b.png")).unwrap();
+    sh(&f.work, &["add", "-A"]);
+    assert_eq!(commit_plan::message_for_staged(&f.ctx()).unwrap().summary, "Rename a.png to b.png");
+    std::fs::write(f.work.join("b.png"), bytes(2)).unwrap();
+    sh(&f.work, &["add", "-A"]);
+    assert_eq!(commit_plan::message_for_staged(&f.ctx()).unwrap().summary, "Update a.png and b.png");
 }
 
 // ---- M14: queue, drip-feed pushes, spread dates ----
@@ -3306,7 +3449,7 @@ fn plan_evidence_renames_moves_formatting_comments_and_lock_files() {
         [
             "Update vue to 3.5.13",
             "Rename fetchRepo to loadRepo (3 files)",
-            "Move slugify to text.ts",
+            "Rename old.ts to text.ts",
             "Update other in util.ts",
             "Format fmt.ts",
             "Update comments in notes.ts",

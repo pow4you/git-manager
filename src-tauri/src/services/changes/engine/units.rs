@@ -13,7 +13,8 @@ use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
 use crate::services::changes::{DiffLine, Hunk};
-use crate::services::changes::suggest::{self, FileChange, Status, Touched, and_list, dir_of, file_name, is_docs, is_test};
+use super::renames::Rename;
+use crate::services::changes::reading::{self, FileChange, Status, Touched, and_list, dir_of, file_name, is_docs, is_test};
 use crate::services::changes::symbols;
 
 /// Blocks of files with more changed lines than this move only as a whole.
@@ -125,6 +126,10 @@ pub struct Changes {
     pub atoms: Vec<Atom>,
     /// The blocks, in file order.
     pub blocks: Vec<Block>,
+    /// The definitions of each file, before and after.
+    pub parsed: Vec<reading::Parsed>,
+    /// Deleted and new files that are one renamed file.
+    pub renames: Vec<Rename>,
     /// Read from what is staged rather than from all uncommitted changes.
     pub staged: bool,
     /// The real index as it was when the changes were read (`mode,blob,path` by path), for whole
@@ -274,7 +279,7 @@ fn diff_line(a: &Atom) -> DiffLine {
 }
 
 /// What a set of lines in one file touches, from a synthetic hunk.
-fn touched_by(parsed: &suggest::Parsed, lines: Vec<DiffLine>) -> Touched {
+fn touched_by(parsed: &reading::Parsed, lines: Vec<DiffLine>) -> Touched {
     let h = Hunk {
         id: String::new(),
         header: String::new(),
@@ -284,7 +289,7 @@ fn touched_by(parsed: &suggest::Parsed, lines: Vec<DiffLine>) -> Touched {
         new_count: 0,
         lines,
     };
-    suggest::touched(parsed, &h)
+    reading::touched(parsed, &h)
 }
 
 /// What kind of change a block is: docs, dependency, test, config, formatting, comment or
@@ -355,7 +360,7 @@ struct Keyed {
 /// Cut the changes into atoms and blocks, several files at a time: reading their code is most of
 /// the work.
 pub fn build(ctx: &RepoCtx, files: Vec<FileChange>) -> Changes {
-    let cut: Vec<(Vec<Atom>, Vec<Block>)> = ctx.compute(|| {
+    let cut: Vec<(Vec<Atom>, Vec<Block>, reading::Parsed)> = ctx.compute(|| {
         files
             .par_iter()
             .enumerate()
@@ -364,7 +369,9 @@ pub fn build(ctx: &RepoCtx, files: Vec<FileChange>) -> Changes {
     });
     let mut atoms: Vec<Atom> = Vec::new();
     let mut blocks: Vec<Block> = Vec::new();
-    for (mut file_atoms, mut file_blocks) in cut {
+    let mut parsed: Vec<reading::Parsed> = Vec::new();
+    for (mut file_atoms, mut file_blocks, file_parsed) in cut {
+        parsed.push(file_parsed);
         // Atoms are numbered within their file so far.
         let first = atoms.len();
         file_atoms.iter_mut().for_each(|a| a.seq += first);
@@ -379,17 +386,19 @@ pub fn build(ctx: &RepoCtx, files: Vec<FileChange>) -> Changes {
         files,
         atoms,
         blocks,
+        parsed,
+        renames: Vec::new(),
         staged: false,
         index: Default::default(),
     }
 }
 
-/// The atoms and blocks of one file.
-fn build_file(ctx: &RepoCtx, fi: usize, f: &FileChange) -> (Vec<Atom>, Vec<Block>) {
+/// The atoms, blocks and definitions of one file.
+fn build_file(ctx: &RepoCtx, fi: usize, f: &FileChange) -> (Vec<Atom>, Vec<Block>, reading::Parsed) {
     let n_lines: usize = f.hunks.iter().map(|h| h.lines.len()).sum();
-    let parsed = suggest::parse(f);
+    let parsed = reading::parse(f);
     if f.whole || is_lockfile(&f.path) || n_lines > MAX_LINES {
-        return (Vec::new(), vec![whole_block(ctx, fi, f, &parsed)]);
+        return (Vec::new(), vec![whole_block(ctx, fi, f, &parsed)], parsed);
     }
     let hunks = realigned(f, &parsed);
     let old_path = f.old_path.as_deref().unwrap_or(&f.path);
@@ -496,10 +505,10 @@ fn build_file(ctx: &RepoCtx, fi: usize, f: &FileChange) -> (Vec<Atom>, Vec<Block
         };
         fill_idents(&mut b, &atoms);
         b.kind = classify(&b, f, &atoms);
-        return (atoms, vec![b]);
+        return (atoms, vec![b], parsed);
     }
     let blocks = symbol_blocks(fi, f, &parsed, &atoms, &ids, &hunk_of);
-    (atoms, blocks)
+    (atoms, blocks, parsed)
 }
 
 /// Names a line refers to: from the whole file's grammar or lexer when it was read, otherwise
@@ -521,11 +530,11 @@ fn fill_idents(b: &mut Block, atoms: &[Atom]) {
 }
 
 /// One block for a whole file (binary, lock file, mode change, too large).
-fn whole_block(ctx: &RepoCtx, fi: usize, f: &FileChange, parsed: &suggest::Parsed) -> Block {
+fn whole_block(ctx: &RepoCtx, fi: usize, f: &FileChange, parsed: &reading::Parsed) -> Block {
     let mut t = Touched::default();
     if !is_lockfile(&f.path) {
         for h in &f.hunks {
-            t.merge(&suggest::touched(parsed, h));
+            t.merge(&reading::touched(parsed, h));
         }
     }
     let size = std::fs::metadata(ctx.path().join(&f.path))
@@ -598,7 +607,7 @@ fn whole_block(ctx: &RepoCtx, fi: usize, f: &FileChange, parsed: &suggest::Parse
 fn symbol_blocks(
     fi: usize,
     f: &FileChange,
-    parsed: &suggest::Parsed,
+    parsed: &reading::Parsed,
     atoms: &[Atom],
     ids: &[usize],
     hunk_of: &[usize],
@@ -615,7 +624,7 @@ fn symbol_blocks(
             } else {
                 (&parsed.new, &parsed.old_names, a.new_no.unwrap_or(0))
             };
-            let c = suggest::chain(syms, line);
+            let c = reading::chain(syms, line);
             if let Some(s) = c.last()
                 && s.start == line
                 && other.contains(&s.name)
@@ -771,7 +780,7 @@ fn symbol_blocks(
 fn make_block(
     fi: usize,
     f: &FileChange,
-    parsed: &suggest::Parsed,
+    parsed: &reading::Parsed,
     atoms: &[Atom],
     list: Vec<usize>,
     symbol: String,
@@ -1152,13 +1161,29 @@ fn hunks_of(ops: &[Op], old: &[&str], new: &[&str], old_ends: bool, new_ends: bo
     out
 }
 
+/// The hunks that turn one text into another.
+pub(super) fn hunks_between(old: &str, new: &str) -> Vec<Hunk> {
+    let ((old, old_ends), (new, new_ends)) = (reading::split_lines(old), reading::split_lines(new));
+    let mut ops: Vec<Op> = Vec::new();
+    for d in similar::capture_diff_slices(similar::Algorithm::Myers, &old, &new) {
+        let (o, n) = (d.old_range(), d.new_range());
+        if d.tag() == similar::DiffTag::Equal {
+            ops.extend(o.zip(n).map(|(o, n)| Op::Eq(o + 1, n + 1)));
+        } else {
+            ops.extend(o.map(|o| Op::Del(o + 1)));
+            ops.extend(n.map(|n| Op::Ins(n + 1)));
+        }
+    }
+    hunks_of(&ops, &old, &new, old_ends, new_ends)
+}
+
 /// The file's hunks, realigned so added and removed symbols are complete.
-fn realigned(f: &FileChange, parsed: &suggest::Parsed) -> Vec<Hunk> {
+fn realigned(f: &FileChange, parsed: &reading::Parsed) -> Vec<Hunk> {
     if f.status != Status::Modified || (parsed.old.is_empty() && parsed.new.is_empty()) {
         return f.hunks.clone();
     }
-    let (old, old_ends) = suggest::split_lines(&f.old_text);
-    let (new, new_ends) = suggest::split_lines(&f.new_text);
+    let (old, old_ends) = reading::split_lines(&f.old_text);
+    let (new, new_ends) = reading::split_lines(&f.new_text);
     let ops = script_of(&f.hunks, old.len());
     let ins = ops
         .iter()
@@ -1186,7 +1211,7 @@ fn realigned(f: &FileChange, parsed: &suggest::Parsed) -> Vec<Hunk> {
 
 /// The old text with the given atoms (all of one file) applied. Any subset can be applied.
 pub fn apply(old: &str, atoms: &[&Atom]) -> String {
-    let (lines, ends) = suggest::split_lines(old);
+    let (lines, ends) = reading::split_lines(old);
     let mut sorted: Vec<&&Atom> = atoms.iter().collect();
     sorted.sort_by_key(|a| (a.at, a.removal, a.seq));
     let last = lines.len().saturating_sub(1);
@@ -1297,7 +1322,7 @@ export function highlightMatch(s: string) {
             old_text: old.into(),
             new_text: new.into(),
         };
-        let parsed = suggest::parse(&f);
+        let parsed = reading::parse(&f);
         let hunks = realigned(&f, &parsed);
         let shape: Vec<(u32, u32, u32, u32)> = hunks
             .iter()
@@ -1306,7 +1331,16 @@ export function highlightMatch(s: string) {
         assert_eq!(shape, [(2, 1, 2, 1), (3, 0, 4, 4)]);
         assert_eq!(hunks[1].lines.last().unwrap().text, "}");
         let all: Vec<&Hunk> = hunks.iter().collect();
-        assert_eq!(suggest::apply_hunks(old, &all), new);
+        assert_eq!(reading::apply_hunks(old, &all), new);
+    }
+
+    #[test]
+    fn hunks_between_two_texts() {
+        let (old, new) = ("a\nb\nc\nd\n", "a\nB\nc\nd\ne\n");
+        let hunks = hunks_between(old, new);
+        assert_eq!(hunks.len(), 2);
+        let all: Vec<&Hunk> = hunks.iter().collect();
+        assert_eq!(reading::apply_hunks(old, &all), new);
     }
 
     #[test]

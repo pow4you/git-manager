@@ -9,6 +9,7 @@ mod evidence;
 mod execute;
 mod messages;
 mod placement;
+mod renames;
 mod split;
 mod units;
 
@@ -17,12 +18,13 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 pub use execute::{LaneChoice, PlannedCommit};
+pub use messages::Suggestion;
 pub use placement::{BranchSuggestion, Lane};
 pub use units::Kind;
 
 use crate::core::repo_ctx::RepoCtx;
 use crate::services::changes::{DiffLine, Hunk};
-use crate::services::changes::suggest::{self, EMPTY_TREE, FileChange, Status, Suggestion};
+use crate::services::changes::reading::{self, EMPTY_TREE, FileChange, Status};
 use units::Changes;
 
 /// A changed line of a block. `id` is empty for lines of whole-file blocks, which cannot be
@@ -177,7 +179,7 @@ fn staged_anything(ctx: &RepoCtx) -> bool {
 /// The changes against HEAD: what is staged when anything is, otherwise everything uncommitted,
 /// untracked files included.
 fn read_changes(ctx: &RepoCtx, everything: bool) -> Result<(String, bool, Vec<FileChange>), String> {
-    let head = suggest::head_rev(ctx);
+    let head = reading::head_rev(ctx);
     let staged = !everything && staged_anything(ctx);
     let mut args = vec!["-c", "core.quotepath=off", "diff"];
     if staged {
@@ -185,7 +187,7 @@ fn read_changes(ctx: &RepoCtx, everything: bool) -> Result<(String, bool, Vec<Fi
     }
     args.extend([head.as_str(), "-U0", "--no-renames", "--no-color", "--no-ext-diff"]);
     let patch = ctx.run(&args)?;
-    let mut files = suggest::read_patch(ctx, &patch, &head)?;
+    let mut files = reading::read_patch(ctx, &patch, &head)?;
     if !staged {
         let untracked = ctx.run(
             &["-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "-z"],
@@ -221,17 +223,25 @@ fn read_changes(ctx: &RepoCtx, everything: bool) -> Result<(String, bool, Vec<Fi
     Ok((head, staged, files))
 }
 
+/// The changes cut into blocks: what is staged, or everything when nothing is (or `everything`).
+fn read(ctx: &RepoCtx, everything: bool) -> Result<(String, Changes), String> {
+    let (head, staged, files) = read_changes(ctx, everything)?;
+    let renames = renames::find(ctx, &files, &head, staged);
+    let mut ch = units::read(ctx, files);
+    ch.staged = staged;
+    ch.renames = renames;
+    Ok((head, ch))
+}
+
 /// The changes to plan: what is staged, or everything when nothing is.
 fn load(ctx: &RepoCtx) -> Result<(String, Changes), String> {
     load_from(ctx, false)
 }
 
-/// The changes to plan: what is staged, or everything when nothing is (or `everything`).
+/// [`read`], with the index as it is now, to write commits from it.
 fn load_from(ctx: &RepoCtx, everything: bool) -> Result<(String, Changes), String> {
-    let (head, staged, files) = read_changes(ctx, everything)?;
-    let mut ch = units::read(ctx, files);
-    ch.staged = staged;
-    if staged {
+    let (head, mut ch) = read(ctx, everything)?;
+    if ch.staged {
         let listed = ctx.run(&["-c", "core.quotepath=off", "ls-files", "-s", "-z"])?;
         for rec in listed.split('\0') {
             if let Some((meta, path)) = rec.split_once('\t') {
@@ -327,7 +337,7 @@ pub fn propose(ctx: &RepoCtx, opts: &Options) -> Result<Plan, String> {
     } else {
         split::split(&ch, &edges)
     };
-    let mut messages: Vec<Suggestion> = split.commits.iter().map(|set| messages::message(&ch, set)).collect();
+    let mut messages: Vec<Suggestion> = split.commits.iter().map(|set| messages::message(ctx, &ch, set)).collect();
     // The typed summary goes to the commit with the most changed lines.
     let typed = opts.message.trim();
     if !typed.is_empty()
@@ -400,10 +410,25 @@ pub fn propose(ctx: &RepoCtx, opts: &Options) -> Result<Plan, String> {
     })
 }
 
+/// The message for everything that is staged: what Suggest fills in, and what Commit writes when
+/// the summary is empty.
+pub fn message_for_staged(ctx: &RepoCtx) -> Result<Suggestion, String> {
+    const NOTHING: &str = "Stage some changes first.";
+    if !staged_anything(ctx) {
+        return Err(NOTHING.into());
+    }
+    let (_, ch) = read(ctx, false)?;
+    if !ch.staged || ch.blocks.is_empty() {
+        return Err(NOTHING.into());
+    }
+    let all: Vec<usize> = (0..ch.blocks.len()).collect();
+    Ok(messages::message(ctx, &ch, &all))
+}
+
 /// The message suggested for some blocks and lines, for a commit edited by hand. Line ids count
 /// for the block they belong to.
 pub fn message_for(ctx: &RepoCtx, ids: &[String]) -> Result<Suggestion, String> {
-    let (_, ch) = load(ctx)?;
+    let (_, ch) = read(ctx, false)?;
     let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
     let mut members: Vec<usize> = Vec::new();
     for (i, b) in ch.blocks.iter().enumerate() {
@@ -412,7 +437,7 @@ pub fn message_for(ctx: &RepoCtx, ids: &[String]) -> Result<Suggestion, String> 
             members.push(i);
         }
     }
-    Ok(messages::message(&ch, &members))
+    Ok(messages::message(ctx, &ch, &members))
 }
 
 /// Stage the first commit the split would make, from every uncommitted change, replacing what is

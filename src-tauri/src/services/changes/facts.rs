@@ -3,8 +3,8 @@
 //! loses, values changed in place, and for data and style blocks the settings added or dropped.
 //!
 //! Read from Pygments' tokens (see `symbols::tokens`), so every language with a lexer gets the
-//! same facts without rules per language. Facts describe what changed, never why. `suggest`
-//! words them into descriptions; they stay data so a language model can word them later.
+//! same facts without rules per language. Facts describe what changed, never why. The
+//! engine's `messages` words them into descriptions; they stay data so a language model can word them later.
 
 use std::collections::HashSet;
 

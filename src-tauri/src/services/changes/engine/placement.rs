@@ -19,7 +19,7 @@ use serde::Serialize;
 use crate::core::repo_ctx::RepoCtx;
 use super::evidence::{self, CommitFoot, Footprint, builds_on, related};
 use crate::core::repo_state::current_branch;
-use crate::services::changes::suggest::Groups;
+use crate::services::changes::reading::Groups;
 use crate::services::branches;
 use crate::services::branches::{branching, nesting};
 

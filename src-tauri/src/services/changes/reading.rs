@@ -1,15 +1,10 @@
-//! Rule-based commit messages: a diff is read file by file, each changed line is mapped to the
-//! definition around it (see `symbols`), and templates turn the result into a summary line
-//! and a per-file description.
+//! Reading a diff: its files with their text on both sides, and which definitions the changed
+//! lines belong to (see `symbols`). The commit engine works on what this finds.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use rayon::prelude::*;
-use serde::Serialize;
-
 use crate::core::repo_ctx::RepoCtx;
 use crate::services::changes::{Hunk, parse_diff};
-use crate::services::changes::facts::{self, Fact};
 use crate::services::changes::symbols::{self, Symbol};
 
 /// Git's empty tree, the base for a repository without commits.
@@ -17,16 +12,6 @@ pub const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 /// Files larger than this are not parsed for symbols.
 const MAX_PARSE: usize = 512 * 1024;
-
-/// A suggested commit message.
-#[derive(Serialize, Debug, Clone, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Suggestion {
-    /// The summary line.
-    pub summary: String,
-    /// The description; may be empty.
-    pub description: String,
-}
 
 /// What a diff does to a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,8 +58,6 @@ pub struct Touched {
     pub uses: BTreeSet<String>,
     /// Plain names of added or changed definitions that other files can use.
     pub public: BTreeSet<String>,
-    /// What changed inside definitions changed in place (see `facts`), by name.
-    pub facts: Vec<(String, Vec<Fact>)>,
     /// The names of all of them, in order of appearance.
     pub seen: Vec<String>,
 }
@@ -485,51 +468,7 @@ pub fn touched(p: &Parsed, h: &Hunk) -> Touched {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Messages
-
-/// What a commit does to one file, the input of the templates.
-#[derive(Debug, Clone)]
-pub struct FileSummary {
-    /// The path after the change.
-    pub path: String,
-    /// The path before a rename.
-    pub old_path: Option<String>,
-    /// Added, deleted, modified or renamed.
-    pub status: Status,
-    /// What it does to definitions.
-    pub touched: Touched,
-}
-
-/// What a change does to one file, over all its hunks.
-pub fn summarize(f: &FileChange) -> FileSummary {
-    let p = parse(f);
-    let mut t = Touched::default();
-    for h in &f.hunks {
-        t.merge(&touched(&p, h));
-    }
-    let names: Vec<String> = t.changed.iter().map(|(_, n)| n.clone()).collect();
-    t.facts = facts::changed(
-        f.old_path.as_deref().unwrap_or(&f.path),
-        &f.old_text,
-        &p.old,
-        &f.path,
-        &f.new_text,
-        &p.new,
-        &f.hunks,
-        &names,
-    );
-    FileSummary {
-        path: f.path.clone(),
-        old_path: f.old_path.clone(),
-        status: f.status,
-        touched: t,
-    }
-}
-
-/// The longest summary line a suggestion uses.
-const SUMMARY_MAX: usize = 72;
-/// The most lines in a description.
-const DESCRIBE_MAX: usize = 25;
+// Paths and names
 
 /// The last part of a path, `/` or `\` separated.
 pub(crate) fn file_name(path: &str) -> &str {
@@ -541,19 +480,6 @@ pub fn dir_of(path: &str) -> &str {
     path.rfind('/').map(|i| &path[..i]).unwrap_or("")
 }
 
-/// The topic of a file for summaries: its stem, or its folder for generic names.
-pub(crate) fn topic(path: &str) -> String {
-    let stem = symbols::stem(path);
-    if matches!(
-        stem.to_ascii_lowercase().as_str(),
-        "index" | "mod" | "main" | "lib" | "__init__" | "style" | "styles"
-    ) && let Some(d) = dir_of(path).rsplit('/').next().filter(|d| !d.is_empty())
-    {
-        return d.to_string();
-    }
-    stem.to_string()
-}
-
 /// "a", "a and b", "a, b and c".
 pub(crate) fn and_list(items: &[String]) -> String {
     match items {
@@ -563,313 +489,8 @@ pub(crate) fn and_list(items: &[String]) -> String {
     }
 }
 
-/// `n` definitions of a kind, e.g. `2 functions`, `3 classes`.
-fn plural(kind: &str, n: usize) -> String {
-    let one = if kind.is_empty() { "definition" } else { kind };
-    if n == 1 {
-        one.to_string()
-    } else if ["s", "x", "ch", "sh"].iter().any(|e| one.ends_with(e)) {
-        format!("{one}es")
-    } else {
-        format!("{one}s")
-    }
-}
-
-/// Names when they are few and short, otherwise a count ("4 functions").
-fn names_phrase(list: &[(&'static str, String)], limit: usize) -> String {
-    let names: Vec<String> = list.iter().map(|(_, n)| n.clone()).collect();
-    let joined = and_list(&names);
-    if names.len() <= 3 && joined.len() <= limit {
-        return joined;
-    }
-    let kind = list[0].0;
-    let same = list.iter().all(|(k, _)| *k == kind);
-    format!(
-        "{} {}",
-        list.len(),
-        plural(if same { kind } else { "" }, list.len())
-    )
-}
-
-/// `s` when it fits in a summary line.
-fn fits(s: String) -> Option<String> {
-    (s.len() <= SUMMARY_MAX).then_some(s)
-}
-
-/// The summary line for a change to one file.
-fn single_summary(f: &FileSummary) -> String {
-    let name = file_name(&f.path);
-    let t = &f.touched;
-    match f.status {
-        Status::Added => return format!("Add {name}"),
-        Status::Deleted => return format!("Remove {name}"),
-        Status::Renamed => {
-            let old = f.old_path.as_deref().unwrap_or("");
-            return if file_name(old) == name {
-                let dir = dir_of(&f.path);
-                format!(
-                    "Move {name} to {}",
-                    if dir.is_empty() {
-                        "the top folder"
-                    } else {
-                        dir
-                    }
-                )
-            } else {
-                format!("Rename {} to {name}", file_name(old))
-            };
-        }
-        Status::Modified => {}
-    }
-    let room = SUMMARY_MAX.saturating_sub(name.len() + 12);
-    let (a, c, r) = (
-        !t.added.is_empty(),
-        !t.changed.is_empty(),
-        !t.removed.is_empty(),
-    );
-    let tried = match (a, c, r) {
-        (true, false, false) => fits(format!("Add {} to {name}", names_phrase(&t.added, room))),
-        (false, true, false) => fits(format!(
-            "Update {} in {name}",
-            names_phrase(&t.changed, room)
-        )),
-        (false, false, true) => fits(format!(
-            "Remove {} from {name}",
-            names_phrase(&t.removed, room)
-        )),
-        (true, true, false) => fits(format!(
-            "Add {} and update {} in {name}",
-            names_phrase(&t.added, room / 2),
-            names_phrase(&t.changed, room / 2)
-        )),
-        _ => None,
-    };
-    tried.unwrap_or_else(|| format!("Update {name}"))
-}
-
-/// The summary line for a change to several files.
-fn multi_summary(files: &[FileSummary]) -> String {
-    let n = files.len();
-    let names: Vec<String> = files
-        .iter()
-        .map(|f| file_name(&f.path).to_string())
-        .collect();
-    let common = {
-        let mut dir = dir_of(&files[0].path).to_string();
-        for f in files {
-            while !dir.is_empty()
-                && !(f.path.starts_with(&dir) && f.path[dir.len()..].starts_with('/'))
-            {
-                dir = dir_of(&dir).to_string();
-            }
-        }
-        dir
-    };
-    let all = |s: Status| files.iter().all(|f| f.status == s);
-    for (status, verb) in [(Status::Added, "Add"), (Status::Deleted, "Remove")] {
-        if all(status) {
-            if let Some(s) = fits(format!("{verb} {}", and_list(&names))).filter(|_| n <= 3) {
-                return s;
-            }
-            return if common.is_empty() {
-                format!("{verb} {n} files")
-            } else {
-                format!("{verb} {n} files in {common}")
-            };
-        }
-    }
-    // One file adds definitions, the rest only change existing code.
-    let adders: Vec<&FileSummary> = files
-        .iter()
-        .filter(|f| !f.touched.added.is_empty() && f.status == Status::Modified)
-        .collect();
-    if adders.len() == 1
-        && files
-            .iter()
-            .all(|f| f.status == Status::Modified && f.touched.removed.is_empty())
-        && let Some(s) = {
-            let a = adders[0];
-            let others: Vec<String> = files
-                .iter()
-                .filter(|f| f.path != a.path)
-                .map(|f| topic(&f.path))
-                .collect::<BTreeSet<_>>()
-                .into_iter()
-                .collect();
-            let others = if others.len() <= 2 {
-                and_list(&others)
-            } else {
-                format!("{} more files", n - 1)
-            };
-            fits(format!(
-                "Add {} to {}, update {others}",
-                names_phrase(&a.touched.added, 30),
-                file_name(&a.path)
-            ))
-        }
-    {
-        return s;
-    }
-    let mut topics: Vec<String> = Vec::new();
-    for f in files {
-        let t = topic(&f.path);
-        if !topics.contains(&t) {
-            topics.push(t);
-        }
-    }
-    if n <= 2
-        && topics.len() == n
-        && let Some(s) = fits(format!("Update {}", and_list(&names)))
-    {
-        return s;
-    }
-    if topics.len() <= 2
-        && let Some(s) = fits(format!("Update {} ({n} files)", and_list(&topics)))
-    {
-        return s;
-    }
-    if !common.is_empty() {
-        return format!("Update {common} ({n} files)");
-    }
-    fits(format!(
-        "Update {}, {} and {} more ({n} files)",
-        topics[0],
-        topics[1],
-        topics.len() - 2
-    ))
-    .unwrap_or_else(|| format!("Update {n} files"))
-}
-
-/// Up to six names joined with commas, then how many more.
-fn list_names(list: &[(&'static str, String)]) -> String {
-    const SHOW: usize = 6;
-    let mut names: Vec<String> = list.iter().take(SHOW).map(|(_, n)| n.clone()).collect();
-    if list.len() > SHOW {
-        names.push(format!("{} more", list.len() - SHOW));
-        return names.join(", ");
-    }
-    names.join(", ")
-}
-
-/// The description lines for one file: one for each definition, in order of appearance.
-fn describe(f: &FileSummary) -> Vec<String> {
-    let t = &f.touched;
-    let line = |what: &str| format!("- {}: {what}", f.path);
-    let mut out: Vec<String> = Vec::new();
-    match f.status {
-        Status::Added if t.added.is_empty() => return vec![line("new file")],
-        Status::Added => return vec![line(&format!("new file with {}", list_names(&t.added)))],
-        Status::Deleted => return vec![line("deleted")],
-        Status::Renamed => out.push(line(&format!(
-            "renamed from {}",
-            f.old_path.as_deref().unwrap_or("?")
-        ))),
-        Status::Modified => {}
-    }
-    let has = |list: &[(&'static str, String)], name: &str| list.iter().any(|(_, n)| n == name);
-    let mut names: Vec<&String> = t.seen.iter().collect();
-    for (_, n) in t.added.iter().chain(&t.changed).chain(&t.removed) {
-        if !names.contains(&n) {
-            names.push(n);
-        }
-    }
-    for name in names {
-        if has(&t.added, name) {
-            out.push(line(&format!("{name} (new)")));
-        } else if has(&t.removed, name) {
-            out.push(line(&format!("{name} (removed)")));
-        } else if let Some((_, list)) = t.facts.iter().find(|(n, _)| n == name) {
-            const SHOW: usize = 3;
-            let mut words: Vec<String> = list.iter().take(SHOW).map(facts::word).collect();
-            if list.len() > SHOW {
-                words.push(format!("{} more", list.len() - SHOW));
-            }
-            out.push(line(&format!("{name} {}", words.join(", "))));
-        } else if has(&t.changed, name) {
-            out.push(line(&format!("{name} (changed)")));
-        }
-    }
-    if out.is_empty() {
-        out.push(line("changed"));
-    }
-    out
-}
-
-/// The description lines of all files; past [`DESCRIBE_MAX`] it says how many are left out.
-fn description(files: &[FileSummary]) -> String {
-    let mut lines: Vec<String> = files.iter().flat_map(describe).collect();
-    if lines.len() > DESCRIBE_MAX {
-        let more = lines.len() - DESCRIBE_MAX + 1;
-        lines.truncate(DESCRIBE_MAX - 1);
-        lines.push(format!("- and {more} more"));
-    }
-    lines.join("\n")
-}
-
-/// Summary line and description for a set of file changes.
-pub fn message(files: &[FileSummary]) -> Suggestion {
-    match files {
-        [] => Suggestion {
-            summary: String::new(),
-            description: String::new(),
-        },
-        [f] => {
-            let summary = single_summary(f);
-            let t = &f.touched;
-            let all_named = t
-                .added
-                .iter()
-                .chain(&t.changed)
-                .chain(&t.removed)
-                .all(|(_, n)| summary.contains(n.as_str()));
-            let description = if f.status != Status::Renamed
-                && t.facts.is_empty()
-                && (all_named
-                    || matches!(f.status, Status::Added | Status::Deleted) && t.added.is_empty())
-            {
-                String::new()
-            } else {
-                description(files)
-            };
-            Suggestion {
-                summary,
-                description,
-            }
-        }
-        _ => Suggestion {
-            summary: multi_summary(files),
-            description: description(files),
-        },
-    }
-}
-
-/// A message for what is staged.
-pub fn suggest_staged(ctx: &RepoCtx) -> Result<Suggestion, String> {
-    let head = head_rev(ctx);
-    let mut args = vec![
-        "-c",
-        "core.quotepath=off",
-        "diff",
-        "--cached",
-        "-M",
-        "-U0",
-        "--no-color",
-        "--no-ext-diff",
-    ];
-    if head == EMPTY_TREE {
-        args.push(EMPTY_TREE);
-    }
-    let patch = ctx.run(&args)?;
-    let files = read_patch(ctx, &patch, &head)?;
-    if files.is_empty() {
-        return Err("Stage some changes first.".into());
-    }
-    let read: Vec<FileSummary> = ctx.compute(|| files.par_iter().map(summarize).collect());
-    Ok(message(&read))
-}
-
 // ---------------------------------------------------------------------------------------------
-// Grouping helpers shared by the split proposal and the branch suggestion.
+// Grouping, shared by the split proposal and the branch suggestion.
 
 /// Union-find over indexes.
 pub struct Groups(Vec<usize>);
@@ -976,132 +597,6 @@ mod tests {
         assert!(reaches("src/changes.rs", "src/repo.rs", true));
     }
 
-    fn fs(
-        path: &str,
-        status: Status,
-        added: &[&str],
-        changed: &[&str],
-        removed: &[&str],
-    ) -> FileSummary {
-        let l = |v: &[&str]| v.iter().map(|n| ("function", n.to_string())).collect();
-        FileSummary {
-            path: path.into(),
-            old_path: None,
-            status,
-            touched: Touched {
-                added: l(added),
-                changed: l(changed),
-                removed: l(removed),
-                ..Default::default()
-            },
-        }
-    }
-
-    #[test]
-    fn single_file_summaries() {
-        let m = message(&[fs(
-            "src/search.ts",
-            Status::Modified,
-            &["highlightMatch"],
-            &[],
-            &[],
-        )]);
-        assert_eq!(m.summary, "Add highlightMatch to search.ts");
-        assert_eq!(m.description, "");
-        let m = message(&[fs(
-            "src/search.ts",
-            Status::Modified,
-            &[],
-            &["search", "rank"],
-            &[],
-        )]);
-        assert_eq!(m.summary, "Update search and rank in search.ts");
-        let m = message(&[fs(
-            "src/search.ts",
-            Status::Modified,
-            &["a1x", "b1x", "c1x", "d1x"],
-            &[],
-            &[],
-        )]);
-        assert_eq!(m.summary, "Add 4 functions to search.ts");
-        assert_eq!(
-            m.description,
-            "- src/search.ts: a1x (new)\n- src/search.ts: b1x (new)\n- src/search.ts: c1x (new)\n- src/search.ts: d1x (new)"
-        );
-        let m = message(&[fs(
-            "src/search.ts",
-            Status::Modified,
-            &["open"],
-            &[],
-            &["close"],
-        )]);
-        assert_eq!(m.summary, "Update search.ts");
-        assert_eq!(m.description, "- src/search.ts: open (new)\n- src/search.ts: close (removed)");
-        assert_eq!(
-            message(&[fs("a/New.vue", Status::Added, &[], &[], &[])]).summary,
-            "Add New.vue"
-        );
-        assert_eq!(
-            message(&[fs("README.md", Status::Modified, &[], &[], &[])]).summary,
-            "Update README.md"
-        );
-    }
-
-    #[test]
-    fn a_long_description_ends_with_how_many_lines_are_left() {
-        let names: Vec<String> = (0..30).map(|i| format!("part{i}")).collect();
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        let m = message(&[fs("src/a.ts", Status::Modified, &names, &[], &[])]);
-        let lines: Vec<&str> = m.description.lines().collect();
-        assert_eq!(lines.len(), DESCRIBE_MAX);
-        assert_eq!(lines[23], "- src/a.ts: part23 (new)");
-        assert_eq!(lines[24], "- and 6 more");
-    }
-
-    #[test]
-    fn multi_file_summaries() {
-        let m = message(&[
-            fs("src/search.ts", Status::Modified, &[], &["search"], &[]),
-            fs("src/search.test.ts", Status::Modified, &[], &[], &[]),
-            fs("src/Footer.vue", Status::Modified, &[], &["template"], &[]),
-        ]);
-        assert_eq!(m.summary, "Update search and Footer (3 files)");
-        assert_eq!(m.description.lines().count(), 3);
-        let m = message(&[
-            fs(
-                "src/search.ts",
-                Status::Modified,
-                &["highlightMatch"],
-                &[],
-                &[],
-            ),
-            fs("src/SearchBox.vue", Status::Modified, &[], &["pick"], &[]),
-        ]);
-        assert_eq!(
-            m.summary,
-            "Add highlightMatch to search.ts, update SearchBox"
-        );
-        let m = message(&[
-            fs("a.ts", Status::Modified, &[], &[], &[]),
-            fs("b.ts", Status::Modified, &[], &[], &[]),
-        ]);
-        assert_eq!(m.summary, "Update a.ts and b.ts");
-        let m = message(&[
-            fs("src/x/a.ts", Status::Added, &[], &[], &[]),
-            fs("src/x/b.ts", Status::Added, &[], &[], &[]),
-            fs("src/x/c.ts", Status::Added, &[], &[], &[]),
-            fs("src/x/d.ts", Status::Added, &[], &[], &[]),
-        ]);
-        assert_eq!(m.summary, "Add 4 files in src/x");
-        let m = message(&[
-            fs("src/a/one.ts", Status::Modified, &[], &[], &[]),
-            fs("src/b/two.ts", Status::Modified, &[], &[], &[]),
-            fs("src/c/three.ts", Status::Modified, &[], &[], &[]),
-        ]);
-        assert_eq!(m.summary, "Update src (3 files)");
-        assert_eq!(topic("src/search/index.ts"), "search");
-    }
-
     #[test]
     fn applies_any_subset_of_zero_context_hunks() {
         let patch = "diff --git a/f.txt b/f.txt\nindex 1..2 100644\n--- a/f.txt\n+++ b/f.txt\n@@ -0,0 +1 @@\n+top\n@@ -2 +3 @@\n-b\n+B\n@@ -4,0 +6,2 @@\n+x\n+y\n@@ -5 +7,0 @@\n-e\n";
@@ -1155,9 +650,5 @@ mod tests {
         let t1 = touched(&p, &hunks[1]);
         assert_eq!(t1.added, [("function", "helper".to_string())]);
         assert_eq!(t1.defines(), ["helper"]);
-        assert_eq!(
-            message(&[summarize(&f)]).summary,
-            "Add helper and update a in s.ts"
-        );
     }
 }

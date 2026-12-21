@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::evidence::{Edge, Why, is_aside};
 use super::units::{Changes, Kind};
-use crate::services::changes::suggest::{Groups, and_list, dir_of, file_name, is_test, tested_stem};
+use crate::services::changes::reading::{Groups, and_list, dir_of, file_name, is_test, tested_stem};
 use crate::services::changes::symbols;
 
 /// How the blocks were grouped.
@@ -407,7 +407,7 @@ pub fn name_uses(ch: &Changes) -> Vec<BTreeMap<String, Vec<usize>>> {
                     .copied()
                     .filter(|&j| {
                         let d = &ch.blocks[j];
-                        j != i && crate::services::changes::suggest::reaches(&b.path, &d.path, d.touched.public.contains(n))
+                        j != i && crate::services::changes::reading::reaches(&b.path, &d.path, d.touched.public.contains(n))
                     })
                     .collect();
                 if !by.is_empty() {
