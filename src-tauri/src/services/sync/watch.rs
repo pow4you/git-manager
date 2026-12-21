@@ -4,8 +4,9 @@
 //! One watcher at a time, on the work tree and the git directory. Events are gathered for 150 ms
 //! after the last one (at most 1 s while they keep coming), then sorted:
 //! - refs: `HEAD`, `refs/`, `packed-refs`, operation files such as `MERGE_HEAD` or `rebase-merge/`.
-//!   The app reloads branches, history and changes.
-//! - work tree: files outside the git directory, and the index. The app reloads changes only.
+//! - work tree: files outside the git directory, and the index.
+//!
+//! What that means for the window is in [`look`](super::look).
 //!
 //! Ignored: `objects/`, `logs/`, `hooks/` and lock files in the git directory, and work-tree paths
 //! that `.gitignore` excludes (`git check-ignore`), so builds in `target/` or `node_modules/` do not
@@ -17,7 +18,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
 
@@ -28,11 +28,9 @@ const MAX_WAIT: Duration = Duration::from_secs(1);
 /// Work-tree paths checked against `.gitignore` per batch; past this the batch counts as a change.
 const MAX_CHECKED: usize = 2000;
 
-/// What changed in a repository; the app sends it as the `repo-changed` event.
-#[derive(Serialize, Clone, Debug, Default, PartialEq)]
-#[serde(rename_all = "camelCase")]
+/// What changed in the repository.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Change {
-    pub repo: String,
     /// Branches, HEAD or an operation's state changed.
     pub refs: bool,
     /// Files or the index changed.
@@ -92,12 +90,9 @@ fn not_ignored(ctx: &RepoCtx, paths: Vec<String>) -> Vec<String> {
 }
 
 /// Sorts one batch of changed paths into a change to report, if any.
-fn summarize(repo: &str, ctx: &RepoCtx, git_dir: &Path, paths: &[PathBuf]) -> Option<Change> {
+fn summarize(ctx: &RepoCtx, git_dir: &Path, paths: &[PathBuf]) -> Option<Change> {
     let work = ctx.path();
-    let mut change = Change {
-        repo: repo.to_string(),
-        ..Change::default()
-    };
+    let mut change = Change::default();
     let mut files = Vec::new();
     for p in paths {
         match classify(p, work, git_dir) {
@@ -168,7 +163,7 @@ impl RepoWatcher {
                         break;
                     }
                 }
-                if let Some(change) = summarize(&repo, &ctx, &git_dir, &paths) {
+                if let Some(change) = summarize(&ctx, &git_dir, &paths) {
                     on_change(change);
                 }
             }
@@ -253,12 +248,12 @@ mod tests {
         std::fs::write(work.join(".gitignore"), "target/\n*.log\n").unwrap();
         let g = work.join(".git");
         let only_ignored = [work.join("target/debug/app"), work.join("run.log")];
-        assert_eq!(summarize("r", &RepoCtx::open(&work), &g, &only_ignored), None);
+        assert_eq!(summarize(&RepoCtx::open(&work), &g, &only_ignored), None);
         let mixed = [work.join("target/debug/app"), work.join("src/lib.rs")];
-        let c = summarize("r", &RepoCtx::open(&work), &g, &mixed).unwrap();
+        let c = summarize(&RepoCtx::open(&work), &g, &mixed).unwrap();
         assert!(c.worktree && !c.refs);
         let refs = [g.join("refs/heads/main")];
-        assert!(summarize("r", &RepoCtx::open(&work), &g, &refs).unwrap().refs);
+        assert!(summarize(&RepoCtx::open(&work), &g, &refs).unwrap().refs);
     }
 
     #[test]

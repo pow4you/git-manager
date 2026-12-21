@@ -26,8 +26,10 @@ export const useRepoStore = defineStore("repo", () => {
   const files = ref<FileStatus[]>([]);
   const stashes = ref<Stash[]>([]);
   const op = ref<OperationState | null>(null);
-  /** Bumped on every refresh so open diffs reload too. */
+  /** Goes up whenever the files were looked at again, so open diffs reload too. */
   const version = ref(0);
+  /** Goes up when everything was looked at again: the lists that are not saved follow it (worktrees, tags on the remotes, the Archive). */
+  const checked = ref(0);
   const loading = ref(false);
   const fetching = ref(false);
   /** An action started from the toolbar or a bar is running. */
@@ -125,6 +127,7 @@ export const useRepoStore = defineStore("repo", () => {
     stashes,
     op,
     version,
+    checked,
     loading,
     fetching,
     busy,

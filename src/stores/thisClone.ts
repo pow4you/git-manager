@@ -5,7 +5,7 @@ import type { CloneState } from "@/gateway/repositories";
 /**
  * What the open repository holds less of than the whole repository (a shallow, partial,
  * single-branch or sparse clone), for the This clone part of the sidebar. Plain state; the
- * repositories view-model reads it again after every refresh.
+ * repositories view-model reads it again after every look at the repository.
  */
 export const useThisCloneStore = defineStore("thisClone", () => {
   const state = ref<CloneState | null>(null);

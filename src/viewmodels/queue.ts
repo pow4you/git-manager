@@ -9,7 +9,6 @@ import { t } from "@/i18n";
 import { useNoticesStore } from "@/stores/notices";
 import { useQueueStore } from "@/stores/queue";
 import { useReposStore } from "@/stores/repos";
-import { useSyncVM } from "./sync";
 
 export const useQueueVM = defineStore("queueVM", () => {
   const queue = useQueueStore();
@@ -38,8 +37,6 @@ export const useQueueVM = defineStore("queueVM", () => {
           ? t("queue.ranOne", { label: outcomes[0].label, message: outcomes[0].message })
           : t("queue.ranMany", outcomes.length),
       );
-    const path = repos.current?.path.replace(/\\/g, "/");
-    if (path && outcomes.some((o) => o.repo === path)) await useSyncVM().refresh();
   }
 
   /** Follows the background runner; returns the function that stops listening. */

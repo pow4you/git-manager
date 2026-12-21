@@ -58,9 +58,9 @@ export const useWorktreesVM = defineStore("worktreesVM", () => {
     }
   }
 
-  // A full refresh (new branch info) also reloads the worktrees and their change counts.
+  // With new branch info, and after every look at everything: their change counts are not saved.
   watch(
-    () => repo.branchInfo,
+    () => [repo.branchInfo, repo.checked],
     () => void load(),
   );
 
@@ -194,11 +194,12 @@ export const useWorktreesVM = defineStore("worktreesVM", () => {
     return worktreesApi.addWorktree(current.path, path, start, newBranch);
   }
 
-  /** After New worktree closed: says what happened, reloads, and opens the new worktree when asked. */
+  /** After New worktree closed: says what happened, and opens the new worktree when asked. */
   async function added(message: string, path: string, openAfter: boolean) {
+    notices.clearError();
     notices.say(message);
-    await useSyncVM().refresh();
     if (!openAfter) return;
+    await useSyncVM().settled();
     const made = worktrees.list.find((w) => w.path.replace(/\\/g, "/") === path.replace(/\\/g, "/"));
     await open(made ?? { path, name: path.split(/[\\/]/).pop() ?? path });
   }

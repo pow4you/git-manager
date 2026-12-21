@@ -10,8 +10,9 @@ What every service stands on. No group of its own.
 | `cpu.rs` | A few threads for heavy computing: the graph's layout, and reading code for commit suggestions. |
 | `shared.rs` | What the services remember while the app runs (caches, locks), one struct per service, reached through a context. Replaces statics. |
 | `store/` | The app's databases: `app.db` for what you made, `cache.db` for copies of what git, GitHub, GitLab and the remotes said. |
-| `saved.rs` | Saved answers: what git last said about a repository, so it opens at once. Git is asked again in the background, and the window is told (`state-changed`). |
-| `refs.rs` | One number that changes when a branch, tag, stash, HEAD or the config does. While it is the same, a saved branch list still holds. |
+| `saved.rs` | Saved answers: what git last said about a repository, so it opens at once, each with a version that goes up when the answer changes. |
+| `refs.rs` | One number that changes when a branch, tag, stash, HEAD, a worktree or the config does. While it is the same, a saved branch list still holds. |
+| `touched.rs` | Tells when an action, a fetch or a push has ended, so that the repository is looked at again (`services/sync/look.rs`). |
 | `repo_state.rs` | A repository's own state: the app's folder in `.git`, the checked-out branch, whether a rebase or merge is in progress. |
 | `logging.rs` | The app's log files. |
 | `redact.rs` | Masks tokens and passwords before anything is logged or shown. |

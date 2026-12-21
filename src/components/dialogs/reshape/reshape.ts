@@ -6,7 +6,6 @@ import { useDialogsStore } from "@/stores/dialogs";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 import { errorText } from "@/format";
-import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 
@@ -33,10 +32,9 @@ function create(request: DialogRequest<"reshape">) {
   const close = () => dialogs.close(request);
 
   /** A split stops the rebase so the commit can be redone in parts in Changes. */
-  async function applied(state: OperationState) {
+  function applied(state: OperationState) {
     close();
     useRewriteVM().afterOperation(state);
-    await useSyncVM().refresh();
   }
 
   const plan = ref<Plan | null>(null);
@@ -197,7 +195,7 @@ function create(request: DialogRequest<"reshape">) {
     await run(async () => {
       const { branch, base: onto } = p;
       const state = await useRewriteVM().applyReshape(repoPath, branch, onto, steps(), t("dialogs.reshape.undoLabel", { branch }));
-      await applied(state);
+      applied(state);
     });
   }
 

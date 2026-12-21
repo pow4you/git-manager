@@ -25,7 +25,6 @@ import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { branchPicker } from "./branchPicker";
-import { useSyncVM } from "./sync";
 import { useRewriteVM } from "./rewrite";
 
 export const useBranchesVM = defineStore("branchesVM", () => {
@@ -56,12 +55,6 @@ export const useBranchesVM = defineStore("branchesVM", () => {
   /** A reload's branches. */
   function applyBranchInfo(info: BranchInfo | null) {
     repo.branchInfo = info;
-  }
-
-  /** Reloads the branches only; `still` says whether the answer is still wanted when it comes. */
-  async function reloadBranchInfo(path: string, still: () => boolean = () => true) {
-    const fresh = await branchesApi.listBranches(path);
-    if (still()) repo.branchInfo = fresh.value;
   }
 
   /** The banner's ×: hides the stray commits of this branch tip. */
@@ -195,8 +188,8 @@ export const useBranchesVM = defineStore("branchesVM", () => {
     if (!current) return;
     try {
       await branchesApi.setBranchOff(current.path, branch, on ? null : false);
+      notices.clearError();
       notices.say(t(on ? "operations.branchOff.on" : "operations.branchOff.off", { branch }));
-      await useSyncVM().refresh();
     } catch (e) {
       notices.fail(e);
     }
@@ -326,7 +319,6 @@ export const useBranchesVM = defineStore("branchesVM", () => {
     headLabel,
     loadBranchInfo,
     applyBranchInfo,
-    reloadBranchInfo,
     dismissStray,
     sortMode,
     recent,

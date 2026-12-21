@@ -414,8 +414,9 @@ export function installMockIpc() {
   /** `?locked`: becomes true once Remove lock file was clicked. */
   let lockRemoved = false;
   /**
-   * The reads that the app saves between runs. With `?saved` opening a repository shows an earlier
-   * state first (no uncommitted changes, no stashes), and the true one follows after a second.
+   * The reads that the app saves between runs, with their versions as the backend counts them.
+   * With `?saved` opening a repository shows an earlier state first (no uncommitted changes, no
+   * stashes), and the true one follows after a second.
    */
   const SAVED: Record<string, string> = {
     list_branches: "branches",
@@ -424,12 +425,39 @@ export function installMockIpc() {
     operation_state: "operation",
     stash_list: "stashes",
   };
+  const older = new URLSearchParams(location.search).has("saved");
+  /** The version of each read's answer, and the answer it is of. */
+  const versions = new Map<string, { version: number; text: string }>();
+  let looks = 0;
+  /** Asks for every part again; a part that is different gets the next version. */
+  const look = async (repo: unknown) => {
+    const found: Record<string, number> = {};
+    for (const cmd of Object.keys(SAVED)) {
+      // The work tree row's time is now, and the graph's key never repeats: neither is a change.
+      const text = JSON.stringify(await answer(cmd, { repo, stashes: true, folded: [] }), (k, v) => (k === "time" || k === "key" ? undefined : v));
+      const before = versions.get(cmd);
+      if (before?.text !== text) versions.set(cmd, { version: (before?.version ?? 1) + 1, text });
+      found[SAVED[cmd]] = versions.get(cmd)!.version;
+    }
+    return { look: ++looks, versions: found };
+  };
   const saved = (cmd: string, a: Args, value: unknown) => {
-    const older = new URLSearchParams(location.search).has("saved") && a.since === 0;
-    if (!older) return { version: 2, stale: false, value };
-    const changed = cmd === "working_status" || cmd === "stash_list";
-    setTimeout(() => void emit("state-changed", { repo: a.repo, domain: SAVED[cmd], version: changed ? 2 : 1 }), 1000);
-    return { version: 1, stale: true, value: changed ? [] : value };
+    if (a.since !== 0 || !older) return { version: versions.get(cmd)?.version ?? 2, stale: a.since === 0, value };
+    const earlier = cmd === "working_status" || cmd === "stash_list";
+    return { version: earlier ? 1 : 2, stale: true, value: earlier ? [] : value };
+  };
+  let latest: Awaited<ReturnType<typeof look>> | null = null;
+  /** The open repository, whose changes are told as the backend does: after every command that is none of its reads. */
+  let watched: unknown = null;
+  let telling: ReturnType<typeof setTimeout> | undefined;
+  const tell = () => {
+    clearTimeout(telling);
+    telling = setTimeout(async () => {
+      if (!watched) return;
+      const before = JSON.stringify(latest?.versions);
+      latest = await look(watched);
+      if (JSON.stringify(latest.versions) !== before) void emit("state-changed", { repo: watched, ...latest });
+    }, 50);
   };
   const answer = async (cmd: string, args?: unknown): Promise<unknown> => {
     const a = (args ?? {}) as Args;
@@ -730,7 +758,10 @@ export function installMockIpc() {
       case "background_fetch":
         return false;
       case "watch_repo":
+        watched = a.repo;
+        return null;
       case "unwatch_repo":
+        watched = null;
         return null;
       case "working_status":
         return statusWithLines();
@@ -1383,8 +1414,15 @@ export function installMockIpc() {
   };
   mockIPC(
     async (cmd, args) => {
+      const a = (args ?? {}) as Args;
+      if (cmd === "look_again" || cmd === "settled") {
+        if (older && !latest) await new Promise((done) => setTimeout(done, 1000));
+        return (latest = await look(a.repo));
+      }
       const value = await answer(cmd, args);
-      return cmd in SAVED ? saved(cmd, (args ?? {}) as Args, value) : value;
+      if (cmd in SAVED) return saved(cmd, a, value);
+      tell();
+      return value;
     },
     { shouldMockEvents: true },
   );

@@ -86,6 +86,7 @@ impl Lane {
     fn turn(self: &Arc<Self>) -> Turn {
         Turn {
             lane: self.clone(),
+            after: None,
             _this_thread: PhantomData,
         }
     }
@@ -96,7 +97,18 @@ impl Lane {
 #[must_use = "the turn ends when this is dropped"]
 pub struct Turn {
     lane: Arc<Lane>,
+    /// See [`Turn::then`].
+    after: Option<Box<dyn FnOnce()>>,
     _this_thread: PhantomData<*const ()>,
+}
+
+impl Turn {
+    /// Run `after` once the next one is let in. Not when the thread had the lane before this
+    /// turn: then the action is not over yet, and the turn it began with counts.
+    pub fn then(mut self, after: impl FnOnce() + 'static) -> Self {
+        self.after = Some(Box::new(after));
+        self
+    }
 }
 
 impl Drop for Turn {
@@ -108,6 +120,10 @@ impl Drop for Turn {
                 state.holder = None;
                 state.serving += 1;
                 self.lane.moved.notify_all();
+                drop(state);
+                if let Some(after) = self.after.take() {
+                    after();
+                }
             }
         }
     }

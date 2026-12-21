@@ -1,12 +1,13 @@
 //! Commands of the sync group (`src/gateway/sync.ts`): fetching, pulling, updating from a base, stashes and the file watcher.
 
-use tauri::{AppHandle, Emitter, Runtime, State};
+use tauri::State;
 
 use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
 use crate::services::sync;
 use crate::services::sync::autosync;
+use crate::services::sync::look::{self, Looked};
 
 /// `git fetch --all --prune` for the repository.
 #[tauri::command]
@@ -26,22 +27,33 @@ pub async fn background_fetch(
     blocking(move || autosync::check(&ctx, full)).await
 }
 
-/// Watches the open repository and sends `repo-changed` events; replaces the previous watcher.
+/// The window shows this repository: from here on it is looked at again when the app or something
+/// else changes it, and `state-changed` events follow. Replaces the previous one.
 #[tauri::command]
-pub async fn watch_repo<R: Runtime>(
-    app: AppHandle<R>,
-    services: State<'_, AppServices>,
-    repo: String,
-) -> Result<(), String> {
+pub async fn watch_repo(services: State<'_, AppServices>, repo: String) -> Result<(), String> {
     let (watcher, ctx) = (services.watcher(), services.repo(repo));
-    let changed = move |change| drop(app.emit("repo-changed", change));
-    blocking(move || watcher.start(&ctx, changed)).await
+    blocking(move || look::follow(&watcher, &ctx)).await
 }
 
-/// Stops watching.
+/// The window shows no repository.
 #[tauri::command]
 pub fn unwatch_repo(services: State<'_, AppServices>) {
-    services.watcher().stop();
+    look::follow_none(&services.watcher(), &services.anywhere());
+}
+
+/// Look at the repository again now (it opened, the window got the focus, Sync): the version of
+/// every part's true answer.
+#[tauri::command]
+pub async fn look_again(services: State<'_, AppServices>, repo: String) -> Result<Looked, String> {
+    let ctx = services.repo(repo);
+    blocking(move || Ok(look::now(&ctx))).await
+}
+
+/// The same once everything the app did has been looked at, without another look.
+#[tauri::command]
+pub async fn settled(services: State<'_, AppServices>, repo: String) -> Result<Looked, String> {
+    let ctx = services.repo(repo);
+    blocking(move || Ok(look::settled(&ctx))).await
 }
 
 /// Fetch the branch's remote and compare the branch with its upstream.
@@ -266,17 +278,16 @@ mod tests {
     fn a_change_outside_the_app_reaches_the_window() {
         let r = TestRepo::new("sync-watch");
         let (repo, app) = (r.path(), app());
-        let changes = app.listen("repo-changed");
+        let changes = app.listen("state-changed");
         invoke(&app, "watch_repo", json!({ "repo": repo })).unwrap();
         r.write("a.txt", "changed\n");
         let change = changes
             .recv_timeout(Duration::from_secs(10))
             .expect("an event");
         // The path as the frontend sent it, which it compares with the open repository's.
-        assert_eq!(
-            change,
-            json!({ "repo": repo, "refs": false, "worktree": true })
-        );
+        assert_eq!(change["repo"], json!(repo));
+        let looked: Vec<_> = change["versions"].as_object().unwrap().keys().collect();
+        assert_eq!(looked, ["operation", "status"]);
         invoke(&app, "unwatch_repo", json!({})).unwrap();
     }
 }

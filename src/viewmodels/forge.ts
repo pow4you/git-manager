@@ -136,7 +136,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
     pollDelay = Math.min(pollDelay * 2, POLL_MAX);
   }
 
-  /** Requests and checks; separate from `useSyncVM().refresh` because it talks to the forge. */
+  /** Requests and checks; apart from what git says, because it talks to the forge. */
   async function load() {
     const current = repos.current;
     if (!current) return;
@@ -167,7 +167,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
         ["init.defaultBranch", "name", ""].includes(info.defaultSource) &&
         gh.defaultBranch !== info.defaultBranch
       ) {
-        await useBranchesVM().reloadBranchInfo(current.path, mine);
+        await useSyncVM().reload("branches", { ask: true });
       }
     } catch (e) {
       if (mine()) notices.fail(e);
@@ -249,7 +249,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
     try {
       notices.say(t("forge.fetchingHead", { sign: forge.words.sign, number: pr.number }));
       const sha = await forgeApi.fetchRequestHead(path(), pr.number);
-      await useSyncVM().refresh();
+      await useSyncVM().settled();
       notices.dismissNotice();
       if (inGraph(sha)) history.selectAndReveal(sha);
       else notices.fail(t("history.olderThanLoaded", { branch: `${forge.words.sign}${pr.number}` }));
@@ -288,12 +288,12 @@ export const useForgeVM = defineStore("forgeVM", () => {
     useDialogsStore().open("createPr", { branch });
   }
 
-  /** Opens the request; says so with its link, then reloads the branches and the forge. */
+  /** Opens the request; says so with its link, then reloads the forge. */
   async function createPr(branch: string, base: string, title: string, body: string, draft: boolean, afterCreate: () => void) {
     const pr = await forgeApi.createPr(path(), branch, base, title, body, draft);
     afterCreate();
+    notices.clearError();
     notices.say(t("operations.prOpened", { number: pr.number, title: pr.title, ...forge.words }), { url: pr.url });
-    await useSyncVM().refresh();
     await load();
   }
 
@@ -354,8 +354,8 @@ export const useForgeVM = defineStore("forgeVM", () => {
     const repoPath = path();
     const rel = await forgeApi.createWorkflow(repoPath, name);
     afterCreate();
+    notices.clearError();
     notices.say(t("dialogs.newWorkflow.created", { file: rel }));
-    void useSyncVM().refresh();
     await useAppVM().openInIde(repoPath, rel);
   }
 

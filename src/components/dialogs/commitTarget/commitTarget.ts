@@ -7,7 +7,6 @@ import { useNoticesStore } from "@/stores/notices";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { useAppVM } from "@/viewmodels/app";
 import { useBranchesVM } from "@/viewmodels/branches";
-import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 
@@ -84,7 +83,6 @@ function create(request: DialogRequest<"commitTarget">) {
       close();
       useRewriteVM().afterOperation(state);
       useNoticesStore().say(message);
-      await useSyncVM().refresh();
     });
   }
 

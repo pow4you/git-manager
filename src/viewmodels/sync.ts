@@ -1,19 +1,20 @@
-// View-model: sync: reloading what git says about the open repository, fetch, pull, update from,
+// View-model: sync: loading what git says about the open repository, fetch, pull, update from,
 // stashes, and keeping the repository current without a click (the file watcher and the remote
 // checks). Writes the status and stash part of the repo store, asks the backend
 // (`@/gateway/sync`), and reloads every other part through the view-model that owns it. Views read
 // this, never the stores.
 //
-// How one group asks another to reload (decided 2026-12-20): it calls `useSyncVM().refresh()`.
+// No action asks for a reload (rework, step 7): the backend looks at the repository again after
+// everything the app did and says which parts are different; only those load. What needs the new
+// state right after an action waits with `settled`.
 //
-// Actions that change the repository run through rewrite's `run` (its notice and the reload after it).
+// Actions that change the repository run through rewrite's `run` (its notice and the wait after it).
 import { defineStore } from "pinia";
 import { computed, watch } from "vue";
-import type { Answer, StateChange, StateDomain } from "@/gateway/saved";
-import type { RepoChange, Stash } from "@/gateway/sync";
+import type { Answer, Looked, StateChange, StateDomain } from "@/gateway/saved";
+import type { Stash } from "@/gateway/sync";
 import { syncApi, syncEvents } from "@/gateway/sync";
 import { t } from "@/i18n";
-import { newest } from "@/newest";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
@@ -24,8 +25,7 @@ import { useChangesVM } from "./changes";
 import { useForgeVM } from "./forge";
 import { useHistoryVM } from "./history";
 import { useRewriteVM } from "./rewrite";
-import type { SavedCheck } from "./savedCheck";
-import { part, savedCheck } from "./savedCheck";
+import { part, shownState } from "./shownState";
 
 /** How often the quick check for remote changes runs while the window has focus. */
 const CHECK_EVERY = 60_000;
@@ -50,21 +50,23 @@ export const useSyncVM = defineStore("syncVM", () => {
 
   // ── Reloading ──
 
-  const loadToken = newest();
+  /** How many loads run that the window shows as loading. */
+  let loads = 0;
 
-  /** Starts a reload: a later one takes over from it. Pass the token to `endLoad` when done. */
+  /** Shows the window as loading until the result is called. */
   function beginLoad() {
-    const token = loadToken.begin();
+    const path = repos.current?.path;
+    loads++;
     repo.loading = true;
-    return token;
-  }
-
-  function endLoad(token: () => boolean) {
-    if (token()) repo.loading = false;
+    return () => {
+      // `reset` ended the ones of an earlier repository.
+      if (repos.current?.path !== path || !loads) return;
+      if (!--loads) repo.loading = false;
+    };
   }
 
   /** The parts of the repository, each read and written through the view-model that owns it. */
-  const parts = {
+  const state = shownState({
     branches: part((path, since) => useBranchesVM().loadBranchInfo(path, since), (v) => useBranchesVM().applyBranchInfo(v)),
     graph: part((path, since) => useHistoryVM().loadGraphPage(path, { since }), (v) => useHistoryVM().applyGraphPage(v)),
     status: part((path, since) => useChangesVM().loadStatus(path, since), (v) => (repo.files = v)),
@@ -73,95 +75,82 @@ export const useSyncVM = defineStore("syncVM", () => {
       (path, since) => syncApi.stashList(path, since).catch((): Answer<Stash[]> => ({ version: 0, stale: false, value: [] })),
       (v) => (repo.stashes = v),
     ),
-  } satisfies Record<StateDomain, unknown>;
-  const domains = Object.keys(parts) as StateDomain[];
+  });
 
-  /**
-   * Reloads everything; false when it failed or a newer reload took over. A successful reload
-   * clears the error bar, unless `keepError` (the error is from the action that just ran). With
-   * `saved` (a repository opens) what the last run of the app saw will do: it shows at once, and
-   * the reload goes on until git has checked every part.
-   */
-  async function refresh(opts: { keepError?: boolean; saved?: boolean } = {}): Promise<boolean> {
-    const current = repos.current;
-    if (!current) return false;
-    const token = beginLoad();
-    const check = savedCheck();
-    checking = null;
+  /** The latest look whose followers were told; the same one can come as an event and as an answer. */
+  let seen = 0;
+
+  /** Shows what a look found. `lists`: the lists that are not saved are read again too. */
+  async function follow(path: string, { look, versions }: Looked, lists = true) {
+    await state.follow(path, versions, () => {
+      if (look <= seen) return;
+      seen = look;
+      if (versions.status !== undefined) repo.version++;
+      if (lists && versions.branches !== undefined) repo.checked++;
+    });
+  }
+
+  /** Runs a load of the open repository; false when it failed or another repository was opened. */
+  async function loadNow(work: (path: string) => Promise<void>, keepError = false): Promise<boolean> {
+    const path = repos.current?.path;
+    if (!path) return false;
+    const here = () => repos.current?.path === path;
+    const end = beginLoad();
     try {
-      // Without the event nobody would say when the true answers are there.
-      const since = opts.saved && (await listening) ? 0 : undefined;
-      if (!token()) return false;
-      if (since === 0) checking = check;
-      const loaded = await Promise.all(domains.map(async (d) => ({ domain: d, ...(await parts[d].load(current.path, since)) })));
-      if (!token()) return false;
-      for (const l of loaded) l.show();
-      repo.version++;
-      if (!opts.keepError) notices.clearError();
-      check.wait(loaded, (change) => reloadPart(current.path, () => checking === check, change), () => endLoad(token));
-      return true;
+      await work(path);
+      if (here() && !keepError) notices.clearError();
+      return here();
     } catch (e) {
-      if (token()) notices.fail(e);
-      endLoad(token);
+      if (here()) notices.fail(e);
       return false;
+    } finally {
+      end();
     }
   }
 
   /**
-   * The check of the saved answers on show; null when none are, or when a later reload replaced
-   * them. Laying the graph out again (a fold) is no such reload, so the check has its own mark.
+   * Asks git about everything: a repository opens, the window got the focus, or Sync. Not after an
+   * action: the backend looks again by itself (see `settled`). A successful one clears the error
+   * bar, unless `keepError`. With `saved` (a repository opens) what the last run of the app saw
+   * shows at once, before git is asked.
    */
-  let checking: SavedCheck | null = null;
-
-  /** Reloads one part that the check found changed. */
-  async function reloadPart(path: string, still: () => boolean, { domain, version }: StateChange) {
-    if (!still()) return;
-    try {
-      // Version 0: git could not say, so ask for the true answer, which tells why.
-      const { show } = await parts[domain].load(path, version || undefined);
-      if (!still()) return;
-      show();
-      repo.version++;
-    } catch (e) {
-      if (still()) notices.fail(e);
-    }
+  function refresh(opts: { keepError?: boolean; saved?: boolean } = {}): Promise<boolean> {
+    return loadNow(async (path) => {
+      if (opts.saved) {
+        const stale = await state.openSaved(path, () => repo.version++);
+        // The first time: git was asked, since nothing was saved.
+        if (!stale || repos.current?.path !== path) return;
+      }
+      // Opening read the other lists a moment ago.
+      await follow(path, await syncApi.lookAgain(path), !opts.saved);
+    }, opts.keepError);
   }
 
-  function onStateChange(c: StateChange) {
-    if (c.repo === repos.current?.path) checking?.heard(c);
-  }
-
-  /** Whether `state-changed` is heard; false until `startAutoSync`. */
-  let listening: Promise<boolean> = Promise.resolve(false);
-
-  const statusToken = newest();
   /**
-   * Reloads only the uncommitted changes and the operation state: a file or the index changed
-   * outside the app. A full reload under way already covers it.
+   * Waits until the window shows what the app did so far. Only for what comes after an action and
+   * needs its result (selecting the new commit, say): without it the result shows just as soon.
+   * Clears the error bar, unless `keepError` (the error is from the action that just ran).
    */
-  async function refreshStatus() {
-    const current = repos.current;
-    if (!current || repo.loading) return;
-    const mine = statusToken.begin();
-    const full = loadToken.still();
-    const rewrite = useRewriteVM();
-    try {
-      const [st, state] = await Promise.all([useChangesVM().loadStatus(current.path), rewrite.loadOperationState(current.path)]);
-      if (!mine() || !full() || repos.current?.path !== current.path) return;
-      repo.files = st.value;
-      rewrite.applyOperation(state.value);
-      repo.version++;
-    } catch {
-      // The next change or reload tries again.
-    }
+  function settled(opts: { keepError?: boolean } = {}): Promise<boolean> {
+    return loadNow(async (path) => follow(path, await syncApi.settled(path)), opts.keepError);
   }
+
+  /** Loads one part again: the graph with other folds, or the branches when the forge names another default (`ask`). */
+  function reload(domain: StateDomain, opts: { ask?: boolean } = {}): Promise<boolean> {
+    return loadNow((path) => state.reload(path, domain, opts), true);
+  }
+
+  /** The operation on screen was set from an action's answer, so the next look loads it. */
+  const outdated = (domain: StateDomain) => state.outdated(domain);
 
   /** Forgets the previous repository's data (another one opens). */
   function reset() {
-    useHistoryVM().resetGraph();
-    loadToken.drop();
-    checking = null;
+    state.reset();
+    held = null;
+    seen = 0;
+    loads = 0;
     repo.loading = false;
+    useHistoryVM().resetGraph();
     useBranchesVM().applyBranchInfo(null);
     repo.files = [];
     repo.stashes = [];
@@ -172,16 +161,14 @@ export const useSyncVM = defineStore("syncVM", () => {
 
   /**
    * A fetch nobody asked for (focus, timer): every remote with `full`, else only those that moved.
-   * Reloads when a remote branch changed; failures stay quiet, since no one is waiting for them.
+   * True when a remote branch moved; failures stay quiet, since no one is waiting for them.
    */
   async function backgroundFetch(full: boolean): Promise<boolean> {
     const current = repos.current;
     if (!current || repo.fetching) return false;
     try {
       const moved = await syncApi.backgroundFetch(current.path, full);
-      if (repos.current?.path !== current.path) return false;
-      if (moved) await refresh({ keepError: true });
-      return moved;
+      return moved && repos.current?.path === current.path;
     } catch (e) {
       console.debug("background fetch failed", e);
       return false;
@@ -226,12 +213,12 @@ export const useSyncVM = defineStore("syncVM", () => {
             ? t("operations.upToDateAhead", { branch: d.branch, other: d.other, ahead: d.ahead })
             : t("operations.upToDate", { branch: d.branch, other: d.other }),
         );
-        await refresh();
+        notices.clearError();
       } else if (d.ahead === 0) {
         rewrite.setBusy(false);
         await run((r) => syncApi.pull(r, "ff"), t("operations.what.pulling"));
       } else {
-        await refresh();
+        await settled();
         dialogs.open("sync", { mode: "pull", info: d });
       }
     } catch (e) {
@@ -305,7 +292,7 @@ export const useSyncVM = defineStore("syncVM", () => {
     } catch (e) {
       notices.fail(e);
     }
-    await refresh({ keepError: !!notices.error });
+    await settled({ keepError: !!notices.error });
   }
 
   /** Runs `open` (usually opening a dialog) once the work tree is clean, offering to stash first. */
@@ -347,42 +334,49 @@ export const useSyncVM = defineStore("syncVM", () => {
   const saveStash = (path: string, message: string, untracked: boolean) => syncApi.stashSave(path, message, untracked);
 
   /** The stash dialog made a stash. */
-  async function stashed(s: Stash) {
+  function stashed(s: Stash) {
+    notices.clearError();
     notices.say(t("operations.stashed", { message: s.message }), { action: restoreAction(s) });
-    await refresh();
   }
 
   // ── Keeping current without a click ──
   //
-  // - Local changes: a file watcher in the backend reports changes made in the IDE or a terminal;
-  //   a ref change reloads everything, a file change only the changes. Focus still reloads, in
-  //   case the watcher could not start.
+  // - Local changes: the backend looks again after everything the app did, and when the IDE or a
+  //   terminal changed something (`state-changed`). Focus still asks, in case the files cannot be
+  //   watched.
   // - Remote changes: on focus and every minute a quick check asks each remote for its branch tips
   //   and fetches the ones that moved, so a pull request merged on GitHub shows up within seconds.
   //   Every `fetchMinutes` all remotes are fetched. 0 turns both off.
   //
-  // Nothing runs while an action, an operation (rebase, merge...) or a dialog is under way;
-  // changes reported meanwhile are applied once it ends.
+  // Nothing changes on screen while an action or a dialog is under way; what was found meanwhile
+  // shows once it ends.
 
-  /** Changes reported while the app was busy, applied when it is not. */
-  let pending: { refs: boolean; worktree: boolean } | null = null;
+  /** What was found while the app was busy, shown when it is not. */
+  let held: Looked | null = null;
   let lastCheck = 0;
   let lastFull = Date.now();
 
-  const blocked = () => dialogs.isOpen || repo.busy || repo.loading || repo.fetching;
+  const holding = () => dialogs.isOpen || repo.busy;
+  const blocked = () => holding() || repo.loading || repo.fetching;
 
-  function applyPending() {
-    if (!pending || blocked()) return;
-    const p = pending;
-    pending = null;
-    if (p.refs) void refresh({ keepError: true });
-    else if (p.worktree) void refreshStatus();
+  async function showHeld() {
+    const path = repos.current?.path;
+    if (!held || !path || holding()) return;
+    const found = held;
+    held = null;
+    try {
+      await follow(path, found);
+    } catch (e) {
+      // Files change all the time: the next change tries again. Anything else is worth a word.
+      if (found.versions.branches === undefined) console.debug("could not load the changes", e);
+      else if (repos.current?.path === path) notices.fail(e);
+    }
   }
 
-  function onChange(c: RepoChange) {
-    if (c.repo !== repos.current?.path) return;
-    pending = { refs: (pending?.refs ?? false) || c.refs, worktree: (pending?.worktree ?? false) || c.worktree };
-    applyPending();
+  function onStateChange({ repo: path, look, versions }: StateChange) {
+    if (path !== repos.current?.path) return;
+    held = { look, versions: { ...held?.versions, ...versions } };
+    void showHeld();
   }
 
   /** The quick check, or with `full` a fetch of every remote; then PRs and checks if it moved. */
@@ -415,45 +409,35 @@ export const useSyncVM = defineStore("syncVM", () => {
   /** Starts keeping the open repository current (the app's window, once); `stopAutoSync` ends it. */
   function startAutoSync() {
     if (stopAuto) return;
-    const stopBlocked = watch(blocked, (b) => !b && applyPending());
+    const stopHolding = watch(holding, (h) => !h && void showHeld());
     // One watcher, on whichever repository is open.
     const stopWatch = watch(
       () => repos.current?.path,
       (path) => {
-        pending = null;
         lastFull = Date.now();
         if (!path) {
           syncApi.unwatchRepo().catch(() => {});
           return;
         }
-        syncApi.watchRepo(path).catch((e) => console.debug("no file watcher; reloading on focus only", e));
+        syncApi.watchRepo(path).catch((e) => console.debug("the files are not watched; looking on focus only", e));
       },
       { immediate: true },
     );
     window.addEventListener("focus", onFocus);
     const timer = setInterval(tick, CHECK_EVERY);
-    const unlisten: (() => void)[] = [];
+    let unlisten = () => {};
     let stopped = false;
-    /** Whether the event is heard from now on; it never is outside Tauri. */
-    const hear = (event: Promise<() => void>) =>
-      event.then(
-        (u) => {
-          if (stopped) u();
-          else unlisten.push(u);
-          return !stopped;
-        },
-        () => false,
-      );
-    void hear(syncEvents.repoChanged(onChange));
-    listening = hear(syncEvents.stateChanged(onStateChange));
+    syncEvents.stateChanged(onStateChange).then(
+      (u) => (stopped ? u() : (unlisten = u)),
+      () => {}, // Not running in Tauri.
+    );
     stopAuto = () => {
       stopped = true;
-      stopBlocked();
+      stopHolding();
       stopWatch();
       window.removeEventListener("focus", onFocus);
       clearInterval(timer);
-      for (const u of unlisten) u();
-      listening = Promise.resolve(false);
+      unlisten();
       syncApi.unwatchRepo().catch(() => {});
     };
   }
@@ -470,10 +454,10 @@ export const useSyncVM = defineStore("syncVM", () => {
     loading,
     fetching,
     trackedChanges,
-    beginLoad,
-    endLoad,
     refresh,
-    refreshStatus,
+    settled,
+    reload,
+    outdated,
     reset,
     backgroundFetch,
     fetch,

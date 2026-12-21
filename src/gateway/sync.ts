@@ -1,7 +1,7 @@
 // Gateway: Fetch, pull, update from, stash, the watcher.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Answer, Since, StateChange } from "./saved";
+import type { Answer, Looked, Since, StateChange } from "./saved";
 
 /** How the checked-out branch relates to its upstream or the default branch. */
 export interface Divergence {
@@ -21,15 +21,6 @@ export interface Stash {
   time: number;
 }
 
-/** The `repo-changed` event: what changed in the open repository outside the app. */
-export interface RepoChange {
-  repo: string;
-  /** Branches, HEAD or an operation's state: reload everything. */
-  refs: boolean;
-  /** Files or the index: reload the changes only. */
-  worktree: boolean;
-}
-
 export const syncApi = {
   fetchAll: (repo: string) => invoke<string>("fetch_all", { repo }),
   /**
@@ -38,9 +29,16 @@ export const syncApi = {
    * an operation, `index.lock` or another fetch is in the way.
    */
   backgroundFetch: (repo: string, full: boolean) => invoke<boolean>("background_fetch", { repo, full }),
-  /** Watches the repository for outside changes; `repo-changed` events follow. */
+  /**
+   * The window shows this repository: `state-changed` events follow whenever the app or something
+   * else changed it. Fails when its files cannot be watched; the app's own changes still count.
+   */
   watchRepo: (repo: string) => invoke<void>("watch_repo", { repo }),
   unwatchRepo: () => invoke<void>("unwatch_repo"),
+  /** Asks git about every part now. */
+  lookAgain: (repo: string) => invoke<Looked>("look_again", { repo }),
+  /** The latest look, once it covers everything the app did before this call. */
+  settled: (repo: string) => invoke<Looked>("settled", { repo }),
   pullCheck: (repo: string) => invoke<Divergence>("pull_check", { repo }),
   pull: (repo: string, mode: "ff" | "merge" | "rebase") => invoke<string>("pull", { repo, mode }),
   /** Fast-forward a branch that is not checked out to its upstream, without switching. */
@@ -56,8 +54,6 @@ export const syncApi = {
 };
 
 export const syncEvents = {
-  /** What changed in the watched repository outside the app. Resolves to the function that stops listening. */
-  repoChanged: (handler: (change: RepoChange) => void) => listen<RepoChange>("repo-changed", (e) => handler(e.payload)),
-  /** Git was asked after a saved answer was given. Resolves to the function that stops listening. */
+  /** The open repository was looked at again. Resolves to the function that stops listening. */
   stateChanged: (handler: (change: StateChange) => void) => listen<StateChange>("state-changed", (e) => handler(e.payload)),
 };

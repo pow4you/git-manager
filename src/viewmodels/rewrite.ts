@@ -61,12 +61,15 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
 
   /** After an operation: conflicts or a split continue in Changes. */
   function afterOperation(state: OperationState | null) {
-    if (state) repo.op = state;
+    if (state) {
+      repo.op = state;
+      useSyncVM().outdated("operation");
+    }
     if (state?.conflicted.length || state?.split) ui.view = "changes";
   }
 
   /**
-   * Runs an action and reloads; a string it returns becomes the notice. With `stashAs`, an action
+   * Runs an action and waits until its result shows; a string it returns becomes the notice. With `stashAs`, an action
    * that uncommitted changes block offers "Stash and continue": the changes are stashed, the
    * action runs again, and the notice offers to restore them.
    */
@@ -89,7 +92,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
       }
     } finally {
       repo.busy = false;
-      await useSyncVM().refresh({ keepError: failed });
+      await useSyncVM().settled({ keepError: failed });
       if (repo.op?.split || repo.op?.conflicted.length) ui.view = "changes";
     }
   }
@@ -158,7 +161,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
   async function merged(state: OperationState, source: string, target: string) {
     afterOperation(state);
     if (!state.conflicted.length && state.kind === "none") notices.say(t("operations.merged", { source, target }));
-    await useSyncVM().refresh();
+    await useSyncVM().settled();
     useBranchesVM().afterMerge(state);
   }
 
@@ -257,7 +260,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
   /** The commit button or the review sheet wrote commits: say what was made and select the tip. */
   async function committed(message: string) {
     useChangesVM().clearMessage();
-    await useSyncVM().refresh();
+    await useSyncVM().settled();
     if (message !== ONE_COMMIT) notices.say(message);
     useHistoryVM().selectHead();
   }

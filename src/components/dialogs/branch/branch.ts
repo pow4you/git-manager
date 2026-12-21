@@ -5,7 +5,6 @@ import { useNoticesStore } from "@/stores/notices";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 import { useBranchesVM } from "@/viewmodels/branches";
-import { useSyncVM } from "@/viewmodels/sync";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 /**
@@ -90,7 +89,6 @@ function create(req: DialogRequest<"branch">) {
           : await useBranchesVM().create(path, n, start.value, switchTo.value, parent.value || null);
       close();
       useNoticesStore().say(msg);
-      await useSyncVM().refresh();
     });
   }
 

@@ -6,16 +6,15 @@
 //! slow step shows whether git or the app's own work is the cost.
 
 use std::path::Path;
-use std::sync::mpsc::channel;
 use std::time::Instant;
 
 use crate::core::repo_ctx::{Contexts, RepoCtx};
-use crate::core::saved;
 use crate::core::store::Db;
 use crate::services::changes::engine;
 use crate::services::{branches, changes, sync, tags, worktrees};
 use crate::services::history::graph;
 use crate::services::rewrite::reshape;
+use crate::services::sync::look;
 
 /// How often each step runs; the first run warms the disk cache.
 const RUNS: usize = 5;
@@ -121,6 +120,17 @@ fn report(repo: &Path) {
             }),
         ),
         (
+            "after an action, looked at, shown",
+            Box::new(|| {
+                let started = Instant::now();
+                look::now(ctx);
+                let looked = started.elapsed().as_secs_f64() * 1000.0;
+                // All five parts, as if every one had changed.
+                ask_all(ctx, Some(1))?;
+                Ok(format!("looked at after {looked:.0} ms"))
+            }),
+        ),
+        (
             "commit plan of the changes",
             Box::new(|| {
                 let plan = engine::propose(ctx, &engine::Options::default())?;
@@ -191,7 +201,8 @@ fn at_once(ctx: &RepoCtx, head: Option<&str>) -> usize {
     reads.len()
 }
 
-/// The five reads of the window, all at the same time; `since` as in [`saved`].
+/// The five reads of the window, all at the same time; `since` as in
+/// [`saved`](crate::core::saved).
 fn ask_all(ctx: &RepoCtx, since: Option<u64>) -> Result<(), String> {
     let page = || {
         let want = graph::PAGE;
@@ -226,14 +237,10 @@ fn from_cache(repo: &Path) -> Result<String, String> {
         ask_all(&start().get(repo), None)?;
     }
     let ctx = start().get(repo);
-    let (send, checked) = channel();
-    saved::on_change(&ctx, move |c| drop(send.send(c)));
     let started = Instant::now();
     ask_all(&ctx, Some(0))?;
     let shown = started.elapsed().as_secs_f64() * 1000.0;
-    for _ in 0..5 {
-        checked.recv().map_err(|e| e.to_string())?;
-    }
+    look::now(&ctx);
     let done = started.elapsed().as_secs_f64() * 1000.0;
     Ok(format!("shown after {shown:.0} ms, checked after {done:.0} ms"))
 }

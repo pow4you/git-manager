@@ -229,6 +229,8 @@ pub fn run() {
         commands::sync::background_fetch,
         commands::sync::watch_repo,
         commands::sync::unwatch_repo,
+        commands::sync::look_again,
+        commands::sync::settled,
         commands::sync::pull_check,
         commands::sync::pull,
         commands::sync::pull_branch,

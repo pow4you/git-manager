@@ -8,7 +8,6 @@ import { defaultWindow, segments, spread } from "@/spread";
 import { offsetAt, toDateInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { errorText } from "@/format";
-import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 
@@ -79,7 +78,6 @@ function create(request: DialogRequest<"redate">) {
       );
       close();
       useNoticesStore().say(msg);
-      await useSyncVM().refresh();
     });
   }
 

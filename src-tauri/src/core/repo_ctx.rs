@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use crate::core::cpu::Cpu;
 use crate::core::git::{self, GitCall, GitCli};
 use crate::core::lanes::{AllLanes, Lanes, Turn, shared_git_dir};
+use crate::core::touched::{self, Touched};
 use crate::core::shared::Shared;
 use crate::core::store::Db;
 
@@ -204,13 +205,16 @@ impl RepoCtx {
     /// Wait for this repository's turn to change something, and keep it until the result is
     /// dropped. Every action that changes refs, the index, the work tree or the config takes it
     /// on its first line; it may call others that do. Not for fetches and pushes: they take
-    /// long, so an action takes it after its fetch.
+    /// long, so an action takes it after its fetch. When the action is over, what the window
+    /// shows is looked at again (see [`touched`]).
     pub fn write_lane(&self) -> Turn {
-        self.lanes().writes.enter()
+        let ctx = self.clone();
+        let over = move || touched::tell(&ctx, Touched::Changed);
+        self.lanes().writes.enter().then(over)
     }
 
     /// The turn to change something if nothing is changing now: for clean-up that can wait
-    /// until next time.
+    /// until next time. Reads do this, so nothing is looked at again after it.
     pub fn try_write_lane(&self) -> Option<Turn> {
         self.lanes().writes.try_enter()
     }
@@ -247,8 +251,18 @@ impl RepoCtx {
                 log::warn!("git {shown} ran outside the write lane");
                 call()
             }
+            git::Kind::Beside if git::moves_refs(args) => {
+                let done = call();
+                touched::tell(self, Touched::Synced);
+                done
+            }
             _ => call(),
         }
+    }
+
+    /// Whether `other` is this repository or one of its worktrees: they share their refs.
+    pub fn same_repository(&self, other: &RepoCtx) -> bool {
+        Arc::ptr_eq(&self.lanes(), &other.lanes())
     }
 
     /// `git <args>` in this repository: stdout as text.

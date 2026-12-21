@@ -16,7 +16,6 @@ import type { TagRow } from "@/stores/tags";
 import { useTagsStore } from "@/stores/tags";
 import { nextVersion } from "@/tagVersions";
 import { useHistoryVM } from "./history";
-import { useSyncVM } from "./sync";
 import { useRewriteVM } from "./rewrite";
 
 /** The mark beside a tag that is only here, only on the remote, or different there. */
@@ -57,9 +56,9 @@ export const useTagsVM = defineStore("tagsVM", () => {
     }
   }
 
-  // New branch info (a switch, a refresh, another repository) may mean new tags.
+  // New branch info (a switch, another repository) or a push may mean new tags.
   watch(
-    () => repo.branchInfo,
+    () => [repo.branchInfo, repo.checked],
     () => void load(),
   );
 
@@ -213,10 +212,10 @@ export const useTagsVM = defineStore("tagsVM", () => {
     return tagsApi.createTag(current.path, name, target, message);
   }
 
-  /** After New tag closed: says what happened, reloads, and pushes the tag when asked. */
-  async function created(done: string, name: string, pushTo: string | null) {
+  /** After New tag closed: says what happened and pushes the tag when asked. */
+  function created(done: string, name: string, pushTo: string | null) {
+    notices.clearError();
     notices.say(done);
-    await useSyncVM().refresh();
     if (pushTo) push(name, pushTo);
   }
 

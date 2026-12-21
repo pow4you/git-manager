@@ -117,6 +117,11 @@ pub fn kind(args: &[&str]) -> Kind {
     }
 }
 
+/// Whether this [`Kind::Beside`] call may move refs: a fetch or a push.
+pub fn moves_refs(args: &[&str]) -> bool {
+    matches!(subcommand(args), "fetch" | "push")
+}
+
 /// Whether `git config` with these arguments only reads: asked to, or given only a name.
 fn reads_config(args: &[&str]) -> bool {
     let asks = |a: &&str| a.starts_with("--get") || matches!(*a, "--list" | "-l");

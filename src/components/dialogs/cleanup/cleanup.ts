@@ -89,7 +89,8 @@ function create(request: DialogRequest<"cleanup">) {
         repoPath,
         chosen.value.map((c) => c.target),
       );
-      void useSyncVM().refresh();
+      // The dialog stays open, and the branches behind it are up to date too.
+      void useSyncVM().settled();
     } catch (e) {
       error.value = errorText(e);
     } finally {
@@ -102,7 +103,8 @@ function create(request: DialogRequest<"cleanup">) {
     try {
       o.restored = await useBranchesVM().restore(repoPath, o.target);
       o.restoreError = undefined;
-      void useSyncVM().refresh();
+      // The dialog stays open, and the branches behind it are up to date too.
+      void useSyncVM().settled();
     } catch (e) {
       o.restoreError = errorText(e);
     } finally {

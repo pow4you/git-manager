@@ -18,7 +18,7 @@ It may read any store but writes only its own (table below). It never imports a 
 | `changes.ts` | `changes`, `commitPlan`, `fileTree` |
 | `rewrite.ts` | operation part of `repo` (`op`, `busy`) |
 | `undo.ts` | `archive` |
-| `sync.ts` | `repo` (status, stashes, `loading`, `fetching`, `version`) |
+| `sync.ts` | `repo` (status, stashes, `loading`, `fetching`, `version`, `checked`) |
 | `tags.ts` | `tags` |
 | `worktrees.ts` | `worktrees` |
 | `queue.ts` | `queue` |
@@ -36,6 +36,8 @@ A view-model may have parts, read as `useAppVM().form` or `useBranchesVM().picke
 
 A view-model may call `src/gateway/platform.ts` (file manager, URLs, pickers) besides its own gateway file. It reaches another group through that group's view-model (worktrees calls `useAppVM().openInIde`), or that group's store while it has none.
 
-When a repository opens, `refresh({ saved: true })` shows what the last run of the app saw, at once. The backend asks git in the background and sends `state-changed` for each part; `savedCheck.ts` waits for those and reloads the parts that changed. Every other reload waits for the true answer.
+No action asks for a reload. The backend looks at the repository again after everything the app did, and when an IDE or a terminal changed something, and sends `state-changed` with the version of each part. `sync.ts` loads the parts that are another version than the one on screen (`shownState.ts` knows which), each through the view-model that owns it (`loadBranchInfo`, `loadGraphPage`, `loadStatus`, `loadOperationState`), and shows them together. While a dialog is open or an action runs, that waits.
 
-A group asks for a reload by calling the view-model that owns it: a full reload is `useSyncVM().refresh()`, which asks each group for its part (`loadBranchInfo`, `loadGraphPage`, `loadStatus`, `loadOperationState`) and hands it back to it.
+- Something needs the new state right after an action (selecting the new commit): `await useSyncVM().settled()`.
+- Asking git about everything: `useSyncVM().refresh()`. Only for opening a repository, focus and Sync. With `{ saved: true }` what the last run of the app saw shows first.
+- A list that is not saved (worktrees, tags on the remotes, the Archive) watches `repo.checked`, an open diff `repo.version`.

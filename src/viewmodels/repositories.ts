@@ -189,7 +189,7 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
       if (repos.current?.path === at) clone.state = null;
     }
   }
-  // Read again after every refresh; it is a few `git config` reads.
+  // Read again after every look at the repository; it is a few `git config` reads.
   watch(() => [repos.current?.path, repo.version], () => void loadCloneState(), { immediate: true });
 
   const cloneSize = () => repositoriesApi.cloneSize(path());
@@ -199,11 +199,8 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     await repositoriesApi.completeClone(path(), action, more);
   }
 
-  /** After This clone changed: read it again and refresh the repository. */
-  async function cloneChanged() {
-    await loadCloneState();
-    void useSyncVM().refresh();
-  }
+  /** After This clone changed: read it again. */
+  const cloneChanged = () => loadCloneState();
 
   // ── Publish ──
 
@@ -213,8 +210,9 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
   async function publishRepo(login: string, owner: string, name: string, description: string, isPrivate: boolean, afterPublish: () => void) {
     const result = await repositoriesApi.publishRepo(path(), login, owner, name, description, isPrivate);
     afterPublish();
+    notices.clearError();
     notices.say(result.message, { url: result.url });
-    await useSyncVM().refresh();
+    await useSyncVM().settled();
     await useForgeVM().load();
   }
 

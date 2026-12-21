@@ -1,5 +1,5 @@
 //! A repository's refs fingerprint (backend rework, step 6): one number that changes when a ref,
-//! HEAD, a reflog the app reads or the config changes. An answer that depends on nothing else
+//! HEAD, a reflog the app reads, a linked worktree or the config changes. An answer that depends on nothing else
 //! (the branch list, the stashes, the graph's labels) still holds while it is the same.
 //!
 //! It looks at the files in the git dir and starts no git, which would take longer than half the
@@ -32,6 +32,7 @@ pub fn fingerprint(ctx: &RepoCtx) -> Option<u64> {
             break;
         }
     }
+    worktrees(&shared.join("worktrees"), &mut h);
     stamp(&own.join("logs/HEAD")).hash(&mut h);
     stamp(&own.join("config.worktree")).hash(&mut h);
     for name in ["packed-refs", "logs/refs/stash", "shallow", "config"] {
@@ -55,6 +56,19 @@ fn stamp(file: &Path) -> Option<(u128, u64)> {
 fn stamp_of(meta: &std::fs::Metadata) -> Option<(u128, u64)> {
     let written = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
     Some((written.as_nanos(), meta.len()))
+}
+
+/// The linked worktrees in `dir`, and what each has checked out.
+fn worktrees(dir: &Path, h: &mut DefaultHasher) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut folders: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+    folders.sort();
+    for folder in folders {
+        read(&folder.join("HEAD")).hash(h);
+        folder.hash(h);
+    }
 }
 
 /// Every file in `dir` and the folders in it, by name and [`stamp`].
@@ -133,7 +147,7 @@ mod tests {
     }
 
     #[test]
-    fn a_linked_worktree_sees_its_own_head_and_the_shared_refs() {
+    fn worktrees_share_the_refs_and_show_what_each_has_checked_out() {
         let r = TestRepo::new("refs-print-worktree");
         let tree = r.root.join("tree");
         r.git(&[
@@ -149,8 +163,7 @@ mod tests {
         let before = both();
         crate::checks::test_git::sh(&tree, &["switch", "-q", "--detach"]);
         let detached = both();
-        assert_eq!(before.0, detached.0);
-        assert_ne!(before.1, detached.1);
+        assert!(before.0 != detached.0 && before.1 != detached.1);
         r.git(&["branch", "other"]);
         let branched = both();
         assert!(branched.0 != detached.0 && branched.1 != detached.1);

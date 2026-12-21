@@ -7,7 +7,6 @@ import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
 import { dialogContext } from "../shared/dialogContext";
 import { newest } from "@/newest";
-import { useSyncVM } from "@/viewmodels/sync";
 
 /** Create pull request: the base, a draft title and description from the commits, pushing the
  * branch first (asked when the remote has it but is behind), and opening it. */
@@ -76,7 +75,6 @@ function create(request: DialogRequest<"createPr">) {
       if (needsPush.value) {
         step.value = t("dialogs.createPr.pushing", { branch });
         await forge.pushBranch(branch);
-        void useSyncVM().refresh();
       }
       step.value = t("dialogs.createPr.opening", { ...forge.words });
       await forge.createPr(branch, base.value, title.value, body.value, asDraft.value, close);

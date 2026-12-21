@@ -1,5 +1,5 @@
-// Gateway: how a read says whether its answer is the true one (types only; the commands are in
-// their group's file). See `src-tauri/src/core/saved.rs`.
+// Gateway: the versions of what the window shows of a repository (types only; the commands are in
+// their group's file). See `src-tauri/src/core/saved.rs` and `services/sync/look.rs`.
 
 /** The parts of an open repository that are saved between runs of the app. */
 export type StateDomain = "branches" | "graph" | "status" | "operation" | "stashes";
@@ -8,21 +8,29 @@ export type StateDomain = "branches" | "graph" | "status" | "operation" | "stash
 export interface Answer<T> {
   /** Goes up when the answer changes; 0 when it could not be saved. */
   version: number;
-  /** An earlier answer: git is being asked, and `state-changed` follows. */
+  /** An earlier answer that git has not been asked about. */
   stale: boolean;
   value: T;
 }
 
 /**
- * Which saved answer will do: nothing for the true one (after every action), 0 for any (when a
- * repository opens), or the version `state-changed` told about.
+ * Which saved answer will do: nothing for the true one, 0 for any (when a repository opens), or
+ * the version that a look told about.
  */
 export type Since = number | undefined;
 
-/** The `state-changed` event: git was asked after a stale answer was given. */
-export interface StateChange {
+/** The version of the true answer, by part; 0 when git could not say (asking for it tells why). */
+export type Versions = Partial<Record<StateDomain, number>>;
+
+/** Git was asked again about a repository. */
+export interface Looked {
+  /** Counts the looks at this repository: the same look can arrive as an event and as an answer. */
+  look: number;
+  /** The parts git was asked about, also those that are as before. */
+  versions: Versions;
+}
+
+/** The `state-changed` event: a look at the open repository, because the app or something else changed it. */
+export interface StateChange extends Looked {
   repo: string;
-  domain: StateDomain;
-  /** The version of the true answer: the one given before when nothing changed, 0 when asking for it says what went wrong. */
-  version: number;
 }

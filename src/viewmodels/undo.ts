@@ -16,7 +16,6 @@ import { useReposStore } from "@/stores/repos";
 import { useSettingsStore } from "@/stores/settings";
 import { filterList } from "@/stores/sidebar";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
-import { useSyncVM } from "./sync";
 import { useRewriteVM } from "./rewrite";
 
 const ARCHIVE_TITLES = {
@@ -69,7 +68,7 @@ export const useUndoVM = defineStore("undoVM", () => {
    * from a component's setup: it follows for as long as that component is shown.
    */
   function followArchive() {
-    watch(() => [repo.branchInfo, repo.stashes, settings.values.archiveDays], () => void loadArchive(), { immediate: true });
+    watch(() => [repo.branchInfo, repo.stashes, repo.checked, settings.values.archiveDays], () => void loadArchive(), { immediate: true });
   }
 
   // ---- the Archive: state for views ----------------------------------------------------------
@@ -106,7 +105,7 @@ export const useUndoVM = defineStore("undoVM", () => {
     if (!path) return;
     try {
       notices.say(await undoApi.archiveRestore(path, item.refName));
-      await useSyncVM().refresh();
+      notices.clearError();
       await loadArchive();
     } catch (e) {
       notices.fail(e);

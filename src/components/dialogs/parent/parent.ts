@@ -5,7 +5,6 @@ import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { useBranchesVM } from "@/viewmodels/branches";
-import { useSyncVM } from "@/viewmodels/sync";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 /** Parent: the branch a branch is grouped under (or none), and saving it. Only the grouping changes. */
@@ -48,7 +47,6 @@ function create(request: DialogRequest<"parent">) {
           ? t("dialogs.parent.nowUnder", { branch, parent: parent.value })
           : t("dialogs.parent.backAtTop", { branch }),
       );
-      void useSyncVM().refresh();
     });
   }
 

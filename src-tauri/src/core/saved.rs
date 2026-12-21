@@ -4,31 +4,29 @@
 //! A service describes a read once, as a [`Read`]: its domain, what the answer depends on and how
 //! to ask git. The window asks for it with [`Read::answer`] and says what it accepts:
 //!
-//! - nothing saved (`since` is `None`): the true answer, as after every action. When no ref moved
-//!   since the saved one, the read may use it and start less git, or none.
-//! - any saved answer (`since` is 0), when a repository opens: it comes at once, marked stale, and
-//!   git is asked in the background. When that is done, [`StateChanged`] tells the window which
-//!   version is the true one; if it is the one shown, there is nothing to do.
-//! - a saved answer of version `since` or newer: the one that [`StateChanged`] told about.
+//! - nothing saved (`since` is `None`): the true answer. When no ref moved since the saved one,
+//!   the read may use it and start less git, or none.
+//! - any saved answer (`since` is 0), when a repository opens: it comes at once, marked stale.
+//! - a saved answer of version `since` or newer: the one that a
+//!   [look](crate::services::sync::look) told about. That is where git is asked again, when a
+//!   repository opens and whenever something changed.
 //!
 //! Nothing here is the user's data. An answer that cannot be saved or read is asked for again.
 
 use std::collections::HashMap;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard};
 
 use rusqlite::OptionalExtension;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::core::redact;
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::now;
 use crate::core::store::repo_key;
 
 /// A longer answer is not saved: reading it back would no longer be quick.
-const LONGEST: usize = 8 << 20;
+const LONGEST: usize = 32 << 20;
 /// How long the answers of a repository that is not opened are kept, in seconds.
 const KEPT_FOR: i64 = 90 * 86_400;
 /// After how long an answer that did not change is marked as still in use, in seconds.
@@ -36,7 +34,7 @@ const MARK_AFTER: i64 = 86_400;
 
 /// Something the window asks about a repository, and how to find out.
 pub struct Read<T> {
-    /// Its name, as [`StateChanged`] gives it.
+    /// Its name, as the window knows it.
     pub domain: &'static str,
     /// A number that changes when what the answer depends on does, found without git (see
     /// [`refs::fingerprint`](crate::core::refs::fingerprint)); `None` when only git can tell.
@@ -59,7 +57,7 @@ impl<T> Copy for Read<T> {}
 pub struct Answer<T> {
     /// Goes up when the answer changes; 0 when it could not be saved.
     pub version: u64,
-    /// An earlier answer: git is being asked, and [`StateChanged`] follows.
+    /// An earlier answer that git has not been asked about.
     pub stale: bool,
     pub value: T,
 }
@@ -75,19 +73,6 @@ impl<T> Answer<T> {
     }
 }
 
-/// Git was asked after a stale answer was given. The app sends it as the `state-changed` event.
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct StateChanged {
-    pub repo: String,
-    pub domain: &'static str,
-    /// The version of the true answer, the same as before when nothing had changed. 0 when git
-    /// could not say or the answer was not saved: asking for it tells.
-    pub version: u64,
-}
-
-type Tell = Arc<dyn Fn(StateChanged) + Send + Sync>;
-
 /// What the reads share while the app runs.
 #[derive(Default)]
 struct Shared {
@@ -96,13 +81,6 @@ struct Shared {
     /// By repository and domain, the number of the read that was saved last. A read that started
     /// before it saw an older repository and must not replace it.
     newest: Mutex<HashMap<(String, &'static str), u64>>,
-    /// Tells the window.
-    tell: Mutex<Option<Tell>>,
-}
-
-/// Call `tell` with every [`StateChanged`] from here on.
-pub fn on_change(ctx: &RepoCtx, tell: impl Fn(StateChanged) + Send + Sync + 'static) {
-    *lock(&ctx.shared::<Shared>().tell) = Some(Arc::new(tell));
 }
 
 /// A basis for answers that only git can check.
@@ -121,16 +99,13 @@ struct Row {
 impl<T: Serialize + DeserializeOwned + Send + 'static> Read<T> {
     /// The answer for the window; `since` says which saved one will do (see the module).
     pub fn answer(self, ctx: &RepoCtx, since: Option<u64>) -> Result<Answer<T>, String> {
-        let Some(saved) = self.saved(ctx, since) else {
-            return self.now(ctx);
-        };
-        if saved.stale {
-            self.look_again(ctx);
+        match self.saved(ctx, since) {
+            Some(saved) => Ok(saved),
+            None => self.now(ctx),
         }
-        Ok(saved)
     }
 
-    /// The saved answer that `since` accepts. After a stale one, [`Read::look_again`] must follow.
+    /// The saved answer that `since` accepts.
     pub fn saved(self, ctx: &RepoCtx, since: Option<u64>) -> Option<Answer<T>> {
         let least = since?;
         let saved = self.load(ctx).filter(|a| a.version >= least)?;
@@ -267,31 +242,6 @@ impl<T: Serialize + DeserializeOwned + Send + 'static> Read<T> {
             Ok(version)
         })
     }
-
-    /// Ask git in the background and tell the window which version is the true one.
-    pub fn look_again(self, ctx: &RepoCtx) {
-        let ctx = ctx.clone();
-        std::thread::spawn(move || {
-            let version = match catch_unwind(AssertUnwindSafe(|| self.now(&ctx))) {
-                Ok(Ok(answer)) => answer.version,
-                Ok(Err(e)) => {
-                    let e = redact::secrets(&e);
-                    log::warn!("could not look at the {} again: {e}", self.domain);
-                    0
-                }
-                // The panic hook logged it.
-                Err(_) => 0,
-            };
-            let tell = lock(&ctx.shared::<Shared>().tell).clone();
-            if let Some(tell) = tell {
-                tell(StateChanged {
-                    repo: ctx.path().to_string_lossy().into_owned(),
-                    domain: self.domain,
-                    version,
-                });
-            }
-        });
-    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -301,8 +251,6 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::mpsc::{Receiver, channel};
-    use std::time::Duration;
 
     type Said = Result<String, String>;
 
@@ -347,64 +295,36 @@ mod tests {
         ctx.shared::<Git>().asked.load(Ordering::Relaxed)
     }
 
-    fn events(ctx: &RepoCtx) -> Receiver<StateChanged> {
-        let (send, received) = channel();
-        on_change(ctx, move |c| send.send(c).unwrap());
-        received
-    }
-
-    fn next(events: &Receiver<StateChanged>) -> StateChanged {
-        events.recv_timeout(Duration::from_secs(10)).unwrap()
-    }
-
     fn given(a: Answer<String>) -> (u64, bool, String) {
         (a.version, a.stale, a.value)
     }
 
     #[test]
-    fn a_saved_answer_comes_first_and_the_true_one_is_announced() {
+    fn the_window_says_which_saved_answer_will_do() {
         let ctx = RepoCtx::open("/work/card");
-        let events = events(&ctx);
         let ask = |since| given(WORD.answer(&ctx, since).unwrap());
         say(&ctx, Ok("one"));
         assert_eq!(ask(Some(0)), (1, false, "one".into()), "nothing saved yet");
         say(&ctx, Ok("two"));
         assert_eq!(ask(Some(0)), (1, true, "one".into()));
-        let told = next(&events);
-        assert_eq!(
-            (told.repo.as_str(), told.domain, told.version),
-            ("/work/card", "word", 2)
-        );
+        assert_eq!(WORD.now(&ctx).unwrap().version, 2);
         let before = asked(&ctx);
-        assert_eq!(ask(Some(told.version)), (2, false, "two".into()));
+        assert_eq!(ask(Some(2)), (2, false, "two".into()));
         assert_eq!(asked(&ctx), before, "the answer it was told about is saved");
         // Nothing new: the version stays.
-        assert_eq!(ask(Some(0)).0, 2);
-        assert_eq!(next(&events).version, 2);
+        assert_eq!(WORD.now(&ctx).unwrap().version, 2);
         // Asked for the true answer, and for one that is not there yet.
         say(&ctx, Ok("three"));
         assert_eq!(ask(None), (3, false, "three".into()));
         say(&ctx, Ok("four"));
         assert_eq!(ask(Some(4)), (4, false, "four".into()));
-        assert!(
-            events.try_recv().is_err(),
-            "only a stale answer is followed up"
-        );
+        say(&ctx, Err("gone"));
+        assert_eq!(WORD.answer(&ctx, None).unwrap_err(), "gone");
+        assert_eq!(ask(Some(0)), (4, true, "four".into()));
         // Another repository has its own.
+        say(&ctx, Ok("one"));
         let other = ctx.at("/work/other");
         assert_eq!(WORD.answer(&other, Some(0)).unwrap().version, 1);
-    }
-
-    #[test]
-    fn when_git_cannot_say_the_window_is_told_to_ask() {
-        let ctx = RepoCtx::open("/work/card");
-        let events = events(&ctx);
-        say(&ctx, Ok("one"));
-        WORD.now(&ctx).unwrap();
-        say(&ctx, Err("gone"));
-        assert!(WORD.answer(&ctx, Some(0)).unwrap().stale);
-        assert_eq!(next(&events).version, 0);
-        assert_eq!(WORD.answer(&ctx, None).unwrap_err(), "gone");
     }
 
     #[test]

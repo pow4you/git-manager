@@ -24,7 +24,6 @@ import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useUiStore } from "@/stores/ui";
-import { useSyncVM } from "./sync";
 import { useRewriteVM } from "./rewrite";
 
 type Draft = { summary?: string; description?: string; suggested?: Suggestion | null };
@@ -128,12 +127,12 @@ export const useChangesVM = defineStore("changesVM", () => {
     { immediate: true },
   );
 
-  /** Runs a change to the work tree, then reloads. */
+  /** Runs a change to the work tree. */
   async function run(action: () => Promise<unknown>) {
     changes.busy = true;
     try {
       await action();
-      void useSyncVM().refresh();
+      notices.clearError();
     } catch (e) {
       notices.fail(e);
     } finally {

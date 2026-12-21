@@ -268,7 +268,7 @@ function createDiff(source: () => DiffSource) {
       // Once part of an untracked file is staged it is no longer untracked.
       const untracked = section === "unstaged" && diff.value.untracked;
       await useChangesVM().applyLines(repoPath, path.value, untracked, section, selections);
-      void useSyncVM().refresh();
+      notices.clearError();
     } catch (e) {
       notices.fail(e);
       await load();

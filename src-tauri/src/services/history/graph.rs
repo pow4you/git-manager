@@ -582,7 +582,7 @@ struct Laid {
 
 /// What a request reads from the repository before it decides whether the cached walk holds.
 #[derive(Serialize, Deserialize)]
-struct Snapshot {
+pub struct Snapshot {
     /// `for-each-ref` output for labels and the fingerprint.
     refs: String,
     /// The commit HEAD points at.
@@ -613,7 +613,7 @@ struct Remembered {
 
 /// The graph for the window. Its saved answer is what the rows are laid out from; the commits are
 /// saved beside it, and the rows are laid out for each request (see [`answer`]).
-const GRAPH: Read<Snapshot> = Read {
+pub const GRAPH: Read<Snapshot> = Read {
     domain: "graph",
     basis: branches::basis,
     ask: look,
@@ -1019,11 +1019,6 @@ pub fn answer(
         let mut walk = lock(&walk);
         if walk.holds(ctx, &found.value) {
             let page = page_of(ctx, &mut walk, &found.value, req, opts, !found.stale)?;
-            // Not before: git would be asked under the lock this page needs.
-            drop(walk);
-            if found.stale {
-                GRAPH.look_again(ctx);
-            }
             return Ok(found.with(page));
         }
         drop(walk);

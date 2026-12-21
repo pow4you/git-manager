@@ -9,7 +9,6 @@ import { newest } from "@/newest";
 import { useChangesVM } from "@/viewmodels/changes";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { errorText } from "@/format";
-import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 
@@ -40,10 +39,9 @@ function create(request: DialogRequest<"resplit">) {
   const protectedBranch = computed(() => !!useBranchesVM().roles?.protected.has(branch));
   const dialogs = useDialogsStore();
   const close = () => dialogs.close(request);
-  async function created(message: string) {
+  function created(message: string) {
     close();
     useNoticesStore().say(message);
-    await useSyncVM().refresh();
   }
 
   const source = ref<ResplitSource | null>(null);
@@ -286,7 +284,7 @@ function create(request: DialogRequest<"resplit">) {
         moveOffSource.value && canMoveOff.value,
         asChildren.value && canChildren.value,
       );
-      await created(msg);
+      created(msg);
     });
   }
 

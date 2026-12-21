@@ -7,8 +7,8 @@
 // Besides the selection it has three parts, read as `useHistoryVM().graphSearch`, `.search` and
 // `.columns`, so the views that use one part keep their names.
 //
-// The graph's pages and folds are loaded here; a full reload (sync's `refresh`) asks for the first
-// page through `loadGraphPage` and hands it back to `applyGraphPage`.
+// The graph's pages and folds are loaded here; when another version of the graph is there, sync
+// asks for its first page through `loadGraphPage` and hands it back to `applyGraphPage`.
 import { defineStore, storeToRefs } from "pinia";
 import { computed, reactive, watch } from "vue";
 import type { Branch } from "@/gateway/branches";
@@ -161,22 +161,8 @@ export const useHistoryVM = defineStore("historyVM", () => {
     return has();
   }
 
-  /** Lays the graph out again: after folding, or showing or hiding stash rows. Counts as a reload:
-   * a full reload started later takes over. */
-  async function reloadGraph() {
-    const current = repos.current;
-    if (!current) return;
-    const sync = useSyncVM();
-    const token = sync.beginLoad();
-    try {
-      const { value: g } = await loadGraphPage(current.path);
-      if (token()) applyGraphPage(g);
-    } catch (e) {
-      if (token()) notices.fail(e);
-    } finally {
-      sync.endLoad(token);
-    }
-  }
+  /** Lays the graph out again: after folding, or showing or hiding stash rows. */
+  const reloadGraph = () => useSyncVM().reload("graph");
 
   /** Folds or unfolds merges (the chevron on a merge row, ← and →, the graph menu). */
   function setFolded(hashes: Iterable<string>, fold: boolean) {

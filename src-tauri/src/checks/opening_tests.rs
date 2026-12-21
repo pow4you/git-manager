@@ -4,7 +4,6 @@
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -36,6 +35,7 @@ fn app(config: &Path) -> App {
             changes::working_status,
             rewrite::operation_state,
             sync::stash_list,
+            sync::look_again,
         ],
     )
 }
@@ -51,15 +51,13 @@ fn ask(app: &App, repo: &str, since: Option<u64>) -> Vec<Value> {
         .collect()
 }
 
-/// The versions told about, in the order of [`READS`].
-fn told(events: &Receiver<Value>) -> Vec<u64> {
-    let mut versions = vec![0; READS.len()];
-    for _ in READS {
-        let e = events.recv_timeout(Duration::from_secs(30)).unwrap();
-        let at = READS.iter().position(|(d, _)| e["domain"] == *d).unwrap();
-        versions[at] = e["version"].as_u64().unwrap();
-    }
-    versions
+/// The versions of the true answers, in the order of [`READS`].
+fn look(app: &App, repo: &str) -> Vec<u64> {
+    let versions = invoke(app, "look_again", json!({ "repo": repo })).unwrap()["versions"].take();
+    READS
+        .iter()
+        .map(|(domain, _)| versions[domain].as_u64().unwrap())
+        .collect()
 }
 
 fn values(answers: &[Value]) -> Vec<&Value> {
@@ -81,7 +79,6 @@ fn a_repository_opens_with_what_the_last_run_saved() {
 
     // The next start: the same at once, and git says nothing changed.
     let second = app(&config);
-    let events = second.listen("state-changed");
     let saved = ask(&second, &repo, Some(0));
     assert!(saved.iter().all(|a| a["stale"] == true));
     // The work tree row's time is when it was laid out.
@@ -91,7 +88,7 @@ fn a_repository_opens_with_what_the_last_run_saved() {
         v.iter().map(|a| a["value"].clone()).collect::<Vec<_>>()
     };
     assert_eq!(without_time(&saved), without_time(&shown));
-    let versions = told(&events);
+    let versions = look(&second, &repo);
     let held: Vec<_> = saved.iter().map(|a| a["version"].as_u64()).collect();
     assert_eq!(held, versions.iter().map(|v| Some(*v)).collect::<Vec<_>>());
     drop(second);
@@ -101,10 +98,9 @@ fn a_repository_opens_with_what_the_last_run_saved() {
     r.git(&["add", "new.txt"]);
     r.git(&["commit", "-q", "-m", "while closed"]);
     let third = app(&config);
-    let events = third.listen("state-changed");
     let old = ask(&third, &repo, Some(0));
     assert_eq!(without_time(&old), without_time(&saved));
-    let versions = told(&events);
+    let versions = look(&third, &repo);
     for ((domain, cmd), (version, old)) in READS.iter().zip(versions.iter().zip(&old)) {
         let args = json!({ "repo": repo, "since": version, "stashes": true });
         let new = invoke(&third, cmd, args).unwrap();
@@ -145,11 +141,11 @@ fn after_an_action_the_window_never_gets_the_saved_answer() {
 
 /// The real git, counted, or none at all.
 #[derive(Default)]
-struct Counted {
+pub(super) struct Counted {
     git: GitCli,
-    calls: AtomicUsize,
-    /// Every call waits here for ever.
-    stuck: AtomicBool,
+    pub(super) calls: AtomicUsize,
+    /// Every call waits here.
+    pub(super) stuck: AtomicBool,
 }
 
 impl Counted {

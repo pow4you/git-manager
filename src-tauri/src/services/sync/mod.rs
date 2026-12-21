@@ -1,12 +1,13 @@
 //! Sync: pulling the current branch, updating it from the default branch, and stashes. Fetching
 //! without a click is in [`autosync`], watching the open repository for changes made elsewhere in
-//! [`watch`]. See `README.md`.
+//! [`watch`], and telling the window what is different in [`look`]. See `README.md`.
 //!
 //! Pull fetches, then fast-forwards; when the branch and its upstream have diverged the user
 //! picks merge or rebase, which run in the work tree and may stop for conflicts (operation bar).
 //! Every way the branch moves is recorded for Undo.
 
 pub mod autosync;
+pub mod look;
 pub mod watch;
 
 use serde::{Deserialize, Serialize};
