@@ -26,4 +26,6 @@ Most groups are functions that take a `&RepoCtx`. State goes in one of two place
 | `history/` | done: remembers its graph walks in `core/shared.rs` |
 | `branches/` | done |
 | `rewrite/` | done |
-| `repositories/`, `changes/`, `sync/`, `forge/`, `app/` | moved here and on `RepoCtx`; still reached by their old names (see `lib.rs`) |
+| `sync/` | done: the watcher in `AppServices`, the fetch lock in `core/shared.rs` |
+| `changes/` | done |
+| `repositories/`, `forge/`, `app/` | moved here and on `RepoCtx`; still reached by their old names (see `lib.rs`) |

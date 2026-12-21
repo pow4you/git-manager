@@ -73,7 +73,7 @@ pub fn fetch_head(ctx: &RepoCtx, number: u64) -> Result<String, String> {
     let fr = super::repo_of(ctx).ok_or(super::NO_FORGE)?;
     let local = head_ref(&fr.remote, number);
     let spec = format!("+{}:{local}", forge_ref(fr.kind, number));
-    crate::autosync::exclusive(|| {
+    crate::autosync::exclusive(ctx, || {
         ctx.run_env(
             &["fetch", "--no-tags", "--no-write-fetch-head", &fr.remote, &spec],
             &[],

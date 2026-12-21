@@ -14,15 +14,35 @@ use std::sync::Mutex;
 
 use crate::core::repo_ctx::RepoCtx;
 use crate::repo_state::{git_path, kind_in_progress};
+use crate::services::tags;
 
-/// Held by every fetch the app runs, so two never write the same refs at once. Fetches the user
-/// asked for wait for it; background fetches skip when it is taken.
-static FETCH: Mutex<()> = Mutex::new(());
+/// Held by every fetch the app runs, whatever the repository, so two never write the same refs at
+/// once. Fetches the user asked for wait for it; background fetches skip when it is taken.
+#[derive(Default)]
+struct Fetching(Mutex<()>);
 
 /// Runs a fetch the user asked for (Sync, Pull), after any background fetch has finished.
-pub fn exclusive<T>(f: impl FnOnce() -> T) -> T {
-    let _guard = FETCH.lock().unwrap_or_else(|e| e.into_inner());
+pub fn exclusive<T>(ctx: &RepoCtx, f: impl FnOnce() -> T) -> T {
+    let fetching = ctx.shared::<Fetching>();
+    let _guard = fetching.0.lock().unwrap_or_else(|e| e.into_inner());
     f()
+}
+
+/// Fetches every remote (Sync) and asks them for their tags.
+pub fn fetch_all(ctx: &RepoCtx) -> Result<String, String> {
+    let out = exclusive(ctx, || ctx.run(&["fetch", "--all", "--prune"]))?;
+    tags::refresh(ctx);
+    Ok(out)
+}
+
+/// The check nobody asked for (focus, timer): [`background_fetch`], and with `full` also the
+/// remotes' tags. True when a remote-tracking branch moved.
+pub fn check(ctx: &RepoCtx, full: bool) -> Result<bool, String> {
+    let changed = background_fetch(ctx, full)?;
+    if full {
+        tags::refresh(ctx);
+    }
+    Ok(changed)
 }
 
 /// Environment for git calls nobody asked for: the credential manager may answer from its store
@@ -124,7 +144,8 @@ fn fetch_args(remote: &str) -> [&str; 6] {
 /// branch tips moved, after a quick `ls-remote`. Returns true when a remote-tracking branch
 /// changed, so the caller reloads. Skips quietly (false) when it would get in the way.
 pub fn background_fetch(ctx: &RepoCtx, full: bool) -> Result<bool, String> {
-    let Ok(_guard) = FETCH.try_lock() else {
+    let fetching = ctx.shared::<Fetching>();
+    let Ok(_guard) = fetching.0.try_lock() else {
         return Ok(false);
     };
     if busy(ctx).is_some() {
@@ -161,13 +182,6 @@ mod tests {
     use std::path::Path;
     use crate::test_git::sh;
     use std::path::PathBuf;
-
-    /// The fetch lock is global; tests that take it must not overlap.
-    static SERIAL: Mutex<()> = Mutex::new(());
-    fn serial() -> std::sync::MutexGuard<'static, ()> {
-        SERIAL.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
 
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -226,7 +240,6 @@ mod tests {
 
     #[test]
     fn quick_check_fetches_only_when_the_remote_moved() {
-        let _serial = serial();
         let (_hub, other, work) = setup("moved");
         let ctx = RepoCtx::open(&work);
         assert!(!background_fetch(&ctx, false).unwrap(), "nothing new yet");
@@ -245,7 +258,6 @@ mod tests {
 
     #[test]
     fn a_deleted_remote_branch_counts_as_a_change() {
-        let _serial = serial();
         let (_hub, other, work) = setup("deleted");
         let ctx = RepoCtx::open(&work);
         sh(&other, &["push", "-q", "origin", "main:feature"]);
@@ -257,7 +269,6 @@ mod tests {
 
     #[test]
     fn skips_while_an_operation_or_a_lock_is_in_the_way() {
-        let _serial = serial();
         let (_hub, other, work) = setup("busy");
         let ctx = RepoCtx::open(&work);
         commit(&other, "new");
@@ -278,12 +289,11 @@ mod tests {
 
     #[test]
     fn skips_while_another_fetch_runs() {
-        let _serial = serial();
         let (_hub, other, work) = setup("concurrent");
         let ctx = RepoCtx::open(&work);
         commit(&other, "new");
         sh(&other, &["push", "-q", "origin", "main"]);
-        let skipped = exclusive(|| background_fetch(&ctx, true).unwrap());
+        let skipped = exclusive(&ctx, || background_fetch(&ctx, true).unwrap());
         assert!(!skipped);
         assert!(background_fetch(&ctx, true).unwrap());
     }

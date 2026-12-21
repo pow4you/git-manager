@@ -12,8 +12,8 @@
 //! cause reloads.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
@@ -39,8 +39,12 @@ pub struct Change {
     pub worktree: bool,
 }
 
-/// The running watcher; dropping it stops the watcher and ends its thread.
-static CURRENT: Mutex<Option<RecommendedWatcher>> = Mutex::new(None);
+/// Watches one repository at a time, the open one. Clones are the same watcher.
+#[derive(Clone, Default)]
+pub struct RepoWatcher {
+    /// What runs now; dropping it stops the watching and ends its thread.
+    current: Arc<Mutex<Option<RecommendedWatcher>>>,
+}
 
 #[derive(Debug, PartialEq)]
 enum Kind {
@@ -120,63 +124,64 @@ fn absolute_git_dir(ctx: &RepoCtx) -> Result<PathBuf, String> {
     Ok(p.canonicalize().unwrap_or_else(|_| p.to_path_buf()))
 }
 
-/// Starts watching `repo`, replacing any earlier watcher. An error (too many folders for the
-/// system's limit, say) leaves the app reloading on focus only.
-pub fn start(repo: &str, on_change: impl Fn(Change) + Send + 'static) -> Result<(), String> {
-    stop();
-    let work = PathBuf::from(repo);
-    let work = work.canonicalize().unwrap_or(work);
-    let ctx = RepoCtx::open(&work);
-    let git_dir = absolute_git_dir(&ctx)?;
+impl RepoWatcher {
+    /// Starts watching the repository, replacing any earlier one. An error (too many folders for the
+    /// system's limit, say) leaves the app reloading on focus only.
+    pub fn start(&self, ctx: &RepoCtx, on_change: impl Fn(Change) + Send + 'static) -> Result<(), String> {
+        self.stop();
+        let repo = ctx.path().to_string_lossy().into_owned();
+        let work = ctx.path().canonicalize().unwrap_or_else(|_| ctx.path().to_path_buf());
+        let ctx = ctx.at(&work);
+        let git_dir = absolute_git_dir(&ctx)?;
 
-    let (tx, rx) = channel::<notify::Result<Event>>();
-    let mut watcher = notify::recommended_watcher(tx).map_err(|e| e.to_string())?;
-    watcher
-        .watch(&work, RecursiveMode::Recursive)
-        .map_err(|e| format!("Cannot watch {repo}: {e}"))?;
-    // A linked work tree or a separate git dir lives elsewhere.
-    if !git_dir.starts_with(&work) {
+        let (tx, rx) = channel::<notify::Result<Event>>();
+        let mut watcher = notify::recommended_watcher(tx).map_err(|e| e.to_string())?;
         watcher
-            .watch(&git_dir, RecursiveMode::Recursive)
-            .map_err(|e| format!("Cannot watch {}: {e}", git_dir.display()))?;
+            .watch(&work, RecursiveMode::Recursive)
+            .map_err(|e| format!("Cannot watch {repo}: {e}"))?;
+        // A linked work tree or a separate git dir lives elsewhere.
+        if !git_dir.starts_with(&work) {
+            watcher
+                .watch(&git_dir, RecursiveMode::Recursive)
+                .map_err(|e| format!("Cannot watch {}: {e}", git_dir.display()))?;
+        }
+
+        std::thread::spawn(move || {
+            let wanted = |e: &Event| !matches!(e.kind, EventKind::Access(_));
+            loop {
+                // Ends when the watcher is dropped.
+                let Ok(first) = rx.recv() else { return };
+                let mut paths: Vec<PathBuf> = first
+                    .ok()
+                    .filter(wanted)
+                    .map(|e| e.paths)
+                    .unwrap_or_default();
+                let started = Instant::now();
+                loop {
+                    match rx.recv_timeout(SETTLE) {
+                        Ok(Ok(e)) if wanted(&e) => paths.extend(e.paths),
+                        Ok(_) => {}
+                        Err(RecvTimeoutError::Timeout) => break,
+                        Err(RecvTimeoutError::Disconnected) => return,
+                    }
+                    if started.elapsed() > MAX_WAIT {
+                        break;
+                    }
+                }
+                if let Some(change) = summarize(&repo, &ctx, &git_dir, &paths) {
+                    on_change(change);
+                }
+            }
+        });
+
+        *self.current.lock().unwrap_or_else(|e| e.into_inner()) = Some(watcher);
+        Ok(())
     }
 
-    let repo = repo.to_string();
-    std::thread::spawn(move || {
-        let wanted = |e: &Event| !matches!(e.kind, EventKind::Access(_));
-        loop {
-            // Ends when the watcher is dropped.
-            let Ok(first) = rx.recv() else { return };
-            let mut paths: Vec<PathBuf> = first
-                .ok()
-                .filter(wanted)
-                .map(|e| e.paths)
-                .unwrap_or_default();
-            let started = Instant::now();
-            loop {
-                match rx.recv_timeout(SETTLE) {
-                    Ok(Ok(e)) if wanted(&e) => paths.extend(e.paths),
-                    Ok(_) => {}
-                    Err(RecvTimeoutError::Timeout) => break,
-                    Err(RecvTimeoutError::Disconnected) => return,
-                }
-                if started.elapsed() > MAX_WAIT {
-                    break;
-                }
-            }
-            if let Some(change) = summarize(&repo, &ctx, &git_dir, &paths) {
-                on_change(change);
-            }
-        }
-    });
-
-    *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = Some(watcher);
-    Ok(())
-}
-
-/// Stops watching.
-pub fn stop() {
-    CURRENT.lock().unwrap_or_else(|e| e.into_inner()).take();
+    /// Stops watching.
+    pub fn stop(&self) {
+        self.current.lock().unwrap_or_else(|e| e.into_inner()).take();
+    }
 }
 
 #[cfg(test)]
@@ -260,7 +265,8 @@ mod tests {
     fn reports_a_commit_and_an_edit() {
         let work = repo("live");
         let (tx, rx) = channel();
-        start(work.to_str().unwrap(), move |c| {
+        let watcher = RepoWatcher::default();
+        watcher.start(&RepoCtx::open(&work), move |c| {
             let _ = tx.send(c);
         })
         .unwrap();
@@ -299,6 +305,6 @@ mod tests {
         // Reads by the app itself wake nothing.
         RepoCtx::open(&work).run(&["status"]).unwrap();
         assert!(rx.recv_timeout(Duration::from_millis(600)).is_err());
-        stop();
+        watcher.stop();
     }
 }

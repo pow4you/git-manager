@@ -154,3 +154,115 @@ pub async fn remove_lock(
     let ctx = services.repo(repo);
     blocking(move || repo_state::remove_lock(&ctx, &PathBuf::from(lock))).await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::testing::{App, TestRepo, invoke};
+    use serde_json::{Value, json};
+
+    fn app() -> App {
+        App::new(tauri::generate_handler![
+            working_status,
+            file_diff,
+            apply_lines,
+            stage_files,
+            unstage_files,
+            commit,
+            suggest_message,
+            commit_plan,
+            commit_plan_stage,
+            commit_plan_message,
+            commit_plan_apply,
+            suggest_branches,
+            remove_lock,
+        ])
+    }
+
+    #[test]
+    fn the_frontend_stages_and_commits() {
+        let r = TestRepo::new("changes-stage");
+        let (repo, app) = (r.path(), app());
+        r.write("a.txt", "one\ntwo\nthree\n");
+        let status = || invoke(&app, "working_status", json!({ "repo": repo })).unwrap();
+        let staged = || r.git(&["show", ":a.txt"]);
+        assert_eq!(
+            (&status()[0]["path"], &status()[0]["staged"]),
+            (&json!("a.txt"), &json!("none"))
+        );
+
+        // One line of two, by the hunk and line the diff names.
+        let args = json!({ "repo": repo, "path": "a.txt", "untracked": false });
+        let diff = invoke(&app, "file_diff", args).unwrap();
+        let hunk = &diff["unstaged"]["hunks"][0];
+        let line = hunk["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|l| l["text"] == json!("two"))
+            .unwrap_or_else(|| panic!("{diff}"));
+        let args = json!({
+            "repo": repo, "path": "a.txt", "untracked": false, "section": "unstaged",
+            "selections": [{ "hunk": 0, "id": hunk["id"], "lines": [line] }],
+        });
+        invoke(&app, "apply_lines", args).unwrap();
+        assert_eq!(staged(), "one\ntwo");
+        assert_eq!(status()[0]["staged"], json!("partial"));
+
+        let files = json!({ "repo": repo, "paths": ["a.txt"] });
+        invoke(&app, "unstage_files", files.clone()).unwrap();
+        assert_eq!(staged(), "one");
+        invoke(&app, "stage_files", files).unwrap();
+        assert_eq!(staged(), "one\ntwo\nthree");
+        let message = invoke(&app, "suggest_message", json!({ "repo": repo })).unwrap();
+        assert!(!message["summary"].as_str().unwrap().is_empty());
+        let args = json!({ "repo": repo, "message": "More lines" });
+        assert_eq!(
+            invoke(&app, "commit", args),
+            Ok(json!(r.git(&["rev-parse", "HEAD"])))
+        );
+        assert_eq!(status(), json!([]));
+
+        // Only a real lock file of this repository is removed.
+        let args = json!({ "repo": repo, "lock": r.dir.join("a.txt").to_string_lossy() });
+        let refused = invoke(&app, "remove_lock", args).unwrap_err();
+        assert!(
+            refused.to_string().contains("is not a lock file"),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn the_frontend_plans_and_applies_commits() {
+        let r = TestRepo::new("changes-plan");
+        let (repo, app) = (r.path(), app());
+        r.write("a.txt", "one\ntwo\n");
+        r.write("src/new.ts", "export function find() {\n  return 1;\n}\n");
+        r.git(&["add", "-A"]);
+        let at = json!({ "repo": repo });
+
+        let args = json!({ "repo": repo, "options": { "noBranching": true, "oneCommit": true } });
+        let plan = invoke(&app, "commit_plan", args).unwrap();
+        let planned = &plan["commits"][0];
+        assert_eq!(plan["commits"].as_array().unwrap().len(), 1, "{plan}");
+        let args = json!({ "repo": repo, "units": planned["units"] });
+        let message = invoke(&app, "commit_plan_message", args).unwrap();
+        assert!(!message["summary"].as_str().unwrap().is_empty());
+        let args = json!({
+            "repo": repo,
+            "commits": [{ "message": "Both", "units": planned["units"], "lane": 0 }],
+            "lanes": plan["lanes"],
+            "mergeBack": false,
+        });
+        invoke(&app, "commit_plan_apply", args).unwrap();
+        assert_eq!(r.git(&["log", "-1", "--format=%s"]), "Both");
+        assert_eq!(r.git(&["status", "--porcelain"]), "");
+
+        r.write("a.txt", "one\ntwo\nthree\n");
+        invoke(&app, "commit_plan_stage", at).unwrap();
+        assert_eq!(r.git(&["diff", "--cached", "--name-only"]), "a.txt");
+        let args = json!({ "repo": repo, "commits": [r.git(&["rev-parse", "HEAD"])] });
+        let groups = invoke(&app, "suggest_branches", args).unwrap();
+        assert!(matches!(groups, Value::Array(_)), "{groups}");
+    }
+}

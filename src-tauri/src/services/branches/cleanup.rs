@@ -207,8 +207,3 @@ pub fn restore(ctx: &RepoCtx, t: &Target) -> Result<String, String> {
         _ => Err("Unknown branch kind".into()),
     }
 }
-
-/// `git fetch --all --prune`, so that branches deleted on remotes disappear.
-pub fn fetch(ctx: &RepoCtx) -> Result<String, String> {
-    ctx.run(&["fetch", "--all", "--prune"])
-}

@@ -29,12 +29,12 @@ const LEFT: &[(&str, usize)] = &[
     // `ensure_clean`) from `reshape`, the rebase module. They live in `repo_state` since step 2.
     ("reshape_helpers", 0),
     // Process-wide mutable statics (`Mutex`, `OnceLock`, `LazyLock`, atomics, `thread_local!`).
-    // State belongs to the service that owns it (step 3). See `STATICS_ALLOWED` for the two
+    // State belongs to the service that owns it (step 3). See `STATICS_ALLOWED` for the ones
     // that stay.
-    ("statics", 22),
+    ("statics", 16),
     // Commands that do work of their own instead of calling one service: any `if`, `match` or
     // loop, or more than two statements.
-    ("commands_with_work", 12),
+    ("commands_with_work", 10),
     // Modules that read or write their own JSON files instead of going through the store (step
     // 4). See `JSON_ALLOWED` for the files that stay.
     ("own_json_files", 7),
@@ -51,6 +51,10 @@ const STATICS_ALLOWED: &[(&str, &str)] = &[
     (
         "services/app/feedback.rs:CRASH_DIR",
         "the panic hook has nothing else to reach",
+    ),
+    (
+        "services/changes/symbols.rs:GRAMMARS",
+        "compiled grammars and queries, the same for every app and repository",
     ),
 ];
 

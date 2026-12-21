@@ -1,20 +1,15 @@
 //! Commands of the sync group (`src/gateway/sync.ts`): fetching, pulling, updating from a base, stashes and the file watcher.
 
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Runtime, State};
 
 use crate::services::AppServices;
-use crate::{autosync, blocking, cleanup, sync, tags, watch};
+use crate::{autosync, blocking, sync};
 
 /// `git fetch --all --prune` for the repository.
 #[tauri::command]
 pub async fn fetch_all(services: State<'_, AppServices>, repo: String) -> Result<String, String> {
-    let ctx = services.repo(&repo);
-    blocking(move || {
-        let out = autosync::exclusive(|| cleanup::fetch(&ctx))?;
-        tags::refresh(&ctx);
-        Ok(out)
-    })
-    .await
+    let ctx = services.repo(repo);
+    blocking(move || autosync::fetch_all(&ctx)).await
 }
 
 /// Fetches without being asked (focus, timer); true when a remote-tracking branch moved.
@@ -24,31 +19,26 @@ pub async fn background_fetch(
     repo: String,
     full: bool,
 ) -> Result<bool, String> {
-    let ctx = services.repo(&repo);
-    blocking(move || {
-        let changed = autosync::background_fetch(&ctx, full)?;
-        if full {
-            tags::refresh(&ctx);
-        }
-        Ok(changed)
-    })
-    .await
+    let ctx = services.repo(repo);
+    blocking(move || autosync::check(&ctx, full)).await
 }
 
 /// Watches the open repository and sends `repo-changed` events; replaces the previous watcher.
 #[tauri::command]
-pub async fn watch_repo(app: AppHandle, repo: String) -> Result<(), String> {
-    blocking(move || {
-        watch::start(&repo, move |change| {
-            let _ = app.emit("repo-changed", change);
-        })
-    })
-    .await
+pub async fn watch_repo<R: Runtime>(
+    app: AppHandle<R>,
+    services: State<'_, AppServices>,
+    repo: String,
+) -> Result<(), String> {
+    let (watcher, ctx) = (services.watcher(), services.repo(repo));
+    let changed = move |change| drop(app.emit("repo-changed", change));
+    blocking(move || watcher.start(&ctx, changed)).await
 }
 
+/// Stops watching.
 #[tauri::command]
-pub fn unwatch_repo() {
-    watch::stop();
+pub fn unwatch_repo(services: State<'_, AppServices>) {
+    services.watcher().stop();
 }
 
 /// Fetch the branch's remote and compare the branch with its upstream.
@@ -58,7 +48,7 @@ pub async fn pull_check(
     repo: String,
 ) -> Result<sync::Divergence, String> {
     let ctx = services.repo(repo);
-    blocking(move || autosync::exclusive(|| sync::pull_check(&ctx))).await
+    blocking(move || autosync::exclusive(&ctx, || sync::pull_check(&ctx))).await
 }
 
 /// Pull the checked-out branch; `mode` is `ff` (only fast-forward), `merge` or `rebase`.
@@ -80,7 +70,7 @@ pub async fn pull_branch(
     branch: String,
 ) -> Result<String, String> {
     let ctx = services.repo(repo);
-    blocking(move || autosync::exclusive(|| sync::pull_branch(&ctx, &branch))).await
+    blocking(move || autosync::exclusive(&ctx, || sync::pull_branch(&ctx, &branch))).await
 }
 
 /// Compare the checked-out branch with `base` (Update from), after fetching it.
@@ -162,4 +152,126 @@ pub async fn stash_restore(
 ) -> Result<String, String> {
     let ctx = services.repo(repo);
     blocking(move || sync::stash_restore(&ctx, &hash, &message, branch.as_deref())).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::testing::{App, TestRepo, invoke};
+    use crate::test_git::sh;
+    use serde_json::json;
+    use std::time::Duration;
+
+    fn app() -> App {
+        App::new(tauri::generate_handler![
+            fetch_all,
+            background_fetch,
+            watch_repo,
+            unwatch_repo,
+            pull_check,
+            pull,
+            pull_branch,
+            update_check,
+            update_from,
+            stash_list,
+            stash_save,
+            stash_apply,
+            stash_drop,
+            stash_restore,
+        ])
+    }
+
+    #[test]
+    fn the_frontend_fetches_and_pulls() {
+        let r = TestRepo::new("sync-pull").with_origin();
+        let (repo, app) = (r.path(), app());
+        let at = json!({ "repo": repo });
+        // Someone else pushes to main and to a new branch.
+        sh(&r.root, &["clone", "-q", "origin.git", "other"]);
+        let other = r.root.join("other");
+        let push = |branch: &str, message: &str| {
+            sh(&other, &["commit", "-q", "--allow-empty", "-m", message]);
+            sh(&other, &["push", "-q", "origin", &format!("HEAD:{branch}")]);
+        };
+        push("main", "theirs");
+        let check = json!({ "repo": repo, "full": false });
+        assert_eq!(
+            invoke(&app, "background_fetch", check.clone()),
+            Ok(json!(true))
+        );
+        assert_eq!(invoke(&app, "background_fetch", check), Ok(json!(false)));
+        let state = invoke(&app, "pull_check", at.clone()).unwrap();
+        assert_eq!(
+            (&state["ahead"], &state["behind"]),
+            (&json!(0), &json!(1)),
+            "{state}"
+        );
+        invoke(&app, "pull", json!({ "repo": repo, "mode": "ff" })).unwrap();
+        assert_eq!(r.git(&["log", "-1", "--format=%s"]), "theirs");
+
+        push("feat", "feature");
+        invoke(&app, "fetch_all", at).unwrap();
+        r.git(&["branch", "-q", "feat", "origin/feat"]);
+        push("feat", "more");
+        invoke(
+            &app,
+            "pull_branch",
+            json!({ "repo": repo, "branch": "feat" }),
+        )
+        .unwrap();
+        assert_eq!(r.git(&["log", "-1", "--format=%s", "feat"]), "more");
+        let state = invoke(
+            &app,
+            "update_check",
+            json!({ "repo": repo, "base": "feat" }),
+        )
+        .unwrap();
+        assert_eq!(state["behind"], json!(2), "{state}");
+        let args = json!({ "repo": repo, "base": "feat", "mode": "merge" });
+        invoke(&app, "update_from", args).unwrap();
+        assert!(r.git(&["log", "--format=%s"]).contains("more"));
+    }
+
+    #[test]
+    fn the_frontend_stashes() {
+        let r = TestRepo::new("sync-stash");
+        let (repo, app) = (r.path(), app());
+        let list = || invoke(&app, "stash_list", json!({ "repo": repo })).unwrap();
+        r.write("a.txt", "changed\n");
+
+        let args = json!({ "repo": repo, "message": "half done", "untracked": true });
+        let stash = invoke(&app, "stash_save", args).unwrap();
+        let hash = stash["hash"].clone();
+        assert_eq!(list().as_array().unwrap().len(), 1);
+        invoke(
+            &app,
+            "stash_apply",
+            json!({ "repo": repo, "hash": hash, "pop": false }),
+        )
+        .unwrap();
+        assert_eq!(r.git(&["diff", "--name-only"]), "a.txt");
+        invoke(&app, "stash_drop", json!({ "repo": repo, "hash": hash })).unwrap();
+        assert_eq!(list(), json!([]));
+        let args = json!({ "repo": repo, "hash": hash, "message": "half done", "branch": "main" });
+        invoke(&app, "stash_restore", args).unwrap();
+        assert_eq!(list()[0]["hash"], hash);
+    }
+
+    #[test]
+    fn a_change_outside_the_app_reaches_the_window() {
+        let r = TestRepo::new("sync-watch");
+        let (repo, app) = (r.path(), app());
+        let changes = app.listen("repo-changed");
+        invoke(&app, "watch_repo", json!({ "repo": repo })).unwrap();
+        r.write("a.txt", "changed\n");
+        let change = changes
+            .recv_timeout(Duration::from_secs(10))
+            .expect("an event");
+        // The path as the frontend sent it, which it compares with the open repository's.
+        assert_eq!(
+            change,
+            json!({ "repo": repo, "refs": false, "worktree": true })
+        );
+        invoke(&app, "unwatch_repo", json!({})).unwrap();
+    }
 }

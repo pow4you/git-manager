@@ -29,9 +29,10 @@ pub mod testing {
         INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets,
     };
     use tauri::webview::InvokeRequest;
-    use tauri::{WebviewWindow, WebviewWindowBuilder};
+    use tauri::{Listener, WebviewWindow, WebviewWindowBuilder};
 
     use std::path::{Path, PathBuf};
+    use std::sync::mpsc::{Receiver, channel};
 
     use crate::services::AppServices;
     use crate::test_git::sh;
@@ -110,7 +111,7 @@ pub mod testing {
 
     /// A mock app with [`AppServices`] and the given commands, and its window.
     pub struct App {
-        _app: tauri::App<MockRuntime>,
+        app: tauri::App<MockRuntime>,
         window: WebviewWindow<MockRuntime>,
     }
 
@@ -134,7 +135,16 @@ pub mod testing {
             let window = WebviewWindowBuilder::new(&app, "main", Default::default())
                 .build()
                 .expect("the mock window opens");
-            Self { _app: app, window }
+            Self { app, window }
+        }
+
+        /// The payloads of an event, as they are sent from here on.
+        pub fn listen(&self, event: &str) -> Receiver<Value> {
+            let (send, received) = channel();
+            self.app.listen_any(event, move |e| {
+                let _ = send.send(serde_json::from_str(e.payload()).unwrap());
+            });
+            received
         }
     }
 

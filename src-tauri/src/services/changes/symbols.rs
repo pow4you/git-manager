@@ -23,7 +23,7 @@
 //! blocks first, as a container of other languages.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use rubricator::{Lexer, Options};
 use tree_sitter::{Language, Node, Parser, Query, QueryCursor, StreamingIterator};
@@ -82,11 +82,25 @@ fn bundled(name: &str) -> Option<Language> {
     })
 }
 
-/// The language pack, which finds downloaded grammars and downloads new ones.
-fn the_pack() -> &'static pack::Pack {
-    static PACK: OnceLock<pack::Pack> = OnceLock::new();
-    PACK.get_or_init(pack::Pack::new)
+/// What reading files compiles once and keeps: the same for every app and repository, so it is
+/// the one thing here that is not passed in.
+struct Grammars {
+    /// The language pack, which finds downloaded grammars and downloads new ones.
+    pack: pack::Pack,
+    /// Grammars whose download was started in this run.
+    asked: Mutex<HashSet<String>>,
+    /// Node kinds as static names (see [`intern`]).
+    names: Mutex<HashSet<&'static str>>,
+    /// Compiled tags queries by language; None for one without.
+    queries: Mutex<HashMap<String, Option<Arc<Query>>>>,
 }
+
+static GRAMMARS: LazyLock<Grammars> = LazyLock::new(|| Grammars {
+    pack: pack::Pack::new(),
+    asked: Mutex::default(),
+    names: Mutex::default(),
+    queries: Mutex::default(),
+});
 
 /// The grammar of a language if it is here now: built in, or downloaded before. A language with
 /// a tags query that is not here yet is downloaded in the background, once per run, so the next
@@ -98,7 +112,7 @@ fn tree_language(name: &str) -> Option<Language> {
     if cfg!(test) {
         return None;
     }
-    match the_pack().language_cache_only(name) {
+    match GRAMMARS.pack.language_cache_only(name) {
         Ok(l) => Some(l),
         Err(_) => {
             if pack::get_tags_query(name).is_some() {
@@ -111,13 +125,11 @@ fn tree_language(name: &str) -> Option<Language> {
 
 /// Download a grammar in the background, once per run.
 fn fetch_later(name: &str) {
-    static ASKED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    let asked = ASKED.get_or_init(Default::default);
-    if !asked.lock().map(|mut a| a.insert(name.to_string())).unwrap_or(false) {
+    if !GRAMMARS.asked.lock().map(|mut a| a.insert(name.to_string())).unwrap_or(false) {
         return;
     }
     let name = name.to_string();
-    std::thread::spawn(move || match the_pack().download(vec![name.clone()]) {
+    std::thread::spawn(move || match GRAMMARS.pack.download(vec![name.clone()]) {
         Ok(_) => log::info!("downloaded the {name} grammar"),
         Err(e) => log::warn!("could not download the {name} grammar: {e}"),
     });
@@ -221,8 +233,7 @@ fn span(node: Node) -> (Pos, Pos) {
 /// A name kept for the whole run: node kinds are few per grammar, and symbols carry their kind
 /// as a static name.
 fn intern(s: &str) -> &'static str {
-    static NAMES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
-    let Ok(mut names) = NAMES.get_or_init(Default::default).lock() else {
+    let Ok(mut names) = GRAMMARS.names.lock() else {
         return "definition";
     };
     if let Some(n) = names.get(s) {
@@ -353,8 +364,7 @@ fn outer_declarations(node: Node, src: &[u8], found: &[(Pos, Pos)], out: &mut Ve
 
 /// The tags query of a language with the queries it builds on, compiled once per language.
 fn tags_query(name: &str, grammar: &Language) -> Option<Arc<Query>> {
-    static QUERIES: OnceLock<Mutex<HashMap<String, Option<Arc<Query>>>>> = OnceLock::new();
-    let cache = QUERIES.get_or_init(Default::default);
+    let cache = &GRAMMARS.queries;
     if let Some(q) = cache.lock().ok()?.get(name) {
         return q.clone();
     }

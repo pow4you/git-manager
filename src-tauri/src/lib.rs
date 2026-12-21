@@ -38,13 +38,13 @@ use services::accounts;
 use services::app::{feedback, ide, settings, titlebar, updates};
 use services::branches::{self, branching, cleanup, nesting};
 use services::changes::engine as commit_plan;
-use services::changes::{changes, facts, suggest, symbols};
+use services::changes::{self, facts, suggest, symbols};
 use services::forge::{self as forge, authors};
 use services::history::{find, graph, numstat};
 use services::queue;
 use services::repositories::{cloning, hub, repos};
 use services::rewrite::{commits, detached, merge, precheck, redate, reshape, resplit};
-use services::sync::{autosync, sync, watch};
+use services::sync::{self, autosync};
 use services::undo::{self, archive};
 
 use std::path::PathBuf;
@@ -52,7 +52,6 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager};
 
 use services::AppServices;
-use services::tags;
 
 /// Run blocking git work off the main thread.
 ///

@@ -34,10 +34,13 @@ use crate::repo_ctx::{Contexts, RepoCtx};
 use accounts::Accounts;
 use app::settings::Settings;
 use queue::Queue;
+use sync::watch::RepoWatcher;
 
 /// Everything the commands reach: the open repositories' contexts and the services with state.
 pub struct AppServices {
     contexts: Contexts,
+    /// Watches the open repository's files.
+    watcher: RepoWatcher,
     /// The services with files in the app's config dir; none when that dir cannot be found.
     in_config: Option<InConfig>,
 }
@@ -59,6 +62,7 @@ impl AppServices {
                 queue: Queue::new(dir, contexts.clone()),
             }),
             contexts,
+            watcher: RepoWatcher::default(),
         }
     }
 
@@ -73,6 +77,7 @@ impl AppServices {
                 queue: Queue::new(dir, contexts.clone()).without_scheduler(),
             }),
             contexts,
+            watcher: RepoWatcher::default(),
         }
     }
 
@@ -90,6 +95,11 @@ impl AppServices {
     /// The queue of timed pushes and commits.
     pub fn queue(&self) -> Result<Queue, String> {
         Ok(self.in_config()?.queue.clone())
+    }
+
+    /// The watcher of the open repository.
+    pub fn watcher(&self) -> RepoWatcher {
+        self.watcher.clone()
     }
 
     /// The context of the repository at `path`, the same one every time (see [`Contexts`]).
