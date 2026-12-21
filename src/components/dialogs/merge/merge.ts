@@ -1,21 +1,20 @@
 import { computed, reactive, ref, watch } from "vue";
 import type { MergePreview, OperationState } from "@/api";
-import { api, errorText } from "@/api";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
 import { dialogContext } from "../shared/dialogContext";
 import { newest } from "@/newest";
+import { useBranchesVM } from "@/viewmodels/branches";
+import { errorText } from "@/format";
+import { useRewriteVM } from "@/viewmodels/rewrite";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 /** Merge a branch into another: the target, what it brings, expected conflicts, the message. */
 function create(request: DialogRequest<"merge">) {
   const dialogs = useDialogsStore();
-  const repo = useRepoStore();
-  const repoPath = useReposStore().current?.path ?? "";
+  const repoPath = useRepositoriesVM().current?.path ?? "";
   const source = request.source;
-  const targets = computed(() => repo.localBranches.filter((b) => b !== source));
+  const targets = computed(() => useBranchesVM().localBranches.filter((b) => b !== source));
   const close = () => dialogs.close(request);
 
   const target = ref(request.target);
@@ -35,7 +34,7 @@ function create(request: DialogRequest<"merge">) {
       loading.value = true;
       error.value = null;
       try {
-        const p = await api.mergePreview(repoPath, source, into);
+        const p = await useRewriteVM().mergePreview(repoPath, source, into);
         if (!mine()) return;
         preview.value = p;
         if (!touched.value) message.value = p.message;
@@ -63,18 +62,18 @@ function create(request: DialogRequest<"merge">) {
 
   function merged(state: OperationState) {
     close();
-    void useOperationsStore().merged(state, source, target.value);
+    void useRewriteVM().merged(state, source, target.value);
   }
 
   async function merge(switchFirst = false) {
     busy.value = true;
     error.value = null;
     try {
-      if (switchFirst) await api.switchBranch(repoPath, target.value);
-      merged(await api.mergeBranch(repoPath, source, target.value, message.value));
+      if (switchFirst) await useBranchesVM().switchBranch(repoPath, target.value);
+      merged(await useRewriteVM().mergeBranch(repoPath, source, target.value, message.value));
     } catch (e) {
       error.value = errorText(e);
-      if (switchFirst) merged(await api.operationState(repoPath));
+      if (switchFirst) merged(await useRewriteVM().operationState(repoPath));
     } finally {
       busy.value = false;
     }

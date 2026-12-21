@@ -3,9 +3,9 @@ import type { SortMode } from "@/branchOrder";
 import { SORT_MODES } from "@/branchOrder";
 import type { MessageKey } from "@/i18n";
 import { t } from "@/i18n";
-import { useBranchesStore } from "@/stores/branches";
 import { useMenuStore } from "@/stores/menu";
 import type { MenuEntry } from "./types";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 const LABELS: Record<SortMode, MessageKey> = {
   recent: "sidebar.sort.recent",
@@ -14,11 +14,11 @@ const LABELS: Record<SortMode, MessageKey> = {
 };
 
 export function branchSortItems(): MenuEntry[] {
-  const branches = useBranchesStore();
+  const branches = useBranchesVM();
   return SORT_MODES.map((mode) => ({
     label: t(LABELS[mode]),
     checked: branches.sortMode === mode,
-    run: () => (branches.sortMode = mode),
+    run: () => branches.setSortMode(mode),
   }));
 }
 

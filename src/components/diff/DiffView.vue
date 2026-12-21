@@ -7,14 +7,14 @@ import type { FileStatus } from "@/api";
 import type { CommitFileRef } from "@/composables/useDiff";
 import { provideDiff } from "@/composables/useDiff";
 import { t } from "@/i18n";
-import { useSettingsStore } from "@/stores/settings";
 import Button from "@/components/ui/Button.vue";
 import DiffBar from "./bar/DiffBar.vue";
 import DiffSection from "./DiffSection.vue";
+import { useAppVM } from "@/viewmodels/app";
 
 const props = defineProps<{ file?: FileStatus | null; commit?: CommitFileRef | null; closable?: boolean }>();
 const diff = provideDiff(() => props);
-const settings = useSettingsStore();
+const settings = useAppVM();
 </script>
 
 <template>

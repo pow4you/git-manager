@@ -7,7 +7,7 @@
 // lanes are cut off on the right; the author, hash and date columns keep their place either way.
 import { computed } from "vue";
 import type { Row } from "@/api";
-import { relativeTime, shortDateTime, WORK_TREE } from "@/api";
+import { WORK_TREE } from "@/viewmodels/history";
 import type { DropDetail } from "@/drag";
 import { startDrag } from "@/drag";
 import { t } from "@/i18n";
@@ -15,27 +15,29 @@ import { openRowMenu, openStashMenu } from "@/menus";
 import AvatarImg from "@/components/ui/AvatarImg.vue";
 import Button from "@/components/ui/Button.vue";
 import FoldChevron from "@/components/ui/tree/FoldChevron.vue";
-import { useAuthorsStore } from "@/stores/authors";
-import { useGraphSearchStore } from "@/stores/graphSearch";
-import { useHistoryStore } from "@/stores/history";
-import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
+import { useForgeVM } from "@/viewmodels/forge";
+
+
 import GraphLanes from "./GraphLanes.vue";
 import { bubbles } from "@/graphRefs";
 import { laneColor } from "./geometry";
 import RefBubble from "./RefBubble.vue";
 import RowText from "./RowText.vue";
+import { useHistoryVM } from "@/viewmodels/history";
+import { relativeTime, shortDateTime } from "@/format";
+import { useSyncVM } from "@/viewmodels/sync";
+import { useRewriteVM } from "@/viewmodels/rewrite";
 
 const props = defineProps<{ row: Row }>();
-const history = useHistoryStore();
-const search = useGraphSearchStore();
-const operations = useOperationsStore();
-const repo = useRepoStore();
-const authors = useAuthorsStore();
+const history = useHistoryVM();
+const search = useHistoryVM().graphSearch;
+const rewrite = useRewriteVM();
+const sync = useSyncVM();
+const forge = useForgeVM();
 
 const isWorkTree = computed(() => props.row.hash === WORK_TREE);
 /** Commits of the checked-out branch can be dragged onto each other to reorder (two or more). */
-const reorderable = computed(() => repo.ownCommits.length > 1 && repo.ownCommits.includes(props.row.hash));
+const reorderable = computed(() => rewrite.ownCommits.length > 1 && rewrite.ownCommits.includes(props.row.hash));
 
 function select() {
   void history.select(props.row.hash);
@@ -43,7 +45,7 @@ function select() {
 
 function menu(e: MouseEvent) {
   select();
-  const stash = props.row.stash && repo.stashes.find((s) => s.hash === props.row.hash);
+  const stash = props.row.stash && sync.stashes.find((s) => s.hash === props.row.hash);
   if (stash) openStashMenu(stash, e.clientX, e.clientY);
   else if (!props.row.stash) openRowMenu(props.row, e.clientX, e.clientY);
 }
@@ -66,7 +68,7 @@ const textClass = computed(() => [
 ]);
 
 function toggleFold() {
-  repo.setFolded([props.row.hash], props.row.folded === null);
+  history.setFolded([props.row.hash], props.row.folded === null);
 }
 
 function drag(e: PointerEvent) {
@@ -89,7 +91,7 @@ function drag(e: PointerEvent) {
     @click="select"
     @contextmenu.prevent="menu"
     @pointerdown="drag"
-    @gm-drop="operations.reorder(($event as CustomEvent<DropDetail>).detail.payload.id, row.hash)"
+    @gm-drop="rewrite.reorder(($event as CustomEvent<DropDetail>).detail.payload.id, row.hash)"
   >
     <GraphLanes class="min-w-0" :row="row" />
     <div class="flex-1 min-w-[var(--min-message)] ml-8 pr-8 flex items-center gap-5 overflow-hidden">
@@ -123,7 +125,7 @@ function drag(e: PointerEvent) {
       </span>
     </div>
     <div class="flex-none w-[var(--col-author)] px-8 flex items-center gap-5 min-w-0 text-muted" :title="row.email">
-      <AvatarImg v-if="row.author" :login="authors.loginOf(row.email)" :label="row.author" :size="1" />
+      <AvatarImg v-if="row.author" :login="forge.loginOf(row.email)" :label="row.author" :size="1" />
       <span class="truncate">{{ row.author }}</span>
     </div>
     <div v-if="!isWorkTree && !row.stash" class="flex-none w-[var(--col-sha)] px-8 overflow-hidden font-mono text-12 whitespace-nowrap text-muted">

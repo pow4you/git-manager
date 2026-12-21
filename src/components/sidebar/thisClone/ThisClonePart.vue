@@ -3,39 +3,39 @@
 // lacks, one line each, with the button that fetches the rest.
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useThisCloneStore } from "@/stores/thisClone";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import SectionHeader from "../list/SectionHeader.vue";
 import ThisCloneLine from "./ThisCloneLine.vue";
 
-const clone = useThisCloneStore();
+const repos = useRepositoriesVM();
 const dialogs = useDialogsStore();
 </script>
 
 <template>
-  <section v-if="clone.partial && clone.state" class="border-t border-border pb-5">
+  <section v-if="repos.partial && repos.cloneState" class="border-t border-border pb-5">
     <SectionHeader :title="t('sidebar.thisClone.title')" />
     <ThisCloneLine
-      v-if="clone.state.shallowSince"
-      :text="t('sidebar.thisClone.history', { date: clone.state.shallowSince })"
+      v-if="repos.cloneState.shallowSince"
+      :text="t('sidebar.thisClone.history', { date: repos.cloneState.shallowSince })"
       :action="t('sidebar.thisClone.fetchMore')"
       @run="dialogs.open('completeClone', { action: 'history' })"
     />
     <ThisCloneLine
-      v-if="clone.state.filter"
+      v-if="repos.cloneState.filter"
       :text="t('sidebar.thisClone.files')"
       :action="t('sidebar.thisClone.downloadAll')"
       @run="dialogs.open('completeClone', { action: 'files' })"
     />
     <ThisCloneLine
-      v-if="clone.state.folders"
-      :text="clone.state.folders.length ? t('sidebar.thisClone.folders', clone.state.folders.length) : t('sidebar.thisClone.topOnly')"
-      :title="clone.state.folders.join(', ')"
+      v-if="repos.cloneState.folders"
+      :text="repos.cloneState.folders.length ? t('sidebar.thisClone.folders', repos.cloneState.folders.length) : t('sidebar.thisClone.topOnly')"
+      :title="repos.cloneState.folders.join(', ')"
       :action="t('sidebar.thisClone.changeFolders')"
       @run="dialogs.open('completeClone', { action: 'folders' })"
     />
     <ThisCloneLine
-      v-if="clone.state.singleBranch"
-      :text="t('sidebar.thisClone.branch', { branch: clone.state.singleBranch })"
+      v-if="repos.cloneState.singleBranch"
+      :text="t('sidebar.thisClone.branch', { branch: repos.cloneState.singleBranch })"
       :action="t('sidebar.thisClone.fetchBranches')"
       @run="dialogs.open('completeClone', { action: 'branches' })"
     />

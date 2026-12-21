@@ -3,13 +3,10 @@
 // named after the workflow, then opened in the IDE.
 import { FilePlusIcon } from "@lucide/vue";
 import { computed, ref } from "vue";
-import { api } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useNoticesStore } from "@/stores/notices";
-import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
+import { useForgeVM } from "@/viewmodels/forge";
 import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import CancelButton from "../shared/CancelButton.vue";
@@ -20,7 +17,7 @@ import FieldHint from "../shared/FieldHint.vue";
 
 const props = defineProps<{ request: DialogRequest<"newWorkflow"> }>();
 const dialogs = useDialogsStore();
-const repos = useReposStore();
+const forge = useForgeVM();
 const { busy, error, run } = dialogTask();
 
 const name = ref("CI");
@@ -32,15 +29,8 @@ const file = computed(() => {
 
 const close = () => dialogs.close(props.request);
 async function submit() {
-  const current = repos.current;
-  if (busy.value || !current || !file.value) return;
-  await run(async () => {
-    const rel = await api.createWorkflow(current.path, name.value.trim());
-    close();
-    useNoticesStore().say(t("dialogs.newWorkflow.created", { file: rel }));
-    void useRepoStore().refresh();
-    await api.openInIde(current.path, rel).catch((e) => useNoticesStore().fail(e));
-  });
+  if (busy.value || !file.value) return;
+  await run(() => forge.createWorkflow(name.value.trim(), close));
 }
 </script>
 

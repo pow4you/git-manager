@@ -4,14 +4,12 @@
 // Without a stored sign-in it offers Sign in: the one place the app opens Git Credential
 // Manager's window for pull requests and checks, because the user clicked it.
 import { computed, ref } from "vue";
-import { api, errorText, notSignedIn, relativeTime, shownError } from "@/api";
+import { errorText, notSignedIn, relativeTime, shownError } from "@/format";
 import { t } from "@/i18n";
-import { useForgeStore } from "@/stores/forge";
-import { useReposStore } from "@/stores/repos";
+import { useForgeVM } from "@/viewmodels/forge";
 import Button from "@/components/ui/Button.vue";
 
-const forge = useForgeStore();
-const repos = useReposStore();
+const forge = useForgeVM();
 
 const age = computed(() => {
   const st = forge.status;
@@ -21,13 +19,11 @@ const age = computed(() => {
 const signingIn = ref(false);
 const signInError = ref<string | null>(null);
 async function signIn() {
-  const repo = repos.current?.path;
-  if (!repo || signingIn.value) return;
+  if (signingIn.value) return;
   signingIn.value = true;
   signInError.value = null;
   try {
-    await api.forgeSignIn(repo);
-    await forge.load();
+    await forge.signIn();
   } catch (e) {
     signInError.value = errorText(e);
   } finally {

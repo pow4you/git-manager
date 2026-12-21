@@ -1,14 +1,11 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { CloneFolders, CloneProgress, MoreHistory, SizeEstimate } from "@/api";
-import { api, errorText } from "@/api";
+import { errorText } from "@/format";
+import type { CloneFolders, CloneProgress, MoreHistory, SizeEstimate } from "@/gateway/repositories";
 import { formatSize } from "@/cloneOptions";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
-import { useThisCloneStore } from "@/stores/thisClone";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { dialogContext } from "../shared/dialogContext";
 
 /** The same day a year earlier (as `cloning::year_before`). */
@@ -23,18 +20,15 @@ export function yearBefore(day: string): string {
  */
 function create(request: DialogRequest<"completeClone">) {
   const dialogs = useDialogsStore();
-  const repos = useReposStore();
-  const repo = useRepoStore();
-  const clone = useThisCloneStore();
-  const path = repos.current?.path ?? "";
+  const repos = useRepositoriesVM();
   const action = request.action;
-  const state = computed(() => clone.state);
+  const state = computed(() => repos.cloneState);
   const remote = computed(() => state.value?.remote ?? "origin");
 
   const busy = ref(false);
   const error = ref<string | null>(null);
   const progress = ref<CloneProgress | null>(null);
-  let unlisten: UnlistenFn | null = null;
+  let unlisten: (() => void) | null = null;
 
   const more = ref<MoreHistory>("year");
   const estimate = ref<SizeEstimate | null>(null);
@@ -43,9 +37,9 @@ function create(request: DialogRequest<"completeClone">) {
 
   onMounted(async () => {
     try {
-      if (action === "files") estimate.value = await api.cloneSize(path);
+      if (action === "files") estimate.value = await repos.cloneSize();
       if (action === "folders") {
-        folders.value = await api.cloneFolders(path);
+        folders.value = await repos.cloneFolders();
         picked.value = folders.value.chosen ?? folders.value.folders.map((f) => f.name);
       }
     } catch (e) {
@@ -96,12 +90,11 @@ function create(request: DialogRequest<"completeClone">) {
     error.value = null;
     progress.value = { phase: t("dialogs.clone.connecting"), percent: 0, overall: 0 };
     try {
-      unlisten ??= await listen<CloneProgress>("clone-progress", (e) => (progress.value = e.payload));
-      if (action === "folders") await api.setCloneFolders(path, list === undefined ? picked.value : list);
-      else await api.completeClone(path, action, action === "history" ? more.value : undefined);
+      unlisten ??= await repos.onCloneProgress((p) => (progress.value = p));
+      if (action === "folders") await repos.setCloneFolders(list === undefined ? picked.value : list);
+      else await repos.completeClone(action, action === "history" ? more.value : undefined);
       dialogs.close(request);
-      await clone.load();
-      void repo.refresh();
+      await repos.cloneChanged();
     } catch (e) {
       const text = errorText(e);
       error.value = text === "Stopped." ? t("dialogs.completeClone.stopped") : text;
@@ -111,7 +104,7 @@ function create(request: DialogRequest<"completeClone">) {
     }
   }
 
-  const stop = () => void api.cancelClone();
+  const stop = () => repos.cancelClone();
 
   return reactive({ action, state, remote, busy, error, progress, more, yearDate, estimate, sizeText, folders, picked, commands, close, run, stop });
 }

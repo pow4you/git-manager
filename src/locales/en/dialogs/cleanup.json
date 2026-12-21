@@ -1,6 +1,6 @@
 {
   "title": "Clean up branches",
-  "explained": "Merged: fully in {base}. Stale remote branches had no commits for {days} days and start unselected ({settings}).",
+  "explained": "Merged: fully in {base}, or in the parent branch named next to it. Stale remote branches had no commits for {days} days and start unselected ({settings}).",
   "defaultBranch": "the default branch",
   "changeInSettings": "change in Settings",
   "result": "Result",
@@ -14,6 +14,7 @@
   "none": "none",
   "reason": {
     "merged": "merged",
+    "mergedInto": "merged into {branch}",
     "stale": "stale"
   },
   "willRun": "Will run",

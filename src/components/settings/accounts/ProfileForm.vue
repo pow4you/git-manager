@@ -2,20 +2,15 @@
 // Box: the profile being made or edited: label, commit name and email (with the new account's
 // addresses offered), login and its host (github.com, gitlab.com or a named host); Cancel and Save.
 import { CheckIcon, XIcon } from "@lucide/vue";
-import { computed } from "vue";
 import { t } from "@/i18n";
-import { useSettingsStore } from "@/stores/settings";
-import { useProfilesStore } from "@/stores/profiles";
+import { useAccountsVM } from "@/viewmodels/accounts";
 import Button from "@/components/ui/Button.vue";
 import SubTitle from "../fields/SubTitle.vue";
 import CardActions from "./CardActions.vue";
 import CardField from "./CardField.vue";
 import EditCard from "./EditCard.vue";
 
-const profiles = useProfilesStore();
-const settings = useSettingsStore();
-/** github.com, gitlab.com and the hosts named in Settings. */
-const hosts = computed(() => ["github.com", "gitlab.com", ...Object.keys(settings.values.forgeHosts)]);
+const profiles = useAccountsVM();
 </script>
 
 <template>
@@ -50,7 +45,7 @@ const hosts = computed(() => ["github.com", "gitlab.com", ...Object.keys(setting
       spellcheck="false"
     />
     <datalist id="profile-hosts">
-      <option v-for="h in hosts" :key="h" :value="h" />
+      <option v-for="h in profiles.hosts" :key="h" :value="h" />
     </datalist>
     <CardActions>
       <Button type="button" :disabled="profiles.busy" @click="profiles.edit(null)"><XIcon :size="14" aria-hidden="true" />{{ t("settings.accounts.cancel") }}</Button>

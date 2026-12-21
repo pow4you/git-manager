@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Box: one branch: its head (its name, to edit when it is new; what kind it is; Move to the
+// Box: one branch: its head (its name, to edit when it is new, and what is wrong with it; what kind it is; Move to the
 // checked-out branch; why its commits go there), then its commits from left to right, and Add
 // commit.
 import { GitBranchIcon, PlusIcon } from "@lucide/vue";
@@ -24,7 +24,8 @@ const r = useReview();
         <input
           v-if="lane.kind === 'new'"
           v-model="lane.branch"
-          class="min-w-[14rem] py-px px-5 font-mono text-13 [font-weight:inherit] leading-[inherit] text-inherit bg-bg border border-accent rounded-8"
+          class="min-w-[14rem] py-px px-5 font-mono text-13 [font-weight:inherit] leading-[inherit] text-inherit bg-bg border rounded-8"
+          :class="r.nameProblem(lane) ? 'border-danger' : 'border-accent'"
           spellcheck="false"
           :disabled="r.busy"
           :aria-label="t('dialogs.review.newBranchName')"
@@ -41,6 +42,7 @@ const r = useReview();
           {{ t("dialogs.review.fold", { branch: r.branch ?? "" }) }}
         </MiniButton>
       </div>
+      <p v-if="r.nameProblem(lane)" class="mt-2 mx-0 mb-0 text-12 text-danger">{{ r.nameProblem(lane) }}</p>
       <p v-if="lane.reason" class="mt-2 mx-0 mb-0 text-12 text-muted">{{ lane.reason }}</p>
     </div>
     <div class="flex-1 min-h-0 flex gap-8 items-stretch">

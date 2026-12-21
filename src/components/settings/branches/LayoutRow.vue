@@ -3,12 +3,12 @@
 import { computed } from "vue";
 import type { LayoutKind } from "@/api";
 import { t } from "@/i18n";
-import { useSettingsFormStore } from "@/stores/settingsForm";
 import Select from "@/components/ui/Select.vue";
 import SettingHint from "../fields/SettingHint.vue";
 import SettingRow from "../fields/SettingRow.vue";
+import { useAppVM } from "@/viewmodels/app";
 
-const form = useSettingsFormStore();
+const form = useAppVM().form;
 
 const KINDS = ["", "simple", "environments", "timeboxed", "custom"] as const;
 const options = computed(() => KINDS.map((k) => ({ value: k, label: t(`settings.branches.kinds.${k || "none"}`) })));

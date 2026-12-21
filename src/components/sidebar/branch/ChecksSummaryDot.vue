@@ -4,11 +4,11 @@
 import { computed } from "vue";
 import type { Checks } from "@/api";
 import { t } from "@/i18n";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import StatusDot from "@/components/ui/StatusDot.vue";
 
 const props = defineProps<{ checks: Checks }>();
-const forge = useForgeStore();
+const forge = useForgeVM();
 
 const title = computed(() => {
   const c = props.checks;

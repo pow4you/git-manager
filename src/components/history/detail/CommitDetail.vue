@@ -3,11 +3,11 @@
 // to preview one), and the files. While no commit is shown, a note.
 import { storeToRefs } from "pinia";
 import { t } from "@/i18n";
-import { useHistoryStore } from "@/stores/history";
 import CommitFiles from "./CommitFiles.vue";
 import CommitHeader from "./CommitHeader.vue";
+import { useHistoryVM } from "@/viewmodels/history";
 
-const history = useHistoryStore();
+const history = useHistoryVM();
 const { detail } = storeToRefs(history);
 </script>
 

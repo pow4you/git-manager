@@ -2,20 +2,20 @@
 // Element: the uncommitted files as a tree; a click previews one below the graph.
 import { computed } from "vue";
 import { statusTitle, workTreeLetter } from "@/fileStatus";
-import { useHistoryStore } from "@/stores/history";
-import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import FileTree from "@/components/files/FileTree.vue";
 import type { TreeFile } from "@/fileTree";
+import { useHistoryVM } from "@/viewmodels/history";
+import { useSyncVM } from "@/viewmodels/sync";
+import { useAppVM } from "@/viewmodels/app";
 
-const history = useHistoryStore();
-const operations = useOperationsStore();
-const repo = useRepoStore();
-const repos = useReposStore();
+const history = useHistoryVM();
+const app = useAppVM();
+const sync = useSyncVM();
+const repos = useRepositoriesVM();
 
 const files = computed<TreeFile[]>(() =>
-  repo.files.map((f) => {
+  sync.files.map((f) => {
     const letter = workTreeLetter(f);
     return {
       path: f.path,
@@ -29,7 +29,7 @@ const files = computed<TreeFile[]>(() =>
 );
 
 function preview(path: string) {
-  const f = repo.files.find((x) => x.path === path);
+  const f = sync.files.find((x) => x.path === path);
   if (f) history.previewWorkTreeFile(f);
 }
 </script>
@@ -41,6 +41,6 @@ function preview(path: string) {
     :state-key="`worktree:${repos.current?.path}`"
     openable
     @select="preview"
-    @open="operations.openInIde"
+    @open="app.openRepoInIde"
   />
 </template>

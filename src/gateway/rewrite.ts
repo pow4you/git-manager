@@ -1,0 +1,171 @@
+// Gateway: Rewriting history: move, copy, revert, reset, reshape, resplit, merge, redate, the operation bar.
+import { invoke } from "@tauri-apps/api/core";
+import type { Answer, Since } from "./saved";
+
+export type ResetMode = "soft" | "mixed" | "hard";
+
+export interface PlanCommit {
+  hash: string;
+  subject: string;
+  message: string;
+  author: string;
+  time: number;
+}
+
+export interface Plan {
+  branch: string;
+  base: string;
+  baseSubject: string;
+  commits: PlanCommit[];
+}
+
+export type StepAction = "pick" | "reword" | "squash" | "split" | "drop";
+
+export interface Step {
+  hash: string;
+  action: StepAction;
+  message: string | null;
+}
+
+/** A step that would stop on a conflict, from the conflict check before acting (M23). */
+export interface StepConflict {
+  hash: string;
+  subject: string;
+  files: string[];
+}
+
+/** What moving or copying one commit would run into, per target branch. */
+export interface CommitTargetCheck {
+  targets: { target: string; files: string[] }[];
+  /** Move only: a later commit of the checked-out branch that would no longer apply. */
+  replay: StepConflict | null;
+  /** Move only: why the move refuses whatever the target (a merge follows the commit). */
+  refusal: string | null;
+}
+
+export interface SplitInfo {
+  hash: string;
+  subject: string;
+  message: string;
+}
+
+export interface OperationState {
+  kind: "none" | "rebase" | "merge" | "cherry-pick" | "revert";
+  branch: string | null;
+  conflicted: string[];
+  split: SplitInfo | null;
+  done: number;
+  total: number;
+  trackedChanges: number;
+  untracked: number;
+  undo: string | null;
+  /** The undone operation Redo would apply again, while it can. */
+  redo: string | null;
+}
+
+export interface RedateCommit {
+  hash: string;
+  subject: string;
+  authorTime: number;
+  commitTime: number;
+  merge: boolean;
+}
+
+export interface RedateSource {
+  branch: string;
+  base: string | null;
+  baseTime: number | null;
+  commits: RedateCommit[];
+  checkedOut: boolean;
+}
+
+export interface NewDate {
+  hash: string;
+  time: number;
+  /** Minutes east of UTC. */
+  offset: number;
+}
+
+export interface ResplitSource {
+  branch: string;
+  baseRef: string;
+  base: string;
+  baseSubject: string;
+  commits: PlanCommit[];
+  /** A branch name per commit by the repository's naming rule. */
+  names: string[];
+  checkedOut: boolean;
+}
+
+export interface ResplitGroup {
+  name: string;
+  commits: string[];
+}
+
+export interface GroupPreview {
+  name: string;
+  problem: string | null;
+  conflict: { hash: string; subject: string; files: string[] } | null;
+}
+
+export interface MergePreview {
+  source: string;
+  target: string;
+  commits: number;
+  alreadyMerged: boolean;
+  conflicts: string[];
+  targetCheckedOut: boolean;
+  message: string;
+}
+
+/** What the commit menu needs to know about a commit. */
+export interface CommitContext {
+  branch: string | null;
+  onHead: boolean;
+  isHead: boolean;
+  onDefault: boolean;
+  merge: boolean;
+  root: boolean;
+}
+
+export const rewriteApi = {
+  reshapeLoad: (repo: string, base: string | null) => invoke<Plan>("reshape_load", { repo, base }),
+  reshapeApply: (repo: string, branch: string, base: string, steps: Step[], label: string) =>
+    invoke<OperationState>("reshape_apply", { repo, branch, base, steps, label }),
+  operationState: (repo: string, since?: Since) => invoke<Answer<OperationState>>("operation_state", { repo, since }),
+  operationContinue: (repo: string) => invoke<OperationState>("operation_continue", { repo }),
+  operationAbort: (repo: string) => invoke<OperationState>("operation_abort", { repo }),
+  commitContext: (repo: string, hash: string) => invoke<CommitContext>("commit_context", { repo, hash }),
+  moveCommit: (repo: string, hash: string, target: string) => invoke<string>("move_commit", { repo, hash, target }),
+  copyCommit: (repo: string, hash: string, target: string) =>
+    invoke<OperationState>("copy_commit", { repo, hash, target }),
+  checkCommitTargets: (repo: string, hash: string, targets: string[], moving: boolean) =>
+    invoke<CommitTargetCheck>("check_commit_targets", { repo, hash, targets, moving }),
+  checkRevert: (repo: string, hash: string) => invoke<string[]>("check_revert", { repo, hash }),
+  checkReshape: (repo: string, base: string, steps: Step[]) =>
+    invoke<StepConflict | null>("check_reshape", { repo, base, steps }),
+  revertCommit: (repo: string, hash: string) => invoke<OperationState>("revert_commit", { repo, hash }),
+  resetTo: (repo: string, hash: string, mode: ResetMode) => invoke<string>("reset_to", { repo, hash, mode }),
+  checkoutCommit: (repo: string, hash: string) => invoke<string>("checkout_commit", { repo, hash }),
+  redateLoad: (repo: string, branch: string) => invoke<RedateSource>("redate_load", { repo, branch }),
+  redateApply: (repo: string, branch: string, dates: NewDate[]) => invoke<string>("redate_apply", { repo, branch, dates }),
+  resplitLoad: (repo: string, branch: string, base: string | null) =>
+    invoke<ResplitSource>("resplit_load", { repo, branch, base }),
+  resplitPreview: (repo: string, branch: string, baseRef: string, groups: ResplitGroup[]) =>
+    invoke<GroupPreview[]>("resplit_preview", { repo, branch, baseRef, groups }),
+  resplitCreate: (
+    repo: string,
+    branch: string,
+    baseRef: string,
+    base: string,
+    groups: ResplitGroup[],
+    deleteSource: boolean,
+    mergeInto: string | null = null,
+    moveOff = false,
+    intoChildren = false,
+  ) => invoke<string>("resplit_create", { repo, branch, baseRef, base, groups, deleteSource, mergeInto, moveOff, intoChildren }),
+  mergePreview: (repo: string, source: string, target: string) =>
+    invoke<MergePreview>("merge_preview", { repo, source, target }),
+  mergeBranch: (repo: string, source: string, target: string, message: string) =>
+    invoke<OperationState>("merge_branch", { repo, source, target, message }),
+};

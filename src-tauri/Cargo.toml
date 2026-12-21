@@ -44,6 +44,16 @@ tree-sitter-language-pack = "2.2"
 rubricator = { version = "0.7", features = ["all"] }
 notify-rust = "4.19.0"
 notify = "9"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+rayon = "1"
+# Line diffs between the two names of a renamed file.
+similar = "3"
+
+[dev-dependencies]
+# For the layer rules test (src/layer_rules.rs).
+regex = "1"
+# Tauri's mock runtime, to send real IPC calls to the commands in tests (src/commands/).
+tauri = { version = "2", features = ["test"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }

@@ -3,9 +3,9 @@
 // its time; waits for an earlier drip-feed step), Cancel, and on the first waiting step of a
 // drip-feed Cancel all (every remaining step).
 import { PlayIcon, XIcon } from "@lucide/vue";
-import type { QueueItem } from "@/api";
+import type { QueueItem } from "@/gateway/queue";
 import { t } from "@/i18n";
-import { useQueueStore } from "@/stores/queue";
+import { useQueueVM } from "@/viewmodels/queue";
 import Button from "@/components/ui/Button.vue";
 import CancelButton from "./CancelButton.vue";
 import DueTime from "./DueTime.vue";
@@ -13,7 +13,7 @@ import ItemMeta from "./ItemMeta.vue";
 import QueueCard from "./QueueCard.vue";
 
 const props = defineProps<{ item: QueueItem }>();
-const queue = useQueueStore();
+const queue = useQueueVM();
 </script>
 
 <template>

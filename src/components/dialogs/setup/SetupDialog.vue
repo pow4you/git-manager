@@ -7,18 +7,18 @@
 // download page (opened in the browser), and git's or winget's own message is small at the bottom.
 import { CheckIcon, DownloadIcon, SquareArrowOutUpRightIcon, XIcon } from "@lucide/vue";
 import { computed } from "vue";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import type { Offer } from "@/stores/updates";
-import { useUpdatesStore } from "@/stores/updates";
 import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
+import { useAppVM } from "@/viewmodels/app";
 
 const props = defineProps<{ request: DialogRequest<"setup"> }>();
 const dialogs = useDialogsStore();
-const updates = useUpdatesStore();
+const updates = useAppVM().updates;
+const openUrl = useAppVM().openPage;
 
 // What was offered when the dialog opened; an offer resolved by an install drops out.
 const shown = updates.unasked.map((o) => o.key);

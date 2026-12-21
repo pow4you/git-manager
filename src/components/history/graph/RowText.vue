@@ -4,25 +4,25 @@
 import { computed } from "vue";
 import { CornerDownLeft } from "@lucide/vue";
 import type { Row } from "@/api";
-import { WORK_TREE } from "@/api";
+import { WORK_TREE } from "@/viewmodels/history";
 import { t } from "@/i18n";
-import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
+import { useSyncVM } from "@/viewmodels/sync";
+import { useRewriteVM } from "@/viewmodels/rewrite";
 
 const props = defineProps<{ row: Row }>();
-const operations = useOperationsStore();
-const repo = useRepoStore();
+const rewrite = useRewriteVM();
+const sync = useSyncVM();
 
 const workTreeLabel = computed(() => {
-  if (repo.opBlocked) return operations.title;
+  if (rewrite.opBlocked) return rewrite.title;
   let added = 0;
   let deleted = 0;
-  for (const f of repo.files) {
+  for (const f of sync.files) {
     if (!f.lines || f.lines.binary) continue;
     added += f.lines.added;
     deleted += f.lines.deleted;
   }
-  return t("history.workTree", { added, deleted }, repo.files.length);
+  return t("history.workTree", { added, deleted }, sync.files.length);
 });
 const text = computed(() => (props.row.hash === WORK_TREE ? workTreeLabel.value || props.row.subject : props.row.subject));
 </script>

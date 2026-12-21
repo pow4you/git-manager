@@ -3,7 +3,6 @@
 // tried, how the last IDE test or scan went, and the sections (all mounted, one shown).
 import { onMounted } from "vue";
 import { t } from "@/i18n";
-import { useSettingsFormStore } from "@/stores/settingsForm";
 import type { SettingsSection } from "@/stores/ui";
 import { useUiStore } from "@/stores/ui";
 import Button from "@/components/ui/Button.vue";
@@ -15,8 +14,9 @@ import IdeSection from "./ide/IdeSection.vue";
 import ShortcutsSection from "./shortcuts/ShortcutsSection.vue";
 import UpdatesSection from "./updates/UpdatesSection.vue";
 import UnsavedChanges from "./UnsavedChanges.vue";
+import { useAppVM } from "@/viewmodels/app";
 
-const form = useSettingsFormStore();
+const form = useAppVM().form;
 const ui = useUiStore();
 const SECTIONS: SettingsSection[] = ["general", "branches", "ide", "accounts", "updates", "shortcuts", "about"];
 

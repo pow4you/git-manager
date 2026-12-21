@@ -8,7 +8,6 @@ import { GitMergeIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
-import { useSettingsStore } from "@/stores/settings";
 import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
@@ -18,10 +17,11 @@ import DialogField from "../shared/DialogField.vue";
 import DialogTextarea from "../shared/DialogTextarea.vue";
 import HeadSelect from "../shared/HeadSelect.vue";
 import { provideMerge } from "./merge";
+import { useAppVM } from "@/viewmodels/app";
 
 const props = defineProps<{ request: DialogRequest<"merge"> }>();
 const m = provideMerge(props.request);
-const settings = useSettingsStore();
+const settings = useAppVM();
 
 const conflictMessage = computed(() => {
   const p = m.preview;

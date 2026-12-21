@@ -5,14 +5,14 @@
 import { MinusIcon, PlusIcon, RotateCcwIcon } from "@lucide/vue";
 import { onBeforeUnmount, ref, watch } from "vue";
 import { t } from "@/i18n";
-import { useSettingsStore } from "@/stores/settings";
 import { stepZoom, zoomLabel } from "@/zoom";
 import Button from "@/components/ui/Button.vue";
 import IconButton from "@/components/ui/IconButton.vue";
+import { useAppVM } from "@/viewmodels/app";
 
 const SHOWN_MS = 3000;
 
-const settings = useSettingsStore();
+const settings = useAppVM();
 const shown = ref(false);
 const held = ref(false);
 let timer: ReturnType<typeof setTimeout> | undefined;

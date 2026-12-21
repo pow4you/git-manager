@@ -5,10 +5,8 @@
 // folder), ← folds a folder.
 import { SettingsIcon, TagIcon } from "@lucide/vue";
 import { nextTick, ref, watch } from "vue";
-import { relativeTime } from "@/api";
 import { t } from "@/i18n";
 import { useMenuStore } from "@/stores/menu";
-import { usePickerStore } from "@/stores/picker";
 import Button from "@/components/ui/Button.vue";
 import FilterInput from "@/components/ui/FilterInput.vue";
 import ItemCount from "@/components/ui/ItemCount.vue";
@@ -17,8 +15,10 @@ import FolderLabel from "@/components/ui/tree/FolderLabel.vue";
 import TreeItem from "@/components/ui/tree/TreeItem.vue";
 import PickerBranchRow from "./rows/PickerBranchRow.vue";
 import PickerRow from "./rows/PickerRow.vue";
+import { useBranchesVM } from "@/viewmodels/branches";
+import { relativeTime } from "@/format";
 
-const picker = usePickerStore();
+const picker = useBranchesVM().picker;
 const menu = useMenuStore();
 const root = ref<HTMLElement | null>(null);
 const list = ref<HTMLElement | null>(null);

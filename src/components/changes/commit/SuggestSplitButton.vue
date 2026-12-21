@@ -1,18 +1,21 @@
 <script setup lang="ts">
 // Element: cuts the changes into commits on their branches and opens the review sheet. Says what
 // it would do; the tooltip says why commits go where they do and what would be left out. With no
-// plan it says the sheet lets you split them yourself.
+// plan it says the sheet lets you split them yourself; with nothing staged nothing is worked out
+// until it is clicked.
 import { SplitIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
-import { useChangesStore } from "@/stores/changes";
-import { useCommitPlanStore } from "@/stores/commitPlan";
-import Button from "@/components/ui/Button.vue";
 
-const changes = useChangesStore();
-const plan = useCommitPlanStore();
+
+import Button from "@/components/ui/Button.vue";
+import { useChangesVM } from "@/viewmodels/changes";
+
+const changes = useChangesVM();
+const plan = useChangesVM().plan;
 
 const text = computed(() => {
+  if (!changes.stagedCount) return t("changes.split.all");
   const p = plan.splitPreview;
   if (!p || !p.commits.length) return t("changes.split.suggest");
   const lanes = new Set(p.commits.map((c) => c.lane));
@@ -25,7 +28,7 @@ const text = computed(() => {
 });
 
 const title = computed(() => {
-  const what = changes.stagedCount ? t("changes.split.whatStaged") : t("changes.split.whatAll");
+  if (!changes.stagedCount) return t("changes.split.whatAll");
   const p = plan.splitPreview;
   if (!p || !p.commits.length) return t("changes.split.noPlan");
   const used = new Set(p.commits.map((c) => c.lane));
@@ -33,7 +36,7 @@ const title = computed(() => {
   const placed = new Set(p.commits.flatMap((c) => c.units));
   const left = p.units.filter((u) => !placed.has(u.id)).length;
   if (left) reasons.push(t("changes.split.left", left));
-  return [what, ...reasons].join("\n");
+  return [t("changes.split.whatStaged"), ...reasons].join("\n");
 });
 </script>
 

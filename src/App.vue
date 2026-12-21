@@ -2,19 +2,15 @@
 // Box: the window. Toolbar and bars on top, the repository (or the welcome) below, and the layers
 // that float over everything: drag ghost, folder drop, context menu and dialogs.
 import { onBeforeUnmount, onMounted } from "vue";
-import type { RepoEntry } from "./api";
+import type { RepoEntry } from "@/gateway/repositories";
 import { useAutoSync } from "./composables/useAutoSync";
 import { useSettingsDismiss } from "./composables/useSettingsDismiss";
-import { useFeedbackStore } from "./stores/feedback";
 import { useNoticesStore } from "./stores/notices";
-import { useQueueStore } from "./stores/queue";
-import { useReposStore } from "./stores/repos";
-import { useSettingsStore } from "./stores/settings";
+import { useQueueVM } from "./viewmodels/queue";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useUiStore } from "./stores/ui";
-import { useUpdatesStore } from "./stores/updates";
-import { usePickerStore } from "./stores/picker";
-import { useSearchStore } from "./stores/search";
-import { useGraphSearchStore } from "./stores/graphSearch";
+
+
 import { appShortcuts } from "./menus/app";
 import { useShortcuts } from "./shortcuts";
 import DialogHost from "@/components/app/DialogHost.vue";
@@ -28,21 +24,24 @@ import Banners from "@/components/banners/Banners.vue";
 import DragGhost from "@/components/app/DragGhost.vue";
 import Toolbar from "@/components/toolbar/Toolbar.vue";
 import SearchPalette from "@/components/search/SearchPalette.vue";
+import { useAppVM } from "@/viewmodels/app";
+import { useHistoryVM } from "@/viewmodels/history";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 const notices = useNoticesStore();
-const queue = useQueueStore();
-const repos = useReposStore();
-const settings = useSettingsStore();
+const queue = useQueueVM();
+const repos = useRepositoriesVM();
+const app = useAppVM();
 const ui = useUiStore();
 
 useAutoSync();
-const search = useSearchStore();
+const search = useHistoryVM().search;
 useShortcuts({
   // Most run the same actions as the picker and search everything, with the same checks.
   ...appShortcuts(() => !!repos.current),
-  branchPicker: () => repos.current && usePickerStore().toggle(),
+  branchPicker: () => repos.current && useBranchesVM().picker.toggle(),
   search: () => repos.current && search.toggle(),
-  graphSearch: () => repos.current && useGraphSearchStore().show(),
+  graphSearch: () => repos.current && useHistoryVM().graphSearch.show(),
 });
 useSettingsDismiss();
 
@@ -54,15 +53,15 @@ onMounted(async () => {
   void queue.load();
   let first: RepoEntry | null = null;
   try {
-    await settings.load();
+    await app.loadSettings();
     first = await repos.load();
   } catch (e) {
     notices.fail(e);
   }
-  void useFeedbackStore().checkCrashes();
+  void app.feedback.checkCrashes();
   await repos.open(first);
   // After opening: switching repositories closes dialogs, the setup dialog among them.
-  void useUpdatesStore().start();
+  void app.updates.start();
 });
 onBeforeUnmount(() => unlistenQueue?.());
 </script>

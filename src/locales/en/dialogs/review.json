@@ -76,7 +76,6 @@
   "confirmAnywayTitle": "Write the commits, though some will not build on their own",
   "confirmAnyway": "Confirm anyway",
   "needSummary": "Every commit needs a summary.",
-  "needName": "Give every new branch a name of its own.",
   "fixWarnings": "Some blocks use something their commit lacks: move them, or Reorder commits.",
   "writeAll": "Write every commit and branch at once",
   "committing": "Committing",

@@ -2,15 +2,15 @@
 import type { Stash } from "@/api";
 import { t } from "@/i18n";
 import { useMenuStore } from "@/stores/menu";
-import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
 import { copyShaItem } from "./commit";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
+import { useRewriteVM } from "@/viewmodels/rewrite";
+import { useSyncVM } from "@/viewmodels/sync";
+import { useAppVM } from "@/viewmodels/app";
 
 export function stashItems(s: Stash): MenuEntry[] {
-  const ops = useOperationsStore();
-  const blocked = useRepoStore().opBlocked ? t("menus.stash.blocked") : false;
+  const blocked = useRewriteVM().opBlocked ? t("menus.stash.blocked") : false;
   return [
     {
       icon: ICONS.apply,
@@ -18,7 +18,7 @@ export function stashItems(s: Stash): MenuEntry[] {
       hint: t("menus.stash.applyHint"),
       command: t("menus.stash.applyCmd", { name: s.name }),
       disabled: blocked,
-      run: () => ops.applyStash(s, false),
+      run: () => useSyncVM().applyStash(s, false),
     },
     {
       icon: ICONS.pop,
@@ -26,7 +26,7 @@ export function stashItems(s: Stash): MenuEntry[] {
       hint: t("menus.stash.popHint"),
       command: t("menus.stash.popCmd", { name: s.name }),
       disabled: blocked,
-      run: () => ops.applyStash(s, true),
+      run: () => useSyncVM().applyStash(s, true),
     },
     "separator",
     {
@@ -35,7 +35,7 @@ export function stashItems(s: Stash): MenuEntry[] {
       hint: t("menus.stash.dropHint"),
       command: `git stash drop ${s.name}`,
       danger: true,
-      run: () => void ops.dropStash(s),
+      run: () => void useSyncVM().dropStash(s),
     },
     "separator",
     copyShaItem(s.hash),
@@ -44,7 +44,7 @@ export function stashItems(s: Stash): MenuEntry[] {
       label: t("menus.commit.copyMessage"),
       hint: t("menus.commit.copyMessageHint"),
       command: s.message,
-      run: () => ops.copyText(s.message, t("menus.commit.message")),
+      run: () => useAppVM().copyText(s.message, t("menus.commit.message")),
     },
   ];
 }

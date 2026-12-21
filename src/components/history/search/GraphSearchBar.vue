@@ -6,13 +6,13 @@ import { ChevronDownIcon, ChevronUpIcon, XIcon } from "@lucide/vue";
 import { nextTick, ref, watch } from "vue";
 import { t } from "@/i18n";
 import { useEscapeLayer } from "@/layers";
-import { useGraphSearchStore } from "@/stores/graphSearch";
 import FilterInput from "@/components/ui/FilterInput.vue";
 import Button from "@/components/ui/Button.vue";
 import IconButton from "@/components/ui/IconButton.vue";
 import MatchCount from "./MatchCount.vue";
+import { useHistoryVM } from "@/viewmodels/history";
 
-const search = useGraphSearchStore();
+const search = useHistoryVM().graphSearch;
 const root = ref<HTMLElement | null>(null);
 
 useEscapeLayer(() => search.close());

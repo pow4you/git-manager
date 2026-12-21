@@ -3,21 +3,17 @@ import type { Pinia } from "pinia";
 import { createPinia } from "pinia";
 import { i18n } from "./i18n";
 import App from "./App.vue";
-import { api } from "./api";
-import { useFeedbackStore } from "./stores/feedback";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./style.css";
 import "./palettes.css";
 import "./theme";
 import "./tooltip";
+import { useAppVM } from "@/viewmodels/app";
 
 /** Uncaught errors and rejected promises go to the backend's log file, and can be reported. */
 function logUncaught(pinia: Pinia) {
-  const record = (message: string) => {
-    void api.logFrontend("error", message);
-    useFeedbackStore(pinia).recordError(message, "uncaught");
-  };
+  const record = (message: string) => useAppVM(pinia).feedback.logUncaught(message);
   window.addEventListener("error", (e) => {
     record(`uncaught: ${e.message} at ${e.filename}:${e.lineno}:${e.colno}`);
   });

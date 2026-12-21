@@ -4,7 +4,7 @@
 // description and draft. Pushes the branch first when the remote does not have all of it.
 import { GitPullRequestIcon } from "@lucide/vue";
 import { t } from "@/i18n";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
@@ -20,7 +20,7 @@ import { provideCreatePr } from "./createPr";
 
 const props = defineProps<{ request: DialogRequest<"createPr"> }>();
 const pr = provideCreatePr(props.request);
-const forge = useForgeStore();
+const forge = useForgeVM();
 </script>
 
 <template>

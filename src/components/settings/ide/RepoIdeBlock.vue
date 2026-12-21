@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // Box: the IDE for this repository (or the default), and its custom command when that is chosen.
 import { t } from "@/i18n";
-import { useSettingsFormStore } from "@/stores/settingsForm";
 import SubTitle from "../fields/SubTitle.vue";
 import CustomCommandRows from "./CustomCommandRows.vue";
 import IdeSelect from "./IdeSelect.vue";
 import MissingIdeNote from "./MissingIdeNote.vue";
+import { useAppVM } from "@/viewmodels/app";
 
-const form = useSettingsFormStore();
+const form = useAppVM().form;
 </script>
 
 <template>

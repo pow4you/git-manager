@@ -9,11 +9,11 @@ import { t } from "@/i18n";
 import { useEscapeLayer } from "@/layers";
 import type { Result } from "@/stores/search";
 import { useMenuStore } from "@/stores/menu";
-import { useSearchStore } from "@/stores/search";
 import FilterInput from "@/components/ui/FilterInput.vue";
 import ResultGroup from "./ResultGroup.vue";
+import { useHistoryVM } from "@/viewmodels/history";
 
-const search = useSearchStore();
+const search = useHistoryVM().search;
 const menu = useMenuStore();
 const list = ref<HTMLElement | null>(null);
 const hovered = ref<string | null>(null);

@@ -3,11 +3,11 @@
 // selected file's diff, where lines and blocks can be staged (or a note while there is nothing to
 // commit). Files : diff = 1 : φ.
 import { t } from "@/i18n";
-import { useChangesStore } from "@/stores/changes";
 import DiffView from "@/components/diff/DiffView.vue";
 import ChangesSide from "./side/ChangesSide.vue";
+import { useChangesVM } from "@/viewmodels/changes";
 
-const changes = useChangesStore();
+const changes = useChangesVM();
 </script>
 
 <template>

@@ -3,7 +3,7 @@
   "unstageAll": "Unstage all",
   "changedFiles": "{n} changed file | {n} changed files",
   "suggestStage": "Suggest stage",
-  "suggestStageTitle": "Stage only what belongs in the next commit, in place of what is staged, and suggest its message",
+  "suggestStageTitle": "Stage only what belongs in the next commit, in place of what is staged",
   "clean": "No local changes.",
   "nothing": "Nothing to commit. Changes made in your IDE show up here.",
   "summary": "Summary (optional)",
@@ -25,6 +25,7 @@
   },
   "or": "or",
   "split": {
+    "all": "Split all changes into commits",
     "suggest": "Split into commits yourself",
     "noPlan": "No split found. Opens the review sheet to cut the changes into commits yourself.",
     "toNewBranch": "Commit to new branch {branch}",

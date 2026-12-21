@@ -1,29 +1,27 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import type { CommitTargetCheck, OperationState } from "@/api";
-import { api } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
-import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
-import { useSettingsStore } from "@/stores/settings";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { useAppVM } from "@/viewmodels/app";
+import { useBranchesVM } from "@/viewmodels/branches";
+import { useRewriteVM } from "@/viewmodels/rewrite";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 /** Move or copy one commit: the target branch, what that does, and doing it. */
 function create(request: DialogRequest<"commitTarget">) {
   const dialogs = useDialogsStore();
-  const repo = useRepoStore();
-  const repos = useReposStore();
+  const repositories = useRepositoriesVM();
   const { busy, error, run } = dialogTask();
 
   const { mode, hash, subject } = request;
   const short = hash.slice(0, 7);
-  const current = computed(() => repo.branchInfo?.head ?? null);
+  const current = computed(() => useBranchesVM().branchInfo?.head ?? null);
   // Moving takes the commit off the current branch, so the current branch is not a target.
   const targets = computed(() =>
-    mode === "move" ? repo.localBranches.filter((b) => b !== current.value) : repo.localBranches,
+    mode === "move" ? useBranchesVM().localBranches.filter((b) => b !== current.value) : useBranchesVM().localBranches,
   );
   const target = ref(targets.value.find((b) => b !== current.value) ?? targets.value[0] ?? "");
 
@@ -33,9 +31,9 @@ function create(request: DialogRequest<"commitTarget">) {
   const check = ref<CommitTargetCheck | null>(null);
   const checking = ref(true);
   onMounted(async () => {
-    const path = repos.current?.path;
+    const path = repositories.current?.path;
     if (path && targets.value.length)
-      check.value = await api.checkCommitTargets(path, hash, targets.value, mode === "move").catch(() => null);
+      check.value = await useRewriteVM().checkCommitTargets(path, hash, targets.value, mode === "move").catch(() => null);
     checking.value = false;
   });
   /** Files that conflict when the commit lands on `b`; empty while unchecked or clean. */
@@ -47,7 +45,7 @@ function create(request: DialogRequest<"commitTarget">) {
     if (files.length) {
       // Only a copy onto the checked-out branch runs in the work tree and can stop for them.
       const key = mode === "copy" && target.value === current.value ? "conflictsHere" : "conflictsElsewhere";
-      return { files, refuses: key === "conflictsElsewhere", message: t(`dialogs.commitTarget.${key}`, { target: target.value, ide: useSettingsStore().ideName }, files.length) };
+      return { files, refuses: key === "conflictsElsewhere", message: t(`dialogs.commitTarget.${key}`, { target: target.value, ide: useAppVM().ideName }, files.length) };
     }
     const replay = check.value?.replay;
     if (replay)
@@ -71,21 +69,20 @@ function create(request: DialogRequest<"commitTarget">) {
 
   const close = () => dialogs.close(request);
   async function submit() {
-    const path = repos.current?.path;
+    const path = repositories.current?.path;
     if (!target.value || busy.value || checking.value || !path || conflicts.value?.refuses) return;
     await run(async () => {
       let message: string;
       let state: OperationState | null = null;
       if (mode === "move") {
-        message = await api.moveCommit(path, hash, target.value);
+        message = await useRewriteVM().moveCommitNow(path, hash, target.value);
       } else {
-        state = await api.copyCommit(path, hash, target.value);
+        state = await useRewriteVM().copyCommitNow(path, hash, target.value);
         message = state.conflicted.length ? "" : t("operations.copiedTo", { target: target.value });
       }
       close();
-      useOperationsStore().afterOperation(state);
+      useRewriteVM().afterOperation(state);
       useNoticesStore().say(message);
-      await repo.refresh();
     });
   }
 

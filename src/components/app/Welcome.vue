@@ -2,15 +2,15 @@
 // Box: shown while no repository is open: add one, start one, or clone one. Without git, says so
 // first, with Install Git (or its download page) and Check again.
 import { DownloadIcon, RefreshCwIcon } from "@lucide/vue";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { t } from "@/i18n";
-import { useUpdatesStore } from "@/stores/updates";
 import Button from "@/components/ui/Button.vue";
 import AddExistingButton from "@/components/toolbar/repo/AddExistingButton.vue";
 import CloneRepoButton from "@/components/toolbar/repo/CloneRepoButton.vue";
 import NewRepoButton from "@/components/toolbar/repo/NewRepoButton.vue";
+import { useAppVM } from "@/viewmodels/app";
 
-const updates = useUpdatesStore();
+const updates = useAppVM().updates;
+const openUrl = useAppVM().openPage;
 </script>
 
 <template>

@@ -1,28 +1,23 @@
 import { defineStore } from "pinia";
-import { computed, ref, watch } from "vue";
-import type { BranchInfo, FileStatus, Graph, GraphPage, OperationState, Stash } from "@/api";
-import { api } from "@/api";
+import { computed, ref } from "vue";
+import type { BranchInfo, FileStatus, Graph, OperationState, Stash } from "@/api";
 import { branchingFor, resolveRoles } from "@/layout";
 import { json, usePersisted } from "@/persisted";
-import { useNoticesStore } from "./notices";
 import { useReposStore } from "./repos";
 import { useSettingsStore } from "./settings";
-import { newest } from "@/newest";
 
-/** Rows in a page of the graph: the first page, and each one loaded near the end (`graph::PAGE`). */
-const PAGE = 2000;
-
-/** What git says about the open repository: branches, history, uncommitted files, stashes. */
-
+/**
+ * What git says about the open repository: branches, history, uncommitted files, stashes and the
+ * operation in progress. Plain state and getters, written by the view-models of the groups that
+ * own each part: branches (branch info, group counts), history (the graph and its folds), sync
+ * (reloading everything, files, stashes) and rewrite (the operation).
+ */
 export const useRepoStore = defineStore("repo", () => {
-  const notices = useNoticesStore();
   const repos = useReposStore();
   const settings = useSettingsStore();
 
   const branchInfo = ref<BranchInfo | null>(null);
   const graph = ref<Graph | null>(null);
-  /** What the graph's rows were laid out from; sent back so a refresh that moved nothing sends no rows. */
-  let graphKey: string | null = null;
   /** The next page of older commits is loading. */
   const loadingOlder = ref(false);
   /** Folded merges per repository path. */
@@ -31,228 +26,14 @@ export const useRepoStore = defineStore("repo", () => {
   const files = ref<FileStatus[]>([]);
   const stashes = ref<Stash[]>([]);
   const op = ref<OperationState | null>(null);
-  /** Bumped on every refresh so open diffs reload too. */
+  /** Goes up whenever the files were looked at again, so open diffs reload too. */
   const version = ref(0);
+  /** Goes up when everything was looked at again: the lists that are not saved follow it (worktrees, tags on the remotes, the Archive). */
+  const checked = ref(0);
   const loading = ref(false);
   const fetching = ref(false);
-
-  const loadToken = newest();
-  const olderToken = newest();
-
-  /**
-   * Reloads everything; false when it failed or a newer refresh took over. A successful reload
-   * clears the error bar, unless `keepError` (the error is from the action that just ran).
-   */
-  async function refresh(opts: { keepError?: boolean } = {}): Promise<boolean> {
-    const repo = repos.current;
-    if (!repo) return false;
-    const token = loadToken.begin();
-    loading.value = true;
-    try {
-      const [info, g, st, state, stashList] = await Promise.all([
-        api.listBranches(repo.path),
-        loadGraph(repo.path),
-        api.workingStatus(repo.path),
-        api.operationState(repo.path),
-        api.stashList(repo.path).catch(() => [] as Stash[]),
-      ]);
-      if (!token()) return false;
-      stashes.value = stashList;
-      op.value = state;
-      branchInfo.value = info;
-      applyPage(g);
-      files.value = st;
-      version.value++;
-      void loadGroupCounts();
-      if (!opts.keepError) notices.clearError();
-      return true;
-    } catch (e) {
-      if (token()) notices.fail(e);
-      return false;
-    } finally {
-      if (token()) loading.value = false;
-    }
-  }
-
-  /** Asks for the rows held (at least a page), or `want` rows, or rows down to one of `until`. */
-  function loadGraph(path: string, opts: { want?: number; until?: string[] } = {}) {
-    const held = graph.value && graphKey ? { key: graphKey, rows: graph.value.rows.length } : null;
-    return api.loadGraph(
-      path,
-      { want: opts.want ?? Math.max(held?.rows ?? 0, PAGE), have: held, until: opts.until },
-      [...folded.value],
-      settings.values.graphStashes,
-    );
-  }
-
-  /**
-   * Keeps the rows before the page's start and adds its rows. Nothing changes when the page
-   * brings nothing new (rows under the same key are the same rows), or when it carries on from
-   * rows no longer held (a refresh replaced them while it loaded).
-   */
-  function applyPage(p: GraphPage) {
-    const old = graph.value;
-    if (p.from > 0 && (!old || p.key !== graphKey || p.from > old.rows.length)) return;
-    if (old && p.key === graphKey && p.from + p.rows.length <= old.rows.length) return;
-    const rows = p.from > 0 && old ? old.rows.slice(0, p.from).concat(p.rows) : p.rows;
-    graphKey = p.key;
-    graph.value = { rows, maxCols: p.maxCols, truncated: p.truncated };
-  }
-
-  /**
-   * Loads the next page of older commits (scrolling near the end, the "older history" row), or
-   * pages down to one of `until` (a search match, a branch tip below the loaded rows). True when
-   * the page arrived.
-   */
-  function loadMoreHistory(until?: string[]): Promise<boolean> {
-    if (loadingOlder.value && olderRun) return olderRun.then(() => false);
-    olderRun = loadOlder(until);
-    return olderRun;
-  }
-
-  /** The page load under way, which `loadUntil` waits for before asking for its commit. */
-  let olderRun: Promise<boolean> | null = null;
-
-  async function loadOlder(until?: string[]): Promise<boolean> {
-    const repo = repos.current;
-    if (!repo || !graph.value?.truncated) return false;
-    // Its own token: a refresh under way goes on, and applyPage drops this page if the
-    // refresh replaced the rows it carries on from.
-    const token = olderToken.begin();
-    loadingOlder.value = true;
-    try {
-      const p = await loadGraph(repo.path, { want: graph.value.rows.length + PAGE, until });
-      if (!token() || repos.current?.path !== repo.path) return false;
-      applyPage(p);
-      return true;
-    } catch (e) {
-      if (token()) notices.fail(e);
-      return false;
-    } finally {
-      if (token()) loadingOlder.value = false;
-    }
-  }
-
-  /** Makes sure the commit is a row of the graph, loading older pages down to it; false when it is not in the history shown. */
-  async function loadUntil(hash: string): Promise<boolean> {
-    const has = () => !!graph.value?.rows.some((r) => r.hash === hash);
-    if (has()) return true;
-    // A page loading for scrolling comes first; then ask for this commit.
-    while (loadingOlder.value && olderRun) await olderRun;
-    if (has()) return true;
-    await loadMoreHistory([hash]);
-    return has();
-  }
-
-  /** Lays the graph out again: after folding, or showing or hiding stash rows. */
-  async function reloadGraph() {
-    const repo = repos.current;
-    if (!repo) return;
-    const token = loadToken.begin();
-    loading.value = true;
-    try {
-      const g = await loadGraph(repo.path);
-      if (token()) applyPage(g);
-    } catch (e) {
-      if (token()) notices.fail(e);
-    } finally {
-      if (token()) loading.value = false;
-    }
-  }
-
-  /** Folds or unfolds merges (the chevron on a merge row, ← and →, the graph menu). */
-  function setFolded(hashes: Iterable<string>, fold: boolean) {
-    const path = repos.current?.path;
-    if (!path) return;
-    const next = new Set(folded.value);
-    for (const h of hashes) {
-      if (fold) next.add(h);
-      else next.delete(h);
-    }
-    foldedByRepo.value = { ...foldedByRepo.value, [path]: [...next] };
-    void reloadGraph();
-  }
-
-  /** Fold every merge in the loaded history, or unfold all. */
-  function foldAll(fold: boolean) {
-    if (fold) setFolded((graph.value?.rows ?? []).filter((r) => r.parents.length > 1 && !r.stash).map((r) => r.hash), true);
-    else setFolded(folded.value, false);
-  }
-
-  watch(
-    () => settings.values.graphStashes,
-    () => void reloadGraph(),
-  );
-
-  /** Forgets the previous repository's data. */
-  function reset() {
-    graphKey = null;
-    olderToken.drop();
-    loadingOlder.value = false;
-    loadToken.drop();
-    loading.value = false;
-    branchInfo.value = null;
-    graph.value = null;
-    files.value = [];
-    stashes.value = [];
-    op.value = null;
-  }
-
-  const statusToken = newest();
-  /**
-   * Reloads only the uncommitted changes and the operation state: a file or the index changed
-   * outside the app. A full refresh under way already covers it.
-   */
-  async function refreshStatus() {
-    const repo = repos.current;
-    if (!repo || loading.value) return;
-    const mine = statusToken.begin();
-    const full = loadToken.still();
-    try {
-      const [st, state] = await Promise.all([api.workingStatus(repo.path), api.operationState(repo.path)]);
-      if (!mine() || !full() || repos.current?.path !== repo.path) return;
-      files.value = st;
-      op.value = state;
-      version.value++;
-    } catch {
-      // The next change or refresh tries again.
-    }
-  }
-
-  /**
-   * A fetch nobody asked for (focus, timer): every remote with `full`, else only those that moved.
-   * Reloads when a remote branch changed; failures stay quiet, since no one is waiting for them.
-   */
-  async function backgroundFetch(full: boolean): Promise<boolean> {
-    const repo = repos.current;
-    if (!repo || fetching.value) return false;
-    try {
-      const moved = await api.backgroundFetch(repo.path, full);
-      if (repos.current?.path !== repo.path) return false;
-      if (moved) await refresh({ keepError: true });
-      return moved;
-    } catch (e) {
-      console.debug("background fetch failed", e);
-      return false;
-    }
-  }
-
-  /** `git fetch --all --prune`, then reload; false when it failed. */
-  async function fetch(): Promise<boolean> {
-    const repo = repos.current;
-    if (!repo) return false;
-    fetching.value = true;
-    try {
-      await api.fetchAll(repo.path);
-      await refresh();
-      return true;
-    } catch (e) {
-      notices.fail(e);
-      return false;
-    } finally {
-      fetching.value = false;
-    }
-  }
+  /** An action started from the toolbar or a bar is running. */
+  const busy = ref(false);
 
   // ----- Derived -----
 
@@ -297,42 +78,8 @@ export const useRepoStore = defineStore("repo", () => {
     return list.find((b) => b.isHead) ?? list[0] ?? null;
   });
 
-  function dismissStray() {
-    const b = strayCommits.value;
-    if (b) dismissedStray.value = new Set([...dismissedStray.value, `${b.branch}@${b.hash}`]);
-  }
-
-  /** Branches whose commits fall into independent groups ("3 changes" in the sidebar), by tip. */
+  /** Branches whose commits fall into independent groups ("3 changes" in the sidebar), by name. */
   const groupCounts = ref<Record<string, number>>({});
-  const groupCache = new Map<string, number>();
-  const groupToken = newest();
-  async function loadGroupCounts() {
-    const repo = repos.current;
-    const info = branchInfo.value;
-    if (!repo || !info) return;
-    const r = roles.value;
-    const candidates = info.branches.filter(
-      (b) => b.kind === "local" && !b.merged && b.branch !== info.defaultBranch && !r?.protected.has(b.branch),
-    );
-    const key = (b: { branch: string; hash: string }) => `${repo.path}|${b.branch}@${b.hash}`;
-    const todo = candidates.filter((b) => !groupCache.has(key(b))).map((b) => b.branch);
-    const mine = groupToken.begin();
-    if (todo.length) {
-      try {
-        const found = new Map(await api.branchGroups(repo.path, todo));
-        for (const b of candidates) if (todo.includes(b.branch)) groupCache.set(key(b), found.get(b.branch) ?? 0);
-      } catch {
-        return;
-      }
-    }
-    if (!mine()) return;
-    const out: Record<string, number> = {};
-    for (const b of candidates) {
-      const n = groupCache.get(key(b)) ?? 0;
-      if (n > 1) out[b.branch] = n;
-    }
-    groupCounts.value = out;
-  }
 
   /**
    * Commits of the checked-out branch that are not on the default branch, newest first, up to
@@ -373,24 +120,17 @@ export const useRepoStore = defineStore("repo", () => {
   return {
     branchInfo,
     graph,
-    loadMoreHistory,
-    loadUntil,
     loadingOlder,
-    reloadGraph,
+    foldedByRepo,
     folded,
-    setFolded,
-    foldAll,
     files,
     stashes,
     op,
     version,
+    checked,
     loading,
     fetching,
-    refresh,
-    refreshStatus,
-    reset,
-    fetch,
-    backgroundFetch,
+    busy,
     localBranches,
     remoteBranchNames,
     headBranch,
@@ -401,7 +141,7 @@ export const useRepoStore = defineStore("repo", () => {
     headProtected,
     headHasChildren,
     strayCommits,
-    dismissStray,
+    dismissedStray,
     groupCounts,
     ownCommits,
   };

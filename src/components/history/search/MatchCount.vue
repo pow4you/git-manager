@@ -3,9 +3,10 @@
 // git found more than it lists).
 import { computed } from "vue";
 import { t } from "@/i18n";
-import { useGraphSearchStore } from "@/stores/graphSearch";
+import { useHistoryVM } from "@/viewmodels/history";
 
-const search = useGraphSearchStore();
+
+const search = useHistoryVM().graphSearch;
 
 const text = computed(() => {
   if (!search.query.trim()) return "";

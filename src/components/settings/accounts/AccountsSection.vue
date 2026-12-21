@@ -3,13 +3,13 @@
 // account, the profile being edited, and what the last profile action did or why it failed.
 import { onMounted } from "vue";
 import { t } from "@/i18n";
-import { useProfilesStore } from "@/stores/profiles";
+import { useAccountsVM } from "@/viewmodels/accounts";
 import SectionTitle from "../fields/SectionTitle.vue";
 import CurrentIdentity from "./CurrentIdentity.vue";
 import ProfileForm from "./ProfileForm.vue";
 import ProfilesList from "./ProfilesList.vue";
 
-const profiles = useProfilesStore();
+const profiles = useAccountsVM();
 onMounted(profiles.start);
 </script>
 

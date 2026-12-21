@@ -1,0 +1,5 @@
+//! History: the commit graph with its lanes, search, and line counts per file. See `README.md`.
+
+pub mod find;
+pub mod graph;
+pub mod numstat;

@@ -1,0 +1,15 @@
+# Changes
+
+The uncommitted changes, and turning them into commits.
+
+| File | What it does |
+|---|---|
+| `mod.rs` | The changes service: status, diffs, staging files and lines. |
+| `reading.rs` | Reads a diff: the files, and which definitions the changed lines belong to. |
+| `symbols.rs` | Named definitions in a file (functions, classes, …). |
+| `facts.rs` | What changed inside a definition. |
+| `engine/` | The commit engine behind Suggest and Suggest split: units, renames, evidence, split, placement, messages, execute. |
+
+**One writer for commit messages.** `engine/messages.rs` writes every suggested message: Suggest, Commit with an empty summary, and the split sheet. A new place that needs one calls it too, it never builds its own text. (Merge commits have git's own wording, in `rewrite/merge.rs`.)
+
+Status: done. Its commands are in `commands/changes.rs`, the frontend's side is `src/viewmodels/changes.ts`.

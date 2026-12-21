@@ -1,14 +1,17 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import type { GroupPreview, PlanCommit, ResplitSource } from "@/api";
-import { api, errorText } from "@/api";
+import { freeName } from "@/branchNames";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
-import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
+import { useChangesVM } from "@/viewmodels/changes";
+import { useBranchesVM } from "@/viewmodels/branches";
+import { errorText } from "@/format";
+import { useRewriteVM } from "@/viewmodels/rewrite";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 export interface Column {
   id: number;
@@ -27,21 +30,19 @@ export type MoveTarget = number | "out" | "new";
  * commits left out, checked as it changes; what happens to the source branch; and Create.
  */
 function create(request: DialogRequest<"resplit">) {
-  const repoStore = useRepoStore();
-  const repoPath = useReposStore().current?.path ?? "";
+  const repoPath = useRepositoriesVM().current?.path ?? "";
   const branch = request.branch;
   // The host only opens this dialog while the branches are loaded.
-  const info = computed(() => repoStore.branchInfo!);
+  const info = computed(() => useBranchesVM().branchInfo!);
   /** Where "Merge each new branch" merges: the layout's start branch, else the default branch. */
-  const mergeInto = computed(() => repoStore.roles?.startFrom ?? null);
+  const mergeInto = computed(() => useBranchesVM().roles?.startFrom ?? null);
   /** The branch is protected by its layout, so moving the commits off it is offered. */
-  const protectedBranch = computed(() => !!repoStore.roles?.protected.has(branch));
+  const protectedBranch = computed(() => !!useBranchesVM().roles?.protected.has(branch));
   const dialogs = useDialogsStore();
   const close = () => dialogs.close(request);
-  async function created(message: string) {
+  function created(message: string) {
     close();
     useNoticesStore().say(message);
-    await repoStore.refresh();
   }
 
   const source = ref<ResplitSource | null>(null);
@@ -92,8 +93,7 @@ function create(request: DialogRequest<"resplit">) {
   }
 
   function uniqueName(wanted: string, taken: Set<string>): string {
-    let name = wanted;
-    for (let i = 2; existing.value.has(name) || taken.has(name); i++) name = `${wanted}-${i}`;
+    const name = freeName(wanted, [...existing.value, ...taken]);
     taken.add(name);
     return name;
   }
@@ -102,7 +102,7 @@ function create(request: DialogRequest<"resplit">) {
     loading.value = true;
     error.value = null;
     try {
-      const s = await api.resplitLoad(repoPath, branch, base);
+      const s = await useRewriteVM().loadResplit(repoPath, branch, base);
       source.value = s;
       baseRef.value = s.baseRef;
       onePerCommit();
@@ -167,7 +167,7 @@ function create(request: DialogRequest<"resplit">) {
     suggesting.value = true;
     error.value = null;
     try {
-      const groups = await api.suggestBranches(
+      const groups = await useChangesVM().plan.suggestBranches(
         repoPath,
         source.value.commits.map((c) => c.hash),
       );
@@ -199,7 +199,7 @@ function create(request: DialogRequest<"resplit">) {
         const mine = token.begin();
         const cols = filled.value;
         try {
-          const res = await api.resplitPreview(
+          const res = await useRewriteVM().previewResplit(
             repoPath,
             branch,
             baseRef.value!,
@@ -273,7 +273,7 @@ function create(request: DialogRequest<"resplit">) {
     const base = baseRef.value;
     if (!s || !base) return;
     await run(async () => {
-      const msg = await api.resplitCreate(
+      const msg = await useRewriteVM().createResplit(
         repoPath,
         branch,
         base,
@@ -284,7 +284,7 @@ function create(request: DialogRequest<"resplit">) {
         moveOffSource.value && canMoveOff.value,
         asChildren.value && canChildren.value,
       );
-      await created(msg);
+      created(msg);
     });
   }
 

@@ -3,12 +3,13 @@
 import { GitCommitHorizontalIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
-import { useChangesStore } from "@/stores/changes";
-import { useCommitPlanStore } from "@/stores/commitPlan";
-import Button from "@/components/ui/Button.vue";
 
-const changes = useChangesStore();
-const plan = useCommitPlanStore();
+
+import Button from "@/components/ui/Button.vue";
+import { useChangesVM } from "@/viewmodels/changes";
+
+const changes = useChangesVM();
+const plan = useChangesVM().plan;
 
 const text = computed(() => {
   const n = changes.stagedCount;

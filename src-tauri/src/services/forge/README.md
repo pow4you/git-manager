@@ -1,0 +1,17 @@
+# Forge
+
+GitHub and GitLab: what the app reads from the host behind a remote, and asks of it.
+
+| File | What it does |
+|---|---|
+| `mod.rs` | The forge service: which host a remote is on, a repository's forge status, pushing and requests. |
+| `github.rs, gitlab.rs` | The two providers. |
+| `http.rs` | One client per account, conditional requests, rate limits. |
+| `auth.rs` | Sign-ins through Git Credential Manager. |
+| `cache.rs` | The last good status, in `cache.db`. |
+| `requests.rs` | Pull and merge requests. |
+| `pipelines.rs` | Pipelines and workflows. |
+| `releases.rs` | Releases and their files. |
+| `authors.rs` | Logins for commit authors, for the pictures in the graph, kept in `cache.db`. |
+
+Status: done. Its commands are in `commands/forge.rs`, the frontend's side is `src/viewmodels/forge.ts`.

@@ -1,18 +1,20 @@
 import type { InjectionKey } from "vue";
 import { computed, inject, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from "vue";
 import type { FileDiff, FileStatus, Hunk, Selection } from "@/api";
-import { api, NOT_DOWNLOADED } from "@/api";
+import { NOT_DOWNLOADED } from "@/viewmodels/history";
 import type { Token } from "@/highlight";
 import { languageFor, tokenize } from "@/highlight";
 import { t } from "@/i18n";
 import type { Ranges } from "@/inlineDiff";
 import { changedWords } from "@/inlineDiff";
 import { useNoticesStore } from "@/stores/notices";
-import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useSettingsStore } from "@/stores/settings";
 import { newest } from "@/newest";
+import { useHistoryVM } from "@/viewmodels/history";
+import { useChangesVM } from "@/viewmodels/changes";
+import { useSyncVM } from "@/viewmodels/sync";
+import { useAppVM } from "@/viewmodels/app";
 
 /** A file of a commit, shown read-only against the commit's first parent. */
 export interface CommitFileRef {
@@ -55,8 +57,6 @@ function inRange(d: { start: Pos; end: Pos }, hunk: number, line: number) {
 /** Loads a file's diff, highlights it, and stages or unstages lines and hunks of it. */
 function createDiff(source: () => DiffSource) {
   const notices = useNoticesStore();
-  const operations = useOperationsStore();
-  const repo = useRepoStore();
   const repos = useReposStore();
   const settings = useSettingsStore();
 
@@ -93,7 +93,7 @@ function createDiff(source: () => DiffSource) {
     try {
       let d: FileDiff;
       if (commit) {
-        const c = await api.commitFileDiff(repoPath, commit.hash, commit.path, commit.oldPath, fetchContents);
+        const c = await useHistoryVM().commitFileDiff(repoPath, commit.hash, commit.path, commit.oldPath, fetchContents);
         if (!token()) return;
         firstParent.value = c.firstParent;
         notText.value = !c.text;
@@ -107,7 +107,7 @@ function createDiff(source: () => DiffSource) {
           lineStaging: false,
         };
       } else {
-        d = await api.fileDiff(repoPath, file!.path, file!.untracked);
+        d = await useChangesVM().fileDiff(repoPath, file!.path, file!.untracked);
         if (!token()) return;
       }
       diff.value = d;
@@ -125,7 +125,7 @@ function createDiff(source: () => DiffSource) {
 
   // A work tree file reloads whenever the work tree changes; a commit's file does not change.
   watch(
-    () => [repos.current?.path, path.value, source().file ? repo.version : 0, source().commit?.hash],
+    () => [repos.current?.path, path.value, source().file ? useSyncVM().version : 0, source().commit?.hash],
     load,
     { immediate: true },
   );
@@ -267,8 +267,8 @@ function createDiff(source: () => DiffSource) {
     try {
       // Once part of an untracked file is staged it is no longer untracked.
       const untracked = section === "unstaged" && diff.value.untracked;
-      await api.applyLines(repoPath, path.value, untracked, section, selections);
-      void repo.refresh();
+      await useChangesVM().applyLines(repoPath, path.value, untracked, section, selections);
+      notices.clearError();
     } catch (e) {
       notices.fail(e);
       await load();
@@ -294,7 +294,7 @@ function createDiff(source: () => DiffSource) {
   }
 
   function open(line?: number) {
-    if (!deleted.value) void operations.openInIde(path.value, line);
+    if (!deleted.value) void useAppVM().openRepoInIde(path.value, line);
   }
 
   return reactive({

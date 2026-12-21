@@ -5,8 +5,7 @@ import type { Component } from "vue";
 import { watch } from "vue";
 import type { DialogKind } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import AttachFilesDialog from "@/components/dialogs/attachFiles/AttachFilesDialog.vue";
 import BranchDialog from "@/components/dialogs/branch/BranchDialog.vue";
 import CleanupDialog from "@/components/dialogs/cleanup/CleanupDialog.vue";
@@ -33,10 +32,11 @@ import StashDialog from "@/components/dialogs/stash/StashDialog.vue";
 import SyncDialog from "@/components/dialogs/sync/SyncDialog.vue";
 import TagDialog from "@/components/dialogs/tag/TagDialog.vue";
 import WorktreeDialog from "@/components/dialogs/worktree/WorktreeDialog.vue";
+import { useBranchesVM } from "@/viewmodels/branches";
 
 const dialogs = useDialogsStore();
-const repo = useRepoStore();
-const repos = useReposStore();
+const branches = useBranchesVM();
+const repos = useRepositoriesVM();
 
 const components: Record<DialogKind, Component> = {
   attachFiles: AttachFilesDialog,
@@ -69,7 +69,7 @@ const components: Record<DialogKind, Component> = {
 
 /** Dialogs that also work without an open repository; the others wait for its branches. */
 const standalone = new Set<DialogKind>(["newRepo", "clone", "confirm", "feedback", "setup"]);
-const ready = (kind: DialogKind) => standalone.has(kind) || (!!repos.current && !!repo.branchInfo);
+const ready = (kind: DialogKind) => standalone.has(kind) || (!!repos.current && !!branches.branchInfo);
 
 // Dialogs belong to the repository they were opened in. Questions are answered "no".
 watch(

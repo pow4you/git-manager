@@ -1,13 +1,10 @@
 import { computed, reactive, ref, watch } from "vue";
-import type { PrDraft } from "@/api";
-import { api, errorText } from "@/api";
+import type { PrDraft } from "@/gateway/forge";
+import { errorText } from "@/format";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useForgeStore } from "@/stores/forge";
-import { useNoticesStore } from "@/stores/notices";
-import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
+import { useForgeVM } from "@/viewmodels/forge";
 import { dialogContext } from "../shared/dialogContext";
 import { newest } from "@/newest";
 
@@ -15,9 +12,7 @@ import { newest } from "@/newest";
  * branch first (asked when the remote has it but is behind), and opening it. */
 function create(request: DialogRequest<"createPr">) {
   const dialogs = useDialogsStore();
-  const forge = useForgeStore();
-  const repo = useRepoStore();
-  const repoPath = useReposStore().current?.path ?? "";
+  const forge = useForgeVM();
   const branch = request.branch;
   const bases = forge.prBases(branch);
   const forgeRepo = forge.status?.repo;
@@ -47,7 +42,7 @@ function create(request: DialogRequest<"createPr">) {
       loading.value = true;
       error.value = null;
       try {
-        const d = await api.prDraft(repoPath, branch, b);
+        const d = await forge.prDraft(branch, b);
         if (!mine()) return;
         draft.value = d;
         if (!touched.value) {
@@ -79,15 +74,10 @@ function create(request: DialogRequest<"createPr">) {
     try {
       if (needsPush.value) {
         step.value = t("dialogs.createPr.pushing", { branch });
-        await api.pushBranch(repoPath, branch);
-        void repo.refresh();
+        await forge.pushBranch(branch);
       }
       step.value = t("dialogs.createPr.opening", { ...forge.words });
-      const pr = await api.createPr(repoPath, branch, base.value, title.value, body.value, asDraft.value);
-      close();
-      useNoticesStore().say(t("operations.prOpened", { number: pr.number, title: pr.title, ...forge.words }), { url: pr.url });
-      await repo.refresh();
-      await forge.load();
+      await forge.createPr(branch, base.value, title.value, body.value, asDraft.value, close);
     } catch (e) {
       error.value = errorText(e);
     } finally {

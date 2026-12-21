@@ -1,10 +1,9 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import type { Ref } from "vue";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import type { AttachCheck, Release, UploadProgress } from "@/api";
-import { api, errorText } from "@/api";
+import type { AttachCheck, Release, UploadProgress } from "@/gateway/forge";
+import { errorText } from "@/format";
 import { t } from "@/i18n";
+import { useForgeVM } from "@/viewmodels/forge";
 import { dialogContext } from "../shared/dialogContext";
 import { newest } from "@/newest";
 
@@ -18,7 +17,8 @@ export const STOPPED = "Stopped.";
  * tracked files, files older than its commit), the names they would replace, and their upload
  * with progress. Used by Attach files and by the New release dialog; call it in a dialog's setup.
  */
-export function createFilesForm(repoPath: string, tag: Ref<string>, existing: () => string[]) {
+export function createFilesForm(tag: Ref<string>, existing: () => string[]) {
+  const forge = useForgeVM();
   const paths = ref<string[]>([]);
   const check = ref<AttachCheck | null>(null);
   const checking = ref(false);
@@ -35,7 +35,7 @@ export function createFilesForm(repoPath: string, tag: Ref<string>, existing: ()
     if (!paths.value.length || !tag.value) return;
     checking.value = true;
     try {
-      const c = await api.checkReleaseFiles(repoPath, tag.value, paths.value);
+      const c = await forge.checkReleaseFiles(tag.value, paths.value);
       if (mine()) check.value = c;
     } catch (e) {
       if (mine()) problem.value = errorText(e);
@@ -45,8 +45,7 @@ export function createFilesForm(repoPath: string, tag: Ref<string>, existing: ()
   });
 
   async function add() {
-    const picked = await openDialog({ multiple: true, title: t("dialogs.attachFiles.pick") });
-    const list = Array.isArray(picked) ? picked : picked ? [picked] : [];
+    const list = await forge.pickReleaseFiles();
     paths.value = [...paths.value, ...list.filter((p) => !paths.value.includes(p))];
   }
 
@@ -73,14 +72,14 @@ export function createFilesForm(repoPath: string, tag: Ref<string>, existing: ()
   });
   const ready = computed(() => !!check.value && !checking.value && paths.value.length > 0 && !twice.value.length);
 
-  let unlisten: UnlistenFn | null = null;
+  let unlisten: (() => void) | null = null;
   onBeforeUnmount(() => unlisten?.());
 
   /** Run `send`, a backend call that uploads these files, showing its progress meanwhile. */
   async function track<T>(send: () => Promise<T>): Promise<T> {
     progress.value = { file: names.value[0] ?? "", index: 0, count: names.value.length, sent: 0, total: 0 };
     try {
-      unlisten ??= await listen<UploadProgress>("release-upload", (e) => (progress.value = e.payload));
+      unlisten ??= await forge.onUploadProgress((p) => (progress.value = p));
       return await send();
     } finally {
       progress.value = null;
@@ -90,12 +89,12 @@ export function createFilesForm(repoPath: string, tag: Ref<string>, existing: ()
   /** Send the files to the draft `id` (GitHub); answers the release afterwards. */
   function upload(id: number): Promise<Release> {
     return track(() =>
-      api.attachReleaseFiles(repoPath, { id, paths: paths.value, replace: replaces.value.length > 0, checksums: checksums.value }),
+      forge.attachReleaseFiles({ id, paths: paths.value, replace: replaces.value.length > 0, checksums: checksums.value }),
     );
   }
 
   function stop() {
-    void api.cancelReleaseUpload();
+    forge.cancelReleaseUpload();
   }
 
   return reactive({ paths, check, checking, checksums, progress, problem, names, replaces, twice, warnings, ready, add, remove, track, upload, stop });

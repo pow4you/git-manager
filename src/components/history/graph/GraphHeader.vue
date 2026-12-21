@@ -5,10 +5,10 @@
 // columns however narrow the pane.
 import { t } from "@/i18n";
 import type { GraphColumn } from "@/stores/graphColumns";
-import { useGraphColumnsStore } from "@/stores/graphColumns";
 import ColumnHandle from "./ColumnHandle.vue";
+import { useHistoryVM } from "@/viewmodels/history";
 
-const store = useGraphColumnsStore();
+const store = useHistoryVM().columns;
 const columns: GraphColumn[] = ["author", "sha", "date"];
 </script>
 

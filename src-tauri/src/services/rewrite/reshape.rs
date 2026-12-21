@@ -1,0 +1,674 @@
+//! Reshape: rewrite the commits of the current branch (reorder, reword, squash, split, drop)
+//! with `git rebase -i`, the state of an operation in progress, and the undo log.
+//!
+//! The rebase todo is written by the app and handed to git through `GIT_SEQUENCE_EDITOR`.
+//! Rewording and squash messages are applied with `exec git commit --amend -F <file>` lines, so
+//! git never opens an editor. Splitting uses `edit`: when the rebase stops there the commit is
+//! reset (mixed) and the user commits its changes in parts from the Changes view.
+//!
+//! State lives in `<git dir>/git-manager/`: `pending.json` while an operation runs (a reshape,
+//! or a merge started from the app). When it finishes, the branch change goes to the undo log
+//! (see `undo.rs`).
+
+use std::collections::HashSet;
+use std::fs;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::core::repo_ctx::RepoCtx;
+use crate::core::repo_state::{
+    current_branch, ensure_clean, ensure_idle, git_path, kind_in_progress, read_json, write_json,
+};
+use crate::services::undo::{self, RefChange};
+use crate::core::git;
+use crate::core::saved::{self, Read};
+use crate::services::branches;
+
+/// A commit on the Reshape board.
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanCommit {
+    /// The full hash.
+    pub hash: String,
+    /// The subject line.
+    pub subject: String,
+    /// The full message.
+    pub message: String,
+    /// The author's name.
+    pub author: String,
+    /// Author date, unix seconds.
+    pub time: i64,
+}
+
+/// What the Reshape board shows: the branch's commits since a base.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Plan {
+    /// The checked-out branch.
+    pub branch: String,
+    /// Commit the reshaped commits sit on; it is not changed.
+    pub base: String,
+    /// The subject of the base commit.
+    pub base_subject: String,
+    /// Oldest first, like a rebase todo.
+    pub commits: Vec<PlanCommit>,
+}
+
+/// What to do with one commit, as the Reshape board left it.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Step {
+    /// The commit.
+    pub hash: String,
+    /// `pick`, `reword`, `squash` (into the previous kept commit), `split` or `drop`.
+    pub action: String,
+    /// New message for `pick`/`reword`, or the combined message of a squash group's first commit.
+    pub message: Option<String>,
+}
+
+/// The commit being committed again in parts during a split.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct SplitInfo {
+    /// Its hash.
+    pub hash: String,
+    /// Its subject line.
+    pub subject: String,
+    /// Its full message, offered for the parts.
+    pub message: String,
+}
+
+/// An operation git runs in the work tree that may stop, saved in `pending.json` until it
+/// finishes so that it can be recorded for Undo.
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase")]
+struct Pending {
+    /// The undo label.
+    label: String,
+    /// The branch it runs on.
+    branch: String,
+    /// The branch tip before.
+    before: String,
+    /// Number of `done` entries when the last `edit` stop was handled.
+    handled_stops: usize,
+    /// Set while a split commit is being committed in parts.
+    split: Option<SplitInfo>,
+}
+
+/// The operation in progress, for the operation bar.
+#[derive(Serialize, Deserialize, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationState {
+    /// `none`, `rebase`, `merge`, `cherry-pick` or `revert`.
+    pub kind: String,
+    /// Branch the operation runs on (HEAD is detached during a rebase).
+    pub branch: Option<String>,
+    /// Files with unresolved conflicts.
+    pub conflicted: Vec<String>,
+    /// Set while the user is committing a split commit in parts.
+    pub split: Option<SplitInfo>,
+    /// Rebase steps done.
+    pub done: usize,
+    /// Rebase steps in all.
+    pub total: usize,
+    /// Tracked files with uncommitted changes.
+    pub tracked_changes: usize,
+    /// Untracked files.
+    pub untracked: usize,
+    /// Label of the operation "Undo" would revert on the current branch.
+    pub undo: Option<String>,
+    /// Label of the undone operation "Redo" would apply again.
+    #[serde(default)]
+    pub redo: Option<String>,
+}
+
+/// The operation in progress for the window (see [`state`]).
+pub const OPERATION: Read<OperationState> = Read {
+    domain: "operation",
+    basis: saved::no_basis,
+    ask: |ctx, _| state(ctx),
+};
+
+/// The pending operation, if one is saved.
+fn load_pending(ctx: &RepoCtx) -> Option<Pending> {
+    read_json(&ctx.state_dir().ok()?.join("pending.json"))
+}
+
+/// Save the pending operation.
+fn save_pending(ctx: &RepoCtx, p: &Pending) -> Result<(), String> {
+    write_json(&ctx.state_dir()?.join("pending.json"), p)
+}
+
+/// Forget the pending operation.
+fn clear_pending(ctx: &RepoCtx) {
+    if let Ok(dir) = ctx.state_dir() {
+        let _ = fs::remove_file(dir.join("pending.json"));
+    }
+}
+
+/// Track an operation on `branch` that git runs in the work tree (it may stop for conflicts);
+/// once it finishes, the branch change is recorded for Undo.
+pub(crate) fn track(ctx: &RepoCtx, label: &str, branch: &str, before: &str) -> Result<(), String> {
+    save_pending(
+        ctx,
+        &Pending {
+            label: label.to_string(),
+            branch: branch.to_string(),
+            before: before.to_string(),
+            ..Default::default()
+        },
+    )
+}
+
+/// The Reshape board for the checked-out branch: its commits since `base` (else since it
+/// forked from the default branch).
+pub fn load_plan(ctx: &RepoCtx, base: Option<&str>) -> Result<Plan, String> {
+    ensure_idle(ctx)?;
+    let branch = current_branch(ctx)?;
+    let base = match base {
+        Some(b) => b.to_string(),
+        None => {
+            let info = branches::list(ctx)?;
+            if info.default_branch.as_deref() == Some(branch.as_str()) {
+                return Err(format!(
+                    "You are on {branch}. Select the oldest commit to change in History and use \"Reshape from here\"."
+                ));
+            }
+            let target = info
+                .default_remote_branch
+                .map(|b| format!("refs/remotes/{b}"))
+                .or(info.default_branch.map(|b| format!("refs/heads/{b}")))
+                .ok_or(
+                    "No default branch to compare with. Use \"Reshape from here\" on a commit.",
+                )?;
+            ctx.run(&["merge-base", "HEAD", &target])
+                .map_err(|_| format!("{branch} has no common history with {target}"))?
+                .trim()
+                .to_string()
+        }
+    };
+    let base = ctx.rev(&format!("{base}^{{commit}}"))
+        .ok_or("That is the first commit of the repository; it cannot be reshaped.")?;
+    if !ctx.is_ancestor(&base, "HEAD").unwrap_or(false) {
+        return Err(format!("The selected commit is not part of {branch}."));
+    }
+    let range = format!("{base}..HEAD");
+    if !ctx.run(&["rev-list", "--merges", &range])?
+        .trim()
+        .is_empty()
+    {
+        return Err(
+            "These commits include merge commits. Reshaping across merges is not supported.".into(),
+        );
+    }
+    let out = ctx.run(
+        &[
+            "log",
+            "--reverse",
+            "--format=%H%x1f%an%x1f%at%x1f%B%x1e",
+            &range,
+        ],
+    )?;
+    let commits: Vec<PlanCommit> = git::records(&out, '\x1e')
+        .filter_map(|rec| {
+            let f: Vec<&str> = rec.splitn(4, '\x1f').collect();
+            (f.len() == 4).then(|| {
+                let message = f[3].trim_end().to_string();
+                PlanCommit {
+                    hash: f[0].to_string(),
+                    subject: message.lines().next().unwrap_or("").to_string(),
+                    message,
+                    author: f[1].to_string(),
+                    time: f[2].parse().unwrap_or(0),
+                }
+            })
+        })
+        .collect();
+    if commits.is_empty() {
+        return Err(format!("{branch} has no commits of its own to reshape."));
+    }
+    let base_subject = ctx.run(&["log", "-1", "--format=%s", &base])?
+        .trim()
+        .to_string();
+    Ok(Plan {
+        branch,
+        base,
+        base_subject,
+        commits,
+    })
+}
+
+/// A path for a shell command in `GIT_SEQUENCE_EDITOR`, with forward slashes, in single
+/// quotes; refuses paths that contain a quote.
+fn quote(path: &Path) -> Result<String, String> {
+    let s = path.to_string_lossy().replace('\\', "/");
+    if s.contains('\'') {
+        return Err(
+            "Reshape does not support a quote character in the repository path."
+                .into(),
+        );
+    }
+    Ok(format!("'{s}'"))
+}
+
+/// Turn the steps into a rebase todo; message files are written into `dir`.
+pub fn build_todo(steps: &[Step], dir: &Path) -> Result<String, String> {
+    let mut lines = Vec::new();
+    let mut leader: Option<&str> = None; // action of the last kept commit
+    let mut group_message: Option<String> = None;
+    let mut files = 0;
+    let mut flush = |lines: &mut Vec<String>, msg: &mut Option<String>| -> Result<(), String> {
+        if let Some(m) = msg.take() {
+            files += 1;
+            let path = dir.join(format!("msg-{files}.txt"));
+            fs::write(&path, m).map_err(|e| e.to_string())?;
+            lines.push(format!(
+                "exec git commit --amend --allow-empty --quiet --cleanup=strip -F {}",
+                quote(&path)?
+            ));
+        }
+        Ok(())
+    };
+    for step in steps {
+        match step.action.as_str() {
+            "drop" => lines.push(format!("drop {}", step.hash)),
+            "squash" => match leader {
+                None => {
+                    return Err(
+                        "The first commit cannot be squashed; there is nothing before it.".into(),
+                    );
+                }
+                Some("split") => {
+                    return Err(
+                        "A commit cannot be squashed into a commit that is being split.".into(),
+                    );
+                }
+                Some(_) => lines.push(format!("fixup {}", step.hash)),
+            },
+            action @ ("pick" | "reword" | "split") => {
+                flush(&mut lines, &mut group_message)?;
+                if action == "split" {
+                    lines.push(format!("edit {}", step.hash));
+                } else {
+                    lines.push(format!("pick {}", step.hash));
+                    group_message = step.message.clone().filter(|m| !m.trim().is_empty());
+                }
+                leader = Some(action);
+            }
+            other => return Err(format!("Unknown action {other}")),
+        }
+    }
+    flush(&mut lines, &mut group_message)?;
+    Ok(lines.join("\n") + "\n")
+}
+
+/// Rewrite the branch with `git rebase -i` following the steps, as one undoable operation.
+/// May stop for conflicts or a split; the operation bar takes it from there.
+pub fn apply(
+    ctx: &RepoCtx,
+    branch: &str,
+    base: &str,
+    steps: &[Step],
+    label: &str,
+) -> Result<OperationState, String> {
+    let _lane = ctx.write_lane();
+    ensure_idle(ctx)?;
+    if current_branch(ctx)? != branch {
+        return Err(format!("{branch} is no longer checked out."));
+    }
+    ensure_clean(ctx)?;
+    let range = format!("{base}..HEAD");
+    let actual: Vec<String> = ctx.run(&["rev-list", "--reverse", &range])?
+        .lines()
+        .map(str::to_string)
+        .collect();
+    let given: Vec<&str> = steps.iter().map(|s| s.hash.as_str()).collect();
+    let unique: HashSet<&str> = given.iter().copied().collect();
+    if unique.len() != given.len()
+        || given.len() != actual.len()
+        || !actual.iter().all(|h| unique.contains(h.as_str()))
+    {
+        return Err("The branch changed since the plan was loaded. Reload and try again.".into());
+    }
+    let unchanged = steps.iter().zip(&actual).all(|(s, h)| {
+        &s.hash == h
+            && s.action == "pick"
+            && s.message.as_deref().is_none_or(|m| m.trim().is_empty())
+    });
+    if unchanged {
+        return Err("Nothing to change.".into());
+    }
+
+    let dir = ctx.state_dir()?.join("reshape");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let todo = build_todo(steps, &dir)?;
+    let todo_path = dir.join("todo.txt");
+    fs::write(&todo_path, todo).map_err(|e| e.to_string())?;
+
+    let before = ctx.rev("HEAD").ok_or("No HEAD commit")?;
+    save_pending(
+        ctx,
+        &Pending {
+            label: label.to_string(),
+            branch: branch.to_string(),
+            before,
+            handled_stops: 0,
+            split: None,
+        },
+    )?;
+    let editor = format!("cp {}", quote(&todo_path)?);
+    let result = ctx.run_env(
+        &[
+            "-c",
+            "rebase.autoStash=false",
+            "-c",
+            "rebase.updateRefs=false",
+            "-c",
+            "rebase.missingCommitsCheck=ignore",
+            "-c",
+            "rebase.abbreviateCommands=false",
+            "rebase",
+            "-i",
+            "--no-autosquash",
+            base,
+        ],
+        &[
+            ("GIT_SEQUENCE_EDITOR", editor.as_str()),
+            ("GIT_EDITOR", "true"),
+        ],
+    );
+    finish_step(ctx, result)
+}
+
+/// After git returns from a rebase step: handle a split stop, or report the failure.
+pub(crate) fn finish_step(
+    ctx: &RepoCtx,
+    result: Result<String, String>,
+) -> Result<OperationState, String> {
+    let in_progress = kind_in_progress(ctx)? != "none";
+    if let Err(e) = &result
+        && !in_progress
+    {
+        // Drops the pending record (the branch did not move) before reporting.
+        state(ctx)?;
+        return Err(e.clone());
+    }
+    if in_progress {
+        handle_edit_stop(ctx)?;
+    }
+    state(ctx)
+}
+
+/// The lines of a rebase todo file, without comments and blank lines.
+fn todo_lines(path: &Path) -> Vec<String> {
+    fs::read_to_string(path)
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(str::to_string)
+        .collect()
+}
+
+/// Files with unresolved conflicts.
+fn conflicted(ctx: &RepoCtx) -> Vec<String> {
+    ctx.try_run(&["diff", "--name-only", "--diff-filter=U"])
+        .map(|s| s.lines().map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
+/// When the rebase has just stopped at one of our `edit` lines, undo that commit (keeping its
+/// changes in the work tree) so it can be committed again in parts.
+fn handle_edit_stop(ctx: &RepoCtx) -> Result<(), String> {
+    let Some(mut pending) = load_pending(ctx) else {
+        return Ok(());
+    };
+    if !conflicted(ctx).is_empty() {
+        return Ok(());
+    }
+    let done = todo_lines(&git_path(ctx, "rebase-merge/done")?);
+    let Some(last) = done.last() else {
+        return Ok(());
+    };
+    if done.len() == pending.handled_stops || !last.starts_with("edit ") {
+        return Ok(());
+    }
+    let hash = last.split_whitespace().nth(1).unwrap_or_default();
+    let full = ctx.rev(hash).unwrap_or_else(|| hash.to_string());
+    let message = ctx.run(&["log", "-1", "--format=%B", &full])?
+        .trim_end()
+        .to_string();
+    ctx.run(&["reset", "-q", "--mixed", "HEAD~1"])?;
+    pending.split = Some(SplitInfo {
+        hash: full,
+        subject: message.lines().next().unwrap_or("").to_string(),
+        message,
+    });
+    pending.handled_stops = done.len();
+    save_pending(ctx, &pending)
+}
+
+/// Record a finished operation in the undo log, or drop the pending record if it was aborted.
+/// Not while another action is changing the repository: it may have written the record and not
+/// started git yet.
+fn finalize_pending(ctx: &RepoCtx) -> Result<(), String> {
+    let Some(_lane) = ctx.try_write_lane() else {
+        return Ok(());
+    };
+    let Some(p) = load_pending(ctx) else {
+        return Ok(());
+    };
+    // That action may have ended, and stopped for conflicts, since the caller looked.
+    if kind_in_progress(ctx)? != "none" {
+        return Ok(());
+    }
+    let tip = ctx.rev(&format!("refs/heads/{}", p.branch));
+    clear_pending(ctx);
+    undo::record(
+        ctx,
+        &p.label,
+        vec![RefChange::branch(&p.branch, Some(p.before), tip)],
+    )
+}
+
+/// The operation in progress; when none is, records a finished pending operation for Undo.
+pub fn state(ctx: &RepoCtx) -> Result<OperationState, String> {
+    let kind = kind_in_progress(ctx)?;
+    if kind == "none" {
+        finalize_pending(ctx)?;
+    }
+    let mut s = OperationState {
+        kind: kind.into(),
+        conflicted: conflicted(ctx),
+        ..Default::default()
+    };
+    let status = ctx.run(&["status", "--porcelain"])?;
+    for line in status.lines() {
+        if line.starts_with("??") {
+            s.untracked += 1;
+        } else if !line.trim().is_empty() {
+            s.tracked_changes += 1;
+        }
+    }
+    if kind == "rebase" {
+        let done = todo_lines(&git_path(ctx, "rebase-merge/done")?);
+        let todo = todo_lines(&git_path(ctx, "rebase-merge/git-rebase-todo")?);
+        let is_commit = |l: &&String| !l.starts_with("exec ");
+        s.done = done.iter().filter(is_commit).count();
+        s.total = s.done + todo.iter().filter(is_commit).count();
+        s.branch = fs::read_to_string(git_path(ctx, "rebase-merge/head-name")?)
+            .ok()
+            .map(|h| h.trim().trim_start_matches("refs/heads/").to_string());
+        s.split = load_pending(ctx).and_then(|p| p.split);
+    } else {
+        s.branch = current_branch(ctx).ok();
+    }
+    if kind == "none" {
+        s.undo = undo::last_label(ctx);
+        s.redo = undo::redo_label(ctx);
+    }
+    Ok(s)
+}
+
+/// Continue the operation in progress (`--continue`); refuses a split that still has
+/// uncommitted changes.
+pub fn continue_op(ctx: &RepoCtx) -> Result<OperationState, String> {
+    let _lane = ctx.write_lane();
+    let kind = kind_in_progress(ctx)?;
+    let args: &[&str] = match kind {
+        "rebase" => {
+            if let Some(p) = load_pending(ctx).filter(|p| p.split.is_some()) {
+                let s = state(ctx)?;
+                if s.tracked_changes > 0 {
+                    return Err(format!(
+                        "Commit the remaining changes of \"{}\" before continuing.",
+                        p.split.map(|x| x.subject).unwrap_or_default()
+                    ));
+                }
+            }
+            &["rebase", "--continue"]
+        }
+        "merge" => &["commit", "--no-edit"],
+        "cherry-pick" => &["cherry-pick", "--continue"],
+        "revert" => &["revert", "--continue"],
+        _ => return state(ctx),
+    };
+    if !conflicted(ctx).is_empty() {
+        return Err("Some files still have conflicts. Resolve them in WebStorm and tick them in Changes first.".into());
+    }
+    if let Some(mut p) = load_pending(ctx) {
+        p.split = None;
+        save_pending(ctx, &p)?;
+    }
+    let result = ctx.run_env(args, &[("GIT_EDITOR", "true")]);
+    finish_step(ctx, result)
+}
+
+/// Before aborting a rebase: untracked files that the branch's original tip has (a split commit's
+/// new files, left untracked) would block `git rebase --abort`. Those with exactly the content
+/// the abort restores are removed; any that differ stop the abort, so no work is lost.
+fn clear_untracked_for_abort(ctx: &RepoCtx) -> Result<(), String> {
+    let Ok(orig) = fs::read_to_string(git_path(ctx, "rebase-merge/orig-head")?) else {
+        return Ok(());
+    };
+    let orig = orig.trim();
+    let untracked = ctx.run(&["-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "-z"])?;
+    let mut same = Vec::new();
+    let mut differ = Vec::new();
+    for path in untracked.split('\0').filter(|p| !p.is_empty()) {
+        let Some(committed) = ctx.try_run(&["rev-parse", "--verify", "-q", &format!("{orig}:{path}")]) else {
+            continue;
+        };
+        let here = ctx.run(&["hash-object", "--", path])?;
+        if here.trim() == committed.trim() {
+            same.push(path.to_string());
+        } else {
+            differ.push(path.to_string());
+        }
+    }
+    if !differ.is_empty() {
+        return Err(format!(
+            "Aborting would overwrite {}, which {} untracked and different from the branch's version. Move or commit {} first.",
+            differ.join(", "),
+            if differ.len() == 1 { "is" } else { "are" },
+            if differ.len() == 1 { "it" } else { "them" },
+        ));
+    }
+    for path in same {
+        fs::remove_file(ctx.path().join(&path)).map_err(|e| format!("Could not remove {path}: {e}"))?;
+    }
+    Ok(())
+}
+
+/// Abort the operation in progress (`--abort`).
+pub fn abort_op(ctx: &RepoCtx) -> Result<OperationState, String> {
+    let _lane = ctx.write_lane();
+    if kind_in_progress(ctx)? == "rebase" {
+        clear_untracked_for_abort(ctx)?;
+    }
+    let args: &[&str] = match kind_in_progress(ctx)? {
+        "rebase" => &["rebase", "--abort"],
+        "merge" => &["merge", "--abort"],
+        "cherry-pick" => &["cherry-pick", "--abort"],
+        "revert" => &["revert", "--abort"],
+        _ => return state(ctx),
+    };
+    ctx.run(args)?;
+    state(ctx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::checks::test_git::sh;
+
+    #[test]
+    fn a_look_does_not_end_an_operation_that_is_about_to_start() {
+        let dir = std::env::temp_dir().join(format!("git-manager-pending-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        sh(&dir, &["init", "-q", "-b", "main"]);
+        sh(&dir, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        let ctx = RepoCtx::open(&dir);
+        let head = ctx.rev("HEAD").unwrap();
+        let lane = ctx.write_lane();
+        track(&ctx, "Pull", "main", &head).unwrap();
+        // The window asks for the state before git has started.
+        std::thread::scope(|s| s.spawn(|| state(&ctx).unwrap().kind).join().unwrap());
+        assert!(load_pending(&ctx).is_some());
+        sh(&dir, &["commit", "-q", "--allow-empty", "-m", "second"]);
+        drop(lane);
+        assert_eq!(state(&ctx).unwrap().undo.as_deref(), Some("Pull"));
+        assert!(load_pending(&ctx).is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn step(hash: &str, action: &str, message: Option<&str>) -> Step {
+        Step {
+            hash: hash.into(),
+            action: action.into(),
+            message: message.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn todo_for_reorder_squash_reword_split_drop() {
+        let dir = std::env::temp_dir().join(format!("git-manager-todo-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let todo = build_todo(
+            &[
+                step("c", "pick", None),
+                step("a", "reword", Some("A better")),
+                step("d", "squash", None),
+                step("b", "split", None),
+                step("e", "drop", None),
+            ],
+            &dir,
+        )
+        .unwrap();
+        let lines: Vec<&str> = todo.lines().collect();
+        assert_eq!(lines[0], "pick c");
+        assert_eq!(lines[1], "pick a");
+        assert_eq!(lines[2], "fixup d");
+        assert!(
+            lines[3].starts_with("exec git commit --amend") && lines[3].ends_with("msg-1.txt'")
+        );
+        assert_eq!(lines[4], "edit b");
+        assert_eq!(lines[5], "drop e");
+        assert_eq!(
+            fs::read_to_string(dir.join("msg-1.txt")).unwrap(),
+            "A better"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn invalid_squashes_are_refused() {
+        let dir = std::env::temp_dir();
+        assert!(build_todo(&[step("a", "squash", None)], &dir).is_err());
+        assert!(build_todo(&[step("a", "split", None), step("b", "squash", None)], &dir).is_err());
+        assert!(build_todo(&[step("a", "drop", None), step("b", "squash", None)], &dir).is_err());
+    }
+}

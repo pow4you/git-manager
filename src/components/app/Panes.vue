@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Box: the main area while a repository is open: the sidebar, and the view chosen in it
 // (Changes, History, Queue), the Git log or Settings. History can hide its detail column.
-import { useReposStore } from "@/stores/repos";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useUiStore } from "@/stores/ui";
 import ChangesView from "@/components/changes/ChangesView.vue";
 import GitLogView from "@/components/gitlog/GitLogView.vue";
@@ -10,7 +10,7 @@ import QueueView from "@/components/queue/QueueView.vue";
 import SettingsView from "@/components/settings/SettingsView.vue";
 import BranchSidebar from "@/components/sidebar/BranchSidebar.vue";
 
-const repos = useReposStore();
+const repos = useRepositoriesVM();
 const ui = useUiStore();
 </script>
 

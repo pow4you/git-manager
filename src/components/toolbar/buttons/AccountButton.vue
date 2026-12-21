@@ -6,21 +6,19 @@
 import { computed, onMounted } from "vue";
 import { UserRoundIcon } from "@lucide/vue";
 import { t } from "@/i18n";
-import { useForgeStore } from "@/stores/forge";
-import { useProfilesStore } from "@/stores/profiles";
+import { useForgeVM } from "@/viewmodels/forge";
+import { useAccountsVM } from "@/viewmodels/accounts";
 import { useUiStore } from "@/stores/ui";
 import AvatarImg from "@/components/ui/AvatarImg.vue";
 import ToolbarButton from "../ToolbarButton.vue";
 
-const forge = useForgeStore();
-const profiles = useProfilesStore();
+const forge = useForgeVM();
+const profiles = useAccountsVM();
 const ui = useUiStore();
-onMounted(() => {
-  if (!profiles.profiles.length) void profiles.load();
-});
+onMounted(profiles.loadOnce);
 
 /** Without a repository: the first profile with an account. */
-const account = computed(() => profiles.profiles.find((p) => p.login) ?? null);
+const account = computed(() => profiles.firstAccount);
 
 const who = computed(() => {
   const id = forge.identity;

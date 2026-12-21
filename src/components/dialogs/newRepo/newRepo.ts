@@ -1,17 +1,18 @@
 import { computed, onMounted, reactive, ref } from "vue";
-import type { Profile } from "@/api";
-import { api, errorText } from "@/api";
+import type { Profile } from "@/gateway/accounts";
+import { useAccountsVM } from "@/viewmodels/accounts";
+import { errorText } from "@/format";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useForgeStore } from "@/stores/forge";
-import { useReposStore } from "@/stores/repos";
+import { useForgeVM } from "@/viewmodels/forge";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 
 /** New repository: where, its name, .gitignore, README and profile, and creating it. */
 function create(request: DialogRequest<"newRepo">) {
   const dialogs = useDialogsStore();
-  const repos = useReposStore();
+  const repos = useRepositoriesVM();
   const { busy, error, run } = dialogTask();
 
   const parent = ref(repos.defaultParent);
@@ -26,13 +27,13 @@ function create(request: DialogRequest<"newRepo">) {
   onMounted(async () => {
     if (!parent.value) parent.value = await repos.suggestedParent();
     try {
-      profiles.value = await api.listProfiles();
-      profile.value = useForgeStore().identity?.profile ?? profiles.value[0]?.id ?? "";
+      profiles.value = await useAccountsVM().listProfiles();
+      profile.value = useForgeVM().identity?.profile ?? profiles.value[0]?.id ?? "";
     } catch (e) {
       error.value = errorText(e);
     }
     try {
-      templates.value = await api.gitignoreTemplates();
+      templates.value = await repos.gitignoreTemplates();
     } catch (e) {
       templateError.value = errorText(e);
     }
@@ -53,9 +54,7 @@ function create(request: DialogRequest<"newRepo">) {
   async function submit() {
     if (!canSubmit.value) return;
     await run(async () => {
-      const added = await api.createRepo(parent.value, name.value, gitignore.value || null, readme.value, profile.value || null);
-      close();
-      await repos.created(added, "created");
+      await repos.createRepo(parent.value, name.value, gitignore.value || null, readme.value, profile.value || null, close);
     });
   }
 

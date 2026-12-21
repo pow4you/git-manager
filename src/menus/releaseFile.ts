@@ -1,17 +1,15 @@
 // The menu of a release's file in the Releases section.
 import type { Release, ReleaseFile } from "@/api";
 import { t } from "@/i18n";
-import { useForgeWorkStore } from "@/stores/forgeWork";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
-import { useOperationsStore } from "@/stores/operations";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
+import { useAppVM } from "@/viewmodels/app";
 
 export function releaseFileItems(r: Release, f: ReleaseFile): MenuEntry[] {
-  const forge = useForgeStore();
-  const ops = useOperationsStore();
+  const forge = useForgeVM();
   return tidy([
     { icon: ICONS.download, label: t("forge.menu.download"), hint: t("forge.menu.downloadHint"), command: f.url, run: () => forge.open(f.url) },
     {
@@ -19,7 +17,7 @@ export function releaseFileItems(r: Release, f: ReleaseFile): MenuEntry[] {
       label: t("forge.menu.fileLink"),
       hint: t("forge.menu.fileCopyHint"),
       command: f.url,
-      run: () => ops.copyText(f.url, t("menus.common.copied")),
+      run: () => useAppVM().copyText(f.url, t("menus.common.copied")),
     },
     ...(r.draft && r.id
       ? [
@@ -29,7 +27,7 @@ export function releaseFileItems(r: Release, f: ReleaseFile): MenuEntry[] {
             label: t("forge.menu.deleteFile"),
             hint: t("forge.menu.deleteFileHint"),
             danger: true,
-            run: () => void useForgeWorkStore().deleteFile(r, f),
+            run: () => void useForgeVM().deleteFile(r, f),
           },
         ]
       : []),

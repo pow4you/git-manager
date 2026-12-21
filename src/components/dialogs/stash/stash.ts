@@ -1,12 +1,11 @@
 import { computed, reactive, ref } from "vue";
-import { api } from "@/api";
 import { json, usePersisted } from "@/persisted";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { useBranchesVM } from "@/viewmodels/branches";
+import { useSyncVM } from "@/viewmodels/sync";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 /** Whether the last stash in each repository took untracked files, by repository path. */
 const lastUntracked = usePersisted<Record<string, boolean>>("stash-untracked", {}, json());
@@ -15,14 +14,13 @@ const lastUntracked = usePersisted<Record<string, boolean>>("stash-untracked", {
  * stash` leaves them behind by default), and saving it. */
 function create(request: DialogRequest<"stash">) {
   const dialogs = useDialogsStore();
-  const repo = useRepoStore();
-  const repos = useReposStore();
+  const repositories = useRepositoriesVM();
   const { busy, error, run } = dialogTask();
 
   const message = ref("");
-  const untracked = ref(lastUntracked.value[repos.current?.path ?? ""] ?? false);
-  const branch = computed(() => repo.branchInfo?.head ?? null);
-  const hasUntracked = computed(() => repo.files.some((f) => f.untracked));
+  const untracked = ref(lastUntracked.value[repositories.current?.path ?? ""] ?? false);
+  const branch = computed(() => useBranchesVM().branchInfo?.head ?? null);
+  const hasUntracked = computed(() => useSyncVM().files.some((f) => f.untracked));
   const command = computed(
     () =>
       `git stash push${untracked.value ? " --include-untracked" : ""}${message.value.trim() ? ` -m "${message.value.trim()}"` : ""}`,
@@ -30,13 +28,13 @@ function create(request: DialogRequest<"stash">) {
 
   const close = () => dialogs.close(request);
   async function submit() {
-    const current = repos.current;
+    const current = repositories.current;
     if (busy.value || !current) return;
     await run(async () => {
-      const s = await api.stashSave(current.path, message.value, untracked.value);
+      const s = await useSyncVM().saveStash(current.path, message.value, untracked.value);
       lastUntracked.value = { ...lastUntracked.value, [current.path]: untracked.value };
       close();
-      await useOperationsStore().stashed(s);
+      await useSyncVM().stashed(s);
     });
   }
 

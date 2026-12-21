@@ -2,8 +2,8 @@
 // Element: what went wrong in a dialog, above its buttons. `small` when the title already says
 // what failed and this is the detail. Long paths wrap instead of scrolling sideways. A lock file
 // left behind comes with Remove lock file.
-import { shownError } from "@/api";
 import RemoveLockButton from "@/components/ui/RemoveLockButton.vue";
+import { shownError } from "@/format";
 
 defineProps<{ error?: string | null; small?: boolean }>();
 </script>

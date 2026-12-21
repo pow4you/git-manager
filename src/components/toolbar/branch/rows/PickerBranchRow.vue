@@ -5,15 +5,14 @@
 import { ChevronRightIcon, GitBranchIcon } from "@lucide/vue";
 import { computed } from "vue";
 import type { Branch } from "@/api";
-import { relativeTime } from "@/api";
 import { t } from "@/i18n";
-import { useBranchesStore } from "@/stores/branches";
-import { usePickerStore } from "@/stores/picker";
 import Button from "@/components/ui/Button.vue";
 import MatchText from "@/components/ui/MatchText.vue";
 import StarButton from "@/components/ui/StarButton.vue";
 import UpstreamCount from "@/components/ui/UpstreamCount.vue";
 import PickerRow from "./PickerRow.vue";
+import { useBranchesVM } from "@/viewmodels/branches";
+import { relativeTime } from "@/format";
 
 const props = defineProps<{
   b: Branch;
@@ -23,10 +22,10 @@ const props = defineProps<{
   positions: readonly number[];
   active: boolean;
 }>();
-const branches = useBranchesStore();
-const picker = usePickerStore();
+const branchesVM = useBranchesVM();
+const picker = useBranchesVM().picker;
 
-const favourite = computed(() => branches.isFavourite(props.b));
+const favourite = computed(() => branchesVM.isFavourite(props.b));
 const title = computed(() => {
   const b = props.b;
   const what = b.isHead
@@ -53,7 +52,7 @@ function openMenu(e: MouseEvent) {
         class="absolute inset-0"
         :on="favourite"
         :title="t(favourite ? 'sidebar.star.remove' : 'sidebar.star.add')"
-        @click.stop="branches.toggleFavourite(b)"
+        @click.stop="branchesVM.toggleFavourite(b)"
       />
     </span>
     <MatchText :class="b.isHead && 'font-semibold'" :text="text" :positions="positions" :dim="dim" />

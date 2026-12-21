@@ -4,10 +4,10 @@
 import { computed, nextTick, provide, reactive, ref, watch } from "vue";
 import type { TreeFile } from "@/fileTree";
 import { checkOf, treeRows } from "@/fileTree";
-import { useFileTreeStore } from "@/stores/fileTree";
 import FileRow from "./row/FileRow.vue";
 import FolderRow from "./row/FolderRow.vue";
 import { TREE } from "./treeContext";
+import { useChangesVM } from "@/viewmodels/changes";
 
 const props = defineProps<{
   files: TreeFile[];
@@ -24,7 +24,7 @@ const emit = defineEmits<{
   open: [path: string];
 }>();
 
-const store = useFileTreeStore();
+const store = useChangesVM().tree;
 watch(() => props.stateKey, store.load, { immediate: true });
 
 const rows = computed(() => treeRows(props.files, store.of(props.stateKey)));

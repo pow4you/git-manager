@@ -4,7 +4,6 @@
 // message when it gets one (reworded, or others squashed into it), the split note, and a mark
 // when the conflict check expects it to stop. Dragged by the row; a row dropped on it takes its
 // place.
-import { relativeTime } from "@/api";
 import { startDrag, type DropDetail } from "@/drag";
 import { t } from "@/i18n";
 import { cn } from "@/cn";
@@ -12,6 +11,7 @@ import Button from "@/components/ui/Button.vue";
 import Select from "@/components/ui/Select.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
 import { ACTIONS, type ReshapeRow, useReshape } from "./reshape";
+import { relativeTime } from "@/format";
 
 const props = defineProps<{ row: ReshapeRow; index: number }>();
 const r = useReshape();

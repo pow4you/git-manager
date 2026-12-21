@@ -3,12 +3,11 @@
 // Credential Manager) with Install or Update, and how often and what to look for.
 import { DownloadIcon, RefreshCwIcon, SquareArrowOutUpRightIcon } from "@lucide/vue";
 import { onMounted } from "vue";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import type { Settings, Tool } from "@/api";
 import { t } from "@/i18n";
-import { useSettingsStore } from "@/stores/settings";
-import { useSettingsFormStore } from "@/stores/settingsForm";
-import { useUpdatesStore } from "@/stores/updates";
+
+
+
 import Button from "@/components/ui/Button.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
 import CheckRow from "../fields/CheckRow.vue";
@@ -17,10 +16,12 @@ import SettingNote from "../fields/SettingNote.vue";
 import SettingRow from "../fields/SettingRow.vue";
 import SettingSelect from "../fields/SettingSelect.vue";
 import SubTitle from "../fields/SubTitle.vue";
+import { useAppVM } from "@/viewmodels/app";
 
-const form = useSettingsFormStore();
-const settings = useSettingsStore();
-const updates = useUpdatesStore();
+const form = useAppVM().form;
+const settings = useAppVM();
+const updates = useAppVM().updates;
+const openUrl = settings.openPage;
 onMounted(() => void updates.check());
 
 const CHANNELS: Settings["releaseChannel"][] = ["", "pre", "stable"];

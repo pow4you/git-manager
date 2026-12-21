@@ -5,11 +5,11 @@ import { computed } from "vue";
 import { FolderGit2Icon } from "@lucide/vue";
 import type { Branch } from "@/api";
 import { t } from "@/i18n";
-import { useWorktreesStore } from "@/stores/worktrees";
+import { useWorktreesVM } from "@/viewmodels/worktrees";
 
 const props = defineProps<{ branch: Branch }>();
-const worktrees = useWorktreesStore();
-const w = computed(() => (props.branch.kind === "local" ? worktrees.byBranch.get(props.branch.branch) : undefined));
+const worktrees = useWorktreesVM();
+const w = computed(() => worktrees.elsewhere(props.branch));
 </script>
 
 <template>

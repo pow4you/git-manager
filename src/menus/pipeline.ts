@@ -1,23 +1,19 @@
 // The menu of a pipeline run in the Pipelines section.
 import type { Pipeline } from "@/api";
 import { t } from "@/i18n";
-import { useForgeWorkStore } from "@/stores/forgeWork";
-import { useForgeStore } from "@/stores/forge";
-import { useHistoryStore } from "@/stores/history";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
-import { useRepoStore } from "@/stores/repo";
 import { copyShaItem, linkItem } from "./commit";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
+import { useHistoryVM } from "@/viewmodels/history";
 
 export function pipelineItems(p: Pipeline): MenuEntry[] {
-  const forge = useForgeStore();
-  const work = useForgeWorkStore();
-  const repo = useRepoStore();
+  const forge = useForgeVM();
   const words = forge.words;
   const failed = p.state === "failure" || p.state === "canceled";
-  const inGraph = !!repo.graph?.rows.some((r) => r.hash === p.sha);
+  const inGraph = !!useHistoryVM().graph?.rows.some((r) => r.hash === p.sha);
   return tidy([
     {
       icon: ICONS.pipeline,
@@ -30,7 +26,7 @@ export function pipelineItems(p: Pipeline): MenuEntry[] {
       label: t("forge.menu.runAgain"),
       hint: t("forge.menu.runAgainHint", { ...words }),
       disabled: failed ? false : t("forge.menu.runAgainNot"),
-      run: () => void work.runAgain(p),
+      run: () => void forge.runAgain(p),
     },
     "separator",
     p.sha ? copyShaItem(p.sha) : "separator",
@@ -40,7 +36,7 @@ export function pipelineItems(p: Pipeline): MenuEntry[] {
       icon: ICONS.showInGraph,
       label: t("forge.menu.showCommit"),
       disabled: inGraph ? false : t("menus.common.notInGraph"),
-      run: () => useHistoryStore().selectAndReveal(p.sha),
+      run: () => useHistoryVM().selectAndReveal(p.sha),
     },
   ]);
 }

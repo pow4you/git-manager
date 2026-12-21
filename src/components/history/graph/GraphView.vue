@@ -3,23 +3,21 @@
 // selection. Scrolls when the history store asks (reveal a commit, back to the top).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { t } from "@/i18n";
-import { useAuthorsStore } from "@/stores/authors";
-import { useGraphColumnsStore, widthStyle } from "@/stores/graphColumns";
-import { useHistoryStore } from "@/stores/history";
-import { useRepoStore } from "@/stores/repo";
+import { useForgeVM } from "@/viewmodels/forge";
+import { widthStyle } from "@/stores/graphColumns";
 import GraphHeader from "./GraphHeader.vue";
 import GraphRow from "./GraphRow.vue";
 import { ROW } from "./geometry";
+import { useHistoryVM } from "@/viewmodels/history";
 
 const OVERSCAN = 10;
 
-const history = useHistoryStore();
-const repo = useRepoStore();
-const authors = useAuthorsStore();
-const columns = useGraphColumnsStore();
+const history = useHistoryVM();
+const forge = useForgeVM();
+const columns = useHistoryVM().columns;
 
-const rows = computed(() => repo.graph?.rows ?? []);
-const truncated = computed(() => repo.graph?.truncated ?? false);
+const rows = computed(() => history.graph?.rows ?? []);
+const truncated = computed(() => history.graph?.truncated ?? false);
 
 const scroller = ref<HTMLElement | null>(null);
 const scrollTop = ref(0);
@@ -41,13 +39,13 @@ const visible = computed(() => {
     .map((row, i) => ({ row, index: start + i }));
 });
 
-watch(visible, (v) => authors.want(v.map((x) => x.row)), { immediate: true });
+watch(visible, (v) => forge.wantAuthors(v.map((x) => x.row)), { immediate: true });
 
 // Near the end of the loaded rows, the next page of older commits loads.
 const NEAR_END = 200;
 watch(visible, (v) => {
   const last = v.length ? v[v.length - 1].index : 0;
-  if (truncated.value && last >= rows.value.length - NEAR_END) void repo.loadMoreHistory();
+  if (truncated.value && last >= rows.value.length - NEAR_END) void history.loadMoreHistory();
 });
 
 function onScroll() {
@@ -95,7 +93,7 @@ function onKey(e: KeyboardEvent) {
     const fold = e.key === "ArrowLeft";
     if (fold === (row.folded === null)) {
       e.preventDefault();
-      repo.setFolded([row.hash], fold);
+      history.setFolded([row.hash], fold);
     }
     return;
   }
@@ -143,9 +141,9 @@ function onKey(e: KeyboardEvent) {
           v-if="truncated"
           class="absolute inset-x-0 h-row flex items-center pl-13 italic text-muted cursor-default hover:bg-bg-hover"
           :style="{ transform: `translateY(${rows.length * ROW}px)` }"
-          @click="repo.loadMoreHistory()"
+          @click="history.loadMoreHistory()"
         >
-          {{ repo.loadingOlder ? t("history.graph.loadingOlder") : t("history.graph.truncated", { n: rows.length }) }}
+          {{ history.loadingOlder ? t("history.graph.loadingOlder") : t("history.graph.truncated", { n: rows.length }) }}
         </div>
       </div>
     </div>

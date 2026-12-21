@@ -5,26 +5,30 @@
 import { ArrowUpFromLineIcon, CloudUploadIcon, RefreshCwIcon, Redo2Icon, SettingsIcon, ShuffleIcon, SquareArrowOutUpRightIcon, Undo2Icon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useForgeStore } from "@/stores/forge";
-import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
-import { useSettingsStore } from "@/stores/settings";
+import { useForgeVM } from "@/viewmodels/forge";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useUiStore } from "@/stores/ui";
+import { useUndoVM } from "@/viewmodels/undo";
 import BranchSwitcher from "./branch/BranchSwitcher.vue";
 import AccountButton from "./buttons/AccountButton.vue";
 import PullButton from "./buttons/PullButton.vue";
 import ToolbarCount from "./buttons/ToolbarCount.vue";
 import RepoSwitcher from "./repo/RepoSwitcher.vue";
 import ToolbarButton from "./ToolbarButton.vue";
+import { useAppVM } from "@/viewmodels/app";
+import { useBranchesVM } from "@/viewmodels/branches";
+import { useSyncVM } from "@/viewmodels/sync";
+import { useRewriteVM } from "@/viewmodels/rewrite";
 
 const dialogs = useDialogsStore();
-const forge = useForgeStore();
-const operations = useOperationsStore();
-const repo = useRepoStore();
-const repos = useReposStore();
-const settings = useSettingsStore();
+const forge = useForgeVM();
+const rewrite = useRewriteVM();
+const sync = useSyncVM();
+const branches = useBranchesVM();
+const repos = useRepositoriesVM();
+const settings = useAppVM();
 const ui = useUiStore();
+const undoVM = useUndoVM();
 
 /** Title of the repository's actions while none is open. */
 const noRepo = t("toolbar.noRepo");
@@ -48,16 +52,16 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
            syncs on its own (useAutoSync); this is for "now, please". -->
       <ToolbarButton
         segment
-        :label="repo.fetching ? t('toolbar.syncing') : t('toolbar.sync')"
+        :label="sync.fetching ? t('toolbar.syncing') : t('toolbar.sync')"
         collapse="late"
-        :disabled="!repos.current || repo.fetching"
+        :disabled="!repos.current || sync.fetching"
         :title="repos.current ? t('toolbar.syncTitle') : noRepo"
-        @click="operations.syncNow"
+        @click="sync.syncNow"
       >
         <template #lead>
           <RefreshCwIcon
             class="flex-none"
-            :class="repo.fetching && 'animate-spin motion-reduce:animate-none'"
+            :class="sync.fetching && 'animate-spin motion-reduce:animate-none'"
             :size="15"
             :stroke-width="1.75"
             aria-hidden="true"
@@ -66,58 +70,58 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       </ToolbarButton>
       <PullButton v-if="repos.current" segment />
       <ToolbarButton
-        v-if="repos.current && repo.headBranch && forge.canPush"
+        v-if="repos.current && branches.headBranch && forge.canPush"
         segment
         :icon="ArrowUpFromLineIcon"
-        :primary="repo.headBranch.ahead > 0"
-        :disabled="operations.busy || repo.opBlocked"
-        :title="t('toolbar.pushTitle', { remote: forge.pushRemote ?? '', branch: repo.headBranch.branch })"
+        :primary="branches.headBranch.ahead > 0"
+        :disabled="rewrite.busy || rewrite.opBlocked"
+        :title="t('toolbar.pushTitle', { remote: forge.pushRemote ?? '', branch: branches.headBranch.branch })"
         :label="t('toolbar.push')"
         collapse="late"
-        @click="operations.push(repo.headBranch.branch)"
+        @click="forge.push(branches.headBranch.branch)"
       >
         <template #trail>
-          <ToolbarCount v-if="repo.headBranch.ahead">&uarr;{{ repo.headBranch.ahead }}</ToolbarCount>
-          <ToolbarCount v-else-if="!repo.headBranch.upstream">{{ t("toolbar.pushNew") }}</ToolbarCount>
+          <ToolbarCount v-if="branches.headBranch.ahead">&uarr;{{ branches.headBranch.ahead }}</ToolbarCount>
+          <ToolbarCount v-else-if="!branches.headBranch.upstream">{{ t("toolbar.pushNew") }}</ToolbarCount>
         </template>
       </ToolbarButton>
       <!-- While the repository has no GitHub remote. -->
       <ToolbarButton
-        v-if="repos.current && repo.headBranch && forge.canPublish"
+        v-if="repos.current && branches.headBranch && forge.canPublish"
         segment
         :icon="CloudUploadIcon"
         :label="t('toolbar.publish')"
-        :disabled="operations.busy || repo.opBlocked"
+        :disabled="rewrite.busy || rewrite.opBlocked"
         :title="t('toolbar.publishTitle')"
         @click="dialogs.open('publish')"
       />
     </div>
     <span :class="SEP" aria-hidden="true" />
     <ToolbarButton
-      v-if="repos.current && repo.op?.undo"
+      v-if="undoVM.undoWhat"
       :icon="Undo2Icon"
       :label="t('toolbar.undo')"
       collapse
-      :disabled="operations.busy"
-      :title="t('toolbar.undoTitle', { what: repo.op.undo })"
-      @click="operations.undo"
+      :disabled="rewrite.busy"
+      :title="t('toolbar.undoTitle', { what: undoVM.undoWhat })"
+      @click="undoVM.undo"
     />
     <ToolbarButton
-      v-if="repos.current && repo.op?.redo"
+      v-if="undoVM.redoWhat"
       :icon="Redo2Icon"
       :label="t('toolbar.redo')"
       collapse
-      :disabled="operations.busy"
-      :title="t('toolbar.redoTitle', { what: repo.op.redo })"
-      @click="operations.redo"
+      :disabled="rewrite.busy"
+      :title="t('toolbar.redoTitle', { what: undoVM.redoWhat })"
+      @click="undoVM.redo"
     />
     <ToolbarButton
       :icon="ShuffleIcon"
       :label="t('toolbar.reshape')"
       collapse
-      :disabled="!repos.current || !repo.branchInfo?.head || repo.op?.kind !== 'none'"
+      :disabled="!repos.current || !branches.branchInfo?.head || rewrite.op?.kind !== 'none'"
       :title="repos.current ? t('toolbar.reshapeTitle') : noRepo"
-      @click="operations.reshape(null)"
+      @click="rewrite.reshape(null)"
     />
     <ToolbarButton
       :icon="SquareArrowOutUpRightIcon"
@@ -125,7 +129,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       :short="t('toolbar.open')"
       :disabled="!repos.current"
       :title="repos.current ? t('toolbar.openInIdeTitle', { ide: settings.ideName }) : noRepo"
-      @click="operations.openInIde()"
+      @click="settings.openRepoInIde()"
     />
     <span :class="SEP" aria-hidden="true" />
     <AccountButton />

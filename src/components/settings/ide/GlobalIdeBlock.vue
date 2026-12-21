@@ -2,15 +2,16 @@
 // Box: the IDE for all repositories, and its custom command when that is chosen, with which
 // placeholders it gets and what is left out when only the repository is opened.
 import { t } from "@/i18n";
-import { useSettingsStore } from "@/stores/settings";
-import { useSettingsFormStore } from "@/stores/settingsForm";
+
+
 import SubTitle from "../fields/SubTitle.vue";
 import CustomCommandRows from "./CustomCommandRows.vue";
 import IdeSelect from "./IdeSelect.vue";
 import MissingIdeNote from "./MissingIdeNote.vue";
+import { useAppVM } from "@/viewmodels/app";
 
-const form = useSettingsFormStore();
-const settings = useSettingsStore();
+const form = useAppVM().form;
+const settings = useAppVM();
 </script>
 
 <template>

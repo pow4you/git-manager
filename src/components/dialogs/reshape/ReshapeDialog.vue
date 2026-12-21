@@ -5,7 +5,6 @@
 import { ShuffleIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
-import { useSettingsStore } from "@/stores/settings";
 import Button from "@/components/ui/Button.vue";
 import DialogError from "@/components/ui/dialog/DialogError.vue";
 import DialogFooter from "@/components/ui/dialog/DialogFooter.vue";
@@ -15,10 +14,11 @@ import CancelButton from "../shared/CancelButton.vue";
 import ConflictFiles from "../shared/ConflictFiles.vue";
 import { provideReshape } from "./reshape";
 import StepItem from "./StepItem.vue";
+import { useAppVM } from "@/viewmodels/app";
 
 const props = defineProps<{ request: DialogRequest<"reshape"> }>();
 const r = provideReshape(props.request);
-const settings = useSettingsStore();
+const settings = useAppVM();
 </script>
 
 <template>

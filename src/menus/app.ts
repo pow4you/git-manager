@@ -31,18 +31,16 @@ import { t } from "@/i18n";
 import type { ShortcutId } from "@/shortcuts";
 import { SHORTCUT_IDS, shortcutLabel } from "@/shortcuts";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useFeedbackStore } from "@/stores/feedback";
-import { useForgeStore } from "@/stores/forge";
-import { useGitLogStore } from "@/stores/gitLog";
-import { useHistoryStore } from "@/stores/history";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useNoticesStore } from "@/stores/notices";
-import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
-import { useSettingsStore } from "@/stores/settings";
-import { useGraphSearchStore } from "@/stores/graphSearch";
-import { usePickerStore } from "@/stores/picker";
 import { useUiStore } from "@/stores/ui";
+import { useUndoVM } from "@/viewmodels/undo";
 import { stepZoom, zoomLabel } from "@/zoom";
+import { useAppVM } from "@/viewmodels/app";
+import { useHistoryVM } from "@/viewmodels/history";
+import { useBranchesVM } from "@/viewmodels/branches";
+import { useSyncVM } from "@/viewmodels/sync";
+import { useRewriteVM } from "@/viewmodels/rewrite";
 
 /** The actions the branch picker shows on top. */
 export const PICKER_ACTIONS: readonly string[] = ["sync", "pull", "push", "commit", "newBranch"];
@@ -62,15 +60,13 @@ export interface AppAction {
 }
 
 export function appActions(): AppAction[] {
-  const ops = useOperationsStore();
-  const repo = useRepoStore();
-  const forge = useForgeStore();
+  const forge = useForgeVM();
   const ui = useUiStore();
   const dialogs = useDialogsStore();
-  const settings = useSettingsStore();
-  const head = repo.headBranch;
+  const settings = useAppVM();
+  const head = useBranchesVM().headBranch;
   const zoom = settings.values.zoom;
-  const blocked = ops.busy || repo.opBlocked ? t("menus.blocked") : false;
+  const blocked = useRewriteVM().busy || useRewriteVM().opBlocked ? t("menus.blocked") : false;
 
   const out: AppAction[] = [
     {
@@ -78,8 +74,8 @@ export function appActions(): AppAction[] {
       icon: RefreshCw,
       label: t("menus.app.sync"),
       command: "git fetch --all --prune",
-      disabled: repo.fetching ? t("toolbar.syncing") : false,
-      run: () => void ops.syncNow(),
+      disabled: useSyncVM().fetching ? t("toolbar.syncing") : false,
+      run: () => void useSyncVM().syncNow(),
     },
   ];
   if (head && !forge.canPublish)
@@ -89,7 +85,7 @@ export function appActions(): AppAction[] {
       label: t("menus.app.pull"),
       command: head.upstream ? t("toolbar.pullTitle", { upstream: head.upstream, branch: head.branch }) : undefined,
       disabled: blocked || (!head.upstream && t("toolbar.pullNoUpstream", { branch: head.branch })),
-      run: () => void ops.pull(),
+      run: () => void useSyncVM().pull(),
     });
   if (head && forge.canPush)
     out.push({
@@ -98,17 +94,17 @@ export function appActions(): AppAction[] {
       label: t("menus.app.push"),
       command: t("toolbar.pushTitle", { remote: forge.pushRemote ?? "", branch: head.branch }),
       disabled: blocked,
-      run: () => ops.push(head.branch),
+      run: () => useForgeVM().push(head.branch),
     });
   out.push(
     { id: "commit", icon: GitCommitHorizontal, label: t("menus.app.commit"), run: () => ui.startCommit() },
-    { id: "newBranch", icon: GitBranchPlus, label: t("menus.app.newBranch"), command: "git switch -c <name>", run: () => ops.newBranch() },
+    { id: "newBranch", icon: GitBranchPlus, label: t("menus.app.newBranch"), command: "git switch -c <name>", run: () => useBranchesVM().newBranch() },
     {
       id: "stash",
       icon: Archive,
       label: t("menus.app.stash"),
       command: "git stash push",
-      disabled: repo.files.length ? false : t("sidebar.noChangesToStash"),
+      disabled: useSyncVM().files.length ? false : t("sidebar.noChangesToStash"),
       run: () => dialogs.open("stash"),
     },
     {
@@ -116,25 +112,25 @@ export function appActions(): AppAction[] {
       icon: Shuffle,
       label: t("menus.app.reshape"),
       command: t("toolbar.reshapeTitle"),
-      disabled: !repo.branchInfo?.head ? t("menus.detached") : repo.op?.kind !== "none" ? t("menus.blocked") : false,
-      run: () => void ops.reshape(null),
+      disabled: !useBranchesVM().branchInfo?.head ? t("menus.detached") : useRewriteVM().op?.kind !== "none" ? t("menus.blocked") : false,
+      run: () => void useRewriteVM().reshape(null),
     },
   );
-  if (repo.op?.undo)
+  if (useRewriteVM().op?.undo)
     out.push({
       id: "undo",
       icon: Undo2,
-      label: t("menus.app.undo", { what: repo.op.undo }),
-      disabled: ops.busy ? t("menus.blocked") : false,
-      run: () => void ops.undo(),
+      label: t("menus.app.undo", { what: useRewriteVM().op?.undo ?? "" }),
+      disabled: useRewriteVM().busy ? t("menus.blocked") : false,
+      run: () => void useUndoVM().undo(),
     });
-  if (repo.op?.redo)
+  if (useRewriteVM().op?.redo)
     out.push({
       id: "redo",
       icon: Redo2,
-      label: t("menus.app.redo", { what: repo.op.redo }),
-      disabled: ops.busy ? t("menus.blocked") : false,
-      run: () => void ops.redo(),
+      label: t("menus.app.redo", { what: useRewriteVM().op?.redo ?? "" }),
+      disabled: useRewriteVM().busy ? t("menus.blocked") : false,
+      run: () => void useUndoVM().redo(),
     });
   out.push(
     { id: "cleanup", icon: BrushCleaning, label: t("menus.app.cleanup"), run: () => dialogs.open("cleanup") },
@@ -142,21 +138,21 @@ export function appActions(): AppAction[] {
       id: "openInIde",
       icon: SquareArrowOutUpRight,
       label: t("toolbar.openInIde", { ide: settings.ideName }),
-      run: () => void ops.openInIde(),
+      run: () => void useAppVM().openRepoInIde(),
     },
     {
       id: "branchPicker",
       icon: GitBranch,
       label: t("menus.app.branchPicker"),
       shortcut: shortcutLabel("branchPicker"),
-      run: () => usePickerStore().show(),
+      run: () => useBranchesVM().picker.show(),
     },
     {
       id: "graphSearch",
       icon: Search,
       label: t("menus.app.graphSearch"),
       shortcut: shortcutLabel("graphSearch"),
-      run: () => useGraphSearchStore().show(),
+      run: () => useHistoryVM().graphSearch.show(),
     },
     { id: "showChanges", icon: FileDiff, label: t("menus.app.showChanges"), run: () => ui.show("changes") },
     { id: "showHistory", icon: GitGraph, label: t("menus.app.showHistory"), run: () => ui.show("history") },
@@ -167,7 +163,7 @@ export function appActions(): AppAction[] {
       label: t("menus.app.selectHead"),
       run: () => {
         ui.show("history");
-        useHistoryStore().selectHead();
+        useHistoryVM().selectHead();
       },
     },
     {
@@ -185,7 +181,7 @@ export function appActions(): AppAction[] {
       label: t(ui.view === "log" ? "menus.app.closeGitLog" : "menus.app.gitLog"),
       command: t("menus.app.gitLogHint"),
       run: () => {
-        void useGitLogStore().load();
+        void useAppVM().gitLog.load();
         ui.toggleLog();
       },
     },
@@ -211,7 +207,7 @@ export function appActions(): AppAction[] {
       run: () => settings.zoom(0),
     },
     { id: "settings", icon: Settings, label: t("menus.app.settings"), run: () => ui.openSettings() },
-    { id: "feedback", icon: MessageCircleMore, label: t("menus.app.feedback"), run: () => useFeedbackStore().open() },
+    { id: "feedback", icon: MessageCircleMore, label: t("menus.app.feedback"), run: () => useAppVM().feedback.open() },
   );
   // Every action with a shortcut shows it.
   for (const a of out) if (!a.shortcut && isShortcut(a.id)) a.shortcut = shortcutLabel(a.id);

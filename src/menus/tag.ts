@@ -1,31 +1,27 @@
 // The menu of a tag in the sidebar.
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useForgeWorkStore } from "@/stores/forgeWork";
-import { useForgeStore } from "@/stores/forge";
-import { useHistoryStore } from "@/stores/history";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
-import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
 import type { TagRow } from "@/stores/tags";
-import { useTagsStore } from "@/stores/tags";
-import { useWorktreesStore } from "@/stores/worktrees";
+import { useTagsVM } from "@/viewmodels/tags";
+import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { copyShaItem } from "./commit";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
+import { useHistoryVM } from "@/viewmodels/history";
+import { useAppVM } from "@/viewmodels/app";
 
 export function tagItems(row: TagRow): MenuEntry[] {
-  const tags = useTagsStore();
-  const ops = useOperationsStore();
-  const repo = useRepoStore();
-  const history = useHistoryStore();
+  const tags = useTagsVM();
+  const history = useHistoryVM();
   const dialogs = useDialogsStore();
   const name = row.name;
   const hash = row.hash;
   const remotes = tags.remotes;
-  const theirs = (remote: string) => tags.remote?.remotes[remote]?.[name] !== undefined;
-  const inGraph = !!hash && !!repo.graph?.rows.some((r) => r.hash === hash);
+  const theirs = (remote: string) => tags.onRemote(name, remote);
+  const inGraph = tags.inGraph(hash);
   const noRemote = remotes.length ? false : t("menus.tag.noRemote");
 
   const items: MenuEntry[] = [];
@@ -51,16 +47,16 @@ export function tagItems(row: TagRow): MenuEntry[] {
         command: `git branch <name> ${name}`,
         run: () => dialogs.open("branch", { mode: "create", start: name }),
       },
-      ...(useForgeStore().status?.repo
+      ...(useForgeVM().status?.repo
         ? [
             {
               icon: ICONS.release,
               label: t("forge.menu.newRelease"),
               hint: t("forge.menu.newReleaseHint"),
-              disabled: (useForgeStore().status?.releases?.some((r) => r.tag === name)
+              disabled: (useForgeVM().status?.releases?.some((r) => r.tag === name)
                 ? t("forge.menu.hasRelease", { tag: name })
                 : false) as string | false,
-              run: () => useForgeWorkStore().newRelease(name),
+              run: () => useForgeVM().newRelease(name),
             },
           ]
         : []),
@@ -68,7 +64,7 @@ export function tagItems(row: TagRow): MenuEntry[] {
         icon: ICONS.openWorktree,
         label: t("menus.tag.newWorktree"),
         command: `git worktree add --detach <folder> ${name}`,
-        run: () => useWorktreesStore().create(name),
+        run: () => useWorktreesVM().create(name),
       },
       "separator",
     );
@@ -92,7 +88,7 @@ export function tagItems(row: TagRow): MenuEntry[] {
         label: remote,
         hint: t("menus.tag.deleteRemoteHint", { remote }),
         command: `git push ${remote} --delete refs/tags/${name}`,
-        disabled: (theirs(remote) || !tags.remote?.checked ? false : t("menus.tag.notOnRemote", { remote })) as string | false,
+        disabled: (theirs(remote) || !tags.checked ? false : t("menus.tag.notOnRemote", { remote })) as string | false,
         run: () => void tags.deleteRemote(name, remote),
       })),
     ],
@@ -103,7 +99,7 @@ export function tagItems(row: TagRow): MenuEntry[] {
       icon: ICONS.copyName,
       label: t("menus.tag.copyName"),
       command: name,
-      run: () => ops.copyText(name, t("menus.tag.name")),
+      run: () => useAppVM().copyText(name, t("menus.tag.name")),
     },
     hash ? copyShaItem(hash) : "separator",
     "separator",

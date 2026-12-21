@@ -1,0 +1,131 @@
+// Gateway: Repository list, new, clone and publish.
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+export interface RepoEntry {
+  path: string;
+  name: string;
+}
+
+export interface AddedRepo {
+  repos: RepoEntry[];
+  entry: RepoEntry;
+}
+
+export interface RemoteRepo {
+  host: string;
+  fullName: string;
+  cloneUrl: string;
+  description: string;
+  private: boolean;
+  fork: boolean;
+  pushedAt: string;
+  /** Signed-in account that lists it; used to clone it. */
+  account: string;
+  /** About what a full clone downloads, in bytes, when the forge says. */
+  size?: number | null;
+}
+
+export interface RemoteRepoList {
+  repos: RemoteRepo[];
+  errors: string[];
+}
+
+/** The clone dialog's options; all unset is everything, as plain `git clone` (`cloning::Options`). */
+export interface CloneOptions {
+  /** Only the last N commits of each branch (`--depth`). */
+  depth: number | null;
+  /** Only commits since this date, `YYYY-MM-DD` (`--shallow-since`). */
+  since: string | null;
+  /** File contents downloaded when needed (`--filter=blob:none`). */
+  blobless: boolean;
+  /** Only this branch (`--single-branch --branch`). */
+  branch: string | null;
+  /** Top-level files only at first; folders picked next (`--sparse`). */
+  sparse: boolean;
+  /** Submodules too (`--recurse-submodules`). */
+  submodules: boolean;
+}
+
+/** The branches of a repository before cloning it. */
+export interface RemoteHeads {
+  default: string | null;
+  /** The default first, then by name. */
+  branches: string[];
+}
+
+/** Top-level folders with file counts, and which are checked out now. */
+export interface CloneFolders {
+  rootFiles: number;
+  folders: { name: string; files: number }[];
+  /** Picked folders checked out now; null when every folder is. */
+  chosen: string[] | null;
+}
+
+/** What a clone holds less of than the whole repository; all null for a full clone. */
+export interface CloneState {
+  remote: string;
+  /** History stops at this date (`YYYY-MM-DD`). */
+  shallowSince: string | null;
+  /** File contents are downloaded when needed (the partial clone filter, e.g. `blob:none`). */
+  filter: string | null;
+  /** Only this branch is fetched. */
+  singleBranch: string | null;
+  /** Picked folders are checked out; null when every folder is. */
+  folders: string[] | null;
+}
+
+/** How much more history a shallow clone fetches. */
+export type MoreHistory = "year" | "commits" | "all";
+
+/** What completes a clone in the This clone part. */
+export type CloneAction = "history" | "files" | "branches";
+
+/** About what Download all files fetches: the forge's size of the whole repository, and the clone's. */
+export interface SizeEstimate {
+  full: number | null;
+  local: number;
+}
+
+export interface CloneProgress {
+  phase: string;
+  percent: number;
+  overall: number;
+}
+
+export interface PublishInfo {
+  owners: string[];
+  name: string;
+  branch: string;
+  remote: string;
+}
+
+export const repositoriesApi = {
+  listRepos: () => invoke<RepoEntry[]>("list_repos"),
+  addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
+  removeRepo: (path: string) => invoke<RepoEntry[]>("remove_repo", { path }),
+  gitignoreTemplates: () => invoke<string[]>("gitignore_templates"),
+  createRepo: (parent: string, name: string, gitignore: string | null, readme: boolean, profile: string | null) =>
+    invoke<AddedRepo>("create_repo", { parent, name, gitignore, readme, profile }),
+  remoteRepos: () => invoke<RemoteRepoList>("remote_repos"),
+  cloneRepo: (url: string, parent: string, folder: string, login: string | null, options: CloneOptions) =>
+    invoke<AddedRepo>("clone_repo", { url, parent, folder, login, options }),
+  /** Stops the clone, or This clone's fetch, that runs; a stopped clone's folder is removed. */
+  cancelClone: () => invoke<void>("cancel_clone"),
+  remoteHeads: (url: string, login: string | null) => invoke<RemoteHeads>("remote_heads", { url, login }),
+  cloneFolders: (repo: string) => invoke<CloneFolders>("clone_folders", { repo }),
+  /** Check out these top-level folders only; null: every folder. */
+  setCloneFolders: (repo: string, folders: string[] | null) => invoke<void>("set_clone_folders", { repo, folders }),
+  cloneState: (repo: string) => invoke<CloneState>("clone_state", { repo }),
+  cloneSize: (repo: string) => invoke<SizeEstimate>("clone_size", { repo }),
+  completeClone: (repo: string, action: CloneAction, more?: MoreHistory) =>
+    invoke<void>("complete_clone", { repo, action, more: more ?? null }),
+  publishInfo: (repo: string, login: string) => invoke<PublishInfo>("publish_info", { repo, login }),
+  publishRepo: (repo: string, login: string, owner: string, name: string, description: string, isPrivate: boolean) =>
+    invoke<{ message: string; url: string }>("publish_repo", { repo, login, owner, name, description, private: isPrivate }),
+};
+
+export const repositoriesEvents = {
+  /** How far a clone, or This clone's fetch, is. Resolves to the function that stops listening. */
+  cloneProgress: (handler: (progress: CloneProgress) => void) => listen<CloneProgress>("clone-progress", (e) => handler(e.payload)),
+};

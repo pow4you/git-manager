@@ -1,0 +1,12 @@
+# Checks
+
+Guards for the whole backend. All but `bench.rs` run with `cargo test` only.
+
+| File | What it checks |
+|---|---|
+| `layer_rules.rs` | The rework's rules (commands thin, services on `RepoCtx`, no statics, no JSON files or databases outside the store). A count per rule that may only go down. |
+| `fixture_tests.rs` | Whole operations against throwaway repositories. |
+| `opening_tests.rs` | A repository opens with what the last run saved, before git has answered. |
+| `look_tests.rs` | After a change the window is told once what is different, and reading alone never sets that off. |
+| `test_git.rs` | Helper: runs git in those test repositories. |
+| `bench.rs` | `--bench <repo>`: times what opening a repository asks git for. Part of the app, not a test. |

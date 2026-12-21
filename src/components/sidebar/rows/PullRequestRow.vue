@@ -6,8 +6,7 @@ import { computed } from "vue";
 import type { PullRequest } from "@/api";
 import { t } from "@/i18n";
 import { openPullRequestMenu } from "@/menus";
-import { forkBranch, useForgeWorkStore } from "@/stores/forgeWork";
-import { useForgeStore } from "@/stores/forge";
+import { forkBranch, useForgeVM } from "@/viewmodels/forge";
 import AvatarImg from "@/components/ui/AvatarImg.vue";
 import RowName from "@/components/ui/RowName.vue";
 import ChecksSummaryDot from "../branch/ChecksSummaryDot.vue";
@@ -16,10 +15,9 @@ import RowBadge from "./RowBadge.vue";
 import SidebarRow from "./SidebarRow.vue";
 
 const props = defineProps<{ pr: PullRequest }>();
-const forge = useForgeStore();
-const work = useForgeWorkStore();
+const forge = useForgeVM();
 
-const checks = computed(() => work.checksOf(props.pr));
+const checks = computed(() => forge.checksOf(props.pr));
 const title = computed(() =>
   [
     `${forge.words.sign}${props.pr.number} ${props.pr.title}`,
@@ -35,7 +33,7 @@ const title = computed(() =>
     class="pull"
     flat
     :title="title"
-    @click="work.show(pr)"
+    @click="forge.show(pr)"
     @dblclick="forge.open(pr.url)"
     @contextmenu.prevent.stop="openPullRequestMenu(pr, $event.clientX, $event.clientY)"
   >

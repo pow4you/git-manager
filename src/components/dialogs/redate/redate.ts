@@ -1,15 +1,15 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import type { RedateSource } from "@/api";
-import { api, errorText } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
-import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
 import { defaultWindow, segments, spread } from "@/spread";
 import { offsetAt, toDateInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { errorText } from "@/format";
+import { useRewriteVM } from "@/viewmodels/rewrite";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 /**
  * Spread commit dates: the unpushed commits of a branch, the oldest one that gets a new date, the
@@ -17,7 +17,7 @@ import { dialogContext, dialogTask } from "../shared/dialogContext";
  */
 function create(request: DialogRequest<"redate">) {
   const dialogs = useDialogsStore();
-  const repoPath = useReposStore().current?.path ?? "";
+  const repoPath = useRepositoriesVM().current?.path ?? "";
   const branch = request.branch;
   const close = () => dialogs.close(request);
 
@@ -31,7 +31,7 @@ function create(request: DialogRequest<"redate">) {
 
   onMounted(async () => {
     try {
-      const s = await api.redateLoad(repoPath, branch);
+      const s = await useRewriteVM().loadRedate(repoPath, branch);
       source.value = s;
       const first = s.baseTime ?? s.commits[0]?.authorTime;
       if (first) win.value.fromDate = toDateInput(first);
@@ -71,14 +71,13 @@ function create(request: DialogRequest<"redate">) {
   async function apply() {
     if (!canApply.value) return;
     await run(async () => {
-      const msg = await api.redateApply(
+      const msg = await useRewriteVM().applyRedate(
         repoPath,
         branch,
         range.value.map((c, i) => ({ hash: c.hash, time: times.value[i], offset: offsetAt(times.value[i]) })),
       );
       close();
       useNoticesStore().say(msg);
-      await useRepoStore().refresh();
     });
   }
 

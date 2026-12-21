@@ -5,15 +5,16 @@
 import { computed } from "vue";
 import { useEscapeLayer } from "@/layers";
 import { number, usePersisted } from "@/persisted";
-import { useGraphSearchStore } from "@/stores/graphSearch";
-import { useHistoryStore } from "@/stores/history";
+
+
 import DiffView from "@/components/diff/DiffView.vue";
 import SplitDivider from "@/components/ui/SplitDivider.vue";
 import GraphView from "./graph/GraphView.vue";
 import GraphSearchBar from "./search/GraphSearchBar.vue";
+import { useHistoryVM } from "@/viewmodels/history";
 
-const history = useHistoryStore();
-const search = useGraphSearchStore();
+const history = useHistoryVM();
+const search = useHistoryVM().graphSearch;
 /** The graph's share of the height while the preview is open. */
 const split = usePersisted("previewSplit", 0.55, number);
 

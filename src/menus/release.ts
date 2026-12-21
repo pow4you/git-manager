@@ -1,29 +1,26 @@
 // The menu of a release in the Releases section.
 import type { Release } from "@/api";
 import { t } from "@/i18n";
-import { useForgeWorkStore } from "@/stores/forgeWork";
-import { useHistoryStore } from "@/stores/history";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
-import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
-import { useTagsStore } from "@/stores/tags";
+import { useTagsVM } from "@/viewmodels/tags";
 import { linkItem } from "./commit";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
+import { useHistoryVM } from "@/viewmodels/history";
+import { useAppVM } from "@/viewmodels/app";
 
 export function releaseItems(r: Release): MenuEntry[] {
-  const work = useForgeWorkStore();
-  const ops = useOperationsStore();
-  const repo = useRepoStore();
-  const hash = useTagsStore().rows.find((x) => x.name === r.tag)?.hash ?? null;
-  const inGraph = !!hash && !!repo.graph?.rows.some((x) => x.hash === hash);
+  const forge = useForgeVM();
+  const hash = useTagsVM().rows.find((x) => x.name === r.tag)?.hash ?? null;
+  const inGraph = !!hash && !!useHistoryVM().graph?.rows.some((x) => x.hash === hash);
   return tidy([
     ...(r.draft
       ? [
-          { icon: ICONS.publish, label: t("forge.menu.publish"), hint: t("forge.menu.publishHint"), run: () => void work.publish(r) },
+          { icon: ICONS.publish, label: t("forge.menu.publish"), hint: t("forge.menu.publishHint"), run: () => void forge.publish(r) },
           ...(r.id
-            ? [{ icon: ICONS.attach, label: t("forge.menu.attachFiles"), hint: t("forge.menu.attachFilesHint"), run: () => work.attachFiles(r) }]
+            ? [{ icon: ICONS.attach, label: t("forge.menu.attachFiles"), hint: t("forge.menu.attachFilesHint"), run: () => forge.attachFiles(r) }]
             : []),
           "separator" as const,
         ]
@@ -33,14 +30,14 @@ export function releaseItems(r: Release): MenuEntry[] {
       icon: ICONS.copyName,
       label: t("menus.tag.copyName"),
       command: r.tag,
-      run: () => ops.copyText(r.tag, t("menus.tag.name")),
+      run: () => useAppVM().copyText(r.tag, t("menus.tag.name")),
     },
     "separator",
     {
       icon: ICONS.showInGraph,
       label: t("forge.menu.showTag"),
       disabled: inGraph ? false : t("menus.common.notInGraph"),
-      run: () => hash && useHistoryStore().selectAndReveal(hash),
+      run: () => hash && useHistoryVM().selectAndReveal(hash),
     },
     ...(r.draft && r.id
       ? [
@@ -50,7 +47,7 @@ export function releaseItems(r: Release): MenuEntry[] {
             label: t("forge.menu.deleteDraft"),
             hint: t("forge.menu.deleteDraftHint"),
             danger: true,
-            run: () => void work.deleteDraft(r),
+            run: () => void forge.deleteDraft(r),
           },
         ]
       : []),

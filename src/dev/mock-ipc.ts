@@ -1,6 +1,6 @@
 // Dev only: lets the UI run in a plain browser (`pnpm dev`, no Tauri) using backend output
 // recorded from a real repository. Regenerate fixture.json with the `dump_ui_fixture` test in
-// src-tauri/src/fixture_tests.rs. Writes only pretend to succeed; reshape keeps a little state
+// src-tauri/src/checks/fixture_tests.rs. Writes only pretend to succeed; reshape keeps a little state
 // so the operation bar and undo button can be seen.
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
@@ -184,6 +184,21 @@ function mockGraph(folded: string[], stashes: MockStash[] | null) {
   return { rows, maxCols, truncated: false };
 }
 
+/** What the backend finds wrong with a new branch's name (`before`: names made with it). */
+function nameProblem(name: string, before: string[] = [], except: string | null = null): string | null {
+  if (!name) return "Enter a name.";
+  if (/\s|\.\.|[~^:?*[\\]|^-|\.lock$|\/$/.test(name)) return "Not a valid branch name (mock check).";
+  const low = name.toLowerCase();
+  const local = fixture.branches.branches.filter((b) => b.kind === "local" && b.branch !== except).map((b) => b.branch);
+  for (const b of [...local, ...before]) {
+    const other = b.toLowerCase();
+    if (b === name) return before.includes(b) ? `${name} is used twice.` : `A branch named ${name} already exists.`;
+    if (other === low) return `${b} already exists and differs only in case.`;
+    if (low.startsWith(`${other}/`) || other.startsWith(`${low}/`)) return `${b} exists; a branch cannot be both a name and a folder of names.`;
+  }
+  return null;
+}
+
 /** Whether `hash` is reachable from `from` through the recorded parents. */
 function reachable(hash: string, from: string): boolean {
   const byHash = new Map(fixture.graph.rows.map((r) => [r.hash, r]));
@@ -300,6 +315,24 @@ export function installMockIpc() {
       [line("-", ".footer{color:red}", 4, null), line("+", ".footer {", null, 4), line("+", "  color: red;", null, 5), line("+", "}", null, 6)],
       { reason: "Formatting only." }),
   ];
+
+  /** The new helper and what uses it, one commit in the demo data. */
+  const HELPER_UNITS = ["u-helper", "u-search-imports", "u-search"];
+
+  /** The message for some blocks and lines: one writer for Suggest, Commit and the split sheet. */
+  function planMessage(ids: string[]): { summary: string; description: string } {
+    const touched = splitUnits.filter((u) => ids.includes(u.id) || u.lines.some((l) => ids.includes(l.id)));
+    const told = touched.map((u) => u.id).sort().join();
+    if (told === "u-fmt") return { summary: "Format footer.css", description: "" };
+    if (told === "u-readme") return { summary: "Remove readme.md", description: "" };
+    if (told === [...HELPER_UNITS].sort().join())
+      return { summary: "Add helper and use it in search", description: "- src/helper.ts: new file with helper\n- src/search.ts: search calls helper(q)" };
+    const names = [...new Set(touched.map((u) => u.path.split("/").pop()))];
+    return {
+      summary: names.length === 1 ? `Update ${names[0]}` : `Update ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`,
+      description: touched.length > 1 ? touched.map((u) => `- ${u.path}: ${u.label}`).join("\n") : "",
+    };
+  }
   // M14: a drip-feed in progress, one failed push, one finished commit.
   const qItem = (id: string, label: string, due: number, state: string, extra: Record<string, unknown> = {}) => ({
     id, repo: "C:/demo/work", label, due, created: t0 - 3 * hour, state, message: null as string | null,
@@ -413,7 +446,53 @@ export function installMockIpc() {
   let signedIn = false;
   /** `?locked`: becomes true once Remove lock file was clicked. */
   let lockRemoved = false;
-  mockIPC(async (cmd: string, args?: unknown) => {
+  /**
+   * The reads that the app saves between runs, with their versions as the backend counts them.
+   * With `?saved` opening a repository shows an earlier state first (no uncommitted changes, no
+   * stashes), and the true one follows after a second.
+   */
+  const SAVED: Record<string, string> = {
+    list_branches: "branches",
+    load_graph: "graph",
+    working_status: "status",
+    operation_state: "operation",
+    stash_list: "stashes",
+  };
+  const older = new URLSearchParams(location.search).has("saved");
+  /** The version of each read's answer, and the answer it is of. */
+  const versions = new Map<string, { version: number; text: string }>();
+  let looks = 0;
+  /** Asks for every part again; a part that is different gets the next version. */
+  const look = async (repo: unknown) => {
+    const found: Record<string, number> = {};
+    for (const cmd of Object.keys(SAVED)) {
+      // The work tree row's time is now, and the graph's key never repeats: neither is a change.
+      const text = JSON.stringify(await answer(cmd, { repo, stashes: true, folded: [] }), (k, v) => (k === "time" || k === "key" ? undefined : v));
+      const before = versions.get(cmd);
+      if (before?.text !== text) versions.set(cmd, { version: (before?.version ?? 1) + 1, text });
+      found[SAVED[cmd]] = versions.get(cmd)!.version;
+    }
+    return { look: ++looks, versions: found };
+  };
+  const saved = (cmd: string, a: Args, value: unknown) => {
+    if (a.since !== 0 || !older) return { version: versions.get(cmd)?.version ?? 2, stale: a.since === 0, value };
+    const earlier = cmd === "working_status" || cmd === "stash_list";
+    return { version: earlier ? 1 : 2, stale: true, value: earlier ? [] : value };
+  };
+  let latest: Awaited<ReturnType<typeof look>> | null = null;
+  /** The open repository, whose changes are told as the backend does: after every command that is none of its reads. */
+  let watched: unknown = null;
+  let telling: ReturnType<typeof setTimeout> | undefined;
+  const tell = () => {
+    clearTimeout(telling);
+    telling = setTimeout(async () => {
+      if (!watched) return;
+      const before = JSON.stringify(latest?.versions);
+      latest = await look(watched);
+      if (JSON.stringify(latest.versions) !== before) void emit("state-changed", { repo: watched, ...latest });
+    }, 50);
+  };
+  const answer = async (cmd: string, args?: unknown): Promise<unknown> => {
     const a = (args ?? {}) as Args;
     switch (cmd) {
       // `?fresh`: a first start, with no repositories and no accounts.
@@ -653,15 +732,10 @@ export function installMockIpc() {
         // main is checked out and is the default branch in the demo.
         return { branch: "main", onHead, isHead: hash === head, onDefault: onHead, merge: parents.length > 1, root: !parents.length };
       }
-      case "branch_name_problem": {
-        const name = (a.name as string) ?? "";
-        if (!name) return "Enter a name.";
-        if (/\s|\.\.|[~^:?*[\\]|^-|\.lock$|\/$/.test(name)) return "Not a valid branch name (mock check).";
-        if (name === a.except) return null;
-        const taken = fixture.branches.branches.find((b) => b.kind === "local" && b.branch.toLowerCase() === name.toLowerCase());
-        if (taken) return taken.branch === name ? `A branch named ${name} already exists.` : `${taken.branch} already exists and differs only in case.`;
-        return null;
-      }
+      case "branch_name_problem":
+        return nameProblem((a.name as string) ?? "", [], a.except as string | null);
+      case "branch_name_problems":
+        return (a.names as string[]).map((n, i, all) => nameProblem(n, all.slice(0, i)));
       case "create_branch":
       case "rename_branch":
       case "delete_branch":
@@ -698,7 +772,8 @@ export function installMockIpc() {
       case "commit_file_diff":
         return fakeCommitDiff(a.hash as string, a.path as string);
       case "cleanup_candidates":
-        return fixture.candidates;
+        // The first one is merged into its parent branch only.
+        return { ...fixture.candidates, candidates: fixture.candidates.candidates.map((c, i) => ({ ...c, mergedParent: i ? null : "epic" })) };
       case "delete_branches":
         return (a.targets as { branch: string; remote: string | null }[]).map((t) => ({
           target: t,
@@ -712,7 +787,10 @@ export function installMockIpc() {
       case "background_fetch":
         return false;
       case "watch_repo":
+        watched = a.repo;
+        return null;
       case "unwatch_repo":
+        watched = null;
         return null;
       case "working_status":
         return statusWithLines();
@@ -865,7 +943,7 @@ export function installMockIpc() {
       case "suggest_message":
         if (![...stagedNow.values()].includes("all") && !fixture.status.some((f) => f.staged !== "none"))
           throw "Stage some changes first.";
-        return { summary: "Remove readme.md", description: "" };
+        return planMessage([...stagedNow.entries()].some(([p, s]) => s === "all" && /helper\.ts$/.test(p)) ? HELPER_UNITS : ["u-readme"]);
       case "commit_plan": {
         // Footer formatting builds on the unpushed work on main, the search helper on the open
         // child projects-search; removing the readme goes to a branch of its own.
@@ -880,7 +958,7 @@ export function installMockIpc() {
           return {
             staged: true,
             units: splitUnits.filter((u) => u.id === "u-readme"),
-            commits: [{ summary: typed || "Remove readme.md", description: "", units: ["u-readme"], lane: elsewhere ? 1 : 0 }],
+            commits: [{ ...planMessage(["u-readme"]), ...(typed && { summary: typed }), units: ["u-readme"], lane: elsewhere ? 1 : 0 }],
             lanes,
             direct: !elsewhere,
             headTime: Math.floor(Date.now() / 1000) - 3 * 86_400,
@@ -896,14 +974,9 @@ export function installMockIpc() {
             { branch: branchName(a.repo as string, "Remove readme.md"), kind: "new", start: "main", parent: "main", reason: "It does not build on the work on main, so it starts a new branch under it." },
           );
         const commits = [
-          { summary: "Format footer.css", description: "", units: ["u-fmt"], lane: 0 },
-          {
-            summary: "Add helper and use it in search",
-            description: "- src/helper.ts: helper (new)\n- src/search.ts, imports: imports for search\n- src/search.ts: search",
-            units: ["u-helper", "u-search-imports", "u-search"],
-            lane: branching ? 1 : 0,
-          },
-          { summary: "Remove readme.md", description: "", units: ["u-readme"], lane: branching ? 2 : 0 },
+          { ...planMessage(["u-fmt"]), units: ["u-fmt"], lane: 0 },
+          { ...planMessage(HELPER_UNITS), units: HELPER_UNITS, lane: branching ? 1 : 0 },
+          { ...planMessage(["u-readme"]), units: ["u-readme"], lane: branching ? 2 : 0 },
         ];
         // A protected main takes no commits: the footer work goes to a branch of its own.
         if (o.protected && !o.noBranching) {
@@ -918,19 +991,9 @@ export function installMockIpc() {
       case "commit_plan_stage":
         // The first suggested commit: the helper and its use in search.
         for (const f of fixture.status) stagedNow.set(f.path, /helper\.ts$|search\.ts$/.test(f.path) ? "all" : "none");
-        return {
-          summary: "Add helper and use it in search",
-          description: "- src/helper.ts: helper (new)\n- src/search.ts, imports: imports for search\n- src/search.ts: search",
-        };
-      case "commit_plan_message": {
-        const ids = a.units as string[];
-        const touched = splitUnits.filter((u) => ids.includes(u.id) || u.lines.some((l) => ids.includes(l.id)));
-        const paths = [...new Set(touched.map((u) => u.path.split("/").pop()))];
-        return {
-          summary: paths.length === 1 ? `Update ${paths[0]}` : `Update ${paths.slice(0, -1).join(", ")} and ${paths[paths.length - 1]}`,
-          description: touched.length > 1 ? touched.map((u) => `- ${u.path}: ${u.label}`).join("\n") : "",
-        };
-      }
+        return null;
+      case "commit_plan_message":
+        return planMessage(a.units as string[]);
       case "commit_plan_apply": {
         console.info(cmd, a);
         // `?locked`: a git program that stopped left index.lock behind, until Remove lock file.
@@ -971,14 +1034,8 @@ export function installMockIpc() {
       case "resplit_preview": {
         // Pretend the second commit needs the first one: it conflicts unless both share a branch.
         const [c1, c2] = mixedCommits().map((c) => c.hash);
-        const local = new Set(fixture.branches.branches.filter((b) => b.kind === "local").map((b) => b.branch));
-        const seen = new Set<string>();
-        return (a.groups as { name: string; commits: string[] }[]).map((g) => {
-          let problem: string | null = null;
-          if (!g.name.trim()) problem = "Give the branch a name.";
-          else if (local.has(g.name)) problem = `A branch named ${g.name} already exists.`;
-          else if (seen.has(g.name)) problem = `${g.name} is used twice.`;
-          seen.add(g.name);
+        return (a.groups as { name: string; commits: string[] }[]).map((g, i, all) => {
+          const problem = nameProblem(g.name.trim(), all.slice(0, i).map((x) => x.name.trim()));
           const conflict =
             g.commits.includes(c2) && !g.commits.includes(c1)
               ? { hash: c2, subject: "Helper plus footer fix", files: ["src/search.ts"] }
@@ -1362,7 +1419,21 @@ export function installMockIpc() {
       default:
         throw new Error(`mock-ipc: no handler for ${cmd}`);
     }
-  }, { shouldMockEvents: true });
+  };
+  mockIPC(
+    async (cmd, args) => {
+      const a = (args ?? {}) as Args;
+      if (cmd === "look_again" || cmd === "settled") {
+        if (older && !latest) await new Promise((done) => setTimeout(done, 1000));
+        return (latest = await look(a.repo));
+      }
+      const value = await answer(cmd, args);
+      if (cmd in SAVED) return saved(cmd, a, value);
+      tell();
+      return value;
+    },
+    { shouldMockEvents: true },
+  );
   // getCurrentWindow() and getCurrentWebview() (zoom, theme) need to know which window this is.
   mockWindows("main");
 }

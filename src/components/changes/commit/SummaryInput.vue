@@ -3,10 +3,10 @@
 // the cursor here.
 import { nextTick, ref, watch } from "vue";
 import { t } from "@/i18n";
-import { useChangesStore } from "@/stores/changes";
 import { useUiStore } from "@/stores/ui";
+import { useChangesVM } from "@/viewmodels/changes";
 
-const changes = useChangesStore();
+const changes = useChangesVM();
 const ui = useUiStore();
 const input = ref<HTMLInputElement | null>(null);
 

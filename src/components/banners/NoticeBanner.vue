@@ -6,10 +6,10 @@ import { useNoticesStore } from "@/stores/notices";
 import DismissButton from "@/components/ui/DismissButton.vue";
 import Button from "@/components/ui/Button.vue";
 import { t } from "@/i18n";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 
 const notices = useNoticesStore();
-const forge = useForgeStore();
+const forge = useForgeVM();
 </script>
 
 <template>

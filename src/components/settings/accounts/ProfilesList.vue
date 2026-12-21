@@ -3,13 +3,13 @@
 // signing in while no profile is open.
 import { PlusIcon, UserPlusIcon } from "@lucide/vue";
 import { t } from "@/i18n";
-import { useProfilesStore } from "@/stores/profiles";
+import { useAccountsVM } from "@/viewmodels/accounts";
 import Button from "@/components/ui/Button.vue";
 import SubTitle from "../fields/SubTitle.vue";
 import AddAccountForm from "./AddAccountForm.vue";
 import ProfileItem from "./ProfileItem.vue";
 
-const profiles = useProfilesStore();
+const profiles = useAccountsVM();
 </script>
 
 <template>

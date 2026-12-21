@@ -7,7 +7,6 @@ import { SquareArrowOutUpRightIcon } from "@lucide/vue";
 import { computed } from "vue";
 import type { FileRow } from "@/fileTree";
 import { t } from "@/i18n";
-import { useSettingsStore } from "@/stores/settings";
 import Button from "@/components/ui/Button.vue";
 import RowName from "@/components/ui/RowName.vue";
 import TreeItem from "@/components/ui/tree/TreeItem.vue";
@@ -15,10 +14,11 @@ import { litGuides, useTree } from "../treeContext";
 import FileIcon from "./FileIcon.vue";
 import LineCounts from "./LineCounts.vue";
 import TreeCheckbox from "./TreeCheckbox.vue";
+import { useAppVM } from "@/viewmodels/app";
 
 const props = defineProps<{ row: FileRow }>();
 const tree = useTree();
-const settings = useSettingsStore();
+const settings = useAppVM();
 const active = computed(() => props.row.key === tree.selected);
 
 const STATUS_COLOUR: Record<string, string> = {

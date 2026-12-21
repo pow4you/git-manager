@@ -1,15 +1,15 @@
 <script setup lang="ts">
 // Box: above the file list: a box that stages every change (or unstages all of them once all are
 // staged; half ticked while some are), how many files changed, and Suggest stage, which stages just
-// what belongs in the next commit and suggests its message.
+// what belongs in the next commit.
 import { ListChecksIcon } from "@lucide/vue";
 import { t } from "@/i18n";
-import { useChangesStore } from "@/stores/changes";
-import { useRepoStore } from "@/stores/repo";
 import Button from "@/components/ui/Button.vue";
+import { useChangesVM } from "@/viewmodels/changes";
+import { useSyncVM } from "@/viewmodels/sync";
 
-const changes = useChangesStore();
-const repo = useRepoStore();
+const changes = useChangesVM();
+const sync = useSyncVM();
 </script>
 
 <template>
@@ -18,14 +18,14 @@ const repo = useRepoStore();
       type="checkbox"
       :checked="changes.allState === 'all'"
       :indeterminate="changes.allState === 'partial'"
-      :disabled="changes.busy || !repo.files.length"
+      :disabled="changes.busy || !sync.files.length"
       :title="changes.allState === 'all' ? t('changes.unstageAll') : t('changes.stageAll')"
       @change="changes.toggleAll"
     />
-    <span>{{ t("changes.changedFiles", repo.files.length) }}</span>
+    <span>{{ t("changes.changedFiles", sync.files.length) }}</span>
     <Button
       class="ml-auto py-px px-8 text-12 font-normal"
-      :disabled="changes.busy || !repo.files.length"
+      :disabled="changes.busy || !sync.files.length"
       :title="t('changes.suggestStageTitle')"
       @click="changes.suggestStage"
     >

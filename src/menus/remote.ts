@@ -1,18 +1,17 @@
 // The menu of a remote's name in the Remote section.
 import { t } from "@/i18n";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
-import { useOperationsStore } from "@/stores/operations";
-import { useTagsStore } from "@/stores/tags";
+import { useTagsVM } from "@/viewmodels/tags";
 import { linkItem } from "./commit";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
+import { useAppVM } from "@/viewmodels/app";
 
 export function remoteItems(remote: string): MenuEntry[] {
-  const ops = useOperationsStore();
-  const tags = useTagsStore();
-  const gh = useForgeStore().status?.repo ?? null;
+  const tags = useTagsVM();
+  const gh = useForgeVM().status?.repo ?? null;
   return tidy([
     {
       icon: ICONS.push,
@@ -26,7 +25,7 @@ export function remoteItems(remote: string): MenuEntry[] {
       icon: ICONS.copyName,
       label: t("menus.remote.copyName"),
       command: remote,
-      run: () => ops.copyText(remote, t("menus.remote.name")),
+      run: () => useAppVM().copyText(remote, t("menus.remote.name")),
     },
     gh && gh.remote === remote
       ? linkItem(t("menus.remote.link"), gh.webUrl, { copy: t("menus.remote.copyLinkHint"), open: t("menus.remote.openHint") })

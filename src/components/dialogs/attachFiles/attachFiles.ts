@@ -2,20 +2,17 @@ import { computed, reactive, ref } from "vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useForgeStore } from "@/stores/forge";
+import { useForgeVM } from "@/viewmodels/forge";
 import { useNoticesStore } from "@/stores/notices";
-import { useReposStore } from "@/stores/repos";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { createFilesForm, provideFilesForm, STOPPED } from "./files";
 
 /** Attach files: files from this computer onto a draft release, with progress and Stop. */
 function create(request: DialogRequest<"attachFiles">) {
   const dialogs = useDialogsStore();
-  const forge = useForgeStore();
+  const forge = useForgeVM();
   const release = request.release;
-  const files = provideFilesForm(
-    createFilesForm(useReposStore().current?.path ?? "", ref(release.tag), () => release.files.map((f) => f.name)),
-  );
+  const files = provideFilesForm(createFilesForm(ref(release.tag), () => release.files.map((f) => f.name)));
   const task = dialogTask();
   const close = () => dialogs.close(request);
   const canAttach = computed(() => files.ready && !task.busy.value);

@@ -1,0 +1,1933 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git Manager class diagram</title>
+<meta name="claude:search" content="A UML class diagram of the Git Manager desktop app, a Tauri app with a Rust backend and a Vue frontend, split into tabs by layer: package overview, IPC shell, git core and undo, branches and sync, history and rewrite, commit engine, forge layer, app config, frontend stores. It also lists every piece of global and on-disk state, the module dependency cycles, and a proposed service-based, cache-first target architecture. Reads like an architecture review or software blueprint.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--ink:light-dark(#1a1817,#f3e9e4);--soft:light-dark(#5b514d,#bfb1aa);--panel:light-dark(#fff6f3,#261c18);--rule:light-dark(#e9b9ad,#4a3730);--teal:light-dark(#0d7680,#4fc1c9);--claret:light-dark(#990f3d,#ef6f95)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font:14px/1.4 ui-monospace,Consolas,monospace}
+html{scroll-padding-top:72px}
+main,header,nav>div{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding-top:36px}
+h1{font-weight:800;font-size:clamp(30px,4.4vw,48px);line-height:1.05;margin:0 0 14px;max-width:22ch}
+h2{font-weight:800;font-size:clamp(24px,3vw,32px);line-height:1.1;margin:28px 0 8px}
+h3{font-size:18px;margin:24px 0 6px}
+p{max-width:70ch}
+.lede{font-size:18px;color:var(--soft);margin:0 0 20px}
+.figs{display:flex;flex-wrap:wrap;gap:10px 32px;margin:8px 0 20px;padding:0;list-style:none}
+.figs li{display:flex;flex-direction:column}
+.figs b{font-size:34px;font-weight:800;line-height:1}
+.figs span{font-size:14px;color:var(--soft)}
+.figs .hot b{color:var(--claret)}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+nav>div{display:flex;gap:4px;padding-block:8px}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:9px 12px;border-radius:6px;font-weight:600;font-size:15px;min-height:40px}
+nav a[aria-current=true]{background:var(--ink);color:var(--bg)}
+nav a:focus-visible,button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+section{display:none;padding-bottom:48px}
+section.on{display:block}
+figure{margin:16px 0 0;background:var(--panel);border:1px solid var(--rule);border-radius:8px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--rule);font-size:14px;color:var(--soft)}
+button{font:600 14px "Libre Franklin",sans-serif;color:var(--ink);background:transparent;border:1px solid var(--rule);border-radius:6px;padding:8px 12px;min-height:40px;cursor:pointer}
+button:hover{border-color:var(--ink)}
+.dia{overflow:auto;padding:14px;max-height:80vh}
+.dia svg{margin:0}
+.dia svg{display:block;margin:0 auto;height:auto}
+.dia.wait{color:var(--soft);font-size:15px;min-height:120px}
+figcaption{padding:10px 14px 12px;border-top:1px solid var(--rule);font-size:14px;color:var(--soft)}
+details{padding:0 14px 12px}
+details pre{background:var(--bg);padding:10px;border-radius:6px;max-height:320px;font:13px/1.4 ui-monospace,Consolas,monospace}
+summary{cursor:pointer;font-size:14px;padding:8px 0}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin:10px 0 0}
+.key i{display:inline-block;width:22px;height:12px;border:2px solid var(--ink);border-radius:2px;vertical-align:-1px;margin-right:6px}
+.key .s{border-color:var(--claret);border-width:3px}
+.key .d{border-style:dashed;border-color:var(--teal)}
+table{border-collapse:collapse;width:100%;font-size:14.5px;margin-top:10px}
+th,td{text-align:start;padding:7px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:800}
+td code{font-size:13px}
+.tag{display:inline-block;font-size:12.5px;font-weight:600;padding:1px 7px;border-radius:10px;border:1px solid currentColor}
+.tag.m{color:var(--claret)}.tag.f{color:var(--teal)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px 28px}
+.card{border-top:3px solid var(--ink);padding-top:8px}
+.card.c{border-color:var(--claret)}
+.card h3{margin-top:4px}
+.steps{list-style:none;padding:0;margin:12px 0;counter-reset:s}
+.steps li{display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:6px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.steps li::before{counter-increment:s;content:counter(s);font-weight:800;font-size:20px;color:var(--teal)}
+.prop{border-left:4px solid var(--teal);padding:4px 0 4px 14px;margin:12px 0}
+.small{font-size:14px;color:var(--soft)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+<h1>The backend is a flat bag of functions behind 157 commands</h1>
+<p class="lede">Git Manager as it stands on <code>lea/lea</code> (v0.0.41): 42 Rust modules of free functions, no service objects and no traits. State lives in process-wide statics and in a dozen JSON files. Each tab below is one layer drawn as a UML class diagram. The last three tabs list the state, the coupling and a proposed target design for the overhaul.</p>
+<ul class="figs">
+<li><b>157</b><span>Tauri commands in one 1,923-line lib.rs</span></li>
+<li><b>≈29k</b><span>lines of Rust in 58 files</span></li>
+<li class="hot"><b>31</b><span>process-wide statics in 17 modules</span></li>
+<li class="hot"><b>7</b><span>dependency cycles between modules</span></li>
+<li><b>0</b><span>traits or service structs</span></li>
+<li><b>33</b><span>Pinia stores on the frontend</span></li>
+</ul>
+</header>
+<nav aria-label="Diagram views"><div class="scroll" id="tabs"></div></nav>
+<main id="views"></main>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script>
+{
+const D = {};
+
+D.overview = `flowchart TB
+  UI["Vue components<br>about 200 .vue files"] --> ST["33 Pinia stores<br>operations.ts is 601 lines"]
+  AS["useAutoSync<br>focus, timer, watcher"] --> ST
+  ST --> API["api.ts<br>one wrapper per command"]
+  API == "invoke, JSON over IPC" ==> CMD["lib.rs<br>157 tauri commands,<br>each one a blocking closure"]
+  CMD --> POOL[["tokio spawn_blocking pool<br>no per-repo limit or order"]]
+  POOL --> FEAT["Repo features<br>branches, graph, changes,<br>sync, tags, worktrees,<br>merge, commits"]
+  POOL --> RW["History rewrite<br>reshape, resplit, redate,<br>precheck, undo, archive"]
+  POOL --> ENG["Commit engine<br>commit_plan, suggest,<br>facts, symbols"]
+  POOL --> FG["Forge layer<br>forge, http, auth,<br>github, gitlab,<br>hub, cloning"]
+  POOL --> CFG["App config<br>settings, repos, profiles,<br>queue, ide, updates"]
+  QR[["queue runner thread<br>every 20 s"]] --> CFG
+  TS(["Task Scheduler<br>--run-queue, headless"]) --> CFG
+  FEAT --> CORE
+  RW --> CORE
+  ENG --> CORE
+  FG --> CORE
+  CFG --> CORE
+  CORE["Core: git runner, reshape state helpers,<br>logging, redact"]
+  CORE == "spawns a process per call" ==> GIT[("git CLI")]
+  WT[["watcher thread<br>notify, 150 ms batches"]] -. "event repo-changed" .-> AS
+  GIT ~~~ WT
+  RW --> GD[(".git/git-manager<br>JSON and hidden refs")]
+  FG == "HTTPS, ETags" ==> HOST[("GitHub and<br>GitLab APIs")]
+  FG -- "credential fill" --> GCM[("Git Credential<br>Manager")]
+  FG --> CACHE[("cache dir<br>forge status, avatars,<br>author logins")]
+  CFG --> CONF[("config dir<br>settings, repos, profiles,<br>queue, logs, crashes")]
+  classDef hot stroke-width:3px
+  class POOL,CORE hot`;
+
+D.shell = `classDiagram
+direction LR
+class lib_rs {
+  <<module, Tauri shell>>
+  +run()
+  -blocking(f) Future~Result~
+  -config_dir(app) PathBuf
+  -start_queue_runner(app)
+  -queue_state(dir) QueueState
+  157 command functions
+}
+class TauriCommand {
+  <<pattern, 157 times>>
+  repo : String from IPC
+  PathBuf from repo, again each call
+  +invoke(args) Result~DTO~
+}
+class AppHandle {
+  <<tauri>>
+  +emit(event, payload)
+  +path() PathResolver
+  +package_info()
+}
+class SpawnBlockingPool {
+  <<tokio runtime>>
+  up to 512 threads
+  +spawn_blocking(f) JoinHandle
+}
+class QueueRunnerThread {
+  <<std thread>>
+  loop every 20 s
+  +run_due(dir, now)
+}
+class AddedRepo {
+  <<struct>>
+  +repos : Vec~RepoEntry~
+  +entry : RepoEntry
+}
+class QueueState {
+  <<struct>>
+  +items : Vec~Item~
+  +scheduler : Scheduler
+}
+class AboutInfo {
+  <<struct>>
+  +version : String
+  +git_version : String
+  +config_dir : String
+  +log_dir : String
+}
+class InlineLogic {
+  <<smell, logic living in lib.rs>>
+  create_repo: profile lookup
+  clone_repo: host and profile match
+  remote_repos: account dedupe
+  branch_groups: loop over resplit and commit_plan
+  get_settings: installs rules as a side effect
+  fetch_all: fetch then tags refresh
+}
+lib_rs "1" *-- "157" TauriCommand
+TauriCommand ..> SpawnBlockingPool : blocking()
+TauriCommand ..> AppHandle : emits progress
+lib_rs ..> QueueRunnerThread : spawns at setup
+lib_rs ..> AddedRepo
+lib_rs ..> QueueState
+lib_rs ..> AboutInfo
+lib_rs *-- InlineLogic
+TauriCommand ..> FeatureModules : free function call
+QueueRunnerThread ..> queue
+class FeatureModules {
+  <<42 modules>>
+  free functions taking repo Path
+}`;
+
+D.core = `classDiagram
+direction LR
+class git {
+  <<module>>
+  -PROGRAM : Mutex~PathBuf~$
+  -STORE : Mutex~VecDeque~$
+  -DOWNLOADS : thread_local bool$
+  +run(repo, args) String
+  +run_raw(repo, args) bytes
+  +run_env(repo, args, env) String
+  +run_with_input(repo, args, input) String
+  +run_status(repo, args) CodeAndText
+  +run_progress_cancel(repo, args, progress, cancel)
+  +try_run(repo, args) Option~String~
+  +rev(repo, what) Option~String~
+  +is_ancestor(repo, a, b) bool
+  +git_dir(repo) PathBuf
+  +with_downloads(f) T
+  +history() Vec~GitCall~
+  +program() Option~PathBuf~
+  +remove_lock(repo, lock)
+}
+class GitCall {
+  <<struct>>
+  +started_ms : u64
+  +duration_ms : u64
+  +repo : String
+  +args : String
+  +exit_code : Option~i32~
+  +changes : bool
+  +output : String
+}
+class redact {
+  <<module>>
+  +secrets(text) String
+  +args(args) String
+  +truncate(text, max) String
+}
+class logging {
+  <<module>>
+  -LOGGER : OnceLock~FileLogger~$
+  +init(dir, process, level)
+  +set_level(level)
+  +install_panic_hook()
+  +log_dir(config) PathBuf
+}
+class FileLogger {
+  <<struct>>
+  -sink : Mutex~Sink~
+  -echo : bool
+}
+class reshape {
+  <<module>>
+  +state_dir(repo) PathBuf
+  +read_json(path) T
+  +write_json(path, value)
+  +now() i64
+  +current_branch(repo) Option~String~
+  +kind_in_progress(repo) String
+  +ensure_idle(repo)
+  +ensure_clean(repo)
+  +load_plan(repo, base) Plan
+  +apply(repo, branch, base, steps, label) OperationState
+  +state(repo) OperationState
+  +continue_op(repo) OperationState
+  +abort_op(repo) OperationState
+}
+class OperationState {
+  <<struct>>
+  +kind : String
+  +branch : Option~String~
+  +conflicted : Vec~String~
+  +split : Option~SplitInfo~
+  +done : usize
+  +total : usize
+  +undo : Option~String~
+}
+class Pending {
+  <<struct>>
+  file pending.json
+  +label : String
+  +branch : String
+  +before : String
+  +handled_stops : usize
+}
+class Plan {
+  <<struct>>
+  +branch : String
+  +base : String
+  +commits : Vec~PlanCommit~
+}
+class Step {
+  <<struct>>
+  +hash : String
+  +action : String
+  +message : Option~String~
+}
+class undo {
+  <<module>>
+  -RUNNING : Mutex~Vec~$
+  -NEXT_ID : AtomicU64$
+  +apply(repo, label, changes)
+  +move_refs(repo, label, changes)
+  +intend(repo, label, changes) Intent
+  +intend_mixed(repo, label, changes) Intent
+  +intend_via(repo, label, changes, via) Intent
+  +record(repo, label, changes)
+  +undo_last(repo) String
+  +redo_last(repo) String
+}
+class Intent {
+  <<struct, must_use>>
+  -repo : PathBuf
+  -id : String
+  +done()
+}
+class Entry {
+  <<struct>>
+  file undo.json, redo.json
+  +label : String
+  +time : i64
+  +id : String
+  +pending : bool
+  +refs : Vec~RefChange~
+  +backup_refs : Vec~String~
+  +mixed : bool
+  +via : Option~String~
+}
+class RefChange {
+  <<struct>>
+  +name : String
+  +before : Option~String~
+  +after : Option~String~
+  +reversed() RefChange
+}
+class archive {
+  <<module>>
+  refs/git-manager/archive
+  +keep_branch(repo, name, tip, remote)
+  +keep_stash(repo, hash)
+  +list(repo, keep_days) Vec~Archived~
+  +restore(repo, ref_name)
+  +forget(repo, ref_name)
+}
+class detached {
+  <<module>>
+  refs/git-manager/detached
+  +guard(repo) usize
+  +unsaved(repo)
+  +kept(repo)
+}
+class autosync {
+  <<module>>
+  -FETCH : Mutex$
+  +exclusive(f) T
+  +background_fetch(repo, full) bool
+}
+class watch {
+  <<module>>
+  -CURRENT : Mutex~Watcher~$
+  +start(repo, on_change)
+  +stop()
+}
+class Change {
+  <<struct, event>>
+  +repo : String
+  +refs : bool
+  +worktree : bool
+}
+git "1" *-- "0..1000" GitCall : history ring
+git ..> redact : masks
+git ..> logging : records
+logging *-- FileLogger
+reshape ..> git
+reshape ..> undo : track
+reshape *-- Pending
+reshape ..> OperationState
+reshape ..> Plan
+reshape ..> Step
+undo ..> reshape : state_dir, now, ensure_idle
+undo ..> git : update-ref stdin
+undo *-- Entry
+Entry *-- RefChange
+undo ..> Intent : creates
+archive ..> commits : create_branch
+archive ..> detached
+detached ..> reshape
+autosync ..> git
+autosync ..> reshape
+watch ..> git : check-ignore
+watch ..> Change : emits
+logging ..> feedback : panic hook
+undo ..> worktrees : checked_out_elsewhere`;
+
+D.refs = `classDiagram
+direction LR
+class branches {
+  <<module>>
+  +list(repo) BranchInfo
+  +default_tip(repo) Option~String~
+}
+class BranchInfo {
+  <<struct>>
+  +branches : Vec~Branch~
+  +default_branch : Option~String~
+  +default_source : String
+  +head : Option~String~
+  +detached_work : usize
+  +parents : Map
+  +branch_off : Vec~String~
+  +recent : Vec~String~
+  +tags : Vec~Tag~
+}
+class Branch {
+  <<struct>>
+  +name : String
+  +full_ref : String
+  +kind : String
+  +hash : String
+  +upstream : Option~String~
+  +ahead : u32
+  +behind : u32
+  +merged : bool
+  +last_commit : i64
+}
+class nesting {
+  <<module>>
+  git config gm-parent
+  +load(repo) Nesting
+  +set_parent(repo, branch, parent)
+  +set_branch_off(repo, branch, on)
+}
+class branching {
+  <<module>>
+  -RULES : Mutex~HashMap~$
+  -GITHUB_DEFAULTS : Mutex~HashMap~$
+  +install(rules)
+  +rules_for(repo) RepoBranching
+  +is_default(repo, name) bool
+  +name_for(repo, subject) String
+  +unique(repo, name) String
+  +apply(pattern, words, subject) String
+  +remember_github_default(repo, branch)
+}
+class RepoBranching {
+  <<struct>>
+  +default_branch : String
+  +pattern : String
+  +words : u32
+  +layout : Layout
+}
+class find {
+  <<module>>
+  +recent_branches(repo)
+  +tags(repo) Vec~Tag~
+  +search_commits(repo, query, limit) Vec~CommitHit~
+  +graph_search(repo, query, diffs, limit) GraphSearch
+  +list_files(repo) Vec~String~
+}
+class Tag {
+  <<struct>>
+  +name : String
+  +hash : String
+  +date : i64
+  +annotated : bool
+}
+class commits {
+  <<module>>
+  +branch_name_problem(repo, name, except)
+  +create_branch(repo, name, start, switch)
+  +rename_branch(repo, old, new)
+  +delete_branch(repo, name)
+  +commit_context(repo, hash) CommitContext
+  +move_commit(repo, hash, target)
+  +copy_commit(repo, hash, target) OperationState
+  +revert_commit(repo, hash) OperationState
+  +reset_to(repo, hash, mode)
+  +checkout_commit(repo, hash)
+}
+class cleanup {
+  <<module>>
+  +candidates(repo, stale_days, now) Candidates
+  +delete(repo, targets) Vec~Outcome~
+  +restore(repo, target)
+  +fetch(repo)
+}
+class Candidate {
+  <<struct>>
+  +target : Target
+  +name : String
+  +reason : String
+  +preselect : bool
+}
+class merge {
+  <<module>>
+  +preview(repo, source, target) MergePreview
+  +merge(repo, source, target, message) OperationState
+  +switch(repo, branch)
+}
+class MergePreview {
+  <<struct>>
+  +commits : usize
+  +already_merged : bool
+  +conflicts : Vec~String~
+  +target_checked_out : bool
+}
+class sync {
+  <<module>>
+  +pull_check(repo) Divergence
+  +pull(repo, mode)
+  +pull_branch(repo, branch)
+  +update_check(repo, base) Divergence
+  +update_from(repo, base, mode)
+  +stash_list(repo) Vec~Stash~
+  +stash_save(repo, message, untracked) Stash
+  +stash_apply(repo, hash, pop)
+  +stash_drop(repo, hash) Stash
+  +stash_restore(repo, hash, message, branch)
+}
+class Divergence {
+  <<struct>>
+  +branch : String
+  +other : String
+  +ahead : usize
+  +behind : usize
+  +conflicts : Vec~String~
+}
+class Stash {
+  <<struct>>
+  +hash : String
+  +message : String
+  +branch : Option~String~
+  +time : i64
+}
+class tags {
+  <<module>>
+  file remote-tags.json
+  +remote_tags(repo) RemoteTags
+  +refresh(repo) RemoteTags
+  +create(repo, name, target, message)
+  +delete(repo, name)
+  +push(repo, remote, name)
+  +push_all(repo, remote)
+  +delete_remote(repo, remote, name)
+}
+class worktrees {
+  <<module>>
+  +list(repo) Vec~Worktree~
+  +changes(path)
+  +checked_out_elsewhere(repo, branch)
+  +add(repo, path, start, new_branch)
+  +remove(repo, path, force, seen)
+  +prune(repo)
+}
+class Worktree {
+  <<struct>>
+  +path : String
+  +branch : Option~String~
+  +head : Option~String~
+  +main : bool
+  +current : bool
+  +locked : Option~String~
+}
+branches ..> BranchInfo
+BranchInfo "1" *-- "many" Branch
+BranchInfo "1" *-- "many" Tag
+branches ..> nesting : parents
+branches ..> branching : default branch
+branches ..> find : tags, recent
+branches ..> detached : guard
+branching *-- RepoBranching
+find ..> Tag
+commits ..> branches
+commits ..> archive : keep_branch
+commits ..> resplit : pick
+commits ..> undo
+commits ..> reshape
+cleanup ..> branches
+cleanup ..> archive
+cleanup "1" ..> "many" Candidate
+merge ..> resplit : in-memory merge
+merge ..> undo
+merge ..> worktrees
+merge ..> MergePreview
+sync ..> archive : keep_stash
+sync ..> resplit : merge_trees
+sync ..> undo
+sync ..> worktrees
+sync ..> Divergence
+sync ..> Stash
+tags ..> undo
+worktrees ..> Worktree
+worktrees ..> reshape`;
+
+D.history = `classDiagram
+direction LR
+class graph {
+  <<module>>
+  -WALKS : Mutex~HashMap~$
+  -KEPT : Mutex~HashSet~$
+  CACHED_REPOS = 4
+  +page(repo, request, options) Page
+  +detail(repo, hash) CommitDetail
+  +forget(repo)
+  +is_stash(repo, hash) bool
+}
+class Walk {
+  <<struct, cached per repo>>
+  +tips : u64 fingerprint
+  +has_head : bool
+  +shallow : HashSet
+  +tags : Vec~String~
+  +commits : Vec~Commit~
+  +done : bool
+  +laid : Option~Laid~
+}
+class Laid {
+  <<struct>>
+  +key : u64
+  +rows : Vec~Row~
+  +layout : Layout
+  +next : usize
+  +labels : Map
+}
+class Snapshot {
+  <<struct, read every request>>
+  +refs : String
+  +head : Option~String~
+  +trunk : Option~String~
+  +stashes : String
+  +dirty : bool
+}
+class Page {
+  <<struct>>
+  +key : String
+  +from : usize
+  +rows : Vec~Row~
+  +max_cols : usize
+  +truncated : bool
+}
+class Row {
+  <<struct>>
+  +hash : String
+  +parents : Vec~String~
+  +author : String
+  +time : i64
+  +subject : String
+  +col : usize
+}
+class CommitDetail {
+  <<struct>>
+  +hash : String
+  +message : String
+  +files : Vec~FileChange~
+}
+class changes {
+  <<module>>
+  +status(repo) Vec~FileStatus~
+  +file_diff(repo, path, untracked) FileDiff
+  +commit_file_diff(repo, hash, path, old) CommitFileDiff
+  +parse_diff(text) Section
+  +apply_lines(repo, path, untracked, section, sel)
+  +stage_files(repo, paths)
+  +unstage_files(repo, paths)
+  +commit(repo, message) String
+}
+class FileStatus {
+  <<struct>>
+  +path : String
+  +index : String
+  +worktree : String
+  +untracked : bool
+  +conflicted : bool
+  +lines : Option~LineCount~
+}
+class FileDiff {
+  <<struct>>
+  +path : String
+  +staged : Section
+  +unstaged : Section
+  +too_large : bool
+}
+class Section {
+  <<struct>>
+  +header : Vec~String~
+  +hunks : Vec~Hunk~
+  +binary : bool
+}
+class Hunk {
+  <<struct>>
+  +id : String
+  +header : String
+  +lines : Vec~DiffLine~
+}
+class numstat {
+  <<module>>
+  +parse(text) Map
+  +untracked(repo, path) LineCount
+}
+class precheck {
+  <<module>>
+  +commit_targets(repo, hash, targets, moving) CommitTargetCheck
+  +revert(repo, hash) Vec~String~
+  +reshape(repo, base, steps) Option~StepConflict~
+}
+class resplit {
+  <<module>>
+  +load(repo, branch, base) Source
+  +preview(repo, branch, base_ref, groups) Vec~GroupPreview~
+  +create(repo, branch, base_ref, base, groups, finish)
+  +pick(repo, hash, onto) String
+  +merge_trees(repo, base, ours, theirs)
+  +commit_tree(repo, tree, parents, data)
+}
+class Source {
+  <<struct>>
+  +branch : String
+  +base : String
+  +commits : Vec~PlanCommit~
+  +checked_out : bool
+}
+class Group {
+  <<struct>>
+  +name : String
+  +commits : Vec~String~
+}
+class redate {
+  <<module>>
+  +load(repo, branch) RedateSource
+  +apply(repo, branch, dates)
+}
+class NewDate {
+  <<struct>>
+  +hash : String
+  +time : i64
+  +offset : i32
+}
+graph "1" *-- "0..4" Walk : LRU by repo path
+Walk *-- Laid
+graph ..> Snapshot
+graph ..> Page
+Page "1" *-- "many" Row
+graph ..> CommitDetail
+graph ..> branches : default_tip
+graph ..> reshape : kind_in_progress
+graph ..> numstat
+changes ..> graph : is_stash
+changes ..> numstat
+changes ..> FileStatus
+changes ..> FileDiff
+FileDiff *-- Section
+Section "1" *-- "many" Hunk
+precheck ..> resplit
+precheck ..> reshape
+resplit ..> Source
+resplit ..> Group
+resplit ..> merge
+resplit ..> nesting
+resplit ..> branching
+resplit ..> undo
+redate ..> NewDate
+redate ..> undo
+redate ..> reshape`;
+
+D.engine = `classDiagram
+direction LR
+class commit_plan {
+  <<module>>
+  +propose(repo, options) Plan
+  +message_for(repo, units) Suggestion
+  +suggest_stage(repo) Suggestion
+  +apply(repo, commits, lanes, merge_back)
+  +suggest_branches(repo, commits) Vec~BranchSuggestion~
+}
+class Options {
+  <<struct>>
+  +message : String
+  +protected : bool
+  +start_from : Option~String~
+  +no_branching : bool
+  +one_commit : bool
+}
+class Plan {
+  <<struct>>
+  +staged : bool
+  +units : Vec~Unit~
+  +commits : Vec~ProposedCommit~
+  +lanes : Vec~Lane~
+  +direct : bool
+}
+class Unit {
+  <<struct>>
+  +id : String
+  +path : String
+  +symbol : String
+  +kind : Kind
+  +lines : Vec~BlockLine~
+}
+class units {
+  <<module>>
+  +build(repo, staged) Changes
+  +read(repo) Changes
+  +apply(changes, selection)
+  +is_lockfile(path) bool
+}
+class Changes {
+  <<struct>>
+  +files : Vec~FileChange~
+  +atoms : Vec~Atom~
+  +blocks : Vec~Block~
+  +staged : bool
+}
+class Block {
+  <<struct>>
+  +id : String
+  +path : String
+  +symbol : String
+  +kind : Kind
+  +atoms : Vec~usize~
+}
+class Atom {
+  <<struct>>
+  +id : String
+  +file : usize
+  +removal : bool
+  +text : String
+}
+class evidence {
+  <<module>>
+  +of_blocks(changes) Footprint
+  +of_commits(repo, hashes) Vec~CommitFoot~
+  +edges(footprints) Vec~Edge~
+  +group_commits(feet) Groups
+}
+class Edge {
+  <<struct>>
+  +from : usize
+  +to : usize
+  +why : Why
+}
+class split {
+  <<module>>
+  +split(changes, edges) Split
+  +name_uses(changes) Vec~NameUse~
+}
+class placement {
+  <<module>>
+  +context(repo, options) Context
+  +place(context, split) Vec~Lane~
+  +suggest_branches(repo, commits)
+}
+class Lane {
+  <<struct>>
+  +branch : String
+  +kind : String
+  +start : Option~String~
+  +parent : Option~String~
+  +reason : String
+}
+class messages {
+  <<module>>
+  +message(changes, blocks) Suggestion
+}
+class execute {
+  <<module>>
+  +apply(repo, commits, lanes, merge_back)
+  +stage_only(repo, units)
+}
+class PlannedCommit {
+  <<struct>>
+  +message : String
+  +units : Vec~String~
+  +lane : usize
+  +time : Option~i64~
+}
+class suggest {
+  <<module, 1124 lines>>
+  +suggest_staged(repo) Suggestion
+  +parse(repo, change) Parsed
+  +touched(parsed) Touched
+  +summarize(files) Suggestion
+  +identifiers(line, out)
+  +head_rev(repo) String
+}
+class Suggestion {
+  <<struct>>
+  +summary : String
+  +description : String
+}
+class facts {
+  <<module>>
+  +changed(old, new, symbols) Vec~Fact~
+}
+class Fact {
+  <<enum>>
+  Calls
+  StopsCalling
+  ChangesCall
+  Branches
+  Value
+  Sets
+}
+class symbols {
+  <<module, tree-sitter, 1391 lines>>
+  -PACK : OnceLock~Pack~$
+  -ASKED : Mutex~HashSet~$
+  -NAMES : Mutex~HashSet~$
+  -QUERIES : Mutex~HashMap~$
+  +symbols(path, text) Vec~Symbol~
+  +tokens(path, text) Vec~Tok~
+  +enclosing(symbols, line) Symbol
+  +supported(path) bool
+}
+class Symbol {
+  <<struct>>
+  +kind : str
+  +name : String
+  +start : u32
+  +end : u32
+  +public : bool
+}
+commit_plan ..> Options
+commit_plan ..> Plan
+Plan "1" *-- "many" Unit
+Plan "1" *-- "many" Lane
+commit_plan ..> units : build
+commit_plan ..> evidence
+commit_plan ..> split
+commit_plan ..> placement
+commit_plan ..> messages
+commit_plan ..> execute
+units ..> Changes
+Changes "1" *-- "many" Block
+Changes "1" *-- "many" Atom
+evidence ..> Edge
+split ..> evidence
+placement ..> Lane
+placement ..> nesting
+placement ..> branches
+execute ..> PlannedCommit
+execute ..> undo
+execute ..> resplit
+execute ..> merge
+execute ..> queue : timed commits
+execute ..> redate
+messages ..> suggest
+suggest ..> Suggestion
+suggest ..> facts
+suggest ..> symbols
+symbols ..> suggest : identifiers
+facts ..> Fact
+facts ..> symbols
+symbols ..> Symbol
+units ..> changes : parse_diff`;
+
+D.forge = `classDiagram
+direction LR
+class forge {
+  <<module>>
+  -RULES : Mutex~BTreeMap~$
+  +install_rules(rules)
+  +kind_of(host) Option~Kind~
+  +repo_of(repo) Option~ForgeRepo~
+  +status(repo, cache_dir) ForgeStatus
+  +connect(repo) ForgeRepoAndClient
+  +push(repo, branch)
+  +pr_draft(repo, head, base) PrDraft
+  +create_request(repo, head, base, title, body, draft)
+  +interactive(f) T
+}
+class Kind {
+  <<enum>>
+  Github
+  Gitlab
+}
+class Host {
+  <<struct>>
+  +name : String
+  +kind : Kind
+  +api_base() String
+}
+class ForgeRepo {
+  <<struct>>
+  +kind : Kind
+  +host : String
+  +owner : String
+  +name : String
+  +remote : String
+}
+class ForgeStatus {
+  <<struct>>
+  +repo : Option~ForgeRepo~
+  +login : Option~String~
+  +prs : Vec~PullRequest~
+  +checks : Vec~BranchChecks~
+  +pipelines : Vec~Pipeline~
+  +releases : Vec~Release~
+  +fetched_at : Option~u64~
+  +stale : bool
+  +error : Option~String~
+}
+class PullRequest {
+  <<struct>>
+  +number : u64
+  +title : String
+  +head : String
+  +head_sha : String
+  +base : String
+  +draft : bool
+  +fork : bool
+}
+class Client {
+  <<struct, forge http>>
+  +host : Host
+  -agent : ureq Agent
+  -token : Option~String~
+  -login : String
+  +for_repo(repo, forge_repo)$ Client
+  +for_login(host, dir, login)$ Client
+  +if_signed_in(repo, forge_repo)$ Option~Client~
+  +get(path) Value
+  +post(path, body) Value
+  +upload(url, file, progress)
+}
+class http {
+  <<module>>
+  -AGENTS : Mutex~HashMap~$
+  -ANSWERS : Mutex~HashMap~$ ETag cache
+  -PAUSED : Mutex~HashMap~$ rate limit
+  -UPLOADS : LazyLock~Agent~$
+}
+class auth {
+  <<module>>
+  -CACHE : Mutex~HashMap~$ tokens
+  -SET : Mutex~HashSet~$ approved
+  -INTERACTIVE : thread_local bool$
+  -SIGNING_IN : Mutex$
+  +token(dir, host, login) String
+  +login_of(repo, host) Option~String~
+  +sign_in(repo)
+  +sign_in_again(repo)
+}
+class cache {
+  <<module>>
+  file cache/forge/hash.json
+  +save(dir, repo, status)
+  +load(dir, repo) Option~ForgeStatus~
+}
+class github {
+  <<module, provider>>
+  +default_branch(client, repo)
+  +open_requests(client, repo)
+  +checks(client, repo, sha)
+  +runs(client, repo)
+  +releases(client, repo)
+  +create_request(client, repo, req)
+  +account(client) NewAccount
+  +repositories(client)
+}
+class gitlab {
+  <<module, provider>>
+  +default_branch(client, repo)
+  +open_requests(client, repo)
+  +checks(client, repo, sha)
+  +pipelines(client, repo)
+  +releases(client, repo)
+  +create_request(client, repo, req)
+  +account(client) NewAccount
+  +repositories(client)
+}
+class pipelines {
+  <<module>>
+  +load(client, repo, branches) Vec~Pipeline~
+  +run_again(repo, id)
+  +run_choices(repo) RunChoices
+  +run_new(repo, workflow, branch)
+  +create_workflow(repo, name)
+}
+class releases {
+  <<module>>
+  -CANCEL : AtomicBool$
+  +load(client, repo) Vec~Release~
+  +draft(repo, tag) ReleaseDraft
+  +create(repo, release, progress) Release
+  +publish(repo, id)
+  +attach(repo, attach, progress)
+  +check_files(repo, tag, paths) AttachCheck
+}
+class requests {
+  <<module>>
+  +add_reviews(client, repo, prs)
+  +forget_closed(repo, forge_repo, prs)
+  +fetch_head(repo, number)
+  +check_out_fork(repo, number)
+}
+class hub {
+  <<module>>
+  +add_account(host, login) NewAccount
+  +avatar(cache_dir, host, login) Option~String~
+  +create_repo(new_repo) PathBuf
+  +remote_repos(accounts) RemoteRepoList
+  +clone(parent, url, folder, login, options, progress)
+  +publish_info(repo, login) PublishInfo
+  +publish(repo, login, owner, name, desc, private)
+  +credential_pin(url, login) String
+}
+class cloning {
+  <<module>>
+  -CANCEL : AtomicBool$
+  +remote_heads(url, pin) RemoteHeads
+  +folders(repo) Folders
+  +set_folders(repo, folders, progress)
+  +state(repo) CloneState
+  +estimate(repo) SizeEstimate
+  +fetch_more(repo, more, progress)
+  +download_all(repo, progress)
+}
+class authors {
+  <<module>>
+  file cache/author-logins
+  +logins(cache_dir, repo, rows) Map
+}
+class profiles {
+  <<module>>
+  file profiles.json
+  +load(dir) Vec~Profile~
+  +apply(repo, profile)
+  +identity(repo, list) Identity
+}
+forge ..> Host
+Host *-- Kind
+forge ..> ForgeRepo
+forge ..> ForgeStatus
+ForgeStatus "1" *-- "many" PullRequest
+forge ..> github : match on Kind
+forge ..> gitlab : match on Kind
+forge ..> cache
+forge ..> requests
+forge ..> pipelines
+forge ..> releases
+forge ..> branching : remember default
+github ..> Client
+gitlab ..> Client
+github ..> pipelines
+gitlab ..> pipelines
+pipelines ..> github
+pipelines ..> gitlab
+releases ..> github
+releases ..> gitlab
+http *-- Client : shared agents
+Client ..> auth : token
+auth ..> git : credential fill
+requests ..> commits
+requests ..> merge
+requests ..> undo
+hub ..> forge
+hub ..> cloning
+cloning ..> hub : CloneProgress
+hub ..> profiles
+profiles ..> hub : valid_login
+authors ..> forge`;
+
+D.app = `classDiagram
+direction LR
+class settings {
+  <<module>>
+  file settings.json
+  +load(dir) Settings
+  +save(dir, settings) Settings
+  +resolve(settings, repo, ides) ResolvedIde
+}
+class Settings {
+  <<struct>>
+  +stale_days : u32
+  +refresh_on_focus : bool
+  +fetch_minutes : u32
+  +archive_days : u32
+  +theme : String
+  +ide : Option~IdeChoice~
+  +repo_ide : Map
+  +repo_branching : Map
+  +forge_hosts : Map
+  +log_level : String
+  +release_channel : String
+}
+class repos {
+  <<module>>
+  file repos.json
+  +load(app) Vec~RepoEntry~
+  +add(app, path)
+  +add_entry(app, path)
+  +remove(app, path)
+}
+class RepoEntry {
+  <<struct>>
+  +path : String
+  +name : String
+}
+class Profile {
+  <<struct>>
+  +id : String
+  +label : String
+  +name : String
+  +email : String
+  +login : String
+  +host : String
+}
+class Identity {
+  <<struct>>
+  +name : Setting
+  +email : Setting
+  +login : Setting
+  +profile : Option~String~
+}
+class queue {
+  <<module>>
+  file queue.json, queue.lock
+  -N : AtomicU32$
+  +list(dir) Vec~Item~
+  +add_push(dir, repo, branch, due)
+  +add_drip(dir, repo, branch, dues)
+  +add_commit(dir, repo, message, due)
+  +cancel(dir, id, rest)
+  +run_due(dir, now) Vec~Outcome~
+  +sync_scheduler(dir) Scheduler
+  +headless()
+}
+class Item {
+  <<struct>>
+  +id : String
+  +repo : String
+  +action : Action
+  +due : i64
+  +state : State
+  +message : Option~String~
+}
+class Action {
+  <<enum>>
+  Push
+  Commit
+}
+class State {
+  <<enum>>
+  Pending
+  Running
+  Done
+  Failed
+}
+class Scheduler {
+  <<struct>>
+  +supported : bool
+  +active : bool
+  +error : Option~String~
+}
+class ide {
+  <<module>>
+  -CACHE : Mutex~Option~$
+  +detect(rescan) Vec~Ide~
+  +open(choice, repo, file, line)
+}
+class Ide {
+  <<struct>>
+  +id : String
+  +name : String
+  +kind : IdeKind
+  +version : Option~String~
+  +path : String
+}
+class IdeChoice {
+  <<struct>>
+  +id : String
+  +path : Option~String~
+  +command : Option~String~
+}
+class updates {
+  <<module>>
+  -RELEASES : Mutex~Vec~$
+  +status(version, online, pre, force) Status
+  +install(id)
+}
+class feedback {
+  <<module>>
+  dir crashes
+  -CRASH_DIR : OnceLock~PathBuf~$
+  +install(dir)
+  +record_crash(name, location, message, trace)
+  +take_crashes(dir) Vec~Crash~
+  +log_tail(dir, lines) String
+  +send(login, title, body) Sent
+}
+class titlebar {
+  <<module>>
+  +apply(window, background, text)
+}
+class bench {
+  <<module>>
+  +run(args)
+}
+settings ..> Settings
+Settings ..> IdeChoice
+settings ..> ide
+settings ..> branching : RepoBranching
+settings ..> logging : parse_level
+repos ..> RepoEntry
+repos ..> git : top level
+profiles ..> Profile
+profiles ..> Identity
+queue "1" *-- "many" Item
+Item ..> Action
+Item ..> State
+queue ..> Scheduler
+queue ..> git
+queue ..> reshape
+ide ..> Ide
+feedback ..> forge : files issue
+feedback ..> hub
+feedback ..> logging
+updates ..> git`;
+
+D.frontend = `classDiagram
+direction TB
+class api {
+  <<module, api.ts, 1380 lines>>
+  one wrapper per command
+  NOT_SIGNED_IN, LOCKED, NOT_DOWNLOADED
+  +listBranches(repo)
+  +loadGraph(repo, opts)
+  +workingStatus(repo)
+  +forgeStatus(repo)
+  ...()
+}
+class useAutoSync {
+  <<composable>>
+  focus, timer, repo-changed
+  +onChange(change)
+  +checkRemote(full)
+}
+class repos {
+  <<store>>
+  list, current repo
+}
+class repo {
+  <<store, 408 lines>>
+  branches, graph, status, op state
+  +refresh() 5 parallel reads
+  +loadGraph(path, opts)
+  +refreshStatus()
+  +backgroundFetch(full)
+}
+class operations {
+  <<store, 601 lines>>
+  26 api calls
+  every mutating action
+}
+class history {
+  <<store>>
+  graph rows, selection
+}
+class changes {
+  <<store>>
+  status, diffs, staging
+}
+class commitPlan {
+  <<store>>
+  plan review
+}
+class forge {
+  <<store>>
+  forge status, cached first
+}
+class forgeWork {
+  <<store>>
+  PRs, pipelines, releases
+}
+class settings {
+  <<store>>
+}
+class settingsForm {
+  <<store, 370 lines>>
+}
+class profiles {
+  <<store>>
+}
+class search {
+  <<store, 340 lines>>
+}
+class tags {
+  <<store>>
+}
+class worktrees {
+  <<store>>
+}
+class queue {
+  <<store>>
+  listens queue-ran
+}
+class dialogs {
+  <<store>>
+}
+class notices {
+  <<store>>
+}
+class ui {
+  <<store>>
+}
+class OtherStores {
+  <<15 small stores>>
+  archive, authors, branches, feedback,
+  fileTree, gitLog, graphColumns, graphSearch,
+  menu, picker, releaseFiles, sidebar,
+  sidebarSections, thisClone, updates
+}
+useAutoSync ..> repo
+useAutoSync ..> forge
+useAutoSync ..> operations
+repos ..> repo
+repos ..> history
+repos ..> forge
+repo ..> repos
+repo ..> settings
+history ..> repo
+changes ..> repo
+commitPlan ..> changes
+commitPlan ..> operations
+operations ..> changes
+operations ..> history
+operations ..> forge
+operations ..> repo
+operations ..> dialogs
+operations ..> notices
+operations ..> ui
+forgeWork ..> forge
+forgeWork ..> operations
+forgeWork ..> history
+search ..> history
+search ..> operations
+tags ..> forge
+tags ..> operations
+worktrees ..> operations
+settingsForm ..> settings
+settingsForm ..> profiles
+profiles ..> forge
+repo ..> api
+operations ..> api
+forge ..> api
+forgeWork ..> api
+profiles ..> api
+changes ..> api
+queue ..> api
+useAutoSync ..> api
+OtherStores ..> api`;
+
+D.cycles = `flowchart LR
+  subgraph K1["Knot 1 · repo state"]
+    reshape <--> undo
+    undo --> worktrees --> reshape
+    reshape --> branches --> detached --> reshape
+  end
+  subgraph K2["Knot 2"]
+    commits <--> archive
+  end
+  subgraph K3["Knot 3"]
+    resplit <--> merge
+  end
+  subgraph K4["Knot 4"]
+    suggest <--> symbols
+  end
+  subgraph K5["Knot 5"]
+    hub <--> cloning
+    hub <--> profiles
+  end
+  subgraph K6["Knot 6"]
+    logging <--> feedback
+  end
+  subgraph K7["Knot 7 · forge"]
+    github <--> pipelines
+    gitlab <--> pipelines
+    github <--> releases
+    gitlab <--> releases
+  end
+  commits --> resplit
+  resplit --> undo
+  merge --> undo
+  commits --> undo
+  K2 --> K1
+  classDef hot stroke-width:3px
+  class reshape,undo hot`;
+
+D.target = `classDiagram
+direction TB
+class CommandAdapters {
+  <<Tauri shell, thin>>
+  IPC args to Query or Command
+  +invoke(args) DTO
+}
+class AppServices {
+  <<registry, tauri managed state>>
+  +repos : RepoRegistry
+  +store : CacheStore
+  +events : EventBus
+  +forge : ForgeService
+  +engine : CommitEngine
+  +config : ConfigService
+  +queue : QueueService
+  +platform : PlatformService
+}
+class RepoRegistry {
+  -open : Map~RepoId~
+  +open(path) RepoHandle
+  +get(id) RepoHandle
+  +close(id)
+}
+class RepoHandle {
+  <<cheap clone>>
+  +id : RepoId
+  +query(q) Future~Cached~
+  +command(c) Future~Outcome~
+}
+class RepoActor {
+  <<actor, one per open repo>>
+  -ctx : RepoCtx
+  -writes : mpsc queue, serial
+  -reads : Semaphore, bounded
+  -fingerprint : RefsFingerprint
+  +run()
+}
+class RepoCtx {
+  <<struct>>
+  +id : RepoId
+  +path : PathBuf
+  +git_dir : PathBuf
+  +state_dir : PathBuf
+}
+class GitRunner {
+  <<trait>>
+  +run(ctx, args) Output
+  +stream(ctx, args, progress, cancel) Output
+}
+class GitCli {
+  -program : PathBuf
+  -history : ring buffer
+  -limit : Semaphore
+}
+class CacheStore {
+  <<trait>>
+  +get(key, fingerprint) Option~Cached~
+  +put(key, fingerprint, value)
+  +invalidate(scope)
+}
+class SqliteStore {
+  <<WAL, one writer thread>>
+  -writer : mpsc to thread
+  -readers : connection pool
+}
+class Cached~T~ {
+  +value : T
+  +fingerprint : u64
+  +fetched_at : i64
+  +stale : bool
+}
+class RefreshScheduler {
+  +revalidate(repo, domain)
+  debounce, backoff, priority
+}
+class RepoWatcher {
+  <<one per open repo>>
+  +events() Invalidation
+}
+class EventBus {
+  +publish(event)
+  forwards state-changed to the webview
+}
+class RepoServices {
+  <<domain services, own a RepoCtx>>
+  BranchService
+  GraphService
+  ChangesService
+  RewriteService
+  SyncService
+  TagService
+  WorktreeService
+}
+class UndoService {
+  +intend(changes) Intent
+  +undo()
+  +redo()
+}
+class ForgeService {
+  -providers : Map~Kind~
+  -http : HttpPool
+  -tokens : TokenStore
+  +status(repo) Cached~ForgeStatus~
+}
+class ForgeProvider {
+  <<trait>>
+  +open_requests(repo)
+  +checks(repo, sha)
+  +pipelines(repo)
+  +releases(repo)
+  +create_request(repo, req)
+}
+class GithubProvider
+class GitlabProvider
+class CommitEngine {
+  -cpu : rayon pool
+  -grammars : GrammarCache
+  +propose(changes, options) Plan
+}
+CommandAdapters ..> AppServices
+AppServices *-- RepoRegistry
+AppServices *-- CacheStore
+AppServices *-- EventBus
+AppServices *-- ForgeService
+AppServices *-- CommitEngine
+RepoRegistry "1" *-- "many" RepoActor
+RepoRegistry ..> RepoHandle : hands out
+RepoHandle ..> RepoActor : messages
+RepoActor *-- RepoCtx
+RepoActor *-- RepoServices
+RepoActor *-- UndoService
+RepoActor *-- RepoWatcher
+RepoActor ..> CacheStore : read first
+RepoActor ..> RefreshScheduler : stale or miss
+RepoServices ..> GitRunner
+UndoService ..> GitRunner
+GitRunner <|.. GitCli
+CacheStore <|.. SqliteStore
+CacheStore ..> Cached
+RefreshScheduler ..> RepoServices : recompute
+RefreshScheduler ..> CacheStore : put
+RefreshScheduler ..> EventBus : changed
+RepoWatcher ..> RefreshScheduler : invalidates
+ForgeService *-- ForgeProvider
+ForgeProvider <|.. GithubProvider
+ForgeProvider <|.. GitlabProvider
+ForgeService ..> CacheStore
+CommitEngine ..> RepoServices : reads changes`;
+
+/* Modules with process-wide mutable state, and modules that keep their own files on disk. */
+const STATE = ["git","autosync","branching","cloning","feedback","forge","http","auth","releases","graph","ide","logging","queue","symbols","undo","updates","watch"];
+const DISK = ["reshape","undo","archive","detached","nesting","tags","settings","repos","profiles","queue","cache","authors","hub","feedback","logging","Pending","Entry"];
+
+const VIEWS = [
+ {id:"overview",tab:"Overview",h:"One process, five layers, every call a new git process",
+  p:"The package view. Each of the 157 commands runs its closure on tokio's blocking pool. Nothing orders or limits the calls per repository: git's own index.lock and one fetch mutex are the only guards. Reads are recomputed from git on every call, except for the few ad-hoc caches listed under State.",
+  d:"overview",cap:"Package view of the whole app. Thick borders mark the two places the overhaul centres on: the unbounded blocking pool and the shared core.", key:false},
+ {id:"shell",tab:"IPC shell",h:"lib.rs is the only seam between the UI and the work",
+  p:"Every command is the same adapter: it takes a repo path string, turns it into a PathBuf, and calls a free function inside blocking(). There is no repository object or per-repo context, and no dependency injection. A few commands also carry business logic of their own.",
+  d:"shell",cap:"The Tauri shell. 157 near-identical adapters, three DTOs local to lib.rs, and one background thread for the queue.", key:false, after:"commands"},
+ {id:"core",tab:"Core and undo",h:"reshape doubles as the repository state library",
+  p:"git.rs is a clean chokepoint: every git process goes through it. But reshape.rs, the interactive-rebase module, also owns the helpers that every stateful module needs: state_dir, read_json, write_json, now, ensure_idle and current_branch. Nineteen modules import it, and it forms a cycle with undo.",
+  d:"core",cap:"Git runner, operation state, undo log and archive. Empty boxes are classes drawn on other tabs.", key:true},
+ {id:"refs",tab:"Branches and sync",h:"Ref operations reach across into rewrite and undo",
+  p:"Branch, tag, stash and worktree work. Each module re-reads git for every call; nothing here is cached. Mutations call undo directly, and merge, sync and commits borrow resplit's in-memory cherry-pick plumbing.",
+  d:"refs",cap:"Branches, nesting, naming rules, commits, Clean up, merge, sync and stash, tags, worktrees and search.", key:true},
+ {id:"history",tab:"History and rewrite",h:"The graph is the one real cache, and it lives in a static",
+  p:"graph.rs keeps the history walk and laid-out rows for the last four repositories in a process-wide map, checked against a refs fingerprint on every request. That is the pattern the rest of the backend lacks. Changes, precheck, resplit and redate read git fresh each time.",
+  d:"history",cap:"History graph with its walk cache, working-tree changes and diffs, conflict prechecks, resplit and redate.", key:true},
+ {id:"engine",tab:"Commit engine",h:"The commit engine is CPU-bound work on I/O threads",
+  p:"commit_plan builds units from diffs, parses them with tree-sitter (symbols), finds evidence edges, splits, places on lanes and writes messages. It is pure computation once the diffs are read. Today it runs on the same blocking pool as git calls, and its grammar and query caches are global statics.",
+  d:"engine",cap:"commit_plan and its seven submodules, plus suggest, facts and symbols.", key:true},
+ {id:"forge",tab:"Forge",h:"Two providers share a shape but not a trait",
+  p:"github.rs and gitlab.rs expose the same functions, picked by a match on Kind in every caller. The HTTP client keeps agents, ETag answers and rate-limit pauses in global maps keyed by account. Forge status is the only state saved to disk and shown first, with stale set.",
+  d:"forge",cap:"Forge layer, accounts, cloning and repository creation.", key:true},
+ {id:"app",tab:"App config",h:"Config lives in four JSON files, each with its own load and save",
+  p:"Settings, repositories, profiles and the queue each read and write their own JSON file in the config dir on every call. The queue also runs headless from Task Scheduler, so it guards its file with a lock file. Settings saves push rules into statics in branching and forge.",
+  d:"app",cap:"Settings, repository list, profiles, the timed queue, IDE detection, updates, crash reports, title bar and the bench mode.", key:true},
+ {id:"frontend",tab:"Frontend",h:"The frontend mirrors the backend: one big operations store",
+  p:"33 Pinia stores call api.ts directly. repo.refresh() fires five reads in parallel (branches, graph, status, operation state, stashes) on every refresh, and the watcher, focus and a timer all trigger refreshes. operations.ts holds every mutating action and depends on nine other stores.",
+  d:"frontend",cap:"Stores and the composable that drives refreshes. Only the main dependency edges are drawn. Every store with data also reads repos and repo.", key:false},
+ {id:"state",tab:"State",h:"31 statics and 18 on-disk stores, each with its own rules",
+  p:"Everything the backend remembers, and where. This is the inventory a cache-first design has to absorb or replace. The keys are paths and account strings, and invalidation is done by hand in each module.",
+  d:null},
+ {id:"findings",tab:"Coupling",h:"Seven knots must be cut before services can be carved out",
+  p:"Dependency cycles between modules, from the non-test imports. Knot 1 is the important one: it ties operation state, undo, worktrees and the branch list together through reshape's helper functions.",
+  d:"cycles",cap:"Module dependency cycles, test code excluded. Thick borders: the two modules most of the backend leans on.", key:false, after:"findings"},
+ {id:"target",tab:"Target (proposal)",h:"Proposal: one actor per open repo, a SQLite cache in front of git",
+  p:"A sketch for planning, not a decision. Commands become thin adapters onto a service registry. Each open repository gets an actor that serialises writes and bounds parallel reads. Every read goes to the cache first, keyed by a refs fingerprint, and revalidates in the background.",
+  d:"target",cap:"Proposed target. Traits (GitRunner, CacheStore, ForgeProvider) are the seams for tests and for swapping implementations.", key:false, after:"target"}
+];
+
+const COMMANDS = {
+ "Repositories":"list_repos add_repo remove_repo",
+ "Branches":"list_branches branch_name_problem create_branch set_branch_parent set_branch_off rename_branch delete_branch switch_branch branch_name_for branch_name_preview branch_groups cleanup_candidates delete_branches restore_branch",
+ "History and search":"load_graph commit_detail commit_file_diff search_commits graph_search list_files",
+ "Commits":"commit_context move_commit copy_commit revert_commit check_commit_targets check_revert reset_to checkout_commit",
+ "Changes":"working_status file_diff apply_lines stage_files unstage_files commit remove_lock",
+ "Rewrite":"reshape_load reshape_apply check_reshape operation_state operation_continue operation_abort resplit_load resplit_preview resplit_create merge_preview merge_branch redate_load redate_apply",
+ "Undo and archive":"undo_last redo_last archive_list archive_restore archive_forget",
+ "Sync and stash":"fetch_all background_fetch watch_repo unwatch_repo pull_check pull pull_branch update_check update_from stash_list stash_save stash_apply stash_drop stash_restore",
+ "Tags":"remote_tags refresh_remote_tags tag_name_problem create_tag delete_tag push_tag push_all_tags delete_remote_tag",
+ "Worktrees":"list_worktrees worktree_changes worktree_default_path add_worktree remove_worktree prune_worktrees",
+ "Commit engine":"suggest_message commit_plan commit_plan_message commit_plan_stage commit_plan_apply suggest_branches",
+ "Queue":"queue_list queue_push drip_source queue_drip queue_commit queue_cancel queue_run_now queue_clear_finished",
+ "Forge":"forge_status cached_forge_status forge_sign_in forge_sign_in_again push_branch pr_draft create_pr fetch_request_head check_out_fork_request run_pipeline_again pipeline_choices create_workflow run_pipeline release_draft create_release publish_release delete_release_draft attach_release_files check_release_files cancel_release_upload delete_release_file author_logins forge_avatar add_forge_account",
+ "New, clone, publish":"gitignore_templates create_repo remote_repos clone_repo cancel_clone remote_heads clone_folders set_clone_folders clone_state clone_size complete_clone publish_info publish_repo",
+ "Profiles":"list_profiles save_profile delete_profile repo_identity use_profile",
+ "Settings and platform":"get_settings save_settings set_title_bar_color detect_ides resolve_ide open_in_ide test_ide about_info update_status install_tool git_log git_call_history open_log_folder log_frontend take_crash_reports report_context send_feedback"
+};
+
+const STATICS = [
+ ["git","PROGRAM","Mutex<Option<PathBuf>>","Path of the git program","process","session; searched again on a miss"],
+ ["git","STORE","OnceLock<Mutex<VecDeque<GitCall>>>","Last 1000 git calls for the Git log panel","process","session"],
+ ["git","DOWNLOADS","thread_local Cell<bool>","Lets git fetch missing blobs on this thread","thread","one call"],
+ ["autosync","FETCH","Mutex<()>","One fetch at a time, across all repos","process","session"],
+ ["branching","RULES","LazyLock<Mutex<HashMap>>","Branch naming and layout rules from Settings","repo path","until Settings are saved"],
+ ["branching","GITHUB_DEFAULTS","LazyLock<Mutex<HashMap>>","Default branch the forge reported","repo path","session"],
+ ["cloning","CANCEL","AtomicBool","Stops the running clone","process, one clone","flag"],
+ ["feedback","CRASH_DIR","OnceLock<PathBuf>","Where the panic hook writes crashes","process","session"],
+ ["forge::auth","CACHE","OnceLock<Mutex<HashMap>>","Tokens, memory only by design","host and login","session"],
+ ["forge::auth","SET","OnceLock<Mutex<HashSet>>","Accounts approved back to GCM","host and login","session"],
+ ["forge::auth","INTERACTIVE","thread_local Cell<bool>","May show the GCM sign-in on this thread","thread","one call"],
+ ["forge::auth","SIGNING_IN","Mutex<()>","One sign-in window at a time","process","session"],
+ ["forge::http","AGENTS","LazyLock<Mutex<HashMap>>","ureq agent per account, reused connections","host and login","session"],
+ ["forge::http","ANSWERS","LazyLock<Mutex<HashMap>>","ETag and body per account and path","account and path","session, unbounded"],
+ ["forge::http","PAUSED","LazyLock<Mutex<HashMap>>","Rate-limit reset time","account","until reset"],
+ ["forge::http","UPLOADS","LazyLock<Agent>","Upload agent without the 20 s timeout","process","session"],
+ ["forge","RULES","LazyLock<Mutex<BTreeMap>>","Host to GitHub or GitLab, from Settings","host","until Settings are saved"],
+ ["forge::releases","CANCEL","AtomicBool","Stops the running upload","process, one upload","flag"],
+ ["graph","WALKS","OnceLock<Mutex<HashMap>>","History walk and laid-out rows, LRU of 4","repo path","session, checked by refs fingerprint"],
+ ["graph","KEPT","OnceLock<Mutex<HashSet>>","Repos whose commit-graph was refreshed","repo path","session"],
+ ["ide","CACHE","OnceLock<Mutex<Option<Vec<Ide>>>>","Detected IDEs","process","session; rescan on demand"],
+ ["logging","LOGGER","OnceLock<FileLogger>","The rotating log sink","process","session"],
+ ["queue","N","AtomicU32","Item id counter","process","session"],
+ ["symbols","PACK","OnceLock<Pack>","tree-sitter language pack","process","session"],
+ ["symbols","ASKED","OnceLock<Mutex<HashSet>>","Grammars already sent to download","language","session"],
+ ["symbols","NAMES","OnceLock<Mutex<HashSet<&'static str>>>","Interned (leaked) node kind names","process","session, grows"],
+ ["symbols","QUERIES","OnceLock<Mutex<HashMap>>","Compiled tags queries","language","session"],
+ ["undo","RUNNING","Mutex<Vec<String>>","Pending undo entries this process owns","entry id","while the operation runs"],
+ ["undo","NEXT_ID","AtomicU64","Entry id counter","process","session"],
+ ["updates","RELEASES","Mutex<Vec<..>>","Latest-release answers with their time","tool","a few hours"],
+ ["watch","CURRENT","Mutex<Option<RecommendedWatcher>>","The one repo watcher","process, one repo","until replaced"]
+];
+
+const DISKS = [
+ ["config dir","settings.json","settings","Settings","read on most commands that need a setting"],
+ ["config dir","repos.json","repos","Repository list",""],
+ ["config dir","profiles.json","profiles","Account profiles",""],
+ ["config dir","queue.json + queue.lock","queue","Timed pushes and commits","shared with the headless --run-queue process"],
+ ["config dir","logs/","logging","Rotating log files",""],
+ ["config dir","crashes/","feedback","Crash reports, taken once",""],
+ ["cache dir","forge/<hash>.json","forge::cache","Last good ForgeStatus per repo","the only state shown before it is refreshed"],
+ ["cache dir","author-logins/","authors","Email to GitHub login per repo",""],
+ ["cache dir","avatars/","hub","Profile pictures, one week",""],
+ ["language pack","grammars","symbols","Downloaded tree-sitter grammars",""],
+ [".git/git-manager","undo.json, redo.json","undo","Undo and redo log, write-ahead","must survive a crash"],
+ [".git/git-manager","pending.json","reshape","Operation in progress",""],
+ [".git/git-manager","remote-tags.json","tags","Tags each remote had when asked",""],
+ ["git refs","refs/git-manager/undo/*","undo","Backups that keep old commits reachable",""],
+ ["git refs","refs/git-manager/archive/*","archive","Deleted branches and dropped stashes",""],
+ ["git refs","refs/git-manager/detached/*","detached","Commits made on a detached HEAD",""],
+ ["git config","branch.<name>.gm-parent, gm-branch-off","nesting","Parent branch and branch-off choice","moves with git branch -m"],
+ ["browser","localStorage","persisted.ts","UI state, drafts, column widths","frontend only"]
+];
+
+const FINDINGS = [
+ ["c","No repository object","Every command passes a path string and rebuilds a PathBuf. Each module re-derives the git dir, the default branch and the checked-out branch with fresh git calls. A RepoCtx built once per open repo removes dozens of process spawns per refresh."],
+ ["c","Unbounded, unordered concurrency","Each command is its own spawn_blocking task. Two writes to the same repo can interleave, and are stopped only by git's index.lock or a ref moving underneath (update-ref with old values). The frontend's refresh alone sends five parallel reads."],
+ ["c","Global state with ad-hoc keys","31 statics in 17 modules, keyed by repo path or by host and login strings. Each module invalidates its own data, or never does (ANSWERS grows for the whole session)."],
+ ["c","reshape is a utility library","state_dir, read_json, write_json, now, ensure_idle and current_branch live in the rebase module, so 19 modules depend on it. Moving them into a repo_state module cuts knot 1."],
+ ["","Providers without a trait","github and gitlab have matching function sets, and callers match on Kind at every call site. A ForgeProvider trait makes the forge a service you can mock and cache behind."],
+ ["","CPU work shares the I/O pool","The commit engine, graph layout and tree-sitter parsing run on blocking threads meant for waiting on git. A small rayon pool keeps them from starving git reads, and makes them easy to run in parallel per file."],
+ ["","Business logic in the shell","create_repo, clone_repo, remote_repos, branch_groups, fetch_all and get_settings do work inside lib.rs. It belongs in the services they call."],
+ ["","Two state homes per repo","Undo, archive and operation state live in the git dir, which is right: they must survive a crash and go with the repo. Caches belong in the app's database. Keep that split when you move to SQLite."],
+ ["","A stray file","src-tauri/src/symbols.rs.orig (1,335 lines) is tracked in git. It looks like a merge leftover."]
+];
+
+const READ_PATH = [
+ "The webview asks for a view (branches, graph page, status, forge status) through one command.",
+ "The repo actor computes the fingerprint: for-each-ref plus HEAD, and the index mtime. That is one cheap git call, or none while the watcher saw nothing.",
+ "The cache is checked for that key and fingerprint. On a hit the value goes back at once; nothing else runs.",
+ "On a miss or an old fingerprint, the last value goes back marked stale, so the UI shows something immediately, and a refresh is queued.",
+ "The scheduler recomputes on the read pool, writes the new value to SQLite, and publishes state-changed with the domain and version.",
+ "The store that showed the stale value patches itself from the event. Writes go through the actor's serial queue, and when one finishes it invalidates exactly the domains it touched."
+];
+
+const ORDER = [
+ ["RepoCtx and a GitRunner trait","Wrap git.rs; pass a context instead of a path. No behaviour change, and every later step depends on it."],
+ ["Untie knot 1","Move state_dir, read_json, write_json and now out of reshape into repo_state; move checked_out_elsewhere next to it."],
+ ["CacheStore on SQLite","Start with the caches that already exist: forge status, author logins, avatars, remote tags, IDE and update checks. Swap in one at a time."],
+ ["Repo actor with a write lane","Route every mutating command through one serial queue per repo. Undo intents stay in the git dir."],
+ ["Cache-first reads","Branches, status and graph pages are served from the cache by fingerprint, then revalidated. The graph's WALKS map becomes the first SQLite-backed walk."],
+ ["Event-driven frontend","Stores subscribe to state-changed instead of polling refresh(); operations.ts splits by domain."]
+];
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const tabs = $("#tabs"), views = $("#views");
+tabs.innerHTML = VIEWS.map(v => `<a href="#${v.id}" id="t-${v.id}">${esc(v.tab)}</a>`).join("");
+
+const key = `<div class="key"><span><i class="s"></i>holds process-wide mutable state (static)</span><span><i class="d"></i>keeps its own files, refs or git config on disk</span></div>`;
+const fig = v => `<figure>
+ <div class="bar"><span>${v.d === "overview" || v.d === "cycles" ? "Package view" : "UML class diagram"}</span><span><button data-fit="${v.d}">Fit to width</button> <button data-copy="${v.d}">Copy Mermaid</button></span></div>
+ <div class="dia wait" id="d-${v.d}">Drawing…</div>
+ <figcaption>${esc(v.cap)}${v.key ? key : ""}</figcaption>
+ <details><summary>Mermaid source</summary><pre>${esc(D[v.d])}</pre></details>
+</figure>`;
+
+const commandsHtml = () => {
+ const groups = Object.entries(COMMANDS).map(([g, s]) => [g, s.split(" ")]);
+ const total = groups.reduce((n, [, c]) => n + c.length, 0);
+ return `<h3>All ${total} commands by area</h3><p class="small">Each row is a candidate service boundary.</p>
+ <table class="stack"><thead><tr><th>Area</th><th>Count</th><th>Commands</th></tr></thead><tbody>${groups.map(([g, c]) => `<tr><td>${esc(g)}</td><td>${c.length}</td><td>${c.map(x => `<code>${esc(x)}</code>`).join(", ")}</td></tr>`).join("")}</tbody></table>`;
+};
+const stateHtml = () => `
+ <h3>In memory: ${STATICS.length} statics</h3>
+ <table class="stack"><thead><tr><th>Module</th><th>Static</th><th>Type</th><th>Holds</th><th>Keyed by</th><th>Lives</th></tr></thead><tbody>${STATICS.map(r => `<tr><td>${esc(r[0])}</td><td><code>${esc(r[1])}</code></td><td><code>${esc(r[2])}</code></td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td>${esc(r[5])}</td></tr>`).join("")}</tbody></table>
+ <h3>On disk: ${DISKS.length} stores</h3>
+ <table class="stack"><thead><tr><th>Where</th><th>What</th><th>Owner</th><th>Holds</th><th>Note</th></tr></thead><tbody>${DISKS.map(r => `<tr><td><span class="tag ${r[0].startsWith(".git") || r[0].startsWith("git") ? "m" : "f"}">${esc(r[0])}</span></td><td><code>${esc(r[1])}</code></td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td></tr>`).join("")}</tbody></table>`;
+const findingsHtml = () => `<h3>What this means for the overhaul</h3><div class="cols">${FINDINGS.map(f => `<div class="card ${f[0]}"><h3>${esc(f[1])}</h3><p>${esc(f[2])}</p></div>`).join("")}</div>`;
+const targetHtml = () => `
+ <h3>The cache-first read path</h3><ol class="steps">${READ_PATH.map(s => `<li><span>${esc(s)}</span></li>`).join("")}</ol>
+ <h3>Threads, by kind of work</h3>
+ <table class="stack"><thead><tr><th>Work</th><th>Runs on</th><th>Why</th></tr></thead><tbody>
+ <tr><td>Writes to one repo</td><td>That repo's serial queue</td><td>Git's locks already force one writer; the queue makes order explicit and lets undo intents be written in order.</td></tr>
+ <tr><td>Git reads</td><td>Bounded read pool per repo</td><td>Child processes wait on I/O; a semaphore stops a refresh storm from spawning dozens of git processes.</td></tr>
+ <tr><td>Graph layout, commit engine, tree-sitter</td><td>rayon CPU pool</td><td>Pure computation; parallel per file or per page without blocking git reads.</td></tr>
+ <tr><td>Forge HTTP</td><td>async tasks, per-account limit</td><td>Waits on the network; ETags and rate-limit pauses move into the cache.</td></tr>
+ <tr><td>SQLite writes</td><td>One writer thread</td><td>WAL mode: many readers, one writer, no lock contention.</td></tr>
+ <tr><td>Watcher, queue, scheduler</td><td>Long-lived tasks</td><td>They only produce invalidations and jobs.</td></tr></tbody></table>
+ <h3>A possible order</h3><ol class="steps">${ORDER.map(o => `<li><span><b>${esc(o[0])}.</b> ${esc(o[1])}</span></li>`).join("")}</ol>
+ <p class="small">Choices here are open: SQLite with WAL through rusqlite is the usual pick for a Tauri app; the actor can be a tokio task with an mpsc channel. Undo and operation state should stay in the git dir.</p>`;
+
+views.innerHTML = VIEWS.map(v => `<section id="v-${v.id}" aria-labelledby="t-${v.id}">
+ <h2>${esc(v.h)}</h2><p>${esc(v.p)}</p>
+ ${v.id === "target" ? `<p class="prop">Proposal. Everything on this tab is a suggested design for discussion; the other tabs describe the code as it is.</p>` : ""}
+ ${v.d ? fig(v) : ""}
+ ${v.after === "commands" ? commandsHtml() : ""}
+ ${v.id === "state" ? stateHtml() : ""}
+ ${v.after === "findings" ? findingsHtml() : ""}
+ ${v.after === "target" ? targetHtml() : ""}
+</section>`).join("");
+
+/* Theme and rendering */
+const dark = () => {
+ const t = document.documentElement.dataset.theme;
+ return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+};
+const palette = d => d
+ ? {bg:"#261c18", box:"#2f231e", ink:"#f3e9e4", line:"#cdbdb5", hot:"#ef6f95", disk:"#4fc1c9"}
+ : {bg:"#fff6f3", box:"#ffffff", ink:"#1a1817", line:"#4a403c", hot:"#990f3d", disk:"#0d7680"};
+
+const styled = (name, src, p) => {
+ if (!src.startsWith("classDiagram")) {
+  return src.replace("classDef hot stroke-width:3px", `classDef hot stroke:${p.hot},stroke-width:3px`);
+ }
+ const ids = new Set([...src.matchAll(/^class (\w+)/gm)].map(m => m[1]));
+ const lines = [];
+ if (name !== "target" && name !== "frontend" && name !== "shell") {
+  for (const id of ids) {
+   const s = STATE.includes(id), k = DISK.includes(id);
+   if (s && k) lines.push(`style ${id} stroke:${p.hot},stroke-width:3px,stroke-dasharray:6 3`);
+   else if (s) lines.push(`style ${id} stroke:${p.hot},stroke-width:3px`);
+   else if (k) lines.push(`style ${id} stroke:${p.disk},stroke-width:2px,stroke-dasharray:6 3`);
+  }
+ }
+ return src + "\n" + lines.join("\n");
+};
+
+let lib = null, n = 0;
+const cache = {};
+const init = d => {
+ const p = palette(d);
+ lib.initialize({startOnLoad:false, securityLevel:"strict", theme:"base",
+  themeVariables:{darkMode:d, background:p.bg, primaryColor:p.box, primaryTextColor:p.ink, primaryBorderColor:p.line,
+   lineColor:p.line, secondaryColor:p.bg, tertiaryColor:p.bg, clusterBkg:p.bg, clusterBorder:p.line, edgeLabelBackground:p.bg,
+   fontFamily:"Libre Franklin, system-ui, sans-serif", fontSize:"14px"},
+  class:{useMaxWidth:true}, flowchart:{useMaxWidth:true, curve:"basis"}});
+ return p;
+};
+
+async function draw(name) {
+ const box = $("#d-" + name);
+ if (!box) return;
+ if (!lib) { box.textContent = "The diagram library did not load. The Mermaid source below has the full diagram."; return; }
+ const d = dark(), k = name + (d ? ":d" : ":l");
+ if (box.dataset.k === k) return;
+ try {
+  if (!cache[k]) {
+   const p = init(d);
+   const {svg} = await lib.render("m" + (n++), styled(name, D[name], p));
+   cache[k] = svg;
+  }
+  box.innerHTML = cache[k];
+  box.classList.remove("wait");
+  box.dataset.k = k;
+  const svg = $("svg", box);
+  if (svg) { svg.setAttribute("role", "img"); svg.setAttribute("aria-label", VIEWS.find(v => v.d === name)?.cap || name); }
+  if (svg) { svg.dataset.mw = svg.style.maxWidth; svg.style.maxWidth = "none"; svg.style.width = svg.viewBox.baseVal.width + "px"; }
+  const b = $(`[data-fit="${name}"]`);
+  if (b) b.textContent = "Fit to width";
+ } catch (e) {
+  box.textContent = "This diagram could not be drawn: " + (e && e.message || e);
+ }
+}
+
+function show() {
+ const id = (location.hash || "#overview").slice(1);
+ const v = VIEWS.find(x => x.id === id) || VIEWS[0];
+ for (const x of VIEWS) {
+  $("#v-" + x.id).classList.toggle("on", x === v);
+  $("#t-" + x.id).setAttribute("aria-current", String(x === v));
+ }
+ $("#t-" + v.id).scrollIntoView({block:"nearest", inline:"nearest"});
+ if (v.d) draw(v.d);
+}
+
+document.addEventListener("click", async e => {
+ const f = e.target.closest("[data-fit]");
+ if (f) {
+  const svg = $("svg", $("#d-" + f.dataset.fit));
+  if (!svg) return;
+  const full = f.textContent === "Actual size";
+  if (full) { svg.style.maxWidth = "none"; svg.style.width = svg.viewBox.baseVal.width + "px"; }
+  else { svg.style.width = ""; svg.style.maxWidth = svg.dataset.mw || ""; }
+  f.textContent = full ? "Fit to width" : "Actual size";
+ }
+ const c = e.target.closest("[data-copy]");
+ if (c) {
+  try { await navigator.clipboard.writeText(D[c.dataset.copy]); c.textContent = "Copied"; }
+  catch { c.textContent = "Copy failed: open the source below"; }
+  setTimeout(() => c.textContent = "Copy Mermaid", 1800);
+ }
+});
+
+const redraw = () => { for (const v of VIEWS) { const b = $("#d-" + v.d); if (b) b.dataset.k = ""; } show(); };
+addEventListener("hashchange", show);
+new MutationObserver(redraw).observe(document.documentElement, {attributes:true, attributeFilter:["data-theme"]});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+
+lib = window.mermaid || null;
+show();
+}
+</script>
+</body>
+</html>

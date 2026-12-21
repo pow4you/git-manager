@@ -6,7 +6,6 @@
 import { GitMergeIcon, GitPullRequestArrowIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
-import { useSettingsStore } from "@/stores/settings";
 import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
@@ -15,10 +14,11 @@ import ConflictFiles from "../shared/ConflictFiles.vue";
 import DialogField from "../shared/DialogField.vue";
 import DialogSelect from "../shared/DialogSelect.vue";
 import { provideSync } from "./sync";
+import { useAppVM } from "@/viewmodels/app";
 
 const props = defineProps<{ request: DialogRequest<"sync"> }>();
 const s = provideSync(props.request);
-const settings = useSettingsStore();
+const settings = useAppVM();
 const COMMAND = "mt-8 font-mono text-12 text-muted [overflow-wrap:anywhere]";
 </script>
 

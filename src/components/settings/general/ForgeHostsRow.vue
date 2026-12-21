@@ -5,16 +5,17 @@ import { PlusIcon, XIcon } from "@lucide/vue";
 import { computed, ref } from "vue";
 import type { ForgeKind } from "@/api";
 import { t } from "@/i18n";
-import { useSettingsStore } from "@/stores/settings";
-import { useSettingsFormStore } from "@/stores/settingsForm";
+
+
 import SettingHint from "../fields/SettingHint.vue";
 import SettingRow from "../fields/SettingRow.vue";
 import SettingSelect from "../fields/SettingSelect.vue";
 import Button from "@/components/ui/Button.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
+import { useAppVM } from "@/viewmodels/app";
 
-const form = useSettingsFormStore();
-const settings = useSettingsStore();
+const form = useAppVM().form;
+const settings = useAppVM();
 const KINDS: { kind: ForgeKind; label: string }[] = [
   { kind: "github", label: "GitHub" },
   { kind: "gitlab", label: "GitLab" },

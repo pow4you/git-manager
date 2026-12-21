@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Box: clean up branches: which are offered (merged into the base, or stale after so many days,
+// Box: clean up branches: which are offered (merged into the base or their parent branch, or stale after so many days,
 // with a link to change the days in Settings), then the choice, local and remote, and the
 // commands for the chosen ones (with a warning when some are remote). After deleting, what
 // happened to each branch, what git said, with Restore, and how restoring works.

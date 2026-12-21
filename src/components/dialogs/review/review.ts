@@ -1,16 +1,19 @@
 import { computed, reactive, ref, watch } from "vue";
 import type { Block, BlockLine, CommitPlan, LaneChoice, PlannedCommit } from "@/api";
-import { api, errorText } from "@/api";
+import { freeName } from "@/branchNames";
 import { startDrag, type DropDetail } from "@/drag";
 import { t } from "@/i18n";
+import { newest } from "@/newest";
 import { defaultWindow, segments, spread } from "@/spread";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useOperationsStore } from "@/stores/operations";
-import { useRepoStore } from "@/stores/repo";
-import { useReposStore } from "@/stores/repos";
 import { formatWhen, offsetAt, toDateInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { useChangesVM } from "@/viewmodels/changes";
+import { useBranchesVM } from "@/viewmodels/branches";
+import { errorText } from "@/format";
+import { useRewriteVM } from "@/viewmodels/rewrite";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 /** Some or all lines of one block, in one commit. Whole blocks have no line ids. */
 export interface Card {
@@ -63,12 +66,11 @@ export const folder = (path: string) => {
  * in parts; every commit stays on the branch then, and the reshape's Abort covers it.
  */
 function create(request: DialogRequest<"review">) {
-  const repoStore = useRepoStore();
-  const repoPath = useReposStore().current?.path ?? "";
+  const repoPath = useRepositoriesVM().current?.path ?? "";
   const plan = request.plan as CommitPlan;
   /** The checked-out branch, null when detached. */
-  const branch = repoStore.branchInfo?.head ?? repoStore.op?.branch ?? null;
-  const splitting = !!repoStore.op?.split;
+  const branch = useBranchesVM().branchInfo?.head ?? useRewriteVM().op?.branch ?? null;
+  const splitting = !!useRewriteVM().op?.split;
   const dialogs = useDialogsStore();
   const close = () => dialogs.close(request);
 
@@ -258,20 +260,14 @@ function create(request: DialogRequest<"review">) {
     groups.value = groups.value.filter((g) => g.id !== id);
   }
 
-  function uniqueName(name: string): string {
-    const taken = new Set(lanes.value.map((l) => l.branch));
-    if (!taken.has(name)) return name;
-    let i = 2;
-    while (taken.has(`${name}-${i}`)) i++;
-    return `${name}-${i}`;
-  }
+  const uniqueName = (name: string) => freeName(name, [...useBranchesVM().localBranches, ...lanes.value.map((l) => l.branch)]);
 
   /** Put a commit on another lane (last there), or on a new branch named after it. */
   async function setLane(g: Group, value: string) {
     let lane: number;
     if (value === "new") {
       const like = lanes.value.find((l) => l.kind === "new");
-      const name = await api.branchNameFor(repoPath, g.summary.trim() || "Update files").catch(() => "feat/new-branch");
+      const name = await useBranchesVM().nameFor(repoPath, g.summary.trim() || "Update files").catch(() => "feat/new-branch");
       lane = nextLane++;
       lanes.value.push({
         id: lane,
@@ -434,7 +430,7 @@ function create(request: DialogRequest<"review">) {
         continue;
       }
       try {
-        const s = await api.commitPlanMessage(repoPath, ids);
+        const s = await useChangesVM().plan.message(repoPath, ids);
         if (!g.auto || suggestedFor.get(g.id) !== key) continue;
         g.summary = s.summary;
         g.description = s.description;
@@ -459,7 +455,35 @@ function create(request: DialogRequest<"review">) {
   /** Lanes other than the checked-out branch that get commits. */
   const otherLanes = computed(() => shownLanes.value.filter((l) => l.id !== HERE && filled.value.some((g) => g.lane === l.id)));
   const newLanes = computed(() => otherLanes.value.filter((l) => l.kind === "new"));
-  const badName = computed(() => newLanes.value.find((l) => !l.branch.trim() || l.branch.trim() === branch));
+  // The new branches' names are checked shortly after every change, as in New branch.
+  const nameProblems = ref(new Map<number, string>());
+  const checkingNames = ref(false);
+  let nameTimer: ReturnType<typeof setTimeout> | undefined;
+  const nameToken = newest();
+  watch(
+    () => JSON.stringify(newLanes.value.map((l) => [l.id, l.branch.trim()])),
+    () => {
+      clearTimeout(nameTimer);
+      const list = newLanes.value.map((l) => ({ id: l.id, name: l.branch.trim() }));
+      const mine = nameToken.begin();
+      checkingNames.value = list.length > 0;
+      if (!list.length) {
+        nameProblems.value = new Map();
+        return;
+      }
+      nameTimer = setTimeout(async () => {
+        // A check that fails finds nothing: Confirm checks the names again.
+        const found = await useBranchesVM()
+          .nameProblems(repoPath, list.map((l) => l.name))
+          .catch(() => []);
+        if (!mine()) return;
+        nameProblems.value = new Map(list.flatMap((l, i) => (found[i] ? [[l.id, found[i]] as const] : [])));
+        checkingNames.value = false;
+      }, 150);
+    },
+    { immediate: true },
+  );
+  const nameProblem = (lane: LaneState) => nameProblems.value.get(lane.id) ?? null;
   /** Merge the new branches back into the checked-out one, so the files keep every change. */
   const mergeBack = ref(false);
   const stays = computed(() => filled.value.some((g) => g.lane === HERE) || outCards.value.length > 0);
@@ -520,12 +544,13 @@ function create(request: DialogRequest<"review">) {
   /** Why Confirm cannot be pressed, or what it does. */
   const confirmTitle = computed(() => {
     if (missingMessage.value) return t("dialogs.review.needSummary");
-    if (badName.value) return t("dialogs.review.needName");
+    const [badName] = nameProblems.value.values();
+    if (badName) return badName;
     if (warnings.value) return t("dialogs.review.fixWarnings");
     return t("dialogs.review.writeAll");
   });
   /** Confirm anyway can write it despite warnings. */
-  const canWrite = computed(() => !busy.value && filled.value.length > 0 && !missingMessage.value && !staggerError.value && !badName.value);
+  const canWrite = computed(() => !busy.value && filled.value.length > 0 && !missingMessage.value && !staggerError.value && !checkingNames.value && !nameProblems.value.size);
 
   async function confirm() {
     await run(async () => {
@@ -542,9 +567,9 @@ function create(request: DialogRequest<"review">) {
           ...(time ? { time, offset: offsetAt(time) } : {}),
         };
       });
-      const message = await api.commitPlanApply(repoPath, commits, laneChoices, mergeBack.value);
+      const message = await useChangesVM().plan.apply(repoPath, commits, laneChoices, mergeBack.value);
       close();
-      await useOperationsStore().committed(message);
+      await useRewriteVM().committed(message);
     });
   }
 
@@ -590,6 +615,7 @@ function create(request: DialogRequest<"review">) {
     resetMessage,
     otherLanes,
     newLanes,
+    nameProblem,
     mergeBack,
     leaveNote,
     laneLine,
