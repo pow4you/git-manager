@@ -17,15 +17,13 @@
 //! made, and can be applied again while every ref is still where Undo left it. A new operation
 //! clears the list.
 
-use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use crate::git;
-use crate::git::rev;
-use crate::repo_state::{current_branch, ensure_idle, now, read_json, state_dir, write_json};
+use crate::core::repo_ctx::RepoCtx;
+use crate::repo_state::{current_branch, ensure_idle, now, read_json, write_json};
 
 /// How many operations the undo log keeps.
 const MAX_ENTRIES: usize = 20;
@@ -77,19 +75,19 @@ impl RefChange {
 /// Moves refs in one `git update-ref --stdin` transaction. Each ref moves only from its
 /// `before` value, so nothing moves at all when any of them moved since it was read. The reflog
 /// says `git-manager: <label>`. Records nothing: see [`move_refs`].
-pub fn apply(repo: &Path, label: &str, changes: &[RefChange]) -> Result<(), String> {
+pub fn apply(ctx: &RepoCtx, label: &str, changes: &[RefChange]) -> Result<(), String> {
     let script: String = changes.iter().filter_map(RefChange::line).collect();
     if script.is_empty() {
         return Ok(());
     }
     let reflog = format!("git-manager: {label}");
-    git::run_with_input(repo, &["update-ref", "-m", &reflog, "--stdin"], script.as_bytes()).map(|_| ())
+    ctx.run_with_input(&["update-ref", "-m", &reflog, "--stdin"], script.as_bytes()).map(|_| ())
 }
 
 /// Moves the refs as one undo step: the entry is written first ([`intend`]), so it cannot be lost.
-pub fn move_refs(repo: &Path, label: &str, changes: Vec<RefChange>) -> Result<(), String> {
-    let intent = intend(repo, label, &changes)?;
-    let moved = apply(repo, label, &changes);
+pub fn move_refs(ctx: &RepoCtx, label: &str, changes: Vec<RefChange>) -> Result<(), String> {
+    let intent = intend(ctx, label, &changes)?;
+    let moved = apply(ctx, label, &changes);
     intent.done()?;
     moved
 }
@@ -107,22 +105,22 @@ fn running() -> std::sync::MutexGuard<'static, Vec<String>> {
 /// or not that worked; if the app stops first, the next read of the log settles the entry.
 #[must_use = "call done() once the refs have moved"]
 pub struct Intent {
-    repo: PathBuf,
+    ctx: RepoCtx,
     id: String,
 }
 
 impl Intent {
     /// Settle the entry: refs that did not move leave it, and it goes if none moved.
     pub fn done(self) -> Result<(), String> {
-        let mut log = load(&self.repo);
+        let mut log = load(&self.ctx);
         let Some(i) = log.iter().position(|e| e.id == self.id) else {
             return Ok(());
         };
-        if !resolve(&self.repo, &mut log[i]) {
+        if !resolve(&self.ctx, &mut log[i]) {
             let e = log.remove(i);
-            drop_backups(&self.repo, &e);
+            drop_backups(&self.ctx, &e);
         }
-        save(&self.repo, &log)
+        save(&self.ctx, &log)
     }
 }
 
@@ -133,25 +131,25 @@ impl Drop for Intent {
 }
 
 /// Write the undo entry for `changes` before moving them; see [`Intent`].
-pub fn intend(repo: &Path, label: &str, changes: &[RefChange]) -> Result<Intent, String> {
-    intend_entry(repo, label, changes.to_vec(), false, None)
+pub fn intend(ctx: &RepoCtx, label: &str, changes: &[RefChange]) -> Result<Intent, String> {
+    intend_entry(ctx, label, changes.to_vec(), false, None)
 }
 
 /// [`intend`] for an operation that moves the checked-out branch like `reset --mixed` (the work
 /// tree keeps its changes), along with other refs such as new branches.
-pub fn intend_mixed(repo: &Path, label: &str, changes: &[RefChange]) -> Result<Intent, String> {
-    intend_entry(repo, label, changes.to_vec(), true, None)
+pub fn intend_mixed(ctx: &RepoCtx, label: &str, changes: &[RefChange]) -> Result<Intent, String> {
+    intend_entry(ctx, label, changes.to_vec(), true, None)
 }
 
 /// [`intend`] for an operation that takes some committed changes out of the work tree: undoing it
 /// brings the checked-out branch back through `via` (which holds every change) and then to where
 /// it was, so all of the changes are uncommitted again.
-pub fn intend_via(repo: &Path, label: &str, changes: &[RefChange], via: &str) -> Result<Intent, String> {
-    intend_entry(repo, label, changes.to_vec(), true, Some(via.to_string()))
+pub fn intend_via(ctx: &RepoCtx, label: &str, changes: &[RefChange], via: &str) -> Result<Intent, String> {
+    intend_entry(ctx, label, changes.to_vec(), true, Some(via.to_string()))
 }
 
 fn intend_entry(
-    repo: &Path,
+    ctx: &RepoCtx,
     label: &str,
     changes: Vec<RefChange>,
     mixed: bool,
@@ -160,8 +158,8 @@ fn intend_entry(
     let id = new_id();
     // Registered before it is written, so a read of the log meanwhile leaves it alone.
     running().push(id.clone());
-    let intent = Intent { repo: repo.to_path_buf(), id: id.clone() };
-    write_entry(repo, &id, label, changes, mixed, via, true, true)?;
+    let intent = Intent { ctx: ctx.clone(), id: id.clone() };
+    write_entry(ctx, &id, label, changes, mixed, via, true, true)?;
     Ok(intent)
 }
 
@@ -171,8 +169,8 @@ fn new_id() -> String {
 }
 
 /// Settle a pending entry from where its refs are now; false when none of them moved.
-fn resolve(repo: &Path, entry: &mut Entry) -> bool {
-    entry.refs.retain(|c| rev(repo, &c.name) != c.before);
+fn resolve(ctx: &RepoCtx, entry: &mut Entry) -> bool {
+    entry.refs.retain(|c| ctx.rev(&c.name) != c.before);
     entry.pending = false;
     !entry.refs.is_empty()
 }
@@ -235,8 +233,8 @@ enum AnyEntry {
 }
 
 /// Read the undo log as written, converting old entries; empty when there is none.
-fn read_log(repo: &Path) -> Vec<Entry> {
-    let Some(raw) = state_dir(repo)
+fn read_log(ctx: &RepoCtx) -> Vec<Entry> {
+    let Some(raw) = ctx.state_dir()
         .ok()
         .and_then(|d| read_json::<Vec<AnyEntry>>(&d.join("undo.json")))
     else {
@@ -261,8 +259,8 @@ fn read_log(repo: &Path) -> Vec<Entry> {
 
 /// The undo log, with pending entries of operations that are no longer running settled (and
 /// saved): the app stopped between writing one and moving its refs, or after.
-fn load(repo: &Path) -> Vec<Entry> {
-    let mut log = read_log(repo);
+fn load(ctx: &RepoCtx) -> Vec<Entry> {
+    let mut log = read_log(ctx);
     let busy = running().clone();
     let mut changed = false;
     log.retain_mut(|e| {
@@ -270,57 +268,57 @@ fn load(repo: &Path) -> Vec<Entry> {
             return true;
         }
         changed = true;
-        let keep = resolve(repo, e);
+        let keep = resolve(ctx, e);
         if !keep {
-            drop_backups(repo, e);
+            drop_backups(ctx, e);
         }
         keep
     });
     if changed {
-        let _ = save(repo, &log);
+        let _ = save(ctx, &log);
     }
     log
 }
 
 /// Write the undo log.
-fn save(repo: &Path, entries: &[Entry]) -> Result<(), String> {
-    write_json(&state_dir(repo)?.join("undo.json"), &entries)
+fn save(ctx: &RepoCtx, entries: &[Entry]) -> Result<(), String> {
+    write_json(&ctx.state_dir()?.join("undo.json"), &entries)
 }
 
 /// Delete the backup refs of an entry that leaves the log.
-fn drop_backups(repo: &Path, entry: &Entry) {
+fn drop_backups(ctx: &RepoCtx, entry: &Entry) {
     for r in &entry.backup_refs {
-        let _ = git::run(repo, &["update-ref", "-d", r]);
+        let _ = ctx.run(&["update-ref", "-d", r]);
     }
 }
 
 /// Record a finished operation. Refs that did not actually change are left out; nothing is
 /// recorded if none changed.
-pub fn record(repo: &Path, label: &str, changes: Vec<RefChange>) -> Result<(), String> {
-    record_entry(repo, label, changes, false, None)
+pub fn record(ctx: &RepoCtx, label: &str, changes: Vec<RefChange>) -> Result<(), String> {
+    record_entry(ctx, label, changes, false, None)
 }
 
 /// Record a `reset --mixed` of the checked-out branch.
-pub fn record_reset(repo: &Path, label: &str, change: RefChange) -> Result<(), String> {
-    record_entry(repo, label, vec![change], true, None)
+pub fn record_reset(ctx: &RepoCtx, label: &str, change: RefChange) -> Result<(), String> {
+    record_entry(ctx, label, vec![change], true, None)
 }
 
 /// Record an entry (see [`record`]); `mixed` and `via` describe a `reset --mixed`.
 fn record_entry(
-    repo: &Path,
+    ctx: &RepoCtx,
     label: &str,
     changes: Vec<RefChange>,
     mixed: bool,
     via: Option<String>,
 ) -> Result<(), String> {
-    write_entry(repo, &new_id(), label, changes, mixed, via, false, true)
+    write_entry(ctx, &new_id(), label, changes, mixed, via, false, true)
 }
 
 /// Write an entry with its backup refs; `pending` for one written ahead of its refs moving.
 /// `new_work` clears the redo list: a new operation, not a redo.
 #[allow(clippy::too_many_arguments)]
 fn write_entry(
-    repo: &Path,
+    ctx: &RepoCtx,
     id: &str,
     label: &str,
     changes: Vec<RefChange>,
@@ -337,23 +335,23 @@ fn write_entry(
         return Ok(());
     }
     if new_work {
-        clear_redo(repo);
+        clear_redo(ctx);
     }
     let time = now();
     let mut backup_refs = Vec::new();
     for (i, c) in refs.iter().enumerate() {
         if let Some(before) = &c.before {
             let name = format!("refs/git-manager/undo/{id}-{i}-{}", &before[..before.len().min(12)]);
-            git::run(repo, &["update-ref", &name, before])?;
+            ctx.run(&["update-ref", &name, before])?;
             backup_refs.push(name);
         }
     }
     if let Some(v) = &via {
         let name = format!("refs/git-manager/undo/{id}-via-{}", &v[..v.len().min(12)]);
-        git::run(repo, &["update-ref", &name, v])?;
+        ctx.run(&["update-ref", &name, v])?;
         backup_refs.push(name);
     }
-    let mut log = load(repo);
+    let mut log = load(ctx);
     log.push(Entry {
         label: label.to_string(),
         time,
@@ -366,9 +364,9 @@ fn write_entry(
     });
     while log.len() > MAX_ENTRIES {
         let old = log.remove(0);
-        drop_backups(repo, &old);
+        drop_backups(ctx, &old);
     }
-    save(repo, &log)
+    save(ctx, &log)
 }
 
 /// A branch name without `refs/heads/`.
@@ -377,10 +375,10 @@ fn short(name: &str) -> &str {
 }
 
 /// Why the newest entry cannot be undone right now, if it cannot.
-fn blocker(repo: &Path, entry: &Entry) -> Option<String> {
-    let head = current_branch(repo).ok().map(|b| format!("refs/heads/{b}"));
+fn blocker(ctx: &RepoCtx, entry: &Entry) -> Option<String> {
+    let head = current_branch(ctx).ok().map(|b| format!("refs/heads/{b}"));
     for c in &entry.refs {
-        if rev(repo, &c.name) != c.after {
+        if ctx.rev(&c.name) != c.after {
             return Some(format!(
                 "{} has changed since \"{}\"; undoing now would lose that work.",
                 short(&c.name),
@@ -388,7 +386,7 @@ fn blocker(repo: &Path, entry: &Entry) -> Option<String> {
             ));
         }
         if let Some(branch) = c.name.strip_prefix("refs/heads/")
-            && let Some(w) = crate::services::worktrees::checked_out_elsewhere(&crate::core::repo_ctx::RepoCtx::open(repo), branch)
+            && let Some(w) = crate::services::worktrees::checked_out_elsewhere(ctx, branch)
         {
             return Some(format!(
                 "{branch} is checked out in the worktree {}; undo it there.",
@@ -406,24 +404,24 @@ fn blocker(repo: &Path, entry: &Entry) -> Option<String> {
 }
 
 /// Label of the operation Undo would revert, while it can still be undone.
-pub fn last_label(repo: &Path) -> Option<String> {
-    let log = load(repo);
+pub fn last_label(ctx: &RepoCtx) -> Option<String> {
+    let log = load(ctx);
     let entry = log.last()?;
-    (!entry.pending && blocker(repo, entry).is_none()).then(|| entry.label.clone())
+    (!entry.pending && blocker(ctx, entry).is_none()).then(|| entry.label.clone())
 }
 
 /// Put every ref of the newest operation back where it was.
-pub fn undo_last(repo: &Path) -> Result<String, String> {
-    ensure_idle(repo)?;
-    let mut log = load(repo);
+pub fn undo_last(ctx: &RepoCtx) -> Result<String, String> {
+    ensure_idle(ctx)?;
+    let mut log = load(ctx);
     let entry = log.last().cloned().ok_or("Nothing to undo.")?;
     if entry.pending {
         return Err(format!("\"{}\" is still running.", entry.label));
     }
-    if let Some(why) = blocker(repo, &entry) {
+    if let Some(why) = blocker(ctx, &entry) {
         return Err(why);
     }
-    let head = current_branch(repo).ok().map(|b| format!("refs/heads/{b}"));
+    let head = current_branch(ctx).ok().map(|b| format!("refs/heads/{b}"));
     // The checked-out branch goes through `reset --keep`, which refuses rather than overwrite
     // uncommitted changes; do it first so a refusal leaves everything untouched.
     if let Some(c) = entry
@@ -433,10 +431,10 @@ pub fn undo_last(repo: &Path) -> Result<String, String> {
         && let Some(before) = &c.before
     {
         if let Some(v) = &entry.via {
-            git::run(repo, &["reset", "--keep", "-q", v])?;
+            ctx.run(&["reset", "--keep", "-q", v])?;
         }
         let mode = if entry.mixed { "--mixed" } else { "--keep" };
-        git::run(repo, &["reset", mode, "-q", before])?;
+        ctx.run(&["reset", mode, "-q", before])?;
     }
     let back: Vec<RefChange> = entry
         .refs
@@ -444,10 +442,10 @@ pub fn undo_last(repo: &Path) -> Result<String, String> {
         .filter(|c| head.as_deref() != Some(c.name.as_str()))
         .map(RefChange::reversed)
         .collect();
-    apply(repo, &format!("undo {}", entry.label), &back)?;
+    apply(ctx, &format!("undo {}", entry.label), &back)?;
     log.pop();
-    drop_backups(repo, &entry);
-    save(repo, &log)?;
+    drop_backups(ctx, &entry);
+    save(ctx, &log)?;
     // Redo needs the commits the operation made; nothing else may keep them now.
     let id = new_id();
     let mut redo = entry.clone();
@@ -455,77 +453,77 @@ pub fn undo_last(repo: &Path) -> Result<String, String> {
     for (i, c) in entry.refs.iter().enumerate() {
         if let Some(after) = &c.after {
             let name = format!("refs/git-manager/redo/{id}-{i}-{}", &after[..after.len().min(12)]);
-            if git::run(repo, &["update-ref", &name, after]).is_ok() {
+            if ctx.run(&["update-ref", &name, after]).is_ok() {
                 redo.backup_refs.push(name);
             }
         }
     }
-    let mut list = load_redo(repo);
+    let mut list = load_redo(ctx);
     list.push(redo);
     while list.len() > MAX_ENTRIES {
         let old = list.remove(0);
-        drop_backups(repo, &old);
+        drop_backups(ctx, &old);
     }
-    let _ = save_redo(repo, &list);
+    let _ = save_redo(ctx, &list);
     Ok(format!("Undid \"{}\"", entry.label))
 }
 
 /// Operations undone, newest last.
-fn load_redo(repo: &Path) -> Vec<Entry> {
-    state_dir(repo)
+fn load_redo(ctx: &RepoCtx) -> Vec<Entry> {
+    ctx.state_dir()
         .ok()
         .and_then(|d| read_json::<Vec<Entry>>(&d.join("redo.json")))
         .unwrap_or_default()
 }
 
-fn save_redo(repo: &Path, entries: &[Entry]) -> Result<(), String> {
-    write_json(&state_dir(repo)?.join("redo.json"), &entries)
+fn save_redo(ctx: &RepoCtx, entries: &[Entry]) -> Result<(), String> {
+    write_json(&ctx.state_dir()?.join("redo.json"), &entries)
 }
 
 /// Forget the redo list: a new operation started from here.
-fn clear_redo(repo: &Path) {
-    let list = load_redo(repo);
+fn clear_redo(ctx: &RepoCtx) {
+    let list = load_redo(ctx);
     if list.is_empty() {
         return;
     }
     for e in &list {
-        drop_backups(repo, e);
+        drop_backups(ctx, e);
     }
-    let _ = save_redo(repo, &[]);
+    let _ = save_redo(ctx, &[]);
 }
 
 /// The redo list, tidied: an undone operation whose refs are already back at their redone
 /// values (a pull brought the merge back, say) leaves it, and once a ref has moved anywhere else
 /// (a commit from the terminal, an older build of this app that does not know the list) nothing
 /// on it can be redone safely, so the whole list goes, as when new work starts here.
-fn redo_list(repo: &Path) -> Vec<Entry> {
-    let mut list = load_redo(repo);
+fn redo_list(ctx: &RepoCtx) -> Vec<Entry> {
+    let mut list = load_redo(ctx);
     let before = list.len();
     while let Some(top) = list.last() {
-        let at: Vec<Option<String>> = top.refs.iter().map(|c| rev(repo, &c.name)).collect();
+        let at: Vec<Option<String>> = top.refs.iter().map(|c| ctx.rev(&c.name)).collect();
         if top.refs.iter().zip(&at).all(|(c, a)| *a == c.before) {
             break;
         }
         if top.refs.iter().zip(&at).all(|(c, a)| *a == c.after) {
             let done = list.pop().expect("checked above");
-            drop_backups(repo, &done);
+            drop_backups(ctx, &done);
             continue;
         }
         for e in list.drain(..) {
-            drop_backups(repo, &e);
+            drop_backups(ctx, &e);
         }
     }
     if list.len() != before {
-        let _ = save_redo(repo, &list);
+        let _ = save_redo(ctx, &list);
     }
     list
 }
 
 /// Why the newest undone operation cannot be redone right now, if it cannot.
-fn redo_blocker(repo: &Path, entry: &Entry) -> Option<String> {
-    let head = current_branch(repo).ok().map(|b| format!("refs/heads/{b}"));
+fn redo_blocker(ctx: &RepoCtx, entry: &Entry) -> Option<String> {
+    let head = current_branch(ctx).ok().map(|b| format!("refs/heads/{b}"));
     for c in &entry.refs {
-        if rev(repo, &c.name) != c.before {
+        if ctx.rev(&c.name) != c.before {
             return Some(format!(
                 "{} has changed since \"{}\" was undone; redoing now would lose that work.",
                 short(&c.name),
@@ -533,7 +531,7 @@ fn redo_blocker(repo: &Path, entry: &Entry) -> Option<String> {
             ));
         }
         if let Some(branch) = c.name.strip_prefix("refs/heads/")
-            && let Some(w) = crate::services::worktrees::checked_out_elsewhere(&crate::core::repo_ctx::RepoCtx::open(repo), branch)
+            && let Some(w) = crate::services::worktrees::checked_out_elsewhere(ctx, branch)
         {
             return Some(format!("{branch} is checked out in the worktree {}; redo it there.", w.path));
         }
@@ -548,44 +546,44 @@ fn redo_blocker(repo: &Path, entry: &Entry) -> Option<String> {
 }
 
 /// Label of the operation Redo would apply again, while it can.
-pub fn redo_label(repo: &Path) -> Option<String> {
-    let list = redo_list(repo);
+pub fn redo_label(ctx: &RepoCtx) -> Option<String> {
+    let list = redo_list(ctx);
     let entry = list.last()?;
-    redo_blocker(repo, entry).is_none().then(|| entry.label.clone())
+    redo_blocker(ctx, entry).is_none().then(|| entry.label.clone())
 }
 
 /// Apply the newest undone operation again. Its entry goes back to the undo log first, so it
 /// can be undone again.
-pub fn redo_last(repo: &Path) -> Result<String, String> {
-    ensure_idle(repo)?;
-    let mut list = redo_list(repo);
+pub fn redo_last(ctx: &RepoCtx) -> Result<String, String> {
+    ensure_idle(ctx)?;
+    let mut list = redo_list(ctx);
     let entry = list.last().cloned().ok_or("Nothing to redo.")?;
-    if let Some(why) = redo_blocker(repo, &entry) {
+    if let Some(why) = redo_blocker(ctx, &entry) {
         return Err(why);
     }
     let id = new_id();
     running().push(id.clone());
-    let intent = Intent { repo: repo.to_path_buf(), id: id.clone() };
-    write_entry(repo, &id, &entry.label, entry.refs.clone(), entry.mixed, entry.via.clone(), true, false)?;
-    let head = current_branch(repo).ok().map(|b| format!("refs/heads/{b}"));
+    let intent = Intent { ctx: ctx.clone(), id: id.clone() };
+    write_entry(ctx, &id, &entry.label, entry.refs.clone(), entry.mixed, entry.via.clone(), true, false)?;
+    let head = current_branch(ctx).ok().map(|b| format!("refs/heads/{b}"));
     // The checked-out branch first, as Undo does: `reset --keep` refuses rather than overwrite.
     if let Some(c) = entry.refs.iter().find(|c| head.as_deref() == Some(c.name.as_str()))
         && let Some(after) = &c.after
     {
         let mode = if entry.mixed { "--mixed" } else { "--keep" };
-        if let Err(e) = git::run(repo, &["reset", mode, "-q", after]) {
+        if let Err(e) = ctx.run(&["reset", mode, "-q", after]) {
             let _ = intent.done();
             return Err(e);
         }
     }
     let again: Vec<RefChange> =
         entry.refs.iter().filter(|c| head.as_deref() != Some(c.name.as_str())).cloned().collect();
-    let applied = apply(repo, &format!("redo {}", entry.label), &again);
+    let applied = apply(ctx, &format!("redo {}", entry.label), &again);
     intent.done()?;
     applied?;
     list.pop();
-    drop_backups(repo, &entry);
-    save_redo(repo, &list)?;
+    drop_backups(ctx, &entry);
+    save_redo(ctx, &list)?;
     Ok(format!("Redid \"{}\"", entry.label))
 }
 
@@ -617,77 +615,83 @@ mod tests {
     #[test]
     fn an_entry_written_ahead_is_kept_when_the_app_stops_after_the_refs_moved() {
         let (dir, first, second) = repo("after");
-        let intent = intend(&dir, "Move side", &[side(&first, &second)]).unwrap();
-        apply(&dir, "Move side", &[side(&first, &second)]).unwrap();
+        let ctx = RepoCtx::open(&dir);
+        let intent = intend(&ctx, "Move side", &[side(&first, &second)]).unwrap();
+        apply(&ctx, "Move side", &[side(&first, &second)]).unwrap();
         drop(intent); // the app stops before done()
-        assert_eq!(last_label(&dir).as_deref(), Some("Move side"));
-        assert!(!read_log(&dir)[0].pending, "settled on the first read");
-        undo_last(&dir).unwrap();
-        assert_eq!(rev(&dir, "refs/heads/side"), Some(first));
+        assert_eq!(last_label(&ctx).as_deref(), Some("Move side"));
+        assert!(!read_log(&ctx)[0].pending, "settled on the first read");
+        undo_last(&ctx).unwrap();
+        assert_eq!(ctx.rev("refs/heads/side"), Some(first));
     }
 
     #[test]
     fn an_entry_written_ahead_goes_when_nothing_moved() {
         let (dir, first, second) = repo("before");
-        let intent = intend(&dir, "Move side", &[side(&first, &second)]).unwrap();
+        let ctx = RepoCtx::open(&dir);
+        let intent = intend(&ctx, "Move side", &[side(&first, &second)]).unwrap();
         assert!(!sh(&dir, &["for-each-ref", "refs/git-manager/undo"]).is_empty(), "the backup ref comes first");
         drop(intent); // the app stops before moving anything
-        assert_eq!(last_label(&dir), None);
-        assert!(read_log(&dir).is_empty());
+        assert_eq!(last_label(&ctx), None);
+        assert!(read_log(&ctx).is_empty());
         assert!(sh(&dir, &["for-each-ref", "refs/git-manager/undo"]).is_empty(), "its backup ref goes too");
     }
 
     #[test]
     fn a_half_done_operation_keeps_only_what_moved() {
         let (dir, first, second) = repo("half");
+        let ctx = RepoCtx::open(&dir);
         let other = RefChange::branch("other", Some(first.clone()), Some(second.clone()));
-        let intent = intend(&dir, "Move both", &[side(&first, &second), other]).unwrap();
-        apply(&dir, "Move side", &[side(&first, &second)]).unwrap();
+        let intent = intend(&ctx, "Move both", &[side(&first, &second), other]).unwrap();
+        apply(&ctx, "Move side", &[side(&first, &second)]).unwrap();
         intent.done().unwrap();
-        let log = read_log(&dir);
+        let log = read_log(&ctx);
         assert_eq!(log[0].refs, vec![side(&first, &second)]);
-        undo_last(&dir).unwrap();
-        assert_eq!(rev(&dir, "refs/heads/side"), Some(first));
+        undo_last(&ctx).unwrap();
+        assert_eq!(ctx.rev("refs/heads/side"), Some(first));
     }
 
     #[test]
     fn a_running_operation_is_left_alone_and_cannot_be_undone_yet() {
         let (dir, first, second) = repo("running");
-        let intent = intend(&dir, "Move side", &[side(&first, &second)]).unwrap();
-        assert_eq!(last_label(&dir), None, "a read meanwhile does not settle it");
-        assert!(read_log(&dir)[0].pending);
-        assert!(undo_last(&dir).unwrap_err().contains("still running"));
-        apply(&dir, "Move side", &[side(&first, &second)]).unwrap();
+        let ctx = RepoCtx::open(&dir);
+        let intent = intend(&ctx, "Move side", &[side(&first, &second)]).unwrap();
+        assert_eq!(last_label(&ctx), None, "a read meanwhile does not settle it");
+        assert!(read_log(&ctx)[0].pending);
+        assert!(undo_last(&ctx).unwrap_err().contains("still running"));
+        apply(&ctx, "Move side", &[side(&first, &second)]).unwrap();
         intent.done().unwrap();
-        assert_eq!(last_label(&dir).as_deref(), Some("Move side"));
+        assert_eq!(last_label(&ctx).as_deref(), Some("Move side"));
     }
 
     #[test]
     fn redo_applies_an_undone_operation_again_until_something_new_happens() {
         let (dir, first, second) = repo("redo");
-        move_refs(&dir, "Move side", vec![side(&first, &second)]).unwrap();
-        undo_last(&dir).unwrap();
-        assert_eq!(redo_label(&dir).as_deref(), Some("Move side"));
-        redo_last(&dir).unwrap();
-        assert_eq!(rev(&dir, "refs/heads/side"), Some(second.clone()));
-        assert_eq!(redo_label(&dir), None);
-        assert_eq!(last_label(&dir).as_deref(), Some("Move side"), "a redo can be undone again");
-        undo_last(&dir).unwrap();
+        let ctx = RepoCtx::open(&dir);
+        move_refs(&ctx, "Move side", vec![side(&first, &second)]).unwrap();
+        undo_last(&ctx).unwrap();
+        assert_eq!(redo_label(&ctx).as_deref(), Some("Move side"));
+        redo_last(&ctx).unwrap();
+        assert_eq!(ctx.rev("refs/heads/side"), Some(second.clone()));
+        assert_eq!(redo_label(&ctx), None);
+        assert_eq!(last_label(&ctx).as_deref(), Some("Move side"), "a redo can be undone again");
+        undo_last(&ctx).unwrap();
         let other = RefChange::branch("other", Some(first.clone()), Some(second.clone()));
-        move_refs(&dir, "Move other", vec![other]).unwrap();
-        assert_eq!(redo_label(&dir), None, "something new clears redo");
+        move_refs(&ctx, "Move other", vec![other]).unwrap();
+        assert_eq!(redo_label(&ctx), None, "something new clears redo");
     }
 
     #[test]
     fn redo_forgets_everything_once_a_branch_moved_elsewhere() {
         let (dir, first, second) = repo("redo-moved");
-        move_refs(&dir, "Move side", vec![side(&first, &second)]).unwrap();
-        undo_last(&dir).unwrap();
+        let ctx = RepoCtx::open(&dir);
+        move_refs(&ctx, "Move side", vec![side(&first, &second)]).unwrap();
+        undo_last(&ctx).unwrap();
         sh(&dir, &["switch", "-q", "side"]);
         sh(&dir, &["commit", "-q", "--allow-empty", "-m", "from the terminal"]);
-        assert_eq!(redo_label(&dir), None);
-        assert_eq!(redo_last(&dir).unwrap_err(), "Nothing to redo.");
-        assert!(load_redo(&dir).is_empty());
+        assert_eq!(redo_label(&ctx), None);
+        assert_eq!(redo_last(&ctx).unwrap_err(), "Nothing to redo.");
+        assert!(load_redo(&ctx).is_empty());
         assert_eq!(sh(&dir, &["for-each-ref", "refs/git-manager/redo/"]), "", "its commits are let go");
     }
 
@@ -695,40 +699,43 @@ mod tests {
     fn redo_drops_what_came_back_some_other_way_and_keeps_the_rest() {
         // Undo two operations, then bring the older one back by hand (a pull, say).
         let (dir, first, second) = repo("redo-back");
-        move_refs(&dir, "Move side", vec![side(&first, &second)]).unwrap();
+        let ctx = RepoCtx::open(&dir);
+        move_refs(&ctx, "Move side", vec![side(&first, &second)]).unwrap();
         let other = RefChange::branch("other", Some(first.clone()), Some(second.clone()));
-        move_refs(&dir, "Move other", vec![other]).unwrap();
-        undo_last(&dir).unwrap();
-        undo_last(&dir).unwrap();
-        assert_eq!(redo_label(&dir).as_deref(), Some("Move side"));
+        move_refs(&ctx, "Move other", vec![other]).unwrap();
+        undo_last(&ctx).unwrap();
+        undo_last(&ctx).unwrap();
+        assert_eq!(redo_label(&ctx).as_deref(), Some("Move side"));
         sh(&dir, &["branch", "-f", "side", "main"]);
-        assert_eq!(redo_label(&dir).as_deref(), Some("Move other"), "Move side is back already");
-        redo_last(&dir).unwrap();
-        assert_eq!(rev(&dir, "refs/heads/other"), Some(second));
+        assert_eq!(redo_label(&ctx).as_deref(), Some("Move other"), "Move side is back already");
+        redo_last(&ctx).unwrap();
+        assert_eq!(ctx.rev("refs/heads/other"), Some(second));
         assert_eq!(sh(&dir, &["for-each-ref", "refs/git-manager/redo/"]), "");
     }
 
     #[test]
     fn redo_keeps_the_undone_commits_alive() {
         let (dir, first, _) = repo("redo-alive");
+        let ctx = RepoCtx::open(&dir);
         // A commit on no branch: once Undo moves side off it, only the redo list holds it.
         let made = sh(&dir, &["commit-tree", "-p", &first, "-m", "made", &format!("{first}^{{tree}}")]);
-        move_refs(&dir, "Move side", vec![side(&first, &made)]).unwrap();
-        undo_last(&dir).unwrap();
+        move_refs(&ctx, "Move side", vec![side(&first, &made)]).unwrap();
+        undo_last(&ctx).unwrap();
         sh(&dir, &["reflog", "expire", "--expire=now", "--all"]);
         sh(&dir, &["gc", "-q", "--prune=now"]);
         assert_eq!(sh(&dir, &["cat-file", "-t", &made]), "commit");
-        redo_last(&dir).unwrap();
-        assert_eq!(rev(&dir, "refs/heads/side"), Some(made));
+        redo_last(&ctx).unwrap();
+        assert_eq!(ctx.rev("refs/heads/side"), Some(made));
         assert!(sh(&dir, &["for-each-ref", "refs/git-manager/redo"]).is_empty(), "its redo ref goes once redone");
     }
 
     #[test]
     fn a_deleted_branch_comes_back() {
         let (dir, first, _) = repo("delete");
-        crate::commits::delete_branch(&dir, "side").unwrap();
-        assert_eq!(rev(&dir, "refs/heads/side"), None);
-        undo_last(&dir).unwrap();
-        assert_eq!(rev(&dir, "refs/heads/side"), Some(first));
+        let ctx = RepoCtx::open(&dir);
+        crate::commits::delete_branch(&ctx, "side").unwrap();
+        assert_eq!(ctx.rev("refs/heads/side"), None);
+        undo_last(&ctx).unwrap();
+        assert_eq!(ctx.rev("refs/heads/side"), Some(first));
     }
 }

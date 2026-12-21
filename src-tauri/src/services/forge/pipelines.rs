@@ -5,9 +5,9 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::core::repo_ctx::RepoCtx;
 use super::http::Client;
 use super::{ForgeRepo, Kind, connect, github, gitlab, repo_of};
-use crate::git;
 
 /// One pipeline run (a GitHub Actions workflow run, a GitLab pipeline).
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -40,9 +40,9 @@ const PER_BRANCH: usize = 10;
 const SHOWN: usize = 15;
 
 /// The branches whose runs are shown: the checked-out one, then the default branch.
-pub fn branches(repo: &Path, default: Option<&str>) -> Vec<String> {
+pub fn branches(ctx: &RepoCtx, default: Option<&str>) -> Vec<String> {
     let mut out = Vec::new();
-    if let Some(head) = git::try_run(repo, &["symbolic-ref", "--quiet", "--short", "HEAD"]) {
+    if let Some(head) = ctx.try_run(&["symbolic-ref", "--quiet", "--short", "HEAD"]) {
         out.push(head.trim().to_string());
     }
     if let Some(d) = default
@@ -81,8 +81,8 @@ pub fn newest_first(mut all: Vec<Pipeline>) -> Vec<Pipeline> {
 }
 
 /// Run the failed jobs of a pipeline again (GitHub: `rerun-failed-jobs`, GitLab: `retry`).
-pub fn run_again(repo: &Path, id: u64) -> Result<String, String> {
-    let (fr, client) = connect(repo)?;
+pub fn run_again(ctx: &RepoCtx, id: u64) -> Result<String, String> {
+    let (fr, client) = connect(ctx)?;
     match fr.kind {
         Kind::Github => github::rerun(&client, &fr, id)?,
         Kind::Gitlab => gitlab::retry(&client, &fr, id)?,
@@ -113,21 +113,21 @@ pub struct RunChoices {
 
 /// The workflows and branches for a new pipeline, read from the work tree and the remote-tracking
 /// branches, so it needs no request.
-pub fn run_choices(repo: &Path) -> Result<RunChoices, String> {
-    let fr = repo_of(repo).ok_or("This repository is not on GitHub or GitLab.")?;
+pub fn run_choices(ctx: &RepoCtx) -> Result<RunChoices, String> {
+    let fr = repo_of(ctx).ok_or("This repository is not on GitHub or GitLab.")?;
     let workflows = match fr.kind {
-        Kind::Github => manual_workflows(&repo.join(".github").join("workflows")),
+        Kind::Github => manual_workflows(&ctx.path().join(".github").join("workflows")),
         Kind::Gitlab => Vec::new(),
     };
     let prefix = format!("refs/remotes/{}", fr.remote);
-    let refs = git::try_run(repo, &["for-each-ref", "--format=%(refname:lstrip=3)", &prefix]).unwrap_or_default();
+    let refs = ctx.try_run(&["for-each-ref", "--format=%(refname:lstrip=3)", &prefix]).unwrap_or_default();
     let branches = refs
         .lines()
         .map(str::trim)
         .filter(|b| !b.is_empty() && *b != "HEAD")
         .map(String::from)
         .collect();
-    let ci_file = fr.kind == Kind::Gitlab && repo.join(GITLAB_CI).is_file();
+    let ci_file = fr.kind == Kind::Gitlab && ctx.path().join(GITLAB_CI).is_file();
     Ok(RunChoices { workflows, branches, ci_file })
 }
 
@@ -173,20 +173,20 @@ pub const GITLAB_CI: &str = ".gitlab-ci.yml";
 /// A new pipeline file from a starter, returned as its path in the work tree: on GitHub
 /// `.github/workflows/<name>.yml` (started on push, pull requests and by hand), on GitLab
 /// `.gitlab-ci.yml`. Never overwrites a file.
-pub fn create_workflow(repo: &Path, name: &str) -> Result<String, String> {
-    let fr = repo_of(repo).ok_or("This repository is not on GitHub or GitLab.")?;
+pub fn create_workflow(ctx: &RepoCtx, name: &str) -> Result<String, String> {
+    let fr = repo_of(ctx).ok_or("This repository is not on GitHub or GitLab.")?;
     let (rel, text) = match fr.kind {
         Kind::Github => {
             let name = name.trim();
             let file = file_name(name).ok_or("Give the workflow a name.")?;
-            let default = git::try_run(repo, &["symbolic-ref", "--quiet", "--short", &format!("refs/remotes/{}/HEAD", fr.remote)])
+            let default = ctx.try_run(&["symbolic-ref", "--quiet", "--short", &format!("refs/remotes/{}/HEAD", fr.remote)])
                 .and_then(|r| r.trim().split_once('/').map(|(_, b)| b.to_string()))
                 .unwrap_or_else(|| "main".into());
             (format!(".github/workflows/{file}"), github_starter(name, &default))
         }
         Kind::Gitlab => (GITLAB_CI.to_string(), GITLAB_STARTER.to_string()),
     };
-    let path = repo.join(&rel);
+    let path = ctx.path().join(&rel);
     if path.exists() {
         return Err(format!("{rel} already exists."));
     }
@@ -221,8 +221,8 @@ const GITLAB_STARTER: &str = "stages: [build, test]\n\nbuild:\n  stage: build\n 
 
 /// Start a pipeline on `branch`: GitHub runs `workflow` (a file in `.github/workflows`), GitLab
 /// the project's pipeline.
-pub fn run_new(repo: &Path, workflow: Option<&str>, branch: &str) -> Result<String, String> {
-    let (fr, client) = connect(repo)?;
+pub fn run_new(ctx: &RepoCtx, workflow: Option<&str>, branch: &str) -> Result<String, String> {
+    let (fr, client) = connect(ctx)?;
     match fr.kind {
         Kind::Github => {
             let file = workflow.ok_or("Choose a workflow.")?;

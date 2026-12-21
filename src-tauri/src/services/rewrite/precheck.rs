@@ -10,12 +10,10 @@
 //! A step after a conflict cannot be checked, since its starting point depends on how the
 //! conflict is resolved, so every check stops at the first one.
 
-use std::path::Path;
 
 use serde::Serialize;
 
-use crate::git;
-use crate::git::{rev, subject};
+use crate::core::repo_ctx::RepoCtx;
 use crate::reshape::Step;
 use crate::resplit::{merge_trees, pick};
 
@@ -56,26 +54,26 @@ pub struct CommitTargetCheck {
 
 
 /// The full hash of a commit, or an error naming what did not resolve.
-fn commit(repo: &Path, what: &str) -> Result<String, String> {
-    rev(repo, &format!("{what}^{{commit}}")).ok_or_else(|| format!("{what} is not a commit."))
+fn commit(ctx: &RepoCtx, what: &str) -> Result<String, String> {
+    ctx.rev(&format!("{what}^{{commit}}")).ok_or_else(|| format!("{what} is not a commit."))
 }
 
 /// The parents of a commit.
-fn parents(repo: &Path, hash: &str) -> Result<Vec<String>, String> {
-    let out = git::run(repo, &["rev-list", "--parents", "-n", "1", hash])?;
+fn parents(ctx: &RepoCtx, hash: &str) -> Result<Vec<String>, String> {
+    let out = ctx.run(&["rev-list", "--parents", "-n", "1", hash])?;
     Ok(out.split_whitespace().skip(1).map(str::to_string).collect())
 }
 
 /// Apply `hashes` one after another onto `onto`; the first that conflicts, if any.
-fn replay(repo: &Path, hashes: &[String], onto: &str) -> Result<Option<StepConflict>, String> {
+fn replay(ctx: &RepoCtx, hashes: &[String], onto: &str) -> Result<Option<StepConflict>, String> {
     let mut tip = onto.to_string();
     for h in hashes {
-        match pick(repo, h, &tip)? {
+        match pick(ctx, h, &tip)? {
             Ok(next) => tip = next,
             Err(files) => {
                 return Ok(Some(StepConflict {
                     hash: h.clone(),
-                    subject: subject(repo, h),
+                    subject: ctx.subject(h),
                     files,
                 }));
             }
@@ -88,26 +86,26 @@ fn replay(repo: &Path, hashes: &[String], onto: &str) -> Result<Option<StepConfl
 /// With `moving`, also the first later commit of the checked-out branch that would no longer
 /// apply once `hash` is taken out of it.
 pub fn commit_targets(
-    repo: &Path,
+    ctx: &RepoCtx,
     hash: &str,
     targets: &[String],
     moving: bool,
 ) -> Result<CommitTargetCheck, String> {
-    let hash = commit(repo, hash)?;
-    let ps = parents(repo, &hash)?;
+    let hash = commit(ctx, hash)?;
+    let ps = parents(ctx, &hash)?;
     if ps.len() != 1 {
         // Merge and root commits cannot be moved or copied; the menu already says so.
         return Ok(CommitTargetCheck::default());
     }
     let mut out = CommitTargetCheck::default();
     for target in targets {
-        let Some(tip) = rev(repo, &format!("refs/heads/{target}")) else {
+        let Some(tip) = ctx.rev(&format!("refs/heads/{target}")) else {
             continue;
         };
-        let files = if git::is_ancestor(repo, &hash, &tip).unwrap_or(false) {
+        let files = if ctx.is_ancestor(&hash, &tip).unwrap_or(false) {
             Vec::new()
         } else {
-            pick(repo, &hash, &tip)?.err().unwrap_or_default()
+            pick(ctx, &hash, &tip)?.err().unwrap_or_default()
         };
         out.targets.push(TargetCheck {
             target: target.clone(),
@@ -116,8 +114,7 @@ pub fn commit_targets(
     }
     if moving {
         // The same walk as `commits::move_commit`, so both agree on what follows the commit.
-        let walk = git::run(
-            repo,
+        let walk = ctx.run(
             &[
                 "rev-list",
                 "--reverse",
@@ -138,22 +135,22 @@ pub fn commit_targets(
                 later.push(id.to_string());
             }
         }
-        out.replay = replay(repo, &later, &ps[0])?;
+        out.replay = replay(ctx, &later, &ps[0])?;
     }
     Ok(out)
 }
 
 /// Files that would conflict when `hash` is reverted on the checked-out branch (a merge commit
 /// against its first parent, as `git revert -m 1`).
-pub fn revert(repo: &Path, hash: &str) -> Result<Vec<String>, String> {
-    let hash = commit(repo, hash)?;
-    let Some(parent) = parents(repo, &hash)?.into_iter().next() else {
+pub fn revert(ctx: &RepoCtx, hash: &str) -> Result<Vec<String>, String> {
+    let hash = commit(ctx, hash)?;
+    let Some(parent) = parents(ctx, &hash)?.into_iter().next() else {
         // Reverting the first commit removes every file it added; that never conflicts with a
         // three-way merge against the empty tree, but git refuses it anyway.
         return Ok(Vec::new());
     };
-    let head = rev(repo, "HEAD").ok_or("No commits yet.")?;
-    Ok(merge_trees(repo, &head, &parent, Some(&hash))?
+    let head = ctx.rev("HEAD").ok_or("No commits yet.")?;
+    Ok(merge_trees(ctx, &head, &parent, Some(&hash))?
         .err()
         .unwrap_or_default())
 }
@@ -161,12 +158,12 @@ pub fn revert(repo: &Path, hash: &str) -> Result<Vec<String>, String> {
 /// The first Reshape step that would stop on a conflict: the kept commits are applied in the
 /// board's order onto `base`. Squashed commits apply like kept ones (the tree is the same);
 /// dropped ones are skipped; a split commit applies whole, as it comes back in parts.
-pub fn reshape(repo: &Path, base: &str, steps: &[Step]) -> Result<Option<StepConflict>, String> {
-    let base = commit(repo, base)?;
+pub fn reshape(ctx: &RepoCtx, base: &str, steps: &[Step]) -> Result<Option<StepConflict>, String> {
+    let base = commit(ctx, base)?;
     let kept: Vec<String> = steps
         .iter()
         .filter(|s| s.action != "drop")
         .map(|s| s.hash.clone())
         .collect();
-    replay(repo, &kept, &base)
+    replay(ctx, &kept, &base)
 }

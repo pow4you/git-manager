@@ -15,11 +15,10 @@
 //! is how commits that landed on a protected branch (main, testing) end up on their own branches.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::git::rev;
+use crate::core::repo_ctx::RepoCtx;
 use crate::reshape::PlanCommit;
 use crate::repo_state::{current_branch, ensure_clean, ensure_idle};
 use crate::undo::{self, RefChange};
@@ -97,8 +96,8 @@ struct CommitData {
 }
 
 /// Read a commit object's author, message and parents.
-fn read_commit(repo: &Path, hash: &str) -> Result<CommitData, String> {
-    let raw = git::run(repo, &["cat-file", "commit", hash])?;
+fn read_commit(ctx: &RepoCtx, hash: &str) -> Result<CommitData, String> {
+    let raw = ctx.run(&["cat-file", "commit", hash])?;
     let (head, message) = raw.split_once("\n\n").unwrap_or((raw.as_str(), ""));
     let mut data = CommitData {
         name: String::new(),
@@ -124,7 +123,7 @@ fn read_commit(repo: &Path, hash: &str) -> Result<CommitData, String> {
 
 /// Write a commit object. `author` keeps the original identity and date when copying.
 pub(crate) fn commit_tree(
-    repo: &Path,
+    ctx: &RepoCtx,
     tree: &str,
     parents: &[&str],
     message: &str,
@@ -145,7 +144,7 @@ pub(crate) fn commit_tree(
         None => Vec::new(),
     };
     Ok(
-        git::run_with_input_env(repo, &args, message.as_bytes(), &env)?
+        ctx.run_with_input_env(&args, message.as_bytes(), &env)?
             .trim()
             .to_string(),
     )
@@ -154,7 +153,7 @@ pub(crate) fn commit_tree(
 /// Merge `theirs` into `ours` in memory (with `base` as merge base if given). Returns the
 /// resulting tree, or the conflicting files.
 pub(crate) fn merge_trees(
-    repo: &Path,
+    ctx: &RepoCtx,
     ours: &str,
     theirs: &str,
     base: Option<&str>,
@@ -165,7 +164,7 @@ pub(crate) fn merge_trees(
         args.push(b);
     }
     args.extend([ours, theirs]);
-    let (code, out) = git::run_status(repo, &args)?;
+    let (code, out) = ctx.run_status(&args)?;
     let mut lines = out.lines();
     let tree = lines.next().unwrap_or_default().trim().to_string();
     if code == 0 {
@@ -185,11 +184,11 @@ pub(crate) fn merge_trees(
 
 /// Copy `hash` onto `onto`. Returns the new commit, or the conflicting files.
 pub(crate) fn pick(
-    repo: &Path,
+    ctx: &RepoCtx,
     hash: &str,
     onto: &str,
 ) -> Result<Result<String, Vec<String>>, String> {
-    let c = read_commit(repo, hash)?;
+    let c = read_commit(ctx, hash)?;
     let parent = c
         .parents
         .first()
@@ -197,12 +196,12 @@ pub(crate) fn pick(
     if parent == onto {
         return Ok(Ok(hash.to_string()));
     }
-    let tree = match merge_trees(repo, onto, hash, Some(parent))? {
+    let tree = match merge_trees(ctx, onto, hash, Some(parent))? {
         Ok(t) => t,
         Err(files) => return Ok(Err(files)),
     };
     let new = commit_tree(
-        repo,
+        ctx,
         &tree,
         &[onto],
         &c.message,
@@ -213,11 +212,11 @@ pub(crate) fn pick(
 
 /// The ref to cut new branches from: the one given, else the remote default branch, else
 /// the local one.
-fn resolve_base(repo: &Path, base: Option<&str>) -> Result<String, String> {
+fn resolve_base(ctx: &RepoCtx, base: Option<&str>) -> Result<String, String> {
     if let Some(b) = base {
         return Ok(b.to_string());
     }
-    let info = branches::list(repo)?;
+    let info = branches::list(ctx)?;
     info.default_remote_branch
         .or(info.default_branch)
         .ok_or_else(|| "Could not tell the default branch; choose a base.".to_string())
@@ -225,18 +224,17 @@ fn resolve_base(repo: &Path, base: Option<&str>) -> Result<String, String> {
 
 /// The commits of `branch` since it forked from the base, with a suggested branch name for
 /// each.
-pub fn load(repo: &Path, branch: &str, base: Option<&str>) -> Result<Source, String> {
-    let base_ref = resolve_base(repo, base)?;
+pub fn load(ctx: &RepoCtx, branch: &str, base: Option<&str>) -> Result<Source, String> {
+    let base_ref = resolve_base(ctx, base)?;
     let base_hash =
-        rev(repo, &format!("{base_ref}^{{commit}}")).ok_or(format!("{base_ref} not found."))?;
-    let tip = rev(repo, &format!("refs/heads/{branch}"))
+        ctx.rev(&format!("{base_ref}^{{commit}}")).ok_or(format!("{base_ref} not found."))?;
+    let tip = ctx.rev(&format!("refs/heads/{branch}"))
         .ok_or(format!("{branch} is not a local branch."))?;
-    let fork = git::run(repo, &["merge-base", &base_hash, &tip])
+    let fork = ctx.run(&["merge-base", &base_hash, &tip])
         .map_err(|_| format!("{branch} and {base_ref} have no common history."))?
         .trim()
         .to_string();
-    let out = git::run(
-        repo,
+    let out = ctx.run(
         &[
             "log",
             "--reverse",
@@ -269,12 +267,12 @@ pub fn load(repo: &Path, branch: &str, base: Option<&str>) -> Result<Source, Str
             "{branch} has no commits that are not on {base_ref}."
         ));
     }
-    let base_subject = git::run(repo, &["log", "-1", "--format=%s", &base_hash])?
+    let base_subject = ctx.run(&["log", "-1", "--format=%s", &base_hash])?
         .trim()
         .to_string();
     let names = commits
         .iter()
-        .map(|c| crate::branching::name_for(repo, &c.subject))
+        .map(|c| crate::branching::name_for(ctx, &c.subject))
         .collect();
     Ok(Source {
         branch: branch.to_string(),
@@ -283,20 +281,20 @@ pub fn load(repo: &Path, branch: &str, base: Option<&str>) -> Result<Source, Str
         base_subject,
         commits,
         names,
-        checked_out: current_branch(repo).ok().as_deref() == Some(branch),
+        checked_out: current_branch(ctx).ok().as_deref() == Some(branch),
     })
 }
 
 /// Why `name` cannot be used for a new branch of the resplit, if it cannot (`seen` holds the
 /// names already used in this resplit).
-pub(crate) fn name_problem(repo: &Path, name: &str, seen: &HashSet<String>) -> Option<String> {
+pub(crate) fn name_problem(ctx: &RepoCtx, name: &str, seen: &HashSet<String>) -> Option<String> {
     if name.trim().is_empty() {
         return Some("Give the branch a name.".into());
     }
-    if git::run(repo, &["check-ref-format", "--branch", name]).is_err() || name.starts_with('-') {
+    if ctx.run(&["check-ref-format", "--branch", name]).is_err() || name.starts_with('-') {
         return Some(format!("\"{name}\" is not a valid branch name."));
     }
-    if rev(repo, &format!("refs/heads/{name}")).is_some() {
+    if ctx.rev(&format!("refs/heads/{name}")).is_some() {
         return Some(format!("A branch named {name} already exists."));
     }
     if seen.contains(name) {
@@ -348,7 +346,7 @@ fn normalize(source: &Source, groups: &[Group]) -> Result<Vec<Group>, String> {
 /// Apply each group's commits on the base in memory and report name problems and the first
 /// conflict.
 fn run_preview(
-    repo: &Path,
+    ctx: &RepoCtx,
     source: &Source,
     groups: &[Group],
 ) -> Result<Vec<GroupPreview>, String> {
@@ -360,12 +358,12 @@ fn run_preview(
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for g in groups {
-        let problem = name_problem(repo, &g.name, &seen);
+        let problem = name_problem(ctx, &g.name, &seen);
         seen.insert(g.name.clone());
         let mut tip = source.base.clone();
         let mut conflict = None;
         for c in &g.commits {
-            match pick(repo, c, &tip)? {
+            match pick(ctx, c, &tip)? {
                 Ok(new) => tip = new,
                 Err(files) => {
                     conflict = Some(Conflict {
@@ -390,14 +388,14 @@ fn run_preview(
 /// Check every proposed branch: name problems and the first commit that does not apply.
 /// Writes commit objects but no refs.
 pub fn preview(
-    repo: &Path,
+    ctx: &RepoCtx,
     branch: &str,
     base_ref: &str,
     groups: &[Group],
 ) -> Result<Vec<GroupPreview>, String> {
-    let source = load(repo, branch, Some(base_ref))?;
+    let source = load(ctx, branch, Some(base_ref))?;
     let groups = normalize(&source, groups)?;
-    run_preview(repo, &source, &groups)
+    run_preview(ctx, &source, &groups)
 }
 
 /// What happens after the new branches exist.
@@ -417,7 +415,7 @@ pub struct Finish<'a> {
 /// Create the branches of a resplit, as one undoable operation; then delete the source
 /// branch, merge the new branches into `finish.merge_into`, or move it off, as asked.
 pub fn create(
-    repo: &Path,
+    ctx: &RepoCtx,
     branch: &str,
     base_ref: &str,
     base: &str,
@@ -430,7 +428,7 @@ pub fn create(
         move_off,
         into_children,
     } = *finish;
-    ensure_idle(repo)?;
+    ensure_idle(ctx)?;
     if into_children && (move_off || delete_source || merge_into.is_some()) {
         return Err(format!(
             "Making child branches of {branch} rebuilds it; it cannot also be deleted, moved or merged elsewhere."
@@ -446,7 +444,7 @@ pub fn create(
             "Merging the new branches back into {branch} while moving the commits off it would undo the move."
         ));
     }
-    let source = load(repo, branch, Some(base_ref))?;
+    let source = load(ctx, branch, Some(base_ref))?;
     if source.base != base {
         return Err(format!(
             "{base_ref} moved since the board was loaded. Reload it."
@@ -457,8 +455,7 @@ pub fn create(
         return Err("Put at least one commit on a new branch.".into());
     }
     let assigned: usize = groups.iter().map(|g| g.commits.len()).sum();
-    let fork = git::run(
-        repo,
+    let fork = ctx.run(
         &["merge-base", &source.base, &format!("refs/heads/{branch}")],
     )?
     .trim()
@@ -469,14 +466,14 @@ pub fn create(
                 "Some commits of {branch} are not on a new branch; moving them off {branch} would drop them."
             ));
         }
-        if let Some(remote) = pushed_to(repo, &source.commits[0].hash) {
+        if let Some(remote) = pushed_to(ctx, &source.commits[0].hash) {
             return Err(format!(
                 "{remote} already has commits of {branch}; moving them off would rewrite pushed history."
             ));
         }
         if source.checked_out {
-            let touched = changed_files(repo, &fork, &format!("refs/heads/{branch}"));
-            let dirty = dirty_files(repo);
+            let touched = changed_files(ctx, &fork, &format!("refs/heads/{branch}"));
+            let dirty = dirty_files(ctx);
             let both: Vec<&String> = dirty.iter().filter(|f| touched.contains(*f)).collect();
             if !both.is_empty() {
                 return Err(format!(
@@ -496,7 +493,7 @@ pub fn create(
                 "Some commits of {branch} are not on a new branch; rebuilding {branch} from its children would drop them."
             ));
         }
-        if let Some(remote) = pushed_to(repo, &source.commits[0].hash) {
+        if let Some(remote) = pushed_to(ctx, &source.commits[0].hash) {
             return Err(format!(
                 "{remote} already has commits of {branch}; rebuilding it would rewrite pushed history."
             ));
@@ -514,7 +511,7 @@ pub fn create(
             ));
         }
     }
-    let previews = run_preview(repo, &source, &groups)?;
+    let previews = run_preview(ctx, &source, &groups)?;
     let mut problems = Vec::new();
     for p in &previews {
         if let Some(x) = &p.problem {
@@ -532,9 +529,9 @@ pub fn create(
     if !problems.is_empty() {
         return Err(problems.join("\n"));
     }
-    let source_tip = rev(repo, &format!("refs/heads/{branch}")).unwrap_or_default();
+    let source_tip = ctx.rev(&format!("refs/heads/{branch}")).unwrap_or_default();
     if into_children {
-        return into_children_of(repo, branch, &fork, &source_tip, &previews);
+        return into_children_of(ctx, branch, &fork, &source_tip, &previews);
     }
     // `changes` is what Undo puts back; a checked-out branch moves with the work tree instead
     // of in the transaction, so it is in `changes` only.
@@ -559,7 +556,7 @@ pub fn create(
     }
     let names: Vec<&str> = previews.iter().map(|p| p.name.as_str()).collect();
     let merges = match merge_into {
-        Some(target) => Some(merge_all(repo, branch, target.trim(), &previews)?),
+        Some(target) => Some(merge_all(ctx, branch, target.trim(), &previews)?),
         None => None,
     };
     if let Some(m) = &merges
@@ -590,19 +587,19 @@ pub fn create(
     // The checked-out source moves with the work tree first: `reset --keep` refuses rather than
     // overwrite anything, and then nothing else has happened yet.
     // The undo entry is written before anything moves; done() drops what did not move.
-    let intent = undo::intend(repo, &label, &changes)?;
+    let intent = undo::intend(ctx, &label, &changes)?;
     if move_off
         && source.checked_out
-        && let Err(e) = git::run(repo, &["reset", "--keep", "-q", &fork])
+        && let Err(e) = ctx.run(&["reset", "--keep", "-q", &fork])
     {
         let _ = intent.done();
         return Err(e);
     }
     let in_transaction: Vec<RefChange> =
         changes.iter().filter(|c| !checked_out.contains(&c.name)).cloned().collect();
-    if let Err(e) = undo::apply(repo, &label, &in_transaction) {
+    if let Err(e) = undo::apply(ctx, &label, &in_transaction) {
         if move_off && source.checked_out {
-            let _ = git::run(repo, &["reset", "--keep", "-q", &source_tip]);
+            let _ = ctx.run(&["reset", "--keep", "-q", &source_tip]);
         }
         let _ = intent.done();
         return Err(e);
@@ -612,7 +609,7 @@ pub fn create(
         Some(m) if m.checked_out => m.after.as_deref(),
         _ => None,
     };
-    let ff_error = ff.and_then(|tip| git::run(repo, &["merge", "--ff-only", "-q", tip]).err());
+    let ff_error = ff.and_then(|tip| ctx.run(&["merge", "--ff-only", "-q", tip]).err());
     // A target that could not fast-forward is still where it was, so it leaves the entry.
     intent.done()?;
     let mut msg = if delete_source {
@@ -646,7 +643,7 @@ pub fn create(
 /// merge commit per child, in board order. The result must have exactly the files `branch` had,
 /// so a checked-out `branch` moves without touching the index or work tree.
 fn into_children_of(
-    repo: &Path,
+    ctx: &RepoCtx,
     branch: &str,
     fork: &str,
     source_tip: &str,
@@ -655,15 +652,15 @@ fn into_children_of(
     let mut tip = fork.to_string();
     for p in previews {
         let theirs = p.tip.clone().unwrap_or_default();
-        match merge_trees(repo, &tip, &theirs, None)? {
+        match merge_trees(ctx, &tip, &theirs, None)? {
             Ok(tree) => {
                 let message = merge::default_message(
-                    repo,
+                    ctx,
                     &format!("refs/heads/{}", p.name),
                     &p.name,
                     branch,
                 );
-                tip = commit_tree(repo, &tree, &[&tip, &theirs], &format!("{message}\n"), None)?;
+                tip = commit_tree(ctx, &tree, &[&tip, &theirs], &format!("{message}\n"), None)?;
             }
             Err(files) => {
                 return Err(format!(
@@ -674,7 +671,7 @@ fn into_children_of(
             }
         }
     }
-    let tree_of = |c: &str| rev(repo, &format!("{c}^{{tree}}"));
+    let tree_of = |c: &str| ctx.rev(&format!("{c}^{{tree}}"));
     if tree_of(&tip) != tree_of(source_tip) {
         return Err(format!(
             "Rebuilt from these branches, {branch} would not have the same files as now. Put the commits back in their original order."
@@ -693,9 +690,9 @@ fn into_children_of(
         Some(tip.clone()),
     ));
     // Same tree, so a checked-out branch needs no reset: the index still matches.
-    undo::move_refs(repo, &label, changes)?;
+    undo::move_refs(ctx, &label, changes)?;
     for n in &names {
-        let _ = crate::nesting::set_parent(repo, n, Some(branch));
+        let _ = crate::nesting::set_parent(ctx, n, Some(branch));
     }
     Ok(format!(
         "Created {} under {branch}, which is now a merge of each, with the same files.",
@@ -705,8 +702,8 @@ fn into_children_of(
 
 /// `pick` that keeps the committer date as well, so a copy of a commit made with a chosen
 /// (staggered) date keeps that date throughout.
-pub(crate) fn pick_dated(repo: &Path, hash: &str, onto: &str) -> Result<Result<String, Vec<String>>, String> {
-    let c = read_commit(repo, hash)?;
+pub(crate) fn pick_dated(ctx: &RepoCtx, hash: &str, onto: &str) -> Result<Result<String, Vec<String>>, String> {
+    let c = read_commit(ctx, hash)?;
     let parent = c
         .parents
         .first()
@@ -714,19 +711,18 @@ pub(crate) fn pick_dated(repo: &Path, hash: &str, onto: &str) -> Result<Result<S
     if parent == onto {
         return Ok(Ok(hash.to_string()));
     }
-    let tree = match merge_trees(repo, onto, hash, Some(parent))? {
+    let tree = match merge_trees(ctx, onto, hash, Some(parent))? {
         Ok(t) => t,
         Err(files) => return Ok(Err(files)),
     };
-    let committed = git::run(repo, &["show", "-s", "--format=%cd", "--date=raw", hash])?;
+    let committed = ctx.run(&["show", "-s", "--format=%cd", "--date=raw", hash])?;
     let env = [
         ("GIT_AUTHOR_NAME", c.name.as_str()),
         ("GIT_AUTHOR_EMAIL", c.email.as_str()),
         ("GIT_AUTHOR_DATE", c.date.as_str()),
         ("GIT_COMMITTER_DATE", committed.trim()),
     ];
-    let new = git::run_with_input_env(
-        repo,
+    let new = ctx.run_with_input_env(
         &["commit-tree", &tree, "-p", onto, "-F", "-"],
         c.message.as_bytes(),
         &env,
@@ -777,9 +773,8 @@ impl Merges {
 }
 
 /// A remote branch that already contains `commit`, if any.
-fn pushed_to(repo: &Path, commit: &str) -> Option<String> {
-    git::try_run(
-        repo,
+fn pushed_to(ctx: &RepoCtx, commit: &str) -> Option<String> {
+    ctx.try_run(
         &[
             "for-each-ref",
             "--contains",
@@ -797,9 +792,8 @@ fn pushed_to(repo: &Path, commit: &str) -> Option<String> {
 }
 
 /// The files that differ between two commits.
-fn changed_files(repo: &Path, from: &str, to: &str) -> HashSet<String> {
-    git::try_run(
-        repo,
+fn changed_files(ctx: &RepoCtx, from: &str, to: &str) -> HashSet<String> {
+    ctx.try_run(
         &[
             "-c",
             "core.quotepath=off",
@@ -817,9 +811,8 @@ fn changed_files(repo: &Path, from: &str, to: &str) -> HashSet<String> {
 }
 
 /// Files with staged or unstaged changes, untracked ones included.
-fn dirty_files(repo: &Path) -> Vec<String> {
-    git::try_run(
-        repo,
+fn dirty_files(ctx: &RepoCtx) -> Vec<String> {
+    ctx.try_run(
         &[
             "-c",
             "core.quotepath=off",
@@ -840,7 +833,7 @@ fn dirty_files(repo: &Path) -> Vec<String> {
 
 /// Merge the new branches' tips into `target` one by one, in memory.
 fn merge_all(
-    repo: &Path,
+    ctx: &RepoCtx,
     branch: &str,
     target: &str,
     previews: &[GroupPreview],
@@ -854,28 +847,28 @@ fn merge_all(
         return Err(format!("{target} is one of the new branches."));
     }
     let tref = format!("refs/heads/{target}");
-    let before = rev(repo, &tref).ok_or(format!("{target} is not a local branch."))?;
-    let checked_out = current_branch(repo).ok().as_deref() == Some(target);
+    let before = ctx.rev(&tref).ok_or(format!("{target} is not a local branch."))?;
+    let checked_out = current_branch(ctx).ok().as_deref() == Some(target);
     if checked_out {
-        ensure_clean(repo)?;
+        ensure_clean(ctx)?;
     }
     let mut tip = before.clone();
     let mut merged = Vec::new();
     let mut stopped = None;
     for p in previews {
         let theirs = p.tip.clone().unwrap_or_default();
-        if git::is_ancestor(repo, &theirs, &tip).unwrap_or(false) {
+        if ctx.is_ancestor(&theirs, &tip).unwrap_or(false) {
             continue;
         }
-        match merge_trees(repo, &tip, &theirs, None)? {
+        match merge_trees(ctx, &tip, &theirs, None)? {
             Ok(tree) => {
                 let message = merge::default_message(
-                    repo,
+                    ctx,
                     &format!("refs/heads/{}", p.name),
                     &p.name,
                     target,
                 );
-                tip = commit_tree(repo, &tree, &[&tip, &theirs], &format!("{message}\n"), None)?;
+                tip = commit_tree(ctx, &tree, &[&tip, &theirs], &format!("{message}\n"), None)?;
                 merged.push(p.name.clone());
             }
             Err(files) => {

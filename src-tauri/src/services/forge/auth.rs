@@ -6,11 +6,10 @@
 //! only, and without one says "not signed in" with a Sign in button.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
+use crate::core::repo_ctx::RepoCtx;
 use super::{Host, account_host};
-use crate::git;
 
 /// The git config key that names the account for https remotes on `host` (GCM reads it).
 pub fn credential_key(host: &str) -> String {
@@ -56,8 +55,8 @@ pub const NOT_SIGNED_IN: &str = "not-signed-in";
 static SIGNING_IN: Mutex<()> = Mutex::new(());
 
 /// The login the repository is set up with on `host` (`credential.https://<host>.username`).
-pub fn login_of(repo: &Path, host: &Host) -> Option<String> {
-    git::try_run(repo, &["config", "--get", &credential_key(&host.name)])
+pub fn login_of(ctx: &RepoCtx, host: &Host) -> Option<String> {
+    ctx.try_run(&["config", "--get", &credential_key(&host.name)])
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
 }
@@ -82,14 +81,13 @@ pub(crate) fn field<'a>(out: &'a str, name: &str) -> Option<&'a str> {
 /// `git credential fill` for a host: the username GCM answered with (or `login`) and the token.
 /// Without `window` GCM answers from its store only and never shows its sign-in.
 pub(crate) fn fill(
-    dir: &Path,
+    ctx: &RepoCtx,
     host: &Host,
     login: &str,
     window: bool,
 ) -> Result<(String, String), String> {
     let quiet: &[(&str, &str)] = if window { &[] } else { &[("GCM_INTERACTIVE", "never")] };
-    let out = git::run_with_input_env(
-        dir,
+    let out = ctx.run_with_input_env(
         &["credential", "fill"],
         request(&host.name, login).as_bytes(),
         quiet,
@@ -107,7 +105,7 @@ pub(crate) fn fill(
 
 /// Tell the credential manager the token works, as git does after a successful push; GCM
 /// stores a token from a new sign-in only then.
-pub(crate) fn approve(dir: &Path, host: &Host, login: &str, token: &str) {
+pub(crate) fn approve(ctx: &RepoCtx, host: &Host, login: &str, token: &str) {
     let k = key(&host.name, login);
     if login.is_empty() || approved().lock().unwrap().contains(&k) {
         return;
@@ -116,7 +114,7 @@ pub(crate) fn approve(dir: &Path, host: &Host, login: &str, token: &str) {
         "protocol=https\nhost={}\nusername={login}\npassword={token}\n\n",
         host.name
     );
-    if git::run_with_input(dir, &["credential", "approve"], input.as_bytes()).is_ok() {
+    if ctx.run_with_input(&["credential", "approve"], input.as_bytes()).is_ok() {
         approved().lock().unwrap().insert(k);
     }
 }
@@ -141,7 +139,7 @@ pub(crate) fn cached(host: &Host, login: &str) -> Option<String> {
 /// The token of an account: from the session cache, else from `git credential fill`. GCM shows
 /// its sign-in only inside [`interactive`]; elsewhere a missing sign-in is a [`NOT_SIGNED_IN`]
 /// error.
-pub(crate) fn token(dir: &Path, host: &Host, login: &str) -> Result<String, String> {
+pub(crate) fn token(ctx: &RepoCtx, host: &Host, login: &str) -> Result<String, String> {
     if let Some(t) = cached(host, login) {
         return Ok(t);
     }
@@ -151,7 +149,7 @@ pub(crate) fn token(dir: &Path, host: &Host, login: &str) -> Result<String, Stri
     if let Some(t) = cached(host, login) {
         return Ok(t);
     }
-    match fill(dir, host, login, window) {
+    match fill(ctx, host, login, window) {
         Ok((_, token)) => {
             remember(host, login, &token);
             Ok(token)
@@ -169,13 +167,13 @@ pub(crate) fn token(dir: &Path, host: &Host, login: &str) -> Result<String, Stri
 
 /// Sign in to the repository's forge as its login, showing GCM's window when needed (the Sign
 /// in button next to a "not signed in" error).
-pub fn sign_in(repo: &Path) -> Result<(), String> {
-    let host = account_host(repo);
-    let login = login_of(repo, &host).ok_or(format!(
+pub fn sign_in(ctx: &RepoCtx) -> Result<(), String> {
+    let host = account_host(ctx);
+    let login = login_of(ctx, &host).ok_or(format!(
         "This repo has no {} login. Choose a profile first.",
         host.kind.label()
     ))?;
-    interactive(|| token(repo, &host, &login)).map(|_| ())
+    interactive(|| token(ctx, &host, &login)).map(|_| ())
 }
 
 /// Forget an account's token, so the next call asks GCM again.
@@ -186,19 +184,18 @@ pub(crate) fn forget(host: &Host, login: &str) {
 }
 
 /// Drop the stored sign-in for the repo's login in GCM and sign in again.
-pub fn sign_in_again(repo: &Path) -> Result<(), String> {
-    let host = account_host(repo);
-    let login = login_of(repo, &host).ok_or(format!(
+pub fn sign_in_again(ctx: &RepoCtx) -> Result<(), String> {
+    let host = account_host(ctx);
+    let login = login_of(ctx, &host).ok_or(format!(
         "This repo has no {} login. Choose a profile first.",
         host.kind.label()
     ))?;
     forget(&host, &login);
-    git::run_with_input(
-        repo,
+    ctx.run_with_input(
         &["credential", "reject"],
         request(&host.name, &login).as_bytes(),
     )?;
-    interactive(|| token(repo, &host, &login)).map(|_| ())
+    interactive(|| token(ctx, &host, &login)).map(|_| ())
 }
 
 #[cfg(test)]

@@ -1,11 +1,10 @@
 //! Data for finding things: recently checked-out branches, tags, commit search, tracked files.
 
 use std::collections::HashSet;
-use std::path::Path;
 
 use serde::Serialize;
 
-use crate::git;
+use crate::core::repo_ctx::RepoCtx;
 
 /// How far back the HEAD reflog is read for recent branches (as GitHub Desktop does).
 const REFLOG_LIMIT: &str = "2500";
@@ -41,9 +40,8 @@ pub fn parse_checkouts(subjects: &str) -> Vec<String> {
 
 /// Local branches in the order they were last checked out, newest first. Only names in
 /// `locals` count; an unborn or reflog-less repository gives none.
-pub fn recent_branches(repo: &Path, locals: &HashSet<String>) -> Vec<String> {
-    let subjects = git::try_run(
-        repo,
+pub fn recent_branches(ctx: &RepoCtx, locals: &HashSet<String>) -> Vec<String> {
+    let subjects = ctx.try_run(
         &[
             "log",
             "-g",
@@ -76,9 +74,8 @@ pub struct Tag {
 }
 
 /// Tags, newest first.
-pub fn tags(repo: &Path) -> Vec<Tag> {
-    let out = git::try_run(
-        repo,
+pub fn tags(ctx: &RepoCtx) -> Vec<Tag> {
+    let out = ctx.try_run(
         &[
             "for-each-ref",
             "--sort=-creatordate",
@@ -149,7 +146,7 @@ fn parse_hits(out: &str) -> Vec<CommitHit> {
 /// Commits on branches, remote branches and tags whose message or author contains `query`
 /// (case-insensitive, taken literally), newest first. A query that names a commit (a SHA or
 /// its prefix) puts that commit first. Stashes are not searched.
-pub fn search_commits(repo: &Path, query: &str, limit: usize) -> Vec<CommitHit> {
+pub fn search_commits(ctx: &RepoCtx, query: &str, limit: usize) -> Vec<CommitHit> {
     let q = query.trim();
     if q.is_empty() {
         return Vec::new();
@@ -157,9 +154,9 @@ pub fn search_commits(repo: &Path, query: &str, limit: usize) -> Vec<CommitHit> 
     let n = limit.max(1).to_string();
     let mut hits = Vec::new();
     if q.len() >= 4 && q.chars().all(|c| c.is_ascii_hexdigit()) {
-        if let Some(hash) = git::commit_of(repo, q) {
+        if let Some(hash) = ctx.commit_of(q) {
             hits.extend(parse_hits(
-                &git::try_run(repo, &["log", "-1", HIT_FORMAT, &hash, "--"]).unwrap_or_default(),
+                &ctx.try_run(&["log", "-1", HIT_FORMAT, &hash, "--"]).unwrap_or_default(),
             ));
         }
     }
@@ -179,7 +176,7 @@ pub fn search_commits(repo: &Path, query: &str, limit: usize) -> Vec<CommitHit> 
         let mut args: Vec<&str> = base.to_vec();
         args.push(&filter);
         args.push("--");
-        found.extend(parse_hits(&git::try_run(repo, &args).unwrap_or_default()));
+        found.extend(parse_hits(&ctx.try_run(&args).unwrap_or_default()));
     }
     found.sort_by(|a, b| b.date.cmp(&a.date));
     let mut seen: HashSet<String> = hits.iter().map(|h| h.hash.clone()).collect();
@@ -220,7 +217,7 @@ fn regex_literal(text: &str) -> String {
 /// text (case ignored), or whose SHA starts with it; with `diffs`, also those whose changes add
 /// or remove a line containing it. Words starting with `path:` limit the search to those paths;
 /// with only paths, every commit that touched them matches.
-pub fn graph_search(repo: &Path, query: &str, diffs: bool, limit: usize) -> GraphSearch {
+pub fn graph_search(ctx: &RepoCtx, query: &str, diffs: bool, limit: usize) -> GraphSearch {
     let mut paths = Vec::new();
     let mut words = Vec::new();
     for word in query.split_whitespace() {
@@ -259,7 +256,7 @@ pub fn graph_search(repo: &Path, query: &str, diffs: bool, limit: usize) -> Grap
         }
         args.push("--");
         args.extend(paths.iter().map(String::as_str));
-        git::try_run(repo, &args)
+        ctx.try_run(&args)
             .unwrap_or_default()
             .lines()
             .map(str::to_string)
@@ -278,7 +275,7 @@ pub fn graph_search(repo: &Path, query: &str, diffs: bool, limit: usize) -> Grap
                     .filter(|h| h.starts_with(&lower)),
             );
             if paths.is_empty() {
-                if let Some(h) = git::commit_of(repo, &text) {
+                if let Some(h) = ctx.commit_of(&text) {
                     found.push(h);
                 }
             }
@@ -300,8 +297,8 @@ pub fn graph_search(repo: &Path, query: &str, diffs: bool, limit: usize) -> Grap
 }
 
 /// Files tracked in the index, as repository-relative paths with forward slashes.
-pub fn list_files(repo: &Path) -> Result<Vec<String>, String> {
-    let out = git::run_raw(repo, &["ls-files", "-z"])?;
+pub fn list_files(ctx: &RepoCtx) -> Result<Vec<String>, String> {
+    let out = ctx.run_raw(&["ls-files", "-z"])?;
     Ok(out
         .split(|b| *b == 0)
         .filter(|p| !p.is_empty())

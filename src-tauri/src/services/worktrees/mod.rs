@@ -282,7 +282,7 @@ pub fn remove(ctx: &RepoCtx, path: &str, force: bool, seen: &[String]) -> Result
         return Ok(format!("Forgot {}, whose folder was gone.", w.name));
     }
     let folder = Path::new(&w.path);
-    match kind_in_progress(folder) {
+    match kind_in_progress(&ctx.at(folder)) {
         Ok("none") => {}
         Ok(kind) => {
             return Err(format!(
@@ -472,7 +472,7 @@ mod tests {
         let second = sh(&dir, &["rev-parse", "HEAD"]);
         sh(&dir, &["branch", "-f", "side", &second]);
         crate::undo::record(
-            &dir,
+            &ctx,
             "Move side",
             vec![crate::undo::RefChange::branch(
                 "side",
@@ -483,7 +483,7 @@ mod tests {
         .unwrap();
         let path = default_path(&ctx, "side").unwrap();
         add(&ctx, &path, "side", None).unwrap();
-        let err = crate::undo::undo_last(&dir).unwrap_err();
+        let err = crate::undo::undo_last(&ctx).unwrap_err();
         assert!(err.contains("checked out in the worktree"), "{err}");
     }
 }

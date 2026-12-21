@@ -211,12 +211,6 @@ fn short(h: &str) -> &str {
     &h[..h.len().min(7)]
 }
 
-/// The commit a local branch points at.
-fn branch_tip(ctx: &RepoCtx, name: &str) -> Result<String, String> {
-    ctx.rev(&format!("refs/heads/{name}"))
-        .ok_or_else(|| format!("{name} is not a local branch."))
-}
-
 /// The queue and whether the scheduled task that runs it is set up.
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -360,7 +354,7 @@ impl Queue {
     /// Queue a push of a whole branch.
     pub fn add_push(&self, ctx: &RepoCtx, branch: &str, due: i64) -> Result<Item, String> {
         let remote = remote_for(ctx, branch)?;
-        let tip = branch_tip(ctx, branch)?;
+        let tip = ctx.branch_tip(branch)?;
         if ctx.rev(&format!("refs/remotes/{remote}/{branch}")).as_deref() == Some(tip.as_str()) {
             return Err(format!(
                 "{remote}/{branch} already has every commit of {branch}."
@@ -411,7 +405,7 @@ pub struct DripSource {
 /// The commits a drip-feed would push one by one.
 pub fn drip_source(ctx: &RepoCtx, branch: &str) -> Result<DripSource, String> {
     let remote = remote_for(ctx, branch)?;
-    branch_tip(ctx, branch)?;
+    ctx.branch_tip(branch)?;
     let local = format!("refs/heads/{branch}");
     let tracking = format!("refs/remotes/{remote}/{branch}");
     let mut args = vec![
@@ -464,7 +458,7 @@ impl Queue {
         if dues.windows(2).any(|w| w[1] < w[0]) {
             return Err("The push times must be in order.".into());
         }
-        let tip = branch_tip(ctx, branch)?;
+        let tip = ctx.branch_tip(branch)?;
         let group = new_id();
         let n = src.commits.len() as u32;
         let items: Vec<Item> = src
@@ -508,7 +502,7 @@ impl Queue {
         if message.is_empty() {
             return Err("Write a commit message first.".into());
         }
-        let branch = current_branch(ctx.path()).map_err(|_| "Check out a branch first.".to_string())?;
+        let branch = current_branch(ctx).map_err(|_| "Check out a branch first.".to_string())?;
         let tree = ctx.run(&["write-tree"])?.trim().to_string();
         let parent = ctx.rev("HEAD");
         let head_tree = parent
@@ -697,7 +691,7 @@ fn execute(item: &Item) -> Result<String, String> {
             expect,
             commit,
         } => {
-            let tip = branch_tip(&ctx, branch)?;
+            let tip = ctx.branch_tip(branch)?;
             if &tip != expect {
                 return Err(format!(
                     "{branch} has changed since this was scheduled (it was at {}, now {}). Schedule it again.",

@@ -7,12 +7,13 @@
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use serde::Serialize;
 
+use crate::core::repo_ctx::RepoCtx;
 use crate::git;
 
 /// Hash of the pseudo row for uncommitted changes at the top of the graph.
@@ -371,8 +372,8 @@ pub struct Page {
 }
 
 #[cfg(test)]
-pub fn load(repo: &Path, limit: usize) -> Result<Graph, String> {
-    load_with(repo, limit, &Options::default())
+pub fn load(ctx: &RepoCtx, limit: usize) -> Result<Graph, String> {
+    load_with(ctx, limit, &Options::default())
 }
 
 /// One commit from the log, before layout.
@@ -600,21 +601,21 @@ fn walks() -> &'static Mutex<Walks> {
 }
 
 /// Drop the cached walk of `repo`, so the next request walks from scratch.
-pub fn forget(repo: &Path) {
+pub fn forget(ctx: &RepoCtx) {
     if let Ok(mut w) = walks().lock() {
-        w.remove(repo);
+        w.remove(ctx.path());
     }
 }
 
 /// The walk of `repo`, creating it; the least recently used walk goes when too many are kept.
-fn walk_of(repo: &Path) -> Arc<Mutex<Walk>> {
+fn walk_of(ctx: &RepoCtx) -> Arc<Mutex<Walk>> {
     let mut map = walks().lock().unwrap_or_else(|e| e.into_inner());
-    if !map.contains_key(repo) && map.len() >= CACHED_REPOS {
+    if !map.contains_key(ctx.path()) && map.len() >= CACHED_REPOS {
         if let Some(oldest) = map.iter().min_by_key(|(_, (t, _))| *t).map(|(k, _)| k.clone()) {
             map.remove(&oldest);
         }
     }
-    let entry = map.entry(repo.to_path_buf()).or_insert_with(|| {
+    let entry = map.entry(ctx.path().to_path_buf()).or_insert_with(|| {
         (
             Instant::now(),
             Arc::new(Mutex::new(Walk {
@@ -641,15 +642,14 @@ fn fingerprint(value: impl Hash) -> u64 {
 
 /// Read the refs, HEAD and the rest a request needs. The work-tree check (`git status`, the
 /// slowest read in a big work tree) runs on its own thread meanwhile.
-fn snapshot(repo: &Path, opts: &Options) -> Snapshot {
+fn snapshot(ctx: &RepoCtx, opts: &Options) -> Snapshot {
     std::thread::scope(|s| {
         let dirty = s.spawn(|| {
-            git::try_run(repo, &["status", "--porcelain", "--untracked-files=normal"])
+            ctx.try_run(&["status", "--porcelain", "--untracked-files=normal"])
                 .is_some_and(|s| !s.trim().is_empty())
-                || crate::repo_state::kind_in_progress(repo).is_ok_and(|k| k != "none")
+                || crate::repo_state::kind_in_progress(ctx).is_ok_and(|k| k != "none")
         });
-        let refs = git::try_run(
-            repo,
+        let refs = ctx.try_run(
             &[
                 "for-each-ref",
                 "--format=%(objectname)%1f%(*objectname)%1f%(refname)%1f%(refname:short)%1f%(HEAD)%1f%(symref)",
@@ -661,23 +661,22 @@ fn snapshot(repo: &Path, opts: &Options) -> Snapshot {
             ],
         )
         .unwrap_or_default();
-        let head = git::rev(repo, "HEAD");
+        let head = ctx.rev("HEAD");
         let detached = head.is_some()
-            && git::try_run(repo, &["symbolic-ref", "--quiet", "HEAD"]).is_none();
-        let trunk = crate::branches::default_tip(repo);
+            && ctx.try_run(&["symbolic-ref", "--quiet", "HEAD"]).is_none();
+        let trunk = crate::branches::default_tip(ctx);
         let stashes = if opts.stashes {
-            git::try_run(
-                repo,
+            ctx.try_run(
                 &["stash", "list", "--format=%H%x1f%P%x1f%ct%x1f%gd%x1f%gs"],
             )
             .unwrap_or_default()
         } else {
             String::new()
         };
-        let shallow = git::try_run(repo, &["rev-parse", "--git-path", "shallow"])
+        let shallow = ctx.try_run(&["rev-parse", "--git-path", "shallow"])
             .and_then(|p| {
                 let p = PathBuf::from(p.trim());
-                std::fs::read_to_string(if p.is_absolute() { p } else { repo.join(p) }).ok()
+                std::fs::read_to_string(if p.is_absolute() { p } else { ctx.path().join(p) }).ok()
             })
             .unwrap_or_default();
         Snapshot {
@@ -693,7 +692,7 @@ fn snapshot(repo: &Path, opts: &Options) -> Snapshot {
 }
 
 /// Peeled commits of the tags that neither HEAD nor the default branch contains.
-fn tags_outside(repo: &Path, head: Option<&str>, trunk: Option<&str>) -> Result<Vec<String>, String> {
+fn tags_outside(ctx: &RepoCtx, head: Option<&str>, trunk: Option<&str>) -> Result<Vec<String>, String> {
     let mut args = vec![
         "for-each-ref".to_string(),
         "--format=%(objecttype)%1f%(objectname)%1f%(*objecttype)%1f%(*objectname)".to_string(),
@@ -703,7 +702,7 @@ fn tags_outside(repo: &Path, head: Option<&str>, trunk: Option<&str>) -> Result<
     }
     args.push("refs/tags".into());
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let out = git::run(repo, &args)?;
+    let out = ctx.run(&args)?;
     let mut tags: Vec<String> = out
         .lines()
         .filter_map(|l| {
@@ -712,7 +711,7 @@ fn tags_outside(repo: &Path, head: Option<&str>, trunk: Option<&str>) -> Result<
                 ["commit", hash, ..] => Some(hash.to_string()),
                 ["tag", _, "commit", hash] => Some(hash.to_string()),
                 // A tag of a tag (rare): peel it all the way; nothing when it ends at no commit.
-                ["tag", _, "tag", hash] => git::commit_of(repo, hash),
+                ["tag", _, "tag", hash] => ctx.commit_of(hash),
                 // Tags of trees or blobs are not history.
                 _ => None,
             }
@@ -724,7 +723,7 @@ fn tags_outside(repo: &Path, head: Option<&str>, trunk: Option<&str>) -> Result<
 }
 
 /// Load the next `count` commits of the walk.
-fn fetch(repo: &Path, walk: &mut Walk, count: usize) -> Result<(), String> {
+fn fetch(ctx: &RepoCtx, walk: &mut Walk, count: usize) -> Result<(), String> {
     let skip = format!("--skip={}", walk.commits.len());
     let n = format!("-n{count}");
     let mut args = vec![
@@ -744,7 +743,7 @@ fn fetch(repo: &Path, walk: &mut Walk, count: usize) -> Result<(), String> {
     args.push("--stdin");
     let mut input = walk.tags.join("\n");
     input.push('\n');
-    let out = git::run_with_input(repo, &args, input.as_bytes())?;
+    let out = ctx.run_with_input(&args, input.as_bytes())?;
     let before = walk.commits.len();
     walk.commits.extend(git::records(&out, '\x1e').filter_map(|rec| {
         let f: Vec<&str> = rec.splitn(7, '\x1f').collect();
@@ -885,12 +884,12 @@ fn width(r: &Row) -> usize {
 /// in `opts.folded`; see [`Request`] and [`Page`]. Commits are walked a page at a time and kept
 /// per repository, so the next page and a refresh that moved no ref ask git for no commit it
 /// already gave. A repository without commits gives no rows.
-pub fn page(repo: &Path, req: &Request, opts: &Options) -> Result<Page, String> {
+pub fn page(ctx: &RepoCtx, req: &Request, opts: &Options) -> Result<Page, String> {
     // The snapshot is taken under the walk's lock, so a request that read the refs earlier can
     // never put its older walk back over a newer one.
-    let walk = walk_of(repo);
+    let walk = walk_of(ctx);
     let mut walk = walk.lock().unwrap_or_else(|e| e.into_inner());
-    let snap = snapshot(repo, opts);
+    let snap = snapshot(ctx, opts);
     let has_commits = snap.head.is_some()
         || snap
             .refs
@@ -919,12 +918,12 @@ pub fn page(repo: &Path, req: &Request, opts: &Options) -> Result<Page, String> 
             done: false,
             laid: None,
         };
-        keep_commit_graph(repo);
+        keep_commit_graph(ctx);
         // Usually every tag is on a branch: walk the first page meanwhile, and walk again
         // only when some tag is not.
         let (first, tags) = std::thread::scope(|s| {
-            let tags = s.spawn(|| tags_outside(repo, snap.head.as_deref(), snap.trunk.as_deref()));
-            let first = fetch(repo, &mut walk, req.want.max(FETCH));
+            let tags = s.spawn(|| tags_outside(ctx, snap.head.as_deref(), snap.trunk.as_deref()));
+            let first = fetch(ctx, &mut walk, req.want.max(FETCH));
             let tags = tags
                 .join()
                 .unwrap_or_else(|_| Err("listing tags failed".into()));
@@ -991,7 +990,7 @@ pub fn page(repo: &Path, req: &Request, opts: &Options) -> Result<Page, String> 
             break;
         }
         let missing = if found { end - laid.rows.len() } else { FETCH };
-        fetch(repo, &mut *walk, missing.max(FETCH))?;
+        fetch(ctx, &mut walk, missing.max(FETCH))?;
     }
 
     let done = walk.done;
@@ -1007,9 +1006,9 @@ pub fn page(repo: &Path, req: &Request, opts: &Options) -> Result<Page, String> 
 }
 
 /// [`page`] from scratch: up to `limit` rows, as one graph.
-pub fn load_with(repo: &Path, limit: usize, opts: &Options) -> Result<Graph, String> {
+pub fn load_with(ctx: &RepoCtx, limit: usize, opts: &Options) -> Result<Graph, String> {
     let p = page(
-        repo,
+        ctx,
         &Request {
             have: None,
             want: limit,
@@ -1039,31 +1038,30 @@ fn graph_kept() -> &'static Mutex<HashSet<PathBuf>> {
 /// writes it, but a fresh clone has none, and the app's background fetches start no
 /// maintenance. `--split` adds only the commits the file lacks. Skipped in shallow clones and
 /// where `core.commitGraph` is off.
-fn keep_commit_graph(repo: &Path) {
+fn keep_commit_graph(ctx: &RepoCtx) {
     if cfg!(test) {
         return;
     }
     let mut kept = graph_kept().lock().unwrap_or_else(|e| e.into_inner());
-    if !kept.insert(repo.to_path_buf()) {
+    if !kept.insert(ctx.path().to_path_buf()) {
         return;
     }
-    let repo = repo.to_path_buf();
+    let ctx = ctx.clone();
     std::thread::spawn(move || {
-        let shallow = git::try_run(&repo, &["rev-parse", "--is-shallow-repository"])
+        let shallow = ctx.try_run(&["rev-parse", "--is-shallow-repository"])
             .is_some_and(|s| s.trim() == "true");
-        let off = git::try_run(&repo, &["config", "--get", "--bool", "core.commitGraph"])
+        let off = ctx.try_run(&["config", "--get", "--bool", "core.commitGraph"])
             .is_some_and(|s| s.trim() == "false");
         if shallow || off {
             return;
         }
-        if let Err(e) = git::run(
-            &repo,
+        if let Err(e) = ctx.run(
             &["commit-graph", "write", "--reachable", "--split", "--no-progress"],
         ) {
             // Another git may hold the lock: the next new walk tries again.
             log::warn!("could not update the commit-graph file: {e}");
             if let Ok(mut kept) = graph_kept().lock() {
-                kept.remove(&repo);
+                kept.remove(ctx.path());
             }
         }
     });
@@ -1135,16 +1133,15 @@ fn parse_name_status(out: &str) -> Vec<FileChange> {
 }
 
 /// Whether `hash` is one of the repository's stashes.
-pub fn is_stash(repo: &Path, hash: &str) -> bool {
-    git::try_run(repo, &["stash", "list", "--format=%H"])
+pub fn is_stash(ctx: &RepoCtx, hash: &str) -> bool {
+    ctx.try_run(&["stash", "list", "--format=%H"])
         .is_some_and(|out| out.lines().any(|l| l.trim() == hash))
 }
 
 /// The commit panel's view of a commit: message, people, dates and changed files with line
 /// counts.
-pub fn detail(repo: &Path, hash: &str) -> Result<CommitDetail, String> {
-    let out = git::run(
-        repo,
+pub fn detail(ctx: &RepoCtx, hash: &str) -> Result<CommitDetail, String> {
+    let out = ctx.run(
         &[
             "show",
             "-s",
@@ -1161,8 +1158,7 @@ pub fn detail(repo: &Path, hash: &str) -> Result<CommitDetail, String> {
     // `renames` is `-M`, or `--no-renames` where finding renames needs contents that a partial
     // clone has not downloaded.
     let list_with = |what: &str, renames: &str| match parents.first() {
-        None => git::run(
-            repo,
+        None => ctx.run(
             &[
                 "diff-tree",
                 "--root",
@@ -1174,7 +1170,7 @@ pub fn detail(repo: &Path, hash: &str) -> Result<CommitDetail, String> {
                 hash,
             ],
         ),
-        Some(p) => git::run(repo, &["diff", renames, what, "-z", p, hash]),
+        Some(p) => ctx.run(&["diff", renames, what, "-z", p, hash]),
     };
     let mut renames = "-M";
     let files_out = match list_with("--name-status", renames) {
@@ -1191,10 +1187,9 @@ pub fn detail(repo: &Path, hash: &str) -> Result<CommitDetail, String> {
         f.lines = counts.get(&f.path).copied();
     }
     // A stash's untracked files are in its third parent: they are added files.
-    if parents.len() == 3 && is_stash(repo, hash) {
+    if parents.len() == 3 && is_stash(ctx, hash) {
         let list = |what: &str| {
-            git::run(
-                repo,
+            ctx.run(
                 &[
                     "diff-tree",
                     "--root",

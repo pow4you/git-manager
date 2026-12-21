@@ -8,6 +8,7 @@
 use std::path::Path;
 use std::time::Instant;
 
+use crate::core::repo_ctx::RepoCtx;
 use crate::{branches, changes, git, graph, reshape, sync};
 
 /// How often each step runs; the first run warms the disk cache.
@@ -30,7 +31,8 @@ pub fn run(args: &[String]) {
 
 /// Time the steps on one repository.
 fn report(repo: &Path) {
-    let commits = git::try_run(repo, &["rev-list", "--all", "--count"])
+    let ctx = &RepoCtx::open(repo);
+    let commits = ctx.try_run(&["rev-list", "--all", "--count"])
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|| "?".into());
     let graph_file = repo.join(".git/objects/info/commit-graph").exists()
@@ -43,54 +45,54 @@ fn report(repo: &Path) {
     );
     println!("{:<34} {:>9} {:>9}  notes", "step", "min ms", "median ms");
 
-    let head = git::try_run(repo, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string());
+    let head = ctx.try_run(&["rev-parse", "HEAD"]).map(|s| s.trim().to_string());
     let page = graph::PAGE;
     let steps: Vec<Step> = vec![
         (
             "branches (list_branches)",
-            Box::new(|| branches::list(repo).map(|b| format!("{} branches", b.branches.len()))),
+            Box::new(|| branches::list(ctx).map(|b| format!("{} branches", b.branches.len()))),
         ),
         (
             "status (working_status)",
-            Box::new(|| changes::status(repo).map(|f| format!("{} files", f.len()))),
+            Box::new(|| changes::status(ctx).map(|f| format!("{} files", f.len()))),
         ),
         (
             "operation state",
-            Box::new(|| reshape::state(repo).map(|s| s.kind)),
+            Box::new(|| reshape::state(ctx).map(|s| s.kind)),
         ),
         (
             "stash list",
-            Box::new(|| sync::stash_list(repo).map(|s| format!("{} stashes", s.len()))),
+            Box::new(|| sync::stash_list(ctx).map(|s| format!("{} stashes", s.len()))),
         ),
         (
             "graph, first page, cold walk",
             Box::new(move || {
-                graph::forget(repo);
-                graph_page(repo, page)
+                graph::forget(ctx);
+                graph_page(ctx, page)
             }),
         ),
         (
             "graph, refresh, no ref moved",
-            Box::new(move || next_page(repo, page, 0)),
+            Box::new(move || next_page(ctx, page, 0)),
         ),
         (
             "graph, next page while scrolling",
             Box::new(move || {
-                graph::forget(repo);
-                next_page(repo, page, graph::PAGE)
+                graph::forget(ctx);
+                next_page(ctx, page, graph::PAGE)
             }),
         ),
         (
             "graph, 5 pages, cold walk",
             Box::new(move || {
-                graph::forget(repo);
-                graph_page(repo, page * 5)
+                graph::forget(ctx);
+                graph_page(ctx, page * 5)
             }),
         ),
         (
             "commit detail of HEAD (numstat)",
             Box::new(|| match &head {
-                Some(h) => graph::detail(repo, h).map(|d| format!("{} files", d.files.len())),
+                Some(h) => graph::detail(ctx, h).map(|d| format!("{} files", d.files.len())),
                 None => Ok("no HEAD".into()),
             }),
         ),
@@ -132,9 +134,9 @@ fn report(repo: &Path) {
 /// Load `have` rows, then ask again holding them and wanting `more` rows on top: `more` 0 is a
 /// refresh, [`graph::PAGE`] is scrolling near the end. The note gives the second request's
 /// time; the step's time includes both.
-fn next_page(repo: &Path, have: usize, more: usize) -> Result<String, String> {
+fn next_page(ctx: &RepoCtx, have: usize, more: usize) -> Result<String, String> {
     let first = graph::page(
-        repo,
+        ctx,
         &graph::Request {
             have: None,
             want: have,
@@ -144,7 +146,7 @@ fn next_page(repo: &Path, have: usize, more: usize) -> Result<String, String> {
     )?;
     let started = Instant::now();
     let next = graph::page(
-        repo,
+        ctx,
         &graph::Request {
             have: Some((first.key, first.rows.len())),
             want: first.rows.len() + more,
@@ -161,8 +163,8 @@ fn next_page(repo: &Path, have: usize, more: usize) -> Result<String, String> {
 }
 
 /// Load `limit` rows of the graph and say how many rows and how much JSON it sends over IPC.
-fn graph_page(repo: &Path, limit: usize) -> Result<String, String> {
-    let g = graph::load_with(repo, limit, &graph::Options::default())?;
+fn graph_page(ctx: &RepoCtx, limit: usize) -> Result<String, String> {
+    let g = graph::load_with(ctx, limit, &graph::Options::default())?;
     let started = Instant::now();
     let json = serde_json::to_vec(&g).map_err(|e| e.to_string())?;
     Ok(format!(

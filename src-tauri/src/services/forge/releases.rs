@@ -10,9 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 
+use crate::core::repo_ctx::RepoCtx;
 use super::{Kind, NO_FORGE, bullet_list, connect, github, gitlab, repo_of};
-use crate::git;
-use crate::git::rev;
 
 /// One release.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -120,12 +119,11 @@ pub struct ReleaseDraft {
 const MAX_NOTES: usize = 200;
 
 /// Draft notes for a release of `tag`: the commits since the tag before it, as a list.
-pub fn draft(repo: &Path, tag: &str) -> Result<ReleaseDraft, String> {
-    let fr = repo_of(repo).ok_or(NO_FORGE)?;
+pub fn draft(ctx: &RepoCtx, tag: &str) -> Result<ReleaseDraft, String> {
+    let fr = repo_of(ctx).ok_or(NO_FORGE)?;
     let target = format!("refs/tags/{tag}");
-    rev(repo, &format!("{target}^{{commit}}")).ok_or(format!("There is no tag {tag} here."))?;
-    let previous = git::try_run(
-        repo,
+    ctx.rev(&format!("{target}^{{commit}}")).ok_or(format!("There is no tag {tag} here."))?;
+    let previous = ctx.try_run(
         &["describe", "--tags", "--abbrev=0", &format!("{target}^{{commit}}^")],
     )
     .map(|s| s.trim().to_string())
@@ -134,7 +132,7 @@ pub fn draft(repo: &Path, tag: &str) -> Result<ReleaseDraft, String> {
         Some(p) => format!("refs/tags/{p}..{target}"),
         None => target.clone(),
     };
-    let log = git::run(repo, &["log", "--no-merges", "--format=%s", &range])?;
+    let log = ctx.run(&["log", "--no-merges", "--format=%s", &range])?;
     let subjects: Vec<&str> = log.lines().filter(|l| !l.trim().is_empty()).collect();
     let mut notes = match &previous {
         Some(p) => format!("Changes since {p}:\n\n"),
@@ -148,16 +146,15 @@ pub fn draft(repo: &Path, tag: &str) -> Result<ReleaseDraft, String> {
         previous,
         notes,
         commits: subjects.len(),
-        on_remote: tag_on_remote(repo, &fr.remote, tag)?,
+        on_remote: tag_on_remote(ctx, &fr.remote, tag)?,
         remote: fr.remote,
         drafts: fr.kind == Kind::Github,
     })
 }
 
 /// The remote has the tag (asks it with `git ls-remote`).
-fn tag_on_remote(repo: &Path, remote: &str, tag: &str) -> Result<bool, String> {
-    let out = git::run_env(
-        repo,
+fn tag_on_remote(ctx: &RepoCtx, remote: &str, tag: &str) -> Result<bool, String> {
+    let out = ctx.run_env(
         &["ls-remote", "--tags", remote, &format!("refs/tags/{tag}")],
         &[],
     )?;
@@ -190,17 +187,16 @@ pub struct NewRelease {
 
 /// Create a release from a tag, pushing the tag first when the remote does not have it. On
 /// GitLab its files are uploaded first, reporting progress, so it is never public without them.
-pub fn create(repo: &Path, new: &NewRelease, progress: &mut dyn FnMut(UploadProgress)) -> Result<Release, String> {
+pub fn create(ctx: &RepoCtx, new: &NewRelease, progress: &mut dyn FnMut(UploadProgress)) -> Result<Release, String> {
     CANCEL.store(false, Ordering::Relaxed);
-    let (fr, client) = connect(repo)?;
+    let (fr, client) = connect(ctx)?;
     if fr.kind == Kind::Gitlab && !new.publish {
         return Err("GitLab has no draft releases: a release is public once it is made.".into());
     }
-    let commit = rev(repo, &format!("refs/tags/{}^{{commit}}", new.tag))
+    let commit = ctx.rev(&format!("refs/tags/{}^{{commit}}", new.tag))
         .ok_or(format!("There is no tag {} here.", new.tag))?;
     let push = || {
-        git::run_env(
-            repo,
+        ctx.run_env(
             &["push", &fr.remote, &format!("refs/tags/{0}:refs/tags/{0}", new.tag)],
             &[],
         )
@@ -210,7 +206,7 @@ pub fn create(repo: &Path, new: &NewRelease, progress: &mut dyn FnMut(UploadProg
     } else {
         new.name.trim()
     };
-    let on_remote = tag_on_remote(repo, &fr.remote, &new.tag)?;
+    let on_remote = tag_on_remote(ctx, &fr.remote, &new.tag)?;
     // A GitHub draft of a tag that is only here is saved first and the tag pushed after, so a
     // release workflow the push starts finds the draft instead of making its own release. The
     // draft names the tag's commit, in case GitHub ever makes the tag itself.
@@ -243,8 +239,8 @@ pub fn create(repo: &Path, new: &NewRelease, progress: &mut dyn FnMut(UploadProg
 }
 
 /// Publish a draft release (GitHub).
-pub fn publish(repo: &Path, id: u64) -> Result<Release, String> {
-    let (fr, client) = connect(repo)?;
+pub fn publish(ctx: &RepoCtx, id: u64) -> Result<Release, String> {
+    let (fr, client) = connect(ctx)?;
     match fr.kind {
         Kind::Github => github::publish_release(&client, &fr, id),
         Kind::Gitlab => Err("GitLab releases are published when they are made.".into()),
@@ -252,8 +248,8 @@ pub fn publish(repo: &Path, id: u64) -> Result<Release, String> {
 }
 
 /// Delete a draft release (GitHub). Published releases are left to the forge's page.
-pub fn delete_draft(repo: &Path, id: u64) -> Result<(), String> {
-    let (fr, client) = connect(repo)?;
+pub fn delete_draft(ctx: &RepoCtx, id: u64) -> Result<(), String> {
+    let (fr, client) = connect(ctx)?;
     match fr.kind {
         Kind::Github => github::delete_draft(&client, &fr, id),
         Kind::Gitlab => Err("GitLab has no draft releases.".into()),
@@ -390,9 +386,9 @@ impl Outgoing {
 /// Attach files from this computer to a draft release (GitHub), one after the other, reporting
 /// each file's progress; [`cancel`] stops it. Files sent before a failure or a stop stay on the
 /// release. Answers the release as it is afterwards.
-pub fn attach(repo: &Path, a: &Attach, progress: &mut dyn FnMut(UploadProgress)) -> Result<Release, String> {
+pub fn attach(ctx: &RepoCtx, a: &Attach, progress: &mut dyn FnMut(UploadProgress)) -> Result<Release, String> {
     CANCEL.store(false, Ordering::Relaxed);
-    let (fr, client) = connect(repo)?;
+    let (fr, client) = connect(ctx)?;
     if fr.kind == Kind::Gitlab {
         return Err("GitLab releases are public once made; their files are picked in New release.".into());
     }
@@ -433,8 +429,8 @@ pub fn sha256_of(path: &Path) -> Result<String, String> {
 }
 
 /// Delete one file of a draft release (GitHub).
-pub fn delete_file(repo: &Path, id: u64, file: u64) -> Result<Release, String> {
-    let (fr, client) = connect(repo)?;
+pub fn delete_file(ctx: &RepoCtx, id: u64, file: u64) -> Result<Release, String> {
+    let (fr, client) = connect(ctx)?;
     if fr.kind == Kind::Gitlab {
         return Err("GitLab releases are public; remove their files on GitLab.".into());
     }
@@ -468,14 +464,14 @@ pub struct AttachCheck {
 }
 
 /// Look at files picked for the release of `tag`; files that cannot be read are refused.
-pub fn check_files(repo: &Path, tag: &str, paths: &[String]) -> Result<AttachCheck, String> {
+pub fn check_files(ctx: &RepoCtx, tag: &str, paths: &[String]) -> Result<AttachCheck, String> {
     let target = format!("refs/tags/{tag}^{{commit}}");
-    let tag_commit = rev(repo, &target).ok_or(format!("There is no tag {tag} here."))?;
-    let head_is_tag = rev(repo, "HEAD^{commit}").as_deref() == Some(tag_commit.as_str());
-    let dirty = !git::run(repo, &["status", "--porcelain", "--untracked-files=no"])?
+    let tag_commit = ctx.rev(&target).ok_or(format!("There is no tag {tag} here."))?;
+    let head_is_tag = ctx.rev("HEAD^{commit}").as_deref() == Some(tag_commit.as_str());
+    let dirty = !ctx.run(&["status", "--porcelain", "--untracked-files=no"])?
         .trim()
         .is_empty();
-    let made: u64 = git::run(repo, &["log", "-1", "--format=%ct", &target])?
+    let made: u64 = ctx.run(&["log", "-1", "--format=%ct", &target])?
         .trim()
         .parse()
         .unwrap_or(0);

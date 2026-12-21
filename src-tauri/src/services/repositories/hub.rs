@@ -12,13 +12,13 @@ use std::time::{Duration, SystemTime};
 use base64::Engine;
 use serde::Serialize;
 
+use crate::core::repo_ctx::RepoCtx;
 use crate::cloning;
 use crate::forge::http::Client;
 use crate::forge::{self, Host, RemoteRepo, auth};
 use crate::git;
 use crate::services::accounts::CREDENTIAL_KEY;
 use crate::services::accounts::sign_in::{host_named, valid_login};
-use crate::git::rev;
 use crate::repo_state::current_branch;
 
 // ----- profile pictures -----
@@ -210,16 +210,17 @@ pub fn create_repo(r: &NewRepo) -> Result<PathBuf, String> {
     let target = r.parent.join(r.name.trim());
     check_target(&target)?;
     let path = target.to_string_lossy().into_owned();
-    git::run(r.parent, &["init", "-q", "-b", "main", &path])?;
+    RepoCtx::open(r.parent).run(&["init", "-q", "-b", "main", &path])?;
+    let ctx = RepoCtx::open(&target);
     if let Some((name, email, login, host)) = r.identity {
-        git::run(&target, &["config", "--local", "user.name", name])?;
-        git::run(&target, &["config", "--local", "user.email", email])?;
+        ctx.run(&["config", "--local", "user.name", name])?;
+        ctx.run(&["config", "--local", "user.email", email])?;
         if !login.is_empty() {
             let host = if host.is_empty() { "github.com" } else { host };
-            git::run(&target, &["config", "--local", &auth::credential_key(host), login])?;
+            ctx.run(&["config", "--local", &auth::credential_key(host), login])?;
         }
     }
-    if git::try_run(&target, &["config", "user.email"]).is_none_or(|e| e.trim().is_empty()) {
+    if ctx.try_run(&["config", "user.email"]).is_none_or(|e| e.trim().is_empty()) {
         return Err(format!(
             "Created {path}, but there is no commit email for the first commit. Choose a profile."
         ));
@@ -231,9 +232,8 @@ pub fn create_repo(r: &NewRepo) -> Result<PathBuf, String> {
         fs::write(target.join("README.md"), format!("# {}\n", r.name.trim()))
             .map_err(|e| e.to_string())?;
     }
-    git::run(&target, &["add", "-A"])?;
-    git::run(
-        &target,
+    ctx.run(&["add", "-A"])?;
+    ctx.run(
         &["commit", "-q", "--allow-empty", "-m", "Initial commit"],
     )?;
     Ok(target)
@@ -254,11 +254,11 @@ pub struct RemoteRepoList {
 /// Repositories of each account (`(host, login)`), most recently pushed first. On GitHub that
 /// includes the account's organizations; on GitLab every project it is a member of.
 pub fn remote_repos(accounts: &[(String, String)]) -> RemoteRepoList {
-    let dir = std::env::temp_dir();
+    let anywhere = RepoCtx::open(std::env::temp_dir());
     let mut out = RemoteRepoList::default();
     for (host, login) in accounts {
         let listed = host_named(host)
-            .and_then(|h| Client::for_login(&h, &dir, login))
+            .and_then(|h| Client::for_login(&h, &anywhere, login))
             .and_then(|c| forge::repositories(&c, login));
         match listed {
             Ok(list) => {
@@ -354,8 +354,7 @@ pub fn clone(
     args.extend(["--", url, folder]);
     let mut last = (String::new(), 0);
     cloning::CANCEL.store(false, Ordering::Relaxed);
-    let out = git::run_progress_cancel(
-        parent,
+    let out = RepoCtx::open(parent).run_progress_cancel(
         &args,
         &mut |line| {
             if let Some(p) = parse_progress(line)
@@ -443,23 +442,23 @@ pub fn repo_name_for(folder: &str) -> String {
 }
 
 /// The remote name for publishing: `origin`, or `github` when `origin` is taken.
-fn remote_name(repo: &Path) -> String {
-    let remotes = git::try_run(repo, &["remote"]).unwrap_or_default();
+fn remote_name(ctx: &RepoCtx) -> String {
+    let remotes = ctx.try_run(&["remote"]).unwrap_or_default();
     let taken = |n: &str| remotes.lines().any(|l| l.trim() == n);
     if !taken("origin") { "origin" } else { "github" }.to_string()
 }
 
 /// What publishing the repository as `login` would do; refuses a repository that already
 /// has a GitHub remote or has no commit yet.
-pub fn publish_info(repo: &Path, login: &str) -> Result<PublishInfo, String> {
-    if forge::repo_of(repo).is_some() {
+pub fn publish_info(ctx: &RepoCtx, login: &str) -> Result<PublishInfo, String> {
+    if forge::repo_of(ctx).is_some() {
         return Err("This repository already has a GitHub or GitLab remote.".into());
     }
-    let branch = current_branch(repo)?;
-    if rev(repo, "HEAD").is_none() {
+    let branch = current_branch(ctx)?;
+    if ctx.rev("HEAD").is_none() {
         return Err("Make a first commit before publishing.".into());
     }
-    let client = Client::for_login(&Host::github_com(), repo, login)?;
+    let client = Client::for_login(&Host::github_com(), ctx, login)?;
     let mut owners = vec![login.to_string()];
     // Listing organizations may need a scope the token lacks; then only the account is offered.
     if let Ok(v) = client.get("/user/orgs?per_page=100") {
@@ -470,7 +469,7 @@ pub fn publish_info(repo: &Path, login: &str) -> Result<PublishInfo, String> {
                 .filter_map(|o| o["login"].as_str().map(str::to_string)),
         );
     }
-    let folder = repo
+    let folder = ctx.path()
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
@@ -478,7 +477,7 @@ pub fn publish_info(repo: &Path, login: &str) -> Result<PublishInfo, String> {
         owners,
         name: repo_name_for(&folder),
         branch,
-        remote: remote_name(repo),
+        remote: remote_name(ctx),
     })
 }
 
@@ -494,7 +493,7 @@ pub struct Published {
 
 /// Creates the repository on GitHub, adds it as a remote and pushes the current branch.
 pub fn publish(
-    repo: &Path,
+    ctx: &RepoCtx,
     login: &str,
     owner: &str,
     name: &str,
@@ -507,12 +506,12 @@ pub fn publish(
             "\"{name}\" is not a repository name GitHub accepts. Use letters, digits, '-', '_' and '.'."
         ));
     }
-    let branch = current_branch(repo)?;
-    rev(repo, "HEAD").ok_or("Make a first commit before publishing.")?;
-    if forge::repo_of(repo).is_some() {
+    let branch = current_branch(ctx)?;
+    ctx.rev("HEAD").ok_or("Make a first commit before publishing.")?;
+    if forge::repo_of(ctx).is_some() {
         return Err("This repository already has a GitHub or GitLab remote.".into());
     }
-    let client = Client::for_login(&Host::github_com(), repo, login)?;
+    let client = Client::for_login(&Host::github_com(), ctx, login)?;
     let path = if owner == login {
         "/user/repos".to_string()
     } else {
@@ -530,7 +529,7 @@ pub fn publish(
         .as_str()
         .ok_or("GitHub did not return the new repository's URL.")?;
     let web = created["html_url"].as_str().unwrap_or(url).to_string();
-    connect_and_push(repo, login, url, &branch)?;
+    connect_and_push(ctx, login, url, &branch)?;
     Ok(Published {
         message: format!(
             "Published {owner}/{name} as a {} repository and pushed {branch}.",
@@ -542,12 +541,12 @@ pub fn publish(
 
 /// Adds `url` as a remote, pins the GitHub account for this repo, and pushes the branch with
 /// upstream. Split out so it can be tested against a local bare repository.
-pub fn connect_and_push(repo: &Path, login: &str, url: &str, branch: &str) -> Result<(), String> {
-    let remote = remote_name(repo);
-    git::run(repo, &["remote", "add", &remote, url])?;
-    git::run(repo, &["config", "--local", CREDENTIAL_KEY, login])?;
+pub fn connect_and_push(ctx: &RepoCtx, login: &str, url: &str, branch: &str) -> Result<(), String> {
+    let remote = remote_name(ctx);
+    ctx.run(&["remote", "add", &remote, url])?;
+    ctx.run(&["config", "--local", CREDENTIAL_KEY, login])?;
     let spec = format!("refs/heads/{branch}:refs/heads/{branch}");
-    git::run_env(repo, &["push", "--set-upstream", &remote, &spec], &[])
+    ctx.run_env(&["push", "--set-upstream", &remote, &spec], &[])
         .map_err(|e| format!("The repository was created, but the push failed: {e}"))?;
     Ok(())
 }

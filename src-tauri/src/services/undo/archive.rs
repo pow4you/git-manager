@@ -4,11 +4,10 @@
 //! (see [`crate::detached`]) is listed with them. Entries older than the days the user keeps
 //! them are pruned when the archive is read.
 
-use std::path::Path;
 
 use serde::Serialize;
 
-use crate::git;
+use crate::core::repo_ctx::RepoCtx;
 use crate::repo_state::now;
 
 const PREFIX: &str = "refs/git-manager/archive/";
@@ -32,61 +31,60 @@ pub struct Archived {
 }
 
 /// Keep a deleted local branch (`remote` set: a branch deleted on that remote).
-pub fn keep_branch(repo: &Path, branch: &str, tip: &str, remote: Option<&str>) -> Result<(), String> {
+pub fn keep_branch(ctx: &RepoCtx, branch: &str, tip: &str, remote: Option<&str>) -> Result<(), String> {
     let (kind, name) = match remote {
         Some(r) => ("remote", format!("{r}/{branch}")),
         None => ("branch", branch.to_string()),
     };
-    keep(repo, kind, &name, tip)
+    keep(ctx, kind, &name, tip)
 }
 
 /// Keep a stash that is dropped or popped.
-pub fn keep_stash(repo: &Path, hash: &str) -> Result<(), String> {
-    keep(repo, "stash", &hash[..hash.len().min(12)], hash)
+pub fn keep_stash(ctx: &RepoCtx, hash: &str) -> Result<(), String> {
+    keep(ctx, "stash", &hash[..hash.len().min(12)], hash)
 }
 
 /// Take a stash back out of the Archive: it stayed on the stash list after all.
-pub fn unkeep_stash(repo: &Path, hash: &str) {
-    for line in git::try_run(repo, &["for-each-ref", "--format=%(refname) %(objectname)", &format!("{PREFIX}stash/")])
+pub fn unkeep_stash(ctx: &RepoCtx, hash: &str) {
+    for line in ctx.try_run(&["for-each-ref", "--format=%(refname) %(objectname)", &format!("{PREFIX}stash/")])
         .unwrap_or_default()
         .lines()
     {
         if let Some((r, sha)) = line.split_once(' ')
             && sha == hash
         {
-            let _ = git::run(repo, &["update-ref", "-d", r]);
+            let _ = ctx.run(&["update-ref", "-d", r]);
         }
     }
 }
 
-fn keep(repo: &Path, kind: &str, name: &str, hash: &str) -> Result<(), String> {
+fn keep(ctx: &RepoCtx, kind: &str, name: &str, hash: &str) -> Result<(), String> {
     let r = format!("{PREFIX}{kind}/{}/{name}", now());
-    git::run(repo, &["update-ref", "-m", &format!("git-manager: archive {name}"), &r, hash]).map(|_| ())
+    ctx.run(&["update-ref", "-m", &format!("git-manager: archive {name}"), &r, hash]).map(|_| ())
 }
 
 /// Everything archived, newest first. Prunes entries older than `keep_days` (0 keeps them all),
 /// and branches that are back at the same tip (after Undo, say).
-pub fn list(repo: &Path, keep_days: u32) -> Vec<Archived> {
-    let out = git::try_run(
-        repo,
+pub fn list(ctx: &RepoCtx, keep_days: u32) -> Vec<Archived> {
+    let out = ctx.try_run(
         &["for-each-ref", "--format=%(refname)%00%(objectname)%00%(contents:subject)%00%(committerdate:unix)", PREFIX, crate::detached::PREFIX],
     )
     .unwrap_or_default();
     let oldest = now() - i64::from(keep_days) * 86_400;
-    let stashes = git::try_run(repo, &["stash", "list", "--format=%H"]).unwrap_or_default();
+    let stashes = ctx.try_run(&["stash", "list", "--format=%H"]).unwrap_or_default();
     let mut items = Vec::new();
     for line in out.lines() {
         let f: Vec<&str> = line.split('\0').collect();
         let [ref_name, hash, subject, committed] = f[..] else { continue };
         let Some(item) = parse(ref_name, hash, subject, committed.parse().unwrap_or(0)) else { continue };
         let back = match item.kind.as_str() {
-            "branch" => git::rev(repo, &format!("refs/heads/{}", item.name)).as_deref() == Some(hash),
-            "remote" => git::rev(repo, &format!("refs/remotes/{}", item.name)).as_deref() == Some(hash),
+            "branch" => ctx.rev(&format!("refs/heads/{}", item.name)).as_deref() == Some(hash),
+            "remote" => ctx.rev(&format!("refs/remotes/{}", item.name)).as_deref() == Some(hash),
             "stash" => stashes.lines().any(|s| s == hash),
             _ => false,
         };
         if back || (keep_days > 0 && item.time < oldest) {
-            let _ = git::run(repo, &["update-ref", "-d", ref_name]);
+            let _ = ctx.run(&["update-ref", "-d", ref_name]);
             continue;
         }
         items.push(item);
@@ -123,8 +121,8 @@ fn parse(ref_name: &str, hash: &str, subject: &str, committed: i64) -> Option<Ar
 /// Bring an archived branch or stash back: the branch at its tip (a remote one as a local branch
 /// of the same name), the stash onto the stash list. Detached work gets a branch through the
 /// branch dialog instead.
-pub fn restore(repo: &Path, ref_name: &str) -> Result<String, String> {
-    let hash = git::rev(repo, ref_name).ok_or("It is no longer in the archive.")?;
+pub fn restore(ctx: &RepoCtx, ref_name: &str) -> Result<String, String> {
+    let hash = ctx.rev(ref_name).ok_or("It is no longer in the archive.")?;
     let item = parse(ref_name, &hash, "", 0).ok_or("It is no longer in the archive.")?;
     let message = match item.kind.as_str() {
         "branch" | "remote" => {
@@ -133,29 +131,29 @@ pub fn restore(repo: &Path, ref_name: &str) -> Result<String, String> {
             } else {
                 item.name.as_str()
             };
-            if git::rev(repo, &format!("refs/heads/{branch}")).is_some() {
+            if ctx.rev(&format!("refs/heads/{branch}")).is_some() {
                 return Err(format!("A branch named {branch} exists. Rename it first."));
             }
-            crate::commits::create_branch(repo, branch, &hash, false)?;
+            crate::commits::create_branch(ctx, branch, &hash, false)?;
             format!("Restored {branch}.")
         }
         "stash" => {
-            let subject = git::run(repo, &["log", "-1", "--format=%s", &hash])?;
-            git::run(repo, &["stash", "store", "-m", subject.trim(), &hash])?;
+            let subject = ctx.run(&["log", "-1", "--format=%s", &hash])?;
+            ctx.run(&["stash", "store", "-m", subject.trim(), &hash])?;
             format!("Restored the stash \"{}\".", subject.trim())
         }
         _ => return Err("Detached work comes back as a new branch.".into()),
     };
-    git::run(repo, &["update-ref", "-d", ref_name])?;
+    ctx.run(&["update-ref", "-d", ref_name])?;
     Ok(message)
 }
 
 /// Remove one entry for good; its commits go with git's next gc unless something else has them.
-pub fn forget(repo: &Path, ref_name: &str) -> Result<String, String> {
+pub fn forget(ctx: &RepoCtx, ref_name: &str) -> Result<String, String> {
     if !(ref_name.starts_with(PREFIX) || ref_name.starts_with(crate::detached::PREFIX)) {
         return Err("Not an archive entry.".into());
     }
-    git::run(repo, &["update-ref", "-d", ref_name])?;
+    ctx.run(&["update-ref", "-d", ref_name])?;
     Ok("Removed it from the archive.".into())
 }
 
@@ -176,65 +174,70 @@ mod tests {
     #[test]
     fn a_deleted_branch_is_archived_and_restored() {
         let dir = repo("branch");
+        let ctx = RepoCtx::open(&dir);
         sh(&dir, &["switch", "-q", "-c", "feat/x"]);
         sh(&dir, &["commit", "-q", "--allow-empty", "-m", "work"]);
         let tip = sh(&dir, &["rev-parse", "HEAD"]);
         sh(&dir, &["switch", "-q", "main"]);
-        crate::commits::delete_branch(&dir, "feat/x").unwrap();
-        let items = list(&dir, 30);
+        crate::commits::delete_branch(&ctx, "feat/x").unwrap();
+        let items = list(&ctx, 30);
         assert_eq!((items[0].kind.as_str(), items[0].name.as_str(), items[0].subject.as_str()), ("branch", "feat/x", "work"));
-        restore(&dir, &items[0].ref_name).unwrap();
-        assert_eq!(git::rev(&dir, "refs/heads/feat/x"), Some(tip));
-        assert!(list(&dir, 30).is_empty());
+        restore(&ctx, &items[0].ref_name).unwrap();
+        assert_eq!(ctx.rev("refs/heads/feat/x"), Some(tip));
+        assert!(list(&ctx, 30).is_empty());
     }
 
     #[test]
     fn a_branch_back_after_undo_leaves_the_archive() {
         let dir = repo("undo");
+        let ctx = RepoCtx::open(&dir);
         sh(&dir, &["branch", "side"]);
-        crate::commits::delete_branch(&dir, "side").unwrap();
-        crate::undo::undo_last(&dir).unwrap();
-        assert!(list(&dir, 30).is_empty());
+        crate::commits::delete_branch(&ctx, "side").unwrap();
+        crate::undo::undo_last(&ctx).unwrap();
+        assert!(list(&ctx, 30).is_empty());
     }
 
     #[test]
     fn old_entries_are_pruned() {
         let dir = repo("old");
+        let ctx = RepoCtx::open(&dir);
         let head = sh(&dir, &["rev-parse", "HEAD"]);
         sh(&dir, &["update-ref", &format!("{PREFIX}branch/1000/gone"), &head]);
-        keep_branch(&dir, "recent", &head, None).unwrap();
-        assert_eq!(list(&dir, 0).len(), 2, "0 keeps everything");
-        let names: Vec<String> = list(&dir, 30).into_iter().map(|i| i.name).collect();
+        keep_branch(&ctx, "recent", &head, None).unwrap();
+        assert_eq!(list(&ctx, 0).len(), 2, "0 keeps everything");
+        let names: Vec<String> = list(&ctx, 30).into_iter().map(|i| i.name).collect();
         assert_eq!(names, ["recent"]);
     }
 
     #[test]
     fn stashes_dropped_or_popped_are_archived_and_leave_it_when_back() {
         let dir = repo("stash-ops");
+        let ctx = RepoCtx::open(&dir);
         std::fs::write(dir.join("a.txt"), "a").unwrap();
         sh(&dir, &["add", "a.txt"]);
         sh(&dir, &["stash", "push", "-q", "-m", "one"]);
         let one = sh(&dir, &["rev-parse", "stash@{0}"]);
-        let dropped = crate::sync::stash_drop(&dir, &one).unwrap();
-        assert_eq!(list(&dir, 30).len(), 1);
-        crate::sync::stash_restore(&dir, &one, &dropped.message, dropped.branch.as_deref()).unwrap();
-        assert!(list(&dir, 30).is_empty(), "back on the stash list");
-        crate::sync::stash_apply(&dir, &one, true).unwrap();
-        assert_eq!(list(&dir, 30).len(), 1, "a pop archives it too");
+        let dropped = crate::sync::stash_drop(&ctx, &one).unwrap();
+        assert_eq!(list(&ctx, 30).len(), 1);
+        crate::sync::stash_restore(&ctx, &one, &dropped.message, dropped.branch.as_deref()).unwrap();
+        assert!(list(&ctx, 30).is_empty(), "back on the stash list");
+        crate::sync::stash_apply(&ctx, &one, true).unwrap();
+        assert_eq!(list(&ctx, 30).len(), 1, "a pop archives it too");
     }
 
     #[test]
     fn a_dropped_stash_comes_back() {
         let dir = repo("stash");
+        let ctx = RepoCtx::open(&dir);
         std::fs::write(dir.join("a.txt"), "a").unwrap();
         sh(&dir, &["add", "a.txt"]);
         sh(&dir, &["stash", "push", "-q", "-m", "half done"]);
         let hash = sh(&dir, &["rev-parse", "stash@{0}"]);
-        keep_stash(&dir, &hash).unwrap();
+        keep_stash(&ctx, &hash).unwrap();
         sh(&dir, &["stash", "drop", "-q"]);
-        let items = list(&dir, 30);
+        let items = list(&ctx, 30);
         assert_eq!((items[0].kind.as_str(), items[0].name.as_str()), ("stash", "On main: half done"));
-        restore(&dir, &items[0].ref_name).unwrap();
+        restore(&ctx, &items[0].ref_name).unwrap();
         assert_eq!(sh(&dir, &["rev-parse", "stash@{0}"]), hash);
     }
 }

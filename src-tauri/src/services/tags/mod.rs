@@ -130,7 +130,7 @@ pub fn name_problem(ctx: &RepoCtx, name: &str) -> Option<String> {
 /// Tag `target`. With a message the tag is annotated (`git tag -a`), without one it is
 /// lightweight. Recorded in the undo log.
 pub fn create(ctx: &RepoCtx, name: &str, target: &str, message: &str) -> Result<String, String> {
-    ensure_idle(ctx.path())?;
+    ensure_idle(ctx)?;
     let name = name.trim();
     if let Some(why) = name_problem(ctx, name) {
         return Err(why);
@@ -150,7 +150,7 @@ pub fn create(ctx: &RepoCtx, name: &str, target: &str, message: &str) -> Result<
         before: None,
         after,
     };
-    if let Err(e) = undo::record(ctx.path(), &format!("Create tag {name}"), vec![change]) {
+    if let Err(e) = undo::record(ctx, &format!("Create tag {name}"), vec![change]) {
         // Without its undo entry the tag is not made at all.
         let _ = ctx.run(&["tag", "-d", name]);
         return Err(e);
@@ -163,7 +163,7 @@ pub fn create(ctx: &RepoCtx, name: &str, target: &str, message: &str) -> Result<
 
 /// Delete a local tag; Undo brings it back.
 pub fn delete(ctx: &RepoCtx, name: &str) -> Result<String, String> {
-    ensure_idle(ctx.path())?;
+    ensure_idle(ctx)?;
     let before = ctx
         .rev(&format!("refs/tags/{name}"))
         .ok_or_else(|| format!("There is no tag named {name}."))?;
@@ -173,7 +173,7 @@ pub fn delete(ctx: &RepoCtx, name: &str) -> Result<String, String> {
         after: None,
     };
     // The entry and its backup ref come first, so the tag cannot be lost.
-    let intent = undo::intend(ctx.path(), &format!("Delete tag {name}"), &[change])?;
+    let intent = undo::intend(ctx, &format!("Delete tag {name}"), &[change])?;
     let deleted = ctx.run(&["tag", "-d", name]);
     let settled = intent.done();
     deleted?;
@@ -270,7 +270,7 @@ mod tests {
 
         delete(&ctx, "v1.0").unwrap();
         assert!(ctx.rev("refs/tags/v1.0").is_none());
-        undo::undo_last(&work).unwrap();
+        undo::undo_last(&ctx).unwrap();
         assert_eq!(
             sh(&work, &["cat-file", "-t", "v1.0"]),
             "tag",

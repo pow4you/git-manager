@@ -7,12 +7,11 @@
 //! GitHub's default branch is remembered here when the GitHub status loads.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
 
-use crate::git;
+use crate::core::repo_ctx::RepoCtx;
 
 /// Branch name pattern when none is set.
 pub const DEFAULT_PATTERN: &str = "{type}/{name}";
@@ -144,37 +143,37 @@ pub fn install(rules: &BTreeMap<String, RepoBranching>) {
 
 /// Set the rules of one repository (tests).
 #[cfg(test)]
-pub fn install_for(repo: &Path, rules: RepoBranching) {
+pub fn install_for(ctx: &RepoCtx, rules: RepoBranching) {
     RULES
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .insert(key(&repo.to_string_lossy()), rules);
+        .insert(key(&ctx.path().to_string_lossy()), rules);
 }
 
 /// The rules of a repository; defaults when it has none.
-pub fn rules_for(repo: &Path) -> RepoBranching {
+pub fn rules_for(ctx: &RepoCtx) -> RepoBranching {
     RULES
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .get(&key(&repo.to_string_lossy()))
+        .get(&key(&ctx.path().to_string_lossy()))
         .cloned()
         .unwrap_or_default()
 }
 
 /// Remember the default branch GitHub reports for a repository.
-pub fn remember_github_default(repo: &Path, branch: &str) {
+pub fn remember_github_default(ctx: &RepoCtx, branch: &str) {
     GITHUB_DEFAULTS
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .insert(key(&repo.to_string_lossy()), branch.to_string());
+        .insert(key(&ctx.path().to_string_lossy()), branch.to_string());
 }
 
 /// The default branch GitHub reported for a repository this session, if any.
-pub fn github_default(repo: &Path) -> Option<String> {
+pub fn github_default(ctx: &RepoCtx) -> Option<String> {
     GITHUB_DEFAULTS
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .get(&key(&repo.to_string_lossy()))
+        .get(&key(&ctx.path().to_string_lossy()))
         .cloned()
 }
 
@@ -414,16 +413,15 @@ pub fn apply(pattern: &str, words: u32, subject: &str) -> String {
 }
 
 /// The name a new branch for this subject gets in this repository.
-pub fn name_for(repo: &Path, subject: &str) -> String {
-    let r = rules_for(repo);
+pub fn name_for(ctx: &RepoCtx, subject: &str) -> String {
+    let r = rules_for(ctx);
     apply(&r.pattern, r.words, subject)
 }
 
 /// `name`, or `name-2`, `name-3` ... when a local branch already has it (case-insensitively, as
 /// loose refs collide on Windows and macOS).
-pub fn unique(repo: &Path, name: &str) -> String {
-    let taken: HashSet<String> = git::try_run(
-        repo,
+pub fn unique(ctx: &RepoCtx, name: &str) -> String {
+    let taken: HashSet<String> = ctx.try_run(
         &["for-each-ref", "--format=%(refname:short)", "refs/heads"],
     )
     .unwrap_or_default()

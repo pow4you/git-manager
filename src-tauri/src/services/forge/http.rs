@@ -7,12 +7,12 @@
 //! time; the caller keeps showing what it had.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
+use crate::core::repo_ctx::RepoCtx;
 use super::{ForgeRepo, Host, Kind, auth};
 
 /// The most remembered answers (ETag and body) before the memory is cleared.
@@ -35,15 +35,15 @@ pub(crate) struct Client {
     token: Option<String>,
     /// The login the token belongs to; empty for anonymous calls.
     login: String,
-    /// Folder git runs in for credential calls.
-    dir: PathBuf,
+    /// Where git runs for credential calls.
+    ctx: RepoCtx,
 }
 
 impl Client {
     /// A client with a known token (or none).
     pub(crate) fn with_token(
         host: &Host,
-        dir: &Path,
+        ctx: &RepoCtx,
         login: &str,
         token: Option<String>,
     ) -> Client {
@@ -63,25 +63,25 @@ impl Client {
             agent,
             token,
             login: login.to_string(),
-            dir: dir.to_path_buf(),
+            ctx: ctx.clone(),
         }
     }
 
     /// A client without a token, for public endpoints.
     pub(crate) fn anonymous(host: &Host) -> Client {
-        Client::with_token(host, &std::env::temp_dir(), "", None)
+        Client::with_token(host, &RepoCtx::open(std::env::temp_dir()), "", None)
     }
 
     /// A client for one account; GCM shows its sign-in when it has no token yet.
-    pub(crate) fn for_login(host: &Host, dir: &Path, login: &str) -> Result<Client, String> {
-        let token = auth::token(dir, host, login)?;
-        Ok(Client::with_token(host, dir, login, Some(token)))
+    pub(crate) fn for_login(host: &Host, ctx: &RepoCtx, login: &str) -> Result<Client, String> {
+        let token = auth::token(ctx, host, login)?;
+        Ok(Client::with_token(host, ctx, login, Some(token)))
     }
 
     /// A client for the login the repository uses on its forge, signing in when needed.
-    pub(crate) fn for_repo(repo: &Path, fr: &ForgeRepo) -> Result<Client, String> {
+    pub(crate) fn for_repo(ctx: &RepoCtx, fr: &ForgeRepo) -> Result<Client, String> {
         let host = fr.host();
-        let login = auth::login_of(repo, &host).ok_or(format!(
+        let login = auth::login_of(ctx, &host).ok_or(format!(
             "Choose a profile with a {} login for this repo to see {} and checks.",
             host.kind.label(),
             match host.kind {
@@ -89,16 +89,16 @@ impl Client {
                 Kind::Gitlab => "merge requests",
             }
         ))?;
-        Client::for_login(&host, repo, &login)
+        Client::for_login(&host, ctx, &login)
     }
 
     /// A client for the repository's login only when its token is already known this session,
     /// so a background lookup never brings up a sign-in.
-    pub(crate) fn if_signed_in(repo: &Path, fr: &ForgeRepo) -> Option<Client> {
+    pub(crate) fn if_signed_in(ctx: &RepoCtx, fr: &ForgeRepo) -> Option<Client> {
         let host = fr.host();
-        let login = auth::login_of(repo, &host)?;
+        let login = auth::login_of(ctx, &host)?;
         let token = auth::cached(&host, &login)?;
-        Some(Client::with_token(&host, repo, &login, Some(token)))
+        Some(Client::with_token(&host, ctx, &login, Some(token)))
     }
 
     /// The key of this account in the shared maps.
@@ -274,7 +274,7 @@ impl Client {
         match result {
             Ok(resp) => {
                 if let Some(t) = &self.token {
-                    auth::approve(&self.dir, &self.host, &self.login, t);
+                    auth::approve(&self.ctx, &self.host, &self.login, t);
                 }
                 if resp.status() == 304 {
                     return Ok(Answer::NotModified);

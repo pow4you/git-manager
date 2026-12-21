@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::core::repo_ctx::RepoCtx;
 use crate::forge::{self, Kind, http::Client};
 
 /// The login a GitHub noreply address stands for.
@@ -57,8 +58,8 @@ pub fn parse_commits(list: &Value) -> Vec<(String, Option<String>)> {
 
 /// Logins for the authors of `rows` (`[hash, email]`, the rows in view), keyed by lower-case
 /// email. Addresses without a login are left out.
-pub fn logins(cache_dir: &Path, repo: &Path, rows: &[[String; 2]]) -> BTreeMap<String, String> {
-    let path = store(cache_dir, repo);
+pub fn logins(cache_dir: &Path, ctx: &RepoCtx, rows: &[[String; 2]]) -> BTreeMap<String, String> {
+    let path = store(cache_dir, ctx.path());
     let mut known = load(&path);
     let mut out = BTreeMap::new();
     let mut unknown: Vec<&[String; 2]> = Vec::new();
@@ -77,10 +78,10 @@ pub fn logins(cache_dir: &Path, repo: &Path, rows: &[[String; 2]]) -> BTreeMap<S
             unknown.push(row);
         }
     }
-    let Some(gh) = forge::repo_of(repo).filter(|r| r.kind == Kind::Github && r.host == "github.com") else {
+    let Some(gh) = forge::repo_of(ctx).filter(|r| r.kind == Kind::Github && r.host == "github.com") else {
         return out;
     };
-    let (Some(first), Some(client)) = (unknown.first(), Client::if_signed_in(repo, &gh)) else {
+    let (Some(first), Some(client)) = (unknown.first(), Client::if_signed_in(ctx, &gh)) else {
         return out;
     };
     let url = format!(

@@ -3,12 +3,10 @@
 //! `git commit-tree` and the branch moves in one step; Undo puts it back. Pushed commits are
 //! refused, since rewriting them would need a force push.
 
-use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::git;
-use crate::git::rev;
+use crate::core::repo_ctx::RepoCtx;
 use crate::repo_state::{current_branch, ensure_idle, now};
 use crate::undo::{self, RefChange};
 
@@ -57,11 +55,10 @@ pub struct NewDate {
 }
 
 /// The unpushed commits of `branch`, oldest first, and the commit they sit on.
-pub fn load(repo: &Path, branch: &str) -> Result<RedateSource, String> {
+pub fn load(ctx: &RepoCtx, branch: &str) -> Result<RedateSource, String> {
     let local = format!("refs/heads/{branch}");
-    rev(repo, &local).ok_or(format!("{branch} is not a local branch."))?;
-    let out = git::run(
-        repo,
+    ctx.rev(&local).ok_or(format!("{branch} is not a local branch."))?;
+    let out = ctx.run(
         &[
             "log",
             "--reverse",
@@ -93,14 +90,14 @@ pub fn load(repo: &Path, branch: &str) -> Result<RedateSource, String> {
     }
     let base_time = first_parent
         .as_ref()
-        .and_then(|b| git::try_run(repo, &["show", "-s", "--format=%ct", b]))
+        .and_then(|b| ctx.try_run(&["show", "-s", "--format=%ct", b]))
         .and_then(|t| t.trim().parse().ok());
     Ok(RedateSource {
         branch: branch.into(),
         base: first_parent,
         base_time,
         commits,
-        checked_out: current_branch(repo).ok().as_deref() == Some(branch),
+        checked_out: current_branch(ctx).ok().as_deref() == Some(branch),
     })
 }
 
@@ -132,8 +129,8 @@ fn ident(s: &str) -> (String, String) {
 }
 
 /// Read a commit object's tree, author, committer and message.
-fn read_raw(repo: &Path, hash: &str) -> Result<Raw, String> {
-    let raw = git::run(repo, &["cat-file", "commit", hash])?;
+fn read_raw(ctx: &RepoCtx, hash: &str) -> Result<Raw, String> {
+    let raw = ctx.run(&["cat-file", "commit", hash])?;
     let (head, message) = raw.split_once("\n\n").unwrap_or((raw.as_str(), ""));
     let mut r = Raw {
         tree: String::new(),
@@ -154,9 +151,9 @@ fn read_raw(repo: &Path, hash: &str) -> Result<Raw, String> {
 }
 
 /// Rewrite the commits from `dates[0].hash` to the branch tip with the new dates.
-pub fn apply(repo: &Path, branch: &str, dates: &[NewDate]) -> Result<String, String> {
-    ensure_idle(repo)?;
-    let src = load(repo, branch)?;
+pub fn apply(ctx: &RepoCtx, branch: &str, dates: &[NewDate]) -> Result<String, String> {
+    ensure_idle(ctx)?;
+    let src = load(ctx, branch)?;
     let first = dates.first().ok_or("Pick the commits to redate.")?;
     let start = src
         .commits
@@ -193,10 +190,10 @@ pub fn apply(repo: &Path, branch: &str, dates: &[NewDate]) -> Result<String, Str
     {
         return Err("The first new date is before the commit it builds on.".into());
     }
-    let old_tip = rev(repo, &format!("refs/heads/{branch}")).ok_or("The branch is gone.")?;
+    let old_tip = ctx.rev(&format!("refs/heads/{branch}")).ok_or("The branch is gone.")?;
     let mut tip = parent;
     for d in dates {
-        let raw = read_raw(repo, &d.hash)?;
+        let raw = read_raw(ctx, &d.hash)?;
         let date = git_date(d.time, d.offset);
         let mut args = vec!["commit-tree", raw.tree.as_str()];
         if let Some(p) = &tip {
@@ -211,7 +208,7 @@ pub fn apply(repo: &Path, branch: &str, dates: &[NewDate]) -> Result<String, Str
             ("GIT_COMMITTER_EMAIL", raw.committer.1.as_str()),
             ("GIT_COMMITTER_DATE", date.as_str()),
         ];
-        let hash = git::run_with_input_env(repo, &args, raw.message.as_bytes(), &env)?
+        let hash = ctx.run_with_input_env(&args, raw.message.as_bytes(), &env)?
             .trim()
             .to_string();
         tip = Some(hash);
@@ -223,7 +220,7 @@ pub fn apply(repo: &Path, branch: &str, dates: &[NewDate]) -> Result<String, Str
         if n == 1 { "commit" } else { "commits" }
     );
     // The trees are unchanged, so moving the checked-out branch leaves the files alone.
-    undo::move_refs(repo, &label, vec![RefChange::branch(branch, Some(old_tip), Some(new_tip))])?;
+    undo::move_refs(ctx, &label, vec![RefChange::branch(branch, Some(old_tip), Some(new_tip))])?;
     Ok(format!("{label}."))
 }
 

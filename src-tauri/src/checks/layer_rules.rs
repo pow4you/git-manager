@@ -39,9 +39,8 @@ const LEFT: &[(&str, usize)] = &[
     // 4). See `JSON_ALLOWED` for the files that stay.
     ("own_json_files", 7),
     // Modules that run git with a bare path (`git::run(repo, ..)` and the like) instead of
-    // through a `RepoCtx` (`ctx.run(..)`), which carries the runner tests can swap. Step 3
-    // moves them over with their group.
-    ("git_calls_without_ctx", 36),
+    // through a `RepoCtx` (`ctx.run(..)`), which carries the runner tests can swap.
+    ("git_calls_without_ctx", 0),
 ];
 
 /// Statics that stay, as `path:NAME` (the path under `src/`).

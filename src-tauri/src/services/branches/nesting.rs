@@ -5,10 +5,8 @@
 //! unless that is turned off for the checked-out branch with `branch.<name>.gm-branch-off false`.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
-use crate::git;
-use crate::git::rev;
+use crate::core::repo_ctx::RepoCtx;
 
 /// The branch config key (`branch.<name>.gm-parent`) that holds a branch's parent.
 const PARENT: &str = "gm-parent";
@@ -47,10 +45,10 @@ impl Nesting {
 }
 
 /// Read every branch's parent and branch-off choice from the repository's local config.
-pub fn load(repo: &Path) -> Nesting {
+pub fn load(ctx: &RepoCtx) -> Nesting {
     let mut n = Nesting::default();
     let pattern = format!(r"^branch\..*\.({PARENT}|{BRANCH_OFF})$");
-    let Some(out) = git::try_run(repo, &["config", "--local", "--get-regexp", &pattern]) else {
+    let Some(out) = ctx.try_run(&["config", "--local", "--get-regexp", &pattern]) else {
         return n; // exit code 1: none set
     };
     for line in out.lines() {
@@ -77,18 +75,18 @@ pub fn load(repo: &Path) -> Nesting {
 }
 
 /// Whether `refs/heads/<name>` exists.
-fn local_exists(repo: &Path, name: &str) -> bool {
-    rev(repo, &format!("refs/heads/{name}")).is_some()
+fn local_exists(ctx: &RepoCtx, name: &str) -> bool {
+    ctx.rev(&format!("refs/heads/{name}")).is_some()
 }
 
 /// Set `branch.<branch>.<var>` in the local config, or unset it with None (unsetting a key
 /// that is not set is fine).
-fn config_set(repo: &Path, branch: &str, var: &str, value: Option<&str>) -> Result<(), String> {
+fn config_set(ctx: &RepoCtx, branch: &str, var: &str, value: Option<&str>) -> Result<(), String> {
     let key = format!("branch.{branch}.{var}");
     match value {
-        Some(v) => git::run(repo, &["config", "--local", &key, v]).map(|_| ()),
+        Some(v) => ctx.run(&["config", "--local", &key, v]).map(|_| ()),
         // Exit code 5: it was not set.
-        None => match git::run_status(repo, &["config", "--local", "--unset", &key])? {
+        None => match ctx.run_status(&["config", "--local", "--unset", &key])? {
             (0 | 5, _) => Ok(()),
             (_, out) => Err(out),
         },
@@ -96,31 +94,31 @@ fn config_set(repo: &Path, branch: &str, var: &str, value: Option<&str>) -> Resu
 }
 
 /// Put `branch` under `parent`, or back at the top with None.
-pub fn set_parent(repo: &Path, branch: &str, parent: Option<&str>) -> Result<(), String> {
-    if !local_exists(repo, branch) {
+pub fn set_parent(ctx: &RepoCtx, branch: &str, parent: Option<&str>) -> Result<(), String> {
+    if !local_exists(ctx, branch) {
         return Err(format!("{branch} is not a local branch."));
     }
     if let Some(p) = parent {
         if p == branch {
             return Err(format!("{branch} cannot be its own parent."));
         }
-        if !local_exists(repo, p) {
+        if !local_exists(ctx, p) {
             return Err(format!("{p} is not a local branch."));
         }
-        if load(repo).ancestors(p).iter().any(|a| a == branch) {
+        if load(ctx).ancestors(p).iter().any(|a| a == branch) {
             return Err(format!(
                 "{p} is under {branch} already; putting {branch} under it would make a loop."
             ));
         }
     }
-    config_set(repo, branch, PARENT, parent)
+    config_set(ctx, branch, PARENT, parent)
 }
 
 /// Choose whether commits on `branch` start child branches; None goes back to the default.
-pub fn set_branch_off(repo: &Path, branch: &str, on: Option<bool>) -> Result<(), String> {
-    if !local_exists(repo, branch) {
+pub fn set_branch_off(ctx: &RepoCtx, branch: &str, on: Option<bool>) -> Result<(), String> {
+    if !local_exists(ctx, branch) {
         return Err(format!("{branch} is not a local branch."));
     }
     let value = on.map(|b| if b { "true" } else { "false" });
-    config_set(repo, branch, BRANCH_OFF, value)
+    config_set(ctx, branch, BRANCH_OFF, value)
 }

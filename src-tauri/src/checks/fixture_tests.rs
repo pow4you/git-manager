@@ -17,6 +17,13 @@ struct Fixture {
     work: PathBuf,
 }
 
+impl Fixture {
+    /// The work tree's repository, as the services take it.
+    fn ctx(&self) -> RepoCtx {
+        RepoCtx::open(&self.work)
+    }
+}
+
 impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.root);
@@ -111,7 +118,7 @@ fn now() -> i64 {
 #[test]
 fn branches_report_merged_and_default() {
     let f = fixture();
-    let info = branches::list(&f.work).unwrap();
+    let info = branches::list(&f.ctx()).unwrap();
     assert_eq!(info.default_branch.as_deref(), Some("main"));
     assert_eq!(info.default_remote_branch.as_deref(), Some("origin/main"));
     assert_eq!(info.head.as_deref(), Some("main"));
@@ -140,7 +147,7 @@ fn branches_report_recent_checkouts_and_tags() {
     sh(&f.work, &["checkout", "-q", "main"]);
     sh(&f.work, &["tag", "v1.0", "main~1"]);
     sh(&f.work, &["tag", "-a", "v1.1", "-m", "release", "main"]);
-    let info = branches::list(&f.work).unwrap();
+    let info = branches::list(&f.ctx()).unwrap();
     // The deleted snyk branch and the old name of the renamed one are gone.
     assert_eq!(info.recent, ["main", "wip-renamed", "feature/footer", "feature/search"]);
     let main = sh(&f.work, &["rev-parse", "main"]);
@@ -153,20 +160,20 @@ fn branches_report_recent_checkouts_and_tags() {
 #[test]
 fn search_commits_by_message_author_and_sha() {
     let f = fixture();
-    let hits = find::search_commits(&f.work, "FOOTER", 50);
+    let hits = find::search_commits(&f.ctx(), "FOOTER", 50);
     // Both are made in the same second, so their order is not defined.
     let mut subjects: Vec<&str> = hits.iter().map(|h| h.subject.as_str()).collect();
     subjects.sort();
     assert_eq!(subjects, ["Merge feature/footer", "feature/footer"]);
-    assert!(find::search_commits(&f.work, "test", 50).len() >= 5, "author matches");
+    assert!(find::search_commits(&f.ctx(), "test", 50).len() >= 5, "author matches");
     // The deleted local branch's commit is still on origin.
-    assert_eq!(find::search_commits(&f.work, "upgrade dep", 50).len(), 1);
+    assert_eq!(find::search_commits(&f.ctx(), "upgrade dep", 50).len(), 1);
     let wip = sh(&f.work, &["rev-parse", "wip"]);
-    let hits = find::search_commits(&f.work, &wip[..7], 50);
+    let hits = find::search_commits(&f.ctx(), &wip[..7], 50);
     assert_eq!(hits[0].hash, wip);
-    assert!(find::search_commits(&f.work, "  ", 50).is_empty());
-    assert!(find::search_commits(&f.work, "a.*b[", 50).is_empty(), "taken literally");
-    let files = find::list_files(&f.work).unwrap();
+    assert!(find::search_commits(&f.ctx(), "  ", 50).is_empty());
+    assert!(find::search_commits(&f.ctx(), "a.*b[", 50).is_empty(), "taken literally");
+    let files = find::list_files(&f.ctx()).unwrap();
     assert!(files.contains(&"feature-search.txt".to_string()));
 }
 
@@ -174,7 +181,7 @@ fn search_commits_by_message_author_and_sha() {
 fn graph_search_by_message_path_and_diff() {
     let f = fixture();
     let subjects = |q: &str, diffs: bool| -> Vec<String> {
-        let mut s: Vec<String> = find::graph_search(&f.work, q, diffs, 100)
+        let mut s: Vec<String> = find::graph_search(&f.ctx(), q, diffs, 100)
             .hashes
             .iter()
             .map(|h| sh(&f.work, &["log", "-1", "--format=%s", h]))
@@ -189,16 +196,16 @@ fn graph_search_by_message_path_and_diff() {
     assert!(subjects("old", false).is_empty());
     assert_eq!(subjects("old", true), ["upgrade dep"]);
     let wip = sh(&f.work, &["rev-parse", "wip"]);
-    assert_eq!(find::graph_search(&f.work, &wip[..8], false, 100).hashes, [wip]);
-    let all = find::graph_search(&f.work, "test", false, 2);
+    assert_eq!(find::graph_search(&f.ctx(), &wip[..8], false, 100).hashes, [wip]);
+    let all = find::graph_search(&f.ctx(), "test", false, 2);
     assert_eq!((all.hashes.len(), all.truncated), (2, true));
-    assert!(find::graph_search(&f.work, " path: ", false, 100).hashes.is_empty());
+    assert!(find::graph_search(&f.ctx(), " path: ", false, 100).hashes.is_empty());
 }
 
 #[test]
 fn cleanup_lists_merged_preselected_and_stale_unselected() {
     let f = fixture();
-    let c = cleanup::candidates(&f.work, 90, now()).unwrap();
+    let c = cleanup::candidates(&f.ctx(), 90, now()).unwrap();
     let names: Vec<(&str, &str, bool)> = c
         .candidates
         .iter()
@@ -220,9 +227,9 @@ fn cleanup_lists_merged_preselected_and_stale_unselected() {
 #[test]
 fn delete_and_restore_round_trip() {
     let f = fixture();
-    let c = cleanup::candidates(&f.work, 90, now()).unwrap();
+    let c = cleanup::candidates(&f.ctx(), 90, now()).unwrap();
     let targets: Vec<cleanup::Target> = c.candidates.iter().map(|c| c.target.clone()).collect();
-    let outcomes = cleanup::delete(&f.work, &targets);
+    let outcomes = cleanup::delete(&f.ctx(), &targets);
     assert!(outcomes.iter().all(|o| o.ok), "{outcomes:?}");
     let remote_heads = sh(&f.work, &["ls-remote", "--heads", "origin"]);
     assert!(remote_heads.contains("refs/heads/main"));
@@ -230,7 +237,7 @@ fn delete_and_restore_round_trip() {
     assert!(sh(&f.work, &["branch", "--list", "feature/*"]).is_empty());
 
     for t in &targets {
-        cleanup::restore(&f.work, t).unwrap();
+        cleanup::restore(&f.ctx(), t).unwrap();
     }
     let remote_heads = sh(&f.work, &["ls-remote", "--heads", "origin"]);
     assert!(remote_heads.contains("feature/search") && remote_heads.contains("snyk-upgrade-1"));
@@ -260,7 +267,7 @@ fn delete_refuses_unmerged_and_moved_branches() {
         branch: "feature/search".into(),
         hash: stale_hash,
     };
-    let outcomes = cleanup::delete(&f.work, &[unmerged, moved, moved_remote]);
+    let outcomes = cleanup::delete(&f.ctx(), &[unmerged, moved, moved_remote]);
     assert!(outcomes.iter().all(|o| !o.ok), "{outcomes:?}");
     assert!(sh(&f.work, &["branch", "--list", "wip"]).contains("wip"));
     assert!(sh(&f.work, &["ls-remote", "--heads", "origin"]).contains("feature/search"));
@@ -269,7 +276,7 @@ fn delete_refuses_unmerged_and_moved_branches() {
 #[test]
 fn graph_lays_out_fixture_history() {
     let f = fixture();
-    let g = graph::load(&f.work, 5000).unwrap();
+    let g = graph::load(&f.ctx(), 5000).unwrap();
     // initial, 2 feature commits, 2 merges, wip, snyk upgrade
     assert_eq!(g.rows.len(), 7);
     assert!(!g.truncated);
@@ -292,11 +299,11 @@ fn graph_lays_out_fixture_history() {
     assert_eq!(last.subject, "initial");
     assert!(last.bottom.is_empty());
 
-    let truncated = graph::load(&f.work, 3).unwrap();
+    let truncated = graph::load(&f.ctx(), 3).unwrap();
     assert_eq!(truncated.rows.len(), 3);
     assert!(truncated.truncated);
 
-    let detail = graph::detail(&f.work, &main_row.hash).unwrap();
+    let detail = graph::detail(&f.ctx(), &main_row.hash).unwrap();
     assert_eq!(detail.parents.len(), 2);
     assert_eq!(detail.files.len(), 1);
     assert_eq!(detail.files[0].path, "feature-footer.txt");
@@ -305,7 +312,7 @@ fn graph_lays_out_fixture_history() {
 #[test]
 fn graph_folds_merges_and_shows_stash_rows() {
     let f = fixture();
-    let all = graph::load(&f.work, 5000).unwrap();
+    let all = graph::load(&f.ctx(), 5000).unwrap();
     let merges: std::collections::HashSet<String> = all
         .rows
         .iter()
@@ -316,7 +323,7 @@ fn graph_folds_merges_and_shows_stash_rows() {
         folded: merges.clone(),
         stashes: false,
     };
-    let folded = graph::load_with(&f.work, 5000, &opts).unwrap();
+    let folded = graph::load_with(&f.ctx(), 5000, &opts).unwrap();
     let hidden: usize = folded.rows.iter().filter_map(|r| r.folded).sum();
     assert!(hidden > 0);
     assert_eq!(folded.rows.len() + hidden, all.rows.len());
@@ -334,17 +341,17 @@ fn graph_folds_merges_and_shows_stash_rows() {
         folded: Default::default(),
         stashes: true,
     };
-    let g = graph::load_with(&f.work, 5000, &opts).unwrap();
+    let g = graph::load_with(&f.ctx(), 5000, &opts).unwrap();
     let s = g.rows.iter().position(|r| r.stash.is_some()).unwrap();
     let h = g.rows.iter().position(|r| r.hash == head).unwrap();
     assert!(s < h, "the stash row sits above its base");
     assert_eq!(g.rows[s].subject, "try an idea");
     assert_eq!(g.rows[s].parents, vec![head]);
     assert!(!g.rows[s].dotted_bottom.is_empty());
-    let detail = graph::detail(&f.work, &g.rows[s].hash).unwrap();
+    let detail = graph::detail(&f.ctx(), &g.rows[s].hash).unwrap();
     assert!(detail.files.iter().any(|f| f.path == "new-idea.txt" && f.status == "A"));
     let diff =
-        crate::changes::commit_file_diff(&f.work, &g.rows[s].hash, "new-idea.txt", None).unwrap();
+        crate::changes::commit_file_diff(&f.ctx(), &g.rows[s].hash, "new-idea.txt", None).unwrap();
     assert!(!diff.section.hunks.is_empty());
 }
 
@@ -358,11 +365,11 @@ fn graph_pages_carry_on_where_the_last_page_ended() {
         sh(&f.work, &["commit", "-q", "-m", &format!("page {i}")]);
     }
     let opts = graph::Options::default();
-    let all = graph::load_with(&f.work, 5000, &opts).unwrap();
-    graph::forget(&f.work);
+    let all = graph::load_with(&f.ctx(), 5000, &opts).unwrap();
+    graph::forget(&f.ctx());
 
     let ask = |have: Option<(String, usize)>, want: usize, until: Vec<String>| {
-        graph::page(&f.work, &graph::Request { have, want, until }, &opts).unwrap()
+        graph::page(&f.ctx(), &graph::Request { have, want, until }, &opts).unwrap()
     };
     let mut rows = Vec::new();
     let first = ask(None, 3, vec![]);
@@ -389,7 +396,7 @@ fn graph_pages_carry_on_where_the_last_page_ended() {
 
     // Asking until a commit loads down to it, from a fresh start.
     let initial = all.rows.last().unwrap().hash.clone();
-    graph::forget(&f.work);
+    graph::forget(&f.ctx());
     let to = ask(None, 2, vec![initial.clone()]);
     assert!(to.rows.iter().any(|r| r.hash == initial));
 
@@ -421,7 +428,7 @@ fn graph_walks_tags_that_no_branch_contains() {
     sh(&f.work, &["tag", "-d", "inner"]);
     let nested = sh(&f.work, &["rev-parse", "HEAD"]).trim().to_string();
     sh(&f.work, &["checkout", "-q", "main"]);
-    let g = graph::load(&f.work, 5000).unwrap();
+    let g = graph::load(&f.ctx(), 5000).unwrap();
     let row = g.rows.iter().find(|r| r.hash == tagged).expect("the tag's commit is a row");
     assert!(row.refs.iter().any(|l| l.name == "v9" && l.kind == "tag"));
     assert!(g.rows.iter().any(|r| r.hash == nested), "a tag of a tag is walked too");
@@ -433,11 +440,11 @@ fn graph_marks_where_a_shallow_clone_stops() {
     let url = format!("file://{}", f.work.display());
     let dir = f.root.join("shallow");
     sh(&f.root, &["clone", "-q", "--depth", "2", &url, dir.to_str().unwrap()]);
-    let g = graph::load(&dir, 5000).unwrap();
+    let g = graph::load(&RepoCtx::open(&dir), 5000).unwrap();
     let edges: Vec<&graph::Row> = g.rows.iter().filter(|r| r.shallow).collect();
     assert!(!edges.is_empty(), "the oldest downloaded commit is marked");
     assert!(edges.iter().all(|r| r.parents.is_empty()));
-    let full = graph::load(&f.work, 5000).unwrap();
+    let full = graph::load(&f.ctx(), 5000).unwrap();
     assert!(full.rows.iter().all(|r| !r.shallow));
 }
 
@@ -459,14 +466,14 @@ fn a_partial_clone_shows_not_downloaded_until_asked() {
     sh(&f.root, &["clone", "-q", "--filter=blob:none", "--no-checkout", &url, dir.to_str().unwrap()]);
     let first = sh(&dir, &["rev-list", "--max-parents=0", "HEAD"]).trim().to_string();
     // The commit panel lists files without downloading them.
-    let detail = graph::detail(&dir, &first).unwrap();
+    let detail = graph::detail(&RepoCtx::open(&dir), &first).unwrap();
     assert_eq!(detail.files[0].path, "a.txt");
-    let diff = crate::changes::commit_file_diff(&dir, &first, "a.txt", None);
+    let diff = crate::changes::commit_file_diff(&RepoCtx::open(&dir), &first, "a.txt", None);
     if minor >= 44 {
         let err = diff.err().expect("contents are not downloaded");
         assert!(crate::git::not_downloaded(&err), "{err}");
     }
-    let diff = crate::git::with_downloads(|| crate::changes::commit_file_diff(&dir, &first, "a.txt", None))
+    let diff = crate::git::with_downloads(|| crate::changes::commit_file_diff(&RepoCtx::open(&dir), &first, "a.txt", None))
         .unwrap();
     assert!(!diff.section.hunks.is_empty());
 }
@@ -479,21 +486,21 @@ fn a_partial_clone_shows_not_downloaded_until_asked() {
 fn dump_ui_fixture() {
     let repo = PathBuf::from(std::env::var("DUMP_REPO").expect("DUMP_REPO"));
     let out = std::env::var("DUMP_OUT").expect("DUMP_OUT");
-    let info = branches::list(&repo).unwrap();
-    let g = graph::load(&repo, 5000).unwrap();
+    let info = branches::list(&RepoCtx::open(&repo)).unwrap();
+    let g = graph::load(&RepoCtx::open(&repo), 5000).unwrap();
     let details: std::collections::HashMap<String, graph::CommitDetail> = g
         .rows
         .iter()
-        .map(|r| (r.hash.clone(), graph::detail(&repo, &r.hash).unwrap()))
+        .map(|r| (r.hash.clone(), graph::detail(&RepoCtx::open(&repo), &r.hash).unwrap()))
         .collect();
-    let candidates = cleanup::candidates(&repo, 90, now()).unwrap();
-    let status = crate::changes::status(&repo).unwrap();
+    let candidates = cleanup::candidates(&RepoCtx::open(&repo), 90, now()).unwrap();
+    let status = crate::changes::status(&RepoCtx::open(&repo)).unwrap();
     let diffs: std::collections::HashMap<String, crate::changes::FileDiff> = status
         .iter()
         .map(|f| {
             (
                 f.path.clone(),
-                crate::changes::file_diff(&repo, &f.path, f.untracked).unwrap(),
+                crate::changes::file_diff(&RepoCtx::open(&repo), &f.path, f.untracked).unwrap(),
             )
         })
         .collect();
@@ -570,7 +577,7 @@ fn status_reports_partial_untracked_and_deleted() {
     .unwrap();
     std::fs::write(f.work.join("new file.txt"), "hello\n").unwrap();
     std::fs::remove_file(f.work.join("gone.txt")).unwrap();
-    let st = changes::status(&f.work).unwrap();
+    let st = changes::status(&f.ctx()).unwrap();
     let get = |p: &str| st.iter().find(|s| s.path == p).unwrap();
     assert_eq!(get("f.txt").staged, "partial");
     assert!(get("new file.txt").untracked);
@@ -587,17 +594,17 @@ fn stage_and_unstage_single_lines_across_hunks() {
         "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\nFOURTEEN\n15\n",
     )
     .unwrap();
-    let d = changes::file_diff(&f.work, "f.txt", false).unwrap();
+    let d = changes::file_diff(&f.ctx(), "f.txt", false).unwrap();
     assert_eq!(d.unstaged.hunks.len(), 2);
     assert!(d.line_staging);
 
     // Stage only the "+FOURTEEN" line of hunk 2 (keep "-14" unstaged): index gets both 14 and FOURTEEN.
     let sel = select_changes(&d.unstaged.hunks[1], 1, |l| l.text == "FOURTEEN");
-    changes::apply_lines(&f.work, "f.txt", false, "unstaged", &[sel]).unwrap();
+    changes::apply_lines(&f.ctx(), "f.txt", false, "unstaged", &[sel]).unwrap();
     assert!(cached(&f, "f.txt").contains("13\n14\nFOURTEEN\n15"));
 
     // Stage all of hunk 1 and the rest of hunk 2 in one call.
-    let d = changes::file_diff(&f.work, "f.txt", false).unwrap();
+    let d = changes::file_diff(&f.ctx(), "f.txt", false).unwrap();
     let sels: Vec<_> = d
         .unstaged
         .hunks
@@ -605,7 +612,7 @@ fn stage_and_unstage_single_lines_across_hunks() {
         .enumerate()
         .map(|(i, h)| select_changes(h, i, |_| true))
         .collect();
-    changes::apply_lines(&f.work, "f.txt", false, "unstaged", &sels).unwrap();
+    changes::apply_lines(&f.ctx(), "f.txt", false, "unstaged", &sels).unwrap();
     assert_eq!(
         cached(&f, "f.txt"),
         std::fs::read_to_string(f.work.join("f.txt"))
@@ -614,10 +621,10 @@ fn stage_and_unstage_single_lines_across_hunks() {
     );
 
     // Unstage only the "-2" removal: the index keeps line 2 next to TWO.
-    let d = changes::file_diff(&f.work, "f.txt", false).unwrap();
+    let d = changes::file_diff(&f.ctx(), "f.txt", false).unwrap();
     assert!(d.unstaged.hunks.is_empty());
     let sel = select_changes(&d.staged.hunks[0], 0, |l| l.kind == '-');
-    changes::apply_lines(&f.work, "f.txt", false, "staged", &[sel]).unwrap();
+    changes::apply_lines(&f.ctx(), "f.txt", false, "staged", &[sel]).unwrap();
     assert!(cached(&f, "f.txt").starts_with("1\n2\nTWO\n3"));
 }
 
@@ -625,31 +632,31 @@ fn stage_and_unstage_single_lines_across_hunks() {
 fn partially_stage_untracked_file() {
     let f = plain_repo();
     std::fs::write(f.work.join("new.ts"), "a\nb\nc\n").unwrap();
-    let d = changes::file_diff(&f.work, "new.ts", true).unwrap();
+    let d = changes::file_diff(&f.ctx(), "new.ts", true).unwrap();
     let h = &d.unstaged.hunks[0];
     assert_eq!(h.header, "@@ -0,0 +1,3 @@");
     let sel = select_changes(h, 0, |l| l.text != "b");
-    changes::apply_lines(&f.work, "new.ts", true, "unstaged", &[sel]).unwrap();
+    changes::apply_lines(&f.ctx(), "new.ts", true, "unstaged", &[sel]).unwrap();
     assert_eq!(cached(&f, "new.ts"), "a\nc");
-    let st = changes::status(&f.work).unwrap();
+    let st = changes::status(&f.ctx()).unwrap();
     assert_eq!(
         st.iter().find(|s| s.path == "new.ts").unwrap().staged,
         "partial"
     );
 
     // Unstaging everything again leaves an empty new file in the index, not an error.
-    let d = changes::file_diff(&f.work, "new.ts", false).unwrap();
+    let d = changes::file_diff(&f.ctx(), "new.ts", false).unwrap();
     let sel = select_changes(&d.staged.hunks[0], 0, |_| true);
-    changes::apply_lines(&f.work, "new.ts", false, "staged", &[sel]).unwrap();
+    changes::apply_lines(&f.ctx(), "new.ts", false, "staged", &[sel]).unwrap();
 }
 
 #[test]
 fn partially_stage_a_deletion() {
     let f = plain_repo();
     std::fs::remove_file(f.work.join("gone.txt")).unwrap();
-    let d = changes::file_diff(&f.work, "gone.txt", false).unwrap();
+    let d = changes::file_diff(&f.ctx(), "gone.txt", false).unwrap();
     let sel = select_changes(&d.unstaged.hunks[0], 0, |l| l.text == "y");
-    changes::apply_lines(&f.work, "gone.txt", false, "unstaged", &[sel]).unwrap();
+    changes::apply_lines(&f.ctx(), "gone.txt", false, "unstaged", &[sel]).unwrap();
     assert_eq!(cached(&f, "gone.txt"), "x\nz");
 }
 
@@ -660,9 +667,9 @@ fn line_staging_with_crlf_files() {
     sh(&f.work, &["add", "w.txt"]);
     sh(&f.work, &["commit", "-q", "-m", "crlf"]);
     std::fs::write(f.work.join("w.txt"), "a\r\nB\r\nc\r\nd\r\n").unwrap();
-    let d = changes::file_diff(&f.work, "w.txt", false).unwrap();
+    let d = changes::file_diff(&f.ctx(), "w.txt", false).unwrap();
     let sel = select_changes(&d.unstaged.hunks[0], 0, |l| l.text == "d\r");
-    changes::apply_lines(&f.work, "w.txt", false, "unstaged", &[sel]).unwrap();
+    changes::apply_lines(&f.ctx(), "w.txt", false, "unstaged", &[sel]).unwrap();
     // `sh` trims the CRLF after the last line.
     assert_eq!(cached(&f, "w.txt"), "a\r\nb\r\nc\r\nd");
 }
@@ -675,14 +682,14 @@ fn stale_selection_is_refused() {
         "1\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n",
     )
     .unwrap();
-    let d = changes::file_diff(&f.work, "f.txt", false).unwrap();
+    let d = changes::file_diff(&f.ctx(), "f.txt", false).unwrap();
     let sel = select_changes(&d.unstaged.hunks[0], 0, |_| true);
     std::fs::write(
         f.work.join("f.txt"),
         "ONE\nTWO\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n",
     )
     .unwrap();
-    let err = changes::apply_lines(&f.work, "f.txt", false, "unstaged", &[sel]).unwrap_err();
+    let err = changes::apply_lines(&f.ctx(), "f.txt", false, "unstaged", &[sel]).unwrap_err();
     assert!(err.contains("changed since"), "{err}");
     assert_eq!(
         cached(&f, "f.txt"),
@@ -695,18 +702,18 @@ fn stage_files_and_commit() {
     let f = plain_repo();
     std::fs::write(f.work.join("a.txt"), "a\n").unwrap();
     std::fs::remove_file(f.work.join("gone.txt")).unwrap();
-    changes::stage_files(&f.work, &["a.txt".into(), "gone.txt".into()]).unwrap();
-    let st = changes::status(&f.work).unwrap();
+    changes::stage_files(&f.ctx(), &["a.txt".into(), "gone.txt".into()]).unwrap();
+    let st = changes::status(&f.ctx()).unwrap();
     assert!(st.iter().all(|s| s.staged == "all"), "{st:?}");
-    changes::unstage_files(&f.work, &["a.txt".into()]).unwrap();
+    changes::unstage_files(&f.ctx(), &["a.txt".into()]).unwrap();
     assert!(
-        changes::status(&f.work)
+        changes::status(&f.ctx())
             .unwrap()
             .iter()
             .any(|s| s.path == "a.txt" && s.untracked)
     );
-    assert!(changes::commit(&f.work, "  ").is_err());
-    let hash = changes::commit(&f.work, "Remove gone.txt\n\nNo longer needed.").unwrap();
+    assert!(changes::commit(&f.ctx(), "  ").is_err());
+    let hash = changes::commit(&f.ctx(), "Remove gone.txt\n\nNo longer needed.").unwrap();
     assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), hash);
     assert_eq!(
         sh(&f.work, &["log", "-1", "--format=%s%n%b"]),
@@ -760,7 +767,7 @@ fn st(hash: &str, action: &str, message: Option<&str>) -> Step {
 fn reshape_reorders_rewords_drops_and_undoes() {
     let (f, [c1, c2, c3]) = mixed_repo();
     let tip = sh(&f.work, &["rev-parse", "HEAD"]);
-    let plan = reshape::load_plan(&f.work, None).unwrap();
+    let plan = reshape::load_plan(&f.ctx(), None).unwrap();
     assert_eq!(plan.branch, "mixed");
     assert_eq!(
         plan.commits
@@ -775,7 +782,7 @@ fn reshape_reorders_rewords_drops_and_undoes() {
         st(&c1, "pick", None),
         st(&c3, "drop", None),
     ];
-    let s = reshape::apply(&f.work, "mixed", &plan.base, &steps, "Reshape mixed").unwrap();
+    let s = reshape::apply(&f.ctx(), "mixed", &plan.base, &steps, "Reshape mixed").unwrap();
     assert_eq!(s.kind, "none");
     assert_eq!(
         subjects(&f),
@@ -787,21 +794,21 @@ fn reshape_reorders_rewords_drops_and_undoes() {
     );
     assert_eq!(s.undo.as_deref(), Some("Reshape mixed"));
 
-    crate::undo::undo_last(&f.work).unwrap();
+    crate::undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), tip);
-    assert!(reshape::state(&f.work).unwrap().undo.is_none());
+    assert!(reshape::state(&f.ctx()).unwrap().undo.is_none());
 }
 
 #[test]
 fn reshape_squashes_with_combined_message() {
     let (f, [c1, c2, c3]) = mixed_repo();
-    let plan = reshape::load_plan(&f.work, None).unwrap();
+    let plan = reshape::load_plan(&f.ctx(), None).unwrap();
     let steps = [
         st(&c1, "pick", Some("Search with helper\n\nCombined.")),
         st(&c2, "squash", None),
         st(&c3, "pick", None),
     ];
-    reshape::apply(&f.work, "mixed", &plan.base, &steps, "Squash").unwrap();
+    reshape::apply(&f.ctx(), "mixed", &plan.base, &steps, "Squash").unwrap();
     assert_eq!(subjects(&f), vec!["Search with helper", "Underline tweak"]);
     assert_eq!(
         sh(&f.work, &["log", "-1", "--format=%b", "HEAD~1"]),
@@ -817,13 +824,13 @@ fn reshape_squashes_with_combined_message() {
 fn reshape_splits_a_commit_in_parts() {
     let (f, [c1, c2, c3]) = mixed_repo();
     let tip = sh(&f.work, &["rev-parse", "HEAD"]);
-    let plan = reshape::load_plan(&f.work, None).unwrap();
+    let plan = reshape::load_plan(&f.ctx(), None).unwrap();
     let steps = [
         st(&c1, "pick", None),
         st(&c2, "split", None),
         st(&c3, "pick", None),
     ];
-    let s = reshape::apply(&f.work, "mixed", &plan.base, &steps, "Split").unwrap();
+    let s = reshape::apply(&f.ctx(), "mixed", &plan.base, &steps, "Split").unwrap();
     assert_eq!(s.kind, "rebase");
     assert_eq!(s.branch.as_deref(), Some("mixed"));
     let split = s.split.expect("split stop");
@@ -831,13 +838,13 @@ fn reshape_splits_a_commit_in_parts() {
     assert_eq!((s.tracked_changes, s.untracked), (1, 1));
 
     // Continuing with changes left is refused.
-    assert!(reshape::continue_op(&f.work).is_err());
+    assert!(reshape::continue_op(&f.ctx()).is_err());
 
-    changes::stage_files(&f.work, &["helper.ts".into()]).unwrap();
-    changes::commit(&f.work, "Add helper").unwrap();
-    changes::stage_files(&f.work, &["footer.txt".into()]).unwrap();
-    changes::commit(&f.work, "Fix footer").unwrap();
-    let s = reshape::continue_op(&f.work).unwrap();
+    changes::stage_files(&f.ctx(), &["helper.ts".into()]).unwrap();
+    changes::commit(&f.ctx(), "Add helper").unwrap();
+    changes::stage_files(&f.ctx(), &["footer.txt".into()]).unwrap();
+    changes::commit(&f.ctx(), "Fix footer").unwrap();
+    let s = reshape::continue_op(&f.ctx()).unwrap();
     assert_eq!(s.kind, "none");
     assert_eq!(
         subjects(&f),
@@ -861,10 +868,10 @@ fn conflicting_reorder_can_be_aborted() {
     std::fs::write(f.work.join("f.txt"), "two\n").unwrap();
     sh(&f.work, &["commit", "-q", "-am", "second edit"]);
     let tip = sh(&f.work, &["rev-parse", "HEAD"]);
-    let plan = reshape::load_plan(&f.work, None).unwrap();
+    let plan = reshape::load_plan(&f.ctx(), None).unwrap();
     let [a, b] = [&plan.commits[0].hash, &plan.commits[1].hash];
     let s = reshape::apply(
-        &f.work,
+        &f.ctx(),
         "topic",
         &plan.base,
         &[st(b, "pick", None), st(a, "pick", None)],
@@ -874,8 +881,8 @@ fn conflicting_reorder_can_be_aborted() {
     assert_eq!(s.kind, "rebase");
     assert_eq!(s.conflicted, vec!["f.txt"]);
     assert!(s.split.is_none());
-    assert!(reshape::continue_op(&f.work).is_err());
-    let s = reshape::abort_op(&f.work).unwrap();
+    assert!(reshape::continue_op(&f.ctx()).is_err());
+    let s = reshape::abort_op(&f.ctx()).unwrap();
     assert_eq!(s.kind, "none");
     assert!(s.undo.is_none());
     assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), tip);
@@ -891,13 +898,13 @@ fn reshape_refuses_unsafe_situations() {
         &["remote", "add", "origin", "https://example.invalid/x.git"],
     );
     assert!(
-        reshape::load_plan(&f.work, None)
+        reshape::load_plan(&f.ctx(), None)
             .unwrap_err()
             .contains("You are on main")
     );
     sh(&f.work, &["checkout", "-q", "mixed"]);
     // Dirty work tree.
-    let plan = reshape::load_plan(&f.work, None).unwrap();
+    let plan = reshape::load_plan(&f.ctx(), None).unwrap();
     std::fs::write(f.work.join("footer.txt"), "dirty\n").unwrap();
     let steps = [
         st(&c2, "pick", None),
@@ -905,19 +912,19 @@ fn reshape_refuses_unsafe_situations() {
         st(&c3, "pick", None),
     ];
     assert!(
-        reshape::apply(&f.work, "mixed", &plan.base, &steps, "x")
+        reshape::apply(&f.ctx(), "mixed", &plan.base, &steps, "x")
             .unwrap_err()
             .contains("uncommitted")
     );
     sh(&f.work, &["checkout", "--", "footer.txt"]);
     // Steps that don't match the branch.
     assert!(
-        reshape::apply(&f.work, "mixed", &plan.base, &steps[..2], "x")
+        reshape::apply(&f.ctx(), "mixed", &plan.base, &steps[..2], "x")
             .unwrap_err()
             .contains("changed")
     );
     // Reshape from here: base is the parent of the selected commit.
-    let from_c2 = reshape::load_plan(&f.work, Some(&format!("{c2}^"))).unwrap();
+    let from_c2 = reshape::load_plan(&f.ctx(), Some(&format!("{c2}^"))).unwrap();
     assert_eq!(from_c2.commits.len(), 2);
     // Merges in range.
     sh(&f.work, &["checkout", "-q", "-b", "side", "main"]);
@@ -928,7 +935,7 @@ fn reshape_refuses_unsafe_situations() {
         &["merge", "-q", "--no-ff", "-m", "merge side", "side"],
     );
     assert!(
-        reshape::load_plan(&f.work, None)
+        reshape::load_plan(&f.ctx(), None)
             .unwrap_err()
             .contains("merge commits")
     );
@@ -938,16 +945,16 @@ fn reshape_refuses_unsafe_situations() {
 fn abort_during_split_restores_the_branch() {
     let (f, [c1, c2, c3]) = mixed_repo();
     let tip = sh(&f.work, &["rev-parse", "HEAD"]);
-    let plan = reshape::load_plan(&f.work, None).unwrap();
+    let plan = reshape::load_plan(&f.ctx(), None).unwrap();
     let steps = [
         st(&c1, "pick", None),
         st(&c2, "split", None),
         st(&c3, "pick", None),
     ];
-    reshape::apply(&f.work, "mixed", &plan.base, &steps, "Split").unwrap();
-    changes::stage_files(&f.work, &["helper.ts".into()]).unwrap();
-    changes::commit(&f.work, "Add helper").unwrap();
-    let s = reshape::abort_op(&f.work).unwrap();
+    reshape::apply(&f.ctx(), "mixed", &plan.base, &steps, "Split").unwrap();
+    changes::stage_files(&f.ctx(), &["helper.ts".into()]).unwrap();
+    changes::commit(&f.ctx(), "Add helper").unwrap();
+    let s = reshape::abort_op(&f.ctx()).unwrap();
     assert_eq!(s.kind, "none");
     assert!(s.undo.is_none());
     assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), tip);
@@ -973,7 +980,7 @@ fn resplit_moves_commits_onto_new_branches_and_undoes() {
     let mixed_tip = rev_of(&f, "mixed");
     sh(&f.work, &["checkout", "-q", "main"]);
     let main_tip = rev_of(&f, "main");
-    let source = resplit::load(&f.work, "mixed", Some("main")).unwrap();
+    let source = resplit::load(&f.ctx(), "mixed", Some("main")).unwrap();
     assert_eq!(source.base, main_tip);
     assert_eq!(source.commits.len(), 3);
     assert!(!source.checked_out);
@@ -985,7 +992,7 @@ fn resplit_moves_commits_onto_new_branches_and_undoes() {
         group("underline", &[&c3]),
         group("empty", &[]),
     ];
-    let preview = resplit::preview(&f.work, "mixed", "main", &groups).unwrap();
+    let preview = resplit::preview(&f.ctx(), "mixed", "main", &groups).unwrap();
     assert_eq!(preview.len(), 3);
     assert!(
         preview
@@ -994,7 +1001,7 @@ fn resplit_moves_commits_onto_new_branches_and_undoes() {
     );
 
     let msg = resplit::create(
-        &f.work,
+        &f.ctx(),
         "mixed",
         "main",
         &main_tip,
@@ -1018,20 +1025,20 @@ fn resplit_moves_commits_onto_new_branches_and_undoes() {
     );
     assert_eq!(sh(&f.work, &["show", "footer:footer.txt"]), "footer fixed");
     assert_eq!(sh(&f.work, &["show", "underline:footer.txt"]), "footer");
-    assert!(crate::git::rev(&f.work, "refs/heads/mixed").is_none());
+    assert!(f.ctx().rev("refs/heads/mixed").is_none());
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
     assert_eq!(rev_of(&f, "HEAD"), main_tip);
 
     assert_eq!(
-        undo::last_label(&f.work).as_deref(),
+        undo::last_label(&f.ctx()).as_deref(),
         Some("Resplit mixed into search, footer, underline")
     );
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(rev_of(&f, "mixed"), mixed_tip);
     for b in ["search", "footer", "underline"] {
-        assert!(crate::git::rev(&f.work, &format!("refs/heads/{b}")).is_none());
+        assert!(f.ctx().rev(&format!("refs/heads/{b}")).is_none());
     }
-    assert!(undo::last_label(&f.work).is_none());
+    assert!(undo::last_label(&f.ctx()).is_none());
 }
 
 #[test]
@@ -1040,7 +1047,7 @@ fn resplit_keeps_dependent_commits_in_order_on_one_branch() {
     let main_tip = rev_of(&f, "main");
     let groups = [group("search", &[&c2, &c1]), group("underline", &[&c3])];
     resplit::create(
-        &f.work,
+        &f.ctx(),
         "mixed",
         "main",
         &main_tip,
@@ -1078,13 +1085,13 @@ fn resplit_reports_conflicts_and_bad_names() {
     let b = rev_of(&f, "HEAD");
 
     let groups = [group("second", &[&b]), group("main", &[&a])];
-    let p = resplit::preview(&f.work, "topic", "main", &groups).unwrap();
+    let p = resplit::preview(&f.ctx(), "topic", "main", &groups).unwrap();
     let conflict = p[0].conflict.as_ref().unwrap();
     assert_eq!(conflict.hash, b);
     assert_eq!(conflict.files, vec!["f.txt"]);
     assert!(p[1].problem.as_ref().unwrap().contains("already exists"));
     let err = resplit::create(
-        &f.work,
+        &f.ctx(),
         "topic",
         "main",
         &main_tip,
@@ -1103,7 +1110,7 @@ fn resplit_reports_conflicts_and_bad_names() {
     );
 
     let p = resplit::preview(
-        &f.work,
+        &f.ctx(),
         "topic",
         "main",
         &[
@@ -1117,7 +1124,7 @@ fn resplit_reports_conflicts_and_bad_names() {
     // Commits used twice, deleting a checked-out source, leaving commits behind.
     assert!(
         resplit::preview(
-            &f.work,
+            &f.ctx(),
             "topic",
             "main",
             &[group("x", &[&a]), group("y", &[&a])]
@@ -1128,7 +1135,7 @@ fn resplit_reports_conflicts_and_bad_names() {
     let both = [group("both", &[&a, &b])];
     assert!(
         resplit::create(
-            &f.work,
+            &f.ctx(),
             "topic",
             "main",
             &main_tip,
@@ -1146,7 +1153,7 @@ fn resplit_reports_conflicts_and_bad_names() {
     sh(&f.work, &["checkout", "-q", "main"]);
     assert!(
         resplit::create(
-            &f.work,
+            &f.ctx(),
             "topic",
             "main",
             &main_tip,
@@ -1163,7 +1170,7 @@ fn resplit_reports_conflicts_and_bad_names() {
     );
     assert!(
         resplit::create(
-            &f.work,
+            &f.ctx(),
             "topic",
             "main",
             "0000",
@@ -1178,19 +1185,19 @@ fn resplit_reports_conflicts_and_bad_names() {
         .unwrap_err()
         .contains("moved")
     );
-    assert!(crate::git::rev(&f.work, "refs/heads/both").is_none());
+    assert!(f.ctx().rev("refs/heads/both").is_none());
 }
 
 #[test]
 fn merge_into_a_branch_that_is_not_checked_out() {
     let (f, [_, _, c3]) = mixed_repo();
     let main_tip = rev_of(&f, "main");
-    let p = merge::preview(&f.work, "mixed", "main").unwrap();
+    let p = merge::preview(&f.ctx(), "mixed", "main").unwrap();
     assert_eq!(p.commits, 3);
     assert!(p.conflicts.is_empty() && !p.target_checked_out && !p.already_merged);
     assert_eq!(p.message, "Merge branch 'mixed'");
 
-    let s = merge::merge(&f.work, "mixed", "main", "").unwrap();
+    let s = merge::merge(&f.ctx(), "mixed", "main", "").unwrap();
     assert_eq!(s.kind, "none");
     assert_eq!(
         sh(&f.work, &["log", "-1", "--format=%P|%s", "main"]),
@@ -1199,29 +1206,29 @@ fn merge_into_a_branch_that_is_not_checked_out() {
     assert_eq!(rev_of(&f, "main^{tree}"), rev_of(&f, "mixed^{tree}"));
     assert_eq!(rev_of(&f, "HEAD"), c3);
     assert!(
-        merge::preview(&f.work, "mixed", "main")
+        merge::preview(&f.ctx(), "mixed", "main")
             .unwrap()
             .already_merged
     );
     assert!(
-        merge::merge(&f.work, "mixed", "main", "")
+        merge::merge(&f.ctx(), "mixed", "main", "")
             .unwrap_err()
             .contains("already")
     );
 
     assert_eq!(s.undo.as_deref(), Some("Merge mixed into main"));
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(rev_of(&f, "main"), main_tip);
 }
 
 #[test]
 fn merge_into_the_checked_out_branch_with_a_message() {
     let (f, [_, _, c3]) = mixed_repo();
-    merge::switch(&f.work, "main").unwrap();
+    merge::switch(&f.ctx(), "main").unwrap();
     let main_tip = rev_of(&f, "main");
-    let p = merge::preview(&f.work, "mixed", "main").unwrap();
+    let p = merge::preview(&f.ctx(), "mixed", "main").unwrap();
     assert!(p.target_checked_out);
-    let s = merge::merge(&f.work, "mixed", "main", "Merge the mixed work").unwrap();
+    let s = merge::merge(&f.ctx(), "mixed", "main", "Merge the mixed work").unwrap();
     assert_eq!(s.kind, "none");
     assert_eq!(s.undo.as_deref(), Some("Merge mixed into main"));
     assert_eq!(
@@ -1229,7 +1236,7 @@ fn merge_into_the_checked_out_branch_with_a_message() {
         format!("{main_tip} {c3}|Merge the mixed work")
     );
     assert!(f.work.join("helper.ts").exists());
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(rev_of(&f, "HEAD"), main_tip);
     assert!(!f.work.join("helper.ts").exists());
 }
@@ -1246,27 +1253,27 @@ fn conflicting_merge_stops_and_continues_after_resolving() {
     let main_tip = rev_of(&f, "main");
     sh(&f.work, &["checkout", "-q", "topic"]);
 
-    let p = merge::preview(&f.work, "topic", "main").unwrap();
+    let p = merge::preview(&f.ctx(), "topic", "main").unwrap();
     assert_eq!(p.conflicts, vec!["f.txt"]);
-    let err = merge::merge(&f.work, "topic", "main", "").unwrap_err();
+    let err = merge::merge(&f.ctx(), "topic", "main", "").unwrap_err();
     assert!(err.contains("Switch to main"), "{err}");
     assert_eq!(rev_of(&f, "main"), main_tip);
 
-    merge::switch(&f.work, "main").unwrap();
-    let s = merge::merge(&f.work, "topic", "main", "").unwrap();
+    merge::switch(&f.ctx(), "main").unwrap();
+    let s = merge::merge(&f.ctx(), "topic", "main", "").unwrap();
     assert_eq!(s.kind, "merge");
     assert_eq!(s.conflicted, vec!["f.txt"]);
-    assert!(reshape::continue_op(&f.work).is_err());
+    assert!(reshape::continue_op(&f.ctx()).is_err());
     std::fs::write(f.work.join("f.txt"), "both\n").unwrap();
-    changes::stage_files(&f.work, &["f.txt".into()]).unwrap();
-    let s = reshape::continue_op(&f.work).unwrap();
+    changes::stage_files(&f.ctx(), &["f.txt".into()]).unwrap();
+    let s = reshape::continue_op(&f.ctx()).unwrap();
     assert_eq!(s.kind, "none");
     assert_eq!(s.undo.as_deref(), Some("Merge topic into main"));
     assert_eq!(
         sh(&f.work, &["log", "-1", "--format=%s", "HEAD"]),
         "Merge branch 'topic'"
     );
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(rev_of(&f, "HEAD"), main_tip);
 }
 
@@ -1275,7 +1282,7 @@ fn undo_refuses_after_later_work_and_reads_old_entries() {
     let (f, [c1, _, _]) = mixed_repo();
     let main_tip = rev_of(&f, "main");
     resplit::create(
-        &f.work,
+        &f.ctx(),
         "mixed",
         "main",
         &main_tip,
@@ -1288,24 +1295,24 @@ fn undo_refuses_after_later_work_and_reads_old_entries() {
         },
     )
     .unwrap();
-    merge::switch(&f.work, "search").unwrap();
+    merge::switch(&f.ctx(), "search").unwrap();
     commit(&f.work, "later.txt", "later work");
-    assert!(undo::last_label(&f.work).is_none());
+    assert!(undo::last_label(&f.ctx()).is_none());
     assert!(
-        undo::undo_last(&f.work)
+        undo::undo_last(&f.ctx())
             .unwrap_err()
             .contains("search has changed")
     );
 
     // An undo.json written by M3 (single-branch entries) still works.
-    let dir = crate::repo_state::state_dir(&f.work).unwrap();
+    let dir = f.ctx().state_dir().unwrap();
     let head = rev_of(&f, "HEAD");
     let legacy = format!(
         r#"[{{"label":"Reshape search","branch":"search","before":"{c1}","after":"{head}","time":1,"backupRef":"refs/git-manager/undo/legacy"}}]"#
     );
     std::fs::write(dir.join("undo.json"), legacy).unwrap();
-    assert_eq!(undo::last_label(&f.work).as_deref(), Some("Reshape search"));
-    undo::undo_last(&f.work).unwrap();
+    assert_eq!(undo::last_label(&f.ctx()).as_deref(), Some("Reshape search"));
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(rev_of(&f, "HEAD"), c1);
 }
 
@@ -1326,7 +1333,7 @@ fn profile(label: &str, login: &str) -> accounts::Profile {
 fn profiles_are_stored_and_applied_per_repo() {
     let f = plain_repo();
     let saved = Accounts::new(f.root.join("config"));
-    let ctx = RepoCtx::open(&f.work);
+    let ctx = f.ctx();
     let list = saved.save(profile("Work", "work-login")).unwrap();
     let list2 = saved.save(profile("Personal", "")).unwrap();
     assert_eq!(list.len(), 1);
@@ -1367,14 +1374,14 @@ fn push_sets_upstream_and_never_forces() {
     let f = fixture();
     sh(&f.work, &["checkout", "-q", "-b", "fresh"]);
     commit(&f.work, "fresh.txt", "fresh work");
-    let msg = forge::push(&f.work, "fresh").unwrap();
+    let msg = forge::push(&f.ctx(), "fresh").unwrap();
     assert_eq!(msg, "Pushed fresh to origin.");
     assert_eq!(rev_of(&f, "origin/fresh"), rev_of(&f, "fresh"));
     assert_eq!(sh(&f.work, &["config", "branch.fresh.remote"]), "origin");
 
     // A rewritten branch is refused instead of overwriting the remote.
     sh(&f.work, &["commit", "-q", "--amend", "-m", "rewritten"]);
-    assert!(forge::push(&f.work, "fresh").is_err());
+    assert!(forge::push(&f.ctx(), "fresh").is_err());
     assert_ne!(rev_of(&f, "origin/fresh"), rev_of(&f, "fresh"));
 }
 
@@ -1570,7 +1577,7 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     );
 
     // Without a GitHub login the rest of the app works; PRs are just not loaded.
-    let st = forge::status(&f.work, None);
+    let st = forge::status(&f.ctx(), None);
     assert_eq!(
         st.repo.as_ref().map(|r| r.web_url.as_str()),
         Some("https://github.com/lea/demo")
@@ -1580,8 +1587,8 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     let (base, seen) = github_stub(c1.clone());
     // SAFETY: only this test reads or writes this variable.
     unsafe { std::env::set_var("GIT_MANAGER_GITHUB_API", &base) };
-    accounts::apply(&RepoCtx::open(&f.work), &profile("Work", "test-login")).unwrap();
-    let st = forge::status(&f.work, None);
+    accounts::apply(&f.ctx(), &profile("Work", "test-login")).unwrap();
+    let st = forge::status(&f.ctx(), None);
     assert!(st.error.is_none(), "{:?}", st.error);
     assert_eq!(st.login.as_deref(), Some("test-login"));
     assert_eq!(st.prs.len(), 1);
@@ -1598,14 +1605,14 @@ fn github_status_and_create_pr_use_the_pinned_account() {
         "mixed is not on the remote"
     );
 
-    let d = forge::pr_draft(&f.work, "mixed", "main").unwrap();
+    let d = forge::pr_draft(&f.ctx(), "mixed", "main").unwrap();
     assert_eq!((d.commits, d.unpushed, d.on_remote), (3, 3, false));
     assert_eq!(d.title, "Mixed");
     assert!(
         d.body
             .starts_with("- Search box using helper\n- Helper plus footer fix")
     );
-    let d = forge::pr_draft(&f.work, "search", "main").unwrap();
+    let d = forge::pr_draft(&f.ctx(), "search", "main").unwrap();
     assert_eq!((d.commits, d.unpushed, d.on_remote), (1, 0, true));
     assert_eq!(
         (d.title.as_str(), d.body.as_str()),
@@ -1613,9 +1620,9 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     );
 
     // A branch that is not pushed is refused before anything is sent.
-    let err = forge::create_request(&f.work, "mixed", "main", "Mixed", "", false).unwrap_err();
+    let err = forge::create_request(&f.ctx(), "mixed", "main", "Mixed", "", false).unwrap_err();
     assert!(err.contains("Push mixed first"), "{err}");
-    let pr = forge::create_request(&f.work, "search", "main", "Search box", "Adds it", true).unwrap();
+    let pr = forge::create_request(&f.ctx(), "search", "main", "Search box", "Adds it", true).unwrap();
     assert_eq!(pr.number, 8);
     assert_eq!(pr.title, "Search box");
     let posted = seen
@@ -1635,7 +1642,7 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     assert_eq!(st.prs[0].review, "approved");
     let runs: Vec<(u64, &str)> = st.pipelines.iter().map(|p| (p.id, p.state.as_str())).collect();
     assert_eq!(runs, [(101, "failure"), (100, "success")], "{:?}", st.extras_error);
-    assert!(forge::pipelines::run_again(&f.work, 101).unwrap().contains("again"));
+    assert!(forge::pipelines::run_again(&f.ctx(), 101).unwrap().contains("again"));
 
     // A request from a fork: its head is fetched outside refs/remotes, shown in the graph,
     // checked out as pr-4, and forgotten once the request is closed.
@@ -1649,16 +1656,16 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     sh(&f.work, &["branch", "-q", "-D", "fork-work"]);
     let instead = format!("url.{}.insteadOf", remote.to_str().unwrap());
     sh(&f.work, &["config", &instead, "https://github.com/lea/demo.git"]);
-    assert_eq!(forge::requests::fetch_head(&f.work, 4).unwrap(), fork_tip);
+    assert_eq!(forge::requests::fetch_head(&f.ctx(), 4).unwrap(), fork_tip);
     assert_eq!(rev_of(&f, "refs/pull/origin/4"), fork_tip);
-    let g = graph::load_with(&f.work, 100, &Default::default()).unwrap();
+    let g = graph::load_with(&f.ctx(), 100, &Default::default()).unwrap();
     assert!(g.rows.iter().any(|r| r.hash == fork_tip), "the fetched head is in the graph");
-    let msg = forge::requests::check_out_fork(&f.work, 4).unwrap();
+    let msg = forge::requests::check_out_fork(&f.ctx(), 4).unwrap();
     assert!(msg.contains("pr-4"), "{msg}");
     assert_eq!(rev_of(&f, "HEAD"), fork_tip);
     assert_eq!(sh(&f.work, &["symbolic-ref", "--short", "HEAD"]), "pr-4");
     sh(&f.work, &["checkout", "-q", "mixed"]);
-    forge::status(&f.work, None);
+    forge::status(&f.ctx(), None);
     assert!(
         sh(&f.work, &["for-each-ref", "refs/pull/"]).is_empty(),
         "closed requests' heads are deleted"
@@ -1668,7 +1675,7 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     // release is saved as a draft, then published or deleted.
     sh(&f.work, &["tag", "v0.1", "main"]);
     sh(&f.work, &["tag", "-a", "v0.2", "-m", "v0.2", "mixed"]);
-    let d = forge::releases::draft(&f.work, "v0.2").unwrap();
+    let d = forge::releases::draft(&f.ctx(), "v0.2").unwrap();
     assert_eq!(d.previous.as_deref(), Some("v0.1"));
     assert_eq!(d.commits, 3);
     assert!(d.notes.starts_with("Changes since v0.1:\n\n- Underline tweak"), "{}", d.notes);
@@ -1682,7 +1689,7 @@ fn github_status_and_create_pr_use_the_pinned_account() {
         files: vec![],
         checksums: false,
     };
-    let r = forge::releases::create(&f.work, &new, &mut |_| {}).unwrap();
+    let r = forge::releases::create(&f.ctx(), &new, &mut |_| {}).unwrap();
     assert_eq!((r.id, r.name.as_str(), r.draft), (55, "v0.2", true));
     // The tag was only here: the draft was saved first, naming the tag's commit, then pushed.
     let made = seen.lock().unwrap().iter().find(|r| r.starts_with("POST /repos/lea/demo/releases")).cloned().unwrap();
@@ -1701,7 +1708,7 @@ fn github_status_and_create_pr_use_the_pinned_account() {
         replace: false,
         checksums: true,
     };
-    forge::releases::attach(&f.work, &attach, &mut |p| events.push((p.file, p.index, p.sent, p.total))).unwrap();
+    forge::releases::attach(&f.ctx(), &attach, &mut |p| events.push((p.file, p.index, p.sent, p.total))).unwrap();
     assert_eq!(events.last().unwrap(), &("SHA256SUMS".to_string(), 2, 148, 148));
     assert!(events.contains(&("app.zip".to_string(), 0, 9, 9)));
     let uploads: Vec<String> = seen.lock().unwrap().iter().filter(|r| r.starts_with("POST /uploads/")).cloned().collect();
@@ -1710,10 +1717,10 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     let sums = &uploads[2];
     assert!(sums.contains(&format!("{}  app.zip", forge::releases::sha256_of(&out.join("app.zip")).unwrap())), "{sums}");
     let twice = forge::releases::Attach { paths: vec![attach.paths[0].clone(), attach.paths[0].clone()], ..attach };
-    assert!(forge::releases::attach(&f.work, &twice, &mut |_| {}).unwrap_err().contains("Two of the files"));
+    assert!(forge::releases::attach(&f.ctx(), &twice, &mut |_| {}).unwrap_err().contains("Two of the files"));
     assert!(!sh(&f.work, &["ls-remote", "--tags", remote.to_str().unwrap(), "v0.2"]).is_empty());
-    assert!(!forge::releases::publish(&f.work, 55).unwrap().draft);
-    forge::releases::delete_draft(&f.work, 55).unwrap();
+    assert!(!forge::releases::publish(&f.ctx(), 55).unwrap().draft);
+    forge::releases::delete_draft(&f.ctx(), 55).unwrap();
     assert!(seen.lock().unwrap().iter().any(|r| r.starts_with("DELETE /repos/lea/demo/releases/55")));
 }
 
@@ -1789,13 +1796,13 @@ fn gitlab_merge_requests_pipelines_and_the_disk_cache() {
     unsafe { std::env::set_var("GIT_MANAGER_GITLAB_API", &base) };
     let mut p = profile("Lab", "gl-login");
     p.host = "gitlab.com".into();
-    accounts::apply(&RepoCtx::open(&f.work), &p).unwrap();
+    accounts::apply(&f.ctx(), &p).unwrap();
     assert_eq!(sh(&f.work, &["config", "credential.https://gitlab.com.username"]), "gl-login");
-    let id = accounts::identity(&RepoCtx::open(&f.work), &[accounts::Profile { id: "p1".into(), ..p.clone() }]);
+    let id = accounts::identity(&f.ctx(), &[accounts::Profile { id: "p1".into(), ..p.clone() }]);
     assert_eq!((id.host.as_str(), id.profile.as_deref()), ("gitlab.com", Some("p1")));
 
     let cache = f.root.join("cache");
-    let st = forge::status(&f.work, Some(&cache));
+    let st = forge::status(&f.ctx(), Some(&cache));
     assert!(st.error.is_none(), "{:?}", st.error);
     let fr = st.repo.clone().unwrap();
     assert_eq!((fr.kind, fr.owner.as_str(), fr.name.as_str()), (forge::Kind::Gitlab, "team/web", "demo"));
@@ -1808,11 +1815,11 @@ fn gitlab_merge_requests_pipelines_and_the_disk_cache() {
     assert_eq!(by_branch.get("search"), Some(&"failure"));
 
     // Asking again sends the ETag; the 304 gives the same merge requests.
-    let again = forge::status(&f.work, Some(&cache));
+    let again = forge::status(&f.ctx(), Some(&cache));
     assert_eq!(not_modified.load(std::sync::atomic::Ordering::SeqCst), 1);
     assert_eq!(again.prs, st.prs);
 
-    let mr = forge::create_request(&f.work, "search", "main", "Search box", "Adds it", true).unwrap();
+    let mr = forge::create_request(&f.ctx(), "search", "main", "Search box", "Adds it", true).unwrap();
     assert_eq!(mr.number, 8);
     let posted = seen.lock().unwrap().iter().find(|r| r.starts_with("POST")).cloned().unwrap();
     assert!(
@@ -1839,7 +1846,7 @@ fn gitlab_merge_requests_pipelines_and_the_disk_cache() {
         checksums: true,
     };
     let mut sent = Vec::new();
-    let r = forge::releases::create(&f.work, &new, &mut |p| sent.push((p.file, p.sent))).unwrap();
+    let r = forge::releases::create(&f.ctx(), &new, &mut |p| sent.push((p.file, p.sent))).unwrap();
     assert!(sent.contains(&("My App.tar.gz".to_string(), 7)), "{sent:?}");
     let files: Vec<(&str, &str)> = r.files.iter().map(|x| (x.name.as_str(), x.url.as_str())).collect();
     assert_eq!(
@@ -1869,7 +1876,7 @@ fn gitlab_merge_requests_pipelines_and_the_disk_cache() {
         &f.work,
         &["config", "--add", "credential.helper", "!f() { echo username=gl-login; echo password=wrong; }; f"],
     );
-    let failed = forge::status(&f.work, Some(&cache));
+    let failed = forge::status(&f.ctx(), Some(&cache));
     assert!(failed.error.as_deref().unwrap().contains("did not accept"), "{:?}", failed.error);
     assert!(failed.stale);
     assert_eq!(failed.prs, st.prs);
@@ -1900,7 +1907,7 @@ fn line_counts_for_commits_and_work_tree() {
     sh(&f.work, &["commit", "-q", "-m", "mixed"]);
     let head = sh(&f.work, &["rev-parse", "HEAD"]);
 
-    let d = graph::detail(&f.work, &head).unwrap();
+    let d = graph::detail(&f.ctx(), &head).unwrap();
     let by = |p: &str| d.files.iter().find(|x| x.path == p).unwrap();
     let lines = |p: &str| by(p).lines.unwrap();
     assert_eq!((lines("f.txt").added, lines("f.txt").deleted), (1, 1));
@@ -1909,7 +1916,7 @@ fn line_counts_for_commits_and_work_tree() {
     assert!(lines("img.bin").binary);
     assert_eq!(lines("src/ui/a.ts").added, 2);
 
-    let diff = changes::commit_file_diff(&f.work, &head, "f.txt", None).unwrap();
+    let diff = changes::commit_file_diff(&f.ctx(), &head, "f.txt", None).unwrap();
     assert!(diff.text && diff.first_parent.is_none());
     let changed: Vec<String> = diff
         .section
@@ -1920,17 +1927,17 @@ fn line_counts_for_commits_and_work_tree() {
         .map(|l| format!("{}{}", l.kind, l.text))
         .collect();
     assert_eq!(changed, ["+TWO-B", "-15"]);
-    let renamed = changes::commit_file_diff(&f.work, &head, "kept.txt", Some("gone.txt")).unwrap();
+    let renamed = changes::commit_file_diff(&f.ctx(), &head, "kept.txt", Some("gone.txt")).unwrap();
     assert!(renamed.section.hunks.is_empty());
-    let bin = changes::commit_file_diff(&f.work, &head, "img.bin", None).unwrap();
+    let bin = changes::commit_file_diff(&f.ctx(), &head, "img.bin", None).unwrap();
     assert!(bin.section.binary);
 
     // Root commit: everything is added.
     let root = sh(&f.work, &["rev-list", "--max-parents=0", "HEAD"]);
-    let first = changes::commit_file_diff(&f.work, &root, "gone.txt", None).unwrap();
+    let first = changes::commit_file_diff(&f.ctx(), &root, "gone.txt", None).unwrap();
     assert_eq!(first.section.hunks[0].lines.len(), 3);
     assert_eq!(
-        graph::detail(&f.work, &root).unwrap().files[0]
+        graph::detail(&f.ctx(), &root).unwrap().files[0]
             .lines
             .unwrap()
             .added,
@@ -1942,7 +1949,7 @@ fn line_counts_for_commits_and_work_tree() {
     sh(&f.work, &["add", "f.txt"]);
     std::fs::write(f.work.join("f.txt"), "only\nmore\n").unwrap();
     std::fs::write(f.work.join("new.txt"), "a\nb\nc").unwrap();
-    let st = changes::status(&f.work).unwrap();
+    let st = changes::status(&f.ctx()).unwrap();
     let get = |p: &str| st.iter().find(|x| x.path == p).unwrap().lines.unwrap();
     // Staged: 15 lines -> "only" (+1 -15); unstaged: +1.
     assert_eq!((get("f.txt").added, get("f.txt").deleted), (2, 15));
@@ -1953,12 +1960,12 @@ fn line_counts_for_commits_and_work_tree() {
 fn merge_commit_files_are_against_the_first_parent() {
     let f = fixture();
     let merge = sh(&f.work, &["rev-parse", "main"]);
-    let d = graph::detail(&f.work, &merge).unwrap();
+    let d = graph::detail(&f.ctx(), &merge).unwrap();
     assert_eq!(d.parents.len(), 2);
     let file = &d.files[0];
     assert_eq!(file.path, "feature-footer.txt");
     assert_eq!(file.lines.unwrap().added, 1);
-    let diff = changes::commit_file_diff(&f.work, &merge, &file.path, None).unwrap();
+    let diff = changes::commit_file_diff(&f.ctx(), &merge, &file.path, None).unwrap();
     assert_eq!(diff.first_parent.as_deref(), Some(d.parents[0].as_str()));
     assert_eq!(diff.section.hunks[0].lines[0].text, "feature/footer");
 }
@@ -1993,7 +2000,7 @@ fn topic_fixture() -> Fixture {
 #[test]
 fn branch_names_are_checked() {
     let f = topic_fixture();
-    let problem = |n: &str| commits::branch_name_problem(&f.work, n, None);
+    let problem = |n: &str| commits::branch_name_problem(&f.ctx(), n, None);
     assert!(problem("fresh/name").is_none());
     assert!(problem("").is_some());
     assert!(problem("has space").is_some());
@@ -2003,22 +2010,22 @@ fn branch_names_are_checked() {
     assert!(problem("TOPIC").unwrap().contains("case"));
     assert!(problem("topic/sub").unwrap().contains("folder"));
     assert!(problem("feature").unwrap().contains("folder"));
-    assert!(commits::branch_name_problem(&f.work, "topic", Some("topic")).is_none());
+    assert!(commits::branch_name_problem(&f.ctx(), "topic", Some("topic")).is_none());
 }
 
 #[test]
 fn create_rename_and_delete_branches_with_undo() {
     let f = topic_fixture();
     let main = tip(&f, "main");
-    commits::create_branch(&f.work, "made", "main", false).unwrap();
+    commits::create_branch(&f.ctx(), "made", "main", false).unwrap();
     assert_eq!(tip(&f, "made"), main);
     assert_eq!(sh(&f.work, &["branch", "--show-current"]), "topic");
-    undo::undo_last(&f.work).unwrap();
-    assert!(crate::git::rev(&f.work, "refs/heads/made").is_none());
+    undo::undo_last(&f.ctx()).unwrap();
+    assert!(f.ctx().rev("refs/heads/made").is_none());
 
     // Switching carries uncommitted changes along.
     std::fs::write(f.work.join("one.txt"), "changed").unwrap();
-    commits::create_branch(&f.work, "carry", "topic", true).unwrap();
+    commits::create_branch(&f.ctx(), "carry", "topic", true).unwrap();
     assert_eq!(sh(&f.work, &["branch", "--show-current"]), "carry");
     assert_eq!(
         std::fs::read_to_string(f.work.join("one.txt")).unwrap(),
@@ -2027,16 +2034,16 @@ fn create_rename_and_delete_branches_with_undo() {
     sh(&f.work, &["checkout", "-q", "--", "one.txt"]);
     sh(&f.work, &["switch", "-q", "topic"]);
 
-    commits::rename_branch(&f.work, "other", "renamed").unwrap();
-    assert!(crate::git::rev(&f.work, "refs/heads/other").is_none());
-    undo::undo_last(&f.work).unwrap();
+    commits::rename_branch(&f.ctx(), "other", "renamed").unwrap();
+    assert!(f.ctx().rev("refs/heads/other").is_none());
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(tip(&f, "other"), main);
 
-    commits::delete_branch(&f.work, "wip").unwrap_or_else(|e| panic!("{e}"));
-    assert!(commits::delete_branch(&f.work, "topic").is_err());
-    let wip_gone = crate::git::rev(&f.work, "refs/heads/wip");
+    commits::delete_branch(&f.ctx(), "wip").unwrap_or_else(|e| panic!("{e}"));
+    assert!(commits::delete_branch(&f.ctx(), "topic").is_err());
+    let wip_gone = f.ctx().rev("refs/heads/wip");
     assert!(wip_gone.is_none());
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(log_range(&f, "main..wip"), ["unmerged work"]);
 }
 
@@ -2047,22 +2054,22 @@ fn move_a_commit_to_another_branch_and_undo() {
     let before_other = tip(&f, "other");
     let two = tip(&f, "topic~1");
 
-    let ctx = commits::commit_context(&f.work, &two).unwrap();
+    let ctx = commits::commit_context(&f.ctx(), &two).unwrap();
     assert!(ctx.on_head && !ctx.on_default && !ctx.merge);
     assert!(
-        commits::commit_context(&f.work, &tip(&f, "main"))
+        commits::commit_context(&f.ctx(), &tip(&f, "main"))
             .unwrap()
             .on_default
     );
-    assert!(commits::move_commit(&f.work, &tip(&f, "main"), "other").is_err());
+    assert!(commits::move_commit(&f.ctx(), &tip(&f, "main"), "other").is_err());
 
-    commits::move_commit(&f.work, &two, "other").unwrap();
+    commits::move_commit(&f.ctx(), &two, "other").unwrap();
     assert_eq!(log_range(&f, "main..topic"), ["three", "one"]);
     assert_eq!(log_range(&f, "main..other"), ["two"]);
     assert!(!f.work.join("two.txt").exists());
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
 
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(tip(&f, "topic"), before_topic);
     assert_eq!(tip(&f, "other"), before_other);
     assert!(f.work.join("two.txt").exists());
@@ -2073,18 +2080,18 @@ fn copy_a_commit_in_memory_or_by_cherry_pick() {
     let f = topic_fixture();
     let one = tip(&f, "topic~2");
     // Onto a branch that is not checked out: in memory.
-    let s = commits::copy_commit(&f.work, &one, "other").unwrap();
+    let s = commits::copy_commit(&f.ctx(), &one, "other").unwrap();
     assert_eq!(s.kind, "none");
     assert_eq!(log_range(&f, "main..other"), ["one"]);
-    assert!(commits::copy_commit(&f.work, &one, "topic").is_err());
-    undo::undo_last(&f.work).unwrap();
+    assert!(commits::copy_commit(&f.ctx(), &one, "topic").is_err());
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(tip(&f, "other"), tip(&f, "main"));
 
     // Onto the checked-out branch: git cherry-pick, then undoable.
     sh(&f.work, &["switch", "-q", "other"]);
-    commits::copy_commit(&f.work, &one, "other").unwrap();
+    commits::copy_commit(&f.ctx(), &one, "other").unwrap();
     assert_eq!(log_range(&f, "main..other"), ["one"]);
-    assert!(crate::reshape::state(&f.work).unwrap().undo.is_some());
+    assert!(crate::reshape::state(&f.ctx()).unwrap().undo.is_some());
 }
 
 #[test]
@@ -2093,18 +2100,18 @@ fn revert_reset_and_check_out_a_commit() {
     let before = tip(&f, "topic");
     let two = tip(&f, "topic~1");
 
-    commits::revert_commit(&f.work, &two).unwrap();
+    commits::revert_commit(&f.ctx(), &two).unwrap();
     assert_eq!(log_range(&f, "topic~1..topic"), ["Revert \"two\""]);
     assert!(!f.work.join("two.txt").exists());
 
     // Reset back to `one`: two commits plus the revert come back as uncommitted changes.
     let one = tip(&f, "topic~3");
-    let msg = commits::reset_to(&f.work, &one, "mixed").unwrap();
+    let msg = commits::reset_to(&f.ctx(), &one, "mixed").unwrap();
     assert!(msg.contains("3 commits"), "{msg}");
     assert_eq!(tip(&f, "topic"), one);
     assert!(f.work.join("three.txt").exists());
     assert!(!sh(&f.work, &["status", "--porcelain"]).is_empty());
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
     assert_ne!(tip(&f, "topic"), before);
     assert_eq!(tip(&f, "topic~1"), before);
@@ -2113,23 +2120,23 @@ fn revert_reset_and_check_out_a_commit() {
     // brings back both the branch and the files.
     let now = tip(&f, "topic");
     std::fs::write(f.work.join("one.txt"), "changed").unwrap();
-    assert!(commits::reset_to(&f.work, &one, "hard").is_err());
+    assert!(commits::reset_to(&f.ctx(), &one, "hard").is_err());
     sh(&f.work, &["checkout", "--", "one.txt"]);
-    commits::reset_to(&f.work, &one, "hard").unwrap();
+    commits::reset_to(&f.ctx(), &one, "hard").unwrap();
     assert_eq!(tip(&f, "topic"), one);
     assert!(!f.work.join("three.txt").exists());
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(tip(&f, "topic"), now);
     assert!(f.work.join("three.txt").exists());
 
     // Soft: the changes come back staged.
-    commits::reset_to(&f.work, &one, "soft").unwrap();
+    commits::reset_to(&f.ctx(), &one, "soft").unwrap();
     assert!(sh(&f.work, &["diff", "--cached", "--name-only"]).contains("three.txt"));
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(tip(&f, "topic"), now);
 
-    commits::checkout_commit(&f.work, &two).unwrap();
+    commits::checkout_commit(&f.ctx(), &two).unwrap();
     assert_eq!(sh(&f.work, &["branch", "--show-current"]), "");
     assert_eq!(tip(&f, "HEAD"), two);
 }
@@ -2137,9 +2144,9 @@ fn revert_reset_and_check_out_a_commit() {
 #[test]
 fn uncommitted_changes_are_the_top_graph_row() {
     let f = topic_fixture();
-    assert!(graph::load(&f.work, 100).unwrap().rows[0].hash != graph::WORK_TREE);
+    assert!(graph::load(&f.ctx(), 100).unwrap().rows[0].hash != graph::WORK_TREE);
     std::fs::write(f.work.join("new.txt"), "x").unwrap();
-    let g = graph::load(&f.work, 100).unwrap();
+    let g = graph::load(&f.ctx(), 100).unwrap();
     let top = &g.rows[0];
     assert_eq!(top.hash, graph::WORK_TREE);
     assert_eq!(top.parents, [tip(&f, "HEAD")]);
@@ -2173,32 +2180,32 @@ fn pull_fast_forwards_or_merges_or_rebases() {
     commit(&other, "remote.txt", "remote work");
     sh(&other, &["push", "-q", "origin", "main"]);
 
-    let d = sync::pull_check(&f.work).unwrap();
+    let d = sync::pull_check(&f.ctx()).unwrap();
     assert_eq!((d.other.as_str(), d.ahead, d.behind), ("origin/main", 0, 1));
     let before = tip(&f, "main");
-    assert!(sync::pull(&f.work, "ff").unwrap().contains("1 commit"));
+    assert!(sync::pull(&f.ctx(), "ff").unwrap().contains("1 commit"));
     assert_eq!(tip(&f, "main"), tip(&f, "origin/main"));
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(tip(&f, "main"), before);
-    sync::pull(&f.work, "ff").unwrap();
+    sync::pull(&f.ctx(), "ff").unwrap();
 
     // Diverged: refuses without a choice, then merges or rebases.
     commit(&other, "remote2.txt", "remote two");
     sh(&other, &["push", "-q", "origin", "main"]);
     commit(&f.work, "local.txt", "local work");
-    let d = sync::pull_check(&f.work).unwrap();
+    let d = sync::pull_check(&f.ctx()).unwrap();
     assert_eq!((d.ahead, d.behind), (1, 1));
     assert!(d.conflicts.is_empty());
-    assert!(sync::pull(&f.work, "ff").is_err());
+    assert!(sync::pull(&f.ctx(), "ff").is_err());
     let before = tip(&f, "main");
-    sync::pull(&f.work, "merge").unwrap();
+    sync::pull(&f.ctx(), "merge").unwrap();
     assert_eq!(
         sh(&f.work, &["rev-list", "--count", "--merges", "-1", "main"]),
         "1"
     );
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(tip(&f, "main"), before);
-    sync::pull(&f.work, "rebase").unwrap();
+    sync::pull(&f.ctx(), "rebase").unwrap();
     assert_eq!(log_range(&f, "origin/main..main"), ["local work"]);
 }
 
@@ -2210,7 +2217,7 @@ fn update_a_branch_from_main_and_see_conflicts_first() {
     commit(&f.work, "main-only.txt", "main only");
     sh(&f.work, &["switch", "-q", "topic"]);
 
-    let d = sync::update_check(&f.work, "main").unwrap();
+    let d = sync::update_check(&f.ctx(), "main").unwrap();
     assert_eq!((d.ahead, d.behind), (3, 2));
     assert_eq!(d.conflicts, ["one.txt"]);
 
@@ -2220,19 +2227,19 @@ fn update_a_branch_from_main_and_see_conflicts_first() {
     commit(&f.work, "main-only.txt", "main only");
     sh(&f.work, &["switch", "-q", "topic"]);
     assert!(
-        sync::update_check(&f.work, "main")
+        sync::update_check(&f.ctx(), "main")
             .unwrap()
             .conflicts
             .is_empty()
     );
-    sync::update_from(&f.work, "main", "merge").unwrap();
+    sync::update_from(&f.ctx(), "main", "merge").unwrap();
     assert!(f.work.join("main-only.txt").exists());
     assert_eq!(log_range(&f, "-1"), ["Merge main into topic"]);
-    undo::undo_last(&f.work).unwrap();
-    sync::update_from(&f.work, "main", "rebase").unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
+    sync::update_from(&f.ctx(), "main", "rebase").unwrap();
     assert_eq!(log_range(&f, "main..topic"), ["three", "two", "one"]);
     assert!(
-        sync::update_from(&f.work, "main", "rebase")
+        sync::update_from(&f.ctx(), "main", "rebase")
             .unwrap()
             .contains("already")
     );
@@ -2241,41 +2248,41 @@ fn update_a_branch_from_main_and_see_conflicts_first() {
 #[test]
 fn stash_save_apply_pop_drop_and_restore() {
     let f = topic_fixture();
-    assert!(sync::stash_save(&f.work, "nothing", false).is_err());
+    assert!(sync::stash_save(&f.ctx(), "nothing", false).is_err());
     std::fs::write(f.work.join("one.txt"), "edited").unwrap();
     std::fs::write(f.work.join("loose.txt"), "untracked").unwrap();
-    let s = sync::stash_save(&f.work, "half done", true).unwrap();
+    let s = sync::stash_save(&f.ctx(), "half done", true).unwrap();
     assert_eq!(s.message, "half done");
     assert_eq!(s.branch.as_deref(), Some("topic"));
     assert!(!f.work.join("loose.txt").exists());
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
 
-    sync::stash_apply(&f.work, &s.hash, false).unwrap();
+    sync::stash_apply(&f.ctx(), &s.hash, false).unwrap();
     assert_eq!(
         std::fs::read_to_string(f.work.join("one.txt")).unwrap(),
         "edited"
     );
-    assert_eq!(sync::stash_list(&f.work).unwrap().len(), 1);
+    assert_eq!(sync::stash_list(&f.ctx()).unwrap().len(), 1);
     sh(&f.work, &["checkout", "-q", "--", "one.txt"]);
     std::fs::remove_file(f.work.join("loose.txt")).unwrap();
 
-    let dropped = sync::stash_drop(&f.work, &s.hash).unwrap();
-    assert!(sync::stash_list(&f.work).unwrap().is_empty());
+    let dropped = sync::stash_drop(&f.ctx(), &s.hash).unwrap();
+    assert!(sync::stash_list(&f.ctx()).unwrap().is_empty());
     sync::stash_restore(
-        &f.work,
+        &f.ctx(),
         &dropped.hash,
         &dropped.message,
         dropped.branch.as_deref(),
     )
     .unwrap();
-    let back = sync::stash_list(&f.work).unwrap();
+    let back = sync::stash_list(&f.ctx()).unwrap();
     assert_eq!(
         (back[0].message.as_str(), back[0].branch.as_deref()),
         ("half done", Some("topic"))
     );
 
-    sync::stash_apply(&f.work, &back[0].hash, true).unwrap();
-    assert!(sync::stash_list(&f.work).unwrap().is_empty());
+    sync::stash_apply(&f.ctx(), &back[0].hash, true).unwrap();
+    assert!(sync::stash_list(&f.ctx()).unwrap().is_empty());
     assert!(f.work.join("loose.txt").exists());
 }
 
@@ -2362,7 +2369,7 @@ fn clone_reports_progress_and_publish_pushes_to_the_new_remote() {
     .unwrap();
     let bare = f.root.join("published.git");
     sh(&f.root, &["init", "-q", "--bare", bare.to_str().unwrap()]);
-    hub::connect_and_push(&made, "demo-login", bare.to_str().unwrap(), "main").unwrap();
+    hub::connect_and_push(&RepoCtx::open(&made), "demo-login", bare.to_str().unwrap(), "main").unwrap();
     assert_eq!(
         sh(&made, &["rev-parse", "--abbrev-ref", "main@{upstream}"]),
         "origin/main"
@@ -2391,7 +2398,7 @@ fn resplit_then_merge_each_branch_into_main() {
         group("underline", &[&c3]),
     ];
     let msg = resplit::create(
-        &f.work,
+        &f.ctx(),
         "mixed",
         "main",
         &main_tip,
@@ -2418,12 +2425,12 @@ fn resplit_then_merge_each_branch_into_main() {
         "footer fixed\n"
     );
     assert_eq!(
-        undo::last_label(&f.work).as_deref(),
+        undo::last_label(&f.ctx()).as_deref(),
         Some("Resplit mixed into search, footer, underline and merge into main")
     );
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(rev_of(&f, "main"), main_tip);
-    assert!(crate::git::rev(&f.work, "refs/heads/search").is_none());
+    assert!(f.ctx().rev("refs/heads/search").is_none());
     assert_eq!(
         std::fs::read_to_string(f.work.join("footer.txt")).unwrap(),
         "footer\n"
@@ -2442,7 +2449,7 @@ fn resplit_then_merge_each_branch_into_main() {
         group("footer", &[&c2]),
     ];
     let msg = resplit::create(
-        &f.work,
+        &f.ctx(),
         "mixed",
         &old,
         &old,
@@ -2463,15 +2470,15 @@ fn resplit_then_merge_each_branch_into_main() {
     );
     assert_eq!(rev_of(&f, "main^1"), main_now);
     assert_eq!(rev_of(&f, "main^2"), rev_of(&f, "search"));
-    assert!(crate::git::rev(&f.work, "refs/heads/footer").is_some());
+    assert!(f.ctx().rev("refs/heads/footer").is_some());
     assert_eq!(rev_of(&f, "HEAD"), rev_of(&f, "mixed"));
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(rev_of(&f, "main"), main_now);
-    assert!(crate::git::rev(&f.work, "refs/heads/underline").is_none());
+    assert!(f.ctx().rev("refs/heads/underline").is_none());
 
     // The branch being resplit cannot be the target.
     let err = resplit::create(
-        &f.work,
+        &f.ctx(),
         "mixed",
         &old,
         &old,
@@ -2513,11 +2520,11 @@ fn suggests_a_message_from_staged_symbols() {
     sh(&f.work, &["commit", "-q", "-m", "search"]);
     write(&f, "src/search.ts", SEARCH_V2);
     assert!(
-        suggest::suggest_staged(&f.work).is_err(),
+        suggest::suggest_staged(&f.ctx()).is_err(),
         "nothing staged yet"
     );
     sh(&f.work, &["add", "src/search.ts"]);
-    let s = suggest::suggest_staged(&f.work).unwrap();
+    let s = suggest::suggest_staged(&f.ctx()).unwrap();
     assert_eq!(
         s.summary,
         "Add highlightMatch and update search in search.ts"
@@ -2534,7 +2541,7 @@ fn suggests_a_message_from_staged_symbols() {
     );
     sh(&f.work, &["add", "src/box.ts"]);
     sh(&f.work, &["mv", "gone.txt", "kept.txt"]);
-    let s = suggest::suggest_staged(&f.work).unwrap();
+    let s = suggest::suggest_staged(&f.ctx()).unwrap();
     assert_eq!(s.summary, "Update kept, box and 1 more (3 files)");
     assert_eq!(
         s.description,
@@ -2577,7 +2584,7 @@ fn origin_rev(f: &Fixture, r: &str) -> Option<String> {
 #[test]
 fn drip_feed_pushes_one_commit_at_a_time_and_stops_when_the_branch_moves() {
     let (f, dir, [c1, c2, _c3]) = timed_repo();
-    let (queue, ctx) = (Queue::new(dir), RepoCtx::open(&f.work));
+    let (queue, ctx) = (Queue::new(dir), f.ctx());
     let src = queue::drip_source(&ctx, "timed").unwrap();
     assert_eq!(src.remote, "origin");
     assert_eq!(src.commits.len(), 3);
@@ -2639,7 +2646,7 @@ fn drip_feed_pushes_one_commit_at_a_time_and_stops_when_the_branch_moves() {
 #[test]
 fn scheduled_commit_uses_what_was_staged_and_refuses_a_moved_branch() {
     let (f, dir, [_, _, c3]) = timed_repo();
-    let (queue, ctx) = (Queue::new(dir), RepoCtx::open(&f.work));
+    let (queue, ctx) = (Queue::new(dir), f.ctx());
     assert!(
         queue.add_commit(&ctx, "Later", now())
             .unwrap_err()
@@ -2686,7 +2693,7 @@ fn spreads_dates_of_unpushed_commits_and_undoes() {
     let (f, _dir, hashes) = timed_repo();
     let trees = || sh(&f.work, &["log", "--format=%T %s", "-3", "timed"]);
     let before_trees = trees();
-    let src = redate::load(&f.work, "timed").unwrap();
+    let src = redate::load(&f.ctx(), "timed").unwrap();
     assert_eq!(
         src.commits
             .iter()
@@ -2705,7 +2712,7 @@ fn spreads_dates_of_unpushed_commits_and_undoes() {
             offset: 60,
         })
         .collect();
-    let msg = redate::apply(&f.work, "timed", &dates).unwrap();
+    let msg = redate::apply(&f.ctx(), "timed", &dates).unwrap();
     assert_eq!(msg, "Spread the dates of 3 commits on timed.");
     assert_eq!(trees(), before_trees);
     let got = sh(
@@ -2720,22 +2727,22 @@ fn spreads_dates_of_unpushed_commits_and_undoes() {
         );
     }
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(rev_of(&f, "timed"), hashes[2]);
 
     // Only the last two, out of order: refused.
     let mut late = vec![dates[1].clone(), dates[2].clone()];
     late[1].time = late[0].time - 1;
     assert!(
-        redate::apply(&f.work, "timed", &late)
+        redate::apply(&f.ctx(), "timed", &late)
             .unwrap_err()
             .contains("order")
     );
     // Pushed commits are refused.
     sh(&f.work, &["push", "-q", "origin", "timed"]);
-    assert!(redate::load(&f.work, "timed").unwrap().commits.is_empty());
+    assert!(redate::load(&f.ctx(), "timed").unwrap().commits.is_empty());
     assert!(
-        redate::apply(&f.work, "timed", &dates)
+        redate::apply(&f.ctx(), "timed", &dates)
             .unwrap_err()
             .contains("pushed")
     );
@@ -2748,45 +2755,45 @@ use crate::branching;
 #[test]
 fn default_branch_detection_order() {
     let f = fixture();
-    let info = branches::list(&f.work).unwrap();
+    let info = branches::list(&f.ctx()).unwrap();
     assert_eq!(
         (info.default_branch.as_deref(), info.default_source.as_str()),
         (Some("main"), "origin/HEAD")
     );
     // A branch chosen in Settings wins and pairs with its own upstream (wip has none).
     branching::install_for(
-        &f.work,
+        &f.ctx(),
         branching::RepoBranching {
             default_branch: "wip".into(),
             ..Default::default()
         },
     );
-    let info = branches::list(&f.work).unwrap();
+    let info = branches::list(&f.ctx()).unwrap();
     assert_eq!(
         (info.default_branch.as_deref(), info.default_source.as_str()),
         (Some("wip"), "setting")
     );
     assert_eq!(info.default_remote_branch, None);
-    branching::install_for(&f.work, Default::default());
+    branching::install_for(&f.ctx(), Default::default());
     // Without origin/HEAD: GitHub's default, then init.defaultBranch, then the usual names. A
     // local empty init.defaultBranch hides whatever the machine has configured.
     sh(&f.work, &["remote", "set-head", "origin", "-d"]);
     sh(&f.work, &["config", "init.defaultBranch", ""]);
-    branching::remember_github_default(&f.work, "wip");
-    let info = branches::list(&f.work).unwrap();
+    branching::remember_github_default(&f.ctx(), "wip");
+    let info = branches::list(&f.ctx()).unwrap();
     assert_eq!(
         (info.default_branch.as_deref(), info.default_source.as_str()),
         (Some("wip"), "github")
     );
-    branching::remember_github_default(&f.work, "gone-on-github");
+    branching::remember_github_default(&f.ctx(), "gone-on-github");
     sh(&f.work, &["config", "init.defaultBranch", "feature/footer"]);
-    let info = branches::list(&f.work).unwrap();
+    let info = branches::list(&f.ctx()).unwrap();
     assert_eq!(
         (info.default_branch.as_deref(), info.default_source.as_str()),
         (Some("feature/footer"), "init.defaultBranch")
     );
     sh(&f.work, &["config", "init.defaultBranch", ""]);
-    let info = branches::list(&f.work).unwrap();
+    let info = branches::list(&f.ctx()).unwrap();
     assert_eq!(
         (info.default_branch.as_deref(), info.default_source.as_str()),
         (Some("main"), "name")
@@ -2807,7 +2814,7 @@ fn moves_commits_off_the_checked_out_branch_and_undoes() {
 ",
     );
 
-    let source = resplit::load(&f.work, "main", Some(&base)).unwrap();
+    let source = resplit::load(&f.ctx(), "main", Some(&base)).unwrap();
     assert_eq!(source.names, ["feat/search-box", "fix/footer"]);
     let groups = [
         group("feat/search-box", &[&source.commits[0].hash]),
@@ -2819,7 +2826,7 @@ fn moves_commits_off_the_checked_out_branch_and_undoes() {
 ",
     );
     let err = resplit::create(
-        &f.work,
+        &f.ctx(),
         "main",
         &base,
         &base,
@@ -2838,7 +2845,7 @@ fn moves_commits_off_the_checked_out_branch_and_undoes() {
     // Leaving a commit out would drop it.
     assert!(
         resplit::create(
-            &f.work,
+            &f.ctx(),
             "main",
             &base,
             &base,
@@ -2855,7 +2862,7 @@ fn moves_commits_off_the_checked_out_branch_and_undoes() {
     );
 
     let msg = resplit::create(
-        &f.work,
+        &f.ctx(),
         "main",
         &base,
         &base,
@@ -2876,7 +2883,7 @@ fn moves_commits_off_the_checked_out_branch_and_undoes() {
     // The unrelated uncommitted change is still there.
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "M f.txt");
 
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(rev_of(&f, "main"), tip);
     assert!(sh(&f.work, &["branch", "--list", "fix/footer"]).is_empty());
     assert!(f.work.join("b.txt").exists());
@@ -2892,10 +2899,10 @@ fn moves_commits_off_a_branch_that_is_not_checked_out() {
     commit(&f.work, "a.txt", "Add the search box");
     let tip = rev_of(&f, "HEAD");
     sh(&f.work, &["checkout", "-q", "main"]);
-    let source = resplit::load(&f.work, "testing", Some(&base)).unwrap();
+    let source = resplit::load(&f.ctx(), "testing", Some(&base)).unwrap();
     let groups = [group("feat/search-box", &[&source.commits[0].hash])];
     resplit::create(
-        &f.work,
+        &f.ctx(),
         "testing",
         &base,
         &base,
@@ -2947,7 +2954,7 @@ fn epic_repo() -> Fixture {
     );
     sh(&f.work, &["commit", "-q", "-am", "Add formatDate helper"]);
     sh(&f.work, &["checkout", "-q", "M15"]);
-    crate::nesting::set_parent(&f.work, "dates", Some("M15")).unwrap();
+    crate::nesting::set_parent(&f.ctx(), "dates", Some("M15")).unwrap();
     f
 }
 
@@ -2955,39 +2962,39 @@ fn epic_repo() -> Fixture {
 fn parents_are_stored_per_branch_and_follow_renames() {
     let f = epic_repo();
     sh(&f.work, &["branch", "sub", "dates"]);
-    crate::nesting::set_parent(&f.work, "sub", Some("dates")).unwrap();
+    crate::nesting::set_parent(&f.ctx(), "sub", Some("dates")).unwrap();
     // Any depth, but no loops.
-    let err = crate::nesting::set_parent(&f.work, "M15", Some("sub")).unwrap_err();
+    let err = crate::nesting::set_parent(&f.ctx(), "M15", Some("sub")).unwrap_err();
     assert!(err.contains("would make a loop"), "{err}");
     sh(&f.work, &["branch", "-m", "dates", "feat/dates"]);
-    let info = branches::list(&f.work).unwrap();
+    let info = branches::list(&f.ctx()).unwrap();
     assert_eq!(
         info.parents.get("feat/dates").map(String::as_str),
         Some("M15")
     );
     // The child's own record moved with it; the grandchild still names the old name, which is gone.
     assert!(!info.parents.contains_key("sub"));
-    crate::nesting::set_parent(&f.work, "sub", Some("feat/dates")).unwrap();
-    let info = branches::list(&f.work).unwrap();
+    crate::nesting::set_parent(&f.ctx(), "sub", Some("feat/dates")).unwrap();
+    let info = branches::list(&f.ctx()).unwrap();
     assert_eq!(
         info.parents.get("sub").map(String::as_str),
         Some("feat/dates")
     );
     // The auto brancher picks branches everywhere unless turned off for a branch.
     assert!(info.branch_off.contains(&"main".to_string()));
-    crate::nesting::set_branch_off(&f.work, "M15", Some(false)).unwrap();
-    let info = branches::list(&f.work).unwrap();
+    crate::nesting::set_branch_off(&f.ctx(), "M15", Some(false)).unwrap();
+    let info = branches::list(&f.ctx()).unwrap();
     assert!(!info.branch_off.contains(&"M15".to_string()));
     assert!(info.branch_off.contains(&"main".to_string()));
-    crate::nesting::set_parent(&f.work, "sub", None).unwrap();
-    assert!(!branches::list(&f.work).unwrap().parents.contains_key("sub"));
+    crate::nesting::set_parent(&f.ctx(), "sub", None).unwrap();
+    assert!(!branches::list(&f.ctx()).unwrap().parents.contains_key("sub"));
 }
 
 #[test]
 fn a_child_merged_into_its_parent_counts_as_merged() {
     let f = epic_repo();
     let merged = |f: &Fixture| {
-        branches::list(&f.work)
+        branches::list(&f.ctx())
             .unwrap()
             .branches
             .into_iter()
@@ -3015,13 +3022,13 @@ fn a_parents_commits_become_child_branches_with_the_same_files() {
     commit(&f.work, "a.txt", "story a");
     commit(&f.work, "b.txt", "story b");
     let tree = rev_of(&f, "M15^{tree}");
-    let source = resplit::load(&f.work, "M15", Some("main")).unwrap();
+    let source = resplit::load(&f.ctx(), "M15", Some("main")).unwrap();
     let (a, b) = (
         source.commits[0].hash.clone(),
         source.commits[1].hash.clone(),
     );
     let msg = resplit::create(
-        &f.work,
+        &f.ctx(),
         "M15",
         "main",
         &source.base,
@@ -3045,7 +3052,7 @@ fn a_parents_commits_become_child_branches_with_the_same_files() {
         ),
         "Merge branch 'story-b' into M15\nMerge branch 'story-a' into M15"
     );
-    let info = branches::list(&f.work).unwrap();
+    let info = branches::list(&f.ctx()).unwrap();
     assert_eq!(info.parents.get("story-a").map(String::as_str), Some("M15"));
     assert_eq!(info.parents.get("story-b").map(String::as_str), Some("M15"));
     assert!(
@@ -3061,7 +3068,7 @@ fn a_parents_commits_become_child_branches_with_the_same_files() {
 use crate::commit_plan::{self, LaneChoice, Options, Plan, PlannedCommit};
 
 fn plan_with(f: &Fixture, opts: Options) -> Plan {
-    commit_plan::propose(&f.work, &opts).unwrap()
+    commit_plan::propose(&f.ctx(), &opts).unwrap()
 }
 
 /// A plan that keeps everything on the checked-out branch.
@@ -3205,7 +3212,7 @@ fn plan_groups_by_evidence_and_commits_single_lines() {
         .map(|l| l.id.clone())
         .collect();
     assert_eq!(line2.len(), 2);
-    assert_eq!(commit_plan::message_for(&f.work, &line2).unwrap().summary, "Update f.txt");
+    assert_eq!(commit_plan::message_for(&f.ctx(), &line2).unwrap().summary, "Update f.txt");
     let search = p.units.iter().find(|u| u.symbol == "search").unwrap();
     let (mut commits, _) = reviewed(&p);
     for c in &mut commits {
@@ -3214,7 +3221,7 @@ fn plan_groups_by_evidence_and_commits_single_lines() {
     let mut extra = line2.clone();
     extra.push(search.id.clone());
     commits.push(PlannedCommit { message: "Trim queries".into(), units: extra, ..Default::default() });
-    let msg = commit_plan::apply(&f.work, &commits, &here(), true).unwrap();
+    let msg = commit_plan::apply(&f.ctx(), &commits, &here(), true).unwrap();
     assert_eq!(msg, "Created 4 commits. 2 changes left uncommitted.");
     assert_eq!(
         sh(&f.work, &["log", "--reverse", "--format=%s", &format!("{base}..HEAD")]),
@@ -3232,8 +3239,8 @@ fn plan_groups_by_evidence_and_commits_single_lines() {
     assert!(status.contains("M f.txt") && status.contains("D gone.txt"), "{status}");
     assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
     // A stale plan is refused.
-    assert!(commit_plan::apply(&f.work, &commits, &here(), true).unwrap_err().contains("changed since"));
-    undo::undo_last(&f.work).unwrap();
+    assert!(commit_plan::apply(&f.ctx(), &commits, &here(), true).unwrap_err().contains("changed since"));
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(rev_of(&f, "HEAD"), base);
     assert_eq!(sh(&f.work, &["diff", "HEAD", "--stat"]), before_diff);
 }
@@ -3343,7 +3350,7 @@ fn names_in_strings_comments_and_private_scripts_link_nothing() {
     sh(&f.work, &["add", "src/view.ts"]);
     sh(&f.work, &["commit", "-q", "-m", "Show the loaded data"]);
     let b = rev_of(&f, "HEAD");
-    assert_eq!(commit_plan::suggest_branches(&f.work, &[a, b]).unwrap().len(), 2);
+    assert_eq!(commit_plan::suggest_branches(&f.ctx(), &[a, b]).unwrap().len(), 2);
 }
 
 #[test]
@@ -3366,7 +3373,7 @@ fn existing_commits_are_grouped_into_branches_by_evidence() {
     );
     let d = step(&[("src/util.ts", "export function formatDate(d: Date) {\n  return d.toLocaleDateString();\n}\n")], "Use local dates");
     let e = step(&[("f.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\nfifteen\n")], "Tweak the last line");
-    let got = commit_plan::suggest_branches(&f.work, &[a.clone(), b, c.clone(), d.clone(), e]).unwrap();
+    let got = commit_plan::suggest_branches(&f.ctx(), &[a.clone(), b, c.clone(), d.clone(), e]).unwrap();
     let names: Vec<(&str, usize)> = got.iter().map(|g| (g.name.as_str(), g.commits.len())).collect();
     assert_eq!(names, [("feat/format-date-helper", 3), ("feat/write-notes", 1), ("feat/tweak-last-line", 1)]);
     assert_eq!(got[0].commits, [a, c, d]);
@@ -3383,7 +3390,7 @@ fn existing_commits_are_grouped_into_branches_by_evidence() {
     let user = step("src/app.ts", "import { formatDate } from './util';\nconsole.log(formatDate(new Date()));\n", "Update src (2 files)");
     let notes = step("notes.txt", "unrelated\n", "Write notes");
     let helper = step("src/util.ts", "export function formatDate(d: Date) {\n  return d.toISOString();\n}\n", "Add formatDate helper");
-    let got = commit_plan::suggest_branches(&g.work, &[user.clone(), notes, helper.clone()]).unwrap();
+    let got = commit_plan::suggest_branches(&RepoCtx::open(&g.work), &[user.clone(), notes, helper.clone()]).unwrap();
     assert_eq!(got.len(), 2, "{got:?}");
     assert_eq!(got[0].commits, [user, helper]);
     assert_eq!(got[0].name, "feat/format-date-helper");
@@ -3405,7 +3412,7 @@ fn plan_commits_partial_hunks_of_crlf_files() {
         PlannedCommit { message: "one".into(), units: vec![units[0].id.clone()], ..Default::default() },
         PlannedCommit { message: "two".into(), units: vec![units[1].id.clone()], ..Default::default() },
     ];
-    commit_plan::apply(&f.work, &commits, &here(), true).unwrap();
+    commit_plan::apply(&f.ctx(), &commits, &here(), true).unwrap();
     assert!(sh(&f.work, &["show", "HEAD~1:a.ts"]).contains("return 11;\n}\n\nexport function two() {\n  return 2;"));
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
 }
@@ -3459,7 +3466,7 @@ fn staged_lines_are_planned_alone_and_the_rest_stays() {
     assert_eq!(p.units.iter().map(|u| u.path.as_str()).collect::<Vec<_>>(), ["f.txt"]);
     assert_eq!(p.units[0].lines.len(), 2);
     let (commits, lanes) = reviewed(&p);
-    commit_plan::apply(&f.work, &commits, &lanes, true).unwrap();
+    commit_plan::apply(&f.ctx(), &commits, &lanes, true).unwrap();
     assert_eq!(sh(&f.work, &["show", "HEAD:f.txt"]).lines().nth(13), Some("14"));
     let status = sh(&f.work, &["status", "--porcelain"]);
     assert!(status.lines().any(|l| l.trim() == "M f.txt") && status.contains("?? new.txt"), "{status}");
@@ -3481,7 +3488,7 @@ fn on_main_unrelated_work_goes_to_a_new_branch_and_it_is_checked_out() {
     );
     assert_eq!(p.commits[0].lane, 1);
     let (commits, lanes) = reviewed(&p);
-    let msg = commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();
+    let msg = commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap();
     assert_eq!(msg, "Created feat/two from main with 1 commit and switched to it.");
     assert_eq!(sh(&f.work, &["branch", "--show-current"]), "feat/two");
     assert_eq!(rev_of(&f, "main"), base);
@@ -3490,7 +3497,7 @@ fn on_main_unrelated_work_goes_to_a_new_branch_and_it_is_checked_out() {
     // Turned off for main, the same kind of change stays.
     sh(&f.work, &["checkout", "-q", "main"]);
     write(&f, "f.txt", "1\n2\nTHREE\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n");
-    crate::nesting::set_branch_off(&f.work, "main", Some(false)).unwrap();
+    crate::nesting::set_branch_off(&f.ctx(), "main", Some(false)).unwrap();
     assert!(plan(&f).direct);
 }
 
@@ -3532,7 +3539,7 @@ fn plan_puts_independent_commits_on_their_own_branches_and_merges_back() {
         c.time = Some(t0 - 10 * 3600 + 3600 * (i as i64 + 1));
         c.offset = 60;
     }
-    let msg = commit_plan::apply(&f.work, &commits, &lanes, true).unwrap();
+    let msg = commit_plan::apply(&f.ctx(), &commits, &lanes, true).unwrap();
     assert_eq!(msg, format!("Created 2 commits on {a}, {b}, and merged them into main."));
     assert_eq!(
         sh(&f.work, &["log", "--first-parent", "--format=%s", &format!("{base}..main")]),
@@ -3543,7 +3550,7 @@ fn plan_puts_independent_commits_on_their_own_branches_and_merges_back() {
     assert!(sh(&f.work, &["log", "-1", "--format=%ai", &b]).ends_with("+0100"));
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
     // One Undo: the changes are uncommitted again and the branches are gone.
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(rev_of(&f, "HEAD"), base);
     assert_eq!(sh(&f.work, &["branch", "--list", &a, &b]), "");
     assert!(f.work.join("notes.txt").exists() && f.work.join("src/app.ts").exists());
@@ -3558,7 +3565,7 @@ fn without_merging_back_other_branches_leave_the_work_tree_in_one_undo_step() {
     let notes = commit_of(&p, "notes.txt");
     commits[notes].lane = 1;
     let lanes = vec![lane("main", "current", None), lane("notes", "new", Some("main"))];
-    let msg = commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();
+    let msg = commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap();
     assert_eq!(
         msg,
         "Created 2 commits: 1 on main, 1 on notes. The changes on notes left the work tree; switch to it to see them."
@@ -3566,7 +3573,7 @@ fn without_merging_back_other_branches_leave_the_work_tree_in_one_undo_step() {
     assert_eq!(sh(&f.work, &["log", "--format=%s", &format!("{base}..notes")]), p.commits[notes].summary);
     assert!(!f.work.join("notes.txt").exists());
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(rev_of(&f, "HEAD"), base);
     assert_eq!(sh(&f.work, &["branch", "--list", "notes"]), "");
     assert!(f.work.join("notes.txt").exists() && f.work.join("src/app.ts").exists());
@@ -3583,7 +3590,7 @@ fn applying_a_plan_refuses_before_changing_anything() {
     commits[commit_of(&p, "notes.txt")].lane = 1;
     let lanes = vec![lane("main", "current", None), lane("taken", "new", Some("main"))];
     assert_eq!(
-        commit_plan::apply(&f.work, &commits, &lanes, true).unwrap_err(),
+        commit_plan::apply(&f.ctx(), &commits, &lanes, true).unwrap_err(),
         "A branch named taken already exists."
     );
     assert_eq!(rev_of(&f, "HEAD"), base);
@@ -3592,7 +3599,7 @@ fn applying_a_plan_refuses_before_changing_anything() {
     commits[0].time = Some(t0 + 200);
     commits[1].time = Some(t0 + 100);
     assert_eq!(
-        commit_plan::apply(&f.work, &commits, &here(), true).unwrap_err(),
+        commit_plan::apply(&f.ctx(), &commits, &here(), true).unwrap_err(),
         "The dates must follow the order of the commits."
     );
 
@@ -3610,12 +3617,12 @@ fn applying_a_plan_refuses_before_changing_anything() {
     let commits = [PlannedCommit { message: "Capitalize two".into(), units: line2, lane: 1, ..Default::default() }];
     let lanes = vec![lane("main", "current", None), lane("caps", "new", Some("main"))];
     assert_eq!(
-        commit_plan::apply(&f.work, &commits, &lanes, false).unwrap_err(),
+        commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap_err(),
         "f.txt has lines left uncommitted, so the changes going to other branches cannot be taken out of it. Commit those lines too, or keep the commits on main."
     );
     assert_eq!(rev_of(&f, "HEAD"), base);
     // Merged back, the work tree keeps everything.
-    let msg = commit_plan::apply(&f.work, &commits, &lanes, true).unwrap();
+    let msg = commit_plan::apply(&f.ctx(), &commits, &lanes, true).unwrap();
     assert!(msg.starts_with("Created 1 commit on caps, and merged them into main."), "{msg}");
     assert_eq!(std::fs::read_to_string(f.work.join("f.txt")).unwrap().lines().nth(13), Some("FOURTEEN"));
     assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "");
@@ -3635,14 +3642,14 @@ fn on_an_epic_work_goes_to_the_child_it_builds_on_or_a_new_child() {
     );
     let before = rev_of(&f, "M15");
     let (commits, lanes) = reviewed(&p);
-    let msg = commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();
+    let msg = commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap();
     assert_eq!(msg, "Committed 1 commit on dates and switched to it.");
     assert_eq!(on_branch(&f), "dates");
     assert_eq!(rev_of(&f, "M15"), before);
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
     assert!(std::fs::read_to_string(f.work.join("src/page.ts")).unwrap().contains("formatDate(new Date())"));
     // Undo puts the change back as uncommitted work on dates.
-    undo::undo_last(&f.work).unwrap();
+    undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(on_branch(&f), "dates");
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "M src/page.ts");
     sh(&f.work, &["checkout", "-q", "--", "src/page.ts"]);
@@ -3657,9 +3664,9 @@ fn on_an_epic_work_goes_to_the_child_it_builds_on_or_a_new_child() {
         ("feat/release-notes", "new", Some("M15"), Some("M15"))
     );
     let (commits, lanes) = reviewed(&p);
-    commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();
+    commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap();
     assert_eq!(on_branch(&f), "feat/release-notes");
-    let info = branches::list(&f.work).unwrap();
+    let info = branches::list(&f.ctx()).unwrap();
     assert_eq!(info.parents.get("feat/release-notes").map(String::as_str), Some("M15"));
 
     // More work on the same notes builds on the branch's own commit: it stays.
@@ -3672,7 +3679,7 @@ fn on_an_epic_work_goes_to_the_child_it_builds_on_or_a_new_child() {
     let p = plan_with(&f, Options { message: "Fix the page constant".into(), ..Default::default() });
     let l = &p.lanes[1];
     assert_eq!((l.kind, l.start.as_deref(), l.parent.as_deref()), ("new", Some("M15"), Some("M15")));
-    crate::nesting::set_branch_off(&f.work, "feat/release-notes", Some(false)).unwrap();
+    crate::nesting::set_branch_off(&f.ctx(), "feat/release-notes", Some(false)).unwrap();
     assert!(plan(&f).direct);
 }
 
@@ -3687,7 +3694,7 @@ fn work_for_a_child_keeps_half_staged_files_where_they_are() {
     assert!(p.staged);
     assert_eq!(p.lanes[1].branch, "dates");
     let (commits, lanes) = reviewed(&p);
-    let err = commit_plan::apply(&f.work, &commits, &lanes, false).unwrap_err();
+    let err = commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap_err();
     assert!(err.contains("unstaged changes"), "{err}");
     assert_eq!(on_branch(&f), "M15");
     assert_eq!(rev_of(&f, "dates"), dates);
@@ -3724,7 +3731,7 @@ fn staging_skips_deletions_that_are_staged_already() {
     sh(&f.work, &["mv", "f.txt", "g.txt"]);
     write(&f, "new.txt", "new\n");
     let paths: Vec<String> = ["gone.txt", "f.txt", "g.txt", "new.txt"].map(String::from).to_vec();
-    crate::changes::stage_files(&f.work, &paths).unwrap();
+    crate::changes::stage_files(&f.ctx(), &paths).unwrap();
     assert_eq!(
         sh(&f.work, &["diff", "--cached", "--name-status", "-M"]),
         "R100\tf.txt\tg.txt\nD\tgone.txt\nA\tnew.txt"
@@ -3734,7 +3741,7 @@ fn staging_skips_deletions_that_are_staged_already() {
 #[test]
 fn one_commit_mode_keeps_the_staged_selection_whole_and_only_picks_the_branch() {
     let f = helper_user_notes();
-    let err = commit_plan::propose(&f.work, &Options { one_commit: true, ..Default::default() }).unwrap_err();
+    let err = commit_plan::propose(&f.ctx(), &Options { one_commit: true, ..Default::default() }).unwrap_err();
     assert!(err.starts_with("Nothing is staged."), "{err}");
     sh(&f.work, &["add", "src", "notes.txt"]);
     let p = plan_with(&f, Options { one_commit: true, no_branching: true, ..Default::default() });
@@ -3764,7 +3771,7 @@ fn suggest_stage_stages_the_first_commit_of_the_split_from_every_change() {
     };
     // Something staged already is replaced.
     sh(&f.work, &["add", "f.txt"]);
-    let msg = commit_plan::suggest_stage(&f.work).unwrap();
+    let msg = commit_plan::suggest_stage(&f.ctx()).unwrap();
     assert_eq!(msg.summary, all.commits[0].summary);
     assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), expected.join("\n"));
     // Untracked files that were staged are new in the index; the rest is untouched on disk.
@@ -3782,7 +3789,7 @@ fn suggest_stage_stages_the_first_commit_of_the_split_from_every_change() {
     write(&g, "a.ts", "export function loadRepo() {\n  return 1;\n}\n\nexport function f(a: number) {\n  return a + 1;\n}\n");
     write(&g, "b.ts", "import { loadRepo } from './a';\nexport const b = loadRepo();\n");
     assert_eq!(summaries(&plan_here(&g)), ["Rename fetchRepo to loadRepo (2 files)", "Format a.ts"]);
-    commit_plan::suggest_stage(&g.work).unwrap();
+    commit_plan::suggest_stage(&RepoCtx::open(&g.work)).unwrap();
     assert_eq!(
         sh(&g.work, &["show", ":a.ts"]),
         "export function loadRepo() {\n  return 1;\n}\n\nexport function f(a:number) {\n  return a+1;\n}"
@@ -3808,7 +3815,7 @@ fn a_commit_waits_for_a_lock_another_program_holds_for_a_moment() {
         std::thread::sleep(std::time::Duration::from_millis(400));
         std::fs::remove_file(held).unwrap();
     });
-    commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();
+    commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap();
     ide.join().unwrap();
     assert_eq!(sh(&f.work, &["show", "--name-only", "--format=", "HEAD"]).lines().count(), 12);
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
@@ -3833,7 +3840,7 @@ fn a_commit_of_many_files_takes_a_few_git_calls() {
     let calls = || crate::git::history().iter().filter(|c| Path::new(&c.repo) == f.work).count();
     let before = calls();
     let started = std::time::Instant::now();
-    commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();
+    commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap();
     let made = calls() - before;
     println!("40 files: {made} git calls in {:?}", started.elapsed());
     // It was three per file (120 and more); now a few per commit.
@@ -3852,30 +3859,30 @@ fn a_lock_left_behind_is_named_and_can_be_removed() {
     let (commits, lanes) = reviewed(&p);
     let lock = f.work.join(".git/index.lock");
     std::fs::write(&lock, "").unwrap();
-    let err = commit_plan::apply(&f.work, &commits, &lanes, false).unwrap_err();
+    let err = commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap_err();
     let named = err.lines().find_map(|l| l.strip_prefix(crate::git::LOCKED)).expect(&err);
     assert_eq!(std::fs::canonicalize(named).unwrap(), std::fs::canonicalize(&lock).unwrap());
     // Not a file outside the repository's git directory, and not a lock written just now.
     let outside = f.work.join("x.lock");
     std::fs::write(&outside, "").unwrap();
-    assert!(crate::git::remove_lock(&f.work, &outside).is_err());
+    assert!(crate::repo_state::remove_lock(&f.ctx(), &outside).is_err());
     std::fs::File::options()
         .write(true)
         .open(&lock)
         .unwrap()
         .set_modified(std::time::SystemTime::now())
         .unwrap();
-    assert!(crate::git::remove_lock(&f.work, std::path::Path::new(named)).is_err());
+    assert!(crate::repo_state::remove_lock(&f.ctx(), std::path::Path::new(named)).is_err());
     std::fs::File::options()
         .write(true)
         .open(&lock)
         .unwrap()
         .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(60))
         .unwrap();
-    crate::git::remove_lock(&f.work, std::path::Path::new(named)).unwrap();
+    crate::repo_state::remove_lock(&f.ctx(), std::path::Path::new(named)).unwrap();
     assert!(!lock.exists());
     std::fs::remove_file(&outside).unwrap();
-    commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();
+    commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap();
 }
 
 #[test]
@@ -3891,11 +3898,11 @@ fn a_staged_new_file_commits_on_the_checked_out_branch() {
     // A hook that refuses the commit leaves the staging as it was.
     let hook = f.work.join(".git/hooks/pre-commit");
     std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
-    let err = commit_plan::apply(&f.work, &commits, &lanes, false).unwrap_err();
+    let err = commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap_err();
     assert!(err.starts_with("The commit failed; what was staged is as before."), "{err}");
     assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "f.txt\npage.html");
     std::fs::remove_file(&hook).unwrap();
-    commit_plan::apply(&f.work, &commits, &lanes, false).unwrap();
+    commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap();
     assert_eq!(sh(&f.work, &["show", "--name-status", "--format=", "HEAD"]), "M\tf.txt\nA\tpage.html");
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
 }
@@ -3904,19 +3911,19 @@ fn a_staged_new_file_commits_on_the_checked_out_branch() {
 fn aborting_a_split_removes_its_untracked_files_only_when_unchanged() {
     let (f, [c1, c2, c3]) = mixed_repo();
     let tip = rev_of(&f, "HEAD");
-    let plan = reshape::load_plan(&f.work, None).unwrap();
+    let plan = reshape::load_plan(&f.ctx(), None).unwrap();
     let steps = [st(&c1, "pick", None), st(&c2, "split", None), st(&c3, "pick", None)];
-    reshape::apply(&f.work, "mixed", &plan.base, &steps, "Split").unwrap();
+    reshape::apply(&f.ctx(), "mixed", &plan.base, &steps, "Split").unwrap();
     assert!(sh(&f.work, &["status", "--porcelain"]).contains("?? helper.ts"));
     // Changed by hand: the abort is refused and nothing is lost.
     let helper = std::fs::read_to_string(f.work.join("helper.ts")).unwrap();
     write(&f, "helper.ts", "edited\n");
-    let err = reshape::abort_op(&f.work).unwrap_err();
+    let err = reshape::abort_op(&f.ctx()).unwrap_err();
     assert!(err.starts_with("Aborting would overwrite helper.ts"), "{err}");
     assert_eq!(std::fs::read_to_string(f.work.join("helper.ts")).unwrap(), "edited\n");
     // As the split left it: the abort goes through.
     write(&f, "helper.ts", &helper);
-    let s = reshape::abort_op(&f.work).unwrap();
+    let s = reshape::abort_op(&f.ctx()).unwrap();
     assert_eq!(s.kind, "none");
     assert_eq!(rev_of(&f, "HEAD"), tip);
     assert_eq!(on_branch(&f), "mixed");
@@ -3952,7 +3959,7 @@ fn precheck_finds_conflicts_without_changing_anything() {
 
     // Copy: clean onto main, conflicts onto other.
     let check = precheck::commit_targets(
-        &f.work,
+        &f.ctx(),
         &a,
         &["main".to_string(), "other".to_string()],
         false,
@@ -3963,29 +3970,29 @@ fn precheck_finds_conflicts_without_changing_anything() {
     assert_eq!(check.replay, None);
 
     // Move to main: the later commit no longer applies without it.
-    let check = precheck::commit_targets(&f.work, &a, &["main".to_string()], true).unwrap();
+    let check = precheck::commit_targets(&f.ctx(), &a, &["main".to_string()], true).unwrap();
     let replay = check.replay.expect("the later commit conflicts");
     assert_eq!(replay.hash, a2);
     assert_eq!(replay.files, vec!["f.txt".to_string()]);
     // Moving the tip leaves nothing to replay.
-    let check = precheck::commit_targets(&f.work, &a2, &["other".to_string()], true).unwrap();
+    let check = precheck::commit_targets(&f.ctx(), &a2, &["other".to_string()], true).unwrap();
     assert_eq!(check.replay, None);
 
     // Revert: the first change is built on, the last one is not.
-    assert_eq!(precheck::revert(&f.work, &a).unwrap(), vec!["f.txt".to_string()]);
-    assert!(precheck::revert(&f.work, &a2).unwrap().is_empty());
+    assert_eq!(precheck::revert(&f.ctx(), &a).unwrap(), vec!["f.txt".to_string()]);
+    assert!(precheck::revert(&f.ctx(), &a2).unwrap().is_empty());
 
     // Reshape: the same order is clean; swapping or dropping the first stops at the second.
     let base = sh(&f.work, &["rev-parse", "main"]);
     let same = [st(&a, "pick", None), st(&a2, "reword", None)];
-    assert_eq!(precheck::reshape(&f.work, &base, &same).unwrap(), None);
+    assert_eq!(precheck::reshape(&f.ctx(), &base, &same).unwrap(), None);
     let swapped = [st(&a2, "pick", None), st(&a, "pick", None)];
-    let stop = precheck::reshape(&f.work, &base, &swapped).unwrap().unwrap();
+    let stop = precheck::reshape(&f.ctx(), &base, &swapped).unwrap().unwrap();
     assert_eq!((stop.hash, stop.subject), (a2.clone(), "line 2 is AA".to_string()));
     let dropped = [st(&a, "drop", None), st(&a2, "pick", None)];
-    assert!(precheck::reshape(&f.work, &base, &dropped).unwrap().is_some());
+    assert!(precheck::reshape(&f.ctx(), &base, &dropped).unwrap().is_some());
     let squashed = [st(&a, "pick", None), st(&a2, "squash", None)];
-    assert_eq!(precheck::reshape(&f.work, &base, &squashed).unwrap(), None);
+    assert_eq!(precheck::reshape(&f.ctx(), &base, &squashed).unwrap(), None);
 
     // Nothing moved and the work tree is untouched.
     assert_eq!(sh(&f.work, &["rev-parse", "HEAD"]), head);
@@ -3993,7 +4000,7 @@ fn precheck_finds_conflicts_without_changing_anything() {
 
     // A merge after the commit: the move refuses, as `move_commit` does.
     sh(&f.work, &["merge", "-q", "--no-ff", "-m", "merge other", "other", "-X", "ours"]);
-    let check = precheck::commit_targets(&f.work, &a, &["main".to_string()], true).unwrap();
+    let check = precheck::commit_targets(&f.ctx(), &a, &["main".to_string()], true).unwrap();
     assert!(check.refusal.is_some());
     sh(&f.work, &["reset", "-q", "--hard", &head]);
     assert_eq!(sh(&f.work, &["for-each-ref"]), refs);
@@ -4031,7 +4038,7 @@ fn a_partial_clone_can_be_completed_step_by_step() {
     // Only the top-level files are checked out, and the clone says what it lacks.
     assert!(clone.join("a.txt").exists());
     assert!(!clone.join("docs").exists());
-    let st = cloning::state(&clone);
+    let st = cloning::state(&RepoCtx::open(&clone));
     assert_eq!(st.remote, "origin");
     assert!(st.shallow_since.is_some(), "{st:?}");
     assert_eq!(st.filter.as_deref(), Some("blob:none"));
@@ -4039,22 +4046,22 @@ fn a_partial_clone_can_be_completed_step_by_step() {
     assert_eq!(st.folders, Some(vec![]));
 
     // Folders step.
-    let folders = cloning::folders(&clone).unwrap();
+    let folders = cloning::folders(&RepoCtx::open(&clone)).unwrap();
     assert_eq!(folders.root_files, 3);
     let names: Vec<(&str, usize)> = folders.folders.iter().map(|f| (f.name.as_str(), f.files)).collect();
     assert_eq!(names, [("docs", 2), ("src", 1)]);
-    cloning::set_folders(&clone, Some(&["docs".to_string()]), &mut |_| {}).unwrap();
+    cloning::set_folders(&RepoCtx::open(&clone), Some(&["docs".to_string()]), &mut |_| {}).unwrap();
     assert!(clone.join("docs/deep/a.md").exists());
     assert!(!clone.join("src").exists());
-    assert_eq!(cloning::state(&clone).folders, Some(vec!["docs".to_string()]));
+    assert_eq!(cloning::state(&RepoCtx::open(&clone)).folders, Some(vec!["docs".to_string()]));
 
     // The rest, one part at a time.
-    cloning::fetch_more(&clone, cloning::More::All, &mut |_| {}).unwrap();
-    cloning::fetch_every_branch(&clone, &mut |_| {}).unwrap();
-    cloning::download_all(&clone, &mut |_| {}).unwrap();
-    cloning::set_folders(&clone, None, &mut |_| {}).unwrap();
+    cloning::fetch_more(&RepoCtx::open(&clone), cloning::More::All, &mut |_| {}).unwrap();
+    cloning::fetch_every_branch(&RepoCtx::open(&clone), &mut |_| {}).unwrap();
+    cloning::download_all(&RepoCtx::open(&clone), &mut |_| {}).unwrap();
+    cloning::set_folders(&RepoCtx::open(&clone), None, &mut |_| {}).unwrap();
     assert!(clone.join("src/c.rs").exists());
-    let st = cloning::state(&clone);
+    let st = cloning::state(&RepoCtx::open(&clone));
     assert_eq!(
         (st.shallow_since, st.filter, st.single_branch, st.folders),
         (None, None, None, None)
@@ -4081,19 +4088,19 @@ fn release_files_are_checked_against_the_tag() {
     drop(file);
     let paths = [fresh.to_string_lossy().into_owned(), stale.to_string_lossy().into_owned()];
 
-    let c = forge::releases::check_files(&f.work, "v2.0", &paths).unwrap();
+    let c = forge::releases::check_files(&f.ctx(), "v2.0", &paths).unwrap();
     assert!(c.head_is_tag && !c.dirty);
     let facts: Vec<(&str, u64, bool)> = c.files.iter().map(|x| (x.name.as_str(), x.size, x.older)).collect();
     assert_eq!(facts, [("app-2.0.zip", 5, false), ("app-1.9.zip", 3, true)]);
 
     // Untracked build output does not count as a change; a changed tracked file does.
     std::fs::write(f.work.join("dist.bin"), "x").unwrap();
-    assert!(!forge::releases::check_files(&f.work, "v2.0", &paths).unwrap().dirty);
+    assert!(!forge::releases::check_files(&f.ctx(), "v2.0", &paths).unwrap().dirty);
     let tracked = sh(&f.work, &["ls-files"]).lines().next().unwrap().to_string();
     std::fs::write(f.work.join(&tracked), "changed").unwrap();
-    assert!(forge::releases::check_files(&f.work, "v2.0", &paths).unwrap().dirty);
+    assert!(forge::releases::check_files(&f.ctx(), "v2.0", &paths).unwrap().dirty);
 
     commit(&f.work, "later.txt", "later");
-    assert!(!forge::releases::check_files(&f.work, "v2.0", &paths).unwrap().head_is_tag);
-    assert!(forge::releases::check_files(&f.work, "v2.0", &[f.root.to_string_lossy().into_owned()]).is_err());
+    assert!(!forge::releases::check_files(&f.ctx(), "v2.0", &paths).unwrap().head_is_tag);
+    assert!(forge::releases::check_files(&f.ctx(), "v2.0", &[f.root.to_string_lossy().into_owned()]).is_err());
 }

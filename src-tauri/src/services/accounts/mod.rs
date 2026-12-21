@@ -233,7 +233,7 @@ fn setting(ctx: &RepoCtx, key: &str) -> Setting {
 
 /// The repository's identity and the profile it matches, if any.
 pub fn identity(ctx: &RepoCtx, profiles: &[Profile]) -> Identity {
-    let host = forge::account_host(ctx.path()).name;
+    let host = forge::account_host(ctx).name;
     let mut id = Identity {
         name: setting(ctx, "user.name"),
         email: setting(ctx, "user.email"),
@@ -261,7 +261,7 @@ pub fn apply(ctx: &RepoCtx, p: &Profile) -> Result<(), String> {
     ctx.run(&["config", "--local", "user.name", &p.name])?;
     ctx.run(&["config", "--local", "user.email", &p.email])?;
     if p.login.is_empty() {
-        let key = credential_key(&forge::account_host(ctx.path()).name);
+        let key = credential_key(&forge::account_host(ctx).name);
         // Exit code 5 means the key was not set; nothing to remove.
         let _ = ctx.run(&["config", "--local", "--unset", &key]);
     } else {

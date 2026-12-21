@@ -20,6 +20,7 @@ use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::core::repo_ctx::RepoCtx;
 use crate::forge::Host;
 use crate::forge::http::Client;
 use crate::{logging, redact};
@@ -217,7 +218,7 @@ pub fn send(login: &str, title: &str, body: &str) -> Result<Sent, String> {
             "The report is longer than GitHub takes ({BODY_MAX} characters). Leave out the log."
         ));
     }
-    let client = Client::for_login(&Host::github_com(), &std::env::temp_dir(), login)?;
+    let client = Client::for_login(&Host::github_com(), &RepoCtx::open(std::env::temp_dir()), login)?;
     let v = client.post(
         &format!("/repos/{ISSUES_OWNER}/{ISSUES_REPO}/issues"),
         &json!({ "title": title, "body": body }),

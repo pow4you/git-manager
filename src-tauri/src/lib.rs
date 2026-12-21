@@ -105,7 +105,7 @@ fn remove_repo(app: AppHandle, path: String) -> Result<Vec<repos::RepoEntry>, St
 /// Local and remote branches, the default branch and the checked-out branch, for the sidebar.
 #[tauri::command]
 async fn list_branches(repo: String) -> Result<branches::BranchInfo, String> {
-    blocking(move || branches::list(&PathBuf::from(repo))).await
+    blocking(move || branches::list(&RepoCtx::open(repo))).await
 }
 
 /// Commits whose message or author contains `query`, newest first (the search box). See
@@ -116,7 +116,7 @@ async fn search_commits(
     query: String,
     limit: Option<usize>,
 ) -> Result<Vec<find::CommitHit>, String> {
-    blocking(move || Ok(find::search_commits(&PathBuf::from(repo), &query, limit.unwrap_or(50)))).await
+    blocking(move || Ok(find::search_commits(&RepoCtx::open(repo), &query, limit.unwrap_or(50)))).await
 }
 
 /// Commits of the graph that match a search, optionally also by their diffs. See
@@ -128,13 +128,13 @@ async fn graph_search(
     diffs: bool,
     limit: Option<usize>,
 ) -> Result<find::GraphSearch, String> {
-    blocking(move || Ok(find::graph_search(&PathBuf::from(repo), &query, diffs, limit.unwrap_or(5000)))).await
+    blocking(move || Ok(find::graph_search(&RepoCtx::open(repo), &query, diffs, limit.unwrap_or(5000)))).await
 }
 
 /// Files tracked in the index, as repository-relative paths with forward slashes.
 #[tauri::command]
 async fn list_files(repo: String) -> Result<Vec<String>, String> {
-    blocking(move || find::list_files(&PathBuf::from(repo))).await
+    blocking(move || find::list_files(&RepoCtx::open(repo))).await
 }
 
 /// A page of the history graph: rows laid out in lanes, with `folded` merges collapsed and
@@ -161,14 +161,14 @@ async fn load_graph(
         want: want.unwrap_or(graph::PAGE),
         until: until.unwrap_or_default(),
     };
-    blocking(move || graph::page(&PathBuf::from(repo), &req, &opts)).await
+    blocking(move || graph::page(&RepoCtx::open(repo), &req, &opts)).await
 }
 
 /// Everything the commit panel shows for one commit: message, author, parents and changed
 /// files.
 #[tauri::command]
 async fn commit_detail(repo: String, hash: String) -> Result<graph::CommitDetail, String> {
-    blocking(move || graph::detail(&PathBuf::from(repo), &hash)).await
+    blocking(move || graph::detail(&RepoCtx::open(repo), &hash)).await
 }
 
 /// Branches that Clean up proposes to delete: merged, gone upstream, or stale for
@@ -182,7 +182,7 @@ async fn cleanup_candidates(
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
-    blocking(move || cleanup::candidates(&PathBuf::from(repo), stale_days.unwrap_or(90), now)).await
+    blocking(move || cleanup::candidates(&RepoCtx::open(repo), stale_days.unwrap_or(90), now)).await
 }
 
 /// Delete the chosen branches (local and remote), one outcome per branch.
@@ -191,13 +191,13 @@ async fn delete_branches(
     repo: String,
     targets: Vec<cleanup::Target>,
 ) -> Result<Vec<cleanup::Outcome>, String> {
-    blocking(move || Ok(cleanup::delete(&PathBuf::from(repo), &targets))).await
+    blocking(move || Ok(cleanup::delete(&RepoCtx::open(repo), &targets))).await
 }
 
 /// Put a branch deleted in Clean up back where it was.
 #[tauri::command]
 async fn restore_branch(repo: String, target: cleanup::Target) -> Result<String, String> {
-    blocking(move || cleanup::restore(&PathBuf::from(repo), &target)).await
+    blocking(move || cleanup::restore(&RepoCtx::open(repo), &target)).await
 }
 
 /// `git fetch --all --prune` for the repository.
@@ -206,7 +206,7 @@ async fn fetch_all(services: State<'_, AppServices>, repo: String) -> Result<Str
     let ctx = services.repo(&repo);
     blocking(move || {
         let path = PathBuf::from(repo);
-        let out = autosync::exclusive(|| cleanup::fetch(&path))?;
+        let out = autosync::exclusive(|| cleanup::fetch(&RepoCtx::open(&path)))?;
         tags::refresh(&ctx);
         Ok(out)
     })
@@ -219,7 +219,7 @@ async fn background_fetch(services: State<'_, AppServices>, repo: String, full: 
     let ctx = services.repo(&repo);
     blocking(move || {
         let path = PathBuf::from(repo);
-        let changed = autosync::background_fetch(&path, full)?;
+        let changed = autosync::background_fetch(&RepoCtx::open(&path), full)?;
         if full {
             tags::refresh(&ctx);
         }
@@ -250,7 +250,7 @@ fn unwatch_repo() {
 async fn branch_name_problem(repo: String, name: String, except: Option<String>) -> Option<String> {
     blocking(move || {
         Ok::<_, String>(commits::branch_name_problem(
-            &PathBuf::from(repo),
+            &RepoCtx::open(repo),
             &name,
             except.as_deref(),
         ))
@@ -271,9 +271,9 @@ async fn create_branch(
 ) -> Result<String, String> {
     blocking(move || {
         let repo = PathBuf::from(repo);
-        let msg = commits::create_branch(&repo, &name, &start, switch)?;
+        let msg = commits::create_branch(&RepoCtx::open(&repo), &name, &start, switch)?;
         match parent.filter(|p| !p.is_empty()) {
-            Some(p) => nesting::set_parent(&repo, &name, Some(&p))
+            Some(p) => nesting::set_parent(&RepoCtx::open(&repo), &name, Some(&p))
                 .map(|_| msg.clone())
                 .or_else(|e| Ok(format!("{msg} It could not be put under {p}: {e}"))),
             None => Ok(msg),
@@ -289,39 +289,39 @@ async fn set_branch_parent(
     branch: String,
     parent: Option<String>,
 ) -> Result<(), String> {
-    blocking(move || nesting::set_parent(&PathBuf::from(repo), &branch, parent.as_deref())).await
+    blocking(move || nesting::set_parent(&RepoCtx::open(repo), &branch, parent.as_deref())).await
 }
 
 /// Choose whether commits on `branch` start child branches; None goes back to the default.
 #[tauri::command]
 async fn set_branch_off(repo: String, branch: String, on: Option<bool>) -> Result<(), String> {
-    blocking(move || nesting::set_branch_off(&PathBuf::from(repo), &branch, on)).await
+    blocking(move || nesting::set_branch_off(&RepoCtx::open(repo), &branch, on)).await
 }
 
 /// Rename a local branch, recorded in the undo log.
 #[tauri::command]
 async fn rename_branch(repo: String, old: String, new: String) -> Result<String, String> {
-    blocking(move || commits::rename_branch(&PathBuf::from(repo), &old, &new)).await
+    blocking(move || commits::rename_branch(&RepoCtx::open(repo), &old, &new)).await
 }
 
 /// Delete a local branch, merged or not; the undo log keeps its commits reachable.
 #[tauri::command]
 async fn delete_branch(repo: String, name: String) -> Result<String, String> {
-    blocking(move || commits::delete_branch(&PathBuf::from(repo), &name)).await
+    blocking(move || commits::delete_branch(&RepoCtx::open(repo), &name)).await
 }
 
 /// What the commit menu needs to know about a commit: whether it is on the checked-out or the
 /// default branch, and whether it is a merge or a root commit.
 #[tauri::command]
 async fn commit_context(repo: String, hash: String) -> Result<commits::CommitContext, String> {
-    blocking(move || commits::commit_context(&PathBuf::from(repo), &hash)).await
+    blocking(move || commits::commit_context(&RepoCtx::open(repo), &hash)).await
 }
 
 /// Move a commit onto `target`, dropping it from the checked-out branch, as one undoable
 /// operation.
 #[tauri::command]
 async fn move_commit(repo: String, hash: String, target: String) -> Result<String, String> {
-    blocking(move || commits::move_commit(&PathBuf::from(repo), &hash, &target)).await
+    blocking(move || commits::move_commit(&RepoCtx::open(repo), &hash, &target)).await
 }
 
 /// Copy a commit onto `target`; may stop for conflicts when `target` is checked out.
@@ -331,14 +331,14 @@ async fn copy_commit(
     hash: String,
     target: String,
 ) -> Result<reshape::OperationState, String> {
-    blocking(move || commits::copy_commit(&PathBuf::from(repo), &hash, &target)).await
+    blocking(move || commits::copy_commit(&RepoCtx::open(repo), &hash, &target)).await
 }
 
 /// A new commit on the checked-out branch that undoes `hash`; conflicts go to the operation
 /// bar.
 #[tauri::command]
 async fn revert_commit(repo: String, hash: String) -> Result<reshape::OperationState, String> {
-    blocking(move || commits::revert_commit(&PathBuf::from(repo), &hash)).await
+    blocking(move || commits::revert_commit(&RepoCtx::open(repo), &hash)).await
 }
 
 /// Conflict check before moving or copying a commit: the files that would conflict on each of
@@ -351,14 +351,14 @@ async fn check_commit_targets(
     targets: Vec<String>,
     moving: bool,
 ) -> Result<precheck::CommitTargetCheck, String> {
-    blocking(move || precheck::commit_targets(&PathBuf::from(repo), &hash, &targets, moving)).await
+    blocking(move || precheck::commit_targets(&RepoCtx::open(repo), &hash, &targets, moving)).await
 }
 
 /// Conflict check before reverting a commit on the checked-out branch: the files that would
 /// conflict. Nothing is changed.
 #[tauri::command]
 async fn check_revert(repo: String, hash: String) -> Result<Vec<String>, String> {
-    blocking(move || precheck::revert(&PathBuf::from(repo), &hash)).await
+    blocking(move || precheck::revert(&RepoCtx::open(repo), &hash)).await
 }
 
 /// Reset the checked-out branch to one of its commits; `mode` is `soft`, `mixed` (the
@@ -366,13 +366,13 @@ async fn check_revert(repo: String, hash: String) -> Result<Vec<String>, String>
 #[tauri::command]
 async fn reset_to(repo: String, hash: String, mode: Option<String>) -> Result<String, String> {
     let mode = mode.unwrap_or_else(|| "mixed".into());
-    blocking(move || commits::reset_to(&PathBuf::from(repo), &hash, &mode)).await
+    blocking(move || commits::reset_to(&RepoCtx::open(repo), &hash, &mode)).await
 }
 
 /// Check out a commit with a detached HEAD.
 #[tauri::command]
 async fn checkout_commit(repo: String, hash: String) -> Result<String, String> {
-    blocking(move || commits::checkout_commit(&PathBuf::from(repo), &hash)).await
+    blocking(move || commits::checkout_commit(&RepoCtx::open(repo), &hash)).await
 }
 
 /// A repository that was just created or cloned, and the repo list with it.
@@ -393,7 +393,7 @@ async fn author_logins(
     rows: Vec<[String; 2]>,
 ) -> Result<std::collections::BTreeMap<String, String>, String> {
     let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
-    blocking(move || Ok(authors::logins(&dir, &PathBuf::from(repo), &rows))).await
+    blocking(move || Ok(authors::logins(&dir, &RepoCtx::open(repo), &rows))).await
 }
 
 /// An account's profile picture on `host` (empty: github.com) as a data URL, cached for a
@@ -528,7 +528,7 @@ async fn remote_heads(url: String, login: Option<String>) -> Result<cloning::Rem
 /// Top-level folders of HEAD with file counts, and those a sparse checkout holds now.
 #[tauri::command]
 async fn clone_folders(repo: String) -> Result<cloning::Folders, String> {
-    blocking(move || cloning::folders(&PathBuf::from(repo))).await
+    blocking(move || cloning::folders(&RepoCtx::open(repo))).await
 }
 
 /// Check out these top-level folders only, or every folder when None, reporting progress as
@@ -540,7 +540,7 @@ async fn set_clone_folders(
     folders: Option<Vec<String>>,
 ) -> Result<(), String> {
     blocking(move || {
-        cloning::set_folders(&PathBuf::from(repo), folders.as_deref(), &mut |p| {
+        cloning::set_folders(&RepoCtx::open(repo), folders.as_deref(), &mut |p| {
             let _ = app.emit("clone-progress", p);
         })
     })
@@ -550,13 +550,13 @@ async fn set_clone_folders(
 /// What the open repository holds less of than the whole repository (the This clone part).
 #[tauri::command]
 async fn clone_state(repo: String) -> Result<cloning::CloneState, String> {
-    blocking(move || Ok(cloning::state(&PathBuf::from(repo)))).await
+    blocking(move || Ok(cloning::state(&RepoCtx::open(repo)))).await
 }
 
 /// About how much Download all files fetches: the forge's size and what the clone holds.
 #[tauri::command]
 async fn clone_size(repo: String) -> Result<cloning::SizeEstimate, String> {
-    blocking(move || Ok(cloning::estimate(&PathBuf::from(repo)))).await
+    blocking(move || Ok(cloning::estimate(&RepoCtx::open(repo)))).await
 }
 
 /// Complete a partial clone: more history, every file's contents, or every branch, reporting
@@ -574,9 +574,9 @@ async fn complete_clone(
             let _ = app.emit("clone-progress", p);
         };
         match action.as_str() {
-            "history" => cloning::fetch_more(&repo, more.unwrap_or(cloning::More::All), &mut progress),
-            "files" => cloning::download_all(&repo, &mut progress),
-            "branches" => cloning::fetch_every_branch(&repo, &mut progress),
+            "history" => cloning::fetch_more(&RepoCtx::open(&repo), more.unwrap_or(cloning::More::All), &mut progress),
+            "files" => cloning::download_all(&RepoCtx::open(&repo), &mut progress),
+            "branches" => cloning::fetch_every_branch(&RepoCtx::open(&repo), &mut progress),
             other => Err(format!("Unknown action {other}.")),
         }
     })
@@ -587,7 +587,7 @@ async fn complete_clone(
 /// organizations), the suggested name, and the branch and remote it will use.
 #[tauri::command]
 async fn publish_info(repo: String, login: String) -> Result<hub::PublishInfo, String> {
-    blocking(move || forge::interactive(|| hub::publish_info(&PathBuf::from(repo), &login))).await
+    blocking(move || forge::interactive(|| hub::publish_info(&RepoCtx::open(repo), &login))).await
 }
 
 /// Create the repository on GitHub, add it as a remote and push the current branch.
@@ -602,7 +602,7 @@ async fn publish_repo(
 ) -> Result<hub::Published, String> {
     blocking(move || forge::interactive(|| {
         hub::publish(
-            &PathBuf::from(repo),
+            &RepoCtx::open(repo),
             &login,
             &owner,
             &name,
@@ -616,55 +616,55 @@ async fn publish_repo(
 /// Fetch the branch's remote and compare the branch with its upstream.
 #[tauri::command]
 async fn pull_check(repo: String) -> Result<sync::Divergence, String> {
-    blocking(move || autosync::exclusive(|| sync::pull_check(&PathBuf::from(repo)))).await
+    blocking(move || autosync::exclusive(|| sync::pull_check(&RepoCtx::open(repo)))).await
 }
 
 /// Pull the checked-out branch; `mode` is `ff` (only fast-forward), `merge` or `rebase`.
 #[tauri::command]
 async fn pull(repo: String, mode: String) -> Result<String, String> {
-    blocking(move || sync::pull(&PathBuf::from(repo), &mode)).await
+    blocking(move || sync::pull(&RepoCtx::open(repo), &mode)).await
 }
 
 /// Fast-forward a branch that is not checked out to its upstream, without switching to it.
 #[tauri::command]
 async fn pull_branch(repo: String, branch: String) -> Result<String, String> {
-    blocking(move || autosync::exclusive(|| sync::pull_branch(&PathBuf::from(repo), &branch))).await
+    blocking(move || autosync::exclusive(|| sync::pull_branch(&RepoCtx::open(repo), &branch))).await
 }
 
 /// Compare the checked-out branch with `base` (Update from), after fetching it.
 #[tauri::command]
 async fn update_check(repo: String, base: String) -> Result<sync::Divergence, String> {
-    blocking(move || sync::update_check(&PathBuf::from(repo), &base)).await
+    blocking(move || sync::update_check(&RepoCtx::open(repo), &base)).await
 }
 
 /// Bring `base` into the checked-out branch: a merge commit, or a rebase onto it (`mode`).
 #[tauri::command]
 async fn update_from(repo: String, base: String, mode: String) -> Result<String, String> {
-    blocking(move || sync::update_from(&PathBuf::from(repo), &base, &mode)).await
+    blocking(move || sync::update_from(&RepoCtx::open(repo), &base, &mode)).await
 }
 
 /// The stash list, newest first.
 #[tauri::command]
 async fn stash_list(repo: String) -> Result<Vec<sync::Stash>, String> {
-    blocking(move || sync::stash_list(&PathBuf::from(repo))).await
+    blocking(move || sync::stash_list(&RepoCtx::open(repo))).await
 }
 
 /// Stash the uncommitted changes (and untracked files if asked); returns the new stash.
 #[tauri::command]
 async fn stash_save(repo: String, message: String, untracked: bool) -> Result<sync::Stash, String> {
-    blocking(move || sync::stash_save(&PathBuf::from(repo), &message, untracked)).await
+    blocking(move || sync::stash_save(&RepoCtx::open(repo), &message, untracked)).await
 }
 
 /// Apply a stash; `pop` also drops it when it applied cleanly.
 #[tauri::command]
 async fn stash_apply(repo: String, hash: String, pop: bool) -> Result<String, String> {
-    blocking(move || sync::stash_apply(&PathBuf::from(repo), &hash, pop)).await
+    blocking(move || sync::stash_apply(&RepoCtx::open(repo), &hash, pop)).await
 }
 
 /// Drop a stash; returns it so that it can be restored.
 #[tauri::command]
 async fn stash_drop(repo: String, hash: String) -> Result<sync::Stash, String> {
-    blocking(move || sync::stash_drop(&PathBuf::from(repo), &hash)).await
+    blocking(move || sync::stash_drop(&RepoCtx::open(repo), &hash)).await
 }
 
 /// Put a dropped stash back on the list (its commit is still in the object store).
@@ -675,7 +675,7 @@ async fn stash_restore(
     message: String,
     branch: Option<String>,
 ) -> Result<String, String> {
-    blocking(move || sync::stash_restore(&PathBuf::from(repo), &hash, &message, branch.as_deref()))
+    blocking(move || sync::stash_restore(&RepoCtx::open(repo), &hash, &message, branch.as_deref()))
         .await
 }
 
@@ -692,7 +692,7 @@ async fn commit_file_diff(
 ) -> Result<changes::CommitFileDiff, String> {
     blocking(move || {
         let read = || {
-            changes::commit_file_diff(&PathBuf::from(&repo), &hash, &path, old_path.as_deref())
+            changes::commit_file_diff(&RepoCtx::open(&repo), &hash, &path, old_path.as_deref())
         };
         if download.unwrap_or(false) {
             git::with_downloads(read)
@@ -706,7 +706,7 @@ async fn commit_file_diff(
 /// The working tree's changed files, staged and unstaged.
 #[tauri::command]
 async fn working_status(repo: String) -> Result<Vec<changes::FileStatus>, String> {
-    blocking(move || changes::status(&PathBuf::from(repo))).await
+    blocking(move || changes::status(&RepoCtx::open(repo))).await
 }
 
 /// The diff of one changed file in the working tree or the index, as hunks with line ids.
@@ -716,7 +716,7 @@ async fn file_diff(
     path: String,
     untracked: bool,
 ) -> Result<changes::FileDiff, String> {
-    blocking(move || changes::file_diff(&PathBuf::from(repo), &path, untracked)).await
+    blocking(move || changes::file_diff(&RepoCtx::open(repo), &path, untracked)).await
 }
 
 /// Stage (`section == "unstaged"`) or unstage (`section == "staged"`) the selected lines.
@@ -730,7 +730,7 @@ async fn apply_lines(
 ) -> Result<(), String> {
     blocking(move || {
         changes::apply_lines(
-            &PathBuf::from(repo),
+            &RepoCtx::open(repo),
             &path,
             untracked,
             &section,
@@ -743,26 +743,26 @@ async fn apply_lines(
 /// Stage whole files.
 #[tauri::command]
 async fn stage_files(repo: String, paths: Vec<String>) -> Result<(), String> {
-    blocking(move || changes::stage_files(&PathBuf::from(repo), &paths)).await
+    blocking(move || changes::stage_files(&RepoCtx::open(repo), &paths)).await
 }
 
 /// Unstage whole files.
 #[tauri::command]
 async fn unstage_files(repo: String, paths: Vec<String>) -> Result<(), String> {
-    blocking(move || changes::unstage_files(&PathBuf::from(repo), &paths)).await
+    blocking(move || changes::unstage_files(&RepoCtx::open(repo), &paths)).await
 }
 
 /// Commit the index with `message`; returns the new commit's hash.
 #[tauri::command]
 async fn commit(repo: String, message: String) -> Result<String, String> {
-    blocking(move || changes::commit(&PathBuf::from(repo), &message)).await
+    blocking(move || changes::commit(&RepoCtx::open(repo), &message)).await
 }
 
 /// The commits of the checked-out branch since `base`, for the Reshape (interactive rebase)
 /// board.
 #[tauri::command]
 async fn reshape_load(repo: String, base: Option<String>) -> Result<reshape::Plan, String> {
-    blocking(move || reshape::load_plan(&PathBuf::from(repo), base.as_deref())).await
+    blocking(move || reshape::load_plan(&RepoCtx::open(repo), base.as_deref())).await
 }
 
 /// Rewrite the branch as the Reshape board says: reorder, squash, reword or drop commits.
@@ -774,7 +774,7 @@ async fn reshape_apply(
     steps: Vec<reshape::Step>,
     label: String,
 ) -> Result<reshape::OperationState, String> {
-    blocking(move || reshape::apply(&PathBuf::from(repo), &branch, &base, &steps, &label)).await
+    blocking(move || reshape::apply(&RepoCtx::open(repo), &branch, &base, &steps, &label)).await
 }
 
 /// Conflict check for the Reshape board: the first step that would stop on a conflict, if any.
@@ -785,62 +785,62 @@ async fn check_reshape(
     base: String,
     steps: Vec<reshape::Step>,
 ) -> Result<Option<precheck::StepConflict>, String> {
-    blocking(move || precheck::reshape(&PathBuf::from(repo), &base, &steps)).await
+    blocking(move || precheck::reshape(&RepoCtx::open(repo), &base, &steps)).await
 }
 
 /// The rebase, merge, cherry-pick or revert in progress, if any, for the operation bar.
 #[tauri::command]
 async fn operation_state(repo: String) -> Result<reshape::OperationState, String> {
-    blocking(move || reshape::state(&PathBuf::from(repo))).await
+    blocking(move || reshape::state(&RepoCtx::open(repo))).await
 }
 
 /// Continue the operation in progress after conflicts were resolved.
 #[tauri::command]
 async fn operation_continue(repo: String) -> Result<reshape::OperationState, String> {
-    blocking(move || reshape::continue_op(&PathBuf::from(repo))).await
+    blocking(move || reshape::continue_op(&RepoCtx::open(repo))).await
 }
 
 /// Abort the operation in progress.
 #[tauri::command]
 async fn operation_abort(repo: String) -> Result<reshape::OperationState, String> {
-    blocking(move || reshape::abort_op(&PathBuf::from(repo))).await
+    blocking(move || reshape::abort_op(&RepoCtx::open(repo))).await
 }
 
 /// Put every ref of the newest operation back where it was.
 #[tauri::command]
 async fn undo_last(repo: String) -> Result<String, String> {
-    blocking(move || undo::undo_last(&PathBuf::from(repo))).await
+    blocking(move || undo::undo_last(&RepoCtx::open(repo))).await
 }
 
 /// Archived branches, stashes and detached work, newest first; prunes entries older than
 /// `keep_days` (0 keeps them all).
 #[tauri::command]
 async fn archive_list(repo: String, keep_days: u32) -> Result<Vec<archive::Archived>, String> {
-    blocking(move || Ok(archive::list(&PathBuf::from(repo), keep_days))).await
+    blocking(move || Ok(archive::list(&RepoCtx::open(repo), keep_days))).await
 }
 
 /// Bring an archived branch or stash back.
 #[tauri::command]
 async fn archive_restore(repo: String, ref_name: String) -> Result<String, String> {
-    blocking(move || archive::restore(&PathBuf::from(repo), &ref_name)).await
+    blocking(move || archive::restore(&RepoCtx::open(repo), &ref_name)).await
 }
 
 /// Remove an archive entry for good.
 #[tauri::command]
 async fn archive_forget(repo: String, ref_name: String) -> Result<String, String> {
-    blocking(move || archive::forget(&PathBuf::from(repo), &ref_name)).await
+    blocking(move || archive::forget(&RepoCtx::open(repo), &ref_name)).await
 }
 
 /// Apply the newest undone operation again.
 #[tauri::command]
 async fn redo_last(repo: String) -> Result<String, String> {
-    blocking(move || undo::redo_last(&PathBuf::from(repo))).await
+    blocking(move || undo::redo_last(&RepoCtx::open(repo))).await
 }
 
 /// The commits of `branch` with their dates, for the Redate dialog.
 #[tauri::command]
 async fn redate_load(repo: String, branch: String) -> Result<redate::RedateSource, String> {
-    blocking(move || redate::load(&PathBuf::from(repo), &branch)).await
+    blocking(move || redate::load(&RepoCtx::open(repo), &branch)).await
 }
 
 /// Rewrite the commits from `dates[0].hash` to the branch tip with the new dates.
@@ -850,7 +850,7 @@ async fn redate_apply(
     branch: String,
     dates: Vec<redate::NewDate>,
 ) -> Result<String, String> {
-    blocking(move || redate::apply(&PathBuf::from(repo), &branch, &dates)).await
+    blocking(move || redate::apply(&RepoCtx::open(repo), &branch, &dates)).await
 }
 
 /// Runs due queue items every 20 seconds while the app is open and tells the window.
@@ -868,7 +868,7 @@ fn start_queue_runner(app: AppHandle) {
 /// A commit message suggested for what is staged.
 #[tauri::command]
 async fn suggest_message(repo: String) -> Result<suggest::Suggestion, String> {
-    blocking(move || suggest::suggest_staged(&PathBuf::from(repo))).await
+    blocking(move || suggest::suggest_staged(&RepoCtx::open(repo))).await
 }
 
 /// What clicking Commit would do with the changes: commits, branches and messages.
@@ -877,19 +877,19 @@ async fn commit_plan(
     repo: String,
     options: commit_plan::Options,
 ) -> Result<commit_plan::Plan, String> {
-    blocking(move || commit_plan::propose(&PathBuf::from(repo), &options)).await
+    blocking(move || commit_plan::propose(&RepoCtx::open(repo), &options)).await
 }
 
 /// The message suggested for some blocks and lines, for a commit edited by hand.
 #[tauri::command]
 async fn commit_plan_message(repo: String, units: Vec<String>) -> Result<suggest::Suggestion, String> {
-    blocking(move || commit_plan::message_for(&PathBuf::from(repo), &units)).await
+    blocking(move || commit_plan::message_for(&RepoCtx::open(repo), &units)).await
 }
 
 /// Stage the first suggested commit from every change; returns its message.
 #[tauri::command]
 async fn commit_plan_stage(repo: String) -> Result<suggest::Suggestion, String> {
-    blocking(move || commit_plan::suggest_stage(&PathBuf::from(repo))).await
+    blocking(move || commit_plan::suggest_stage(&RepoCtx::open(repo))).await
 }
 
 /// Commit the reviewed plan as one undoable step.
@@ -901,7 +901,7 @@ async fn commit_plan_apply(
     merge_back: Option<bool>,
 ) -> Result<String, String> {
     blocking(move || {
-        commit_plan::apply(&PathBuf::from(repo), &commits, &lanes, merge_back.unwrap_or(false))
+        commit_plan::apply(&RepoCtx::open(repo), &commits, &lanes, merge_back.unwrap_or(false))
     })
     .await
 }
@@ -913,7 +913,7 @@ async fn suggest_branches(
     repo: String,
     commits: Vec<String>,
 ) -> Result<Vec<commit_plan::BranchSuggestion>, String> {
-    blocking(move || commit_plan::suggest_branches(&PathBuf::from(repo), &commits)).await
+    blocking(move || commit_plan::suggest_branches(&RepoCtx::open(repo), &commits)).await
 }
 
 /// A branch's commits since its base, for the Resplit board.
@@ -923,7 +923,7 @@ async fn resplit_load(
     branch: String,
     base: Option<String>,
 ) -> Result<resplit::Source, String> {
-    blocking(move || resplit::load(&PathBuf::from(repo), &branch, base.as_deref())).await
+    blocking(move || resplit::load(&RepoCtx::open(repo), &branch, base.as_deref())).await
 }
 
 /// Check every proposed branch of a resplit: name problems and the first commit that does
@@ -935,7 +935,7 @@ async fn resplit_preview(
     base_ref: String,
     groups: Vec<resplit::Group>,
 ) -> Result<Vec<resplit::GroupPreview>, String> {
-    blocking(move || resplit::preview(&PathBuf::from(repo), &branch, &base_ref, &groups)).await
+    blocking(move || resplit::preview(&RepoCtx::open(repo), &branch, &base_ref, &groups)).await
 }
 
 /// Create the branches of a resplit, then delete, merge or move the source branch as
@@ -955,7 +955,7 @@ async fn resplit_create(
 ) -> Result<String, String> {
     blocking(move || {
         resplit::create(
-            &PathBuf::from(repo),
+            &RepoCtx::open(repo),
             &branch,
             &base_ref,
             &base,
@@ -979,7 +979,7 @@ async fn merge_preview(
     source: String,
     target: String,
 ) -> Result<merge::MergePreview, String> {
-    blocking(move || merge::preview(&PathBuf::from(repo), &source, &target)).await
+    blocking(move || merge::preview(&RepoCtx::open(repo), &source, &target)).await
 }
 
 /// Merge `source` into `target`; conflicts go to the operation bar.
@@ -990,14 +990,14 @@ async fn merge_branch(
     target: String,
     message: String,
 ) -> Result<reshape::OperationState, String> {
-    blocking(move || merge::merge(&PathBuf::from(repo), &source, &target, &message)).await
+    blocking(move || merge::merge(&RepoCtx::open(repo), &source, &target, &message)).await
 }
 
 /// Check out a local branch, or create one tracking `origin/<name>` when only the remote one
 /// exists.
 #[tauri::command]
 async fn switch_branch(repo: String, branch: String) -> Result<(), String> {
-    blocking(move || merge::switch(&PathBuf::from(repo), &branch)).await
+    blocking(move || merge::switch(&RepoCtx::open(repo), &branch)).await
 }
 
 /// The app's config dir (settings, repositories, profiles, queue and logs).
@@ -1011,7 +1011,7 @@ fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
 #[tauri::command]
 async fn forge_status(app: AppHandle, repo: String) -> Result<forge::ForgeStatus, String> {
     let cache = app.path().app_cache_dir().ok();
-    blocking(move || Ok(forge::status(&PathBuf::from(repo), cache.as_deref()))).await
+    blocking(move || Ok(forge::status(&RepoCtx::open(repo), cache.as_deref()))).await
 }
 
 /// The last forge state saved on disk for the repository, shown while the fresh one loads.
@@ -1025,33 +1025,33 @@ fn cached_forge_status(app: AppHandle, repo: String) -> Option<forge::ForgeStatu
 /// with `git::LOCKED`).
 #[tauri::command]
 async fn remove_lock(repo: String, lock: String) -> Result<(), String> {
-    blocking(move || git::remove_lock(&PathBuf::from(repo), &PathBuf::from(lock))).await
+    blocking(move || repo_state::remove_lock(&RepoCtx::open(repo), &PathBuf::from(lock))).await
 }
 
 /// Sign in as the repository's login, showing Git Credential Manager's window when it has no
 /// stored sign-in (the Sign in button next to "not signed in").
 #[tauri::command]
 async fn forge_sign_in(repo: String) -> Result<(), String> {
-    blocking(move || forge::sign_in(&PathBuf::from(repo))).await
+    blocking(move || forge::sign_in(&RepoCtx::open(repo))).await
 }
 
 /// Drop the stored sign-in for the repository's login and sign in again.
 #[tauri::command]
 async fn forge_sign_in_again(repo: String) -> Result<(), String> {
-    blocking(move || forge::sign_in_again(&PathBuf::from(repo))).await
+    blocking(move || forge::sign_in_again(&RepoCtx::open(repo))).await
 }
 
 /// Push a local branch to the forge remote and set it as upstream. Never forces.
 #[tauri::command]
 async fn push_branch(repo: String, branch: String) -> Result<String, String> {
-    blocking(move || forge::interactive(|| forge::push(&PathBuf::from(repo), &branch))).await
+    blocking(move || forge::interactive(|| forge::push(&RepoCtx::open(repo), &branch))).await
 }
 
 /// Suggested title and body for a pull or merge request from `head` into `base`, and what
 /// still needs pushing.
 #[tauri::command]
 async fn pr_draft(repo: String, head: String, base: String) -> Result<forge::PrDraft, String> {
-    blocking(move || forge::interactive(|| forge::pr_draft(&PathBuf::from(repo), &head, &base))).await
+    blocking(move || forge::interactive(|| forge::pr_draft(&RepoCtx::open(repo), &head, &base))).await
 }
 
 /// Open a pull or merge request for a branch that is already pushed.
@@ -1064,50 +1064,50 @@ async fn create_pr(
     body: String,
     draft: bool,
 ) -> Result<forge::PullRequest, String> {
-    blocking(move || forge::interactive(|| forge::create_request(&PathBuf::from(repo), &head, &base, &title, &body, draft)))
+    blocking(move || forge::interactive(|| forge::create_request(&RepoCtx::open(repo), &head, &base, &title, &body, draft)))
         .await
 }
 
 /// Fetch the head of a pull or merge request (also from a fork) and return its commit.
 #[tauri::command]
 async fn fetch_request_head(repo: String, number: u64) -> Result<String, String> {
-    blocking(move || forge::interactive(|| forge::requests::fetch_head(&PathBuf::from(repo), number))).await
+    blocking(move || forge::interactive(|| forge::requests::fetch_head(&RepoCtx::open(repo), number))).await
 }
 
 /// Check out a pull or merge request from a fork as the local branch `pr-<n>`.
 #[tauri::command]
 async fn check_out_fork_request(repo: String, number: u64) -> Result<String, String> {
-    blocking(move || forge::interactive(|| forge::requests::check_out_fork(&PathBuf::from(repo), number))).await
+    blocking(move || forge::interactive(|| forge::requests::check_out_fork(&RepoCtx::open(repo), number))).await
 }
 
 /// Run the failed jobs of a pipeline again.
 #[tauri::command]
 async fn run_pipeline_again(repo: String, id: u64) -> Result<String, String> {
-    blocking(move || forge::interactive(|| forge::pipelines::run_again(&PathBuf::from(repo), id))).await
+    blocking(move || forge::interactive(|| forge::pipelines::run_again(&RepoCtx::open(repo), id))).await
 }
 
 /// The workflows and branches a new pipeline can run on.
 #[tauri::command]
 async fn pipeline_choices(repo: String) -> Result<forge::pipelines::RunChoices, String> {
-    blocking(move || forge::pipelines::run_choices(&PathBuf::from(repo))).await
+    blocking(move || forge::pipelines::run_choices(&RepoCtx::open(repo))).await
 }
 
 /// A new pipeline file from a starter (GitHub: a workflow named `name`); its path in the work tree.
 #[tauri::command]
 async fn create_workflow(repo: String, name: String) -> Result<String, String> {
-    blocking(move || forge::pipelines::create_workflow(&PathBuf::from(repo), &name)).await
+    blocking(move || forge::pipelines::create_workflow(&RepoCtx::open(repo), &name)).await
 }
 
 /// Start a pipeline on a branch (GitHub: the given workflow).
 #[tauri::command]
 async fn run_pipeline(repo: String, workflow: Option<String>, branch: String) -> Result<String, String> {
-    blocking(move || forge::interactive(|| forge::pipelines::run_new(&PathBuf::from(repo), workflow.as_deref(), &branch))).await
+    blocking(move || forge::interactive(|| forge::pipelines::run_new(&RepoCtx::open(repo), workflow.as_deref(), &branch))).await
 }
 
 /// Notes for a release of `tag`, drafted from the commits since the tag before it.
 #[tauri::command]
 async fn release_draft(repo: String, tag: String) -> Result<forge::releases::ReleaseDraft, String> {
-    blocking(move || forge::interactive(|| forge::releases::draft(&PathBuf::from(repo), &tag))).await
+    blocking(move || forge::interactive(|| forge::releases::draft(&RepoCtx::open(repo), &tag))).await
 }
 
 /// Make a release from a tag (a draft on GitHub unless `publish`), pushing the tag first when
@@ -1119,7 +1119,7 @@ async fn create_release(
     release: forge::releases::NewRelease,
 ) -> Result<forge::releases::Release, String> {
     blocking(move || forge::interactive(|| {
-        forge::releases::create(&PathBuf::from(repo), &release, &mut |p| {
+        forge::releases::create(&RepoCtx::open(repo), &release, &mut |p| {
             let _ = app.emit("release-upload", p);
         })
     }))
@@ -1129,13 +1129,13 @@ async fn create_release(
 /// Publish a draft release (GitHub).
 #[tauri::command]
 async fn publish_release(repo: String, id: u64) -> Result<forge::releases::Release, String> {
-    blocking(move || forge::interactive(|| forge::releases::publish(&PathBuf::from(repo), id))).await
+    blocking(move || forge::interactive(|| forge::releases::publish(&RepoCtx::open(repo), id))).await
 }
 
 /// Delete a draft release (GitHub).
 #[tauri::command]
 async fn delete_release_draft(repo: String, id: u64) -> Result<(), String> {
-    blocking(move || forge::interactive(|| forge::releases::delete_draft(&PathBuf::from(repo), id))).await
+    blocking(move || forge::interactive(|| forge::releases::delete_draft(&RepoCtx::open(repo), id))).await
 }
 
 /// Attach files from this computer to a draft release (GitHub), reporting each file's progress
@@ -1147,7 +1147,7 @@ async fn attach_release_files(
     attach: forge::releases::Attach,
 ) -> Result<forge::releases::Release, String> {
     blocking(move || forge::interactive(|| {
-        forge::releases::attach(&PathBuf::from(repo), &attach, &mut |p| {
+        forge::releases::attach(&RepoCtx::open(repo), &attach, &mut |p| {
             let _ = app.emit("release-upload", p);
         })
     }))
@@ -1161,7 +1161,7 @@ async fn check_release_files(
     tag: String,
     paths: Vec<String>,
 ) -> Result<forge::releases::AttachCheck, String> {
-    blocking(move || forge::interactive(|| forge::releases::check_files(&PathBuf::from(repo), &tag, &paths))).await
+    blocking(move || forge::interactive(|| forge::releases::check_files(&RepoCtx::open(repo), &tag, &paths))).await
 }
 
 /// Stop the upload of release files that runs now.
@@ -1173,7 +1173,7 @@ fn cancel_release_upload() {
 /// Delete one file of a draft release (GitHub).
 #[tauri::command]
 async fn delete_release_file(repo: String, id: u64, file: u64) -> Result<forge::releases::Release, String> {
-    blocking(move || forge::interactive(|| forge::releases::delete_file(&PathBuf::from(repo), id, file))).await
+    blocking(move || forge::interactive(|| forge::releases::delete_file(&RepoCtx::open(repo), id, file))).await
 }
 
 /// Colors the native title bar like the toolbar (Windows 11).
@@ -1215,8 +1215,8 @@ async fn branch_name_for(repo: String, subject: String) -> Result<String, String
     blocking(move || {
         let repo = PathBuf::from(repo);
         Ok(branching::unique(
-            &repo,
-            &branching::name_for(&repo, &subject),
+            &RepoCtx::open(&repo),
+            &branching::name_for(&RepoCtx::open(&repo), &subject),
         ))
     })
     .await
@@ -1242,14 +1242,14 @@ async fn branch_groups(
         let repo = PathBuf::from(repo);
         let mut out = Vec::new();
         for b in branches.iter().take(12) {
-            let Ok(source) = resplit::load(&repo, b, None) else {
+            let Ok(source) = resplit::load(&RepoCtx::open(&repo), b, None) else {
                 continue;
             };
             if source.commits.len() < 2 || source.commits.len() > 40 {
                 continue;
             }
             let hashes: Vec<String> = source.commits.iter().map(|c| c.hash.clone()).collect();
-            if let Ok(groups) = commit_plan::suggest_branches(&repo, &hashes)
+            if let Ok(groups) = commit_plan::suggest_branches(&RepoCtx::open(&repo), &hashes)
                 && groups.len() > 1
             {
                 out.push((b.clone(), groups.len()));
@@ -1337,7 +1337,7 @@ async fn about_info(app: AppHandle) -> Result<AboutInfo, String> {
     let log_dir = logging::log_dir(&dir).to_string_lossy().into_owned();
     let config_dir = dir.to_string_lossy().into_owned();
     blocking(move || {
-        let git_version = git::run(&std::env::temp_dir(), &["--version"])
+        let git_version = RepoCtx::open(&std::env::temp_dir()).run(&["--version"])
             .map(|v| v.trim().trim_start_matches("git version ").to_string())
             .unwrap_or_else(|e| e);
         Ok(AboutInfo {
@@ -1397,7 +1397,7 @@ async fn report_context(app: AppHandle, log_lines: usize) -> Result<feedback::Re
     let version = app.package_info().version.to_string();
     let dir = config_dir(&app)?;
     blocking(move || {
-        let git_version = git::run(&std::env::temp_dir(), &["--version"])
+        let git_version = RepoCtx::open(&std::env::temp_dir()).run(&["--version"])
             .map(|v| v.trim().trim_start_matches("git version ").to_string())
             .unwrap_or_else(|e| e);
         Ok(feedback::ReportContext {

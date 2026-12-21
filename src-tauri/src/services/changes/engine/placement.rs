@@ -13,15 +13,14 @@
 //!   its parent); or from the default branch.
 
 use std::collections::{BTreeSet, HashSet};
-use std::path::Path;
 
 use serde::Serialize;
 
+use crate::core::repo_ctx::RepoCtx;
 use super::evidence::{self, CommitFoot, Footprint, builds_on, related};
-use crate::git::rev;
 use crate::repo_state::current_branch;
 use crate::suggest::Groups;
-use crate::{branches, branching, git, nesting};
+use crate::{branches, branching, nesting};
 
 /// At most this many child and sibling branches are read.
 const MAX_BRANCHES: usize = 12;
@@ -67,8 +66,8 @@ pub struct Context {
 }
 
 /// Up to 50 non-merge commits of `range`, oldest first.
-fn commits_in(repo: &Path, range: &str) -> Vec<String> {
-    git::try_run(repo, &["rev-list", "--reverse", "--no-merges", "-n", "50", range])
+fn commits_in(ctx: &RepoCtx, range: &str) -> Vec<String> {
+    ctx.try_run(&["rev-list", "--reverse", "--no-merges", "-n", "50", range])
         .unwrap_or_default()
         .lines()
         .map(str::trim)
@@ -79,8 +78,8 @@ fn commits_in(repo: &Path, range: &str) -> Vec<String> {
 
 /// Read what the brancher needs. `protected` and `start_from` come from the layout, which the
 /// frontend resolves.
-pub fn context(repo: &Path, protected: bool, start_from: Option<String>) -> Result<Context, String> {
-    let head = current_branch(repo).ok().filter(|_| rev(repo, "HEAD").is_some());
+pub fn context(ctx: &RepoCtx, protected: bool, start_from: Option<String>) -> Result<Context, String> {
+    let head = current_branch(ctx).ok().filter(|_| ctx.rev("HEAD").is_some());
     let Some(h) = head.clone() else {
         return Ok(Context {
             head: None,
@@ -95,8 +94,8 @@ pub fn context(repo: &Path, protected: bool, start_from: Option<String>) -> Resu
             others: Vec::new(),
         });
     };
-    let info = branches::list(repo)?;
-    let nest = nesting::load(repo);
+    let info = branches::list(ctx)?;
+    let nest = nesting::load(ctx);
     let default = info.default_branch.clone();
     let on_default = default.as_deref() == Some(h.as_str());
     let parent = info.parents.get(&h).cloned();
@@ -121,7 +120,7 @@ pub fn context(repo: &Path, protected: bool, start_from: Option<String>) -> Resu
             .map(|b| format!("refs/heads/{b}"))
     };
     let own = match &own_base {
-        Some(b) => evidence::of_commits(repo, &commits_in(repo, &format!("{b}..HEAD")))?,
+        Some(b) => evidence::of_commits(ctx, &commits_in(ctx, &format!("{b}..HEAD")))?,
         None => Vec::new(),
     };
     let mut others = Vec::new();
@@ -135,13 +134,13 @@ pub fn context(repo: &Path, protected: bool, start_from: Option<String>) -> Resu
         None => Vec::new(),
     };
     for k in kids.iter().take(MAX_BRANCHES) {
-        let list = commits_in(repo, &format!("HEAD..refs/heads/{k}"));
-        others.push((k.clone(), evidence::of_commits(repo, &list)?));
+        let list = commits_in(ctx, &format!("HEAD..refs/heads/{k}"));
+        others.push((k.clone(), evidence::of_commits(ctx, &list)?));
     }
     if let Some(p) = &parent {
         for s in siblings.iter().take(MAX_BRANCHES.saturating_sub(kids.len())) {
-            let list = commits_in(repo, &format!("refs/heads/{p}..refs/heads/{s}"));
-            others.push((s.clone(), evidence::of_commits(repo, &list)?));
+            let list = commits_in(ctx, &format!("refs/heads/{p}..refs/heads/{s}"));
+            others.push((s.clone(), evidence::of_commits(ctx, &list)?));
         }
     }
     Ok(Context {
@@ -184,14 +183,14 @@ fn hit(foot: &Footprint, commits: &[CommitFoot]) -> Option<String> {
 /// `needs` says which earlier commits each one uses. Returns the lanes (the checked-out branch
 /// first) and each commit's lane.
 pub fn place(
-    repo: &Path,
-    ctx: &Context,
+    ctx: &RepoCtx,
+    around: &Context,
     feet: &[Footprint],
     subjects: &[String],
     needs: &[BTreeSet<usize>],
 ) -> (Vec<Lane>, Vec<usize>) {
     let n = feet.len();
-    let head_name = ctx.head.clone().unwrap_or_else(|| "HEAD".into());
+    let head_name = around.head.clone().unwrap_or_else(|| "HEAD".into());
     let mut lanes = vec![Lane {
         branch: head_name.clone(),
         kind: "current",
@@ -200,11 +199,11 @@ pub fn place(
         reason: String::new(),
     }];
     let mut lane_of = vec![0usize; n];
-    let Some(head) = ctx.head.clone() else {
+    let Some(head) = around.head.clone() else {
         lanes[0].reason = "Not on a branch, so everything is committed here.".into();
         return (lanes, lane_of);
     };
-    if !ctx.branch_off {
+    if !around.branch_off {
         lanes[0].reason = format!("Commits on {head} stay on it: picking branches is off for it.");
         return (lanes, lane_of);
     }
@@ -223,21 +222,21 @@ pub fn place(
             }
         }
     }
-    let mut has_work = !ctx.own.is_empty();
+    let mut has_work = !around.own.is_empty();
     let mut current_reasons: Vec<String> = Vec::new();
     let mut taken: HashSet<String> = HashSet::new();
     for set in g.sets() {
         let other = set.iter().find_map(|&c| {
-            ctx.others
+            around.others
                 .iter()
                 .find_map(|(b, list)| hit(&feet[c], list).map(|why| (b.clone(), why)))
         });
-        let own = set.iter().find_map(|&c| hit(&feet[c], &ctx.own));
+        let own = set.iter().find_map(|&c| hit(&feet[c], &around.own));
         // A sibling does not have the checked-out branch's work, so a set that builds on that
         // work stays off siblings.
-        let other = other.filter(|(b, _)| own.is_none() || ctx.kids.contains(b));
+        let other = other.filter(|(b, _)| own.is_none() || around.kids.contains(b));
         let lane = if let Some((branch, why)) = other {
-            let is_kid = ctx.kids.contains(&branch);
+            let is_kid = around.kids.contains(&branch);
             match lanes.iter().position(|l| l.branch == branch) {
                 Some(at) => at,
                 None => {
@@ -254,53 +253,53 @@ pub fn place(
                     lanes.len() - 1
                 }
             }
-        } else if own.is_some() && !ctx.protected {
+        } else if own.is_some() && !around.protected {
             current_reasons.push(format!("It builds on the work on {head} ({}).", own.unwrap_or_default()));
             0
-        } else if !ctx.protected && !has_work && ctx.kids.is_empty() && !ctx.on_default {
+        } else if !around.protected && !has_work && around.kids.is_empty() && !around.on_default {
             current_reasons.push(format!("{head} has no work of its own yet, so this is its first story."));
             0
         } else {
             let subject = telling(set.iter().map(|&c| subjects[c].as_str()));
-            let mut name = branching::unique(repo, &branching::name_for(repo, subject));
+            let mut name = branching::unique(ctx, &branching::name_for(ctx, subject));
             let mut k = 2;
             while taken.contains(&name.to_lowercase()) {
-                name = branching::unique(repo, &format!("{}-{k}", branching::name_for(repo, subject)));
+                name = branching::unique(ctx, &format!("{}-{k}", branching::name_for(ctx, subject)));
                 k += 1;
             }
             taken.insert(name.to_lowercase());
-            let (start, parent, reason) = if !ctx.kids.is_empty() {
+            let (start, parent, reason) = if !around.kids.is_empty() {
                 (
                     head.clone(),
                     Some(head.clone()),
                     format!("It does not build on {head} or its open branches, so it starts a new branch under {head}."),
                 )
-            } else if ctx.protected {
+            } else if around.protected {
                 // What it builds on is only on the protected branch, so it starts there.
                 let from = if own.is_some() {
                     head.clone()
                 } else {
-                    ctx.start_from.clone().unwrap_or_else(|| head.clone())
+                    around.start_from.clone().unwrap_or_else(|| head.clone())
                 };
                 (
                     from.clone(),
                     None,
                     format!("{head} is protected, so it goes on a new branch from {from}."),
                 )
-            } else if ctx.on_default {
+            } else if around.on_default {
                 (
                     head.clone(),
                     None,
                     format!("It does not build on the unpushed work on {head}, so it starts a new branch."),
                 )
-            } else if let Some(p) = &ctx.parent {
+            } else if let Some(p) = &around.parent {
                 (
                     p.clone(),
                     Some(p.clone()),
                     format!("It does not build on the work on {head}, so it starts a new branch next to it, under {p}."),
                 )
             } else {
-                let from = ctx.default.clone().unwrap_or_else(|| head.clone());
+                let from = around.default.clone().unwrap_or_else(|| head.clone());
                 (
                     from.clone(),
                     None,
@@ -339,12 +338,12 @@ pub struct BranchSuggestion {
 
 /// Group existing commits (oldest first) into branches: commits that build on each other share
 /// one, the rest get their own. For the resplit board and the sidebar hint.
-pub fn suggest_branches(repo: &Path, commits: &[String]) -> Result<Vec<BranchSuggestion>, String> {
-    let feet = evidence::of_commits(repo, commits)?;
+pub fn suggest_branches(ctx: &RepoCtx, commits: &[String]) -> Result<Vec<BranchSuggestion>, String> {
+    let feet = evidence::of_commits(ctx, commits)?;
     Ok(evidence::group_commits(&feet)
         .into_iter()
         .map(|set| BranchSuggestion {
-            name: branching::name_for(repo, telling(set.iter().map(|&i| feet[i].subject.as_str()))),
+            name: branching::name_for(ctx, telling(set.iter().map(|&i| feet[i].subject.as_str()))),
             commits: set.iter().map(|&i| feet[i].hash.clone()).collect(),
         })
         .collect())

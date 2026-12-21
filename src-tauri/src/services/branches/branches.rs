@@ -1,19 +1,18 @@
 //! Local and remote branches with tracking info and "merged into default branch" state.
 
 use std::collections::HashSet;
-use std::path::Path;
 
 use serde::Serialize;
 
-use crate::{branching, find, git};
+use crate::core::repo_ctx::RepoCtx;
+use crate::{branching, find};
 
 /// Branch names taken as the default branch when nothing else tells.
 const NAMES: &[&str] = &["main", "master", "trunk", "develop"];
 
 /// `origin/main` when `refs/remotes/origin/HEAD` points there.
-fn origin_head(repo: &Path) -> Option<String> {
-    git::try_run(
-        repo,
+fn origin_head(ctx: &RepoCtx) -> Option<String> {
+    ctx.try_run(
         &[
             "symbolic-ref",
             "--quiet",
@@ -28,40 +27,40 @@ fn origin_head(repo: &Path) -> Option<String> {
 /// The local default branch and the rule that found it, in this order: the branch chosen in
 /// Settings, `origin/HEAD`, GitHub's default branch, `init.defaultBranch`, then the first of
 /// main, master, trunk and develop. Each candidate counts only if the local branch exists.
-fn detect_default(repo: &Path, branches: &[Branch]) -> (Option<String>, &'static str) {
-    detect_default_with(repo, |n| {
+fn detect_default(ctx: &RepoCtx, branches: &[Branch]) -> (Option<String>, &'static str) {
+    detect_default_with(ctx, |n| {
         branches.iter().any(|b| b.kind == "local" && b.branch == n)
     })
 }
 
 /// The commit the default branch points to, for the graph's first column: the local default
 /// branch (found as `detect_default` does), else what `origin/HEAD` points to.
-pub fn default_tip(repo: &Path) -> Option<String> {
-    let exists = |n: &str| git::rev(repo, &format!("refs/heads/{n}")).is_some();
-    let tip = match detect_default_with(repo, exists).0 {
+pub fn default_tip(ctx: &RepoCtx) -> Option<String> {
+    let exists = |n: &str| ctx.rev(&format!("refs/heads/{n}")).is_some();
+    let tip = match detect_default_with(ctx, exists).0 {
         Some(b) => format!("refs/heads/{b}"),
         None => "refs/remotes/origin/HEAD".to_string(),
     };
-    git::commit_of(repo, &tip)
+    ctx.commit_of(&tip)
 }
 
 /// The local default branch and the rule that found it, with `local` telling which local
 /// branches exist: the setting, `origin/HEAD`, `init.defaultBranch`, then `main` or `master`.
-fn detect_default_with(repo: &Path, local: impl Fn(&str) -> bool) -> (Option<String>, &'static str) {
-    let chosen = branching::rules_for(repo).default_branch;
+fn detect_default_with(ctx: &RepoCtx, local: impl Fn(&str) -> bool) -> (Option<String>, &'static str) {
+    let chosen = branching::rules_for(ctx).default_branch;
     if !chosen.is_empty() && local(&chosen) {
         return (Some(chosen), "setting");
     }
-    if let Some(b) = origin_head(repo)
+    if let Some(b) = origin_head(ctx)
         .and_then(|r| r.split_once('/').map(|(_, b)| b.to_string()))
         .filter(|b| local(b))
     {
         return (Some(b), "origin/HEAD");
     }
-    if let Some(b) = branching::github_default(repo).filter(|b| local(b)) {
+    if let Some(b) = branching::github_default(ctx).filter(|b| local(b)) {
         return (Some(b), "github");
     }
-    if let Some(b) = git::try_run(repo, &["config", "--get", "init.defaultBranch"])
+    if let Some(b) = ctx.try_run(&["config", "--get", "init.defaultBranch"])
         .map(|s| s.trim().to_string())
         .filter(|b| !b.is_empty() && local(b))
     {
@@ -152,9 +151,8 @@ fn parse_track(track: &str) -> (u32, u32, bool) {
 }
 
 /// The full refs of the branches whose tips `target` contains.
-fn merged_into(repo: &Path, target: &str) -> HashSet<String> {
-    git::try_run(
-        repo,
+fn merged_into(ctx: &RepoCtx, target: &str) -> HashSet<String> {
+    ctx.try_run(
         &[
             "for-each-ref",
             "--merged",
@@ -170,9 +168,8 @@ fn merged_into(repo: &Path, target: &str) -> HashSet<String> {
 
 /// Every local and remote-tracking branch with upstream state, merged state and nesting,
 /// plus the default branch and HEAD.
-pub fn list(repo: &Path) -> Result<BranchInfo, String> {
-    let out = git::run(
-        repo,
+pub fn list(ctx: &RepoCtx) -> Result<BranchInfo, String> {
+    let out = ctx.run(
         &[
             "for-each-ref",
             "--format=%(refname)%1f%(refname:short)%1f%(objectname)%1f%(upstream:short)%1f%(upstream:track,nobracket)%1f%(committerdate:unix)%1f%(HEAD)%1f%(symref)",
@@ -180,7 +177,7 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
             "refs/remotes",
         ],
     )?;
-    let remotes: Vec<String> = git::run(repo, &["remote"])?
+    let remotes: Vec<String> = ctx.run(&["remote"])?
         .lines()
         .map(str::to_string)
         .collect();
@@ -226,13 +223,13 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
         });
     }
 
-    let (default_branch, default_source) = detect_default(repo, &branches);
+    let (default_branch, default_source) = detect_default(ctx, &branches);
     let has_remote = |name: &str| {
         branches
             .iter()
             .any(|b| b.kind == "remote" && b.name == name)
     };
-    let origin_head = origin_head(repo);
+    let origin_head = origin_head(ctx);
     let default_remote_branch = if default_source == "setting" {
         // A branch chosen by hand pairs with its own upstream, not with origin/HEAD.
         default_branch.as_deref().and_then(|d| {
@@ -255,17 +252,17 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
 
     let mut merged = HashSet::new();
     if let Some(b) = &default_branch {
-        merged.extend(merged_into(repo, &format!("refs/heads/{b}")));
+        merged.extend(merged_into(ctx, &format!("refs/heads/{b}")));
     }
     if let Some(b) = &default_remote_branch {
-        merged.extend(merged_into(repo, &format!("refs/remotes/{b}")));
+        merged.extend(merged_into(ctx, &format!("refs/remotes/{b}")));
     }
     for b in &mut branches {
         b.merged = merged.contains(&b.full_ref);
     }
 
     // Parent branches: a child counts as merged once its parent has all of it.
-    let nest = crate::nesting::load(repo);
+    let nest = crate::nesting::load(ctx);
     let locals: HashSet<String> = branches
         .iter()
         .filter(|b| b.kind == "local")
@@ -285,7 +282,7 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
     let mut into_parent: std::collections::HashMap<&str, HashSet<String>> = Default::default();
     for p in parents.values() {
         if !into_parent.contains_key(p.as_str()) {
-            into_parent.insert(p, merged_into(repo, &format!("refs/heads/{p}")));
+            into_parent.insert(p, merged_into(ctx, &format!("refs/heads/{p}")));
         }
     }
     for b in branches.iter_mut().filter(|b| b.kind == "local") {
@@ -303,15 +300,15 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
         .collect();
     let mut branch_off = branch_off;
     branch_off.sort();
-    let recent = find::recent_branches(repo, &locals);
+    let recent = find::recent_branches(ctx, &locals);
 
     let head = branches
         .iter()
         .find(|b| b.is_head)
         .map(|b| b.branch.clone());
-    let head_hash = git::rev(repo, "HEAD");
+    let head_hash = ctx.rev("HEAD");
     // Also prunes kept detached work that a branch has by now.
-    let detached_work = crate::detached::guard(repo);
+    let detached_work = crate::detached::guard(ctx);
 
     Ok(BranchInfo {
         branches,
@@ -324,6 +321,6 @@ pub fn list(repo: &Path) -> Result<BranchInfo, String> {
         parents,
         branch_off,
         recent,
-        tags: find::tags(repo),
+        tags: find::tags(ctx),
     })
 }

@@ -5,13 +5,11 @@
 //! with `--prune` leaves it alone and it is not listed as a remote branch. The graph walks these
 //! refs; they are deleted once the request is no longer open.
 
-use std::path::Path;
 
+use crate::core::repo_ctx::RepoCtx;
 use super::http::Client;
 use super::{ForgeRepo, Kind, PullRequest, connect, github, gitlab};
-use crate::git;
 use crate::undo::{self, RefChange};
-use crate::git::rev;
 use crate::repo_state::ensure_idle;
 
 /// The most requests whose reviews are read on each load.
@@ -56,33 +54,32 @@ fn forge_ref(kind: Kind, number: u64) -> String {
 }
 
 /// Delete fetched heads of requests that are no longer open.
-pub(crate) fn forget_closed(repo: &Path, fr: &ForgeRepo, open: &[PullRequest]) {
+pub(crate) fn forget_closed(ctx: &RepoCtx, fr: &ForgeRepo, open: &[PullRequest]) {
     let prefix = format!("refs/pull/{}/", fr.remote);
-    let Some(list) = git::try_run(repo, &["for-each-ref", "--format=%(refname)", &prefix]) else {
+    let Some(list) = ctx.try_run(&["for-each-ref", "--format=%(refname)", &prefix]) else {
         return;
     };
     for r in list.lines().map(str::trim) {
         let n = r.strip_prefix(&prefix).and_then(|n| n.parse::<u64>().ok());
         if n.is_some_and(|n| !open.iter().any(|p| p.number == n)) {
-            let _ = git::run(repo, &["update-ref", "-d", r]);
+            let _ = ctx.run(&["update-ref", "-d", r]);
         }
     }
 }
 
 /// Fetch a request's head (`pull/<n>/head`, `merge-requests/<n>/head`) to
 /// `refs/pull/<remote>/<n>` and return its commit.
-pub fn fetch_head(repo: &Path, number: u64) -> Result<String, String> {
-    let fr = super::repo_of(repo).ok_or(super::NO_FORGE)?;
+pub fn fetch_head(ctx: &RepoCtx, number: u64) -> Result<String, String> {
+    let fr = super::repo_of(ctx).ok_or(super::NO_FORGE)?;
     let local = head_ref(&fr.remote, number);
     let spec = format!("+{}:{local}", forge_ref(fr.kind, number));
     crate::autosync::exclusive(|| {
-        git::run_env(
-            repo,
+        ctx.run_env(
             &["fetch", "--no-tags", "--no-write-fetch-head", &fr.remote, &spec],
             &[],
         )
     })?;
-    rev(repo, &local).ok_or(format!("{} did not send the head of {number}.", fr.remote))
+    ctx.rev(&local).ok_or(format!("{} did not send the head of {number}.", fr.remote))
 }
 
 /// The local branch a request from a fork is checked out as.
@@ -92,34 +89,34 @@ pub fn fork_branch(number: u64) -> String {
 
 /// Check out a request from a fork: fetch its head and switch to `pr-<n>` made from it. When
 /// that branch already exists it is moved forward only if it has nothing of its own.
-pub fn check_out_fork(repo: &Path, number: u64) -> Result<String, String> {
-    ensure_idle(repo)?;
-    let (fr, _) = connect(repo)?;
-    let sha = fetch_head(repo, number)?;
+pub fn check_out_fork(ctx: &RepoCtx, number: u64) -> Result<String, String> {
+    ensure_idle(ctx)?;
+    let (fr, _) = connect(ctx)?;
+    let sha = fetch_head(ctx, number)?;
     let branch = fork_branch(number);
     let local = format!("refs/heads/{branch}");
-    match rev(repo, &local) {
+    match ctx.rev(&local) {
         None => {
-            crate::commits::create_branch(repo, &branch, &sha, true)?;
+            crate::commits::create_branch(ctx, &branch, &sha, true)?;
             Ok(format!("Checked out {}{number} as {branch}.", sign(fr.kind)))
         }
         Some(old) => {
-            crate::merge::switch(repo, &branch)?;
+            crate::merge::switch(ctx, &branch)?;
             if old == sha {
                 return Ok(format!("Switched to {branch}."));
             }
-            let behind_only = git::is_ancestor(repo, &old, &sha)?;
+            let behind_only = ctx.is_ancestor(&old, &sha)?;
             if !behind_only {
                 return Ok(format!(
                     "Switched to {branch}. It has commits the request does not, so it was left as it is."
                 ));
             }
             let intent = undo::intend(
-                repo,
+                ctx,
                 &format!("Update {branch} to {}{number}", sign(fr.kind)),
                 &[RefChange::branch(&branch, Some(old), Some(sha.clone()))],
             )?;
-            let merged = git::run(repo, &["merge", "--ff-only", &sha]);
+            let merged = ctx.run(&["merge", "--ff-only", &sha]);
             let settled = intent.done();
             merged?;
             settled?;

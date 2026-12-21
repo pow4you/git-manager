@@ -13,12 +13,11 @@
 //! and picking folders afterwards only adds to it.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use crate::git;
+use crate::core::repo_ctx::RepoCtx;
 use crate::hub::{CloneProgress, parse_progress};
 
 /// Set by the Cancel button: stops the clone or fetch that runs (one at a time, the dialogs are
@@ -161,7 +160,7 @@ pub fn remote_heads(url: &str, credential_pin: Option<&str>) -> Result<RemoteHea
         args.extend(["-c", p]);
     }
     args.extend(["ls-remote", "--symref", url, "HEAD", "refs/heads/*"]);
-    Ok(parse_heads(&git::run(&std::env::temp_dir(), &args)?))
+    Ok(parse_heads(&RepoCtx::open(std::env::temp_dir()).run(&args)?))
 }
 
 // ----- folders -----
@@ -213,11 +212,11 @@ pub fn count_folders<'a>(paths: impl Iterator<Item = &'a str>) -> Folders {
 
 /// The top-level folders of HEAD with file counts (trees are always downloaded, also in a
 /// partial clone), and the folders a sparse checkout holds now.
-pub fn folders(repo: &Path) -> Result<Folders, String> {
-    let out = git::run(repo, &["ls-tree", "-r", "-z", "--name-only", "HEAD"])?;
+pub fn folders(ctx: &RepoCtx) -> Result<Folders, String> {
+    let out = ctx.run(&["ls-tree", "-r", "-z", "--name-only", "HEAD"])?;
     let mut f = count_folders(out.split('\0'));
-    if sparse_on(repo) {
-        let list = git::run(repo, &["sparse-checkout", "list"]).unwrap_or_default();
+    if sparse_on(ctx) {
+        let list = ctx.run(&["sparse-checkout", "list"]).unwrap_or_default();
         f.chosen = Some(
             list.lines()
                 .map(|l| l.trim().trim_end_matches('/').to_string())
@@ -229,8 +228,8 @@ pub fn folders(repo: &Path) -> Result<Folders, String> {
 }
 
 /// Whether a sparse checkout is on.
-fn sparse_on(repo: &Path) -> bool {
-    git::try_run(repo, &["config", "--bool", "core.sparseCheckout"])
+fn sparse_on(ctx: &RepoCtx) -> bool {
+    ctx.try_run(&["config", "--bool", "core.sparseCheckout"])
         .is_some_and(|v| v.trim() == "true")
 }
 
@@ -260,13 +259,13 @@ pub fn folder_args(folders: Option<&[String]>, known: &Folders) -> Result<Vec<St
 /// Check out `folders` (or every folder when None). In a partial clone git downloads their
 /// files now; progress lines go to `on_progress`.
 pub fn set_folders(
-    repo: &Path,
+    ctx: &RepoCtx,
     folders: Option<&[String]>,
     on_progress: &mut dyn FnMut(CloneProgress),
 ) -> Result<(), String> {
-    let args = folder_args(folders, &self::folders(repo)?)?;
+    let args = folder_args(folders, &self::folders(ctx)?)?;
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    run(repo, &args, on_progress)
+    run(ctx, &args, on_progress)
 }
 
 // ----- this clone -----
@@ -305,8 +304,8 @@ pub fn single_branch(refspecs: &[&str]) -> Option<String> {
 }
 
 /// The remote a clone came from: the one with `promisor` set, else `origin`, else the first.
-fn clone_remote(repo: &Path) -> Option<String> {
-    let remotes = git::try_run(repo, &["remote"])?;
+fn clone_remote(ctx: &RepoCtx) -> Option<String> {
+    let remotes = ctx.try_run(&["remote"])?;
     let names: Vec<&str> = remotes
         .lines()
         .map(str::trim)
@@ -315,7 +314,7 @@ fn clone_remote(repo: &Path) -> Option<String> {
     names
         .iter()
         .find(|r| {
-            git::try_run(repo, &["config", "--bool", &format!("remote.{r}.promisor")])
+            ctx.try_run(&["config", "--bool", &format!("remote.{r}.promisor")])
                 .is_some_and(|v| v.trim() == "true")
         })
         .or_else(|| names.iter().find(|r| **r == "origin"))
@@ -324,9 +323,9 @@ fn clone_remote(repo: &Path) -> Option<String> {
 }
 
 /// The newest commit date of the shallow boundary, Unix seconds, from `.git/shallow`.
-fn shallow_boundary(repo: &Path) -> Option<i64> {
-    let file = git::run(repo, &["rev-parse", "--git-path", "shallow"]).ok()?;
-    let file = repo.join(file.trim());
+fn shallow_boundary(ctx: &RepoCtx) -> Option<i64> {
+    let file = ctx.run(&["rev-parse", "--git-path", "shallow"]).ok()?;
+    let file = ctx.path().join(file.trim());
     let list = std::fs::read_to_string(file).ok()?;
     let hashes: Vec<&str> = list
         .lines()
@@ -338,30 +337,28 @@ fn shallow_boundary(repo: &Path) -> Option<i64> {
     }
     let mut args = vec!["show", "-s", "--format=%ct"];
     args.extend(hashes.iter().copied());
-    let out = git::run(repo, &args).ok()?;
+    let out = ctx.run(&args).ok()?;
     out.lines().filter_map(|l| l.trim().parse().ok()).max()
 }
 
 /// What `repo` holds less of than the whole repository; all None for a full clone.
-pub fn state(repo: &Path) -> CloneState {
-    let Some(remote) = clone_remote(repo) else {
+pub fn state(ctx: &RepoCtx) -> CloneState {
+    let Some(remote) = clone_remote(ctx) else {
         return CloneState::default();
     };
-    let shallow_since = shallow_boundary(repo).map(day);
-    let filter = git::try_run(
-        repo,
+    let shallow_since = shallow_boundary(ctx).map(day);
+    let filter = ctx.try_run(
         &["config", &format!("remote.{remote}.partialclonefilter")],
     )
     .filter(|f| !f.trim().is_empty())
     .map(|f| f.trim().to_string());
-    let refspecs = git::try_run(
-        repo,
+    let refspecs = ctx.try_run(
         &["config", "--get-all", &format!("remote.{remote}.fetch")],
     )
     .unwrap_or_default();
     let refspecs: Vec<&str> = refspecs.lines().map(str::trim).collect();
-    let folders = sparse_on(repo).then(|| {
-        git::run(repo, &["sparse-checkout", "list"])
+    let folders = sparse_on(ctx).then(|| {
+        ctx.run(&["sparse-checkout", "list"])
             .unwrap_or_default()
             .lines()
             .map(|l| l.trim().trim_end_matches('/').to_string())
@@ -425,46 +422,46 @@ pub fn more_args(remote: &str, more: More, boundary: Option<i64>) -> Vec<String>
 
 /// Fetch more history of a shallow clone.
 pub fn fetch_more(
-    repo: &Path,
+    ctx: &RepoCtx,
     more: More,
     on_progress: &mut dyn FnMut(CloneProgress),
 ) -> Result<(), String> {
-    let remote = clone_remote(repo).ok_or("This repository has no remote.")?;
-    let args = more_args(&remote, more, shallow_boundary(repo));
+    let remote = clone_remote(ctx).ok_or("This repository has no remote.")?;
+    let args = more_args(&remote, more, shallow_boundary(ctx));
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    run(repo, &args, on_progress)
+    run(ctx, &args, on_progress)
 }
 
 /// Download every file's contents of a partial clone: drop the filter and fetch again as a
 /// full clone would (`git fetch --refetch`, git 2.36 and later). The filter is put back if the
 /// fetch fails or is stopped, so the clone stays what it was.
-pub fn download_all(repo: &Path, on_progress: &mut dyn FnMut(CloneProgress)) -> Result<(), String> {
-    let remote = clone_remote(repo).ok_or("This repository has no remote.")?;
+pub fn download_all(ctx: &RepoCtx, on_progress: &mut dyn FnMut(CloneProgress)) -> Result<(), String> {
+    let remote = clone_remote(ctx).ok_or("This repository has no remote.")?;
     let key = format!("remote.{remote}.partialclonefilter");
-    let filter = git::try_run(repo, &["config", &key]).unwrap_or_default();
+    let filter = ctx.try_run(&["config", &key]).unwrap_or_default();
     if filter.trim().is_empty() {
         return Ok(());
     }
-    git::run(repo, &["config", "--unset", &key])?;
+    ctx.run(&["config", "--unset", &key])?;
     let out = run(
-        repo,
+        ctx,
         &["fetch", "--progress", "--refetch", &remote],
         on_progress,
     );
     if out.is_err() {
-        let _ = git::run(repo, &["config", &key, filter.trim()]);
+        let _ = ctx.run(&["config", &key, filter.trim()]);
     }
     out
 }
 
 /// Fetch every branch of a single-branch clone from now on (`git remote set-branches`).
 pub fn fetch_every_branch(
-    repo: &Path,
+    ctx: &RepoCtx,
     on_progress: &mut dyn FnMut(CloneProgress),
 ) -> Result<(), String> {
-    let remote = clone_remote(repo).ok_or("This repository has no remote.")?;
-    git::run(repo, &["remote", "set-branches", &remote, "*"])?;
-    run(repo, &["fetch", "--progress", &remote], on_progress)
+    let remote = clone_remote(ctx).ok_or("This repository has no remote.")?;
+    ctx.run(&["remote", "set-branches", &remote, "*"])?;
+    run(ctx, &["fetch", "--progress", &remote], on_progress)
 }
 
 /// About how much "Download all files" fetches, in bytes: the repository's size on the forge
@@ -479,8 +476,8 @@ pub struct SizeEstimate {
 }
 
 /// The objects this clone holds, in bytes, from `git count-objects -v`.
-pub fn local_size(repo: &Path) -> u64 {
-    let out = git::try_run(repo, &["count-objects", "-v"]).unwrap_or_default();
+pub fn local_size(ctx: &RepoCtx) -> u64 {
+    let out = ctx.try_run(&["count-objects", "-v"]).unwrap_or_default();
     out.lines()
         .filter_map(|l| {
             let (k, v) = l.split_once(':')?;
@@ -493,22 +490,21 @@ pub fn local_size(repo: &Path) -> u64 {
 }
 
 /// See [`SizeEstimate`].
-pub fn estimate(repo: &Path) -> SizeEstimate {
+pub fn estimate(ctx: &RepoCtx) -> SizeEstimate {
     SizeEstimate {
-        full: crate::forge::repo_size(repo),
-        local: local_size(repo),
+        full: crate::forge::repo_size(ctx),
+        local: local_size(ctx),
     }
 }
 
 /// Run a git command that reports progress, stopped by [`CANCEL`].
 fn run(
-    repo: &Path,
+    ctx: &RepoCtx,
     args: &[&str],
     on_progress: &mut dyn FnMut(CloneProgress),
 ) -> Result<(), String> {
     CANCEL.store(false, Ordering::Relaxed);
-    git::run_progress_cancel(
-        repo,
+    ctx.run_progress_cancel(
         args,
         &mut |line| {
             if let Some(p) = parse_progress(line) {

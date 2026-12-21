@@ -3,13 +3,12 @@
 //! and a per-file description.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::Path;
 
 use serde::Serialize;
 
+use crate::core::repo_ctx::RepoCtx;
 use crate::changes::{Hunk, parse_diff};
 use crate::facts::{self, Fact};
-use crate::git;
 use crate::symbols::{self, Symbol};
 
 /// Git's empty tree, the base for a repository without commits.
@@ -242,13 +241,13 @@ fn chunk_paths(chunk: &str) -> Option<(String, Option<String>, Status)> {
 }
 
 /// Contents of `rev:path` for each spec, `None` where it does not exist.
-pub fn blobs(repo: &Path, specs: &[String]) -> Result<Vec<Option<Vec<u8>>>, String> {
+pub fn blobs(ctx: &RepoCtx, specs: &[String]) -> Result<Vec<Option<Vec<u8>>>, String> {
     if specs.is_empty() {
         return Ok(Vec::new());
     }
     let mut input = specs.join("\n");
     input.push('\n');
-    let out = git::run_with_input_raw(repo, &["cat-file", "--batch"], input.as_bytes())?;
+    let out = ctx.run_with_input_raw(&["cat-file", "--batch"], input.as_bytes())?;
     let mut res = Vec::with_capacity(specs.len());
     let mut pos = 0;
     for _ in specs {
@@ -323,7 +322,7 @@ pub fn apply_hunks(old: &str, hunks: &[&Hunk]) -> String {
 
 /// Read a patch made with `-U0` against `old_rev` (a commit or tree, `None` for the index's
 /// base when there is no commit yet). New texts are rebuilt from the old ones and the hunks.
-pub fn read_patch(repo: &Path, patch: &str, old_rev: &str) -> Result<Vec<FileChange>, String> {
+pub fn read_patch(ctx: &RepoCtx, patch: &str, old_rev: &str) -> Result<Vec<FileChange>, String> {
     let mut files: Vec<FileChange> = Vec::new();
     for chunk in chunks(patch) {
         let Some((path, old_path, status)) = chunk_paths(chunk) else {
@@ -359,7 +358,7 @@ pub fn read_patch(repo: &Path, patch: &str, old_rev: &str) -> Result<Vec<FileCha
     let found = if old_rev == EMPTY_TREE {
         vec![None; specs.len()]
     } else {
-        blobs(repo, &specs)?
+        blobs(ctx, &specs)?
     };
     for (&i, blob) in wanted.iter().zip(found) {
         match blob.map(String::from_utf8) {
@@ -377,8 +376,8 @@ pub fn read_patch(repo: &Path, patch: &str, old_rev: &str) -> Result<Vec<FileCha
 }
 
 /// Whether HEAD exists.
-pub fn head_rev(repo: &Path) -> String {
-    git::commit_of(repo, "HEAD").unwrap_or_else(|| EMPTY_TREE.to_string())
+pub fn head_rev(ctx: &RepoCtx) -> String {
+    ctx.commit_of("HEAD").unwrap_or_else(|| EMPTY_TREE.to_string())
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -820,8 +819,8 @@ pub fn message(files: &[FileSummary]) -> Suggestion {
 }
 
 /// A message for what is staged.
-pub fn suggest_staged(repo: &Path) -> Result<Suggestion, String> {
-    let head = head_rev(repo);
+pub fn suggest_staged(ctx: &RepoCtx) -> Result<Suggestion, String> {
+    let head = head_rev(ctx);
     let mut args = vec![
         "-c",
         "core.quotepath=off",
@@ -835,8 +834,8 @@ pub fn suggest_staged(repo: &Path) -> Result<Suggestion, String> {
     if head == EMPTY_TREE {
         args.push(EMPTY_TREE);
     }
-    let patch = git::run(repo, &args)?;
-    let files = read_patch(repo, &patch, &head)?;
+    let patch = ctx.run(&args)?;
+    let files = read_patch(ctx, &patch, &head)?;
     if files.is_empty() {
         return Err("Stage some changes first.".into());
     }

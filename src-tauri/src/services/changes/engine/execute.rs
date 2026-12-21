@@ -11,18 +11,17 @@
 //!   back leave the work tree.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::path::Path;
 
 use serde::Deserialize;
 
+use crate::core::repo_ctx::RepoCtx;
 use super::units::{self, Changes};
-use crate::git::rev;
 use crate::repo_state::{current_branch, ensure_idle};
 use crate::resplit::{commit_tree, merge_trees, name_problem, pick_dated};
 use crate::suggest::{EMPTY_TREE, Status};
 use crate::undo::{self, RefChange};
 use crate::services::queue;
-use crate::{git, merge, nesting, redate};
+use crate::{merge, nesting, redate};
 
 /// One commit of the reviewed plan. `units` holds block ids (the whole block) and line ids.
 #[derive(Deserialize, Debug, Clone, Default)]
@@ -244,11 +243,11 @@ impl<'a> Staging<'a> {
     }
 
     /// Write it all into the index `env` names.
-    fn write(mut self, repo: &Path, env: &[(&str, &str)]) -> Result<(), String> {
+    fn write(mut self, ctx: &RepoCtx, env: &[(&str, &str)]) -> Result<(), String> {
         if !self.texts.is_empty() {
-            let blobs = blobs(repo, &self.texts)?;
+            let blobs = blobs(ctx, &self.texts)?;
             // A file keeps its mode (an executable stays executable); a new one is a plain file.
-            let listed = git::run_env(repo, &["ls-files", "-s", "-z"], env)?;
+            let listed = ctx.run_env(&["ls-files", "-s", "-z"], env)?;
             let modes: HashMap<&str, &str> = listed
                 .split('\0')
                 .filter_map(|l| {
@@ -263,14 +262,13 @@ impl<'a> Staging<'a> {
         }
         if !self.entries.is_empty() {
             let input: String = self.entries.iter().map(|e| format!("{e}\0")).collect();
-            git::run_with_input_env(repo, &["update-index", "-z", "--index-info"], input.as_bytes(), env)?;
+            ctx.run_with_input_env(&["update-index", "-z", "--index-info"], input.as_bytes(), env)?;
         }
         if !self.add.is_empty() {
             let input: String = self.add.iter().map(|p| format!("{p}\0")).collect();
             let mut env = env.to_vec();
             env.push(("GIT_LITERAL_PATHSPECS", "1"));
-            git::run_with_input_env(
-                repo,
+            ctx.run_with_input_env(
                 &["add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"],
                 input.as_bytes(),
                 &env,
@@ -282,11 +280,11 @@ impl<'a> Staging<'a> {
 
 /// Store the texts as blobs: those without filters in one `hash-object --stdin-paths` over
 /// files in `.git/git-manager`, the few that need a path's filters one by one.
-fn blobs(repo: &Path, texts: &[(&str, String, bool)]) -> Result<Vec<String>, String> {
+fn blobs(ctx: &RepoCtx, texts: &[(&str, String, bool)]) -> Result<Vec<String>, String> {
     let mut out = vec![String::new(); texts.len()];
     let plain: Vec<usize> = (0..texts.len()).filter(|&i| !texts[i].2).collect();
     if !plain.is_empty() {
-        let dir = git::git_dir(repo)?
+        let dir = ctx.git_dir()?
             .join("git-manager")
             .join(format!("stage-{}", std::process::id()));
         let stored = (|| {
@@ -298,7 +296,7 @@ fn blobs(repo: &Path, texts: &[(&str, String, bool)]) -> Result<Vec<String>, Str
                 paths.push_str(&file.to_string_lossy());
                 paths.push('\n');
             }
-            git::run_with_input(repo, &["hash-object", "-w", "--no-filters", "--stdin-paths"], paths.as_bytes())
+            ctx.run_with_input(&["hash-object", "-w", "--no-filters", "--stdin-paths"], paths.as_bytes())
         })();
         let _ = std::fs::remove_dir_all(&dir);
         let stored = stored?;
@@ -312,7 +310,7 @@ fn blobs(repo: &Path, texts: &[(&str, String, bool)]) -> Result<Vec<String>, Str
     }
     for i in (0..texts.len()).filter(|&i| texts[i].2) {
         let path_arg = format!("--path={}", texts[i].0);
-        out[i] = git::run_with_input(repo, &["hash-object", "-w", &path_arg, "--stdin"], texts[i].1.as_bytes())?
+        out[i] = ctx.run_with_input(&["hash-object", "-w", &path_arg, "--stdin"], texts[i].1.as_bytes())?
             .trim()
             .to_string();
     }
@@ -320,7 +318,7 @@ fn blobs(repo: &Path, texts: &[(&str, String, bool)]) -> Result<Vec<String>, Str
 }
 
 /// Stage one commit on top of the lines the commits before it took (`done`).
-fn stage(repo: &Path, ch: &Changes, sel: &Selection, done: &HashSet<usize>, env: &[(&str, &str)]) -> Result<(), String> {
+fn stage(ctx: &RepoCtx, ch: &Changes, sel: &Selection, done: &HashSet<usize>, env: &[(&str, &str)]) -> Result<(), String> {
     let mut staging = Staging::default();
     for &b in &sel.whole {
         staging.whole(ch, ch.blocks[b].file)?;
@@ -332,7 +330,7 @@ fn stage(repo: &Path, ch: &Changes, sel: &Selection, done: &HashSet<usize>, env:
             .collect();
         staging.lines(ch, f, &cumulative)?;
     }
-    staging.write(repo, env)
+    staging.write(ctx, env)
 }
 
 /// Make the real index hold `base` plus what `stage_into` stages, changing it only once.
@@ -342,65 +340,65 @@ fn stage(repo: &Path, ch: &Changes, sel: &Selection, done: &HashSet<usize>, env:
 /// every rewrite set off the IDE's and other tools' `git status`, and one of those holding
 /// `index.lock` between two files stopped a commit of 40 files halfway.
 fn stage_privately(
-    repo: &Path,
+    ctx: &RepoCtx,
     base: &str,
     stage_into: impl FnOnce(&[(&str, &str)]) -> Result<(), String>,
 ) -> Result<(), String> {
-    let private = git::git_dir(repo)?.join("git-manager-stage-index");
+    let private = ctx.git_dir()?.join("git-manager-stage-index");
     let private_arg = private.to_string_lossy().into_owned();
     let env = [("GIT_INDEX_FILE", private_arg.as_str())];
     let tree = (|| {
         if base == EMPTY_TREE {
-            git::run_env(repo, &["read-tree", "--empty"], &env)?;
+            ctx.run_env(&["read-tree", "--empty"], &env)?;
         } else {
-            git::run_env(repo, &["read-tree", base], &env)?;
+            ctx.run_env(&["read-tree", base], &env)?;
         }
         stage_into(&env)?;
-        Ok::<_, String>(git::run_env(repo, &["write-tree"], &env)?.trim().to_string())
+        Ok::<_, String>(ctx.run_env(&["write-tree"], &env)?.trim().to_string())
     })();
     let _ = std::fs::remove_file(&private);
-    git::run(repo, &["read-tree", &tree?])?;
+    ctx.run(&["read-tree", &tree?])?;
     Ok(())
 }
 
 /// Make the real index hold HEAD plus exactly these blocks and lines, for the user to commit.
 /// `ch` must be read from every change (not only what was staged).
-pub fn stage_only(repo: &Path, ch: &Changes, head: &str, units: &[String]) -> Result<(), String> {
-    if !git::run(repo, &["ls-files", "-u"])?.trim().is_empty() {
+pub fn stage_only(ctx: &RepoCtx, ch: &Changes, head: &str, units: &[String]) -> Result<(), String> {
+    if !ctx.run(&["ls-files", "-u"])?.trim().is_empty() {
         return Err("Resolve the conflicts first.".into());
     }
     let commit = PlannedCommit { message: "-".into(), units: units.to_vec(), ..Default::default() };
     let sels = select(ch, &[&commit])?;
-    stage_privately(repo, head, |env| stage(repo, ch, &sels[0], &HashSet::new(), env))
+    stage_privately(ctx, head, |env| stage(ctx, ch, &sels[0], &HashSet::new(), env))
 }
 
 /// Write the commits one after another on `head` without moving a ref or touching the index or
 /// the work tree. Returns the commits, oldest first.
 fn drafts(
-    repo: &Path,
+    ctx: &RepoCtx,
     head: &str,
     ch: &Changes,
     commits: &[&PlannedCommit],
     sels: &[Selection],
 ) -> Result<Vec<String>, String> {
-    let index = git::git_dir(repo)?.join("git-manager-plan-index");
+    let index = ctx.git_dir()?.join("git-manager-plan-index");
     let index_arg = index.to_string_lossy().into_owned();
     let env = [("GIT_INDEX_FILE", index_arg.as_str())];
     let result = (|| {
         if head == EMPTY_TREE {
-            git::run_env(repo, &["read-tree", "--empty"], &env)?;
+            ctx.run_env(&["read-tree", "--empty"], &env)?;
         } else {
-            git::run_env(repo, &["read-tree", head], &env)?;
+            ctx.run_env(&["read-tree", head], &env)?;
         }
         let mut parent = (head != EMPTY_TREE).then(|| head.to_string());
         let mut done: HashSet<usize> = HashSet::new();
         let mut out = Vec::new();
         for (c, sel) in commits.iter().zip(sels) {
-            stage(repo, ch, sel, &done, &env)?;
+            stage(ctx, ch, sel, &done, &env)?;
             done.extend(sel.atoms.iter().copied());
-            let tree = git::run_env(repo, &["write-tree"], &env)?.trim().to_string();
+            let tree = ctx.run_env(&["write-tree"], &env)?.trim().to_string();
             // What `git commit --cleanup=strip` does to the message.
-            let message = git::run_with_input(repo, &["stripspace", "--strip-comments"], c.message.trim().as_bytes())?;
+            let message = ctx.run_with_input(&["stripspace", "--strip-comments"], c.message.trim().as_bytes())?;
             let mut args = vec!["commit-tree", tree.as_str()];
             if let Some(p) = &parent {
                 args.extend(["-p", p.as_str()]);
@@ -411,7 +409,7 @@ fn drafts(
                 Some(d) => vec![("GIT_AUTHOR_DATE", d), ("GIT_COMMITTER_DATE", d)],
                 None => Vec::new(),
             };
-            let commit = git::run_with_input_env(repo, &args, message.as_bytes(), &date_env)?.trim().to_string();
+            let commit = ctx.run_with_input_env(&args, message.as_bytes(), &date_env)?.trim().to_string();
             parent = Some(commit.clone());
             out.push(commit);
         }
@@ -422,13 +420,13 @@ fn drafts(
 }
 
 /// A commit's subject line; empty if it cannot be read.
-fn subject_of(repo: &Path, hash: &str) -> String {
-    git::try_run(repo, &["log", "-1", "--format=%s", hash]).unwrap_or_default().trim().to_string()
+fn subject_of(ctx: &RepoCtx, hash: &str) -> String {
+    ctx.try_run(&["log", "-1", "--format=%s", hash]).unwrap_or_default().trim().to_string()
 }
 
 /// Commit the reviewed plan. Lines no commit takes stay uncommitted.
 pub fn apply(
-    repo: &Path,
+    ctx: &RepoCtx,
     ch: &Changes,
     commits: &[PlannedCommit],
     lanes: &[LaneChoice],
@@ -445,23 +443,23 @@ pub fn apply(
         return Err("A commit goes to a branch that is not in the plan.".into());
     }
     check_dates(&commits)?;
-    if !git::run(repo, &["ls-files", "-u"])?.trim().is_empty() {
+    if !ctx.run(&["ls-files", "-u"])?.trim().is_empty() {
         return Err("Resolve the conflicts first.".into());
     }
     let sels = select(ch, &commits)?;
-    let head = crate::suggest::head_rev(repo);
-    let branch = current_branch(repo).ok();
+    let head = crate::suggest::head_rev(ctx);
+    let branch = current_branch(ctx).ok();
     let elsewhere = commits.iter().any(|c| c.lane != 0);
     if !elsewhere {
-        return commit_here(repo, ch, &head, branch.as_deref(), &commits, &sels);
+        return commit_here(ctx, ch, &head, branch.as_deref(), &commits, &sels);
     }
-    commit_to_branches(repo, ch, &head, branch.as_deref(), &commits, &sels, lanes, merge_back)
+    commit_to_branches(ctx, ch, &head, branch.as_deref(), &commits, &sels, lanes, merge_back)
 }
 
 /// Every commit on the checked-out branch (or a detached HEAD, as while splitting a commit).
 /// These go through `git commit` in the real index, so hooks run as for any commit.
 fn commit_here(
-    repo: &Path,
+    ctx: &RepoCtx,
     ch: &Changes,
     head: &str,
     branch: Option<&str>,
@@ -471,7 +469,7 @@ fn commit_here(
     let before = (head != EMPTY_TREE).then(|| head.to_string());
     // What was staged before is replaced by the commits. A copy of the index puts the staging
     // back if not even the first commit can be made.
-    let index = git::git_dir(repo)?.join("index");
+    let index = ctx.git_dir()?.join("index");
     let saved = index.with_file_name("git-manager-index-before-commit");
     std::fs::copy(&index, &saved).map_err(|e| format!("Could not keep a copy of the index: {e}"))?;
     let mut done: HashSet<usize> = HashSet::new();
@@ -481,13 +479,13 @@ fn commit_here(
         let result = (|| {
             // Each commit starts from HEAD: the one before it, or what was there at the start.
             let base = if before.is_some() || made > 0 { "HEAD" } else { EMPTY_TREE };
-            stage_privately(repo, base, |env| stage(repo, ch, sel, &done, env))?;
+            stage_privately(ctx, base, |env| stage(ctx, ch, sel, &done, env))?;
             let date = c.time.map(|t| redate::git_date(t, c.offset));
             let env: Vec<(&str, &str)> = match &date {
                 Some(d) => vec![("GIT_AUTHOR_DATE", d), ("GIT_COMMITTER_DATE", d)],
                 None => Vec::new(),
             };
-            git::run_with_input_env(repo, &["commit", "-q", "--cleanup=strip", "-F", "-"], c.message.trim().as_bytes(), &env)
+            ctx.run_with_input_env(&["commit", "-q", "--cleanup=strip", "-F", "-"], c.message.trim().as_bytes(), &env)
         })();
         match result {
             Ok(_) => {
@@ -507,8 +505,8 @@ fn commit_here(
     if made > 0
         && let Some(b) = branch
     {
-        let after = crate::suggest::head_rev(repo);
-        undo::record_reset(repo, &parts_label(made), RefChange::branch(b, before, Some(after)))?;
+        let after = crate::suggest::head_rev(ctx);
+        undo::record_reset(ctx, &parts_label(made), RefChange::branch(b, before, Some(after)))?;
     }
     match failure {
         Some(e) if made == 0 => Err(format!("The commit failed; what was staged is as before. {}", e.trim())),
@@ -529,7 +527,7 @@ fn commit_here(
 /// refs (and merge back into the checked-out branch when asked).
 #[allow(clippy::too_many_arguments)]
 fn commit_to_branches(
-    repo: &Path,
+    ctx: &RepoCtx,
     ch: &Changes,
     head: &str,
     branch: Option<&str>,
@@ -542,7 +540,7 @@ fn commit_to_branches(
     if head == EMPTY_TREE {
         return Err("Make a first commit before putting commits on other branches.".into());
     }
-    ensure_idle(repo)?;
+    ensure_idle(ctx)?;
     // The lanes that get commits, in order of their first commit.
     let mut used: Vec<usize> = Vec::new();
     for c in commits.iter().filter(|c| c.lane != 0) {
@@ -557,14 +555,14 @@ fn commit_to_branches(
             return Err(format!("{branch} is the checked-out branch; put those commits in its lane."));
         }
         if lane.kind == "existing" {
-            if rev(repo, &format!("refs/heads/{}", lane.branch)).is_none() {
+            if ctx.rev(&format!("refs/heads/{}", lane.branch)).is_none() {
                 return Err(format!("{} is not a local branch.", lane.branch));
             }
             if !seen.insert(lane.branch.clone()) {
                 return Err(format!("{} is used twice.", lane.branch));
             }
         } else {
-            if let Some(p) = name_problem(repo, &lane.branch, &seen) {
+            if let Some(p) = name_problem(ctx, &lane.branch, &seen) {
                 return Err(p);
             }
             seen.insert(lane.branch.clone());
@@ -593,13 +591,13 @@ fn commit_to_branches(
     }
 
     // Everything in memory first.
-    let made = drafts(repo, head, ch, commits, sels)?;
+    let made = drafts(ctx, head, ch, commits, sels)?;
     let all = made.last().cloned().unwrap_or_default();
     let mut tips: Vec<(usize, Option<String>, String)> = Vec::new();
     for &l in &used {
         let lane = &lanes[l];
         let before = if lane.kind == "existing" {
-            rev(repo, &format!("refs/heads/{}", lane.branch))
+            ctx.rev(&format!("refs/heads/{}", lane.branch))
         } else {
             None
         };
@@ -607,18 +605,18 @@ fn commit_to_branches(
             Some(b) => b.clone(),
             None => {
                 let start = lane.start.clone().unwrap_or_else(|| branch.to_string());
-                rev(repo, &format!("refs/heads/{start}^{{commit}}"))
-                    .or_else(|| rev(repo, &format!("{start}^{{commit}}")))
+                ctx.rev(&format!("refs/heads/{start}^{{commit}}"))
+                    .or_else(|| ctx.rev(&format!("{start}^{{commit}}")))
                     .ok_or(format!("{start} not found."))?
             }
         };
         let mut tip = base;
         for (c, _) in made.iter().zip(commits).filter(|(_, c)| c.lane == l) {
-            tip = pick_dated(repo, c, &tip)?.map_err(|files| {
+            tip = pick_dated(ctx, c, &tip)?.map_err(|files| {
                 format!(
                     "On {}, \"{}\" does not apply without commits that go elsewhere ({}). Put them on the same branch.",
                     lane.branch,
-                    subject_of(repo, c),
+                    subject_of(ctx, c),
                     files.join(", ")
                 )
             })?;
@@ -627,10 +625,10 @@ fn commit_to_branches(
     }
     let mut tip = head.to_string();
     for (c, _) in made.iter().zip(commits).filter(|(_, c)| c.lane == 0) {
-        tip = pick_dated(repo, c, &tip)?.map_err(|files| {
+        tip = pick_dated(ctx, c, &tip)?.map_err(|files| {
             format!(
                 "On {branch}, \"{}\" does not apply without commits that go to other branches ({}). Put it on one of them.",
-                subject_of(repo, c),
+                subject_of(ctx, c),
                 files.join(", ")
             )
         })?;
@@ -639,14 +637,14 @@ fn commit_to_branches(
     if merge_back {
         for (l, _, t) in tips.iter().filter(|(l, _, _)| lanes[*l].kind != "existing") {
             let n = &lanes[*l].branch;
-            let tree = merge_trees(repo, &tip, t, None)?.map_err(|files| {
+            let tree = merge_trees(ctx, &tip, t, None)?.map_err(|files| {
                 format!(
                     "Merging {n} back into {branch} conflicts in {}. Put the commits that touch them on one branch, or do not merge back.",
                     files.join(", ")
                 )
             })?;
-            let message = merge::default_message(repo, &format!("refs/heads/{n}"), n, branch);
-            tip = commit_tree(repo, &tree, &[&tip, t], &format!("{message}\n"), None)?;
+            let message = merge::default_message(ctx, &format!("refs/heads/{n}"), n, branch);
+            tip = commit_tree(ctx, &tree, &[&tip, t], &format!("{message}\n"), None)?;
             merged.push(n.clone());
         }
     }
@@ -662,31 +660,31 @@ fn commit_to_branches(
     // The undo entry is written before any ref moves, with how Undo takes it back: like a reset of
     // the branch checked out at the end, or through `all` when some changes leave the work tree.
     // Everything stays in the work tree when the checked-out branch ends up with all of it.
-    let everything = rev(repo, &format!("{tip}^{{tree}}")) == rev(repo, &format!("{all}^{{tree}}"));
+    let everything = ctx.rev(&format!("{tip}^{{tree}}")) == ctx.rev(&format!("{all}^{{tree}}"));
     let intent = if switch_to.is_some() {
-        undo::intend_mixed(repo, &label, &changes)?
+        undo::intend_mixed(ctx, &label, &changes)?
     } else {
         let mut planned = changes.clone();
         planned.insert(0, RefChange::branch(branch, Some(head.to_string()), Some(tip.clone())));
         if everything {
-            undo::intend_mixed(repo, &label, &planned)?
+            undo::intend_mixed(ctx, &label, &planned)?
         } else {
-            undo::intend_via(repo, &label, &planned, &all)?
+            undo::intend_via(ctx, &label, &planned, &all)?
         }
     };
-    if let Err(e) = undo::apply(repo, &on, &changes) {
+    if let Err(e) = undo::apply(ctx, &on, &changes) {
         let _ = intent.done();
         return Err(e);
     }
     let undo_refs = || {
         let back: Vec<RefChange> = changes.iter().map(RefChange::reversed).collect();
-        let _ = undo::apply(repo, &format!("take back {on}"), &back);
+        let _ = undo::apply(ctx, &format!("take back {on}"), &back);
     };
 
     let left = left_note(count_left(ch, sels));
     let message = if let Some(l) = switch_to {
         let target = lanes[l].branch.clone();
-        if let Err(e) = switch_with(repo, ch, sels, &target, &all) {
+        if let Err(e) = switch_with(ctx, ch, sels, &target, &all) {
             undo_refs();
             let _ = intent.done();
             return Err(e);
@@ -702,11 +700,11 @@ fn commit_to_branches(
         }
     } else {
         let moved = if everything {
-            git::run(repo, &["reset", "-q", &tip])
+            ctx.run(&["reset", "-q", &tip])
         } else {
-            git::run(repo, &["reset", "-q", &all]).and_then(|_| {
-                git::run(repo, &["reset", "--keep", "-q", &tip]).inspect_err(|_| {
-                    let _ = git::run(repo, &["reset", "-q", head]);
+            ctx.run(&["reset", "-q", &all]).and_then(|_| {
+                ctx.run(&["reset", "--keep", "-q", &tip]).inspect_err(|_| {
+                    let _ = ctx.run(&["reset", "-q", head]);
                 })
             })
         };
@@ -743,7 +741,7 @@ fn commit_to_branches(
         if lane.kind == "new"
             && let Some(p) = &lane.parent
         {
-            nesting::set_parent(repo, &lane.branch, Some(p))?;
+            nesting::set_parent(ctx, &lane.branch, Some(p))?;
         }
     }
     Ok(message)
@@ -752,7 +750,7 @@ fn commit_to_branches(
 /// Take the committed changes out of the work tree and check out `target`, whose tip holds
 /// them; uncommitted changes elsewhere come along, as with any switch. On failure the files are
 /// put back from `all` (every committed change).
-fn switch_with(repo: &Path, ch: &Changes, sels: &[Selection], target: &str, all: &str) -> Result<(), String> {
+fn switch_with(ctx: &RepoCtx, ch: &Changes, sels: &[Selection], target: &str, all: &str) -> Result<(), String> {
     let files: BTreeSet<usize> = sels.iter().flat_map(|s| s.files(ch)).collect();
     let (added, other): (Vec<usize>, Vec<usize>) = files.into_iter().partition(|&f| ch.files[f].status == Status::Added);
     let paths = |list: &[usize]| list.iter().map(|&f| ch.files[f].path.clone()).collect::<Vec<_>>();
@@ -763,7 +761,7 @@ fn switch_with(repo: &Path, ch: &Changes, sels: &[Selection], target: &str, all:
         // Unstaged edits in these files are not part of the plan and would be lost.
         let mut args = vec!["-c", "core.quotepath=off", "diff", "--name-only", "--no-renames", "--"];
         args.extend(every.iter().map(String::as_str));
-        let mixed: Vec<String> = git::run(repo, &args)?.lines().filter(|l| !l.is_empty()).map(str::to_string).collect();
+        let mixed: Vec<String> = ctx.run(&args)?.lines().filter(|l| !l.is_empty()).map(str::to_string).collect();
         if !mixed.is_empty() {
             return Err(format!(
                 "{} also {} unstaged changes. Stage them too, or keep the commits on the checked-out branch.",
@@ -776,22 +774,22 @@ fn switch_with(repo: &Path, ch: &Changes, sels: &[Selection], target: &str, all:
         if !other_paths.is_empty() {
             let mut args = vec!["restore", "--source=HEAD", "--staged", "--worktree", "--"];
             args.extend(other_paths.iter().map(String::as_str));
-            git::run(repo, &args)?;
+            ctx.run(&args)?;
         }
         for p in &added_paths {
-            git::run(repo, &["rm", "--cached", "-q", "--ignore-unmatch", "--", p])?;
-            let _ = std::fs::remove_file(repo.join(p));
+            ctx.run(&["rm", "--cached", "-q", "--ignore-unmatch", "--", p])?;
+            let _ = std::fs::remove_file(ctx.path().join(p));
         }
-        git::run(repo, &["switch", "-q", target]).map(|_| ())
+        ctx.run(&["switch", "-q", target]).map(|_| ())
     })();
     if let Err(e) = result {
         let mut back = vec!["restore", "--source", all, "--worktree", "--"];
         back.extend(every.iter().map(String::as_str));
-        let _ = git::run(repo, &back);
+        let _ = ctx.run(&back);
         if ch.staged {
             let mut staged = vec!["restore", "--source", all, "--staged", "--"];
             staged.extend(every.iter().map(String::as_str));
-            let _ = git::run(repo, &staged);
+            let _ = ctx.run(&staged);
         }
         return Err(format!("Could not switch to {target}: {}", e.trim()));
     }

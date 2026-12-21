@@ -13,7 +13,6 @@ mod split;
 mod units;
 
 use std::collections::HashSet;
-use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
@@ -21,9 +20,9 @@ pub use execute::{LaneChoice, PlannedCommit};
 pub use placement::{BranchSuggestion, Lane};
 pub use units::Kind;
 
+use crate::core::repo_ctx::RepoCtx;
 use crate::changes::{DiffLine, Hunk};
 use crate::suggest::{self, EMPTY_TREE, FileChange, Status, Suggestion};
-use crate::git;
 use units::Changes;
 
 /// A changed line of a block. `id` is empty for lines of whole-file blocks, which cannot be
@@ -171,29 +170,28 @@ fn whole_add_hunk(text: &str) -> Hunk {
 }
 
 /// Whether anything is staged (`git diff --cached --quiet` exits 1).
-fn staged_anything(repo: &Path) -> bool {
-    git::run_status(repo, &["diff", "--cached", "--quiet"]).is_ok_and(|(code, _)| code == 1)
+fn staged_anything(ctx: &RepoCtx) -> bool {
+    ctx.run_status(&["diff", "--cached", "--quiet"]).is_ok_and(|(code, _)| code == 1)
 }
 
 /// The changes against HEAD: what is staged when anything is, otherwise everything uncommitted,
 /// untracked files included.
-fn read_changes(repo: &Path, everything: bool) -> Result<(String, bool, Vec<FileChange>), String> {
-    let head = suggest::head_rev(repo);
-    let staged = !everything && staged_anything(repo);
+fn read_changes(ctx: &RepoCtx, everything: bool) -> Result<(String, bool, Vec<FileChange>), String> {
+    let head = suggest::head_rev(ctx);
+    let staged = !everything && staged_anything(ctx);
     let mut args = vec!["-c", "core.quotepath=off", "diff"];
     if staged {
         args.push("--cached");
     }
     args.extend([head.as_str(), "-U0", "--no-renames", "--no-color", "--no-ext-diff"]);
-    let patch = git::run(repo, &args)?;
-    let mut files = suggest::read_patch(repo, &patch, &head)?;
+    let patch = ctx.run(&args)?;
+    let mut files = suggest::read_patch(ctx, &patch, &head)?;
     if !staged {
-        let untracked = git::run(
-            repo,
+        let untracked = ctx.run(
             &["-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "-z"],
         )?;
         for path in untracked.split('\0').filter(|p| !p.is_empty()) {
-            let bytes = std::fs::read(repo.join(path)).unwrap_or_default();
+            let bytes = std::fs::read(ctx.path().join(path)).unwrap_or_default();
             let (whole, text) = match String::from_utf8(bytes) {
                 Ok(t) if !t.contains('\0') => (false, t),
                 _ => (true, String::new()),
@@ -224,17 +222,17 @@ fn read_changes(repo: &Path, everything: bool) -> Result<(String, bool, Vec<File
 }
 
 /// The changes to plan: what is staged, or everything when nothing is.
-fn load(repo: &Path) -> Result<(String, Changes), String> {
-    load_from(repo, false)
+fn load(ctx: &RepoCtx) -> Result<(String, Changes), String> {
+    load_from(ctx, false)
 }
 
 /// The changes to plan: what is staged, or everything when nothing is (or `everything`).
-fn load_from(repo: &Path, everything: bool) -> Result<(String, Changes), String> {
-    let (head, staged, files) = read_changes(repo, everything)?;
-    let mut ch = units::read(repo, files);
+fn load_from(ctx: &RepoCtx, everything: bool) -> Result<(String, Changes), String> {
+    let (head, staged, files) = read_changes(ctx, everything)?;
+    let mut ch = units::read(ctx, files);
     ch.staged = staged;
     if staged {
-        let listed = git::run(repo, &["-c", "core.quotepath=off", "ls-files", "-s", "-z"])?;
+        let listed = ctx.run(&["-c", "core.quotepath=off", "ls-files", "-s", "-z"])?;
         for rec in listed.split('\0') {
             if let Some((meta, path)) = rec.split_once('\t') {
                 let mut parts = meta.split_whitespace();
@@ -310,8 +308,8 @@ fn unit(ch: &Changes, i: usize, uses: Vec<NameUse>, reason: String) -> Unit {
 // The API
 
 /// What clicking Commit would do with the changes.
-pub fn propose(repo: &Path, opts: &Options) -> Result<Plan, String> {
-    let (head, ch) = load(repo)?;
+pub fn propose(ctx: &RepoCtx, opts: &Options) -> Result<Plan, String> {
+    let (head, ch) = load(ctx)?;
     if ch.files.is_empty() {
         return Err("There is nothing to commit.".into());
     }
@@ -348,9 +346,9 @@ pub fn propose(repo: &Path, opts: &Options) -> Result<Plan, String> {
     let subjects: Vec<String> = messages.iter().map(|m| m.summary.clone()).collect();
     let needs = split::commit_needs(&split, &edges);
     let (lanes, lane_of) = if opts.no_branching {
-        let ctx = placement::context(repo, false, None)?;
+        let around = placement::context(ctx, false, None)?;
         let lane = Lane {
-            branch: ctx.head.clone().unwrap_or_else(|| "HEAD".into()),
+            branch: around.head.clone().unwrap_or_else(|| "HEAD".into()),
             kind: "current",
             start: None,
             parent: None,
@@ -358,8 +356,8 @@ pub fn propose(repo: &Path, opts: &Options) -> Result<Plan, String> {
         };
         (vec![lane], vec![0; split.commits.len()])
     } else {
-        let ctx = placement::context(repo, opts.protected, opts.start_from.clone())?;
-        placement::place(repo, &ctx, &feet, &subjects, &needs)
+        let around = placement::context(ctx, opts.protected, opts.start_from.clone())?;
+        placement::place(ctx, &around, &feet, &subjects, &needs)
     };
     let uses = split::name_uses(&ch);
     let units: Vec<Unit> = (0..ch.blocks.len())
@@ -389,7 +387,7 @@ pub fn propose(repo: &Path, opts: &Options) -> Result<Plan, String> {
     let everything_placed = split.place.iter().all(Option::is_some);
     let direct = commits.len() == 1 && everything_placed && lane_of.iter().all(|&l| l == 0);
     let head_time = (head != EMPTY_TREE)
-        .then(|| git::try_run(repo, &["show", "-s", "--format=%ct", &head]))
+        .then(|| ctx.try_run(&["show", "-s", "--format=%ct", &head]))
         .flatten()
         .and_then(|t| t.trim().parse().ok());
     Ok(Plan {
@@ -404,8 +402,8 @@ pub fn propose(repo: &Path, opts: &Options) -> Result<Plan, String> {
 
 /// The message suggested for some blocks and lines, for a commit edited by hand. Line ids count
 /// for the block they belong to.
-pub fn message_for(repo: &Path, ids: &[String]) -> Result<Suggestion, String> {
-    let (_, ch) = load(repo)?;
+pub fn message_for(ctx: &RepoCtx, ids: &[String]) -> Result<Suggestion, String> {
+    let (_, ch) = load(ctx)?;
     let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
     let mut members: Vec<usize> = Vec::new();
     for (i, b) in ch.blocks.iter().enumerate() {
@@ -420,8 +418,8 @@ pub fn message_for(repo: &Path, ids: &[String]) -> Result<Suggestion, String> {
 /// Stage the first commit the split would make, from every uncommitted change, replacing what is
 /// staged. Returns its suggested message. A change with no link to any other is a commit on its
 /// own.
-pub fn suggest_stage(repo: &Path) -> Result<Suggestion, String> {
-    let (head, ch) = load_from(repo, true)?;
+pub fn suggest_stage(ctx: &RepoCtx) -> Result<Suggestion, String> {
+    let (head, ch) = load_from(ctx, true)?;
     if ch.files.is_empty() {
         return Err("There is nothing to stage.".into());
     }
@@ -432,23 +430,23 @@ pub fn suggest_stage(repo: &Path) -> Result<Suggestion, String> {
         None => vec![0],
     };
     let ids: Vec<String> = first.iter().map(|&b| ch.blocks[b].id.clone()).collect();
-    execute::stage_only(repo, &ch, &head, &ids)?;
+    execute::stage_only(ctx, &ch, &head, &ids)?;
     Ok(messages::message(&ch, &first))
 }
 
 /// Commit the reviewed plan as one undoable step.
 pub fn apply(
-    repo: &Path,
+    ctx: &RepoCtx,
     commits: &[PlannedCommit],
     lanes: &[LaneChoice],
     merge_back: bool,
 ) -> Result<String, String> {
-    let (_, ch) = load(repo)?;
-    execute::apply(repo, &ch, commits, lanes, merge_back)
+    let (_, ch) = load(ctx)?;
+    execute::apply(ctx, &ch, commits, lanes, merge_back)
 }
 
 /// Branches for existing commits (oldest first), by evidence: for the resplit board and the
 /// sidebar hint.
-pub fn suggest_branches(repo: &Path, commits: &[String]) -> Result<Vec<BranchSuggestion>, String> {
-    placement::suggest_branches(repo, commits)
+pub fn suggest_branches(ctx: &RepoCtx, commits: &[String]) -> Result<Vec<BranchSuggestion>, String> {
+    placement::suggest_branches(ctx, commits)
 }

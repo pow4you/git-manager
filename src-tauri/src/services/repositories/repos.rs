@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
+use crate::core::repo_ctx::RepoCtx;
 use crate::git;
 
 /// One repository in the switcher.
@@ -56,7 +57,7 @@ pub fn add(app: &AppHandle, folder: &str) -> Result<Vec<RepoEntry>, String> {
 
 /// `add`, also returning the entry for the folder.
 pub fn add_entry(app: &AppHandle, folder: &str) -> Result<(Vec<RepoEntry>, RepoEntry), String> {
-    let top = git::run(Path::new(folder), &["rev-parse", "--show-toplevel"])
+    let top = RepoCtx::open(folder).run(&["rev-parse", "--show-toplevel"])
         .map_err(|e| not_added(folder, &e))?;
     let top = top.trim().to_string();
     let name = Path::new(&top)

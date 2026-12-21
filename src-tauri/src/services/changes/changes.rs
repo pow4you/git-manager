@@ -7,11 +7,10 @@
 //! must match the index is left untouched, so the original hunk positions stay valid.
 
 use std::collections::HashSet;
-use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::git;
+use crate::core::repo_ctx::RepoCtx;
 use crate::numstat::{self, LineCount};
 
 /// Above this many diff lines the UI shows a notice instead of the hunks.
@@ -40,9 +39,8 @@ pub struct FileStatus {
 }
 
 /// The changed files (`git status --porcelain=v2`), untracked ones included.
-pub fn status(repo: &Path) -> Result<Vec<FileStatus>, String> {
-    let out = git::run(
-        repo,
+pub fn status(ctx: &RepoCtx) -> Result<Vec<FileStatus>, String> {
+    let out = ctx.run(
         &["status", "--porcelain=v2", "-z", "--untracked-files=all"],
     )?;
     let mut records = out.split('\0').filter(|r| !r.is_empty());
@@ -102,15 +100,15 @@ pub fn status(repo: &Path) -> Result<Vec<FileStatus>, String> {
             lines: None,
         });
     }
-    add_line_counts(repo, &mut files);
+    add_line_counts(ctx, &mut files);
     files.sort_by_key(|f| f.path.to_lowercase());
     Ok(files)
 }
 
 /// Fills `lines` from the staged and unstaged numstat; untracked files are counted from disk.
-fn add_line_counts(repo: &Path, files: &mut [FileStatus]) {
+fn add_line_counts(ctx: &RepoCtx, files: &mut [FileStatus]) {
     let stat = |args: &[&str]| {
-        git::try_run(repo, args)
+        ctx.try_run(args)
             .map(|o| numstat::parse(&o))
             .unwrap_or_default()
     };
@@ -118,7 +116,7 @@ fn add_line_counts(repo: &Path, files: &mut [FileStatus]) {
     let unstaged = stat(&["diff", "--numstat", "-z", "--no-ext-diff"]);
     for f in files.iter_mut() {
         f.lines = if f.untracked {
-            Some(numstat::untracked(&repo.join(&f.path), MAX_LINES as u32))
+            Some(numstat::untracked(&ctx.path().join(&f.path), MAX_LINES as u32))
         } else {
             match (staged.get(&f.path), unstaged.get(&f.path)) {
                 (None, None) => None,
@@ -150,12 +148,12 @@ pub struct CommitFileDiff {
 
 /// The diff of one file of a commit against its parent (`old_path` for renames).
 pub fn commit_file_diff(
-    repo: &Path,
+    ctx: &RepoCtx,
     hash: &str,
     path: &str,
     old_path: Option<&str>,
 ) -> Result<CommitFileDiff, String> {
-    let line = git::run(repo, &["rev-list", "--parents", "-n", "1", hash, "--"])?;
+    let line = ctx.run(&["rev-list", "--parents", "-n", "1", hash, "--"])?;
     let parents: Vec<&str> = line.split_whitespace().skip(1).collect();
     let mut paths = vec![path];
     if let Some(old) = old_path.filter(|o| *o != path) {
@@ -176,9 +174,9 @@ pub fn commit_file_diff(
     };
     args.push("--");
     args.extend(paths.iter().copied());
-    let mut raw = git::run_raw(repo, &args)?;
+    let mut raw = ctx.run_raw(&args)?;
     // A stash keeps its untracked files in a third parent, which has no parent of its own.
-    if raw.is_empty() && parents.len() == 3 && crate::graph::is_stash(repo, hash) {
+    if raw.is_empty() && parents.len() == 3 && crate::graph::is_stash(ctx, hash) {
         let mut untracked = vec![
             "diff-tree",
             "-p",
@@ -191,7 +189,7 @@ pub fn commit_file_diff(
             "--",
         ];
         untracked.extend(paths.iter().copied());
-        raw = git::run_raw(repo, &untracked)?;
+        raw = ctx.run_raw(&untracked)?;
     }
     let (section, text) = match String::from_utf8(raw) {
         Ok(t) => (parse_diff(&t), true),
@@ -417,8 +415,8 @@ fn diff_args(cached: bool, path: &str) -> Vec<&str> {
 }
 
 /// Diff text for one side; `None` when the output is not valid UTF-8.
-fn diff_text(repo: &Path, cached: bool, path: &str) -> Result<Option<String>, String> {
-    let raw = git::run_raw(repo, &diff_args(cached, path))?;
+fn diff_text(ctx: &RepoCtx, cached: bool, path: &str) -> Result<Option<String>, String> {
+    let raw = ctx.run_raw(&diff_args(cached, path))?;
     Ok(String::from_utf8(raw).ok())
 }
 
@@ -433,8 +431,8 @@ fn count_header(start: u32, count: u32) -> String {
 
 /// An untracked file shown as one all-added hunk, laid out the way `git diff` would show it
 /// after `git add -N`, so selections made on it map onto git's hunk.
-fn untracked_section(repo: &Path, path: &str) -> Result<(Section, bool), String> {
-    let bytes = std::fs::read(repo.join(path)).map_err(|e| format!("Cannot read {path}: {e}"))?;
+fn untracked_section(ctx: &RepoCtx, path: &str) -> Result<(Section, bool), String> {
+    let bytes = std::fs::read(ctx.path().join(path)).map_err(|e| format!("Cannot read {path}: {e}"))?;
     let mut section = Section::default();
     if bytes.iter().take(8000).any(|&b| b == 0) {
         section.binary = true;
@@ -477,12 +475,12 @@ fn untracked_section(repo: &Path, path: &str) -> Result<(Section, bool), String>
 }
 
 /// The staged and unstaged diffs of one file; untracked files diff against nothing.
-pub fn file_diff(repo: &Path, path: &str, untracked: bool) -> Result<FileDiff, String> {
+pub fn file_diff(ctx: &RepoCtx, path: &str, untracked: bool) -> Result<FileDiff, String> {
     let mut line_staging = true;
     let staged = if untracked {
         Section::default()
     } else {
-        match diff_text(repo, true, path)? {
+        match diff_text(ctx, true, path)? {
             Some(t) => parse_diff(&t),
             None => {
                 line_staging = false;
@@ -491,11 +489,11 @@ pub fn file_diff(repo: &Path, path: &str, untracked: bool) -> Result<FileDiff, S
         }
     };
     let unstaged = if untracked {
-        let (s, ok) = untracked_section(repo, path)?;
+        let (s, ok) = untracked_section(ctx, path)?;
         line_staging &= ok;
         s
     } else {
-        match diff_text(repo, false, path)? {
+        match diff_text(ctx, false, path)? {
             Some(t) => parse_diff(&t),
             None => {
                 line_staging = false;
@@ -651,7 +649,7 @@ pub fn build_patch(
 
 /// Stage (`section == "unstaged"`) or unstage (`section == "staged"`) the selected lines.
 pub fn apply_lines(
-    repo: &Path,
+    ctx: &RepoCtx,
     path: &str,
     untracked: bool,
     section: &str,
@@ -665,10 +663,10 @@ pub fn apply_lines(
     // New files need an index entry before parts of them can be staged.
     let intent_to_add = untracked && !reverse;
     if intent_to_add {
-        git::run(repo, &["add", "-N", "--", path])?;
+        ctx.run(&["add", "-N", "--", path])?;
     }
     let result = (|| {
-        let text = diff_text(repo, reverse, path)?
+        let text = diff_text(ctx, reverse, path)?
             .ok_or("This file is not UTF-8 text; stage it as a whole")?;
         let parsed = parse_diff(&text);
         if parsed.binary {
@@ -692,58 +690,57 @@ pub fn apply_lines(
             args.push("-R");
         }
         args.push("-");
-        git::run_with_input(repo, &args, patch.as_bytes()).map(|_| ())
+        ctx.run_with_input(&args, patch.as_bytes()).map(|_| ())
     })();
     if result.is_err() && intent_to_add {
-        let _ = git::run(repo, &["reset", "-q", "--", path]);
+        let _ = ctx.run(&["reset", "-q", "--", path]);
     }
     result
 }
 
 /// Stage whole files. A path that is in neither the work tree nor the index is a deletion that
 /// is staged already; `git add` would fail on it ("pathspec did not match"), so it is skipped.
-pub fn stage_files(repo: &Path, paths: &[String]) -> Result<(), String> {
+pub fn stage_files(ctx: &RepoCtx, paths: &[String]) -> Result<(), String> {
     if paths.is_empty() {
         return Ok(());
     }
     let mut ls = vec!["ls-files", "-z", "--"];
     ls.extend(paths.iter().map(String::as_str));
-    let listed = git::run(repo, &ls)?;
+    let listed = ctx.run(&ls)?;
     let in_index: std::collections::HashSet<&str> = listed.split('\0').filter(|p| !p.is_empty()).collect();
     let paths: Vec<&str> = paths
         .iter()
         .map(String::as_str)
-        .filter(|p| in_index.contains(p) || repo.join(p).symlink_metadata().is_ok())
+        .filter(|p| in_index.contains(p) || ctx.path().join(p).symlink_metadata().is_ok())
         .collect();
     if paths.is_empty() {
         return Ok(());
     }
     let mut args = vec!["add", "-A", "--"];
     args.extend(paths);
-    git::run(repo, &args).map(|_| ())
+    ctx.run(&args).map(|_| ())
 }
 
 /// Unstage whole files (`git reset -q -- <paths>`).
-pub fn unstage_files(repo: &Path, paths: &[String]) -> Result<(), String> {
+pub fn unstage_files(ctx: &RepoCtx, paths: &[String]) -> Result<(), String> {
     if paths.is_empty() {
         return Ok(());
     }
     let mut args = vec!["reset", "-q", "--"];
     args.extend(paths.iter().map(String::as_str));
-    git::run(repo, &args).map(|_| ())
+    ctx.run(&args).map(|_| ())
 }
 
 /// Commit the index. Returns the new commit's hash.
-pub fn commit(repo: &Path, message: &str) -> Result<String, String> {
+pub fn commit(ctx: &RepoCtx, message: &str) -> Result<String, String> {
     if message.trim().is_empty() {
         return Err("Write a commit message first".into());
     }
-    git::run_with_input(
-        repo,
+    ctx.run_with_input(
         &["commit", "--cleanup=strip", "-F", "-"],
         message.as_bytes(),
     )?;
-    git::run(repo, &["rev-parse", "HEAD"]).map(|h| h.trim().to_string())
+    ctx.run(&["rev-parse", "HEAD"]).map(|h| h.trim().to_string())
 }
 
 #[cfg(test)]

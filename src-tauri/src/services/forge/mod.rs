@@ -27,8 +27,7 @@ use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
 
-use crate::git;
-use crate::git::rev;
+use crate::core::repo_ctx::RepoCtx;
 use crate::repo_state::ensure_idle;
 
 pub use auth::{interactive, sign_in, sign_in_again};
@@ -202,8 +201,8 @@ pub fn parse_remote(url: &str) -> Option<(Host, String, String)> {
 }
 
 /// The forge repository behind `origin`, or behind the first remote on a known host.
-pub fn repo_of(repo: &Path) -> Option<ForgeRepo> {
-    let remotes = git::try_run(repo, &["remote"])?;
+pub fn repo_of(ctx: &RepoCtx) -> Option<ForgeRepo> {
+    let remotes = ctx.try_run(&["remote"])?;
     let mut names: Vec<&str> = remotes
         .lines()
         .map(str::trim)
@@ -212,11 +211,11 @@ pub fn repo_of(repo: &Path) -> Option<ForgeRepo> {
     names.sort_by_key(|n| *n != "origin");
     names.into_iter().find_map(|remote| {
         // The URL as git uses it (after `insteadOf` rewrites), else as configured.
-        let (host, owner, name) = git::try_run(repo, &["remote", "get-url", remote])
+        let (host, owner, name) = ctx.try_run(&["remote", "get-url", remote])
             .and_then(|url| parse_remote(&url))
             .or_else(|| {
                 let key = format!("remote.{remote}.url");
-                parse_remote(&git::try_run(repo, &["config", "--get", &key])?)
+                parse_remote(&ctx.try_run(&["config", "--get", &key])?)
             })?;
         Some(ForgeRepo {
             web_url: format!("https://{}/{owner}/{name}", host.name),
@@ -230,8 +229,8 @@ pub fn repo_of(repo: &Path) -> Option<ForgeRepo> {
 }
 
 /// The host whose account a repository uses: its forge's, else github.com.
-pub fn account_host(repo: &Path) -> Host {
-    repo_of(repo)
+pub fn account_host(ctx: &RepoCtx) -> Host {
+    repo_of(ctx)
         .map(|r| r.host())
         .unwrap_or_else(Host::github_com)
 }
@@ -389,7 +388,7 @@ const MAX_CHECKED: usize = 20;
 
 /// Branches (on the forge remote) whose checks are shown: the default branch, branches with an
 /// open request, and the remote branch of every local branch.
-fn checked_branches(repo: &Path, fr: &ForgeRepo, prs: &[PullRequest]) -> Vec<(String, String)> {
+fn checked_branches(ctx: &RepoCtx, fr: &ForgeRepo, prs: &[PullRequest]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     let mut seen = HashSet::new();
     let mut add = |branch: &str, sha: Option<String>| {
@@ -400,10 +399,10 @@ fn checked_branches(repo: &Path, fr: &ForgeRepo, prs: &[PullRequest]) -> Vec<(St
         }
     };
     let prefix = format!("refs/remotes/{}/", fr.remote);
-    if let Some(head) = git::try_run(repo, &["symbolic-ref", "--quiet", &format!("{prefix}HEAD")])
+    if let Some(head) = ctx.try_run(&["symbolic-ref", "--quiet", &format!("{prefix}HEAD")])
         && let Some(b) = head.trim().strip_prefix(&prefix)
     {
-        add(b, rev(repo, &format!("{prefix}{b}")));
+        add(b, ctx.rev(&format!("{prefix}{b}")));
     }
     for pr in prs {
         // A fork's branch name may match one of ours; its checks are found by commit.
@@ -414,13 +413,12 @@ fn checked_branches(repo: &Path, fr: &ForgeRepo, prs: &[PullRequest]) -> Vec<(St
         };
         add(&key, Some(pr.head_sha.clone()));
     }
-    let locals = git::try_run(
-        repo,
+    let locals = ctx.try_run(
         &["for-each-ref", "--format=%(refname:short)", "refs/heads/"],
     )
     .unwrap_or_default();
     for b in locals.lines().map(str::trim).filter(|l| !l.is_empty()) {
-        add(b, rev(repo, &format!("{prefix}{b}")));
+        add(b, ctx.rev(&format!("{prefix}{b}")));
     }
     out.truncate(MAX_CHECKED);
     out
@@ -428,25 +426,25 @@ fn checked_branches(repo: &Path, fr: &ForgeRepo, prs: &[PullRequest]) -> Vec<(St
 
 /// The repository's forge state. Never fails: errors go into [`ForgeStatus::error`]. With a
 /// cache folder, a good answer is saved there, and a failed one shows the last saved state.
-pub fn status(repo: &Path, cache_dir: Option<&Path>) -> ForgeStatus {
-    let Some(fr) = repo_of(repo) else {
+pub fn status(ctx: &RepoCtx, cache_dir: Option<&Path>) -> ForgeStatus {
+    let Some(fr) = repo_of(ctx) else {
         return ForgeStatus::default();
     };
     let mut st = ForgeStatus {
-        login: auth::login_of(repo, &fr.host()),
+        login: auth::login_of(ctx, &fr.host()),
         repo: Some(fr.clone()),
         ..Default::default()
     };
-    match load_remote_state(repo, &fr, &mut st) {
+    match load_remote_state(ctx, &fr, &mut st) {
         Ok(()) => {
             st.fetched_at = Some(cache::now());
             if let Some(dir) = cache_dir {
-                cache::save(dir, repo, &st);
+                cache::save(dir, ctx.path(), &st);
             }
         }
         Err(e) => {
             st.error = Some(e);
-            if let Some(old) = cache_dir.and_then(|d| cache::load(d, repo))
+            if let Some(old) = cache_dir.and_then(|d| cache::load(d, ctx.path()))
                 && old.repo.as_ref() == Some(&fr)
             {
                 st.prs = old.prs;
@@ -463,8 +461,8 @@ pub fn status(repo: &Path, cache_dir: Option<&Path>) -> ForgeStatus {
 }
 
 /// Load default branch, open requests and their checks into `st`.
-fn load_remote_state(repo: &Path, fr: &ForgeRepo, st: &mut ForgeStatus) -> Result<(), String> {
-    let client = Client::for_repo(repo, fr)?;
+fn load_remote_state(ctx: &RepoCtx, fr: &ForgeRepo, st: &mut ForgeStatus) -> Result<(), String> {
+    let client = Client::for_repo(ctx, fr)?;
     // For the default branch detection when origin/HEAD is not set (repositories that were pushed
     // rather than cloned). Not fatal: requests and checks still load without it.
     let default = match fr.kind {
@@ -472,14 +470,14 @@ fn load_remote_state(repo: &Path, fr: &ForgeRepo, st: &mut ForgeStatus) -> Resul
         Kind::Gitlab => gitlab::default_branch(&client, fr),
     };
     if let Ok(Some(b)) = default {
-        crate::branching::remember_github_default(repo, &b);
+        crate::branching::remember_github_default(ctx, &b);
         st.default_branch = Some(b);
     }
     st.prs = match fr.kind {
         Kind::Github => github::open_requests(&client, fr)?,
         Kind::Gitlab => gitlab::open_requests(&client, fr)?,
     };
-    for (branch, sha) in checked_branches(repo, fr, &st.prs) {
+    for (branch, sha) in checked_branches(ctx, fr, &st.prs) {
         let checks = match fr.kind {
             Kind::Github => github::checks(&client, fr, &sha)?,
             Kind::Gitlab => gitlab::checks(&client, fr, &sha)?,
@@ -491,16 +489,16 @@ fn load_remote_state(repo: &Path, fr: &ForgeRepo, st: &mut ForgeStatus) -> Resul
         });
     }
     requests::add_reviews(&client, fr, &mut st.prs);
-    requests::forget_closed(repo, fr, &st.prs);
+    requests::forget_closed(ctx, fr, &st.prs);
     // Pipelines and releases are extras: when they fail (Actions or CI turned off, no access),
     // requests and checks still show.
     let mut problems = Vec::new();
     let prefix = format!("refs/remotes/{}/", fr.remote);
     let default = st.default_branch.clone().or_else(|| {
-        git::try_run(repo, &["symbolic-ref", "--quiet", &format!("{prefix}HEAD")])
+        ctx.try_run(&["symbolic-ref", "--quiet", &format!("{prefix}HEAD")])
             .and_then(|h| h.trim().strip_prefix(&prefix).map(str::to_string))
     });
-    let branches = pipelines::branches(repo, default.as_deref());
+    let branches = pipelines::branches(ctx, default.as_deref());
     match pipelines::load(&client, fr, &branches) {
         Ok(list) => st.pipelines = list,
         Err(e) => problems.push(e),
@@ -516,9 +514,9 @@ fn load_remote_state(repo: &Path, fr: &ForgeRepo, st: &mut ForgeStatus) -> Resul
 }
 
 /// The forge repository and a signed-in client for it, for an action the user asked for.
-pub(crate) fn connect(repo: &Path) -> Result<(ForgeRepo, Client), String> {
-    let fr = repo_of(repo).ok_or(NO_FORGE)?;
-    let client = Client::for_repo(repo, &fr)?;
+pub(crate) fn connect(ctx: &RepoCtx) -> Result<(ForgeRepo, Client), String> {
+    let fr = repo_of(ctx).ok_or(NO_FORGE)?;
+    let client = Client::for_repo(ctx, &fr)?;
     Ok((fr, client))
 }
 
@@ -532,21 +530,20 @@ pub(crate) fn bullet_list(subjects: &[&str]) -> String {
 }
 
 /// Push a local branch to the forge remote and set it as upstream. Never forces.
-pub fn push(repo: &Path, branch: &str) -> Result<String, String> {
-    ensure_idle(repo)?;
-    let remote = repo_of(repo)
+pub fn push(ctx: &RepoCtx, branch: &str) -> Result<String, String> {
+    ensure_idle(ctx)?;
+    let remote = repo_of(ctx)
         .map(|g| g.remote)
         .or_else(|| {
-            git::try_run(
-                repo,
+            ctx.try_run(
                 &["config", "--get", &format!("branch.{branch}.remote")],
             )
             .map(|s| s.trim().to_string())
         })
         .unwrap_or_else(|| "origin".into());
-    rev(repo, &format!("refs/heads/{branch}")).ok_or(format!("{branch} is not a local branch."))?;
+    ctx.rev(&format!("refs/heads/{branch}")).ok_or(format!("{branch} is not a local branch."))?;
     let spec = format!("refs/heads/{branch}:refs/heads/{branch}");
-    git::run_env(repo, &["push", "--set-upstream", &remote, &spec], &[])?;
+    ctx.run_env(&["push", "--set-upstream", &remote, &spec], &[])?;
     Ok(format!("Pushed {branch} to {remote}."))
 }
 
@@ -572,19 +569,18 @@ pub struct PrDraft {
 const NO_FORGE: &str = "This repository has no GitHub or GitLab remote.";
 
 /// Suggested title and body for a request from `head` into `base`, and what still needs pushing.
-pub fn pr_draft(repo: &Path, head: &str, base: &str) -> Result<PrDraft, String> {
-    let fr = repo_of(repo).ok_or(NO_FORGE)?;
+pub fn pr_draft(ctx: &RepoCtx, head: &str, base: &str) -> Result<PrDraft, String> {
+    let fr = repo_of(ctx).ok_or(NO_FORGE)?;
     let local = format!("refs/heads/{head}");
-    rev(repo, &local).ok_or(format!("{head} is not a local branch."))?;
+    ctx.rev(&local).ok_or(format!("{head} is not a local branch."))?;
     let remote_head = format!("refs/remotes/{}/{head}", fr.remote);
     let remote_base = format!("refs/remotes/{}/{base}", fr.remote);
-    let base_ref = if rev(repo, &remote_base).is_some() {
+    let base_ref = if ctx.rev(&remote_base).is_some() {
         remote_base
     } else {
         format!("refs/heads/{base}")
     };
-    let log = git::run(
-        repo,
+    let log = ctx.run(
         &[
             "log",
             "--reverse",
@@ -594,14 +590,14 @@ pub fn pr_draft(repo: &Path, head: &str, base: &str) -> Result<PrDraft, String> 
         ],
     )?;
     let subjects: Vec<&str> = log.lines().filter(|l| !l.trim().is_empty()).collect();
-    let on_remote = rev(repo, &remote_head).is_some();
+    let on_remote = ctx.rev(&remote_head).is_some();
     let range = if on_remote {
         format!("{remote_head}..{local}")
     } else {
         format!("{base_ref}..{local}")
     };
     let count = |r: &str| -> usize {
-        git::try_run(repo, &["rev-list", "--count", r])
+        ctx.try_run(&["rev-list", "--count", r])
             .and_then(|s| s.trim().parse().ok())
             .unwrap_or(0)
     };
@@ -631,26 +627,26 @@ pub fn pr_draft(repo: &Path, head: &str, base: &str) -> Result<PrDraft, String> 
 
 /// Open a pull or merge request for a branch that is already pushed.
 pub fn create_request(
-    repo: &Path,
+    ctx: &RepoCtx,
     head: &str,
     base: &str,
     title: &str,
     body: &str,
     draft: bool,
 ) -> Result<PullRequest, String> {
-    let fr = repo_of(repo).ok_or(NO_FORGE)?;
+    let fr = repo_of(ctx).ok_or(NO_FORGE)?;
     if title.trim().is_empty() {
         return Err("Give the request a title.".into());
     }
-    let local = rev(repo, &format!("refs/heads/{head}"));
-    let remote = rev(repo, &format!("refs/remotes/{}/{head}", fr.remote));
+    let local = ctx.rev(&format!("refs/heads/{head}"));
+    let remote = ctx.rev(&format!("refs/remotes/{}/{head}", fr.remote));
     if remote.is_none() || local != remote {
         return Err(format!(
             "Push {head} first: {} does not have its latest commit.",
             fr.remote
         ));
     }
-    let client = Client::for_repo(repo, &fr)?;
+    let client = Client::for_repo(ctx, &fr)?;
     let new = NewRequest {
         head,
         base,
@@ -729,9 +725,9 @@ pub struct RemoteRepo {
 
 /// About how big the repository behind `repo`'s forge remote is in full, in bytes; None when
 /// it has no forge remote, the forge cannot be reached or does not say.
-pub fn repo_size(repo: &Path) -> Option<u64> {
-    let fr = repo_of(repo)?;
-    let client = Client::for_repo(repo, &fr).ok()?;
+pub fn repo_size(ctx: &RepoCtx) -> Option<u64> {
+    let fr = repo_of(ctx)?;
+    let client = Client::for_repo(ctx, &fr).ok()?;
     match fr.kind {
         Kind::Github => github::repo_size(&client, &fr),
         Kind::Gitlab => gitlab::repo_size(&client, &fr),

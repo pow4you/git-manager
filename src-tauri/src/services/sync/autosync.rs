@@ -10,10 +10,9 @@
 //! `FETCH_HEAD`, starts no auto-maintenance, and never opens a credential prompt.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::sync::Mutex;
 
-use crate::git;
+use crate::core::repo_ctx::RepoCtx;
 use crate::repo_state::{git_path, kind_in_progress};
 
 /// Held by every fetch the app runs, so two never write the same refs at once. Fetches the user
@@ -30,8 +29,8 @@ pub fn exclusive<T>(f: impl FnOnce() -> T) -> T {
 /// but must not open a sign-in window.
 const QUIET: &[(&str, &str)] = &[("GCM_INTERACTIVE", "never")];
 
-fn remotes(repo: &Path) -> Vec<String> {
-    git::try_run(repo, &["remote"])
+fn remotes(ctx: &RepoCtx) -> Vec<String> {
+    ctx.try_run(&["remote"])
         .map(|s| {
             s.lines()
                 .map(str::trim)
@@ -43,8 +42,8 @@ fn remotes(repo: &Path) -> Vec<String> {
 }
 
 /// Branch tips as `refs/remotes/<remote>/...` would hold them, from `git ls-remote --heads`.
-fn remote_heads(repo: &Path, remote: &str) -> Result<BTreeMap<String, String>, String> {
-    let out = git::run_env(repo, &["ls-remote", "--heads", remote], QUIET)?;
+fn remote_heads(ctx: &RepoCtx, remote: &str) -> Result<BTreeMap<String, String>, String> {
+    let out = ctx.run_env(&["ls-remote", "--heads", remote], QUIET)?;
     Ok(out
         .lines()
         .filter_map(|l| {
@@ -59,10 +58,9 @@ fn remote_heads(repo: &Path, remote: &str) -> Result<BTreeMap<String, String>, S
 }
 
 /// What `refs/remotes/<remote>/*` holds now, without the symbolic `HEAD`.
-fn tracking(repo: &Path, remote: &str) -> BTreeMap<String, String> {
+fn tracking(ctx: &RepoCtx, remote: &str) -> BTreeMap<String, String> {
     let prefix = format!("refs/remotes/{remote}/");
-    git::try_run(
-        repo,
+    ctx.try_run(
         &["for-each-ref", "--format=%(refname) %(objectname)", &prefix],
     )
     .unwrap_or_default()
@@ -75,17 +73,16 @@ fn tracking(repo: &Path, remote: &str) -> BTreeMap<String, String> {
 
 /// True when a fetch of `remote` would change its remote-tracking branches. A remote that cannot
 /// be reached counts as unchanged; the next check tries again.
-fn remote_moved(repo: &Path, remote: &str) -> bool {
-    match remote_heads(repo, remote) {
-        Ok(theirs) => theirs != tracking(repo, remote),
+fn remote_moved(ctx: &RepoCtx, remote: &str) -> bool {
+    match remote_heads(ctx, remote) {
+        Ok(theirs) => theirs != tracking(ctx, remote),
         Err(_) => false,
     }
 }
 
 /// Everything under `refs/remotes`, to tell whether a fetch changed anything.
-fn all_tracking(repo: &Path) -> String {
-    git::try_run(
-        repo,
+fn all_tracking(ctx: &RepoCtx) -> String {
+    ctx.try_run(
         &[
             "for-each-ref",
             "--format=%(refname) %(objectname)",
@@ -96,13 +93,13 @@ fn all_tracking(repo: &Path) -> String {
 }
 
 /// Why a background fetch should not run now, if it should not.
-fn busy(repo: &Path) -> Option<&'static str> {
-    match kind_in_progress(repo) {
+fn busy(ctx: &RepoCtx) -> Option<&'static str> {
+    match kind_in_progress(ctx) {
         Ok("none") => {}
         Ok(_) => return Some("an operation is in progress"),
         Err(_) => return Some("not a repository"),
     }
-    if git_path(repo, "index.lock")
+    if git_path(ctx, "index.lock")
         .map(|p| p.exists())
         .unwrap_or(true)
     {
@@ -126,32 +123,32 @@ fn fetch_args(remote: &str) -> [&str; 6] {
 /// Fetches in the background. With `full`, every remote is fetched; otherwise only remotes whose
 /// branch tips moved, after a quick `ls-remote`. Returns true when a remote-tracking branch
 /// changed, so the caller reloads. Skips quietly (false) when it would get in the way.
-pub fn background_fetch(repo: &Path, full: bool) -> Result<bool, String> {
+pub fn background_fetch(ctx: &RepoCtx, full: bool) -> Result<bool, String> {
     let Ok(_guard) = FETCH.try_lock() else {
         return Ok(false);
     };
-    if busy(repo).is_some() {
+    if busy(ctx).is_some() {
         return Ok(false);
     }
-    let targets: Vec<String> = remotes(repo)
+    let targets: Vec<String> = remotes(ctx)
         .into_iter()
-        .filter(|r| full || remote_moved(repo, r))
+        .filter(|r| full || remote_moved(ctx, r))
         .collect();
     if targets.is_empty() {
         return Ok(false);
     }
-    let before = all_tracking(repo);
+    let before = all_tracking(ctx);
     let mut errors = Vec::new();
     for remote in &targets {
         // Something may have started since the check; leave it alone.
-        if busy(repo).is_some() {
+        if busy(ctx).is_some() {
             break;
         }
-        if let Err(e) = git::run_env(repo, &fetch_args(remote), QUIET) {
+        if let Err(e) = ctx.run_env(&fetch_args(remote), QUIET) {
             errors.push(format!("{remote}: {e}"));
         }
     }
-    let changed = all_tracking(repo) != before;
+    let changed = all_tracking(ctx) != before;
     if !changed && errors.len() == targets.len() {
         return Err(errors.join("\n"));
     }
@@ -161,6 +158,7 @@ pub fn background_fetch(repo: &Path, full: bool) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
     use crate::test_git::sh;
     use std::path::PathBuf;
 
@@ -230,28 +228,30 @@ mod tests {
     fn quick_check_fetches_only_when_the_remote_moved() {
         let _serial = serial();
         let (_hub, other, work) = setup("moved");
-        assert!(!background_fetch(&work, false).unwrap(), "nothing new yet");
+        let ctx = RepoCtx::open(&work);
+        assert!(!background_fetch(&ctx, false).unwrap(), "nothing new yet");
 
         commit(&other, "merged on GitHub");
         sh(&other, &["push", "-q", "origin", "main"]);
-        assert!(background_fetch(&work, false).unwrap());
+        assert!(background_fetch(&ctx, false).unwrap());
         assert_eq!(
             sh(&work, &["rev-parse", "origin/main"]),
             sh(&other, &["rev-parse", "HEAD"])
         );
         // No FETCH_HEAD from a background fetch.
-        assert!(!git_path(&work, "FETCH_HEAD").unwrap().exists());
-        assert!(!background_fetch(&work, false).unwrap());
+        assert!(!git_path(&ctx, "FETCH_HEAD").unwrap().exists());
+        assert!(!background_fetch(&ctx, false).unwrap());
     }
 
     #[test]
     fn a_deleted_remote_branch_counts_as_a_change() {
         let _serial = serial();
         let (_hub, other, work) = setup("deleted");
+        let ctx = RepoCtx::open(&work);
         sh(&other, &["push", "-q", "origin", "main:feature"]);
-        assert!(background_fetch(&work, false).unwrap());
+        assert!(background_fetch(&ctx, false).unwrap());
         sh(&other, &["push", "-q", "origin", "--delete", "feature"]);
-        assert!(background_fetch(&work, false).unwrap());
+        assert!(background_fetch(&ctx, false).unwrap());
         assert_eq!(sh(&work, &["branch", "-r", "--list", "origin/feature"]), "");
     }
 
@@ -259,30 +259,32 @@ mod tests {
     fn skips_while_an_operation_or_a_lock_is_in_the_way() {
         let _serial = serial();
         let (_hub, other, work) = setup("busy");
+        let ctx = RepoCtx::open(&work);
         commit(&other, "new");
         sh(&other, &["push", "-q", "origin", "main"]);
 
-        let lock = git_path(&work, "index.lock").unwrap();
+        let lock = git_path(&ctx, "index.lock").unwrap();
         std::fs::write(&lock, "").unwrap();
-        assert!(!background_fetch(&work, true).unwrap());
+        assert!(!background_fetch(&ctx, true).unwrap());
         std::fs::remove_file(&lock).unwrap();
 
-        let merge_head = git_path(&work, "MERGE_HEAD").unwrap();
+        let merge_head = git_path(&ctx, "MERGE_HEAD").unwrap();
         std::fs::write(&merge_head, sh(&work, &["rev-parse", "HEAD"])).unwrap();
-        assert!(!background_fetch(&work, true).unwrap());
+        assert!(!background_fetch(&ctx, true).unwrap());
         std::fs::remove_file(&merge_head).unwrap();
 
-        assert!(background_fetch(&work, true).unwrap());
+        assert!(background_fetch(&ctx, true).unwrap());
     }
 
     #[test]
     fn skips_while_another_fetch_runs() {
         let _serial = serial();
         let (_hub, other, work) = setup("concurrent");
+        let ctx = RepoCtx::open(&work);
         commit(&other, "new");
         sh(&other, &["push", "-q", "origin", "main"]);
-        let skipped = exclusive(|| background_fetch(&work, true).unwrap());
+        let skipped = exclusive(|| background_fetch(&ctx, true).unwrap());
         assert!(!skipped);
-        assert!(background_fetch(&work, true).unwrap());
+        assert!(background_fetch(&ctx, true).unwrap());
     }
 }

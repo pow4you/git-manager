@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
+use crate::core::repo_ctx::RepoCtx;
 use crate::git;
 
 /// How long a newest version read from GitHub counts as current.
@@ -113,13 +114,13 @@ pub fn newer(latest: &str, installed: &str) -> bool {
 
 /// `git --version` without the words: `2.47.1.windows.2`.
 fn git_version() -> Option<String> {
-    let out = git::run(&std::env::temp_dir(), &["--version"]).ok()?;
+    let out = RepoCtx::open(std::env::temp_dir()).run(&["--version"]).ok()?;
     Some(out.trim().trim_start_matches("git version ").to_string())
 }
 
 /// `git credential-manager --version` without build metadata: `2.6.1`.
 fn gcm_version() -> Option<String> {
-    let out = git::run(&std::env::temp_dir(), &["credential-manager", "--version"]).ok()?;
+    let out = RepoCtx::open(std::env::temp_dir()).run(&["credential-manager", "--version"]).ok()?;
     let v = out.lines().next()?.trim();
     let v = v.split('+').next().unwrap_or(v).trim();
     (!v.is_empty()).then(|| v.to_string())

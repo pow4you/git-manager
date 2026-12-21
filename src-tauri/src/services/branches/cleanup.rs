@@ -1,11 +1,10 @@
 //! Branch cleanup: find merged and stale branches, delete them, restore them on request.
 
-use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::core::repo_ctx::RepoCtx;
 use crate::branches;
-use crate::git;
 
 /// A branch to delete or restore, as Clean up names it.
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -61,8 +60,8 @@ pub struct Candidates {
 
 /// Local and remote branches that are merged into the default branch, or have had no
 /// commits since `stale_days` before `now` (unix seconds).
-pub fn candidates(repo: &Path, stale_days: i64, now: i64) -> Result<Candidates, String> {
-    let info = branches::list(repo)?;
+pub fn candidates(ctx: &RepoCtx, stale_days: i64, now: i64) -> Result<Candidates, String> {
+    let info = branches::list(ctx)?;
     let default = info.default_branch.clone();
     let default_names: Vec<String> = default
         .iter()
@@ -118,11 +117,11 @@ pub fn candidates(repo: &Path, stale_days: i64, now: i64) -> Result<Candidates, 
 
 /// Delete one branch, refusing when its tip moved since the user saw it. A local branch must
 /// be merged into the default branch; a remote one is deleted with a leased `git push --delete`.
-fn delete_one(repo: &Path, t: &Target) -> Result<String, String> {
+fn delete_one(ctx: &RepoCtx, t: &Target) -> Result<String, String> {
     match (&*t.kind, &t.remote) {
         ("local", _) => {
             let full = format!("refs/heads/{}", t.branch);
-            let tip = git::rev(repo, &full).ok_or("Branch no longer exists")?;
+            let tip = ctx.rev(&full).ok_or("Branch no longer exists")?;
             if tip != t.hash {
                 return Err(
                     "Branch has new commits since the list was loaded; refresh first".into(),
@@ -130,7 +129,7 @@ fn delete_one(repo: &Path, t: &Target) -> Result<String, String> {
             }
             // `git branch -d` only checks against HEAD or the upstream, so check the default
             // branch ourselves and then delete with -D.
-            let info = branches::list(repo)?;
+            let info = branches::list(ctx)?;
             let bases: Vec<String> = info
                 .default_branch
                 .iter()
@@ -142,13 +141,13 @@ fn delete_one(repo: &Path, t: &Target) -> Result<String, String> {
                 )
                 .collect();
             let merged = bases.iter().any(|base| {
-                git::is_ancestor(repo, &t.hash, base).unwrap_or(false)
+                ctx.is_ancestor(&t.hash, base).unwrap_or(false)
             });
             if !merged {
                 return Err("Not merged into the default branch; not deleting".into());
             }
-            git::run(repo, &["branch", "-D", &t.branch])?;
-            let _ = crate::archive::keep_branch(repo, &t.branch, &t.hash, None);
+            ctx.run(&["branch", "-D", &t.branch])?;
+            let _ = crate::archive::keep_branch(ctx, &t.branch, &t.hash, None);
             Ok(format!(
                 "Deleted {} (was {})",
                 t.branch,
@@ -158,8 +157,8 @@ fn delete_one(repo: &Path, t: &Target) -> Result<String, String> {
         ("remote", Some(remote)) => {
             // The lease makes the push fail if someone moved the branch in the meantime.
             let lease = format!("--force-with-lease=refs/heads/{}:{}", t.branch, t.hash);
-            git::run(repo, &["push", &lease, remote, "--delete", &t.branch])?;
-            let _ = crate::archive::keep_branch(repo, &t.branch, &t.hash, Some(remote));
+            ctx.run(&["push", &lease, remote, "--delete", &t.branch])?;
+            let _ = crate::archive::keep_branch(ctx, &t.branch, &t.hash, Some(remote));
             Ok(format!("Deleted {remote}/{}", t.branch))
         }
         _ => Err("Unknown branch kind".into()),
@@ -167,10 +166,10 @@ fn delete_one(repo: &Path, t: &Target) -> Result<String, String> {
 }
 
 /// Delete each target, one outcome per target; a failure does not stop the rest.
-pub fn delete(repo: &Path, targets: &[Target]) -> Vec<Outcome> {
+pub fn delete(ctx: &RepoCtx, targets: &[Target]) -> Vec<Outcome> {
     targets
         .iter()
-        .map(|t| match delete_one(repo, t) {
+        .map(|t| match delete_one(ctx, t) {
             Ok(message) => Outcome {
                 target: t.clone(),
                 ok: true,
@@ -186,18 +185,17 @@ pub fn delete(repo: &Path, targets: &[Target]) -> Vec<Outcome> {
 }
 
 /// Recreate a deleted branch at the tip it had (pushing it again for a remote branch).
-pub fn restore(repo: &Path, t: &Target) -> Result<String, String> {
+pub fn restore(ctx: &RepoCtx, t: &Target) -> Result<String, String> {
     match (&*t.kind, &t.remote) {
         ("local", _) => {
-            git::run(repo, &["branch", &t.branch, &t.hash])?;
+            ctx.run(&["branch", &t.branch, &t.hash])?;
             Ok(format!("Restored {}", t.branch))
         }
         ("remote", Some(remote)) => {
             let spec = format!("{}:refs/heads/{}", t.hash, t.branch);
-            git::run(repo, &["push", remote, &spec])?;
+            ctx.run(&["push", remote, &spec])?;
             // Recreate the remote-tracking ref so the graph shows it again without a fetch.
-            git::run(
-                repo,
+            ctx.run(
                 &[
                     "update-ref",
                     &format!("refs/remotes/{remote}/{}", t.branch),
@@ -211,6 +209,6 @@ pub fn restore(repo: &Path, t: &Target) -> Result<String, String> {
 }
 
 /// `git fetch --all --prune`, so that branches deleted on remotes disappear.
-pub fn fetch(repo: &Path) -> Result<String, String> {
-    git::run(repo, &["fetch", "--all", "--prune"])
+pub fn fetch(ctx: &RepoCtx) -> Result<String, String> {
+    ctx.run(&["fetch", "--all", "--prune"])
 }

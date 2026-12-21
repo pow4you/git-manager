@@ -7,10 +7,10 @@
 //! what the evidence between blocks is built from.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::path::Path;
 
 use serde::Serialize;
 
+use crate::core::repo_ctx::RepoCtx;
 use crate::changes::{DiffLine, Hunk};
 use crate::suggest::{self, FileChange, Status, Touched, and_list, dir_of, file_name, is_docs, is_test};
 use crate::symbols;
@@ -352,14 +352,14 @@ struct Keyed {
 }
 
 /// Cut the changes into atoms and blocks.
-pub fn build(repo: &Path, files: Vec<FileChange>) -> Changes {
+pub fn build(ctx: &RepoCtx, files: Vec<FileChange>) -> Changes {
     let mut atoms: Vec<Atom> = Vec::new();
     let mut blocks: Vec<Block> = Vec::new();
     for (fi, f) in files.iter().enumerate() {
         let n_lines: usize = f.hunks.iter().map(|h| h.lines.len()).sum();
         let parsed = suggest::parse(f);
         if f.whole || is_lockfile(&f.path) || n_lines > MAX_LINES {
-            blocks.push(whole_block(repo, fi, f, &parsed));
+            blocks.push(whole_block(ctx, fi, f, &parsed));
             continue;
         }
         let hunks = realigned(f, &parsed);
@@ -500,14 +500,14 @@ fn fill_idents(b: &mut Block, atoms: &[Atom]) {
 }
 
 /// One block for a whole file (binary, lock file, mode change, too large).
-fn whole_block(repo: &Path, fi: usize, f: &FileChange, parsed: &suggest::Parsed) -> Block {
+fn whole_block(ctx: &RepoCtx, fi: usize, f: &FileChange, parsed: &suggest::Parsed) -> Block {
     let mut t = Touched::default();
     if !is_lockfile(&f.path) {
         for h in &f.hunks {
             t.merge(&suggest::touched(parsed, h));
         }
     }
-    let size = std::fs::metadata(repo.join(&f.path))
+    let size = std::fs::metadata(ctx.path().join(&f.path))
         .map(|m| m.len())
         .unwrap_or(0)
         .to_string();
@@ -835,8 +835,8 @@ fn globalize_imports(blocks: &mut [Block]) {
 }
 
 /// Atoms and blocks, ready for grouping.
-pub fn read(repo: &Path, files: Vec<FileChange>) -> Changes {
-    let mut ch = build(repo, files);
+pub fn read(ctx: &RepoCtx, files: Vec<FileChange>) -> Changes {
+    let mut ch = build(ctx, files);
     globalize_imports(&mut ch.blocks);
     ch
 }

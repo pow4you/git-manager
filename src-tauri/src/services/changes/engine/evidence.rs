@@ -7,10 +7,9 @@
 //! change need the earlier one? Both read names from the grammar, never from plain words.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::path::Path;
 
+use crate::core::repo_ctx::RepoCtx;
 use super::units::{Block, Changes, Kind, is_lockfile, is_manifest, last_part, locks};
-use crate::git;
 use crate::suggest::{self, FileChange, Status, Touched};
 use crate::symbols;
 
@@ -396,7 +395,7 @@ pub struct CommitFoot {
 }
 
 /// Read the footprints of existing commits (each against its first parent), in the given order.
-pub fn of_commits(repo: &Path, commits: &[String]) -> Result<Vec<CommitFoot>, String> {
+pub fn of_commits(ctx: &RepoCtx, commits: &[String]) -> Result<Vec<CommitFoot>, String> {
     if commits.is_empty() {
         return Ok(Vec::new());
     }
@@ -412,13 +411,13 @@ pub fn of_commits(repo: &Path, commits: &[String]) -> Result<Vec<CommitFoot>, St
         "--format=format:%x01%H%x02%s",
     ];
     args.extend(commits.iter().map(String::as_str));
-    let out = git::run(repo, &args)?;
+    let out = ctx.run(&args)?;
     let mut found: HashMap<String, CommitFoot> = HashMap::new();
     for rec in out.split('\u{1}').filter(|r| !r.trim().is_empty()) {
         let (head, patch) = rec.split_once('\n').unwrap_or((rec, ""));
         let (hash, subject) = head.split_once('\u{2}').unwrap_or((head, ""));
         let hash = hash.trim().to_string();
-        let files = suggest::read_patch(repo, patch, &format!("{hash}^"))?;
+        let files = suggest::read_patch(ctx, patch, &format!("{hash}^"))?;
         let mut feet: Vec<FileFoot> = files.iter().map(of_file).collect();
         finish(&mut feet);
         found.insert(

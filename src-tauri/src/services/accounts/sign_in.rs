@@ -4,6 +4,7 @@
 //! The app never stores a token: GCM keeps it, and the app asks for it with
 //! `git credential fill` when it needs one.
 
+use crate::core::repo_ctx::RepoCtx;
 use crate::services::forge::http::Client;
 use crate::services::forge::{self, Host, NewAccount, auth};
 
@@ -35,11 +36,11 @@ pub fn add_account(host: &str, login_hint: &str) -> Result<NewAccount, String> {
     if !hint.is_empty() && !valid_login(hint) {
         return Err(format!("\"{hint}\" is not a login."));
     }
-    let dir = std::env::temp_dir();
+    let anywhere = RepoCtx::open(std::env::temp_dir());
     let (named, token) =
-        auth::fill(&dir, &host, hint, true).map_err(|e| format!("The sign-in did not finish: {e}"))?;
+        auth::fill(&anywhere, &host, hint, true).map_err(|e| format!("The sign-in did not finish: {e}"))?;
     // Ask the forge who the token belongs to; the sign-in window may have used another account.
-    let client = Client::with_token(&host, &dir, &named, Some(token.clone()));
+    let client = Client::with_token(&host, &anywhere, &named, Some(token.clone()));
     let account = forge::account(&client)?;
     if account.login.is_empty() {
         return Err(format!("{} did not say which account this is.", host.kind.label()));
@@ -47,7 +48,7 @@ pub fn add_account(host: &str, login_hint: &str) -> Result<NewAccount, String> {
     auth::remember(&host, &account.login, &token);
     if account.login != named {
         // Confirm the token under the login it really belongs to.
-        let _ = Client::with_token(&host, &dir, &account.login, Some(token)).get("/user");
+        let _ = Client::with_token(&host, &anywhere, &account.login, Some(token)).get("/user");
     }
     Ok(account)
 }

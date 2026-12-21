@@ -3,17 +3,11 @@
 //!
 //! Services take a [`RepoCtx`] instead of a bare path, so a test can hand them a fake
 //! [`GitRunner`], and later steps can hang the repository's write lane, read limit and refs
-//! fingerprint on it. Modules move over one group at a time in step 3; the `git_calls_without_ctx`
-//! rule in `layer_rules.rs` counts the ones still calling `git::` with a path.
-
-// Nothing uses most of it until the services do (step 3); this turns into a warning once they
-// all do, which says to remove it.
-#![expect(
-    dead_code,
-    reason = "the services adopt RepoCtx in step 3 of the backend rework"
-)]
+//! fingerprint on it. The `git_calls_without_ctx` rule in `layer_rules.rs` keeps modules from
+//! calling `git::` with a path.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock};
 
 use crate::git;
@@ -30,8 +24,34 @@ pub trait GitRunner: Send + Sync {
     /// With `input` on stdin.
     fn run_with_input(&self, repo: &Path, args: &[&str], input: &[u8]) -> Result<String, String>;
 
+    /// With `input` on stdin: raw stdout.
+    fn run_with_input_raw(
+        &self,
+        repo: &Path,
+        args: &[&str],
+        input: &[u8],
+    ) -> Result<Vec<u8>, String>;
+
+    /// With `input` on stdin and extra environment variables.
+    fn run_with_input_env(
+        &self,
+        repo: &Path,
+        args: &[&str],
+        input: &[u8],
+        env: &[(&str, &str)],
+    ) -> Result<String, String>;
+
     /// `(exit code, stdout)`, where exit code 1 is not an error.
     fn run_status(&self, repo: &Path, args: &[&str]) -> Result<(i32, String), String>;
+
+    /// Passing each progress line to `on_line`; stops when `cancel` becomes true.
+    fn run_progress_cancel(
+        &self,
+        repo: &Path,
+        args: &[&str],
+        on_line: &mut dyn FnMut(&str),
+        cancel: &AtomicBool,
+    ) -> Result<(), String>;
 
     /// Stdout as text.
     fn run(&self, repo: &Path, args: &[&str]) -> Result<String, String> {
@@ -56,8 +76,37 @@ impl GitRunner for GitCli {
         git::run_with_input(repo, args, input)
     }
 
+    fn run_with_input_raw(
+        &self,
+        repo: &Path,
+        args: &[&str],
+        input: &[u8],
+    ) -> Result<Vec<u8>, String> {
+        git::run_with_input_raw(repo, args, input)
+    }
+
+    fn run_with_input_env(
+        &self,
+        repo: &Path,
+        args: &[&str],
+        input: &[u8],
+        env: &[(&str, &str)],
+    ) -> Result<String, String> {
+        git::run_with_input_env(repo, args, input, env)
+    }
+
     fn run_status(&self, repo: &Path, args: &[&str]) -> Result<(i32, String), String> {
         git::run_status(repo, args)
+    }
+
+    fn run_progress_cancel(
+        &self,
+        repo: &Path,
+        args: &[&str],
+        on_line: &mut dyn FnMut(&str),
+        cancel: &AtomicBool,
+    ) -> Result<(), String> {
+        git::run_progress_cancel(repo, args, on_line, cancel)
     }
 
     fn run(&self, repo: &Path, args: &[&str]) -> Result<String, String> {
@@ -71,7 +120,6 @@ pub struct RepoCtx {
     path: PathBuf,
     git: Arc<dyn GitRunner>,
     git_dir: Arc<OnceLock<PathBuf>>,
-    state_dir: Arc<OnceLock<PathBuf>>,
 }
 
 impl RepoCtx {
@@ -86,7 +134,6 @@ impl RepoCtx {
             path: path.into(),
             git,
             git_dir: Arc::default(),
-            state_dir: Arc::default(),
         }
     }
 
@@ -121,6 +168,34 @@ impl RepoCtx {
         self.git.run_with_input(&self.path, args, input)
     }
 
+    /// With `input` on stdin: raw stdout (`git cat-file --batch`).
+    pub fn run_with_input_raw(&self, args: &[&str], input: &[u8]) -> Result<Vec<u8>, String> {
+        self.git.run_with_input_raw(&self.path, args, input)
+    }
+
+    /// With `input` on stdin and extra environment variables (author identity for
+    /// `git commit-tree`).
+    pub fn run_with_input_env(
+        &self,
+        args: &[&str],
+        input: &[u8],
+        env: &[(&str, &str)],
+    ) -> Result<String, String> {
+        self.git.run_with_input_env(&self.path, args, input, env)
+    }
+
+    /// Passing each progress line to `on_line` (clones, fetches); stops when `cancel` becomes
+    /// true, failing with [`git::CANCELLED`].
+    pub fn run_progress_cancel(
+        &self,
+        args: &[&str],
+        on_line: &mut dyn FnMut(&str),
+        cancel: &AtomicBool,
+    ) -> Result<(), String> {
+        self.git
+            .run_progress_cancel(&self.path, args, on_line, cancel)
+    }
+
     /// `(exit code, stdout)`, where exit code 1 is not an error.
     pub fn run_status(&self, args: &[&str]) -> Result<(i32, String), String> {
         self.git.run_status(&self.path, args)
@@ -142,25 +217,10 @@ impl RepoCtx {
     }
 
     /// `<git dir>/git-manager`, where undo, the archive and a pending operation live; created if
-    /// needed, as [`crate::repo_state::state_dir`] does. Where it is is asked once; that it
-    /// exists is made sure on every call, in case it was deleted.
-    pub fn state_dir(&self) -> Result<&Path, String> {
-        let dir = match self.state_dir.get() {
-            Some(dir) => dir,
-            None => {
-                let p = PathBuf::from(
-                    self.run(&["rev-parse", "--git-path", "git-manager"])?
-                        .trim(),
-                );
-                let dir = if p.is_absolute() {
-                    p
-                } else {
-                    self.path.join(p)
-                };
-                self.state_dir.get_or_init(|| dir)
-            }
-        };
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    /// needed (on every call, in case it was deleted).
+    pub fn state_dir(&self) -> Result<PathBuf, String> {
+        let dir = self.git_dir()?.join("git-manager");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         Ok(dir)
     }
 
@@ -170,7 +230,32 @@ impl RepoCtx {
             .map(|s| s.trim().to_string())
     }
 
+    /// The commit `what` names, tags peeled; `None` when it names no commit.
+    pub fn commit_of(&self, what: &str) -> Option<String> {
+        self.rev(&format!("{what}^{{commit}}"))
+    }
+
+    /// The tip of the local branch `name`, or an error naming it.
+    pub fn branch_tip(&self, name: &str) -> Result<String, String> {
+        self.rev(&format!("refs/heads/{name}"))
+            .ok_or_else(|| format!("{name} is not a local branch."))
+    }
+
+    /// Whether commit `a` is an ancestor of `b`, or the same commit. An error only when git
+    /// cannot answer (a name that is no commit, git missing).
+    pub fn is_ancestor(&self, a: &str, b: &str) -> Result<bool, String> {
+        Ok(self.run_status(&["merge-base", "--is-ancestor", a, b])?.0 == 0)
+    }
+
+    /// A commit's subject line; empty when it cannot be read.
+    pub fn subject(&self, hash: &str) -> String {
+        self.try_run(&["log", "-1", "--format=%s", hash])
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default()
+    }
+
     /// Whether `other` is a clone of this context, sharing what it looked up.
+    #[cfg(test)]
     pub fn shares_lookups_with(&self, other: &RepoCtx) -> bool {
         Arc::ptr_eq(&self.git_dir, &other.git_dir)
     }
@@ -224,6 +309,35 @@ mod tests {
         fn run_status(&self, repo: &Path, args: &[&str]) -> Result<(i32, String), String> {
             self.run(repo, args).map(|out| (0, out))
         }
+
+        fn run_with_input_raw(
+            &self,
+            repo: &Path,
+            args: &[&str],
+            _: &[u8],
+        ) -> Result<Vec<u8>, String> {
+            self.run_raw(repo, args)
+        }
+
+        fn run_with_input_env(
+            &self,
+            repo: &Path,
+            args: &[&str],
+            _: &[u8],
+            _: &[(&str, &str)],
+        ) -> Result<String, String> {
+            self.run(repo, args)
+        }
+
+        fn run_progress_cancel(
+            &self,
+            repo: &Path,
+            args: &[&str],
+            _: &mut dyn FnMut(&str),
+            _: &AtomicBool,
+        ) -> Result<(), String> {
+            self.run(repo, args).map(|_| ())
+        }
     }
 
     #[test]
@@ -255,16 +369,15 @@ mod tests {
     }
 
     #[test]
-    fn the_state_dir_is_the_one_repo_state_uses() {
+    fn the_state_dir_is_in_the_git_dir() {
         let dir = std::env::temp_dir().join(format!("git-manager-repo-ctx-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         sh(&dir, &["init", "-q", "-b", "main"]);
         let ctx = RepoCtx::open(&dir);
-        let expected = crate::repo_state::state_dir(&dir).unwrap();
-        assert_eq!(ctx.state_dir().unwrap(), expected);
-        assert!(expected.is_dir());
-        assert_eq!(ctx.git_dir().unwrap(), crate::git::git_dir(&dir).unwrap());
+        assert_eq!(ctx.state_dir().unwrap(), dir.join(".git/git-manager"));
+        assert!(ctx.state_dir().unwrap().is_dir());
+        assert_eq!(ctx.git_dir().unwrap(), dir.join(".git"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

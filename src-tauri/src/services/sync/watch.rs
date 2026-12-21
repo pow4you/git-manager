@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
 
-use crate::git;
+use crate::core::repo_ctx::RepoCtx;
 
 /// Quiet time after the last event before reporting.
 const SETTLE: Duration = Duration::from_millis(150);
@@ -72,13 +72,13 @@ fn classify(path: &Path, work: &Path, git_dir: &Path) -> Option<Kind> {
 }
 
 /// The work-tree paths `.gitignore` does not exclude.
-fn not_ignored(work: &Path, paths: Vec<String>) -> Vec<String> {
+fn not_ignored(ctx: &RepoCtx, paths: Vec<String>) -> Vec<String> {
     if paths.is_empty() || paths.len() > MAX_CHECKED {
         return paths;
     }
     let input = paths.join("\n") + "\n";
     // Exit code 1 means none are ignored.
-    let ignored = git::run_with_input(work, &["check-ignore", "--stdin"], input.as_bytes())
+    let ignored = ctx.run_with_input(&["check-ignore", "--stdin"], input.as_bytes())
         .unwrap_or_default();
     let ignored: std::collections::HashSet<&str> = ignored.lines().collect();
     paths
@@ -88,7 +88,8 @@ fn not_ignored(work: &Path, paths: Vec<String>) -> Vec<String> {
 }
 
 /// Sorts one batch of changed paths into a change to report, if any.
-fn summarize(repo: &str, work: &Path, git_dir: &Path, paths: &[PathBuf]) -> Option<Change> {
+fn summarize(repo: &str, ctx: &RepoCtx, git_dir: &Path, paths: &[PathBuf]) -> Option<Change> {
+    let work = ctx.path();
     let mut change = Change {
         repo: repo.to_string(),
         ..Change::default()
@@ -109,14 +110,14 @@ fn summarize(repo: &str, work: &Path, git_dir: &Path, paths: &[PathBuf]) -> Opti
     if !change.worktree {
         files.sort();
         files.dedup();
-        change.worktree = !not_ignored(work, files).is_empty();
+        change.worktree = !not_ignored(ctx, files).is_empty();
     }
     (change.refs || change.worktree).then_some(change)
 }
 
-fn absolute_git_dir(work: &Path) -> Result<PathBuf, String> {
-    let p = git::git_dir(work)?;
-    Ok(p.canonicalize().unwrap_or(p))
+fn absolute_git_dir(ctx: &RepoCtx) -> Result<PathBuf, String> {
+    let p = ctx.git_dir()?;
+    Ok(p.canonicalize().unwrap_or_else(|_| p.to_path_buf()))
 }
 
 /// Starts watching `repo`, replacing any earlier watcher. An error (too many folders for the
@@ -125,7 +126,8 @@ pub fn start(repo: &str, on_change: impl Fn(Change) + Send + 'static) -> Result<
     stop();
     let work = PathBuf::from(repo);
     let work = work.canonicalize().unwrap_or(work);
-    let git_dir = absolute_git_dir(&work)?;
+    let ctx = RepoCtx::open(&work);
+    let git_dir = absolute_git_dir(&ctx)?;
 
     let (tx, rx) = channel::<notify::Result<Event>>();
     let mut watcher = notify::recommended_watcher(tx).map_err(|e| e.to_string())?;
@@ -162,7 +164,7 @@ pub fn start(repo: &str, on_change: impl Fn(Change) + Send + 'static) -> Result<
                     break;
                 }
             }
-            if let Some(change) = summarize(&repo, &work, &git_dir, &paths) {
+            if let Some(change) = summarize(&repo, &ctx, &git_dir, &paths) {
                 on_change(change);
             }
         }
@@ -246,12 +248,12 @@ mod tests {
         std::fs::write(work.join(".gitignore"), "target/\n*.log\n").unwrap();
         let g = work.join(".git");
         let only_ignored = [work.join("target/debug/app"), work.join("run.log")];
-        assert_eq!(summarize("r", &work, &g, &only_ignored), None);
+        assert_eq!(summarize("r", &RepoCtx::open(&work), &g, &only_ignored), None);
         let mixed = [work.join("target/debug/app"), work.join("src/lib.rs")];
-        let c = summarize("r", &work, &g, &mixed).unwrap();
+        let c = summarize("r", &RepoCtx::open(&work), &g, &mixed).unwrap();
         assert!(c.worktree && !c.refs);
         let refs = [g.join("refs/heads/main")];
-        assert!(summarize("r", &work, &g, &refs).unwrap().refs);
+        assert!(summarize("r", &RepoCtx::open(&work), &g, &refs).unwrap().refs);
     }
 
     #[test]
@@ -295,7 +297,7 @@ mod tests {
         assert!(refs);
 
         // Reads by the app itself wake nothing.
-        crate::git::run(&work, &["status"]).unwrap();
+        RepoCtx::open(&work).run(&["status"]).unwrap();
         assert!(rx.recv_timeout(Duration::from_millis(600)).is_err());
         stop();
     }

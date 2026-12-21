@@ -475,32 +475,6 @@ fn waiting_for_locks(attempt: impl Fn() -> Result<Output, String>) -> Result<Out
     attempt()
 }
 
-/// Remove a lock file a git program that stopped left behind (Remove lock file, on an error
-/// with [`LOCKED`]). Only a `.lock` file in this repository's git directories, and not one
-/// written in the last few seconds: that one belongs to a program still running.
-pub fn remove_lock(repo: &Path, lock: &Path) -> Result<(), String> {
-    let dirs = run(repo, &["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"])?;
-    let inside = |dir: &str| {
-        let dir = std::fs::canonicalize(dir.trim()).ok();
-        let lock = std::fs::canonicalize(lock).ok();
-        matches!((dir, lock), (Some(d), Some(l)) if l.starts_with(&d))
-    };
-    if lock.extension().is_none_or(|e| e != "lock") || !dirs.lines().any(inside) {
-        return Err(format!("{} is not a lock file of this repository.", lock.display()));
-    }
-    let age = std::fs::metadata(lock)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| t.elapsed().ok())
-        .unwrap_or_default();
-    if age < Duration::from_secs(3) {
-        return Err("A git program is using the repository right now. Try again in a moment.".into());
-    }
-    std::fs::remove_file(lock).map_err(|e| format!("Could not remove {}: {e}", lock.display()))?;
-    log::warn!("removed the lock file {} that a git program left behind", lock.display());
-    Ok(())
-}
-
 /// Run `git -C <repo> <args>` and return raw stdout, or stderr as the error.
 pub fn run_raw(repo: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let out = waiting_for_locks(|| {
@@ -616,46 +590,6 @@ pub fn run_status(repo: &Path, args: &[&str]) -> Result<(i32, String), String> {
         return finish(args, out).map(|_| (code, String::new()));
     }
     Ok((code, String::from_utf8_lossy(&out.stdout).into_owned()))
-}
-
-/// Like `run`, but a failing command yields `None` instead of an error.
-pub fn try_run(repo: &Path, args: &[&str]) -> Option<String> {
-    run(repo, args).ok()
-}
-
-// ----- Small reads every module needs -----
-
-/// The full hash `what` resolves to; None when it does not resolve.
-pub fn rev(repo: &Path, what: &str) -> Option<String> {
-    try_run(repo, &["rev-parse", "--verify", "--quiet", what]).map(|s| s.trim().to_string())
-}
-
-/// The commit `what` names, tags peeled; None when it names no commit.
-pub fn commit_of(repo: &Path, what: &str) -> Option<String> {
-    rev(repo, &format!("{what}^{{commit}}"))
-}
-
-/// The tip of the local branch `name`, or an error naming it.
-pub fn branch_tip(repo: &Path, name: &str) -> Result<String, String> {
-    rev(repo, &format!("refs/heads/{name}")).ok_or_else(|| format!("{name} is not a local branch."))
-}
-
-/// Whether commit `a` is an ancestor of `b`, or the same commit. An error only when git cannot
-/// answer (a name that is no commit, git missing).
-pub fn is_ancestor(repo: &Path, a: &str, b: &str) -> Result<bool, String> {
-    Ok(run_status(repo, &["merge-base", "--is-ancestor", a, b])?.0 == 0)
-}
-
-/// A commit's subject line; empty when it cannot be read.
-pub fn subject(repo: &Path, hash: &str) -> String {
-    try_run(repo, &["log", "-1", "--format=%s", hash])
-        .map(|s| s.trim().to_string())
-        .unwrap_or_default()
-}
-
-/// The repository's git directory as an absolute path (a worktree's own, not the shared one).
-pub fn git_dir(repo: &Path) -> Result<PathBuf, String> {
-    Ok(PathBuf::from(run(repo, &["rev-parse", "--absolute-git-dir"])?.trim()))
 }
 
 /// Split git output on a record separator, dropping empty records.
