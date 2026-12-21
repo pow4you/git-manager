@@ -4,12 +4,19 @@
 //! [`AppServices`](crate::services::AppServices), calls one service function off the main thread
 //! with [`blocking`](crate::blocking), and returns its result. No work of its own: the
 //! `commands_with_work` rule in `layer_rules.rs` counts the ones that still do some.
-//!
-//! The groups not converted yet still have their commands in `lib.rs`.
 
 pub mod accounts;
+pub mod app;
+pub mod branches;
+pub mod changes;
+pub mod forge;
+pub mod history;
 pub mod queue;
+pub mod repositories;
+pub mod rewrite;
+pub mod sync;
 pub mod tags;
+pub mod undo;
 pub mod worktrees;
 
 /// Sending real IPC calls to commands in tests, through Tauri's mock runtime: the same

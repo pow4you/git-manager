@@ -1,0 +1,286 @@
+//! Commands of the forge group (`src/gateway/forge.ts`): GitHub and GitLab: sign-in, requests, pipelines and releases.
+
+use std::path::PathBuf;
+
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::services::AppServices;
+use crate::{authors, blocking, forge, hub};
+
+/// An account's profile picture on `host` (empty: github.com) as a data URL, cached for a
+/// week; None when there is no copy and the forge cannot be reached.
+#[tauri::command]
+pub async fn forge_avatar(app: AppHandle, host: Option<String>, login: String) -> Option<String> {
+    let dir = app.path().app_cache_dir().ok()?;
+    blocking(move || Ok::<_, String>(hub::avatar(&dir, host.as_deref().unwrap_or(""), &login)))
+        .await
+        .ok()
+        .flatten()
+}
+
+/// GitHub logins for the authors of the rows in view (`[hash, email]`), keyed by lower-case
+/// email. Cached on disk.
+#[tauri::command]
+pub async fn author_logins(
+    app: AppHandle,
+    services: State<'_, AppServices>,
+    repo: String,
+    rows: Vec<[String; 2]>,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    let ctx = services.repo(repo);
+    blocking(move || Ok(authors::logins(&dir, &ctx, &rows))).await
+}
+
+/// The forge state of the repository (GitHub or GitLab): remote, login, requests and checks.
+/// Never fails: when the forge cannot be reached, the result carries the reason and the last
+/// state saved on disk.
+#[tauri::command]
+pub async fn forge_status(
+    app: AppHandle,
+    services: State<'_, AppServices>,
+    repo: String,
+) -> Result<forge::ForgeStatus, String> {
+    let cache = app.path().app_cache_dir().ok();
+    let ctx = services.repo(repo);
+    blocking(move || Ok(forge::status(&ctx, cache.as_deref()))).await
+}
+
+/// The last forge state saved on disk for the repository, shown while the fresh one loads.
+#[tauri::command]
+pub fn cached_forge_status(app: AppHandle, repo: String) -> Option<forge::ForgeStatus> {
+    let cache = app.path().app_cache_dir().ok()?;
+    forge::cache::load(&cache, &PathBuf::from(repo))
+}
+
+/// Sign in as the repository's login, showing Git Credential Manager's window when it has no
+/// stored sign-in (the Sign in button next to "not signed in").
+#[tauri::command]
+pub async fn forge_sign_in(services: State<'_, AppServices>, repo: String) -> Result<(), String> {
+    let ctx = services.repo(repo);
+    blocking(move || forge::sign_in(&ctx)).await
+}
+
+/// Drop the stored sign-in for the repository's login and sign in again.
+#[tauri::command]
+pub async fn forge_sign_in_again(
+    services: State<'_, AppServices>,
+    repo: String,
+) -> Result<(), String> {
+    let ctx = services.repo(repo);
+    blocking(move || forge::sign_in_again(&ctx)).await
+}
+
+/// Push a local branch to the forge remote and set it as upstream. Never forces.
+#[tauri::command]
+pub async fn push_branch(
+    services: State<'_, AppServices>,
+    repo: String,
+    branch: String,
+) -> Result<String, String> {
+    let ctx = services.repo(repo);
+    blocking(move || forge::interactive(|| forge::push(&ctx, &branch))).await
+}
+
+/// Suggested title and body for a pull or merge request from `head` into `base`, and what
+/// still needs pushing.
+#[tauri::command]
+pub async fn pr_draft(
+    services: State<'_, AppServices>,
+    repo: String,
+    head: String,
+    base: String,
+) -> Result<forge::PrDraft, String> {
+    let ctx = services.repo(repo);
+    blocking(move || forge::interactive(|| forge::pr_draft(&ctx, &head, &base))).await
+}
+
+/// Open a pull or merge request for a branch that is already pushed.
+#[tauri::command]
+pub async fn create_pr(
+    services: State<'_, AppServices>,
+    repo: String,
+    head: String,
+    base: String,
+    title: String,
+    body: String,
+    draft: bool,
+) -> Result<forge::PullRequest, String> {
+    let ctx = services.repo(repo);
+    blocking(move || {
+        forge::interactive(|| forge::create_request(&ctx, &head, &base, &title, &body, draft))
+    })
+    .await
+}
+
+/// Fetch the head of a pull or merge request (also from a fork) and return its commit.
+#[tauri::command]
+pub async fn fetch_request_head(
+    services: State<'_, AppServices>,
+    repo: String,
+    number: u64,
+) -> Result<String, String> {
+    let ctx = services.repo(repo);
+    blocking(move || forge::interactive(|| forge::requests::fetch_head(&ctx, number))).await
+}
+
+/// Check out a pull or merge request from a fork as the local branch `pr-<n>`.
+#[tauri::command]
+pub async fn check_out_fork_request(
+    services: State<'_, AppServices>,
+    repo: String,
+    number: u64,
+) -> Result<String, String> {
+    let ctx = services.repo(repo);
+    blocking(move || forge::interactive(|| forge::requests::check_out_fork(&ctx, number))).await
+}
+
+/// Run the failed jobs of a pipeline again.
+#[tauri::command]
+pub async fn run_pipeline_again(
+    services: State<'_, AppServices>,
+    repo: String,
+    id: u64,
+) -> Result<String, String> {
+    let ctx = services.repo(repo);
+    blocking(move || forge::interactive(|| forge::pipelines::run_again(&ctx, id))).await
+}
+
+/// The workflows and branches a new pipeline can run on.
+#[tauri::command]
+pub async fn pipeline_choices(
+    services: State<'_, AppServices>,
+    repo: String,
+) -> Result<forge::pipelines::RunChoices, String> {
+    let ctx = services.repo(repo);
+    blocking(move || forge::pipelines::run_choices(&ctx)).await
+}
+
+/// Start a pipeline on a branch (GitHub: the given workflow).
+#[tauri::command]
+pub async fn run_pipeline(
+    services: State<'_, AppServices>,
+    repo: String,
+    workflow: Option<String>,
+    branch: String,
+) -> Result<String, String> {
+    let ctx = services.repo(repo);
+    blocking(move || {
+        forge::interactive(|| forge::pipelines::run_new(&ctx, workflow.as_deref(), &branch))
+    })
+    .await
+}
+
+/// A new pipeline file from a starter (GitHub: a workflow named `name`); its path in the work tree.
+#[tauri::command]
+pub async fn create_workflow(
+    services: State<'_, AppServices>,
+    repo: String,
+    name: String,
+) -> Result<String, String> {
+    let ctx = services.repo(repo);
+    blocking(move || forge::pipelines::create_workflow(&ctx, &name)).await
+}
+
+/// Notes for a release of `tag`, drafted from the commits since the tag before it.
+#[tauri::command]
+pub async fn release_draft(
+    services: State<'_, AppServices>,
+    repo: String,
+    tag: String,
+) -> Result<forge::releases::ReleaseDraft, String> {
+    let ctx = services.repo(repo);
+    blocking(move || forge::interactive(|| forge::releases::draft(&ctx, &tag))).await
+}
+
+/// Make a release from a tag (a draft on GitHub unless `publish`), pushing the tag first when
+/// the remote does not have it.
+#[tauri::command]
+pub async fn create_release(
+    app: AppHandle,
+    services: State<'_, AppServices>,
+    repo: String,
+    release: forge::releases::NewRelease,
+) -> Result<forge::releases::Release, String> {
+    let ctx = services.repo(repo);
+    blocking(move || {
+        forge::interactive(|| {
+            forge::releases::create(&ctx, &release, &mut |p| {
+                let _ = app.emit("release-upload", p);
+            })
+        })
+    })
+    .await
+}
+
+/// Publish a draft release (GitHub).
+#[tauri::command]
+pub async fn publish_release(
+    services: State<'_, AppServices>,
+    repo: String,
+    id: u64,
+) -> Result<forge::releases::Release, String> {
+    let ctx = services.repo(repo);
+    blocking(move || forge::interactive(|| forge::releases::publish(&ctx, id))).await
+}
+
+/// Delete a draft release (GitHub).
+#[tauri::command]
+pub async fn delete_release_draft(
+    services: State<'_, AppServices>,
+    repo: String,
+    id: u64,
+) -> Result<(), String> {
+    let ctx = services.repo(repo);
+    blocking(move || forge::interactive(|| forge::releases::delete_draft(&ctx, id))).await
+}
+
+/// Attach files from this computer to a draft release (GitHub), reporting each file's progress
+/// as `release-upload` events. [`cancel_release_upload`] stops it.
+#[tauri::command]
+pub async fn attach_release_files(
+    app: AppHandle,
+    services: State<'_, AppServices>,
+    repo: String,
+    attach: forge::releases::Attach,
+) -> Result<forge::releases::Release, String> {
+    let ctx = services.repo(repo);
+    blocking(move || {
+        forge::interactive(|| {
+            forge::releases::attach(&ctx, &attach, &mut |p| {
+                let _ = app.emit("release-upload", p);
+            })
+        })
+    })
+    .await
+}
+
+/// Look at files picked for the release of `tag`: sizes, and whether they can be from the tag.
+#[tauri::command]
+pub async fn check_release_files(
+    services: State<'_, AppServices>,
+    repo: String,
+    tag: String,
+    paths: Vec<String>,
+) -> Result<forge::releases::AttachCheck, String> {
+    let ctx = services.repo(repo);
+    blocking(move || forge::interactive(|| forge::releases::check_files(&ctx, &tag, &paths))).await
+}
+
+/// Stop the upload of release files that runs now.
+#[tauri::command]
+pub fn cancel_release_upload() {
+    forge::releases::cancel();
+}
+
+/// Delete one file of a draft release (GitHub).
+#[tauri::command]
+pub async fn delete_release_file(
+    services: State<'_, AppServices>,
+    repo: String,
+    id: u64,
+    file: u64,
+) -> Result<forge::releases::Release, String> {
+    let ctx = services.repo(repo);
+    blocking(move || forge::interactive(|| forge::releases::delete_file(&ctx, id, file))).await
+}
