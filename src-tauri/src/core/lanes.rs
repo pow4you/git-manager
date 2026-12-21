@@ -199,6 +199,12 @@ impl AllLanes {
 /// the files: this runs before every git call, so it must not need one. `None` when `folder` is
 /// in no repository.
 pub fn shared_git_dir(folder: &Path) -> Option<PathBuf> {
+    std::fs::canonicalize(git_dirs(folder)?.1).ok()
+}
+
+/// `folder`'s own git dir and the one it shares with its linked worktrees, the same one unless
+/// `folder` is in a linked worktree. Found by looking at the files, without git.
+pub fn git_dirs(folder: &Path) -> Option<(PathBuf, PathBuf)> {
     let git_dir = folder.ancestors().find_map(|dir| {
         let dot_git = dir.join(".git");
         if dot_git.is_dir() {
@@ -213,9 +219,9 @@ pub fn shared_git_dir(folder: &Path) -> Option<PathBuf> {
     })?;
     let shared = match std::fs::read_to_string(git_dir.join("commondir")) {
         Ok(up) => git_dir.join(up.trim()),
-        Err(_) => git_dir,
+        Err(_) => git_dir.clone(),
     };
-    std::fs::canonicalize(shared).ok()
+    Some((git_dir, shared))
 }
 
 #[cfg(test)]

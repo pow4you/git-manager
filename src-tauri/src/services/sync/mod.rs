@@ -9,9 +9,11 @@
 pub mod autosync;
 pub mod watch;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
+use crate::core::refs;
 use crate::core::repo_ctx::RepoCtx;
+use crate::core::saved::Read;
 use crate::services::rewrite::reshape::{finish_step, track};
 use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
 use crate::services::rewrite::resplit::merge_trees;
@@ -254,7 +256,7 @@ pub fn update_from(ctx: &RepoCtx, base: &str, mode: &str) -> Result<String, Stri
 // ----- stash -----
 
 /// One entry of the stash list.
-#[derive(Serialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Stash {
     /// Commit id; stable while the list shifts, so every action names a stash by it.
@@ -268,6 +270,13 @@ pub struct Stash {
     /// When it was made, unix seconds.
     pub time: i64,
 }
+
+/// The stash list for the window (see [`stash_list`]).
+pub const STASHES: Read<Vec<Stash>> = Read {
+    domain: "stashes",
+    basis: refs::fingerprint,
+    ask: |ctx, same| same.map_or_else(|| stash_list(ctx), Ok),
+};
 
 /// The stash list, newest first; empty when there are no stashes.
 pub fn stash_list(ctx: &RepoCtx) -> Result<Vec<Stash>, String> {

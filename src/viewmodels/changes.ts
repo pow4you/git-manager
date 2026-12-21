@@ -13,6 +13,7 @@ import { defineStore } from "pinia";
 import { computed, reactive, watch } from "vue";
 import type { CommitPlan, FileStatus, LaneChoice, PlanOptions, PlannedCommit, Selection, Suggestion } from "@/gateway/changes";
 import { changesApi } from "@/gateway/changes";
+import type { Since } from "@/gateway/saved";
 import { newest } from "@/newest";
 import { json, readStored, writeStored } from "@/persisted";
 import { useChangesStore } from "@/stores/changes";
@@ -171,8 +172,8 @@ export const useChangesVM = defineStore("changesVM", () => {
     );
   }
 
-  /** The uncommitted files, as git says them now (for a reload, which applies them). */
-  const loadStatus = (path: string) => changesApi.workingStatus(path);
+  /** The uncommitted files (for a reload, which applies them); `since` says which saved answer will do. */
+  const loadStatus = (path: string, since?: Since) => changesApi.workingStatus(path, since);
 
   /** A work tree file's diff, staged and unstaged. */
   const fileDiff = (path: string, file: string, untracked: boolean) => changesApi.fileDiff(path, file, untracked);

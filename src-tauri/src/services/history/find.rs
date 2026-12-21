@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
 
@@ -60,7 +60,7 @@ pub fn recent_branches(ctx: &RepoCtx, locals: &HashSet<String>) -> Vec<String> {
 }
 
 /// A tag, for the sidebar and search.
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Tag {
     /// The tag name without `refs/tags/`.

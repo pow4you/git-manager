@@ -176,7 +176,7 @@ impl RepoCtx {
         self.shared::<Cpu>().run(work)
     }
 
-    /// The app's `cache.db`: what the forges and remotes last said. A context made on its own
+    /// The app's `cache.db`: what git, the forges and the remotes last said. A context made on its own
     /// ([`RepoCtx::open`]) has one in memory.
     pub fn cache(&self) -> &Db {
         &self.cache

@@ -1,6 +1,7 @@
 // Gateway: Fetch, pull, update from, stash, the watcher.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { Answer, Since, StateChange } from "./saved";
 
 /** How the checked-out branch relates to its upstream or the default branch. */
 export interface Divergence {
@@ -46,7 +47,7 @@ export const syncApi = {
   pullBranch: (repo: string, branch: string) => invoke<string>("pull_branch", { repo, branch }),
   updateCheck: (repo: string, base: string) => invoke<Divergence>("update_check", { repo, base }),
   updateFrom: (repo: string, base: string, mode: "merge" | "rebase") => invoke<string>("update_from", { repo, base, mode }),
-  stashList: (repo: string) => invoke<Stash[]>("stash_list", { repo }),
+  stashList: (repo: string, since?: Since) => invoke<Answer<Stash[]>>("stash_list", { repo, since }),
   stashSave: (repo: string, message: string, untracked: boolean) => invoke<Stash>("stash_save", { repo, message, untracked }),
   stashApply: (repo: string, hash: string, pop: boolean) => invoke<string>("stash_apply", { repo, hash, pop }),
   stashDrop: (repo: string, hash: string) => invoke<Stash>("stash_drop", { repo, hash }),
@@ -57,4 +58,6 @@ export const syncApi = {
 export const syncEvents = {
   /** What changed in the watched repository outside the app. Resolves to the function that stops listening. */
   repoChanged: (handler: (change: RepoChange) => void) => listen<RepoChange>("repo-changed", (e) => handler(e.payload)),
+  /** Git was asked after a saved answer was given. Resolves to the function that stops listening. */
+  stateChanged: (handler: (change: StateChange) => void) => listen<StateChange>("state-changed", (e) => handler(e.payload)),
 };

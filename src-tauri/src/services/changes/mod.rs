@@ -18,13 +18,14 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
+use crate::core::saved::{self, Read};
 use crate::services::history::numstat::{self, LineCount};
 
 /// Above this many diff lines the UI shows a notice instead of the hunks.
 const MAX_LINES: usize = 5000;
 
 /// A changed file in the working tree or the index.
-#[derive(Serialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct FileStatus {
     /// The path, relative to the repository root.
@@ -44,6 +45,13 @@ pub struct FileStatus {
     /// Staged plus unstaged lines; untracked files count as all added.
     pub lines: Option<LineCount>,
 }
+
+/// The changed files for the window (see [`status`]).
+pub const STATUS: Read<Vec<FileStatus>> = Read {
+    domain: "status",
+    basis: saved::no_basis,
+    ask: |ctx, _| status(ctx),
+};
 
 /// The changed files (`git status --porcelain=v2`), untracked ones included.
 pub fn status(ctx: &RepoCtx) -> Result<Vec<FileStatus>, String> {

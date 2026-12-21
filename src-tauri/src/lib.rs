@@ -277,6 +277,8 @@ pub fn run() {
             }
             logging::install_panic_hook();
             start_queue_runner(app.handle().clone());
+            let window = app.handle().clone();
+            services.on_state_changed(move |change| drop(window.emit("state-changed", change)));
             Ok(())
         })
         // Log every IPC command by name before it runs (its result is logged where it fails).

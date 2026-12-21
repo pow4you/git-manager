@@ -29,6 +29,7 @@ pub mod worktrees;
 use std::path::{Path, PathBuf};
 
 use crate::core::repo_ctx::{Contexts, RepoCtx};
+use crate::core::saved::{self, StateChanged};
 use crate::core::store::Db;
 use accounts::Accounts;
 use app::{Application, settings::Settings};
@@ -138,6 +139,11 @@ impl AppServices {
     /// The watcher of the open repository.
     pub fn watcher(&self) -> RepoWatcher {
         self.watcher.clone()
+    }
+
+    /// Call `tell` when git was asked again after a saved answer was given, from here on.
+    pub fn on_state_changed(&self, tell: impl Fn(StateChanged) + Send + Sync + 'static) {
+        saved::on_change(&self.anywhere(), tell);
     }
 
     /// The context of the repository at `path`, the same one every time (see [`Contexts`]).

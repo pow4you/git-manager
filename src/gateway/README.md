@@ -31,6 +31,8 @@ One file per backend group (the command areas in the class diagram):
 | `app.ts` | settings, IDE, updates, git log, feedback |
 | `platform.ts` | open URL, file picker, window drop |
 
+`saved.ts` has the types for reads that are saved between runs of the app: the answer with its version, and the `state-changed` event.
+
 Each file exports its types and one object of calls (`tagsApi`, `branchesApi`, ...). Dates and error text are in `src/format.ts`, which views may import.
 
 `src/api.ts` re-exports these while views and stores still import it. It goes when the last group has moved. `src/layerRules.test.ts` counts what still goes around the layers.

@@ -7,10 +7,13 @@ pub mod cleanup;
 pub mod nesting;
 
 use std::collections::HashSet;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
+use crate::core::refs;
 use crate::core::repo_ctx::RepoCtx;
+use crate::core::saved::Read;
 use crate::services::changes::engine as commit_plan;
 use crate::services::history::find;
 use crate::services::rewrite::{commits, resplit};
@@ -81,7 +84,7 @@ fn detect_default_with(ctx: &RepoCtx, local: impl Fn(&str) -> bool) -> (Option<S
 }
 
 /// A local or remote-tracking branch, as the sidebar and Clean up show it.
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Branch {
     /// Short name as git shows it: `main`, `origin/snyk-upgrade-x`.
@@ -113,7 +116,7 @@ pub struct Branch {
 }
 
 /// All branches of a repository with the facts the sidebar needs about them.
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BranchInfo {
     /// Local branches, then remote-tracking ones.
@@ -172,6 +175,25 @@ fn merged_into(ctx: &RepoCtx, target: &str) -> HashSet<String> {
     )
     .map(|out| out.lines().map(str::to_string).collect())
     .unwrap_or_default()
+}
+
+/// The branch list for the window (see [`list`]).
+pub const BRANCHES: Read<BranchInfo> = Read {
+    domain: "branches",
+    basis,
+    ask: |ctx, same| match same {
+        // Work on a detached HEAD is kept from being lost by reading the list: see `list`.
+        Some(info) if info.detached_work == 0 => Ok(info),
+        _ => list(ctx),
+    },
+};
+
+/// A number that changes when a ref does, or what decides which branch is the default one.
+pub fn basis(ctx: &RepoCtx) -> Option<u64> {
+    let chosen = branching::rules_for(ctx).default_branch;
+    let mut h = DefaultHasher::new();
+    (refs::fingerprint(ctx)?, chosen, branching::github_default(ctx)).hash(&mut h);
+    Some(h.finish())
 }
 
 /// Every local and remote-tracking branch with upstream state, merged state and nesting,

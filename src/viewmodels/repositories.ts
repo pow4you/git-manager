@@ -78,7 +78,8 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     history.reset();
     notices.clear();
     // Until these groups have their view-models, this goes straight to their stores.
-    await useSyncVM().refresh();
+    // What the last run saw shows at once; git checks it in the background.
+    await useSyncVM().refresh({ saved: true });
     history.scrollToTop();
     void forge.load();
     void useAppVM().loadIdeName();

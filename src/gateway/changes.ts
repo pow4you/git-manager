@@ -1,5 +1,6 @@
 // Gateway: Working changes: status, diffs, staging, commit, the commit plan.
 import { invoke } from "@tauri-apps/api/core";
+import type { Answer, Since } from "./saved";
 import type { LineCount, Section } from "./history";
 
 export interface FileStatus {
@@ -123,7 +124,7 @@ export interface BranchSuggestion {
 }
 
 export const changesApi = {
-  workingStatus: (repo: string) => invoke<FileStatus[]>("working_status", { repo }),
+  workingStatus: (repo: string, since?: Since) => invoke<Answer<FileStatus[]>>("working_status", { repo, since }),
   fileDiff: (repo: string, path: string, untracked: boolean) =>
     invoke<FileDiff>("file_diff", { repo, path, untracked }),
   applyLines: (repo: string, path: string, untracked: boolean, section: "staged" | "unstaged", selections: Selection[]) =>

@@ -5,6 +5,7 @@ The commit graph and finding things in it.
 | File | What it does |
 |---|---|
 | `graph.rs` | The commit log with its lanes, for the graph. |
+| `graph/saved_walk.rs` | The newest commits of the graph in `cache.db`, so it is there when a repository opens. |
 | `find.rs` | Recent branches, tags, commit search, tracked files. |
 | `numstat.rs` | Added and deleted lines per file. |
 

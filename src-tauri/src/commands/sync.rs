@@ -2,6 +2,7 @@
 
 use tauri::{AppHandle, Emitter, Runtime, State};
 
+use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
 use crate::services::sync;
@@ -98,14 +99,16 @@ pub async fn update_from(
     blocking(move || sync::update_from(&ctx, &base, &mode)).await
 }
 
-/// The stash list, newest first.
+/// The stash list, newest first. `since`
+/// says which saved answer will do (see [`crate::core::saved`]).
 #[tauri::command]
 pub async fn stash_list(
     services: State<'_, AppServices>,
     repo: String,
-) -> Result<Vec<sync::Stash>, String> {
+    since: Option<u64>,
+) -> Result<Answer<Vec<sync::Stash>>, String> {
     let ctx = services.repo(repo);
-    blocking(move || sync::stash_list(&ctx)).await
+    blocking(move || sync::STASHES.answer(&ctx, since)).await
 }
 
 /// Stash the uncommitted changes (and untracked files if asked); returns the new stash.
@@ -238,7 +241,7 @@ mod tests {
     fn the_frontend_stashes() {
         let r = TestRepo::new("sync-stash");
         let (repo, app) = (r.path(), app());
-        let list = || invoke(&app, "stash_list", json!({ "repo": repo })).unwrap();
+        let list = || invoke(&app, "stash_list", json!({ "repo": repo })).unwrap()["value"].take();
         r.write("a.txt", "changed\n");
 
         let args = json!({ "repo": repo, "message": "half done", "untracked": true });

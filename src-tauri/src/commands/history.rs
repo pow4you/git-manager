@@ -2,6 +2,7 @@
 
 use tauri::State;
 
+use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
 use crate::services::changes;
@@ -10,7 +11,8 @@ use crate::services::history::{find, graph};
 /// A page of the history graph: rows laid out in lanes, with `folded` merges collapsed and
 /// stashes as rows when asked. `have_key` and `have_rows` name the rows the frontend holds, so
 /// only rows after them are sent while they still hold; `want` is the row count wanted in all,
-/// and `until` loads on until one of those commits is a row. See [`graph::page`].
+/// and `until` loads on until one of those commits is a row. `since` says which
+/// saved answer will do (see [`crate::core::saved`]). See [`graph::answer`].
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn load_graph(
@@ -22,10 +24,11 @@ pub async fn load_graph(
     until: Option<Vec<String>>,
     folded: Option<Vec<String>>,
     stashes: Option<bool>,
-) -> Result<graph::Page, String> {
+    since: Option<u64>,
+) -> Result<Answer<graph::Page>, String> {
     let ctx = services.repo(repo);
     blocking(move || {
-        graph::page(
+        graph::answer(
             &ctx,
             &graph::Request {
                 have: have_key.zip(have_rows),
@@ -36,6 +39,7 @@ pub async fn load_graph(
                 folded: folded.unwrap_or_default().into_iter().collect(),
                 stashes: stashes.unwrap_or(false),
             },
+            since,
         )
     })
     .await
@@ -138,6 +142,7 @@ mod tests {
         ]);
 
         let page = invoke(&app, "load_graph", json!({ "repo": repo })).unwrap();
+        let page = &page["value"];
         let rows = page["rows"].as_array().unwrap();
         assert_eq!(rows.len(), 2, "{page}");
         assert_eq!(rows[0]["hash"], json!(second));
@@ -148,6 +153,7 @@ mod tests {
             json!({ "repo": repo, "want": 100, "haveKey": page["key"], "haveRows": 2 }),
         )
         .unwrap();
+        let next = &next["value"];
         assert_eq!(next["from"], json!(2), "{next}");
         assert_eq!(next["rows"], json!([]));
 

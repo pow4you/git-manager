@@ -36,4 +36,6 @@ A view-model may have parts, read as `useAppVM().form` or `useBranchesVM().picke
 
 A view-model may call `src/gateway/platform.ts` (file manager, URLs, pickers) besides its own gateway file. It reaches another group through that group's view-model (worktrees calls `useAppVM().openInIde`), or that group's store while it has none.
 
+When a repository opens, `refresh({ saved: true })` shows what the last run of the app saw, at once. The backend asks git in the background and sends `state-changed` for each part; `savedCheck.ts` waits for those and reloads the parts that changed. Every other reload waits for the true answer.
+
 A group asks for a reload by calling the view-model that owns it: a full reload is `useSyncVM().refresh()`, which asks each group for its part (`loadBranchInfo`, `loadGraphPage`, `loadStatus`, `loadOperationState`) and hands it back to it.

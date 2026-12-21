@@ -1,5 +1,6 @@
 // Gateway: Rewriting history: move, copy, revert, reset, reshape, resplit, merge, redate, the operation bar.
 import { invoke } from "@tauri-apps/api/core";
+import type { Answer, Since } from "./saved";
 
 export type ResetMode = "soft" | "mixed" | "hard";
 
@@ -131,7 +132,7 @@ export const rewriteApi = {
   reshapeLoad: (repo: string, base: string | null) => invoke<Plan>("reshape_load", { repo, base }),
   reshapeApply: (repo: string, branch: string, base: string, steps: Step[], label: string) =>
     invoke<OperationState>("reshape_apply", { repo, branch, base, steps, label }),
-  operationState: (repo: string) => invoke<OperationState>("operation_state", { repo }),
+  operationState: (repo: string, since?: Since) => invoke<Answer<OperationState>>("operation_state", { repo, since }),
   operationContinue: (repo: string) => invoke<OperationState>("operation_continue", { repo }),
   operationAbort: (repo: string) => invoke<OperationState>("operation_abort", { repo }),
   commitContext: (repo: string, hash: string) => invoke<CommitContext>("commit_context", { repo, hash }),

@@ -9,6 +9,7 @@ import { computed } from "vue";
 import type { Row } from "@/gateway/history";
 import type { OperationState, ResetMode } from "@/gateway/rewrite";
 import { rewriteApi } from "@/gateway/rewrite";
+import type { Since } from "@/gateway/saved";
 import { errorText } from "@/format";
 import { t } from "@/i18n";
 import type { ReshapePreset } from "@/stores/dialogs";
@@ -49,8 +50,8 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     repo.busy = on;
   }
 
-  /** The operation in progress, as git says it now (for a reload, which applies it). */
-  const loadOperationState = (path: string) => rewriteApi.operationState(path);
+  /** The operation in progress (for a reload, which applies it); `since` says which saved answer will do. */
+  const loadOperationState = (path: string, since?: Since) => rewriteApi.operationState(path, since);
 
   function applyOperation(state: OperationState | null) {
     repo.op = state;
@@ -303,7 +304,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     /** The move and copy dialog: moves or copies at once (`moveCommit` above asks the run first). */
     moveCommitNow: pass("moveCommit"),
     copyCommitNow: pass("copyCommit"),
-    operationState: pass("operationState"),
+    operationState: async (path: string) => (await rewriteApi.operationState(path)).value,
     mergePreview: pass("mergePreview"),
     mergeBranch: pass("mergeBranch"),
     loadReshape: pass("reshapeLoad"),

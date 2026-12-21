@@ -2,6 +2,7 @@
 
 use tauri::State;
 
+use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
 use crate::core::repo_state;
@@ -9,14 +10,16 @@ use crate::services::branches;
 use crate::services::branches::{branching, cleanup, nesting};
 use crate::services::rewrite::{commits, merge};
 
-/// Local and remote branches, the default branch and the checked-out branch, for the sidebar.
+/// Local and remote branches, the default branch and the checked-out branch, for the sidebar. `since`
+/// says which saved answer will do (see [`crate::core::saved`]).
 #[tauri::command]
 pub async fn list_branches(
     services: State<'_, AppServices>,
     repo: String,
-) -> Result<branches::BranchInfo, String> {
+    since: Option<u64>,
+) -> Result<Answer<branches::BranchInfo>, String> {
     let ctx = services.repo(repo);
-    blocking(move || branches::list(&ctx)).await
+    blocking(move || branches::BRANCHES.answer(&ctx, since)).await
 }
 
 /// Branches that Clean up proposes to delete: merged, gone upstream, or stale for
@@ -206,7 +209,7 @@ mod tests {
             delete_branch,
             switch_branch,
         ]);
-        let list = || invoke(&app, "list_branches", json!({ "repo": repo })).unwrap();
+        let list = || invoke(&app, "list_branches", json!({ "repo": repo })).unwrap()["value"].take();
 
         let create = |name: &str, parent: Option<&str>| {
             let args = json!({ "repo": repo, "name": name, "start": "main", "switch": false, "parent": parent });

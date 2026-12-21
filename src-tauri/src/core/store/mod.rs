@@ -2,7 +2,7 @@
 //!
 //! - `app.db` in the config dir: what the user made (settings, repositories, profiles, the
 //!   queue). The open app and the headless `--run-queue` mode both use it.
-//! - `cache.db` in the cache dir: copies of what the forges and remotes said. Deleting it only
+//! - `cache.db` in the cache dir: copies of what git, the forges and the remotes said. Deleting it only
 //!   makes the next start slower.
 //!
 //! The tables are in numbered files (`app/001_first.sql`): a database that is behind gets the
@@ -32,7 +32,10 @@ const READERS: usize = 4;
 /// The tables of `app.db`, one file per version.
 const APP: &[&str] = &[include_str!("app/001_first.sql")];
 /// The tables of `cache.db`, one file per version.
-const CACHE: &[&str] = &[include_str!("cache/001_first.sql")];
+const CACHE: &[&str] = &[
+    include_str!("cache/001_first.sql"),
+    include_str!("cache/002_saved_answers.sql"),
+];
 
 /// Why a read or change failed, as text the frontend can show. Lets a change use `?` on SQLite's
 /// errors as well as refuse with a message of its own.

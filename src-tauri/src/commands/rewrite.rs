@@ -2,6 +2,7 @@
 
 use tauri::State;
 
+use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
 use crate::services::rewrite::{commits, merge, precheck, redate, reshape, resplit};
@@ -45,14 +46,16 @@ pub async fn check_reshape(
     blocking(move || precheck::reshape(&ctx, &base, &steps)).await
 }
 
-/// The rebase, merge, cherry-pick or revert in progress, if any, for the operation bar.
+/// The rebase, merge, cherry-pick or revert in progress, if any, for the operation bar. `since`
+/// says which saved answer will do (see [`crate::core::saved`]).
 #[tauri::command]
 pub async fn operation_state(
     services: State<'_, AppServices>,
     repo: String,
-) -> Result<reshape::OperationState, String> {
+    since: Option<u64>,
+) -> Result<Answer<reshape::OperationState>, String> {
     let ctx = services.repo(repo);
-    blocking(move || reshape::state(&ctx)).await
+    blocking(move || reshape::OPERATION.answer(&ctx, since)).await
 }
 
 /// Continue the operation in progress after conflicts were resolved.
@@ -441,7 +444,7 @@ mod tests {
         assert_eq!(state["kind"], json!("merge"), "{state}");
         let at = json!({ "repo": repo });
         assert_eq!(
-            invoke(&app, "operation_state", at.clone()).unwrap()["conflicted"],
+            invoke(&app, "operation_state", at.clone()).unwrap()["value"]["conflicted"],
             json!(["a.txt"])
         );
         let state = invoke(&app, "operation_abort", at.clone()).unwrap();

@@ -13,6 +13,7 @@ import { defineStore } from "pinia";
 import { computed, watch } from "vue";
 import type { Branch, BranchInfo, Target } from "@/gateway/branches";
 import type { OperationState } from "@/gateway/rewrite";
+import type { Since } from "@/gateway/saved";
 import { branchesApi } from "@/gateway/branches";
 import { toggleFavourite as toggled } from "@/branchOrder";
 import type { SortMode } from "@/branchOrder";
@@ -49,10 +50,10 @@ export const useBranchesVM = defineStore("branchesVM", () => {
   const strayCommits = computed(() => repo.strayCommits);
   const groupCounts = computed(() => repo.groupCounts);
 
-  /** The branches of a repository, as git says them now (for a full reload, which applies it). */
-  const loadBranchInfo = (path: string) => branchesApi.listBranches(path);
+  /** The branches of a repository (for a reload, which applies them); `since` says which saved answer will do. */
+  const loadBranchInfo = (path: string, since?: Since) => branchesApi.listBranches(path, since);
 
-  /** A full reload's branches. */
+  /** A reload's branches. */
   function applyBranchInfo(info: BranchInfo | null) {
     repo.branchInfo = info;
   }
@@ -60,7 +61,7 @@ export const useBranchesVM = defineStore("branchesVM", () => {
   /** Reloads the branches only; `still` says whether the answer is still wanted when it comes. */
   async function reloadBranchInfo(path: string, still: () => boolean = () => true) {
     const fresh = await branchesApi.listBranches(path);
-    if (still()) repo.branchInfo = fresh;
+    if (still()) repo.branchInfo = fresh.value;
   }
 
   /** The banner's ×: hides the stray commits of this branch tip. */

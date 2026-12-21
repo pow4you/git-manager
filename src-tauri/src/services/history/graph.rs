@@ -5,16 +5,20 @@
 //! are `[from_column, to_column]`. Lanes keep their column until they end, so pass-through
 //! lines are always vertical. The default branch's line keeps column 0 (Fork's trunk).
 
+mod saved_walk;
+
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::git;
+use crate::core::saved::{Answer, Read};
+use crate::services::branches;
 
 /// Hash of the pseudo row for uncommitted changes at the top of the graph.
 pub const WORK_TREE: &str = "worktree";
@@ -33,7 +37,7 @@ pub struct RefLabel {
 }
 
 /// A stash shown as a row of its own above the commit it was made on.
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct StashRow {
     /// `stash@{0}`.
@@ -377,7 +381,7 @@ pub fn load(ctx: &RepoCtx, limit: usize) -> Result<Graph, String> {
 }
 
 /// One commit from the log, before layout.
-#[derive(Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 struct Commit {
     /// The full hash.
     hash: String,
@@ -535,7 +539,9 @@ const LOG_FORMAT: &str = "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1f%b%x1e
 
 /// One repository's history walk, kept between requests (M24 step 2): the next page asks git
 /// only for the commits after the loaded ones, and a refresh that moved no ref asks git for no
-/// commits at all.
+/// commits at all. Its first [`PAGE`] commits are in `cache.db` too, so a repository's graph is
+/// there when it opens.
+#[derive(Serialize, Deserialize, Default)]
 struct Walk {
     /// Fingerprint of the refs, HEAD and the default branch the walk started from.
     tips: u64,
@@ -552,6 +558,7 @@ struct Walk {
     /// The walk reached the root commits.
     done: bool,
     /// Rows laid out from `commits`, for one set of options.
+    #[serde(skip)]
     laid: Option<Laid>,
 }
 
@@ -574,6 +581,7 @@ struct Laid {
 }
 
 /// What a request reads from the repository before it decides whether the cached walk holds.
+#[derive(Serialize, Deserialize)]
 struct Snapshot {
     /// `for-each-ref` output for labels and the fingerprint.
     refs: String,
@@ -583,7 +591,7 @@ struct Snapshot {
     detached: bool,
     /// The default branch's tip, which keeps column 0.
     trunk: Option<String>,
-    /// `stash list` output, when stashes are shown.
+    /// `stash list` output.
     stashes: String,
     /// Uncommitted changes, or an operation in progress: the graph gets a row above HEAD.
     dirty: bool,
@@ -603,8 +611,102 @@ struct Remembered {
     kept: Mutex<HashSet<PathBuf>>,
 }
 
+/// The graph for the window. Its saved answer is what the rows are laid out from; the commits are
+/// saved beside it, and the rows are laid out for each request (see [`answer`]).
+const GRAPH: Read<Snapshot> = Read {
+    domain: "graph",
+    basis: branches::basis,
+    ask: look,
+};
+
+/// Read the snapshot and bring the walk up to it.
+fn look(ctx: &RepoCtx, same: Option<Snapshot>) -> Result<Snapshot, String> {
+    let walk = walk_of(ctx);
+    let mut walk = lock(&walk);
+    let snap = snapshot(ctx, same);
+    walk.follow(ctx, &snap, PAGE)?;
+    Ok(snap)
+}
+
+impl Snapshot {
+    /// The repository has no commit.
+    fn is_empty(&self) -> bool {
+        let branch = |l: &str| l.contains("\x1frefs/heads/") || l.contains("\x1frefs/remotes/");
+        self.head.is_none() && !self.refs.lines().any(branch)
+    }
+
+    /// [`Walk::tips`] of a walk from here.
+    fn tips(&self) -> u64 {
+        fingerprint((
+            &self.refs,
+            &self.head,
+            self.detached,
+            &self.trunk,
+            &self.shallow,
+        ))
+    }
+}
+
+impl Walk {
+    /// Whether the walk started from the refs of `snap`; one in `cache.db` that did is taken.
+    fn holds(&mut self, ctx: &RepoCtx, snap: &Snapshot) -> bool {
+        let tips = snap.tips();
+        if self.tips == tips && !self.commits.is_empty() || snap.is_empty() {
+            return true;
+        }
+        match saved_walk::load(ctx, tips) {
+            Some(saved) => {
+                *self = saved;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Start again from the refs of `snap` unless the walk started there, loading `want`
+    /// commits.
+    fn follow(&mut self, ctx: &RepoCtx, snap: &Snapshot, want: usize) -> Result<(), String> {
+        if self.holds(ctx, snap) {
+            return Ok(());
+        }
+        *self = Walk {
+            tips: snap.tips(),
+            has_head: snap.head.is_some(),
+            shallow: snap.shallow.lines().map(|l| l.trim().to_string()).collect(),
+            ..Walk::default()
+        };
+        keep_commit_graph(ctx);
+        // Usually every tag is on a branch: walk the first page meanwhile, and walk again
+        // only when some tag is not.
+        let (first, tags) = std::thread::scope(|s| {
+            let tags = s.spawn(|| tags_outside(ctx, snap.head.as_deref(), snap.trunk.as_deref()));
+            let first = fetch(ctx, self, want.max(FETCH));
+            let tags = tags
+                .join()
+                .unwrap_or_else(|_| Err("listing tags failed".into()));
+            (first, tags)
+        });
+        let tags = tags.inspect_err(|_| self.commits.clear())?;
+        if tags.is_empty() {
+            first?;
+        } else {
+            self.tags = tags;
+            self.commits.clear();
+            self.done = false;
+            fetch(ctx, self, want.max(FETCH))?;
+        }
+        saved_walk::save(ctx, self);
+        Ok(())
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Drop the cached walk of the repository, so the next request walks from scratch.
 pub fn forget(ctx: &RepoCtx) {
+    saved_walk::forget(ctx);
     if let Ok(mut w) = ctx.shared::<Remembered>().walks.lock() {
         w.remove(ctx.path());
     }
@@ -622,15 +724,7 @@ fn walk_of(ctx: &RepoCtx) -> Arc<Mutex<Walk>> {
     let entry = map.entry(ctx.path().to_path_buf()).or_insert_with(|| {
         (
             Instant::now(),
-            Arc::new(Mutex::new(Walk {
-                tips: 0,
-                has_head: false,
-                shallow: HashSet::new(),
-                tags: Vec::new(),
-                commits: Vec::new(),
-                done: false,
-                laid: None,
-            })),
+            Arc::default(),
         )
     });
     entry.0 = Instant::now();
@@ -644,14 +738,30 @@ fn fingerprint(value: impl Hash) -> u64 {
     h.finish()
 }
 
+/// Uncommitted changes, or an operation in progress.
+fn is_dirty(ctx: &RepoCtx) -> bool {
+    ctx.try_run(&["status", "--porcelain", "--untracked-files=normal"])
+        .is_some_and(|s| !s.trim().is_empty())
+        || crate::core::repo_state::kind_in_progress(ctx).is_ok_and(|k| k != "none")
+}
+
 /// Read the refs, HEAD and the rest a request needs. The work-tree check (`git status`, the
-/// slowest read in a big work tree) runs on its own thread meanwhile.
-fn snapshot(ctx: &RepoCtx, opts: &Options) -> Snapshot {
+/// slowest read in a big work tree) runs on its own thread meanwhile. `same` is an earlier
+/// snapshot of the same refs, whose work tree alone is looked at again.
+fn snapshot(ctx: &RepoCtx, same: Option<Snapshot>) -> Snapshot {
+    if let Some(same) = same {
+        return Snapshot {
+            dirty: is_dirty(ctx),
+            ..same
+        };
+    }
     std::thread::scope(|s| {
-        let dirty = s.spawn(|| {
-            ctx.try_run(&["status", "--porcelain", "--untracked-files=normal"])
-                .is_some_and(|s| !s.trim().is_empty())
-                || crate::core::repo_state::kind_in_progress(ctx).is_ok_and(|k| k != "none")
+        let dirty = s.spawn(|| is_dirty(ctx));
+        let stashes = s.spawn(|| {
+            ctx.try_run(
+                &["stash", "list", "--format=%H%x1f%P%x1f%ct%x1f%gd%x1f%gs"],
+            )
+            .unwrap_or_default()
         });
         let refs = ctx.try_run(
             &[
@@ -669,14 +779,6 @@ fn snapshot(ctx: &RepoCtx, opts: &Options) -> Snapshot {
         let detached = head.is_some()
             && ctx.try_run(&["symbolic-ref", "--quiet", "HEAD"]).is_none();
         let trunk = crate::services::branches::default_tip(ctx);
-        let stashes = if opts.stashes {
-            ctx.try_run(
-                &["stash", "list", "--format=%H%x1f%P%x1f%ct%x1f%gd%x1f%gs"],
-            )
-            .unwrap_or_default()
-        } else {
-            String::new()
-        };
         let shallow = ctx.try_run(&["rev-parse", "--git-path", "shallow"])
             .and_then(|p| {
                 let p = PathBuf::from(p.trim());
@@ -688,7 +790,7 @@ fn snapshot(ctx: &RepoCtx, opts: &Options) -> Snapshot {
             head,
             detached,
             trunk,
-            stashes,
+            stashes: stashes.join().unwrap_or_default(),
             dirty: dirty.join().unwrap_or(false),
             shallow,
         }
@@ -892,16 +994,57 @@ pub fn page(ctx: &RepoCtx, req: &Request, opts: &Options) -> Result<Page, String
     // The snapshot is taken under the walk's lock, so a request that read the refs earlier can
     // never put its older walk back over a newer one.
     let walk = walk_of(ctx);
-    let mut walk = walk.lock().unwrap_or_else(|e| e.into_inner());
-    let snap = snapshot(ctx, opts);
-    let has_commits = snap.head.is_some()
-        || snap
-            .refs
-            .lines()
-            .any(|l| l.contains("\x1frefs/heads/") || l.contains("\x1frefs/remotes/"));
-    if !has_commits {
-        walk.commits.clear();
-        walk.laid = None;
+    let mut walk = lock(&walk);
+    let snap = snapshot(ctx, None);
+    walk.follow(ctx, &snap, req.want)?;
+    page_of(ctx, &mut walk, &snap, req, opts, true)
+}
+
+/// [`page`] for the window; `since` says which saved answer will do (see
+/// [`crate::core::saved`]). A stale page has only commits that are saved and asks git nothing.
+pub fn answer(
+    ctx: &RepoCtx,
+    req: &Request,
+    opts: &Options,
+    since: Option<u64>,
+) -> Result<Answer<Page>, String> {
+    let mut found = match GRAPH.saved(ctx, since) {
+        Some(saved) => saved,
+        None => GRAPH.now(ctx)?,
+    };
+    // Another request may bring the walk to newer refs before this one has its lock: then the
+    // snapshot is out of date too.
+    for _ in 0..3 {
+        let walk = walk_of(ctx);
+        let mut walk = lock(&walk);
+        if walk.holds(ctx, &found.value) {
+            let page = page_of(ctx, &mut walk, &found.value, req, opts, !found.stale)?;
+            // Not before: git would be asked under the lock this page needs.
+            drop(walk);
+            if found.stale {
+                GRAPH.look_again(ctx);
+            }
+            return Ok(found.with(page));
+        }
+        drop(walk);
+        found = GRAPH.now(ctx)?;
+    }
+    // The refs keep moving: read them and lay them out under one lock.
+    Ok(found.with(page(ctx, req, opts)?))
+}
+
+/// The page of `walk`, which started from the refs of `snap`. Loads more commits when the
+/// request needs them and it `may_load`.
+fn page_of(
+    ctx: &RepoCtx,
+    walk: &mut Walk,
+    snap: &Snapshot,
+    req: &Request,
+    opts: &Options,
+    may_load: bool,
+) -> Result<Page, String> {
+    if snap.is_empty() {
+        *walk = Walk::default();
         return Ok(Page {
             key: String::new(),
             from: 0,
@@ -911,41 +1054,10 @@ pub fn page(ctx: &RepoCtx, req: &Request, opts: &Options) -> Result<Page, String
         });
     }
 
-    let tips = fingerprint((&snap.refs, &snap.head, snap.detached, &snap.trunk, &snap.shallow));
-    if walk.tips != tips || walk.commits.is_empty() {
-        *walk = Walk {
-            tips,
-            has_head: snap.head.is_some(),
-            shallow: snap.shallow.lines().map(|l| l.trim().to_string()).collect(),
-            tags: Vec::new(),
-            commits: Vec::new(),
-            done: false,
-            laid: None,
-        };
-        keep_commit_graph(ctx);
-        // Usually every tag is on a branch: walk the first page meanwhile, and walk again
-        // only when some tag is not.
-        let (first, tags) = std::thread::scope(|s| {
-            let tags = s.spawn(|| tags_outside(ctx, snap.head.as_deref(), snap.trunk.as_deref()));
-            let first = fetch(ctx, &mut walk, req.want.max(FETCH));
-            let tags = tags
-                .join()
-                .unwrap_or_else(|_| Err("listing tags failed".into()));
-            (first, tags)
-        });
-        let tags = tags.inspect_err(|_| walk.commits.clear())?;
-        if !tags.is_empty() {
-            walk.tags = tags;
-            walk.commits.clear();
-            walk.done = false;
-        } else {
-            first?;
-        }
-    }
-
     let mut folded: Vec<&String> = opts.folded.iter().collect();
     folded.sort();
-    let key = fingerprint((tips, &folded, opts.stashes, &snap.stashes, snap.dirty));
+    let stashes = if opts.stashes { &snap.stashes } else { "" };
+    let key = fingerprint((walk.tips, &folded, opts.stashes, stashes, snap.dirty));
     if walk.laid.as_ref().is_none_or(|l| l.key != key) {
         let detached = snap.head.as_deref().filter(|_| snap.detached);
         walk.laid = Some(Laid {
@@ -955,11 +1067,7 @@ pub fn page(ctx: &RepoCtx, req: &Request, opts: &Options) -> Result<Page, String
             next: 0,
             work_tree: snap.head.clone().filter(|_| snap.dirty),
             labels: ref_labels(&snap.refs, detached),
-            stashes: if opts.stashes {
-                stash_commits(&snap.stashes)
-            } else {
-                Vec::new()
-            },
+            stashes: stash_commits(stashes),
         });
     }
     let key_text = format!("{key:016x}");
@@ -978,7 +1086,7 @@ pub fn page(ctx: &RepoCtx, req: &Request, opts: &Options) -> Result<Page, String
             done,
             shallow,
             ..
-        } = &mut *walk;
+        } = walk;
         let laid = laid.as_mut().expect("laid out above");
         ctx.compute(|| lay(commits, laid, opts, shallow));
         if !found {
@@ -990,11 +1098,11 @@ pub fn page(ctx: &RepoCtx, req: &Request, opts: &Options) -> Result<Page, String
                 found = true;
             }
         }
-        if *done || (found && laid.rows.len() >= end) {
+        if *done || !may_load || (found && laid.rows.len() >= end) {
             break;
         }
         let missing = if found { end - laid.rows.len() } else { FETCH };
-        fetch(ctx, &mut walk, missing.max(FETCH))?;
+        fetch(ctx, walk, missing.max(FETCH))?;
     }
 
     let done = walk.done;

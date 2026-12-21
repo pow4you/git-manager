@@ -22,6 +22,7 @@ use crate::core::repo_state::{
 };
 use crate::services::undo::{self, RefChange};
 use crate::core::git;
+use crate::core::saved::{self, Read};
 use crate::services::branches;
 
 /// A commit on the Reshape board.
@@ -96,7 +97,7 @@ struct Pending {
 }
 
 /// The operation in progress, for the operation bar.
-#[derive(Serialize, Debug, Default)]
+#[derive(Serialize, Deserialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct OperationState {
     /// `none`, `rebase`, `merge`, `cherry-pick` or `revert`.
@@ -121,6 +122,13 @@ pub struct OperationState {
     #[serde(default)]
     pub redo: Option<String>,
 }
+
+/// The operation in progress for the window (see [`state`]).
+pub const OPERATION: Read<OperationState> = Read {
+    domain: "operation",
+    basis: saved::no_basis,
+    ask: |ctx, _| state(ctx),
+};
 
 /// The pending operation, if one is saved.
 fn load_pending(ctx: &RepoCtx) -> Option<Pending> {

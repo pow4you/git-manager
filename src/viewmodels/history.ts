@@ -15,6 +15,7 @@ import type { Branch } from "@/gateway/branches";
 import type { FileStatus } from "@/gateway/changes";
 import type { CommitDetail, FileChange, GraphPage } from "@/gateway/history";
 import { WORK_TREE, historyApi } from "@/gateway/history";
+import type { Since } from "@/gateway/saved";
 /** The backend's markers: the work tree row's hash, and a file whose contents were never downloaded. Views take them from here. */
 export { NOT_DOWNLOADED, WORK_TREE } from "@/gateway/history";
 import { relativeTime } from "@/format";
@@ -88,14 +89,16 @@ export const useHistoryVM = defineStore("historyVM", () => {
   let graphKey: string | null = null;
   const olderToken = newest();
 
-  /** Asks for the rows held (at least a page), or `want` rows, or rows down to one of `until`. */
-  function loadGraphPage(path: string, opts: { want?: number; until?: string[] } = {}) {
+  /** Asks for the rows held (at least a page), or `want` rows, or rows down to one of `until`;
+   * `since` says which saved answer will do. */
+  function loadGraphPage(path: string, opts: { want?: number; until?: string[]; since?: Since } = {}) {
     const held = repo.graph && graphKey ? { key: graphKey, rows: repo.graph.rows.length } : null;
     return historyApi.loadGraph(
       path,
       { want: opts.want ?? Math.max(held?.rows ?? 0, GRAPH_PAGE), have: held, until: opts.until },
       [...repo.folded],
       settings.values.graphStashes,
+      opts.since,
     );
   }
 
@@ -135,7 +138,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
     const token = olderToken.begin();
     repo.loadingOlder = true;
     try {
-      const p = await loadGraphPage(current.path, { want: repo.graph.rows.length + GRAPH_PAGE, until });
+      const { value: p } = await loadGraphPage(current.path, { want: repo.graph.rows.length + GRAPH_PAGE, until });
       if (!token() || repos.current?.path !== current.path) return false;
       applyGraphPage(p);
       return true;
@@ -166,7 +169,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
     const sync = useSyncVM();
     const token = sync.beginLoad();
     try {
-      const g = await loadGraphPage(current.path);
+      const { value: g } = await loadGraphPage(current.path);
       if (token()) applyGraphPage(g);
     } catch (e) {
       if (token()) notices.fail(e);

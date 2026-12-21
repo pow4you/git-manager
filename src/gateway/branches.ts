@@ -1,5 +1,6 @@
 // Gateway: Branches: list, create, rename, delete, parents, naming, Clean up.
 import { invoke } from "@tauri-apps/api/core";
+import type { Answer, Since } from "./saved";
 
 export interface Branch {
   name: string;
@@ -73,7 +74,7 @@ export interface Outcome {
 }
 
 export const branchesApi = {
-  listBranches: (repo: string) => invoke<BranchInfo>("list_branches", { repo }),
+  listBranches: (repo: string, since?: Since) => invoke<Answer<BranchInfo>>("list_branches", { repo, since }),
   cleanupCandidates: (repo: string, staleDays: number) =>
     invoke<Candidates>("cleanup_candidates", { repo, staleDays }),
   deleteBranches: (repo: string, targets: Target[]) =>

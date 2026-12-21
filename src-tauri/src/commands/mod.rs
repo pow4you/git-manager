@@ -29,7 +29,7 @@ pub mod testing {
         INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets,
     };
     use tauri::webview::InvokeRequest;
-    use tauri::{Listener, Manager, WebviewWindow, WebviewWindowBuilder};
+    use tauri::{Emitter, Listener, Manager, WebviewWindow, WebviewWindowBuilder};
 
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -157,6 +157,9 @@ pub mod testing {
             let window = WebviewWindowBuilder::new(&app, "main", Default::default())
                 .build()
                 .expect("the mock window opens");
+            let to = app.handle().clone();
+            app.state::<AppServices>()
+                .on_state_changed(move |change| drop(to.emit("state-changed", change)));
             Self {
                 app,
                 window,

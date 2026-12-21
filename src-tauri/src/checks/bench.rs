@@ -6,9 +6,12 @@
 //! slow step shows whether git or the app's own work is the cost.
 
 use std::path::Path;
+use std::sync::mpsc::channel;
 use std::time::Instant;
 
-use crate::core::repo_ctx::RepoCtx;
+use crate::core::repo_ctx::{Contexts, RepoCtx};
+use crate::core::saved;
+use crate::core::store::Db;
 use crate::services::changes::engine;
 use crate::services::{branches, changes, sync, tags, worktrees};
 use crate::services::history::graph;
@@ -107,6 +110,17 @@ fn report(repo: &Path) {
             }),
         ),
         (
+            "opening from cache.db, then checked",
+            Box::new(|| from_cache(ctx.path())),
+        ),
+        (
+            "a refresh, no ref moved",
+            Box::new(|| {
+                ask_all(ctx, None)?;
+                Ok("5 reads".into())
+            }),
+        ),
+        (
             "commit plan of the changes",
             Box::new(|| {
                 let plan = engine::propose(ctx, &engine::Options::default())?;
@@ -148,6 +162,12 @@ fn report(repo: &Path) {
             println!("{:<34} {:>9} {:>9}    git {}", "", "", c.duration_ms, args);
         }
     }
+    let _ = std::fs::remove_dir_all(cache_dir());
+}
+
+/// The cache dir of [`from_cache`], removed after each repository.
+fn cache_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("git-manager-bench-{}", std::process::id()))
 }
 
 /// What the window asks for when it opens a repository, all at the same time. Gives how many
@@ -169,6 +189,53 @@ fn at_once(ctx: &RepoCtx, head: Option<&str>) -> usize {
         }
     });
     reads.len()
+}
+
+/// The five reads of the window, all at the same time; `since` as in [`saved`].
+fn ask_all(ctx: &RepoCtx, since: Option<u64>) -> Result<(), String> {
+    let page = || {
+        let want = graph::PAGE;
+        let request = graph::Request {
+            want,
+            ..Default::default()
+        };
+        graph::answer(ctx, &request, &Default::default(), since).map(drop)
+    };
+    let reads: [Box<dyn Fn() -> Result<(), String> + Send + Sync + '_>; 5] = [
+        Box::new(|| branches::BRANCHES.answer(ctx, since).map(drop)),
+        Box::new(|| changes::STATUS.answer(ctx, since).map(drop)),
+        Box::new(|| reshape::OPERATION.answer(ctx, since).map(drop)),
+        Box::new(|| sync::STASHES.answer(ctx, since).map(drop)),
+        Box::new(page),
+    ];
+    std::thread::scope(|s| {
+        let all: Vec<_> = reads.iter().map(|read| s.spawn(read)).collect();
+        all.into_iter()
+            .try_for_each(|t| t.join().unwrap_or_else(|_| Err("a read failed".into())))
+    })
+}
+
+/// Open a repository as the app's next start does, with what the last run saved in `cache.db`.
+/// The note says when the window had something to show; the step's time is until git had checked
+/// all of it.
+fn from_cache(repo: &Path) -> Result<String, String> {
+    let dir = cache_dir();
+    let start = || Contexts::new(Db::cache(Some(&dir)));
+    // The last run.
+    if !dir.join("cache.db").exists() {
+        ask_all(&start().get(repo), None)?;
+    }
+    let ctx = start().get(repo);
+    let (send, checked) = channel();
+    saved::on_change(&ctx, move |c| drop(send.send(c)));
+    let started = Instant::now();
+    ask_all(&ctx, Some(0))?;
+    let shown = started.elapsed().as_secs_f64() * 1000.0;
+    for _ in 0..5 {
+        checked.recv().map_err(|e| e.to_string())?;
+    }
+    let done = started.elapsed().as_secs_f64() * 1000.0;
+    Ok(format!("shown after {shown:.0} ms, checked after {done:.0} ms"))
 }
 
 /// Load `have` rows, then ask again holding them and wanting `more` rows on top: `more` 0 is a

@@ -4,20 +4,23 @@ use std::path::PathBuf;
 
 use tauri::State;
 
+use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
 use crate::core::repo_state;
 use crate::services::changes;
 use crate::services::changes::{engine as commit_plan, suggest};
 
-/// The working tree's changed files, staged and unstaged.
+/// The working tree's changed files, staged and unstaged. `since`
+/// says which saved answer will do (see [`crate::core::saved`]).
 #[tauri::command]
 pub async fn working_status(
     services: State<'_, AppServices>,
     repo: String,
-) -> Result<Vec<changes::FileStatus>, String> {
+    since: Option<u64>,
+) -> Result<Answer<Vec<changes::FileStatus>>, String> {
     let ctx = services.repo(repo);
-    blocking(move || changes::status(&ctx)).await
+    blocking(move || changes::STATUS.answer(&ctx, since)).await
 }
 
 /// The diff of one changed file in the working tree or the index, as hunks with line ids.
@@ -187,7 +190,7 @@ mod tests {
         let r = TestRepo::new("changes-stage");
         let (repo, app) = (r.path(), app());
         r.write("a.txt", "one\ntwo\nthree\n");
-        let status = || invoke(&app, "working_status", json!({ "repo": repo })).unwrap();
+        let status = || invoke(&app, "working_status", json!({ "repo": repo })).unwrap()["value"].take();
         let staged = || r.git(&["show", ":a.txt"]);
         assert_eq!(
             (&status()[0]["path"], &status()[0]["staged"]),

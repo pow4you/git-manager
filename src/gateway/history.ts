@@ -1,5 +1,6 @@
 // Gateway: The graph, commit detail, file diffs of a commit, search.
 import { invoke } from "@tauri-apps/api/core";
+import type { Answer, Since } from "./saved";
 
 /** A commit found by `searchCommits`. */
 /** Graph search: the matching commits, in no order. */
@@ -145,8 +146,8 @@ export const NOT_DOWNLOADED = "not-downloaded";
 
 export const historyApi = {
   /** A page of the graph; see `GraphRequest` and `GraphPage`. */
-  loadGraph: (repo: string, req: GraphRequest, folded: string[], stashes: boolean) =>
-    invoke<GraphPage>("load_graph", {
+  loadGraph: (repo: string, req: GraphRequest, folded: string[], stashes: boolean, since?: Since) =>
+    invoke<Answer<GraphPage>>("load_graph", {
       repo,
       want: req.want,
       haveKey: req.have?.key ?? null,
@@ -154,6 +155,7 @@ export const historyApi = {
       until: req.until ?? null,
       folded,
       stashes,
+      since,
     }),
   /** Commits whose message or author contains the text, or that it names by SHA; newest first. */
   searchCommits: (repo: string, query: string, limit?: number) =>

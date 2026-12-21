@@ -413,7 +413,25 @@ export function installMockIpc() {
   let signedIn = false;
   /** `?locked`: becomes true once Remove lock file was clicked. */
   let lockRemoved = false;
-  mockIPC(async (cmd: string, args?: unknown) => {
+  /**
+   * The reads that the app saves between runs. With `?saved` opening a repository shows an earlier
+   * state first (no uncommitted changes, no stashes), and the true one follows after a second.
+   */
+  const SAVED: Record<string, string> = {
+    list_branches: "branches",
+    load_graph: "graph",
+    working_status: "status",
+    operation_state: "operation",
+    stash_list: "stashes",
+  };
+  const saved = (cmd: string, a: Args, value: unknown) => {
+    const older = new URLSearchParams(location.search).has("saved") && a.since === 0;
+    if (!older) return { version: 2, stale: false, value };
+    const changed = cmd === "working_status" || cmd === "stash_list";
+    setTimeout(() => void emit("state-changed", { repo: a.repo, domain: SAVED[cmd], version: changed ? 2 : 1 }), 1000);
+    return { version: 1, stale: true, value: changed ? [] : value };
+  };
+  const answer = async (cmd: string, args?: unknown): Promise<unknown> => {
     const a = (args ?? {}) as Args;
     switch (cmd) {
       // `?fresh`: a first start, with no repositories and no accounts.
@@ -1362,7 +1380,14 @@ export function installMockIpc() {
       default:
         throw new Error(`mock-ipc: no handler for ${cmd}`);
     }
-  }, { shouldMockEvents: true });
+  };
+  mockIPC(
+    async (cmd, args) => {
+      const value = await answer(cmd, args);
+      return cmd in SAVED ? saved(cmd, (args ?? {}) as Args, value) : value;
+    },
+    { shouldMockEvents: true },
+  );
   // getCurrentWindow() and getCurrentWebview() (zoom, theme) need to know which window this is.
   mockWindows("main");
 }
