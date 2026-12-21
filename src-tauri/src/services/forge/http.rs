@@ -7,7 +7,7 @@
 //! time; the caller keeps showing what it had.
 
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
@@ -18,12 +18,48 @@ use super::{ForgeRepo, Host, Kind, auth};
 /// The most remembered answers (ETag and body) before the memory is cleared.
 const MAX_REMEMBERED: usize = 1000;
 
-/// HTTP agents by account, so each account reuses its connections.
-static AGENTS: LazyLock<Mutex<HashMap<String, ureq::Agent>>> = LazyLock::new(Default::default);
-/// Last answer per account and path: (ETag, body).
-static ANSWERS: LazyLock<Mutex<HashMap<String, (String, Value)>>> = LazyLock::new(Default::default);
-/// Accounts that hit the rate limit, with the time it resets.
-static PAUSED: LazyLock<Mutex<HashMap<String, SystemTime>>> = LazyLock::new(Default::default);
+/// What the clients of every account keep for the session.
+struct Connections {
+    /// HTTP agents by account, so each account reuses its connections.
+    agents: Mutex<HashMap<String, ureq::Agent>>,
+    /// The agent for uploads: the API's 20 seconds cover a whole request, too short for a big
+    /// file.
+    uploads: ureq::Agent,
+    /// Last answer per account and path: (ETag, body).
+    answers: Mutex<HashMap<String, (String, Value)>>,
+    /// Accounts that hit the rate limit, with the time it resets.
+    paused: Mutex<HashMap<String, SystemTime>>,
+}
+
+impl Default for Connections {
+    fn default() -> Self {
+        Self {
+            agents: Mutex::default(),
+            uploads: ureq::AgentBuilder::new()
+                .timeout_connect(Duration::from_secs(20))
+                .timeout_write(Duration::from_secs(60))
+                .timeout_read(Duration::from_secs(300))
+                .build(),
+            answers: Mutex::default(),
+            paused: Mutex::default(),
+        }
+    }
+}
+
+impl Connections {
+    /// When the account may ask again, if it is paused.
+    fn paused_until(&self, account: &str) -> Option<SystemTime> {
+        let mut paused = self.paused.lock().unwrap_or_else(|e| e.into_inner());
+        match paused.get(account) {
+            Some(t) if *t > SystemTime::now() => Some(*t),
+            Some(_) => {
+                paused.remove(account);
+                None
+            }
+            None => None,
+        }
+    }
+}
 
 /// A forge API client for one account (or none, for public endpoints).
 pub(crate) struct Client {
@@ -37,6 +73,8 @@ pub(crate) struct Client {
     login: String,
     /// Where git runs for credential calls.
     ctx: RepoCtx,
+    /// What it shares with the other clients.
+    connections: Arc<Connections>,
 }
 
 impl Client {
@@ -48,7 +86,9 @@ impl Client {
         token: Option<String>,
     ) -> Client {
         let account = format!("{}\n{login}", host.name);
-        let agent = AGENTS
+        let connections = ctx.shared::<Connections>();
+        let agent = connections
+            .agents
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .entry(account)
@@ -64,12 +104,13 @@ impl Client {
             token,
             login: login.to_string(),
             ctx: ctx.clone(),
+            connections,
         }
     }
 
     /// A client without a token, for public endpoints.
-    pub(crate) fn anonymous(host: &Host) -> Client {
-        Client::with_token(host, &RepoCtx::open(std::env::temp_dir()), "", None)
+    pub(crate) fn anonymous(host: &Host, ctx: &RepoCtx) -> Client {
+        Client::with_token(host, ctx, "", None)
     }
 
     /// A client for one account; GCM shows its sign-in when it has no token yet.
@@ -97,7 +138,7 @@ impl Client {
     pub(crate) fn if_signed_in(ctx: &RepoCtx, fr: &ForgeRepo) -> Option<Client> {
         let host = fr.host();
         let login = auth::login_of(ctx, &host)?;
-        let token = auth::cached(&host, &login)?;
+        let token = auth::cached(ctx, &host, &login)?;
         Some(Client::with_token(&host, ctx, &login, Some(token)))
     }
 
@@ -130,7 +171,9 @@ impl Client {
     /// returns that answer again.
     pub(crate) fn get(&self, path: &str) -> Result<Value, String> {
         let remembered = format!("{}\n{path}", self.account());
-        let etag = ANSWERS
+        let etag = self
+            .connections
+            .answers
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(&remembered)
@@ -142,7 +185,7 @@ impl Client {
                 None => req.call(),
             }
         })?;
-        let mut answers = ANSWERS.lock().unwrap_or_else(|e| e.into_inner());
+        let mut answers = self.connections.answers.lock().unwrap_or_else(|e| e.into_inner());
         match result {
             Answer::NotModified => {
                 answers
@@ -194,8 +237,7 @@ impl Client {
 
     /// Send a file's bytes to `url` (a full address: uploads can go to another host) with
     /// `method`, `len` bytes long, parsed as JSON. The body streams from `body`, which reports
-    /// progress and stops the upload by failing a read. Uploads use their own agent: the API's
-    /// 20 seconds cover a whole request, too short for a big file.
+    /// progress and stops the upload by failing a read. Uploads use their own agent.
     pub(crate) fn upload(
         &self,
         method: &str,
@@ -203,15 +245,8 @@ impl Client {
         len: u64,
         body: impl std::io::Read,
     ) -> Result<Value, String> {
-        static UPLOADS: LazyLock<ureq::Agent> = LazyLock::new(|| {
-            ureq::AgentBuilder::new()
-                .timeout_connect(Duration::from_secs(20))
-                .timeout_write(Duration::from_secs(60))
-                .timeout_read(Duration::from_secs(300))
-                .build()
-        });
         match self.logged(method, url, || {
-            self.request_on(&UPLOADS, method, url)
+            self.request_on(&self.connections.uploads, method, url)
                 .set("Content-Type", "application/octet-stream")
                 .set("Content-Length", &len.to_string())
                 .send(body)
@@ -231,7 +266,7 @@ impl Client {
         send: impl FnOnce() -> Result<ureq::Response, ureq::Error>,
     ) -> Result<Answer, String> {
         let label = self.host.kind.label();
-        if let Some(until) = paused_until(&self.account()) {
+        if let Some(until) = self.connections.paused_until(&self.account()) {
             return Err(format!(
                 "{label}'s rate limit is reached; asking again {}.",
                 in_words(until)
@@ -292,7 +327,8 @@ impl Client {
             Err(ureq::Error::Status(code, resp)) => {
                 if let Some(until) = rate_limit_reset(code, &|h| resp.header(h).map(str::to_string))
                 {
-                    PAUSED
+                    self.connections
+                        .paused
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
                         .insert(self.account(), until);
@@ -303,7 +339,7 @@ impl Client {
                 }
                 let body: Value = resp.into_json().unwrap_or(Value::Null);
                 if code == 401 {
-                    auth::forget(&self.host, &self.login);
+                    auth::forget(&self.ctx, &self.host, &self.login);
                     return Err(format!(
                         "{label} did not accept the sign-in for {}. Use \"Sign in again\".",
                         self.login
@@ -347,19 +383,6 @@ enum Answer {
     Body(Value, Option<String>),
     /// 304: the last answer still holds.
     NotModified,
-}
-
-/// When the account may ask again, if it is paused.
-fn paused_until(account: &str) -> Option<SystemTime> {
-    let mut paused = PAUSED.lock().unwrap_or_else(|e| e.into_inner());
-    match paused.get(account) {
-        Some(t) if *t > SystemTime::now() => Some(*t),
-        Some(_) => {
-            paused.remove(account);
-            None
-        }
-        None => None,
-    }
 }
 
 /// When a 403 or 429 is a rate limit, the time it resets: GitHub's `x-ratelimit-reset` (with

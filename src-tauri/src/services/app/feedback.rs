@@ -205,7 +205,7 @@ pub fn log_tail(config_dir: &Path, lines: usize) -> String {
 
 /// File an issue on the app's repository as `login` on github.com. GCM shows its sign-in when
 /// it has no token for the login yet.
-pub fn send(login: &str, title: &str, body: &str) -> Result<Sent, String> {
+pub fn send(ctx: &RepoCtx, login: &str, title: &str, body: &str) -> Result<Sent, String> {
     if !crate::services::accounts::sign_in::valid_login(login) {
         return Err(format!("\"{login}\" is not a GitHub login."));
     }
@@ -218,7 +218,7 @@ pub fn send(login: &str, title: &str, body: &str) -> Result<Sent, String> {
             "The report is longer than GitHub takes ({BODY_MAX} characters). Leave out the log."
         ));
     }
-    let client = Client::for_login(&Host::github_com(), &RepoCtx::open(std::env::temp_dir()), login)?;
+    let client = Client::for_login(&Host::github_com(), ctx, login)?;
     let v = client.post(
         &format!("/repos/{ISSUES_OWNER}/{ISSUES_REPO}/issues"),
         &json!({ "title": title, "body": body }),
@@ -275,7 +275,8 @@ mod tests {
 
     #[test]
     fn refuses_reports_without_a_title_or_login() {
-        assert!(send("", "t", "b").is_err());
-        assert!(send("lea", "  ", "b").unwrap_err().contains("title"));
+        let anywhere = RepoCtx::open(std::env::temp_dir());
+        assert!(send(&anywhere, "", "t", "b").is_err());
+        assert!(send(&anywhere, "lea", "  ", "b").unwrap_err().contains("title"));
     }
 }

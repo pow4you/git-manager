@@ -1,12 +1,12 @@
 //! Sign-ins through Git Credential Manager: which login a repository uses on a host, and that
 //! login's token, cached in memory for the session only. GCM shows its own sign-in window when
 //! it has no token yet (OAuth on github.com and gitlab.com, a personal access token for
-//! self-hosted GitLab), but only for what the user clicked ([`interactive`]): everything else
+//! self-hosted GitLab), but only for what the user clicked ([`RepoCtx::interactive`]): everything else
 //! (pull requests and checks on start, the clone list, pictures) asks GCM for a stored token
 //! only, and without one says "not signed in" with a Sign in button.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
 use crate::core::repo_ctx::RepoCtx;
 use super::{Host, account_host};
@@ -21,38 +21,21 @@ fn key(host: &str, login: &str) -> String {
     format!("{}\n{login}", host.to_lowercase())
 }
 
-/// Tokens by account, cached in memory for the session.
-fn tokens() -> &'static Mutex<HashMap<String, String>> {
-    static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-/// Accounts whose token was handed back to the credential manager this session.
-fn approved() -> &'static Mutex<HashSet<String>> {
-    static SET: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    SET.get_or_init(|| Mutex::new(HashSet::new()))
-}
-
-thread_local! {
-    /// Set while [`interactive`] runs: GCM may show its sign-in window.
-    static INTERACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Run `f`, the work of something the user clicked, with GCM allowed to show its sign-in window
-/// when it has no token. Without this GCM is told never to (`GCM_INTERACTIVE=never`).
-pub fn interactive<T>(f: impl FnOnce() -> T) -> T {
-    let before = INTERACTIVE.with(|i| i.replace(true));
-    let out = f();
-    INTERACTIVE.with(|i| i.set(before));
-    out
+/// The sign-ins of this session, by account.
+#[derive(Default)]
+struct SignIns {
+    /// Tokens, in memory only.
+    tokens: Mutex<HashMap<String, String>>,
+    /// Accounts whose token was handed back to the credential manager.
+    approved: Mutex<HashSet<String>>,
+    /// Held while GCM's sign-in runs, so requests that start together open one window, not one
+    /// each.
+    signing_in: Mutex<()>,
 }
 
 /// The start of the error of a request whose account has no stored sign-in; the frontend
 /// shows Sign in next to it.
 pub const NOT_SIGNED_IN: &str = "not-signed-in";
-
-/// Held while GCM's sign-in runs, so requests that start together open one window, not one each.
-static SIGNING_IN: Mutex<()> = Mutex::new(());
 
 /// The login the repository is set up with on `host` (`credential.https://<host>.username`).
 pub fn login_of(ctx: &RepoCtx, host: &Host) -> Option<String> {
@@ -106,8 +89,8 @@ pub(crate) fn fill(
 /// Tell the credential manager the token works, as git does after a successful push; GCM
 /// stores a token from a new sign-in only then.
 pub(crate) fn approve(ctx: &RepoCtx, host: &Host, login: &str, token: &str) {
-    let k = key(&host.name, login);
-    if login.is_empty() || approved().lock().unwrap().contains(&k) {
+    let (k, known) = (key(&host.name, login), ctx.shared::<SignIns>());
+    if login.is_empty() || known.approved.lock().unwrap().contains(&k) {
         return;
     }
     let input = format!(
@@ -115,21 +98,23 @@ pub(crate) fn approve(ctx: &RepoCtx, host: &Host, login: &str, token: &str) {
         host.name
     );
     if ctx.run_with_input(&["credential", "approve"], input.as_bytes()).is_ok() {
-        approved().lock().unwrap().insert(k);
+        known.approved.lock().unwrap().insert(k);
     }
 }
 
 /// Remember a token that was just obtained for an account (see `accounts::sign_in`).
-pub(crate) fn remember(host: &Host, login: &str, token: &str) {
-    tokens()
+pub(crate) fn remember(ctx: &RepoCtx, host: &Host, login: &str, token: &str) {
+    ctx.shared::<SignIns>()
+        .tokens
         .lock()
         .unwrap()
         .insert(key(&host.name, login), token.to_string());
 }
 
 /// The token of an account when it is already known this session.
-pub(crate) fn cached(host: &Host, login: &str) -> Option<String> {
-    tokens()
+pub(crate) fn cached(ctx: &RepoCtx, host: &Host, login: &str) -> Option<String> {
+    ctx.shared::<SignIns>()
+        .tokens
         .lock()
         .unwrap()
         .get(&key(&host.name, login))
@@ -137,21 +122,22 @@ pub(crate) fn cached(host: &Host, login: &str) -> Option<String> {
 }
 
 /// The token of an account: from the session cache, else from `git credential fill`. GCM shows
-/// its sign-in only inside [`interactive`]; elsewhere a missing sign-in is a [`NOT_SIGNED_IN`]
+/// its sign-in only for an [interactive](RepoCtx::interactive) context; elsewhere a missing sign-in is a [`NOT_SIGNED_IN`]
 /// error.
 pub(crate) fn token(ctx: &RepoCtx, host: &Host, login: &str) -> Result<String, String> {
-    if let Some(t) = cached(host, login) {
+    if let Some(t) = cached(ctx, host, login) {
         return Ok(t);
     }
-    let window = INTERACTIVE.with(|i| i.get());
-    let _one_window = SIGNING_IN.lock().unwrap_or_else(|e| e.into_inner());
+    let window = ctx.is_interactive();
+    let known = ctx.shared::<SignIns>();
+    let _one_window = known.signing_in.lock().unwrap_or_else(|e| e.into_inner());
     // Another request may have signed in while this one waited.
-    if let Some(t) = cached(host, login) {
+    if let Some(t) = cached(ctx, host, login) {
         return Ok(t);
     }
     match fill(ctx, host, login, window) {
         Ok((_, token)) => {
-            remember(host, login, &token);
+            remember(ctx, host, login, &token);
             Ok(token)
         }
         Err(e) if window => Err(e),
@@ -173,14 +159,14 @@ pub fn sign_in(ctx: &RepoCtx) -> Result<(), String> {
         "This repo has no {} login. Choose a profile first.",
         host.kind.label()
     ))?;
-    interactive(|| token(ctx, &host, &login)).map(|_| ())
+    token(&ctx.interactive(), &host, &login).map(|_| ())
 }
 
 /// Forget an account's token, so the next call asks GCM again.
-pub(crate) fn forget(host: &Host, login: &str) {
-    let k = key(&host.name, login);
-    tokens().lock().unwrap().remove(&k);
-    approved().lock().unwrap().remove(&k);
+pub(crate) fn forget(ctx: &RepoCtx, host: &Host, login: &str) {
+    let (k, known) = (key(&host.name, login), ctx.shared::<SignIns>());
+    known.tokens.lock().unwrap().remove(&k);
+    known.approved.lock().unwrap().remove(&k);
 }
 
 /// Drop the stored sign-in for the repo's login in GCM and sign in again.
@@ -190,12 +176,12 @@ pub fn sign_in_again(ctx: &RepoCtx) -> Result<(), String> {
         "This repo has no {} login. Choose a profile first.",
         host.kind.label()
     ))?;
-    forget(&host, &login);
+    forget(ctx, &host, &login);
     ctx.run_with_input(
         &["credential", "reject"],
         request(&host.name, &login).as_bytes(),
     )?;
-    interactive(|| token(ctx, &host, &login)).map(|_| ())
+    token(&ctx.interactive(), &host, &login).map(|_| ())
 }
 
 #[cfg(test)]
@@ -225,18 +211,19 @@ mod tests {
 
     #[test]
     fn tokens_are_kept_per_host() {
+        let ctx = &RepoCtx::open(std::env::temp_dir());
         let gh = Host::github_com();
         let gl = Host {
             name: "gitlab.com".into(),
             kind: super::super::Kind::Gitlab,
         };
-        remember(&gh, "same-name", "a");
-        remember(&gl, "same-name", "b");
-        assert_eq!(cached(&gh, "same-name").as_deref(), Some("a"));
-        assert_eq!(cached(&gl, "same-name").as_deref(), Some("b"));
-        forget(&gl, "same-name");
-        assert_eq!(cached(&gl, "same-name"), None);
-        assert_eq!(cached(&gh, "same-name").as_deref(), Some("a"));
-        forget(&gh, "same-name");
+        remember(ctx, &gh, "same-name", "a");
+        remember(ctx, &gl, "same-name", "b");
+        assert_eq!(cached(ctx, &gh, "same-name").as_deref(), Some("a"));
+        assert_eq!(cached(ctx, &gl, "same-name").as_deref(), Some("b"));
+        forget(ctx, &gl, "same-name");
+        assert_eq!(cached(ctx, &gl, "same-name"), None);
+        assert_eq!(cached(ctx, &gh, "same-name").as_deref(), Some("a"));
+        forget(ctx, &gh, "same-name");
     }
 }

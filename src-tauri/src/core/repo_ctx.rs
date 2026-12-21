@@ -123,6 +123,8 @@ pub struct RepoCtx {
     git: Arc<dyn GitRunner>,
     git_dir: Arc<Mutex<Option<PathBuf>>>,
     shared: Shared,
+    /// See [`RepoCtx::interactive`].
+    interactive: bool,
 }
 
 impl RepoCtx {
@@ -139,7 +141,22 @@ impl RepoCtx {
             git,
             git_dir: Arc::default(),
             shared: Shared::default(),
+            interactive: false,
         }
+    }
+
+    /// This repository for the work of something the user clicked: the credential manager may
+    /// show its sign-in window. Without it a missing sign-in is only reported.
+    pub fn interactive(&self) -> Self {
+        Self {
+            interactive: true,
+            ..self.clone()
+        }
+    }
+
+    /// Whether a sign-in window may be shown.
+    pub fn is_interactive(&self) -> bool {
+        self.interactive
     }
 
     /// The same runner and shared state in another folder: a linked worktree, or a repository
@@ -147,6 +164,7 @@ impl RepoCtx {
     pub fn at(&self, folder: impl Into<PathBuf>) -> Self {
         Self {
             shared: self.shared.clone(),
+            interactive: self.interactive,
             ..Self::with_runner(folder, self.git.clone())
         }
     }

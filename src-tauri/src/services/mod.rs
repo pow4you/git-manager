@@ -26,14 +26,13 @@ pub mod tags;
 pub mod undo;
 pub mod worktrees;
 
-use std::path::Path;
-#[cfg(test)]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::repo_ctx::{Contexts, RepoCtx};
 use accounts::Accounts;
 use app::settings::Settings;
 use queue::Queue;
+use repositories::Repositories;
 use sync::watch::RepoWatcher;
 
 /// Everything the commands reach: the open repositories' contexts and the services with state.
@@ -41,6 +40,8 @@ pub struct AppServices {
     contexts: Contexts,
     /// Watches the open repository's files.
     watcher: RepoWatcher,
+    /// Where copies of what the forges answered are kept; none when it cannot be found.
+    cache_dir: Option<PathBuf>,
     /// The services with files in the app's config dir; none when that dir cannot be found.
     in_config: Option<InConfig>,
 }
@@ -48,19 +49,33 @@ pub struct AppServices {
 /// The services that keep their state in the app's config dir.
 struct InConfig {
     accounts: Accounts,
+    repositories: Repositories,
     queue: Queue,
+}
+
+impl InConfig {
+    fn new(dir: PathBuf, contexts: &Contexts) -> Self {
+        let accounts = Accounts::new(&dir, contexts.clone());
+        Self {
+            repositories: Repositories::new(&dir, contexts.clone(), accounts.clone()),
+            accounts,
+            queue: Queue::new(dir, contexts.clone()),
+        }
+    }
 }
 
 impl AppServices {
     /// The services of the app, in its config dir (the one the headless `--run-queue` mode
     /// uses too).
     pub fn new() -> Self {
+        assert!(
+            !cfg!(test),
+            "tests use with_config_dir: this is the config dir of the app installed here"
+        );
         let contexts = Contexts::default();
         Self {
-            in_config: queue::config_dir_without_app().map(|dir| InConfig {
-                accounts: Accounts::new(&dir),
-                queue: Queue::new(dir, contexts.clone()),
-            }),
+            in_config: queue::config_dir_without_app().map(|dir| InConfig::new(dir, &contexts)),
+            cache_dir: queue::cache_dir_without_app(),
             contexts,
             watcher: RepoWatcher::default(),
         }
@@ -72,9 +87,10 @@ impl AppServices {
         let dir = config_dir.into();
         let contexts = Contexts::default();
         Self {
+            cache_dir: Some(dir.join("cache")),
             in_config: Some(InConfig {
-                accounts: Accounts::new(&dir),
-                queue: Queue::new(dir, contexts.clone()).without_scheduler(),
+                queue: Queue::new(&dir, contexts.clone()).without_scheduler(),
+                ..InConfig::new(dir, &contexts)
             }),
             contexts,
             watcher: RepoWatcher::default(),
@@ -92,9 +108,19 @@ impl AppServices {
         Ok(self.in_config()?.accounts.clone())
     }
 
+    /// The repository list.
+    pub fn repositories(&self) -> Result<Repositories, String> {
+        Ok(self.in_config()?.repositories.clone())
+    }
+
     /// The queue of timed pushes and commits.
     pub fn queue(&self) -> Result<Queue, String> {
         Ok(self.in_config()?.queue.clone())
+    }
+
+    /// The folder for copies that can be loaded again.
+    pub fn cache_dir(&self) -> Option<PathBuf> {
+        self.cache_dir.clone()
     }
 
     /// The watcher of the open repository.
@@ -111,7 +137,7 @@ impl AppServices {
     /// the kinds of self-hosted forges. On start and after every load or save.
     pub fn use_settings(&self, settings: &Settings) {
         branches::branching::install(&self.anywhere(), &settings.repo_branching);
-        forge::install_rules(&settings.forge_hosts);
+        forge::install_rules(&self.anywhere(), &settings.forge_hosts);
     }
 
     /// A context for git calls that need no repository.

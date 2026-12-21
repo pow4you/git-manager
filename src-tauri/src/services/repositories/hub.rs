@@ -6,14 +6,13 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 use base64::Engine;
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::cloning;
+use super::cloning;
 use crate::forge::http::Client;
 use crate::forge::{self, Host, RemoteRepo, auth};
 use crate::git;
@@ -63,9 +62,9 @@ fn data_url(bytes: &[u8]) -> Option<String> {
 }
 
 /// Download a profile picture (at most `AVATAR_MAX_BYTES`), checking that it is an image.
-fn fetch_avatar(host: &Host, login: &str) -> Result<Vec<u8>, String> {
+fn fetch_avatar(ctx: &RepoCtx, host: &Host, login: &str) -> Result<Vec<u8>, String> {
     log::debug!("fetching the {} picture of {login}", host.kind.label());
-    let url = forge::avatar_url(host, login).ok_or("no picture")?;
+    let url = forge::avatar_url(ctx, host, login).ok_or("no picture")?;
     let resp = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(10))
         .build()
@@ -86,8 +85,8 @@ fn fetch_avatar(host: &Host, login: &str) -> Result<Vec<u8>, String> {
 /// The account's profile picture as a data URL, cached on disk per host and login for a week.
 /// A stale copy is used when the forge cannot be reached; None when there is no copy at all.
 /// github.com pictures keep their place from before GitLab (`avatars/<login>.img`).
-pub fn avatar(cache_dir: &Path, host: &str, login: &str) -> Option<String> {
-    let host = host_named(host).ok()?;
+pub fn avatar(ctx: &RepoCtx, cache_dir: &Path, host: &str, login: &str) -> Option<String> {
+    let host = host_named(ctx, host).ok()?;
     if !valid_login(login) {
         return None;
     }
@@ -101,7 +100,7 @@ pub fn avatar(cache_dir: &Path, host: &str, login: &str) -> Option<String> {
         .ok()
         .and_then(|t| SystemTime::now().duration_since(t).ok())
         .is_some_and(|age| age < AVATAR_MAX_AGE);
-    if !fresh && let Ok(bytes) = fetch_avatar(&host, login) {
+    if !fresh && let Ok(bytes) = fetch_avatar(ctx, &host, login) {
         let _ = fs::create_dir_all(path.parent()?);
         let _ = fs::write(&path, &bytes);
         return data_url(&bytes);
@@ -163,8 +162,8 @@ fn check_target(target: &Path) -> Result<(), String> {
 }
 
 /// The names of GitHub's .gitignore templates.
-pub fn gitignore_templates() -> Result<Vec<String>, String> {
-    let v = Client::anonymous(&Host::github_com()).get("/gitignore/templates")?;
+pub fn gitignore_templates(ctx: &RepoCtx) -> Result<Vec<String>, String> {
+    let v = Client::anonymous(&Host::github_com(), ctx).get("/gitignore/templates")?;
     Ok(v.as_array()
         .map(|a| {
             a.iter()
@@ -175,14 +174,14 @@ pub fn gitignore_templates() -> Result<Vec<String>, String> {
 }
 
 /// The text of one GitHub .gitignore template.
-pub fn gitignore_template(name: &str) -> Result<String, String> {
+pub fn gitignore_template(ctx: &RepoCtx, name: &str) -> Result<String, String> {
     if !name
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || "+-._".contains(c))
     {
         return Err(format!("\"{name}\" is not a template."));
     }
-    let v = Client::anonymous(&Host::github_com()).get(&format!("/gitignore/templates/{name}"))?;
+    let v = Client::anonymous(&Host::github_com(), ctx).get(&format!("/gitignore/templates/{name}"))?;
     v["source"]
         .as_str()
         .map(str::to_string)
@@ -203,15 +202,16 @@ pub struct NewRepo<'a> {
     pub identity: Option<(&'a str, &'a str, &'a str, &'a str)>,
 }
 
-/// `git init -b main`, optional .gitignore and README, and a first commit.
-pub fn create_repo(r: &NewRepo) -> Result<PathBuf, String> {
+/// `git init -b main`, optional .gitignore and README, and a first commit. `anywhere` is any
+/// context of the app.
+pub fn create_repo(anywhere: &RepoCtx, r: &NewRepo) -> Result<PathBuf, String> {
     check_folder_name(r.name)?;
     ready_parent(r.parent)?;
     let target = r.parent.join(r.name.trim());
     check_target(&target)?;
     let path = target.to_string_lossy().into_owned();
-    RepoCtx::open(r.parent).run(&["init", "-q", "-b", "main", &path])?;
-    let ctx = RepoCtx::open(&target);
+    anywhere.at(r.parent).run(&["init", "-q", "-b", "main", &path])?;
+    let ctx = anywhere.at(&target);
     if let Some((name, email, login, host)) = r.identity {
         ctx.run(&["config", "--local", "user.name", name])?;
         ctx.run(&["config", "--local", "user.email", email])?;
@@ -253,12 +253,11 @@ pub struct RemoteRepoList {
 
 /// Repositories of each account (`(host, login)`), most recently pushed first. On GitHub that
 /// includes the account's organizations; on GitLab every project it is a member of.
-pub fn remote_repos(accounts: &[(String, String)]) -> RemoteRepoList {
-    let anywhere = RepoCtx::open(std::env::temp_dir());
+pub fn remote_repos(anywhere: &RepoCtx, accounts: &[(String, String)]) -> RemoteRepoList {
     let mut out = RemoteRepoList::default();
     for (host, login) in accounts {
-        let listed = host_named(host)
-            .and_then(|h| Client::for_login(&h, &anywhere, login))
+        let listed = host_named(anywhere, host)
+            .and_then(|h| Client::for_login(&h, anywhere, login))
             .and_then(|c| forge::repositories(&c, login));
         match listed {
             Ok(list) => {
@@ -317,8 +316,9 @@ pub fn parse_progress(line: &str) -> Option<CloneProgress> {
 
 /// `git clone --progress` into `parent/folder` with the dialog's `options`, signing in as
 /// `login` when given (on the URL's host, else github.com). Stopped through
-/// [`cloning::cancel`], it removes the half-made folder.
+/// [`cloning::cancel`], it removes the half-made folder. `anywhere` is any context of the app.
 pub fn clone(
+    anywhere: &RepoCtx,
     parent: &Path,
     url: &str,
     folder: &str,
@@ -353,19 +353,12 @@ pub fn clone(
     args.extend(flags.iter().map(String::as_str));
     args.extend(["--", url, folder]);
     let mut last = (String::new(), 0);
-    cloning::CANCEL.store(false, Ordering::Relaxed);
-    let out = RepoCtx::open(parent).run_progress_cancel(
-        &args,
-        &mut |line| {
-            if let Some(p) = parse_progress(line)
-                && ((p.phase.as_str(), p.overall) != (last.0.as_str(), last.1) || p.percent == 100)
-            {
-                last = (p.phase.clone(), p.overall);
-                on_progress(p);
-            }
-        },
-        &cloning::CANCEL,
-    );
+    let out = cloning::run(&anywhere.at(parent), &args, &mut |p| {
+        if (p.phase.as_str(), p.overall) != (last.0.as_str(), last.1) || p.percent == 100 {
+            last = (p.phase.clone(), p.overall);
+            on_progress(p);
+        }
+    });
     if let Err(e) = out {
         if e == git::CANCELLED {
             remove_half_made(&target, existed);
@@ -591,10 +584,11 @@ mod tests {
         fs::create_dir_all(dir.join("avatars")).unwrap();
         let png = [0x89, b'P', b'N', b'G', 0, 0, 0, 0];
         fs::write(dir.join("avatars").join("octo.img"), png).unwrap();
-        let url = avatar(&dir, "", "Octo").unwrap();
+        let anywhere = RepoCtx::open(std::env::temp_dir());
+        let url = avatar(&anywhere, &dir, "", "Octo").unwrap();
         assert!(url.starts_with("data:image/png;base64,"), "{url}");
-        assert!(avatar(&dir, "github.com", "../x").is_none());
-        assert!(avatar(&dir, "unknown.example.org", "octo").is_none());
+        assert!(avatar(&anywhere, &dir, "github.com", "../x").is_none());
+        assert!(avatar(&anywhere, &dir, "unknown.example.org", "octo").is_none());
         let _ = fs::remove_dir_all(&dir);
     }
 }

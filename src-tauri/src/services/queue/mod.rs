@@ -864,6 +864,21 @@ pub fn config_dir_without_app() -> Option<PathBuf> {
     Some(base.join(IDENTIFIER))
 }
 
+/// The folder for copies that can be loaded again (Tauri's `app_cache_dir`), found the same way.
+pub fn cache_dir_without_app() -> Option<PathBuf> {
+    let home = || std::env::var_os("HOME").map(PathBuf::from);
+    let base = if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        home().map(|h| h.join("Library/Caches"))
+    } else {
+        std::env::var_os("XDG_CACHE_HOME")
+            .map(PathBuf::from)
+            .or_else(|| home().map(|h| h.join(".cache")))
+    }?;
+    Some(base.join(IDENTIFIER))
+}
+
 /// A desktop notification. Release builds on Windows show it under the installed app's name.
 pub fn notify(title: &str, body: &str) {
     let mut n = notify_rust::Notification::new();

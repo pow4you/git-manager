@@ -5,7 +5,7 @@ use tauri::{AppHandle, State};
 use crate::repo_ctx::RepoCtx;
 use crate::services::AppServices;
 use crate::{
-    blocking, config_dir, feedback, forge, git, ide, logging, redact, settings, titlebar, updates,
+    blocking, config_dir, feedback, git, ide, logging, redact, settings, titlebar, updates,
 };
 
 /// The facts shown in Settings › About.
@@ -205,9 +205,11 @@ pub async fn report_context(
 /// File a report as an issue on the app's GitHub repository, as `login`.
 #[tauri::command]
 pub async fn send_feedback(
+    services: State<'_, AppServices>,
     login: String,
     title: String,
     body: String,
 ) -> Result<feedback::Sent, String> {
-    blocking(move || forge::interactive(|| feedback::send(&login, &title, &body))).await
+    let ctx = services.anywhere().interactive();
+    blocking(move || feedback::send(&ctx, &login, &title, &body)).await
 }

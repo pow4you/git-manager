@@ -1336,7 +1336,7 @@ fn profile(label: &str, login: &str) -> accounts::Profile {
 #[test]
 fn profiles_are_stored_and_applied_per_repo() {
     let f = plain_repo();
-    let saved = Accounts::new(f.root.join("config"));
+    let saved = Accounts::new(f.root.join("config"), Default::default());
     let ctx = f.ctx();
     let list = saved.save(profile("Work", "work-login")).unwrap();
     let list2 = saved.save(profile("Personal", "")).unwrap();
@@ -1870,8 +1870,8 @@ fn gitlab_merge_requests_pipelines_and_the_disk_cache() {
     assert!(!sh(&f.root, &["--git-dir", bare.to_str().unwrap(), "tag", "-l", "v3.0"]).is_empty());
 
     // When GitLab refuses, the last saved state stays on screen, marked stale.
-    let host = forge::Host::named("gitlab.com").unwrap();
-    forge::auth::forget(&host, "gl-login");
+    let host = forge::Host::named(&f.ctx(), "gitlab.com").unwrap();
+    forge::auth::forget(&f.ctx(), &host, "gl-login");
     // The empty entry first keeps the machine's helpers (GCM) out, as above; without it GCM
     // would be asked, and show its sign-in.
     sh(&f.work, &["config", "--unset-all", "credential.helper"]);
@@ -1885,7 +1885,7 @@ fn gitlab_merge_requests_pipelines_and_the_disk_cache() {
     assert!(failed.stale);
     assert_eq!(failed.prs, st.prs);
     assert!(failed.fetched_at.is_some());
-    forge::auth::forget(&host, "gl-login");
+    forge::auth::forget(&f.ctx(), &host, "gl-login");
 }
 
 // ---- M8: line counts and commit file diffs ----
@@ -2297,7 +2297,7 @@ use crate::hub;
 #[test]
 fn create_a_new_repository_with_a_first_commit() {
     let f = fixture();
-    let made = hub::create_repo(&hub::NewRepo {
+    let made = hub::create_repo(&f.ctx(), &hub::NewRepo {
         parent: &f.root,
         name: "fresh",
         gitignore: Some("target/\n"),
@@ -2314,7 +2314,7 @@ fn create_a_new_repository_with_a_first_commit() {
         "demo-login"
     );
     // Taken folder names are refused; an empty repo still gets its first commit.
-    let err = hub::create_repo(&hub::NewRepo {
+    let err = hub::create_repo(&f.ctx(), &hub::NewRepo {
         parent: &f.root,
         name: "fresh",
         gitignore: None,
@@ -2323,7 +2323,7 @@ fn create_a_new_repository_with_a_first_commit() {
     })
     .unwrap_err();
     assert!(err.contains("not empty"), "{err}");
-    let empty = hub::create_repo(&hub::NewRepo {
+    let empty = hub::create_repo(&f.ctx(), &hub::NewRepo {
         parent: &f.root,
         name: "empty",
         gitignore: None,
@@ -2353,17 +2353,17 @@ fn clone_reports_progress_and_publish_pushes_to_the_new_remote() {
             .trim_start_matches('/')
     );
     let mut seen = Vec::new();
-    let cloned = hub::clone(&f.root, &url, "", None, &Default::default(), &mut |p| seen.push(p)).unwrap();
+    let cloned = hub::clone(&f.ctx(), &f.root, &url, "", None, &Default::default(), &mut |p| seen.push(p)).unwrap();
     assert!(cloned.ends_with("origin"));
     assert_eq!(sh(&cloned, &["rev-parse", "HEAD"]), tip(&f, "origin/main"));
     assert!(
         seen.iter().any(|p| p.phase == "Receiving objects"),
         "{seen:?}"
     );
-    assert!(hub::clone(&f.root, &url, "origin", None, &Default::default(), &mut |_| {}).is_err());
+    assert!(hub::clone(&f.ctx(), &f.root, &url, "origin", None, &Default::default(), &mut |_| {}).is_err());
 
     // Publishing: the remote part, against a new local bare repository.
-    let made = hub::create_repo(&hub::NewRepo {
+    let made = hub::create_repo(&f.ctx(), &hub::NewRepo {
         parent: &f.root,
         name: "to-publish",
         gitignore: None,
@@ -4037,7 +4037,7 @@ fn a_partial_clone_can_be_completed_step_by_step() {
         sparse: true,
         ..Default::default()
     };
-    let clone = hub::clone(&f.root, &url, "partial", None, &options, &mut |_| {}).unwrap();
+    let clone = hub::clone(&f.ctx(), &f.root, &url, "partial", None, &options, &mut |_| {}).unwrap();
 
     // Only the top-level files are checked out, and the clone says what it lacks.
     assert!(clone.join("a.txt").exists());

@@ -4,7 +4,7 @@ GitHub and GitLab: what the app reads from the host behind a remote, and asks of
 
 | File | What it does |
 |---|---|
-| `mod.rs` | The forge status of a repository. |
+| `mod.rs` | The forge service: which host a remote is on, a repository's forge status, pushing and requests. |
 | `github.rs, gitlab.rs` | The two providers. |
 | `http.rs` | One client per account, conditional requests, rate limits. |
 | `auth.rs` | Sign-ins through Git Credential Manager. |
@@ -14,4 +14,4 @@ GitHub and GitLab: what the app reads from the host behind a remote, and asks of
 | `releases.rs` | Releases and their files. |
 | `authors.rs` | Logins for commit authors, for the pictures in the graph. |
 
-Status: moved here, not converted yet. Its functions still take a path, and the rest of the backend reaches them by their old names (`crate::mod`), set up in `lib.rs`. The frontend's side is `src/viewmodels/forge.ts`.
+Status: done. Its commands are in `commands/forge.rs`, the frontend's side is `src/viewmodels/forge.ts`.

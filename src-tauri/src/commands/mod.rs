@@ -32,6 +32,7 @@ pub mod testing {
     use tauri::{Listener, WebviewWindow, WebviewWindowBuilder};
 
     use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc::{Receiver, channel};
 
     use crate::services::AppServices;
@@ -109,17 +110,37 @@ pub mod testing {
         }
     }
 
-    /// A mock app with [`AppServices`] and the given commands, and its window.
+    /// A mock app with [`AppServices`] and the given commands, and its window. Its config dir is
+    /// an empty folder of its own, never the one of the app installed here.
     pub struct App {
         app: tauri::App<MockRuntime>,
         window: WebviewWindow<MockRuntime>,
+        /// The config dir made for it, removed with it.
+        config: Option<PathBuf>,
+    }
+
+    impl Drop for App {
+        fn drop(&mut self) {
+            if let Some(dir) = &self.config {
+                let _ = std::fs::remove_dir_all(dir);
+            }
+        }
     }
 
     impl App {
         pub fn new(
             handler: impl Fn(tauri::ipc::Invoke<MockRuntime>) -> bool + Send + Sync + 'static,
         ) -> Self {
-            Self::with(AppServices::new(), handler)
+            static MADE: AtomicUsize = AtomicUsize::new(0);
+            let config = std::env::temp_dir().join(format!(
+                "git-manager-cmd-config-{}-{}",
+                std::process::id(),
+                MADE.fetch_add(1, Ordering::Relaxed)
+            ));
+            let _ = std::fs::remove_dir_all(&config);
+            let mut app = Self::with(AppServices::with_config_dir(&config), handler);
+            app.config = Some(config);
+            app
         }
 
         /// The same, with these services (a test config dir, say).
@@ -135,7 +156,11 @@ pub mod testing {
             let window = WebviewWindowBuilder::new(&app, "main", Default::default())
                 .build()
                 .expect("the mock window opens");
-            Self { app, window }
+            Self {
+                app,
+                window,
+                config: None,
+            }
         }
 
         /// The payloads of an event, as they are sent from here on.

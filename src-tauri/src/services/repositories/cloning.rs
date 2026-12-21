@@ -18,15 +18,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::hub::{CloneProgress, parse_progress};
+use super::hub::{CloneProgress, credential_pin, parse_progress};
 
 /// Set by the Cancel button: stops the clone or fetch that runs (one at a time, the dialogs are
 /// modal). Reset when the next one starts.
-pub static CANCEL: AtomicBool = AtomicBool::new(false);
+#[derive(Default)]
+struct StopClone(AtomicBool);
 
 /// Stop the clone or fetch that runs now, if any.
-pub fn cancel() {
-    CANCEL.store(true, Ordering::Relaxed);
+pub fn cancel(ctx: &RepoCtx) {
+    ctx.shared::<StopClone>().0.store(true, Ordering::Relaxed);
 }
 
 /// What the clone dialog's Options part asks for. The default is everything, the same as plain
@@ -150,17 +151,18 @@ pub fn parse_heads(out: &str) -> RemoteHeads {
 }
 
 /// The branches of `url`, signing in as `login` the way the clone will.
-pub fn remote_heads(url: &str, credential_pin: Option<&str>) -> Result<RemoteHeads, String> {
+pub fn remote_heads(ctx: &RepoCtx, url: &str, login: Option<&str>) -> Result<RemoteHeads, String> {
+    let pin = login.map(|l| credential_pin(url, l));
     let url = url.trim();
     if url.is_empty() || url.starts_with('-') {
         return Err(format!("\"{url}\" is not a URL."));
     }
     let mut args: Vec<&str> = Vec::new();
-    if let Some(p) = credential_pin {
+    if let Some(p) = &pin {
         args.extend(["-c", p]);
     }
     args.extend(["ls-remote", "--symref", url, "HEAD", "refs/heads/*"]);
-    Ok(parse_heads(&RepoCtx::open(std::env::temp_dir()).run(&args)?))
+    Ok(parse_heads(&ctx.run(&args)?))
 }
 
 // ----- folders -----
@@ -497,13 +499,29 @@ pub fn estimate(ctx: &RepoCtx) -> SizeEstimate {
     }
 }
 
-/// Run a git command that reports progress, stopped by [`CANCEL`].
-fn run(
+/// What Complete fetches of a partial clone.
+pub fn complete(
+    ctx: &RepoCtx,
+    action: &str,
+    more: Option<More>,
+    on_progress: &mut dyn FnMut(CloneProgress),
+) -> Result<(), String> {
+    match action {
+        "history" => fetch_more(ctx, more.unwrap_or(More::All), on_progress),
+        "files" => download_all(ctx, on_progress),
+        "branches" => fetch_every_branch(ctx, on_progress),
+        other => Err(format!("Unknown action {other}.")),
+    }
+}
+
+/// Run a git command that reports progress, stopped by [`cancel`].
+pub(super) fn run(
     ctx: &RepoCtx,
     args: &[&str],
     on_progress: &mut dyn FnMut(CloneProgress),
 ) -> Result<(), String> {
-    CANCEL.store(false, Ordering::Relaxed);
+    let stop = ctx.shared::<StopClone>();
+    stop.0.store(false, Ordering::Relaxed);
     ctx.run_progress_cancel(
         args,
         &mut |line| {
@@ -511,7 +529,7 @@ fn run(
                 on_progress(p);
             }
         },
-        &CANCEL,
+        &stop.0,
     )
 }
 

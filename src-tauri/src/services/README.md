@@ -28,4 +28,6 @@ Most groups are functions that take a `&RepoCtx`. State goes in one of two place
 | `rewrite/` | done |
 | `sync/` | done: the watcher in `AppServices`, the fetch lock in `core/shared.rs` |
 | `changes/` | done |
-| `repositories/`, `forge/`, `app/` | moved here and on `RepoCtx`; still reached by their old names (see `lib.rs`) |
+| `forge/` | done: host rules, tokens and HTTP connections in `core/shared.rs` |
+| `repositories/` | done: the list is `Repositories` in `AppServices` |
+| `app/` | moved here and on `RepoCtx`; still reached by their old names (see `lib.rs`) |

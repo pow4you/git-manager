@@ -188,7 +188,8 @@ pub struct NewRelease {
 /// Create a release from a tag, pushing the tag first when the remote does not have it. On
 /// GitLab its files are uploaded first, reporting progress, so it is never public without them.
 pub fn create(ctx: &RepoCtx, new: &NewRelease, progress: &mut dyn FnMut(UploadProgress)) -> Result<Release, String> {
-    CANCEL.store(false, Ordering::Relaxed);
+    let stop = ctx.shared::<StopUpload>();
+    stop.0.store(false, Ordering::Relaxed);
     let (fr, client) = connect(ctx)?;
     if fr.kind == Kind::Gitlab && !new.publish {
         return Err("GitLab has no draft releases: a release is public once it is made.".into());
@@ -227,7 +228,7 @@ pub fn create(ctx: &RepoCtx, new: &NewRelease, progress: &mut dyn FnMut(UploadPr
             let package = gitlab::package_part(&fr.name);
             let version = gitlab::package_part(&new.tag);
             let mut links = Vec::new();
-            out.send(progress, |file, len, body| {
+            out.send(&stop, progress, |file, len, body| {
                 let stored = gitlab::package_part(file);
                 let url = gitlab::upload_package(&client, &fr, &package, &version, &stored, len, body)?;
                 links.push(gitlab::AssetLink { name: file.to_string(), url, path: format!("/{stored}") });
@@ -257,11 +258,12 @@ pub fn delete_draft(ctx: &RepoCtx, id: u64) -> Result<(), String> {
 }
 
 /// Set by Stop while files upload; reset when the next upload starts.
-pub static CANCEL: AtomicBool = AtomicBool::new(false);
+#[derive(Default)]
+struct StopUpload(AtomicBool);
 
 /// Stop the upload that runs now, if any.
-pub fn cancel() {
-    CANCEL.store(true, Ordering::Relaxed);
+pub fn cancel(ctx: &RepoCtx) {
+    ctx.shared::<StopUpload>().0.store(true, Ordering::Relaxed);
 }
 
 /// The name of the checksum file the app can add.
@@ -354,11 +356,12 @@ impl Outgoing {
     /// [`cancel`] stops it between files and during one.
     fn send(
         &self,
+        stop: &StopUpload,
         progress: &mut dyn FnMut(UploadProgress),
         mut upload: impl FnMut(&str, u64, Box<dyn Read + '_>) -> Result<(), String>,
     ) -> Result<(), String> {
         let count = self.names().len();
-        let stopped = || CANCEL.load(Ordering::Relaxed);
+        let stopped = || stop.0.load(Ordering::Relaxed);
         let mut bodies: Vec<(&str, u64, Box<dyn Read>)> = Vec::new();
         for (path, name, len) in &self.files {
             let f = std::fs::File::open(path).map_err(|e| format!("{name}: {e}"))?;
@@ -387,7 +390,8 @@ impl Outgoing {
 /// each file's progress; [`cancel`] stops it. Files sent before a failure or a stop stay on the
 /// release. Answers the release as it is afterwards.
 pub fn attach(ctx: &RepoCtx, a: &Attach, progress: &mut dyn FnMut(UploadProgress)) -> Result<Release, String> {
-    CANCEL.store(false, Ordering::Relaxed);
+    let stop = ctx.shared::<StopUpload>();
+    stop.0.store(false, Ordering::Relaxed);
     let (fr, client) = connect(ctx)?;
     if fr.kind == Kind::Gitlab {
         return Err("GitLab releases are public once made; their files are picked in New release.".into());
@@ -403,7 +407,7 @@ pub fn attach(ctx: &RepoCtx, a: &Attach, progress: &mut dyn FnMut(UploadProgress
         let list: Vec<&str> = taken.iter().map(|f| f.name.as_str()).collect();
         return Err(format!("The release already has {}.", list.join(", ")));
     }
-    out.send(progress, |name, len, body| {
+    out.send(&stop, progress, |name, len, body| {
         if let Some(old) = taken.iter().find(|f| f.name == name) {
             github::delete_asset(&client, &fr, old.id)?;
         }

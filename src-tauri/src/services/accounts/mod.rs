@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
-use crate::core::repo_ctx::RepoCtx;
+use crate::core::repo_ctx::{Contexts, RepoCtx};
 use crate::services::forge::{self, auth::credential_key};
 use sign_in::valid_login;
 
@@ -98,7 +98,7 @@ fn save(dir: &Path, list: &[Profile]) -> Result<(), String> {
 }
 
 /// Check that a profile has a label, a name and a plausible email.
-fn validate(p: &Profile) -> Result<(), String> {
+fn validate(ctx: &RepoCtx, p: &Profile) -> Result<(), String> {
     if p.label.trim().is_empty() {
         return Err("Give the profile a label.".into());
     }
@@ -114,7 +114,7 @@ fn validate(p: &Profile) -> Result<(), String> {
         return Err(format!("\"{login}\" is not a login."));
     }
     let host = p.host.trim();
-    if !login.is_empty() && forge::kind_of(host).is_none() {
+    if !login.is_empty() && forge::kind_of(ctx, host).is_none() {
         return Err(format!(
             "{host} is not a known host. Add it under Settings, General, Hosts as GitHub or GitLab."
         ));
@@ -123,18 +123,21 @@ fn validate(p: &Profile) -> Result<(), String> {
 }
 
 /// The saved profiles in one config dir (`profiles.json`).
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Accounts {
     dir: PathBuf,
+    /// For the hosts Settings names (see [`forge::kind_of`]).
+    contexts: Contexts,
     /// Held while the file is read, changed and written, so two changes cannot overlap.
     changing: Arc<Mutex<()>>,
 }
 
 impl Accounts {
     /// The profiles in `dir`, the app's config dir.
-    pub fn new(dir: impl Into<PathBuf>) -> Self {
+    pub fn new(dir: impl Into<PathBuf>, contexts: Contexts) -> Self {
         Self {
             dir: dir.into(),
+            contexts,
             changing: Arc::default(),
         }
     }
@@ -158,7 +161,7 @@ impl Accounts {
 
     /// Add a profile (empty id) or replace the one with the same id; returns the list.
     pub fn save(&self, mut p: Profile) -> Result<Vec<Profile>, String> {
-        validate(&p)?;
+        validate(&self.contexts.anywhere(), &p)?;
         p.label = p.label.trim().to_string();
         p.name = p.name.trim().to_string();
         p.email = p.email.trim().to_string();

@@ -17,8 +17,10 @@ Each group's file has a test that sends real IPC calls through Tauri's mock runt
 | `accounts.rs` | done |
 | `branches.rs` | done |
 | `changes.rs` | done |
+| `forge.rs` | done |
 | `history.rs` | done |
 | `queue.rs` | done |
+| `repositories.rs` | done |
 | `rewrite.rs` | done |
 | `sync.rs` | done |
 | `tags.rs` | done |

@@ -23,14 +23,14 @@ pub mod requests;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
-use std::sync::{LazyLock, Mutex};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
 use crate::repo_state::ensure_idle;
 
-pub use auth::{interactive, sign_in, sign_in_again};
+pub use auth::{sign_in, sign_in_again};
 use http::Client;
 
 /// Which kind of forge a host runs.
@@ -81,9 +81,9 @@ impl Host {
     }
 
     /// The host by name, when a rule says what it is.
-    pub fn named(name: &str) -> Option<Host> {
+    pub fn named(ctx: &RepoCtx, name: &str) -> Option<Host> {
         let name = name.trim().to_lowercase();
-        kind_of(&name).map(|kind| Host { name, kind })
+        kind_of(ctx, &name).map(|kind| Host { name, kind })
     }
 
     /// The REST API base URL. `GIT_MANAGER_GITHUB_API` and `GIT_MANAGER_GITLAB_API` override
@@ -104,21 +104,23 @@ impl Host {
 }
 
 /// Host rules from Settings (host to kind), on top of the built-in ones.
-static RULES: LazyLock<Mutex<BTreeMap<String, Kind>>> = LazyLock::new(Default::default);
+#[derive(Default)]
+struct HostRules(Mutex<BTreeMap<String, Kind>>);
 
 /// Take the host rules from Settings (`forgeHosts`); unknown kinds are skipped.
-pub fn install_rules(rules: &BTreeMap<String, String>) {
+pub fn install_rules(ctx: &RepoCtx, rules: &BTreeMap<String, String>) {
     let map = rules
         .iter()
         .filter_map(|(h, k)| Some((h.trim().to_lowercase(), Kind::parse(k)?)))
         .collect();
-    *RULES.lock().unwrap_or_else(|e| e.into_inner()) = map;
+    *ctx.shared::<HostRules>().0.lock().unwrap_or_else(|e| e.into_inner()) = map;
 }
 
 /// What runs on `host`: a Settings rule, else github.com and gitlab.com; None for any other.
-pub fn kind_of(host: &str) -> Option<Kind> {
+pub fn kind_of(ctx: &RepoCtx, host: &str) -> Option<Kind> {
     let host = host.to_lowercase();
-    let rules = RULES.lock().unwrap_or_else(|e| e.into_inner());
+    let rules = ctx.shared::<HostRules>();
+    let rules = rules.0.lock().unwrap_or_else(|e| e.into_inner());
     let bare = host.split(':').next().unwrap_or(&host);
     if let Some(k) = rules.get(&host).or_else(|| rules.get(bare)) {
         return Some(*k);
@@ -190,9 +192,9 @@ pub fn parse_url(url: &str) -> Option<(String, String)> {
 
 /// The forge repository behind a remote URL, when its host has a rule. GitHub paths are
 /// exactly `owner/name`; GitLab ones may have subgroups.
-pub fn parse_remote(url: &str) -> Option<(Host, String, String)> {
+pub fn parse_remote(ctx: &RepoCtx, url: &str) -> Option<(Host, String, String)> {
     let (host, path) = parse_url(url)?;
-    let host = Host::named(&host)?;
+    let host = Host::named(ctx, &host)?;
     let (owner, name) = path.rsplit_once('/')?;
     if host.kind == Kind::Github && owner.contains('/') {
         return None;
@@ -212,10 +214,10 @@ pub fn repo_of(ctx: &RepoCtx) -> Option<ForgeRepo> {
     names.into_iter().find_map(|remote| {
         // The URL as git uses it (after `insteadOf` rewrites), else as configured.
         let (host, owner, name) = ctx.try_run(&["remote", "get-url", remote])
-            .and_then(|url| parse_remote(&url))
+            .and_then(|url| parse_remote(ctx, &url))
             .or_else(|| {
                 let key = format!("remote.{remote}.url");
-                parse_remote(&ctx.try_run(&["config", "--get", &key])?)
+                parse_remote(ctx, &ctx.try_run(&["config", "--get", &key])?)
             })?;
         Some(ForgeRepo {
             web_url: format!("https://{}/{owner}/{name}", host.name),
@@ -757,15 +759,15 @@ pub(crate) fn repositories(client: &Client, login: &str) -> Result<Vec<RemoteRep
 }
 
 /// The URL of an account's profile picture; None when the forge has none.
-pub(crate) fn avatar_url(host: &Host, login: &str) -> Option<String> {
+pub(crate) fn avatar_url(ctx: &RepoCtx, host: &Host, login: &str) -> Option<String> {
     match host.kind {
         Kind::Github if host.name == "github.com" => {
             let base = std::env::var("GIT_MANAGER_AVATAR_BASE")
                 .unwrap_or_else(|_| "https://avatars.githubusercontent.com".into());
             Some(format!("{base}/{login}?s=96"))
         }
-        Kind::Github => github::avatar_url(&Client::anonymous(host), login),
-        Kind::Gitlab => gitlab::avatar_url(&Client::anonymous(host), login),
+        Kind::Github => github::avatar_url(&Client::anonymous(host, ctx), login),
+        Kind::Gitlab => gitlab::avatar_url(&Client::anonymous(host, ctx), login),
     }
 }
 
@@ -775,8 +777,9 @@ mod tests {
 
     #[test]
     fn remote_urls() {
+        let ctx = &RepoCtx::open(std::env::temp_dir());
         let ok =
-            |u: &str| parse_remote(u).map(|(h, o, n)| format!("{}:{:?}:{o}/{n}", h.name, h.kind));
+            |u: &str| parse_remote(ctx, u).map(|(h, o, n)| format!("{}:{:?}:{o}/{n}", h.name, h.kind));
         assert_eq!(
             ok("https://github.com/lea/card.git").as_deref(),
             Some("github.com:Github:lea/card")
@@ -818,6 +821,7 @@ mod tests {
 
     #[test]
     fn host_rules_come_from_settings() {
+        let ctx = &RepoCtx::open(std::env::temp_dir());
         assert_eq!(
             parse_url("ssh://git@code.example.org:2222/team/card.git"),
             Some(("code.example.org".into(), "team/card".into()))
@@ -826,20 +830,19 @@ mod tests {
             parse_url("https://code.example.org:8443/team/card"),
             Some(("code.example.org:8443".into(), "team/card".into()))
         );
-        assert_eq!(kind_of("code.example.org"), None);
+        assert_eq!(kind_of(ctx, "code.example.org"), None);
         let mut rules = BTreeMap::new();
         rules.insert("Code.Example.org".to_string(), "gitlab".to_string());
         rules.insert("ghe.example.org".to_string(), "github".to_string());
         rules.insert("odd.example.org".to_string(), "gitea".to_string());
-        install_rules(&rules);
-        assert_eq!(kind_of("code.example.org:8443"), Some(Kind::Gitlab));
-        assert_eq!(kind_of("ghe.example.org"), Some(Kind::Github));
-        assert_eq!(kind_of("odd.example.org"), None);
+        install_rules(ctx, &rules);
+        assert_eq!(kind_of(ctx, "code.example.org:8443"), Some(Kind::Gitlab));
+        assert_eq!(kind_of(ctx, "ghe.example.org"), Some(Kind::Github));
+        assert_eq!(kind_of(ctx, "odd.example.org"), None);
         assert_eq!(
-            Host::named("ghe.example.org").unwrap().api_base(),
+            Host::named(ctx, "ghe.example.org").unwrap().api_base(),
             "https://ghe.example.org/api/v3"
         );
-        install_rules(&BTreeMap::new());
     }
 
     #[test]

@@ -11,8 +11,13 @@ use crate::services::forge::NewAccount;
 /// Sign in to an account on `host` (empty: github.com) through Git Credential Manager and
 /// return the account.
 #[tauri::command]
-pub async fn add_forge_account(host: Option<String>, login: String) -> Result<NewAccount, String> {
-    blocking(move || sign_in::add_account(host.as_deref().unwrap_or(""), &login)).await
+pub async fn add_forge_account(
+    services: State<'_, AppServices>,
+    host: Option<String>,
+    login: String,
+) -> Result<NewAccount, String> {
+    let ctx = services.anywhere();
+    blocking(move || sign_in::add_account(&ctx, host.as_deref().unwrap_or(""), &login)).await
 }
 
 /// The saved profiles (name, email and a GitHub or GitLab login).

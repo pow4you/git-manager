@@ -31,10 +31,10 @@ const LEFT: &[(&str, usize)] = &[
     // Process-wide mutable statics (`Mutex`, `OnceLock`, `LazyLock`, atomics, `thread_local!`).
     // State belongs to the service that owns it (step 3). See `STATICS_ALLOWED` for the ones
     // that stay.
-    ("statics", 16),
+    ("statics", 5),
     // Commands that do work of their own instead of calling one service: any `if`, `match` or
     // loop, or more than two statements.
-    ("commands_with_work", 10),
+    ("commands_with_work", 6),
     // Modules that read or write their own JSON files instead of going through the store (step
     // 4). See `JSON_ALLOWED` for the files that stay.
     ("own_json_files", 7),

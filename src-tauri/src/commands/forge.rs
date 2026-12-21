@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Runtime, State};
 
 use crate::services::AppServices;
 use crate::{authors, blocking, forge, hub};
@@ -10,24 +10,27 @@ use crate::{authors, blocking, forge, hub};
 /// An account's profile picture on `host` (empty: github.com) as a data URL, cached for a
 /// week; None when there is no copy and the forge cannot be reached.
 #[tauri::command]
-pub async fn forge_avatar(app: AppHandle, host: Option<String>, login: String) -> Option<String> {
-    let dir = app.path().app_cache_dir().ok()?;
-    blocking(move || Ok::<_, String>(hub::avatar(&dir, host.as_deref().unwrap_or(""), &login)))
-        .await
-        .ok()
-        .flatten()
+pub async fn forge_avatar(
+    services: State<'_, AppServices>,
+    host: Option<String>,
+    login: String,
+) -> Result<Option<String>, String> {
+    let (ctx, dir) = (services.anywhere(), services.cache_dir());
+    let host = host.unwrap_or_default();
+    blocking(move || Ok(dir.and_then(|dir| hub::avatar(&ctx, &dir, &host, &login)))).await
 }
 
 /// GitHub logins for the authors of the rows in view (`[hash, email]`), keyed by lower-case
 /// email. Cached on disk.
 #[tauri::command]
 pub async fn author_logins(
-    app: AppHandle,
     services: State<'_, AppServices>,
     repo: String,
     rows: Vec<[String; 2]>,
 ) -> Result<std::collections::BTreeMap<String, String>, String> {
-    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    let dir = services
+        .cache_dir()
+        .ok_or("The app's cache folder could not be found.")?;
     let ctx = services.repo(repo);
     blocking(move || Ok(authors::logins(&dir, &ctx, &rows))).await
 }
@@ -37,19 +40,20 @@ pub async fn author_logins(
 /// state saved on disk.
 #[tauri::command]
 pub async fn forge_status(
-    app: AppHandle,
     services: State<'_, AppServices>,
     repo: String,
 ) -> Result<forge::ForgeStatus, String> {
-    let cache = app.path().app_cache_dir().ok();
-    let ctx = services.repo(repo);
+    let (ctx, cache) = (services.repo(repo), services.cache_dir());
     blocking(move || Ok(forge::status(&ctx, cache.as_deref()))).await
 }
 
 /// The last forge state saved on disk for the repository, shown while the fresh one loads.
 #[tauri::command]
-pub fn cached_forge_status(app: AppHandle, repo: String) -> Option<forge::ForgeStatus> {
-    let cache = app.path().app_cache_dir().ok()?;
+pub fn cached_forge_status(
+    services: State<'_, AppServices>,
+    repo: String,
+) -> Option<forge::ForgeStatus> {
+    let cache = services.cache_dir()?;
     forge::cache::load(&cache, &PathBuf::from(repo))
 }
 
@@ -78,8 +82,8 @@ pub async fn push_branch(
     repo: String,
     branch: String,
 ) -> Result<String, String> {
-    let ctx = services.repo(repo);
-    blocking(move || forge::interactive(|| forge::push(&ctx, &branch))).await
+    let ctx = services.repo(repo).interactive();
+    blocking(move || forge::push(&ctx, &branch)).await
 }
 
 /// Suggested title and body for a pull or merge request from `head` into `base`, and what
@@ -91,8 +95,8 @@ pub async fn pr_draft(
     head: String,
     base: String,
 ) -> Result<forge::PrDraft, String> {
-    let ctx = services.repo(repo);
-    blocking(move || forge::interactive(|| forge::pr_draft(&ctx, &head, &base))).await
+    let ctx = services.repo(repo).interactive();
+    blocking(move || forge::pr_draft(&ctx, &head, &base)).await
 }
 
 /// Open a pull or merge request for a branch that is already pushed.
@@ -106,11 +110,8 @@ pub async fn create_pr(
     body: String,
     draft: bool,
 ) -> Result<forge::PullRequest, String> {
-    let ctx = services.repo(repo);
-    blocking(move || {
-        forge::interactive(|| forge::create_request(&ctx, &head, &base, &title, &body, draft))
-    })
-    .await
+    let ctx = services.repo(repo).interactive();
+    blocking(move || forge::create_request(&ctx, &head, &base, &title, &body, draft)).await
 }
 
 /// Fetch the head of a pull or merge request (also from a fork) and return its commit.
@@ -120,8 +121,8 @@ pub async fn fetch_request_head(
     repo: String,
     number: u64,
 ) -> Result<String, String> {
-    let ctx = services.repo(repo);
-    blocking(move || forge::interactive(|| forge::requests::fetch_head(&ctx, number))).await
+    let ctx = services.repo(repo).interactive();
+    blocking(move || forge::requests::fetch_head(&ctx, number)).await
 }
 
 /// Check out a pull or merge request from a fork as the local branch `pr-<n>`.
@@ -131,8 +132,8 @@ pub async fn check_out_fork_request(
     repo: String,
     number: u64,
 ) -> Result<String, String> {
-    let ctx = services.repo(repo);
-    blocking(move || forge::interactive(|| forge::requests::check_out_fork(&ctx, number))).await
+    let ctx = services.repo(repo).interactive();
+    blocking(move || forge::requests::check_out_fork(&ctx, number)).await
 }
 
 /// Run the failed jobs of a pipeline again.
@@ -142,8 +143,8 @@ pub async fn run_pipeline_again(
     repo: String,
     id: u64,
 ) -> Result<String, String> {
-    let ctx = services.repo(repo);
-    blocking(move || forge::interactive(|| forge::pipelines::run_again(&ctx, id))).await
+    let ctx = services.repo(repo).interactive();
+    blocking(move || forge::pipelines::run_again(&ctx, id)).await
 }
 
 /// The workflows and branches a new pipeline can run on.
@@ -164,11 +165,8 @@ pub async fn run_pipeline(
     workflow: Option<String>,
     branch: String,
 ) -> Result<String, String> {
-    let ctx = services.repo(repo);
-    blocking(move || {
-        forge::interactive(|| forge::pipelines::run_new(&ctx, workflow.as_deref(), &branch))
-    })
-    .await
+    let ctx = services.repo(repo).interactive();
+    blocking(move || forge::pipelines::run_new(&ctx, workflow.as_deref(), &branch)).await
 }
 
 /// A new pipeline file from a starter (GitHub: a workflow named `name`); its path in the work tree.
@@ -189,25 +187,23 @@ pub async fn release_draft(
     repo: String,
     tag: String,
 ) -> Result<forge::releases::ReleaseDraft, String> {
-    let ctx = services.repo(repo);
-    blocking(move || forge::interactive(|| forge::releases::draft(&ctx, &tag))).await
+    let ctx = services.repo(repo).interactive();
+    blocking(move || forge::releases::draft(&ctx, &tag)).await
 }
 
 /// Make a release from a tag (a draft on GitHub unless `publish`), pushing the tag first when
 /// the remote does not have it.
 #[tauri::command]
-pub async fn create_release(
-    app: AppHandle,
+pub async fn create_release<R: Runtime>(
+    app: AppHandle<R>,
     services: State<'_, AppServices>,
     repo: String,
     release: forge::releases::NewRelease,
 ) -> Result<forge::releases::Release, String> {
-    let ctx = services.repo(repo);
+    let ctx = services.repo(repo).interactive();
     blocking(move || {
-        forge::interactive(|| {
-            forge::releases::create(&ctx, &release, &mut |p| {
-                let _ = app.emit("release-upload", p);
-            })
+        forge::releases::create(&ctx, &release, &mut |p| {
+            let _ = app.emit("release-upload", p);
         })
     })
     .await
@@ -220,8 +216,8 @@ pub async fn publish_release(
     repo: String,
     id: u64,
 ) -> Result<forge::releases::Release, String> {
-    let ctx = services.repo(repo);
-    blocking(move || forge::interactive(|| forge::releases::publish(&ctx, id))).await
+    let ctx = services.repo(repo).interactive();
+    blocking(move || forge::releases::publish(&ctx, id)).await
 }
 
 /// Delete a draft release (GitHub).
@@ -231,25 +227,23 @@ pub async fn delete_release_draft(
     repo: String,
     id: u64,
 ) -> Result<(), String> {
-    let ctx = services.repo(repo);
-    blocking(move || forge::interactive(|| forge::releases::delete_draft(&ctx, id))).await
+    let ctx = services.repo(repo).interactive();
+    blocking(move || forge::releases::delete_draft(&ctx, id)).await
 }
 
 /// Attach files from this computer to a draft release (GitHub), reporting each file's progress
 /// as `release-upload` events. [`cancel_release_upload`] stops it.
 #[tauri::command]
-pub async fn attach_release_files(
-    app: AppHandle,
+pub async fn attach_release_files<R: Runtime>(
+    app: AppHandle<R>,
     services: State<'_, AppServices>,
     repo: String,
     attach: forge::releases::Attach,
 ) -> Result<forge::releases::Release, String> {
-    let ctx = services.repo(repo);
+    let ctx = services.repo(repo).interactive();
     blocking(move || {
-        forge::interactive(|| {
-            forge::releases::attach(&ctx, &attach, &mut |p| {
-                let _ = app.emit("release-upload", p);
-            })
+        forge::releases::attach(&ctx, &attach, &mut |p| {
+            let _ = app.emit("release-upload", p);
         })
     })
     .await
@@ -263,14 +257,14 @@ pub async fn check_release_files(
     tag: String,
     paths: Vec<String>,
 ) -> Result<forge::releases::AttachCheck, String> {
-    let ctx = services.repo(repo);
-    blocking(move || forge::interactive(|| forge::releases::check_files(&ctx, &tag, &paths))).await
+    let ctx = services.repo(repo).interactive();
+    blocking(move || forge::releases::check_files(&ctx, &tag, &paths)).await
 }
 
 /// Stop the upload of release files that runs now.
 #[tauri::command]
-pub fn cancel_release_upload() {
-    forge::releases::cancel();
+pub fn cancel_release_upload(services: State<'_, AppServices>) {
+    forge::releases::cancel(&services.anywhere());
 }
 
 /// Delete one file of a draft release (GitHub).
@@ -281,6 +275,130 @@ pub async fn delete_release_file(
     id: u64,
     file: u64,
 ) -> Result<forge::releases::Release, String> {
-    let ctx = services.repo(repo);
-    blocking(move || forge::interactive(|| forge::releases::delete_file(&ctx, id, file))).await
+    let ctx = services.repo(repo).interactive();
+    blocking(move || forge::releases::delete_file(&ctx, id, file)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::testing::{App, TestRepo, invoke};
+    use serde_json::json;
+
+    fn app() -> App {
+        App::new(tauri::generate_handler![
+            forge_avatar,
+            author_logins,
+            forge_status,
+            cached_forge_status,
+            forge_sign_in,
+            forge_sign_in_again,
+            push_branch,
+            pr_draft,
+            create_pr,
+            fetch_request_head,
+            check_out_fork_request,
+            run_pipeline_again,
+            pipeline_choices,
+            run_pipeline,
+            create_workflow,
+            release_draft,
+            create_release,
+            publish_release,
+            delete_release_draft,
+            attach_release_files,
+            check_release_files,
+            cancel_release_upload,
+            delete_release_file,
+        ])
+    }
+
+    /// The commands of a repository that is on no forge: every one reaches its service, which
+    /// refuses before anything is asked of a host. The requests themselves are tested against a
+    /// stub in `checks/fixture_tests.rs`.
+    #[test]
+    fn the_frontend_is_told_when_there_is_no_forge() {
+        let r = TestRepo::new("forge-none");
+        r.git(&["tag", "v1"]);
+        let (repo, app) = (r.path(), app());
+        let at = json!({ "repo": repo });
+        let status = invoke(&app, "forge_status", at.clone()).unwrap();
+        assert_eq!(
+            (&status["repo"], &status["error"]),
+            (&json!(null), &json!(null))
+        );
+        assert_eq!(
+            invoke(&app, "cached_forge_status", at.clone()),
+            Ok(json!(null))
+        );
+        let release = json!({
+            "tag": "v1", "name": "", "notes": "", "prerelease": false, "publish": true,
+        });
+        let attach = json!({ "id": 1, "paths": [], "checksums": false, "replace": false });
+        for (command, args) in [
+            ("pr_draft", json!({ "head": "main", "base": "main" })),
+            (
+                "create_pr",
+                json!({ "head": "main", "base": "main", "title": "T", "body": "", "draft": false }),
+            ),
+            ("fetch_request_head", json!({ "number": 1 })),
+            ("check_out_fork_request", json!({ "number": 1 })),
+            ("run_pipeline_again", json!({ "id": 1 })),
+            ("pipeline_choices", json!({})),
+            (
+                "run_pipeline",
+                json!({ "workflow": null, "branch": "main" }),
+            ),
+            ("create_workflow", json!({ "name": "CI" })),
+            ("release_draft", json!({ "tag": "v1" })),
+            ("create_release", json!({ "release": release })),
+            ("publish_release", json!({ "id": 1 })),
+            ("delete_release_draft", json!({ "id": 1 })),
+            ("attach_release_files", json!({ "attach": attach })),
+            ("delete_release_file", json!({ "id": 1, "file": 2 })),
+        ] {
+            let mut args = args;
+            args["repo"] = json!(repo);
+            let refused = invoke(&app, command, args).unwrap_err().to_string();
+            assert!(refused.contains("GitHub or GitLab"), "{command}: {refused}");
+        }
+        for command in ["forge_sign_in", "forge_sign_in_again"] {
+            let refused = invoke(&app, command, at.clone()).unwrap_err().to_string();
+            assert!(refused.contains("has no GitHub login"), "{refused}");
+        }
+        invoke(&app, "cancel_release_upload", json!({})).unwrap();
+    }
+
+    #[test]
+    fn the_frontend_pushes_a_branch() {
+        let r = TestRepo::new("forge-push").with_origin();
+        r.git(&["branch", "feat"]);
+        let args = json!({ "repo": r.path(), "branch": "feat" });
+        invoke(&app(), "push_branch", args).unwrap();
+        assert_eq!(
+            r.git(&["rev-parse", "--abbrev-ref", "feat@{u}"]),
+            "origin/feat"
+        );
+    }
+
+    #[test]
+    fn the_frontend_gets_logins_and_file_checks_without_a_host() {
+        let r = TestRepo::new("forge-files");
+        r.git(&["tag", "v1"]);
+        let (repo, app) = (r.path(), app());
+        let rows = json!([
+            ["abc", "12+octo@users.noreply.github.com"],
+            ["def", "t@example.org"]
+        ]);
+        assert_eq!(
+            invoke(&app, "author_logins", json!({ "repo": repo, "rows": rows })),
+            Ok(json!({ "12+octo@users.noreply.github.com": "octo" }))
+        );
+        let no_host = json!({ "host": "code.example.org", "login": "lea" });
+        assert_eq!(invoke(&app, "forge_avatar", no_host), Ok(json!(null)));
+        let file = r.dir.join("a.txt");
+        let args = json!({ "repo": repo, "tag": "v1", "paths": [file.to_string_lossy()] });
+        let check = invoke(&app, "check_release_files", args).unwrap();
+        assert_eq!(check["headIsTag"], json!(true), "{check}");
+    }
 }
