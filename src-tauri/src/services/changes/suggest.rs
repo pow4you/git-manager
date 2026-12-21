@@ -75,9 +75,18 @@ pub struct Touched {
     pub public: BTreeSet<String>,
     /// What changed inside definitions changed in place (see `facts`), by name.
     pub facts: Vec<(String, Vec<Fact>)>,
+    /// The names of all of them, in order of appearance.
+    pub seen: Vec<String>,
 }
 
 impl Touched {
+    /// Note where a name appears first.
+    fn see(&mut self, name: &str) {
+        if !self.seen.iter().any(|n| n == name) {
+            self.seen.push(name.to_string());
+        }
+    }
+
     /// Add a symbol to a list unless a symbol of that name is there.
     fn push(list: &mut Vec<(&'static str, String)>, s: &Symbol) {
         if !list.iter().any(|(_, n)| *n == s.name) {
@@ -101,6 +110,9 @@ impl Touched {
             if !self.removed.iter().any(|(_, m)| m == n) {
                 self.removed.push((k, n.clone()));
             }
+        }
+        for n in &other.seen {
+            self.see(n);
         }
         self.uses.extend(other.uses.iter().cloned());
         self.public.extend(other.public.iter().cloned());
@@ -440,9 +452,11 @@ pub fn touched(p: &Parsed, h: &Hunk) -> Touched {
                 let c = chain(&p.new, n);
                 if let Some(s) = c.iter().find(|s| !p.old_names.contains(&s.name)) {
                     Touched::push(&mut t.added, s);
+                    t.see(&s.name);
                     t.mark_public(s);
                 } else if let Some(s) = c.last() {
                     Touched::push(&mut t.changed, s);
+                    t.see(&s.name);
                     t.mark_public(s);
                 }
             }
@@ -451,8 +465,10 @@ pub fn touched(p: &Parsed, h: &Hunk) -> Touched {
                 let c = chain(&p.old, o);
                 if let Some(s) = c.iter().find(|s| !p.new_names.contains(&s.name)) {
                     Touched::push(&mut t.removed, s);
+                    t.see(&s.name);
                 } else if let Some(s) = c.last() {
                     Touched::push(&mut t.changed, s);
+                    t.see(&s.name);
                 }
             }
             _ => {}
@@ -512,6 +528,8 @@ pub fn summarize(f: &FileChange) -> FileSummary {
 
 /// The longest summary line a suggestion uses.
 const SUMMARY_MAX: usize = 72;
+/// The most lines in a description.
+const DESCRIBE_MAX: usize = 25;
 
 /// The last part of a path, `/` or `\` separated.
 pub(crate) fn file_name(path: &str) -> &str {
@@ -733,53 +751,59 @@ fn list_names(list: &[(&'static str, String)]) -> String {
     names.join(", ")
 }
 
-/// The description line for one file.
-fn describe(f: &FileSummary) -> String {
+/// The description lines for one file: one for each definition, in order of appearance.
+fn describe(f: &FileSummary) -> Vec<String> {
     let t = &f.touched;
-    let mut parts: Vec<String> = Vec::new();
+    let line = |what: &str| format!("- {}: {what}", f.path);
+    let mut out: Vec<String> = Vec::new();
     match f.status {
-        Status::Added => {
-            return if t.added.is_empty() {
-                format!("- {}: new file", f.path)
-            } else {
-                format!("- {}: new file with {}", f.path, list_names(&t.added))
-            };
-        }
-        Status::Deleted => return format!("- {}: deleted", f.path),
-        Status::Renamed => parts.push(format!(
+        Status::Added if t.added.is_empty() => return vec![line("new file")],
+        Status::Added => return vec![line(&format!("new file with {}", list_names(&t.added)))],
+        Status::Deleted => return vec![line("deleted")],
+        Status::Renamed => out.push(line(&format!(
             "renamed from {}",
             f.old_path.as_deref().unwrap_or("?")
-        )),
+        ))),
         Status::Modified => {}
     }
-    if !t.added.is_empty() {
-        parts.push(format!("added {}", list_names(&t.added)));
-    }
-    // Definitions with facts get a part of their own; the rest are listed together.
-    let plain: Vec<(&'static str, String)> = t
-        .changed
-        .iter()
-        .filter(|(_, n)| !t.facts.iter().any(|(m, _)| m == n))
-        .cloned()
-        .collect();
-    if !plain.is_empty() {
-        parts.push(format!("changed {}", list_names(&plain)));
-    }
-    for (name, list) in &t.facts {
-        const SHOW: usize = 3;
-        let mut words: Vec<String> = list.iter().take(SHOW).map(facts::word).collect();
-        if list.len() > SHOW {
-            words.push(format!("{} more", list.len() - SHOW));
+    let has = |list: &[(&'static str, String)], name: &str| list.iter().any(|(_, n)| n == name);
+    let mut names: Vec<&String> = t.seen.iter().collect();
+    for (_, n) in t.added.iter().chain(&t.changed).chain(&t.removed) {
+        if !names.contains(&n) {
+            names.push(n);
         }
-        parts.push(format!("{name} {}", words.join(", ")));
     }
-    if !t.removed.is_empty() {
-        parts.push(format!("removed {}", list_names(&t.removed)));
+    for name in names {
+        if has(&t.added, name) {
+            out.push(line(&format!("{name} (new)")));
+        } else if has(&t.removed, name) {
+            out.push(line(&format!("{name} (removed)")));
+        } else if let Some((_, list)) = t.facts.iter().find(|(n, _)| n == name) {
+            const SHOW: usize = 3;
+            let mut words: Vec<String> = list.iter().take(SHOW).map(facts::word).collect();
+            if list.len() > SHOW {
+                words.push(format!("{} more", list.len() - SHOW));
+            }
+            out.push(line(&format!("{name} {}", words.join(", "))));
+        } else if has(&t.changed, name) {
+            out.push(line(&format!("{name} (changed)")));
+        }
     }
-    if parts.is_empty() {
-        parts.push("changed".into());
+    if out.is_empty() {
+        out.push(line("changed"));
     }
-    format!("- {}: {}", f.path, parts.join("; "))
+    out
+}
+
+/// The description lines of all files; past [`DESCRIBE_MAX`] it says how many are left out.
+fn description(files: &[FileSummary]) -> String {
+    let mut lines: Vec<String> = files.iter().flat_map(describe).collect();
+    if lines.len() > DESCRIBE_MAX {
+        let more = lines.len() - DESCRIBE_MAX + 1;
+        lines.truncate(DESCRIBE_MAX - 1);
+        lines.push(format!("- and {more} more"));
+    }
+    lines.join("\n")
 }
 
 /// Summary line and description for a set of file changes.
@@ -805,7 +829,7 @@ pub fn message(files: &[FileSummary]) -> Suggestion {
             {
                 String::new()
             } else {
-                describe(f)
+                description(files)
             };
             Suggestion {
                 summary,
@@ -814,7 +838,7 @@ pub fn message(files: &[FileSummary]) -> Suggestion {
         }
         _ => Suggestion {
             summary: multi_summary(files),
-            description: files.iter().map(describe).collect::<Vec<_>>().join("\n"),
+            description: description(files),
         },
     }
 }
@@ -1000,7 +1024,10 @@ mod tests {
             &[],
         )]);
         assert_eq!(m.summary, "Add 4 functions to search.ts");
-        assert!(m.description.contains("added a1x, b1x, c1x, d1x"));
+        assert_eq!(
+            m.description,
+            "- src/search.ts: a1x (new)\n- src/search.ts: b1x (new)\n- src/search.ts: c1x (new)\n- src/search.ts: d1x (new)"
+        );
         let m = message(&[fs(
             "src/search.ts",
             Status::Modified,
@@ -1009,7 +1036,7 @@ mod tests {
             &["close"],
         )]);
         assert_eq!(m.summary, "Update search.ts");
-        assert_eq!(m.description, "- src/search.ts: added open; removed close");
+        assert_eq!(m.description, "- src/search.ts: open (new)\n- src/search.ts: close (removed)");
         assert_eq!(
             message(&[fs("a/New.vue", Status::Added, &[], &[], &[])]).summary,
             "Add New.vue"
@@ -1018,6 +1045,17 @@ mod tests {
             message(&[fs("README.md", Status::Modified, &[], &[], &[])]).summary,
             "Update README.md"
         );
+    }
+
+    #[test]
+    fn a_long_description_ends_with_how_many_lines_are_left() {
+        let names: Vec<String> = (0..30).map(|i| format!("part{i}")).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let m = message(&[fs("src/a.ts", Status::Modified, &names, &[], &[])]);
+        let lines: Vec<&str> = m.description.lines().collect();
+        assert_eq!(lines.len(), DESCRIBE_MAX);
+        assert_eq!(lines[23], "- src/a.ts: part23 (new)");
+        assert_eq!(lines[24], "- and 6 more");
     }
 
     #[test]

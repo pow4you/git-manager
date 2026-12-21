@@ -103,12 +103,12 @@ pub async fn commit_plan(
     blocking(move || commit_plan::propose(&ctx, &options)).await
 }
 
-/// Stage the first suggested commit from every change; returns its message.
+/// Stage the first suggested commit from every change.
 #[tauri::command]
 pub async fn commit_plan_stage(
     services: State<'_, AppServices>,
     repo: String,
-) -> Result<suggest::Suggestion, String> {
+) -> Result<(), String> {
     let ctx = services.repo(repo);
     blocking(move || commit_plan::suggest_stage(&ctx)).await
 }

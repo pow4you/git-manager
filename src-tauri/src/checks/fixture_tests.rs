@@ -2540,7 +2540,7 @@ fn suggests_a_message_from_staged_symbols() {
     // What changed inside `search` is worth a description even though the summary names it.
     assert_eq!(
         s.description,
-        "- src/search.ts: added highlightMatch; search calls q.trim()"
+        "- src/search.ts: search calls q.trim()\n- src/search.ts: highlightMatch (new)"
     );
     write(
         &f,
@@ -2553,7 +2553,7 @@ fn suggests_a_message_from_staged_symbols() {
     assert_eq!(s.summary, "Update kept, box and 1 more (3 files)");
     assert_eq!(
         s.description,
-        "- kept.txt: renamed from gone.txt\n- src/box.ts: new file with box\n- src/search.ts: added highlightMatch; search calls q.trim()"
+        "- kept.txt: renamed from gone.txt\n- src/box.ts: new file with box\n- src/search.ts: search calls q.trim()\n- src/search.ts: highlightMatch (new)"
     );
 }
 
@@ -3779,8 +3779,7 @@ fn suggest_stage_stages_the_first_commit_of_the_split_from_every_change() {
     };
     // Something staged already is replaced.
     sh(&f.work, &["add", "f.txt"]);
-    let msg = commit_plan::suggest_stage(&f.ctx()).unwrap();
-    assert_eq!(msg.summary, all.commits[0].summary);
+    commit_plan::suggest_stage(&f.ctx()).unwrap();
     assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), expected.join("\n"));
     // Untracked files that were staged are new in the index; the rest is untouched on disk.
     assert!(f.work.join("notes.txt").exists() && f.work.join("src/app.ts").exists());

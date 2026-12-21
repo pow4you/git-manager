@@ -416,9 +416,9 @@ pub fn message_for(ctx: &RepoCtx, ids: &[String]) -> Result<Suggestion, String> 
 }
 
 /// Stage the first commit the split would make, from every uncommitted change, replacing what is
-/// staged. Returns its suggested message. A change with no link to any other is a commit on its
-/// own.
-pub fn suggest_stage(ctx: &RepoCtx) -> Result<Suggestion, String> {
+/// staged. A change with no link to any other is a commit on its own. It writes no message: that is
+/// what Suggest is for.
+pub fn suggest_stage(ctx: &RepoCtx) -> Result<(), String> {
     let _lane = ctx.write_lane();
     let (head, ch) = load_from(ctx, true)?;
     if ch.files.is_empty() {
@@ -431,8 +431,7 @@ pub fn suggest_stage(ctx: &RepoCtx) -> Result<Suggestion, String> {
         None => vec![0],
     };
     let ids: Vec<String> = first.iter().map(|&b| ch.blocks[b].id.clone()).collect();
-    execute::stage_only(ctx, &ch, &head, &ids)?;
-    Ok(messages::message(&ch, &first))
+    execute::stage_only(ctx, &ch, &head, &ids)
 }
 
 /// Commit the reviewed plan as one undoable step.

@@ -135,8 +135,8 @@ export const changesApi = {
   suggestMessage: (repo: string) => invoke<Suggestion>("suggest_message", { repo }),
   /** What Commit would do with what is staged, or with every change when nothing is. */
   commitPlan: (repo: string, options: PlanOptions) => invoke<CommitPlan>("commit_plan", { repo, options }),
-  /** Stage only the first commit the split suggests (from every change); returns its message. */
-  commitPlanStage: (repo: string) => invoke<Suggestion>("commit_plan_stage", { repo }),
+  /** Stage only the first commit the split suggests (from every change). */
+  commitPlanStage: (repo: string) => invoke<void>("commit_plan_stage", { repo }),
   commitPlanMessage: (repo: string, units: string[]) => invoke<Suggestion>("commit_plan_message", { repo, units }),
   /** Write the commits and branches in one undoable step. Only lanes that get commits matter. */
   commitPlanApply: (repo: string, commits: PlannedCommit[], lanes: LaneChoice[], mergeBack: boolean) =>

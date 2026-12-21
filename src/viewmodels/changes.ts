@@ -1,5 +1,5 @@
 // View-model: changes: the files of the work tree, staging (whole files and lines), the commit
-// message being written (kept per repository) and its suggestions, and committing: one commit, or
+// message being written (one for each stage, see `stageDrafts.ts`) and its suggestions, and committing: one commit, or
 // a split into several on their branches. Reads the changes, commitPlan and fileTree stores, asks
 // the backend (`@/gateway/changes`) and writes what comes back into them. Views read this, never
 // the stores.
@@ -25,13 +25,13 @@ import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useUiStore } from "@/stores/ui";
 import { useRewriteVM } from "./rewrite";
+import type { Draft, Drafts } from "./stageDrafts";
+import { NO_DRAFT, hasDrafts, readDrafts, splitStage, stageDrafts, stageOf } from "./stageDrafts";
 
-type Draft = { summary?: string; description?: string; suggested?: Suggestion | null };
-
-/** JSON; an empty draft removes the key. */
+/** JSON; no message at all removes the key. */
 const draftCodec = {
-  read: json<Draft>().read,
-  write: (d: Draft) => (d.summary || d.description ? JSON.stringify(d) : null),
+  read: (raw: string) => readDrafts(json<Partial<Drafts>>().read(raw)),
+  write: (d: Drafts) => (hasDrafts(d) ? JSON.stringify(d) : null),
 };
 
 const NO_FOLDERS: ReadonlySet<string> = new Set();
@@ -42,24 +42,49 @@ export const useChangesVM = defineStore("changesVM", () => {
   const repos = useReposStore();
   const notices = useNoticesStore();
 
-  // ── The message: kept per repository, across restarts ──
+  // ── The message: kept per repository and stage, across restarts ──
 
-  // The suggestion is saved with the draft, so it is still known afterwards which fields hold it
-  // untouched.
+  const drafts = stageDrafts();
   const draftKey = () => `draft:${repos.current?.path ?? ""}`;
+  const head = () => repo.branchInfo?.headHash ?? null;
+  /** The stage on screen: the staged files, or the commit being split. Null before the files are known. */
+  const stage = computed(() => {
+    if (!repo.branchInfo) return null;
+    if (repo.op?.split) return splitStage(repo.op.split.hash);
+    return stageOf(repo.files.filter((f) => f.staged !== "none").map((f) => f.path));
+  });
+
+  function show(d: Draft) {
+    changes.summary = d.summary;
+    changes.description = d.description;
+    changes.suggestion = d.suggested;
+  }
+
   watch(
     () => repos.current?.path,
     () => {
-      const saved = readStored<Draft>(draftKey(), {}, draftCodec);
-      changes.summary = saved.summary ?? "";
-      changes.description = saved.description ?? "";
-      changes.suggestion = saved.suggested ?? null;
+      drafts.open(readStored(draftKey(), readDrafts(undefined), draftCodec));
+      show(NO_DRAFT);
+    },
+    { immediate: true },
+  );
+  // Another stage shows its own message. HEAD moved on the same branch while the stage went away:
+  // it was committed here, in a terminal or in another app.
+  watch(
+    () => ({ path: repos.current?.path, stage: stage.value, branch: repo.branchInfo?.head, head: head(), files: repo.files }),
+    (now, was) => {
+      if (now.stage === null) return;
+      const committed = !!was?.head && was.path === now.path && was.branch === now.branch && was.head !== now.head;
+      if (now.stage !== drafts.at()) show(drafts.move(now.stage, now.head, committed));
+      drafts.prune(now.files.map((f) => f.path), now.head);
+      writeStored(draftKey(), drafts.all(), draftCodec);
     },
     { immediate: true },
   );
   watch([() => changes.summary, () => changes.description, () => changes.suggestion], () => {
-    const draft: Draft = { summary: changes.summary, description: changes.description, suggested: changes.suggestion };
-    writeStored(draftKey(), draft, draftCodec);
+    if (drafts.at() === null) return;
+    drafts.write({ summary: changes.summary, description: changes.description, suggested: changes.suggestion }, head());
+    writeStored(draftKey(), drafts.all(), draftCodec);
   });
 
   const summary = computed({ get: () => changes.summary, set: (v: string) => (changes.summary = v) });
@@ -76,20 +101,6 @@ export const useChangesVM = defineStore("changesVM", () => {
     changes.description = "";
     changes.suggestion = null;
   }
-
-  // A suggestion describes what was staged when it was made. Once nothing is staged (committed
-  // here, from the review sheet, in a terminal or another app, or unstaged), fields that still hold
-  // it are cleared, so it cannot end up on other changes. Edited fields stay.
-  watch(
-    () => repo.version,
-    () => {
-      const s = changes.suggestion;
-      if (!s || changes.stagedCount > 0) return;
-      if (changes.summary === s.summary) changes.summary = "";
-      if (changes.description === s.description) changes.description = "";
-      changes.suggestion = null;
-    },
-  );
 
   // While splitting a commit, each part starts from the original message.
   watch(
@@ -199,8 +210,11 @@ export const useChangesVM = defineStore("changesVM", () => {
     const current = repos.current;
     if (!current) return;
     changes.suggesting = true;
+    const asked = stage.value;
     try {
-      fill(await changesApi.suggestMessage(current.path));
+      const s = await changesApi.suggestMessage(current.path);
+      // Something else is staged by now, or another repository is open.
+      if (stage.value === asked && repos.current?.path === current.path) fill(s);
     } catch (e) {
       notices.fail(e);
     } finally {
@@ -209,11 +223,11 @@ export const useChangesVM = defineStore("changesVM", () => {
   }
 
   /** Stages the changes that belong in the next commit, as Suggest split would cut them, in place
-   * of what is staged, and fills the message fields that are free. */
+   * of what is staged. It writes no message; that is what Suggest is for. */
   function suggestStage() {
     const current = repos.current;
     if (!current) return;
-    void run(async () => fill(await changesApi.commitPlanStage(current.path)));
+    void run(() => changesApi.commitPlanStage(current.path));
   }
 
   // ── Committing: one commit, or a split reviewed in its sheet ──
@@ -231,8 +245,9 @@ export const useChangesVM = defineStore("changesVM", () => {
     oneCommit,
   });
 
-  // What Suggest split would do: asked 500 ms after what it depends on stops changing; only the
-  // newest answer is kept.
+  // What Suggest split would do with what is staged: asked 500 ms after what it depends on stops
+  // changing; only the newest answer is kept. With nothing staged nothing is worked out: the
+  // changes are not sorted into commits before someone asks for it.
   const previewToken = newest();
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
   watch(
@@ -242,7 +257,7 @@ export const useChangesVM = defineStore("changesVM", () => {
       const mine = previewToken.begin();
       const path = repos.current?.path;
       if (!active.value || !path) return;
-      if (!repo.files.length) {
+      if (!changes.stagedCount) {
         planStore.splitPreview = null;
         return;
       }

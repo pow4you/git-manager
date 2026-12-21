@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Box: above the file list: a box that stages every change (or unstages all of them once all are
 // staged; half ticked while some are), how many files changed, and Suggest stage, which stages just
-// what belongs in the next commit and suggests its message.
+// what belongs in the next commit.
 import { ListChecksIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import Button from "@/components/ui/Button.vue";

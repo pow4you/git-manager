@@ -21,7 +21,7 @@ export const useCommitPlanStore = defineStore("commitPlan", () => {
   const canCommit = computed(() => !changes.busy && changes.stagedCount > 0);
   const canSplit = computed(() => !changes.busy && repo.files.length > 0);
 
-  /** What Suggest split would do, worked out while Changes is open. */
+  /** What Suggest split would do with what is staged, worked out while Changes is open. */
   const splitPreview = ref<CommitPlan | null>(null);
 
   return { branch, splitting, canCommit, canSplit, splitPreview };

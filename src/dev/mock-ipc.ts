@@ -914,7 +914,9 @@ export function installMockIpc() {
       case "suggest_message":
         if (![...stagedNow.values()].includes("all") && !fixture.status.some((f) => f.staged !== "none"))
           throw "Stage some changes first.";
-        return { summary: "Remove readme.md", description: "" };
+        return [...stagedNow.entries()].some(([p, s]) => s === "all" && /helper\.ts$/.test(p))
+          ? { summary: "Add helper.ts, update search", description: "- src/helper.ts: new file with helper\n- src/search.ts: search calls helper(q)" }
+          : { summary: "Remove readme.md", description: "" };
       case "commit_plan": {
         // Footer formatting builds on the unpushed work on main, the search helper on the open
         // child projects-search; removing the readme goes to a branch of its own.
@@ -967,10 +969,7 @@ export function installMockIpc() {
       case "commit_plan_stage":
         // The first suggested commit: the helper and its use in search.
         for (const f of fixture.status) stagedNow.set(f.path, /helper\.ts$|search\.ts$/.test(f.path) ? "all" : "none");
-        return {
-          summary: "Add helper and use it in search",
-          description: "- src/helper.ts: helper (new)\n- src/search.ts, imports: imports for search\n- src/search.ts: search",
-        };
+        return null;
       case "commit_plan_message": {
         const ids = a.units as string[];
         const touched = splitUnits.filter((u) => ids.includes(u.id) || u.lines.some((l) => ids.includes(l.id)));
