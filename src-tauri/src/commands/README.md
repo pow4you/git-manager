@@ -14,6 +14,7 @@ Each group's file has a test that sends real IPC calls through Tauri's mock runt
 
 | File | Status |
 |---|---|
+| `accounts.rs` | done |
 | `queue.rs` | done |
 | `tags.rs` | done |
 | `worktrees.rs` | done |

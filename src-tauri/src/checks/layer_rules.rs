@@ -34,14 +34,14 @@ const LEFT: &[(&str, usize)] = &[
     ("statics", 29),
     // Commands that do work of their own instead of calling one service: any `if`, `match` or
     // loop, or more than two statements.
-    ("commands_with_work", 17),
+    ("commands_with_work", 16),
     // Modules that read or write their own JSON files instead of going through the store (step
     // 4). See `JSON_ALLOWED` for the files that stay.
     ("own_json_files", 7),
     // Modules that run git with a bare path (`git::run(repo, ..)` and the like) instead of
     // through a `RepoCtx` (`ctx.run(..)`), which carries the runner tests can swap. Step 3
     // moves them over with their group.
-    ("git_calls_without_ctx", 37),
+    ("git_calls_without_ctx", 36),
 ];
 
 /// Statics that stay, as `path:NAME` (the path under `src/`).

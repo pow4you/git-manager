@@ -7,6 +7,7 @@
 //!
 //! The groups not converted yet still have their commands in `lib.rs`.
 
+pub mod accounts;
 pub mod queue;
 pub mod tags;
 pub mod worktrees;

@@ -205,7 +205,7 @@ pub fn log_tail(config_dir: &Path, lines: usize) -> String {
 /// File an issue on the app's repository as `login` on github.com. GCM shows its sign-in when
 /// it has no token for the login yet.
 pub fn send(login: &str, title: &str, body: &str) -> Result<Sent, String> {
-    if !crate::hub::valid_login(login) {
+    if !crate::services::accounts::sign_in::valid_login(login) {
         return Err(format!("\"{login}\" is not a GitHub login."));
     }
     let title = title.trim();

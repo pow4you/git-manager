@@ -1,6 +1,5 @@
-//! Accounts and repositories: adding a GitHub or GitLab account through Git Credential Manager,
-//! profile pictures, new local repositories, cloning, and publishing a local repository to
-//! GitHub. What differs per host goes through the forge layer (`forge/`).
+//! The host's side of repositories: profile pictures, new local repositories, cloning, and
+//! publishing a local repository to GitHub. What differs per host goes through the forge layer (`forge/`).
 //!
 //! As there, the app never stores a token: GCM keeps it, and the app asks for it with
 //! `git credential fill` when it needs one.
@@ -15,58 +14,12 @@ use serde::Serialize;
 
 use crate::cloning;
 use crate::forge::http::Client;
-use crate::forge::{self, Host, NewAccount, RemoteRepo, auth};
+use crate::forge::{self, Host, RemoteRepo, auth};
 use crate::git;
-use crate::profiles::CREDENTIAL_KEY;
+use crate::services::accounts::CREDENTIAL_KEY;
+use crate::services::accounts::sign_in::{host_named, valid_login};
 use crate::git::rev;
 use crate::repo_state::current_branch;
-
-/// Whether a GitHub or GitLab login is well formed (it ends up in URLs and git config).
-pub fn valid_login(login: &str) -> bool {
-    !login.is_empty()
-        && login.len() <= 255
-        && !login.starts_with(['-', '.'])
-        && login.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
-}
-
-// ----- accounts -----
-
-/// The host of an account by name; empty means github.com. Hosts without a rule are refused,
-/// since the app does not guess what runs there.
-pub fn host_named(name: &str) -> Result<Host, String> {
-    let name = name.trim();
-    if name.is_empty() {
-        return Ok(Host::github_com());
-    }
-    Host::named(name).ok_or(format!(
-        "{name} is not a known host. Add it under Settings, General, Hosts as GitHub or GitLab."
-    ))
-}
-
-/// Signs in to an account on `host` through GCM. With a login, GCM signs in to that account (or
-/// returns its stored token); without one, GCM shows its own account picker or sign-in.
-pub fn add_account(host: &str, login_hint: &str) -> Result<NewAccount, String> {
-    let host = host_named(host)?;
-    let hint = login_hint.trim();
-    if !hint.is_empty() && !valid_login(hint) {
-        return Err(format!("\"{hint}\" is not a login."));
-    }
-    let dir = std::env::temp_dir();
-    let (named, token) =
-        auth::fill(&dir, &host, hint, true).map_err(|e| format!("The sign-in did not finish: {e}"))?;
-    // Ask the forge who the token belongs to; the sign-in window may have used another account.
-    let client = Client::with_token(&host, &dir, &named, Some(token.clone()));
-    let account = forge::account(&client)?;
-    if account.login.is_empty() {
-        return Err(format!("{} did not say which account this is.", host.kind.label()));
-    }
-    auth::remember(&host, &account.login, &token);
-    if account.login != named {
-        // Confirm the token under the login it really belongs to.
-        let _ = Client::with_token(&host, &dir, &account.login, Some(token)).get("/user");
-    }
-    Ok(account)
-}
 
 // ----- profile pictures -----
 

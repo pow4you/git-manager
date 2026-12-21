@@ -4,6 +4,9 @@ Who you are when you commit and push.
 
 | File | What it does |
 |---|---|
-| `profiles.rs` | Profiles (name, email, a login) and which one a repository uses. |
+| `mod.rs` | The accounts service: `Accounts` is the saved profiles (name, email, a login) in one config folder (`profiles.json`). Which profile a repository uses is read from and written to its own git config, through its `&RepoCtx`. |
+| `sign_in.rs` | Signing in to a GitHub or GitLab account through Git Credential Manager, and the checks on logins and hosts. |
 
-Status: moved here, not converted yet. Its functions still take a path, and the rest of the backend reaches them by their old names (`crate::profiles`), set up in `lib.rs`. The frontend's side is `src/viewmodels/accounts.ts`.
+The app keeps one `Accounts` in `AppServices`. Changes to the list wait for each other, so none is lost.
+
+Status: done. Its commands are in `commands/accounts.rs`, the frontend's side is `src/viewmodels/accounts.ts`. `profiles.json` moves into the store in step 4.

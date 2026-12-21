@@ -121,7 +121,7 @@ pub(crate) fn approve(dir: &Path, host: &Host, login: &str, token: &str) {
     }
 }
 
-/// Remember a token that was just obtained for an account (see `hub::add_account`).
+/// Remember a token that was just obtained for an account (see `accounts::sign_in`).
 pub(crate) fn remember(host: &Host, login: &str, token: &str) {
     tokens()
         .lock()

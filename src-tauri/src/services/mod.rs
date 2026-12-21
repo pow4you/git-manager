@@ -4,7 +4,8 @@
 //! store. It keeps no process-wide statics.
 //!
 //! A group with no state of its own is a module of functions that take a `&RepoCtx` (`tags`,
-//! `worktrees`). A group with state gets a struct here (`queue`: its config dir).
+//! `worktrees`). A group with state gets a struct here (`queue`,
+//! `accounts`: their config dir).
 //! A group with state gets a struct here, in [`AppServices`], which the app keeps as Tauri managed
 //! state and the commands reach with `State<'_, AppServices>`.
 //!
@@ -30,39 +31,62 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use crate::repo_ctx::RepoCtx;
+use accounts::Accounts;
 use queue::Queue;
 
 /// Everything the commands reach: the open repositories' contexts and the services with state.
 pub struct AppServices {
     repos: Mutex<HashMap<PathBuf, RepoCtx>>,
-    /// The queue in the app's config dir; none when that dir cannot be found.
-    queue: Option<Queue>,
+    /// The services with files in the app's config dir; none when that dir cannot be found.
+    in_config: Option<InConfig>,
+}
+
+/// The services that keep their state in the app's config dir.
+struct InConfig {
+    accounts: Accounts,
+    queue: Queue,
 }
 
 impl AppServices {
-    /// The services of the app, with the queue in its config dir (the one the headless
-    /// `--run-queue` mode uses too).
+    /// The services of the app, in its config dir (the one the headless `--run-queue` mode
+    /// uses too).
     pub fn new() -> Self {
         Self {
             repos: Mutex::default(),
-            queue: queue::config_dir_without_app().map(Queue::new),
+            in_config: queue::config_dir_without_app().map(|dir| InConfig {
+                accounts: Accounts::new(&dir),
+                queue: Queue::new(dir),
+            }),
         }
     }
 
-    /// For tests: the queue in `config_dir`, without a Windows scheduled task.
+    /// For tests: the services in `config_dir`, without a Windows scheduled task.
     #[cfg(test)]
     pub fn with_config_dir(config_dir: impl Into<PathBuf>) -> Self {
+        let dir = config_dir.into();
         Self {
             repos: Mutex::default(),
-            queue: Some(Queue::new(config_dir).without_scheduler()),
+            in_config: Some(InConfig {
+                accounts: Accounts::new(&dir),
+                queue: Queue::new(dir).without_scheduler(),
+            }),
         }
+    }
+
+    fn in_config(&self) -> Result<&InConfig, String> {
+        self.in_config
+            .as_ref()
+            .ok_or_else(|| "The app's config folder could not be found.".into())
+    }
+
+    /// The saved profiles.
+    pub fn accounts(&self) -> Result<Accounts, String> {
+        Ok(self.in_config()?.accounts.clone())
     }
 
     /// The queue of timed pushes and commits.
     pub fn queue(&self) -> Result<Queue, String> {
-        self.queue
-            .clone()
-            .ok_or_else(|| "The app's config folder could not be found.".into())
+        Ok(self.in_config()?.queue.clone())
     }
 
     /// The context of the repository at `path`: made the first time, then shared, so what it

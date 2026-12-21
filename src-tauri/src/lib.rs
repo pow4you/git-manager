@@ -6,7 +6,7 @@
 //! returns a serializable result or an error string that the frontend shows in its error bar.
 //!
 //! Feature modules shell out to the git CLI through [`git`]; app state lives in JSON files in
-//! the app config dir ([`settings`], [`repos`], [`profiles`], [`queue`]). [`logging`] writes
+//! the app config dir ([`settings`], [`repos`], [`accounts`], [`queue`]). [`logging`] writes
 //! leveled, rotating log files to `<config dir>/logs` (see that module for levels and the
 //! `GIT_MANAGER_LOG` override), and [`redact`] masks credentials before anything is logged.
 //!
@@ -34,7 +34,8 @@ mod services;
 use checks::test_git;
 use checks::bench;
 use crate::core::{git, logging, redact, repo_ctx, repo_state};
-use services::accounts::profiles;
+use crate::core::repo_ctx::RepoCtx;
+use services::accounts;
 use services::app::{feedback, ide, settings, titlebar, updates};
 use services::branches::{branches, branching, cleanup, nesting};
 use services::changes::engine as commit_plan;
@@ -383,13 +384,6 @@ struct AddedRepo {
     entry: repos::RepoEntry,
 }
 
-/// Sign in to an account on `host` (empty: github.com) through Git Credential Manager and
-/// return the account.
-#[tauri::command]
-async fn add_forge_account(host: Option<String>, login: String) -> Result<forge::NewAccount, String> {
-    blocking(move || hub::add_account(host.as_deref().unwrap_or(""), &login)).await
-}
-
 /// GitHub logins for the authors of the rows in view (`[hash, email]`), keyed by lower-case
 /// email. Cached on disk.
 #[tauri::command]
@@ -424,13 +418,14 @@ async fn gitignore_templates() -> Result<Vec<String>, String> {
 #[tauri::command]
 async fn create_repo(
     app: AppHandle,
+    services: State<'_, AppServices>,
     parent: String,
     name: String,
     gitignore: Option<String>,
     readme: bool,
     profile: Option<String>,
 ) -> Result<AddedRepo, String> {
-    let list = profiles::load(&config_dir(&app)?)?;
+    let list = services.accounts()?.list()?;
     let p = match profile {
         Some(id) => Some(
             list.into_iter()
@@ -462,8 +457,8 @@ async fn create_repo(
 /// Repositories of every profile's GitHub or GitLab account (and GitHub organizations), for
 /// the Clone dialog.
 #[tauri::command]
-async fn remote_repos(app: AppHandle) -> Result<hub::RemoteRepoList, String> {
-    let mut accounts: Vec<(String, String)> = profiles::load(&config_dir(&app)?)?
+async fn remote_repos(services: State<'_, AppServices>) -> Result<hub::RemoteRepoList, String> {
+    let mut accounts: Vec<(String, String)> = services.accounts()?.list()?
         .into_iter()
         .filter(|p| !p.login.is_empty())
         .map(|p| (p.host.to_lowercase(), p.login))
@@ -479,13 +474,14 @@ async fn remote_repos(app: AppHandle) -> Result<hub::RemoteRepoList, String> {
 #[tauri::command]
 async fn clone_repo(
     app: AppHandle,
+    services: State<'_, AppServices>,
     url: String,
     parent: String,
     folder: String,
     login: Option<String>,
     options: Option<cloning::Options>,
 ) -> Result<AddedRepo, String> {
-    let list = profiles::load(&config_dir(&app)?)?;
+    let list = services.accounts()?.list()?;
     blocking(move || {
         let emitter = app.clone();
         let path = hub::clone(
@@ -505,7 +501,7 @@ async fn clone_repo(
                 .find(|p| p.login.eq_ignore_ascii_case(l) && p.host.eq_ignore_ascii_case(&host))
         })
         {
-            profiles::apply(&path, p)?;
+            accounts::apply(&RepoCtx::open(&path), p)?;
         }
         let (repos, entry) = repos::add_entry(&app, &path.to_string_lossy())?;
         Ok(AddedRepo { repos, entry })
@@ -1009,55 +1005,6 @@ fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_config_dir().map_err(|e| e.to_string())
 }
 
-/// The saved profiles (name, email and GitHub login).
-#[tauri::command]
-fn list_profiles(app: AppHandle) -> Result<Vec<profiles::Profile>, String> {
-    profiles::load(&config_dir(&app)?)
-}
-
-/// Add a profile (empty id) or replace the one with the same id; returns the list.
-#[tauri::command]
-fn save_profile(
-    app: AppHandle,
-    profile: profiles::Profile,
-) -> Result<Vec<profiles::Profile>, String> {
-    profiles::upsert(&config_dir(&app)?, profile)
-}
-
-/// Delete a profile; returns the list.
-#[tauri::command]
-fn delete_profile(app: AppHandle, id: String) -> Result<Vec<profiles::Profile>, String> {
-    profiles::delete(&config_dir(&app)?, &id)
-}
-
-/// The identity the repository commits with, and the profile it matches.
-#[tauri::command]
-async fn repo_identity(app: AppHandle, repo: String) -> Result<profiles::Identity, String> {
-    let list = profiles::load(&config_dir(&app)?)?;
-    blocking(move || Ok(profiles::identity(&PathBuf::from(repo), &list))).await
-}
-
-/// Make the repository use a profile, written to the repository's own config.
-#[tauri::command]
-async fn use_profile(
-    app: AppHandle,
-    repo: String,
-    id: String,
-) -> Result<profiles::Identity, String> {
-    let list = profiles::load(&config_dir(&app)?)?;
-    let profile = list
-        .iter()
-        .find(|p| p.id == id)
-        .cloned()
-        .ok_or("That profile no longer exists.")?;
-    blocking(move || {
-        let repo = PathBuf::from(repo);
-        profiles::apply(&repo, &profile)?;
-        Ok(profiles::identity(&repo, &list))
-    })
-    .await
-}
-
 /// The forge state of the repository (GitHub or GitLab): remote, login, requests and checks.
 /// Never fails: when the forge cannot be reached, the result carries the reason and the last
 /// state saved on disk.
@@ -1532,7 +1479,7 @@ pub fn run() {
             watch_repo,
             unwatch_repo,
             commit_file_diff,
-            add_forge_account,
+            commands::accounts::add_forge_account,
             forge_avatar,
             author_logins,
             gitignore_templates,
@@ -1616,11 +1563,11 @@ pub fn run() {
             branch_name_preview,
             branch_groups,
             switch_branch,
-            list_profiles,
-            save_profile,
-            delete_profile,
-            repo_identity,
-            use_profile,
+            commands::accounts::list_profiles,
+            commands::accounts::save_profile,
+            commands::accounts::delete_profile,
+            commands::accounts::repo_identity,
+            commands::accounts::use_profile,
             forge_status,
             cached_forge_status,
             forge_sign_in,

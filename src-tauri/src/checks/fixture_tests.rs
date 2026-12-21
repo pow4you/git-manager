@@ -6,7 +6,9 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::test_git::{sh, sh_env};
-use crate::{branches, cleanup, cloning, find, forge, graph, merge, profiles, resplit, undo};
+use crate::core::repo_ctx::RepoCtx;
+use crate::services::accounts::{self, Accounts};
+use crate::{branches, cleanup, cloning, find, forge, graph, merge, resplit, undo};
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -1309,8 +1311,8 @@ fn undo_refuses_after_later_work_and_reads_old_entries() {
 
 // ---- M5: profiles, push, GitHub ----
 
-fn profile(label: &str, login: &str) -> profiles::Profile {
-    profiles::Profile {
+fn profile(label: &str, login: &str) -> accounts::Profile {
+    accounts::Profile {
         id: String::new(),
         label: label.into(),
         name: format!("{label} Name"),
@@ -1323,40 +1325,41 @@ fn profile(label: &str, login: &str) -> profiles::Profile {
 #[test]
 fn profiles_are_stored_and_applied_per_repo() {
     let f = plain_repo();
-    let dir = f.root.join("config");
-    let list = profiles::upsert(&dir, profile("Work", "work-login")).unwrap();
-    let list2 = profiles::upsert(&dir, profile("Personal", "")).unwrap();
+    let saved = Accounts::new(f.root.join("config"));
+    let ctx = RepoCtx::open(&f.work);
+    let list = saved.save(profile("Work", "work-login")).unwrap();
+    let list2 = saved.save(profile("Personal", "")).unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!(
         list2.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
         ["p1", "p2"]
     );
-    assert!(profiles::upsert(&dir, profile("Bad", "not a login")).is_err());
+    assert!(saved.save(profile("Bad", "not a login")).is_err());
     let mut bad = profile("Bad", "");
     bad.email = "nope".into();
-    assert!(profiles::upsert(&dir, bad).unwrap_err().contains("email"));
+    assert!(saved.save(bad).unwrap_err().contains("email"));
 
     let work = list2[0].clone();
-    profiles::apply(&f.work, &work).unwrap();
-    let id = profiles::identity(&f.work, &list2);
+    accounts::apply(&ctx, &work).unwrap();
+    let id = accounts::identity(&ctx, &list2);
     assert_eq!(id.profile.as_deref(), Some("p1"));
     assert_eq!(id.email.value.as_deref(), Some("work@example.invalid"));
     assert_eq!(id.email.scope.as_deref(), Some("local"));
     assert_eq!(id.login.value.as_deref(), Some("work-login"));
 
     // Switching to a profile without a login removes the pinned GitHub account.
-    profiles::apply(&f.work, &list2[1]).unwrap();
-    let id = profiles::identity(&f.work, &list2);
+    accounts::apply(&ctx, &list2[1]).unwrap();
+    let id = accounts::identity(&ctx, &list2);
     assert_eq!(id.profile.as_deref(), Some("p2"));
     assert!(id.login.value.is_none());
 
     let mut renamed = work.clone();
     renamed.label = "Job".into();
-    let list3 = profiles::upsert(&dir, renamed).unwrap();
+    let list3 = saved.save(renamed).unwrap();
     assert_eq!(list3[0].label, "Job");
-    let list4 = profiles::delete(&dir, "p1").unwrap();
+    let list4 = saved.delete("p1").unwrap();
     assert_eq!(list4.len(), 1);
-    assert_eq!(profiles::load(&dir).unwrap(), list4);
+    assert_eq!(saved.list().unwrap(), list4);
 }
 
 #[test]
@@ -1577,7 +1580,7 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     let (base, seen) = github_stub(c1.clone());
     // SAFETY: only this test reads or writes this variable.
     unsafe { std::env::set_var("GIT_MANAGER_GITHUB_API", &base) };
-    profiles::apply(&f.work, &profile("Work", "test-login")).unwrap();
+    accounts::apply(&RepoCtx::open(&f.work), &profile("Work", "test-login")).unwrap();
     let st = forge::status(&f.work, None);
     assert!(st.error.is_none(), "{:?}", st.error);
     assert_eq!(st.login.as_deref(), Some("test-login"));
@@ -1786,9 +1789,9 @@ fn gitlab_merge_requests_pipelines_and_the_disk_cache() {
     unsafe { std::env::set_var("GIT_MANAGER_GITLAB_API", &base) };
     let mut p = profile("Lab", "gl-login");
     p.host = "gitlab.com".into();
-    profiles::apply(&f.work, &p).unwrap();
+    accounts::apply(&RepoCtx::open(&f.work), &p).unwrap();
     assert_eq!(sh(&f.work, &["config", "credential.https://gitlab.com.username"]), "gl-login");
-    let id = profiles::identity(&f.work, &[profiles::Profile { id: "p1".into(), ..p.clone() }]);
+    let id = accounts::identity(&RepoCtx::open(&f.work), &[accounts::Profile { id: "p1".into(), ..p.clone() }]);
     assert_eq!((id.host.as_str(), id.profile.as_deref()), ("gitlab.com", Some("p1")));
 
     let cache = f.root.join("cache");
@@ -2296,7 +2299,7 @@ fn create_a_new_repository_with_a_first_commit() {
     assert_eq!(sh(&made, &["ls-files"]), ".gitignore\nREADME.md");
     assert_eq!(sh(&made, &["config", "user.email"]), "demo@example.invalid");
     assert_eq!(
-        sh(&made, &["config", crate::profiles::CREDENTIAL_KEY]),
+        sh(&made, &["config", accounts::CREDENTIAL_KEY]),
         "demo-login"
     );
     // Taken folder names are refused; an empty repo still gets its first commit.
@@ -2365,7 +2368,7 @@ fn clone_reports_progress_and_publish_pushes_to_the_new_remote() {
         "origin/main"
     );
     assert_eq!(
-        sh(&made, &["config", crate::profiles::CREDENTIAL_KEY]),
+        sh(&made, &["config", accounts::CREDENTIAL_KEY]),
         "demo-login"
     );
     assert_eq!(
@@ -2541,7 +2544,6 @@ fn suggests_a_message_from_staged_symbols() {
 
 // ---- M14: queue, drip-feed pushes, spread dates ----
 
-use crate::core::repo_ctx::RepoCtx;
 use crate::services::queue::{self, Queue};
 use crate::redate;
 
