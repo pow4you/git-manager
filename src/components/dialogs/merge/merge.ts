@@ -3,6 +3,7 @@ import type { MergePreview, OperationState } from "@/api";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { dialogContext } from "../shared/dialogContext";
+import { typedText } from "../shared/typedText";
 import { newest } from "@/newest";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { errorText } from "@/format";
@@ -19,12 +20,20 @@ function create(request: DialogRequest<"merge">) {
 
   const target = ref(request.target);
   const preview = ref<MergePreview | null>(null);
-  const message = ref("");
+  const kept = typedText<string>("merge", repoPath, source, request.target);
+  const message = ref(kept.saved ?? "");
   /** The message was edited: another target keeps it. */
-  const touched = ref(false);
+  const touched = ref(kept.restored.value);
+  kept.follow(() => (touched.value && message.value.trim() ? message.value : null));
   const loading = ref(false);
   const busy = ref(false);
   const error = ref<string | null>(null);
+
+  function startOver() {
+    kept.restored.value = false;
+    touched.value = false;
+    message.value = preview.value?.message ?? "";
+  }
 
   const token = newest();
   watch(
@@ -70,7 +79,9 @@ function create(request: DialogRequest<"merge">) {
     error.value = null;
     try {
       if (switchFirst) await useBranchesVM().switchBranch(repoPath, target.value);
-      merged(await useRewriteVM().mergeBranch(repoPath, source, target.value, message.value));
+      const state = await useRewriteVM().mergeBranch(repoPath, source, target.value, message.value);
+      kept.used();
+      merged(state);
     } catch (e) {
       error.value = errorText(e);
       if (switchFirst) merged(await useRewriteVM().operationState(repoPath));
@@ -79,7 +90,7 @@ function create(request: DialogRequest<"merge">) {
     }
   }
 
-  return reactive({ source, targets, target, preview, message, touched, loading, busy, error, command, needsSwitch, close, merge });
+  return reactive({ source, targets, target, preview, message, touched, restored: kept.restored, startOver, loading, busy, error, command, needsSwitch, close, merge });
 }
 
 const context = dialogContext<ReturnType<typeof create>>("merge");

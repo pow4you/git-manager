@@ -27,6 +27,7 @@ const r = useReview();
           class="min-w-[14rem] py-px px-5 font-mono text-13 [font-weight:inherit] leading-[inherit] text-inherit bg-bg border rounded-8"
           :class="r.nameProblem(lane) ? 'border-danger' : 'border-accent'"
           spellcheck="false"
+          @input="lane.typed = true"
           :disabled="r.busy"
           :aria-label="t('dialogs.review.newBranchName')"
         />

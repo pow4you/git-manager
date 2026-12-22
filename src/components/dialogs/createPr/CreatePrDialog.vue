@@ -16,6 +16,7 @@ import DialogField from "../shared/DialogField.vue";
 import DialogInput from "../shared/DialogInput.vue";
 import DialogTextarea from "../shared/DialogTextarea.vue";
 import HeadSelect from "../shared/HeadSelect.vue";
+import KeptNote from "../shared/KeptNote.vue";
 import { provideCreatePr } from "./createPr";
 
 const props = defineProps<{ request: DialogRequest<"createPr"> }>();
@@ -57,6 +58,7 @@ const forge = useForgeVM();
       </p>
     </template>
     <template v-if="!pr.loading && pr.draft">
+      <KeptNote v-if="pr.restored" :busy="pr.busy" @reset="pr.startOver" />
       <DialogField class="mt-8 mb-0" :label="t('dialogs.createPr.titleField')">
         <DialogInput v-model="pr.title" :disabled="pr.busy" @input="pr.touched = true" />
       </DialogField>

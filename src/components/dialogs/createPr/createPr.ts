@@ -5,7 +5,9 @@ import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { dialogContext } from "../shared/dialogContext";
+import { typedText } from "../shared/typedText";
 import { newest } from "@/newest";
 
 /** Create pull request: the base, a draft title and description from the commits, pushing the
@@ -21,18 +23,31 @@ function create(request: DialogRequest<"createPr">) {
 
   const base = ref(bases[0] ?? "main");
   const draft = ref<PrDraft | null>(null);
-  const title = ref("");
-  const body = ref("");
+  const kept = typedText<{ title: string; body: string }>("createPr", useRepositoriesVM().current?.path ?? "", branch);
+  const title = ref(kept.saved?.title ?? "");
+  const body = ref(kept.saved?.body ?? "");
   const asDraft = ref(false);
   /** Push the commits the remote lacks first; asked when the branch is there but behind. */
   const push = ref(true);
   /** The title or description was edited: a new base keeps them. */
-  const touched = ref(false);
+  const touched = ref(kept.restored.value);
+  kept.follow(() => (touched.value && (title.value || body.value) ? { title: title.value, body: body.value } : null));
   const loading = ref(false);
   const busy = ref(false);
   /** What runs now, in the footer. */
   const step = ref("");
   const error = ref<string | null>(null);
+
+  /** The title and description worked out from the commits. */
+  function fill() {
+    title.value = draft.value?.title ?? "";
+    body.value = draft.value?.body ?? "";
+  }
+  function startOver() {
+    kept.restored.value = false;
+    touched.value = false;
+    fill();
+  }
 
   const token = newest();
   watch(
@@ -45,10 +60,7 @@ function create(request: DialogRequest<"createPr">) {
         const d = await forge.prDraft(branch, b);
         if (!mine()) return;
         draft.value = d;
-        if (!touched.value) {
-          title.value = d.title;
-          body.value = d.body;
-        }
+        if (!touched.value) fill();
       } catch (e) {
         if (mine()) error.value = errorText(e);
       } finally {
@@ -77,7 +89,10 @@ function create(request: DialogRequest<"createPr">) {
         await forge.pushBranch(branch);
       }
       step.value = t("dialogs.createPr.opening", { ...forge.words });
-      await forge.createPr(branch, base.value, title.value, body.value, asDraft.value, close);
+      await forge.createPr(branch, base.value, title.value, body.value, asDraft.value, () => {
+        kept.used();
+        close();
+      });
     } catch (e) {
       error.value = errorText(e);
     } finally {
@@ -98,6 +113,8 @@ function create(request: DialogRequest<"createPr">) {
     push,
     canSkipPush,
     touched,
+    restored: kept.restored,
+    startOver,
     loading,
     busy,
     step,

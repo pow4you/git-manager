@@ -1,8 +1,10 @@
 import { computed, reactive, ref, watch } from "vue";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useTagsVM } from "@/viewmodels/tags";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { typedText } from "../shared/typedText";
 import { shortSha } from "@/format";
 import { newest } from "@/newest";
 
@@ -12,10 +14,23 @@ function create(request: DialogRequest<"tag">) {
   const tags = useTagsVM();
   const { busy, error, run } = dialogTask();
 
-  const name = ref(tags.nextName());
+  const suggested = tags.nextName();
+  /** Null where nothing was typed. */
+  const kept = typedText<{ name: string | null; message: string | null }>("tag", useRepositoriesVM().current?.path ?? "", request.target);
+  const name = ref(kept.saved?.name ?? suggested);
   const annotated = ref(true);
-  const message = ref(name.value);
-  const messageEdited = ref(false);
+  const message = ref(kept.saved?.message ?? name.value);
+  const messageEdited = ref(!!kept.saved?.message);
+  kept.follow(() => {
+    const typed = { name: name.value && name.value !== suggested ? name.value : null, message: (messageEdited.value && message.value) || null };
+    return typed.name || typed.message ? typed : null;
+  });
+  function startOver() {
+    kept.restored.value = false;
+    messageEdited.value = false;
+    name.value = suggested;
+    message.value = suggested;
+  }
   const pushTo = tags.mainRemote;
   const push = ref(false);
 
@@ -59,6 +74,7 @@ function create(request: DialogRequest<"tag">) {
     await run(async () => {
       const done = await tags.createTag(n, request.target, annotated.value ? message.value.trim() || n : "");
       if (done === null) return;
+      kept.used();
       close();
       await tags.created(done, n, push.value ? pushTo : null);
     });
@@ -71,6 +87,8 @@ function create(request: DialogRequest<"tag">) {
     name,
     annotated,
     message,
+    restored: kept.restored,
+    startOver,
     pushTo,
     push,
     nameProblem,

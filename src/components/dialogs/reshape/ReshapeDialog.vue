@@ -13,6 +13,7 @@ import DialogFrame from "@/components/ui/dialog/DialogFrame.vue";
 import DialogHeader from "@/components/ui/dialog/DialogHeader.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import ConflictFiles from "../shared/ConflictFiles.vue";
+import KeptNote from "../shared/KeptNote.vue";
 import { provideReshape } from "./reshape";
 import StepItem from "./StepItem.vue";
 import { useAppVM } from "@/viewmodels/app";
@@ -32,7 +33,8 @@ const settings = useAppVM();
     </DialogHeader>
     <div class="flex-1 overflow-auto pt-5 px-21 pb-13">
       <div v-if="r.loading" class="text-muted">{{ t("dialogs.reshape.loading") }}</div>
-      <ol v-else class="list-none m-0 p-0 border border-border rounded-8">
+      <KeptNote v-if="!r.loading && r.restored" class="mb-8" :busy="r.busy" @reset="r.startOver" />
+      <ol v-if="!r.loading" class="list-none m-0 p-0 border border-border rounded-8">
         <StepItem v-for="(row, i) in r.rows" :key="row.hash" :row="row" :index="i" />
       </ol>
       <ul v-if="r.problems.length" class="mt-8 mx-0 mb-0 pl-21 text-danger">
