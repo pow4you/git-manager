@@ -16,6 +16,7 @@ import {
   GitGraph,
   MessageCircleMore,
   PanelRight,
+  Radar,
   RefreshCw,
   ScrollText,
   Search,
@@ -106,6 +107,14 @@ export function appActions(): AppAction[] {
       command: "git stash push",
       disabled: useSyncVM().files.length ? false : t("sidebar.noChangesToStash"),
       run: () => dialogs.open("stash"),
+    },
+    {
+      id: "radar",
+      icon: Radar,
+      label: t("menus.app.radar"),
+      command: "git merge-tree HEAD <branch>",
+      disabled: useBranchesVM().branchInfo?.head ? false : t("menus.detached"),
+      run: () => dialogs.open("radar"),
     },
     {
       id: "reshape",

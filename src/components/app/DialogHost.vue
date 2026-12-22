@@ -22,6 +22,7 @@ import NewWorkflowDialog from "@/components/dialogs/newWorkflow/NewWorkflowDialo
 import ParentDialog from "@/components/dialogs/parent/ParentDialog.vue";
 import PublishDialog from "@/components/dialogs/publish/PublishDialog.vue";
 import PushDialog from "@/components/dialogs/push/PushDialog.vue";
+import RadarDialog from "@/components/dialogs/radar/RadarDialog.vue";
 import RedateDialog from "@/components/dialogs/redate/RedateDialog.vue";
 import ReleaseDialog from "@/components/dialogs/release/ReleaseDialog.vue";
 import ReshapeDialog from "@/components/dialogs/reshape/ReshapeDialog.vue";
@@ -57,6 +58,7 @@ const components: Record<DialogKind, Component> = {
   parent: ParentDialog,
   publish: PublishDialog,
   push: PushDialog,
+  radar: RadarDialog,
   redate: RedateDialog,
   release: ReleaseDialog,
   reshape: ReshapeDialog,

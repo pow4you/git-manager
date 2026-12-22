@@ -5,6 +5,7 @@ pub mod commits;
 pub mod detached;
 pub mod merge;
 pub mod precheck;
+pub mod radar;
 pub mod redate;
 pub mod reshape;
 pub mod resplit;

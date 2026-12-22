@@ -34,6 +34,26 @@ export interface StepConflict {
   files: string[];
 }
 
+/** Another branch that changes files the checked-out one changes too. */
+export interface Overlap {
+  branch: string;
+  remote: boolean;
+  author: string;
+  time: number;
+  /** How many files both change. */
+  shared: number;
+  /** Files that would conflict; empty when a merge would be clean. */
+  conflicts: string[];
+}
+
+/** The conflict radar: a prediction, nothing is merged. */
+export interface Radar {
+  branch: string;
+  compared: number;
+  leftOut: number;
+  overlaps: Overlap[];
+}
+
 /** What moving or copying one commit would run into, per target branch. */
 export interface CommitTargetCheck {
   targets: { target: string; files: string[] }[];
@@ -166,6 +186,8 @@ export const rewriteApi = {
   ) => invoke<string>("resplit_create", { repo, branch, baseRef, base, groups, deleteSource, mergeInto, moveOff, intoChildren }),
   mergePreview: (repo: string, source: string, target: string) =>
     invoke<MergePreview>("merge_preview", { repo, source, target }),
+  /** Where the checked-out branch would conflict with others; takes a few seconds with many. */
+  conflictRadar: (repo: string) => invoke<Radar>("conflict_radar", { repo }),
   mergeBranch: (repo: string, source: string, target: string, message: string) =>
     invoke<OperationState>("merge_branch", { repo, source, target, message }),
 };

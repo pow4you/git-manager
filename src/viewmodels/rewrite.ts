@@ -309,6 +309,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     copyCommitNow: pass("copyCommit"),
     operationState: async (path: string) => (await rewriteApi.operationState(path)).value,
     mergePreview: pass("mergePreview"),
+    conflictRadar: pass("conflictRadar"),
     mergeBranch: pass("mergeBranch"),
     loadReshape: pass("reshapeLoad"),
     checkReshape: pass("checkReshape"),

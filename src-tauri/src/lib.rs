@@ -220,6 +220,7 @@ pub fn run() {
         commands::rewrite::check_commit_targets,
         commands::rewrite::check_revert,
         commands::rewrite::check_reshape,
+        commands::rewrite::conflict_radar,
         commands::rewrite::reset_to,
         commands::rewrite::checkout_commit,
         commands::rewrite::reshape_load,

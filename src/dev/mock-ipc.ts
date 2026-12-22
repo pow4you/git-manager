@@ -1127,6 +1127,20 @@ export function installMockIpc() {
           generated: ["dist/app.js", "dist/app.js.map"],
           caseOnly: [{ from: "Readme.md", to: "README.md", both: false }],
         };
+      case "conflict_radar": {
+        await sleep(900);
+        const now = Math.floor(Date.now() / 1000);
+        return {
+          branch: "main",
+          compared: 7,
+          leftOut: 0,
+          overlaps: [
+            { branch: "projects-search", remote: false, author: "Lea", time: now - 86_400, shared: 3, conflicts: ["src/search.ts", "src/footer.css"] },
+            { branch: "origin/sam/accents", remote: true, author: "Sam", time: now - 4 * 86_400, shared: 1, conflicts: ["src/search.ts"] },
+            { branch: "sliding-underline", remote: false, author: "Lea", time: now - 9 * 86_400, shared: 2, conflicts: [] },
+          ],
+        };
+      }
       case "pull_branch":
         console.info(cmd, a);
         op = { ...idle, undo: cmd };

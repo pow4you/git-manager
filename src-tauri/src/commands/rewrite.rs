@@ -5,7 +5,8 @@ use tauri::State;
 use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
-use crate::services::rewrite::{commits, merge, precheck, redate, reshape, resplit};
+use crate::services::rewrite::radar::Radar;
+use crate::services::rewrite::{commits, merge, precheck, radar, redate, reshape, resplit};
 
 /// The commits of the checked-out branch since `base`, for the Reshape (interactive rebase)
 /// board.
@@ -276,6 +277,14 @@ pub async fn merge_preview(
     blocking(move || merge::preview(&ctx, &source, &target)).await
 }
 
+/// Where the checked-out branch would conflict with other branches that change the same files.
+/// Nothing is changed.
+#[tauri::command]
+pub async fn conflict_radar(services: State<'_, AppServices>, repo: String) -> Result<Radar, String> {
+    let ctx = services.repo(repo);
+    blocking(move || radar::scan(&ctx)).await
+}
+
 /// Merge `source` into `target`; conflicts go to the operation bar.
 #[tauri::command]
 pub async fn merge_branch(
@@ -317,6 +326,7 @@ mod tests {
             resplit_preview,
             resplit_create,
             merge_preview,
+            conflict_radar,
             merge_branch,
         ])
     }
@@ -438,6 +448,8 @@ mod tests {
         let args = json!({ "repo": repo, "source": "side", "target": "main" });
         let preview = invoke(&app, "merge_preview", args).unwrap();
         assert_eq!(preview["conflicts"], json!(["a.txt"]), "{preview}");
+        let radar = invoke(&app, "conflict_radar", json!({ "repo": repo })).unwrap();
+        assert_eq!(radar["overlaps"][0]["conflicts"], json!(["a.txt"]), "{radar}");
         let merge =
             json!({ "repo": repo, "source": "side", "target": "main", "message": "Merge side" });
         let state = invoke(&app, "merge_branch", merge.clone()).unwrap();

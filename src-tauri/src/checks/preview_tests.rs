@@ -1,4 +1,4 @@
-//! The previews of M42 against real repositories: the push receipt and the commit receipt.
+//! The previews of M42 against real repositories: the push receipt, the commit receipt and the conflict radar.
 
 use crate::checks::test_git::sh;
 use crate::commands::testing::TestRepo;
@@ -7,6 +7,7 @@ use crate::core::store::Db;
 use crate::services::accounts::{Accounts, Profile};
 use crate::services::changes::receipt;
 use crate::services::forge::outgoing;
+use crate::services::rewrite::radar;
 
 fn ctx(r: &TestRepo) -> RepoCtx {
     RepoCtx::open(&r.dir)
@@ -140,4 +141,49 @@ fn the_commit_receipt_says_what_is_off() {
     assert_eq!(c.case_only.len(), 1);
     let k = &c.case_only[0];
     assert_eq!((k.from.as_str(), k.to.as_str(), k.both), ("Readme.md", "README.md", false));
+}
+
+#[test]
+fn the_radar_lists_branches_that_touch_the_same_files() {
+    let r = TestRepo::new("radar").with_origin();
+    r.write("b.txt", &(0..40).map(|i| format!("{i}\n")).collect::<String>());
+    r.git(&["add", "."]);
+    r.git(&["commit", "-q", "-m", "b"]);
+    let on = |branch: &str, file: &str, text: &str| {
+        r.git(&["switch", "-q", "-c", branch, "main"]);
+        r.commit(file, text, branch);
+    };
+    let b = std::fs::read_to_string(r.dir.join("b.txt")).unwrap();
+    on("clash", "a.txt", "clash\n");
+    on("clean", "b.txt", &b.replace("\n39\n", "\nlast\n"));
+    on("apart", "c.txt", "c\n");
+    on("mate", "a.txt", "mate\n");
+    r.git(&["push", "-q", "origin", "mate"]);
+    on("work", "a.txt", "work\n");
+    r.commit("b.txt", &b.replacen("0\n", "first\n", 1), "b too");
+    r.git(&["push", "-q", "-u", "origin", "work"]);
+    r.git(&["commit", "-q", "--amend", "-m", "b as well"]);
+    r.git(&["branch", "-q", "-D", "mate"]);
+    let refs = r.git(&["for-each-ref"]);
+
+    let found = radar::scan(&ctx(&r)).unwrap();
+    let mut got: Vec<_> = found
+        .overlaps
+        .iter()
+        .map(|o| (o.branch.as_str(), o.remote, o.shared, o.conflicts.join(",")))
+        .collect();
+    got.sort();
+    assert_eq!(
+        got,
+        [
+            ("clash", false, 1, "a.txt".to_string()),
+            ("clean", false, 1, String::new()),
+            ("origin/mate", true, 1, "a.txt".to_string()),
+        ],
+        "its own copy on the remote, and branches with other files, are not listed"
+    );
+    assert_eq!(found.overlaps.last().unwrap().branch, "clean", "conflicts come first");
+    assert_eq!((found.branch.as_str(), found.left_out), ("work", 0));
+    assert_eq!(r.git(&["for-each-ref"]), refs);
+    assert_eq!(r.git(&["status", "--porcelain"]), "");
 }

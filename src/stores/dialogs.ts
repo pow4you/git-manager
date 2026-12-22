@@ -53,6 +53,8 @@ export interface DialogPayloads {
   push: { branch: string; force?: boolean };
   /** What is off about a commit, before it is made. */
   commitCheck: { check: CommitCheck };
+  /** Where the checked-out branch would conflict with others. */
+  radar: {};
   stash: {};
   /** `start`: a branch, tag or commit; `label` names a commit in the dialog. */
   worktree: { start: string; label?: string };
