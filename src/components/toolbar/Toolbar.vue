@@ -86,7 +86,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
           <ToolbarCount v-else-if="!branches.headBranch.upstream">{{ t("toolbar.pushNew") }}</ToolbarCount>
         </template>
       </ToolbarButton>
-      <!-- While the repository has no GitHub remote. -->
+      <!-- While the repository has no remote. -->
       <ToolbarButton
         v-if="repos.current && branches.headBranch && forge.canPublish"
         segment

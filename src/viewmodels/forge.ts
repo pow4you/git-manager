@@ -546,10 +546,10 @@ export const useForgeVM = defineStore("forgeVM", () => {
     }
   }
 
-  /** The author's login, or null (initials) when unknown or pictures are off. */
-  function loginOf(email: string): string | null {
-    if (!settings.values.authorPictures) return null;
-    return authors.logins[email.toLowerCase()] ?? null;
+  /** The author's account, for AvatarImg; none (initials) when unknown or pictures are off. */
+  function pictureOf(email: string): { login: string | null; host?: string } {
+    const author = settings.values.authorPictures ? authors.logins[email.toLowerCase()] : undefined;
+    return author ?? { login: null };
   }
 
   return {
@@ -616,6 +616,6 @@ export const useForgeVM = defineStore("forgeVM", () => {
     toggleFiles,
     avatar,
     wantAuthors,
-    loginOf,
+    pictureOf,
   };
 });

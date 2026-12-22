@@ -11,6 +11,7 @@ import type {
   CloneOptions,
   CloneProgress,
   MoreHistory,
+  Publish,
   RepoEntry,
 } from "@/gateway/repositories";
 import { repositoriesApi, repositoriesEvents } from "@/gateway/repositories";
@@ -224,11 +225,11 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
 
   // ── Publish ──
 
-  const publishInfo = (login: string) => repositoriesApi.publishInfo(path(), login);
+  const publishInfo = (host: string, login: string) => repositoriesApi.publishInfo(path(), host, login);
 
-  /** Makes the repository on GitHub and pushes; `afterPublish` (closing the dialog) runs first. */
-  async function publishRepo(login: string, owner: string, name: string, description: string, isPrivate: boolean, afterPublish: () => void) {
-    const result = await repositoriesApi.publishRepo(path(), login, owner, name, description, isPrivate);
+  /** Makes the repository on its host and pushes; `afterPublish` (closing the dialog) runs first. */
+  async function publishRepo(publish: Publish, afterPublish: () => void) {
+    const result = await repositoriesApi.publishRepo(path(), publish);
     afterPublish();
     notices.clearError();
     notices.say(result.message, { url: result.url });

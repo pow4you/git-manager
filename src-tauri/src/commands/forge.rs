@@ -22,14 +22,14 @@ pub async fn forge_avatar(
     blocking(move || Ok(hub::avatar(&ctx, &host, &login))).await
 }
 
-/// GitHub logins for the authors of the rows in view (`[hash, email]`), keyed by lower-case
+/// The accounts of the authors of the rows in view (`[hash, email]`), keyed by lower-case
 /// email. Cached in `cache.db`.
 #[tauri::command]
 pub async fn author_logins(
     services: State<'_, AppServices>,
     repo: String,
     rows: Vec<[String; 2]>,
-) -> Result<std::collections::BTreeMap<String, String>, String> {
+) -> Result<std::collections::BTreeMap<String, authors::Author>, String> {
     let ctx = services.repo(repo);
     blocking(move || Ok(authors::logins(&ctx, &rows))).await
 }
@@ -139,6 +139,18 @@ pub async fn create_pr(
     blocking(move || forge::create_request(&ctx, &head, &base, &title, &body, draft)).await
 }
 
+/// Ask people (and GitHub teams, `organization/team`) to review a pull or merge request.
+#[tauri::command]
+pub async fn ask_reviewers(
+    services: State<'_, AppServices>,
+    repo: String,
+    number: u64,
+    names: Vec<String>,
+) -> Result<(), String> {
+    let ctx = services.repo(repo).interactive();
+    blocking(move || forge::requests::ask_reviewers(&ctx, number, &names)).await
+}
+
 /// Fetch the head of a pull or merge request (also from a fork) and return its commit.
 #[tauri::command]
 pub async fn fetch_request_head(
@@ -234,6 +246,29 @@ pub async fn create_release<R: Runtime>(
     .await
 }
 
+/// The title and notes a release has now, read from the forge to be edited.
+#[tauri::command]
+pub async fn release_text(
+    services: State<'_, AppServices>,
+    repo: String,
+    id: u64,
+    tag: String,
+) -> Result<forge::releases::ReleaseText, String> {
+    let ctx = services.repo(repo).interactive();
+    blocking(move || forge::releases::text(&ctx, id, &tag)).await
+}
+
+/// Change a release's title, notes and pre-release mark, on a draft or a published one.
+#[tauri::command]
+pub async fn edit_release(
+    services: State<'_, AppServices>,
+    repo: String,
+    edit: forge::releases::EditRelease,
+) -> Result<forge::releases::Release, String> {
+    let ctx = services.repo(repo).interactive();
+    blocking(move || forge::releases::edit(&ctx, &edit)).await
+}
+
 /// Publish a draft release (GitHub).
 #[tauri::command]
 pub async fn publish_release(
@@ -323,6 +358,7 @@ mod tests {
             push_branch,
             pr_draft,
             create_pr,
+            ask_reviewers,
             fetch_request_head,
             check_out_fork_request,
             run_pipeline_again,
@@ -331,6 +367,8 @@ mod tests {
             create_workflow,
             release_draft,
             create_release,
+            release_text,
+            edit_release,
             publish_release,
             delete_release_draft,
             attach_release_files,
@@ -361,6 +399,7 @@ mod tests {
         let release = json!({
             "tag": "v1", "name": "", "notes": "", "prerelease": false, "publish": true,
         });
+        let edit = json!({ "id": 1, "tag": "v1", "name": "", "notes": "", "prerelease": false });
         let attach = json!({ "id": 1, "paths": [], "checksums": false, "replace": false });
         for (command, args) in [
             ("pr_draft", json!({ "head": "main", "base": "main" })),
@@ -368,6 +407,7 @@ mod tests {
                 "create_pr",
                 json!({ "head": "main", "base": "main", "title": "T", "body": "", "draft": false }),
             ),
+            ("ask_reviewers", json!({ "number": 1, "names": ["kim"] })),
             ("fetch_request_head", json!({ "number": 1 })),
             ("check_out_fork_request", json!({ "number": 1 })),
             ("run_pipeline_again", json!({ "id": 1 })),
@@ -379,6 +419,8 @@ mod tests {
             ("create_workflow", json!({ "name": "CI" })),
             ("release_draft", json!({ "tag": "v1" })),
             ("create_release", json!({ "release": release })),
+            ("release_text", json!({ "id": 1, "tag": "v1" })),
+            ("edit_release", json!({ "edit": edit })),
             ("publish_release", json!({ "id": 1 })),
             ("delete_release_draft", json!({ "id": 1 })),
             ("attach_release_files", json!({ "attach": attach })),
@@ -423,7 +465,7 @@ mod tests {
         ]);
         assert_eq!(
             invoke(&app, "author_logins", json!({ "repo": repo, "rows": rows })),
-            Ok(json!({ "12+octo@users.noreply.github.com": "octo" }))
+            Ok(json!({ "12+octo@users.noreply.github.com": { "host": "github.com", "login": "octo" } }))
         );
         let no_host = json!({ "host": "code.example.org", "login": "lea" });
         assert_eq!(invoke(&app, "forge_avatar", no_host), Ok(json!(null)));

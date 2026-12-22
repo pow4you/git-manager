@@ -28,6 +28,15 @@ pub(crate) fn add_reviews(client: &Client, fr: &ForgeRepo, prs: &mut [PullReques
     }
 }
 
+/// Ask people (and GitHub teams, `organization/team`) to review a request.
+pub fn ask_reviewers(ctx: &RepoCtx, number: u64, names: &[String]) -> Result<(), String> {
+    let (fr, client) = connect(ctx)?;
+    match fr.kind {
+        Kind::Github => github::ask_reviewers(&client, &fr, number, names),
+        Kind::Gitlab => gitlab::ask_reviewers(&client, &fr, number, names),
+    }
+}
+
 /// The list's review state (who was asked) with the verdicts read separately: requested changes
 /// win, then a still-pending request, then an approval.
 pub fn combine(listed: &str, verdict: &str) -> String {

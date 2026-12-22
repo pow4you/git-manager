@@ -60,7 +60,7 @@
     "hostName": "Host, e.g. code.example.org",
     "addHost": "Add host",
     "removeHost": "Remove {host}",
-    "authorPictures": "Show authors' GitHub pictures in history (initials when off)",
+    "authorPictures": "Show authors' GitHub and GitLab pictures in history (initials when off)",
     "graphStashes": "Show stashes as rows in the history graph",
     "offerReports": "Offer to report crashes and unexpected errors",
     "offerReportsHint": "Nothing is sent on its own: you review the report and send it as a public GitHub issue.",

@@ -324,6 +324,7 @@ export function installMockIpc() {
   let profiles = [
     { id: "p1", label: "Personal", name: "Demo User", email: "demo@example.invalid", login: "demo-user", host: forgeHost },
     { id: "p2", label: "Work", name: "Demo User", email: "demo@work.example.invalid", login: "demo-work", host: forgeHost },
+    { id: "p3", label: "Club", name: "Demo User", email: "demo@club.example.invalid", login: "demo-user", host: gitlab ? "github.com" : "gitlab.com" },
   ];
   let inUse = "p1";
   // A second repository without any remote, to show Publish.
@@ -702,7 +703,7 @@ export function installMockIpc() {
           emails: ["demo.new@example.invalid"],
         };
       case "author_logins":
-        return Object.fromEntries((a.rows as [string, string][]).map(([, email]) => [email.toLowerCase(), "demo-user"]));
+        return Object.fromEntries((a.rows as [string, string][]).map(([, email]) => [email.toLowerCase(), { host: forgeHost, login: "demo-user" }]));
       case "forge_avatar":
         return (a.login as string).startsWith("demo") ? avatarSvg(a.login as string) : null;
       case "gitignore_templates":
@@ -793,14 +794,16 @@ export function installMockIpc() {
         return { full: 1_480_000_000, local: 212_000_000 };
       case "publish_info":
         await sleep(300);
-        return { owners: [a.login, "demo-org"], name: "scratch", branch: "main", remote: "origin" };
-      case "publish_repo":
+        return { kind: a.host === "gitlab.com" ? "gitlab" : "github", owners: [a.login, ...(a.host === "gitlab.com" ? ["demo-club", "demo-club/tools"] : ["demo-org"])], name: "scratch", branch: "main", remote: "origin" };
+      case "publish_repo": {
         console.info(cmd, a);
         await sleep(600);
+        const p = a.publish as { host: string; owner: string; name: string; private: boolean };
         return {
-          message: `Published ${a.owner}/${a.name} as a ${a.private ? "private" : "public"} repository and pushed main.`,
-          url: `https://github.com/${a.owner}/${a.name}`,
+          message: `Published ${p.owner}/${p.name} as a ${p.private ? "private" : "public"} repository and pushed main.`,
+          url: `https://${p.host}/${p.owner}/${p.name}`,
         };
+      }
       case "load_graph":
         // Always the whole graph from row 0, under a key that never repeats.
         return { ...mockGraph((a.folded as string[]) ?? [], a.stashes ? stashes : null, (a.worktrees as WorktreeRow[]) ?? [], mockScope((a.hidden as string[]) ?? [], !!a.only)), key: String(Math.random()), from: 0 };
