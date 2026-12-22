@@ -4,7 +4,6 @@ import { freeName } from "@/branchNames";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { useNoticesStore } from "@/stores/notices";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 import { useChangesVM } from "@/viewmodels/changes";
@@ -43,7 +42,7 @@ function create(request: DialogRequest<"resplit">) {
   const close = () => dialogs.close(request);
   function created(message: string) {
     close();
-    useNoticesStore().say(message);
+    void useRewriteVM().resplitted(message);
   }
 
   const source = ref<ResplitSource | null>(null);

@@ -8,6 +8,7 @@
 
 pub mod autosync;
 pub mod look;
+pub mod story;
 pub mod watch;
 
 use serde::{Deserialize, Serialize};
@@ -15,7 +16,9 @@ use serde::{Deserialize, Serialize};
 use crate::core::refs;
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::saved::Read;
-use crate::services::rewrite::reshape::{finish_step, track};
+use crate::services::rewrite::receipt::{self, Receipt};
+use crate::services::rewrite::precheck::{self, StepConflict};
+use crate::services::rewrite::reshape::{finish_step, track_onto};
 use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
 use crate::services::rewrite::resplit::merge_trees;
 use crate::services::undo::{self, RefChange};
@@ -34,6 +37,16 @@ pub struct Divergence {
     pub behind: usize,
     /// Files a merge would conflict in, from `git merge-tree`; empty when it is clean.
     pub conflicts: Vec<String>,
+}
+
+/// A rebase moves only the checked-out branch, whatever `rebase.updateRefs` says: Undo records one
+/// branch, and the receipt names the refs that stay (as Reshape does).
+const KEEP_OTHER_REFS: &str = "rebase.updateRefs=false";
+
+/// The commit a rebase puts the branch's own commits on; `None` for a merge, or when the branch
+/// has no commits of its own and only moves forward.
+fn rebased_onto(ctx: &RepoCtx, mode: &str, d: &Divergence, other_ref: &str) -> Option<String> {
+    (mode == "rebase" && d.ahead > 0).then(|| ctx.commit_of(other_ref)).flatten()
 }
 
 /// How many commits only `a` has and only `b` has (`rev-list --left-right --count`).
@@ -191,7 +204,7 @@ pub fn pull(ctx: &RepoCtx, mode: &str) -> Result<String, String> {
     }
     let args: &[&str] = match mode {
         "merge" => &["merge", "--no-edit", "@{upstream}"],
-        "rebase" => &["rebase", "@{upstream}"],
+        "rebase" => &["-c", KEEP_OTHER_REFS, "rebase", "@{upstream}"],
         _ => {
             return Err(format!(
                 "{branch} and {up} have diverged ({} and {} commits). Choose merge or rebase.",
@@ -200,7 +213,7 @@ pub fn pull(ctx: &RepoCtx, mode: &str) -> Result<String, String> {
         }
     };
     ensure_clean(ctx)?;
-    track(ctx, &label, &branch, &before)?;
+    track_onto(ctx, &label, &branch, &before, rebased_onto(ctx, mode, &d, "@{upstream}"))?;
     let state = finish_step(ctx, ctx.run_env(args, &[("GIT_EDITOR", "true")]))?;
     Ok(if state.conflicted.is_empty() {
         format!("Pulled {up} into {branch} ({mode}).")
@@ -226,6 +239,21 @@ pub fn update_check(ctx: &RepoCtx, base: &str) -> Result<Divergence, String> {
     divergence(ctx, &branch, base, &r)
 }
 
+/// The commits only the checked-out branch has and only `base` has.
+pub fn story(ctx: &RepoCtx, base: &str) -> Result<story::Story, String> {
+    story::between(ctx, &base_ref(ctx, base)?)
+}
+
+/// What rebasing the checked-out branch onto `base` (`origin/main`, or its upstream) would rewrite.
+pub fn rebase_receipt(ctx: &RepoCtx, base: &str) -> Result<Receipt, String> {
+    receipt::rebase(ctx, &base_ref(ctx, base)?)
+}
+
+/// The first commit rebasing onto `base` would stop on, if any. One merge per commit.
+pub fn check_rebase(ctx: &RepoCtx, base: &str) -> Result<Option<StepConflict>, String> {
+    precheck::rebase(ctx, &base_ref(ctx, base)?)
+}
+
 /// Brings `base` into the checked-out branch: a merge commit, or a rebase onto it.
 pub fn update_from(ctx: &RepoCtx, base: &str, mode: &str) -> Result<String, String> {
     let _lane = ctx.write_lane();
@@ -239,11 +267,11 @@ pub fn update_from(ctx: &RepoCtx, base: &str, mode: &str) -> Result<String, Stri
     ensure_clean(ctx)?;
     let before = ctx.rev("HEAD").ok_or("No commits yet.")?;
     let label = format!("Update {branch} from {base}");
-    track(ctx, &label, &branch, &before)?;
+    track_onto(ctx, &label, &branch, &before, rebased_onto(ctx, mode, &d, &r))?;
     let message = format!("Merge {base} into {branch}");
     let args: Vec<&str> = match mode {
         "merge" => vec!["merge", "--no-ff", "--no-edit", "-m", &message, &r],
-        "rebase" => vec!["rebase", &r],
+        "rebase" => vec!["-c", KEEP_OTHER_REFS, "rebase", &r],
         _ => return Err("Choose merge or rebase.".into()),
     };
     let state = finish_step(ctx, ctx.run_env(&args, &[("GIT_EDITOR", "true")]))?;

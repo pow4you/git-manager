@@ -17,27 +17,14 @@ use crate::core::repo_ctx::RepoCtx;
 use crate::core::saved::Read;
 use crate::services::changes::engine as commit_plan;
 use crate::services::history::find;
+use crate::services::remotes;
 use crate::services::rewrite::{commits, resplit};
 
 /// Branch names taken as the default branch when nothing else tells.
 const NAMES: &[&str] = &["main", "master", "trunk", "develop"];
 
-/// `origin/main` when `refs/remotes/origin/HEAD` points there.
-fn origin_head(ctx: &RepoCtx) -> Option<String> {
-    ctx.try_run(
-        &[
-            "symbolic-ref",
-            "--quiet",
-            "--short",
-            "refs/remotes/origin/HEAD",
-        ],
-    )
-    .map(|s| s.trim().to_string())
-    .filter(|s| !s.is_empty())
-}
-
 /// The local default branch and the rule that found it, in this order: the branch chosen in
-/// Settings, `origin/HEAD`, GitHub's default branch, `init.defaultBranch`, then the first of
+/// Settings, the main remote's `HEAD` (`origin/HEAD`), GitHub's default branch, `init.defaultBranch`, then the first of
 /// main, master, trunk and develop. Each candidate counts only if the local branch exists.
 fn detect_default(ctx: &RepoCtx, branches: &[Branch]) -> (Option<String>, &'static str) {
     detect_default_with(ctx, |n| {
@@ -45,15 +32,10 @@ fn detect_default(ctx: &RepoCtx, branches: &[Branch]) -> (Option<String>, &'stat
     })
 }
 
-/// The commit the default branch points to, for the graph's first column: the local default
-/// branch (found as `detect_default` does), else what `origin/HEAD` points to.
-pub fn default_tip(ctx: &RepoCtx) -> Option<String> {
+/// The local default branch, found as `detect_default` does.
+pub fn default_branch(ctx: &RepoCtx) -> Option<String> {
     let exists = |n: &str| ctx.rev(&format!("refs/heads/{n}")).is_some();
-    let tip = match detect_default_with(ctx, exists).0 {
-        Some(b) => format!("refs/heads/{b}"),
-        None => "refs/remotes/origin/HEAD".to_string(),
-    };
-    ctx.commit_of(&tip)
+    detect_default_with(ctx, exists).0
 }
 
 /// The local default branch and the rule that found it, with `local` telling which local
@@ -63,7 +45,7 @@ fn detect_default_with(ctx: &RepoCtx, local: impl Fn(&str) -> bool) -> (Option<S
     if !chosen.is_empty() && local(&chosen) {
         return (Some(chosen), "setting");
     }
-    if let Some(b) = origin_head(ctx)
+    if let Some(b) = remotes::head_of_main(ctx)
         .and_then(|r| r.split_once('/').map(|(_, b)| b.to_string()))
         .filter(|b| local(b))
     {
@@ -267,23 +249,24 @@ pub fn list(ctx: &RepoCtx) -> Result<BranchInfo, String> {
             .iter()
             .any(|b| b.kind == "remote" && b.name == name)
     };
-    let origin_head = origin_head(ctx);
+    let remote_head = remotes::head_of_main(ctx);
+    let main_remote = remotes::main(ctx).unwrap_or_else(|| "origin".into());
     let default_remote_branch = if default_source == "setting" {
-        // A branch chosen by hand pairs with its own upstream, not with origin/HEAD.
+        // A branch chosen by hand pairs with its own upstream, not with the main remote's HEAD.
         default_branch.as_deref().and_then(|d| {
             branches
                 .iter()
                 .find(|b| b.kind == "local" && b.branch == d)
                 .and_then(|b| b.upstream.clone())
                 .filter(|u| has_remote(u))
-                .or_else(|| Some(format!("origin/{d}")).filter(|u| has_remote(u)))
+                .or_else(|| Some(format!("{main_remote}/{d}")).filter(|u| has_remote(u)))
         })
     } else {
-        origin_head.or_else(|| {
+        remote_head.or_else(|| {
             default_branch
                 .iter()
-                .map(|d| format!("origin/{d}"))
-                .chain(NAMES.iter().map(|n| format!("origin/{n}")))
+                .map(|d| format!("{main_remote}/{d}"))
+                .chain(NAMES.iter().map(|n| format!("{main_remote}/{n}")))
                 .find(|n| has_remote(n))
         })
     };

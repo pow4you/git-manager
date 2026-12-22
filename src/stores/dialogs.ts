@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import type { CommitPlan, Divergence, Release, StepAction } from "@/api";
+import type { CommitCheck } from "@/commitCheck";
 
 /** Reshape opened from a shortcut: one commit's action, or a new order from dragging in the graph. */
 export interface ReshapePreset {
@@ -47,7 +48,18 @@ export interface DialogPayloads {
     | { mode: "rename"; from: string };
   parent: { branch: string };
   commitTarget: { mode: "move" | "copy"; hash: string; subject: string };
-  sync: { mode: "pull" | "update"; info: Divergence; bases?: string[] };
+  /** `how`: only that way is offered, since it was asked for. */
+  sync: { mode: "pull" | "update"; info: Divergence; bases?: string[]; how?: "rebase" };
+  /** `force`: replaces the upstream, from the Pull dialog. */
+  push: { branch: string; force?: boolean };
+  /** What is off about a commit, before it is made. */
+  commitCheck: { check: CommitCheck };
+  /** Where the checked-out branch would conflict with others. */
+  radar: {};
+  /** `paths`: the files; none means every change. */
+  discard: { paths: string[] };
+  /** What changed in the patches of the newest operation that rewrote commits. */
+  patches: {};
   stash: {};
   /** `start`: a branch, tag or commit; `label` names a commit in the dialog. */
   worktree: { start: string; label?: string };

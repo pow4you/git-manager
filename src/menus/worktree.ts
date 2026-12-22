@@ -64,6 +64,12 @@ export function worktreeItems(w: Worktree): MenuEntry[] {
   ]);
 }
 
+/** The same menu on the row another worktree has in the graph. */
+export function openWorktreeRowMenu(path: string, x: number, y: number) {
+  const w = useWorktreesVM().list.find((o) => o.path === path);
+  if (w) openWorktreeMenu(w, x, y);
+}
+
 export function openWorktreeMenu(w: Worktree, x: number, y: number) {
   useMenuStore().open(x, y, w.name, worktreeItems(w));
 }

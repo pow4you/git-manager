@@ -12,6 +12,7 @@ import { useSidebarStore } from "@/stores/sidebar";
 import StarButton from "@/components/ui/StarButton.vue";
 import BranchMoreButton from "../branch/BranchMoreButton.vue";
 import ChecksDot from "../branch/ChecksDot.vue";
+import HiddenTag from "../branch/HiddenTag.vue";
 import PrBadge from "../branch/PrBadge.vue";
 import PromoteButton from "../branch/PromoteButton.vue";
 import StatusTag from "../branch/StatusTag.vue";
@@ -84,6 +85,7 @@ const title = computed(() => {
       :aria-label="t('sidebar.protected')"
       :title="t('sidebar.protectedTitle')"
     />
+    <HiddenTag :branch="b" />
     <BranchMoreButton :branch="b" />
     <!-- A period branch whose period is over: merges it into integration, starts the next. -->
     <Button

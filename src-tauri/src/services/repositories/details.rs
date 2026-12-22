@@ -5,6 +5,7 @@
 //! answer (see [`saved`](crate::core::saved)): with nothing new, a repository costs one `git status`.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,7 @@ use crate::core::repo_state::now;
 use crate::core::saved::Read;
 use crate::core::refs;
 use crate::services::forge::{self, ForgeRepo, authors};
+use crate::services::worktrees;
 
 /// This many contributors come with their name and login; the others are only counted.
 const SHOWN: usize = 3;
@@ -31,6 +33,18 @@ pub struct RepoDetails {
     /// When it changed last, in unix seconds: the newest commit of the local branches, or an
     /// uncommitted file written after it. `None` without commits or changes.
     pub edited: Option<i64>,
+    /// Its other worktrees whose folders exist; none when this is one itself.
+    pub worktrees: Vec<LinkedWorktree>,
+}
+
+/// Another worktree of a repository in the switcher.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct LinkedWorktree {
+    pub path: String,
+    /// The folder's name.
+    pub name: String,
+    /// The branch it has checked out; `None` when detached.
+    pub branch: Option<String>,
 }
 
 /// Someone with commits in a repository.
@@ -50,6 +64,7 @@ struct About {
     contributors: Vec<Contributor>,
     count: usize,
     committed: Option<i64>,
+    worktrees: Vec<LinkedWorktree>,
 }
 
 const ABOUT: Read<About> = Read {
@@ -82,6 +97,11 @@ pub fn details(ctx: &RepoCtx, pictures: bool) -> Result<RepoDetails, String> {
         contributors,
         contributor_count: about.count,
         edited: about.committed.max(last_written(ctx)),
+        worktrees: about
+            .worktrees
+            .into_iter()
+            .filter(|w| Path::new(&w.path).exists())
+            .collect(),
     })
 }
 
@@ -102,6 +122,14 @@ fn about(ctx: &RepoCtx) -> About {
         contributors,
         count,
         committed: ctx.try_run(&newest).and_then(|t| t.trim().parse().ok()),
+        worktrees: worktrees::linked(ctx)
+            .into_iter()
+            .map(|w| LinkedWorktree {
+                path: w.path,
+                name: w.name,
+                branch: w.branch,
+            })
+            .collect(),
     }
 }
 

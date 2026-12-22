@@ -1,0 +1,18 @@
+{
+  "title": "Push {branch}",
+  "titleForce": "Force push {branch}",
+  "reading": "Reading what goes out",
+  "to": "To",
+  "as": "As",
+  "nothing": "{place} already has everything.",
+  "newBranch": "{place} is a new branch, with {n} commit the remote does not have: | {place} is a new branch, with {n} commits the remote does not have:",
+  "newName": "{place} is a new branch. The remote already has its commits.",
+  "commits": "{n} commit goes to {place}: | {n} commits go to {place}:",
+  "refused": "{place} has {n} commit that {branch} does not, so the remote would refuse this push. Pull first. | {place} has {n} commits that {branch} does not, so the remote would refuse this push. Pull first.",
+  "replaces": "{n} commit leaves {place}. The Archive keeps it here; anyone who has it still has it. | {n} commits leave {place}. The Archive keeps them here; anyone who has them still has them.",
+  "note": "A safeguard of your own on this computer, not a team rule.",
+  "noteForce": "A safeguard of your own, not a team rule. Nothing is pushed if the remote has moved since.",
+  "push": "Push",
+  "anyway": "Push anyway",
+  "force": "Force push"
+}

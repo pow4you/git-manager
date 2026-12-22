@@ -69,7 +69,8 @@ pub fn only_reads(args: &[&str]) -> bool {
     let has = |flag: &str| args.contains(&flag);
     match subcommand(args) {
         "log" | "show" | "rev-parse" | "rev-list" | "for-each-ref" | "status" | "diff"
-        | "diff-tree" | "diff-index" | "cat-file" | "ls-files" | "ls-tree" | "ls-remote"
+        | "diff-tree" | "diff-index" | "range-diff" | "cat-file" | "ls-files" | "ls-tree"
+        | "ls-remote"
         | "merge-base" | "merge-tree" | "show-ref" | "describe" | "blame" | "grep"
         | "name-rev" | "shortlog" | "var" | "check-ref-format" | "check-ignore"
         | "count-objects" | "--version" | "version" | "stripspace" | "hash-object"
@@ -867,6 +868,7 @@ mod tests {
         assert!(!only_reads(&["push", "origin", "main"]));
         assert!(!only_reads(&["commit", "-F", "-"]));
         assert!(only_reads(&["stash", "list"]));
+        assert!(only_reads(&["-c", "core.abbrev=40", "range-diff", "a..b", "a..c"]));
     }
 
     #[test]

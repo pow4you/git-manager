@@ -30,7 +30,7 @@ impl Nesting {
     }
 
     /// `branch` and everything above it, nearest first; stops at a loop.
-    fn ancestors(&self, branch: &str) -> Vec<String> {
+    pub fn ancestors(&self, branch: &str) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         let mut at = branch;
         while let Some(p) = self.parents.get(at) {

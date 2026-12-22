@@ -10,6 +10,8 @@ import {
   CalendarClock,
   Crosshair,
   FileDiff,
+  FileStack,
+  Focus,
   GitBranch,
   GitBranchPlus,
   GitCommitHorizontal,
@@ -17,12 +19,14 @@ import {
   HeartPulse,
   MessageCircleMore,
   PanelRight,
+  Radar,
   RefreshCw,
   ScrollText,
   Search,
   Settings,
   Shuffle,
   SquareArrowOutUpRight,
+  Trash2,
   ZoomIn,
   ZoomOut,
   Redo2,
@@ -39,6 +43,7 @@ import { useUndoVM } from "@/viewmodels/undo";
 import { stepZoom, zoomLabel } from "@/zoom";
 import { useAppVM } from "@/viewmodels/app";
 import { useHistoryVM } from "@/viewmodels/history";
+import { useChangesVM } from "@/viewmodels/changes";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
@@ -109,6 +114,21 @@ export function appActions(): AppAction[] {
       run: () => dialogs.open("stash"),
     },
     {
+      id: "discard",
+      icon: Trash2,
+      label: t("menus.app.discard"),
+      disabled: blocked || (useSyncVM().files.length ? false : t("changes.clean")),
+      run: () => useChangesVM().askDiscard(),
+    },
+    {
+      id: "radar",
+      icon: Radar,
+      label: t("menus.app.radar"),
+      command: "git merge-tree HEAD <branch>",
+      disabled: useBranchesVM().branchInfo?.head ? false : t("menus.detached"),
+      run: () => dialogs.open("radar"),
+    },
+    {
       id: "reshape",
       icon: Shuffle,
       label: t("menus.app.reshape"),
@@ -132,6 +152,14 @@ export function appActions(): AppAction[] {
       label: t("menus.app.redo", { what: useRewriteVM().op?.redo ?? "" }),
       disabled: useRewriteVM().busy ? t("menus.blocked") : false,
       run: () => void useUndoVM().redo(),
+    });
+  if (useRewriteVM().op?.rewrote)
+    out.push({
+      id: "patches",
+      icon: FileStack,
+      label: t("operations.showPatches"),
+      command: "git range-diff",
+      run: () => useRewriteVM().showPatches(),
     });
   out.push(
     { id: "cleanup", icon: BrushCleaning, label: t("menus.app.cleanup"), run: () => dialogs.open("cleanup") },
@@ -159,6 +187,16 @@ export function appActions(): AppAction[] {
     { id: "showChanges", icon: FileDiff, label: t("menus.app.showChanges"), run: () => ui.show("changes") },
     { id: "showHistory", icon: GitGraph, label: t("menus.app.showHistory"), run: () => ui.show("history") },
     { id: "showQueue", icon: CalendarClock, label: t("menus.app.showQueue"), run: () => ui.show("queue") },
+    {
+      id: "onlyThisBranch",
+      icon: Focus,
+      label: t(useHistoryVM().scope.only ? "menus.graph.allBranches" : "menus.graph.only"),
+      command: t("menus.graph.onlyHint"),
+      run: () => {
+        ui.show("history");
+        void useHistoryVM().scope.setOnly(!useHistoryVM().scope.only);
+      },
+    },
     {
       id: "selectHead",
       icon: Crosshair,

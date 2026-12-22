@@ -216,8 +216,15 @@ fn regex_literal(text: &str) -> String {
 /// Graph search: commits of the graph's branches and tags whose message or author contains the
 /// text (case ignored), or whose SHA starts with it; with `diffs`, also those whose changes add
 /// or remove a line containing it. Words starting with `path:` limit the search to those paths;
-/// with only paths, every commit that touched them matches.
-pub fn graph_search(ctx: &RepoCtx, query: &str, diffs: bool, limit: usize) -> GraphSearch {
+/// with only paths, every commit that touched them matches. `from`: the commits a graph that does
+/// not show every branch starts from ([`graph::shown_from`](super::graph::shown_from)).
+pub fn graph_search(
+    ctx: &RepoCtx,
+    query: &str,
+    diffs: bool,
+    limit: usize,
+    from: Option<&[String]>,
+) -> GraphSearch {
     let mut paths = Vec::new();
     let mut words = Vec::new();
     for word in query.split_whitespace() {
@@ -235,19 +242,14 @@ pub fn graph_search(ctx: &RepoCtx, query: &str, diffs: bool, limit: usize) -> Gr
         };
     }
     let n = (limit + 1).to_string();
-    let base = [
-        "log",
-        "--branches",
-        "--remotes",
-        "--tags",
-        "HEAD",
-        "-i",
-        "-n",
-        &n,
-        "--format=%H",
-    ];
+    let mut base = vec!["log", "-i", "-n", &n, "--format=%H"];
+    match from {
+        Some(_) => base.push("--stdin"),
+        None => base.extend(["--branches", "--remotes", "--tags", "HEAD"]),
+    }
+    let tips = from.map(|f| f.join("\n") + "\n").unwrap_or_default();
     let run = |filter: Option<&str>, fixed: bool| -> Vec<String> {
-        let mut args: Vec<&str> = base.to_vec();
+        let mut args: Vec<&str> = base.clone();
         if fixed {
             args.push("-F");
         }
@@ -256,11 +258,13 @@ pub fn graph_search(ctx: &RepoCtx, query: &str, diffs: bool, limit: usize) -> Gr
         }
         args.push("--");
         args.extend(paths.iter().map(String::as_str));
-        ctx.try_run(&args)
-            .unwrap_or_default()
-            .lines()
-            .map(str::to_string)
-            .collect()
+        let out = match from {
+            Some([]) => None,
+            Some(_) => ctx.run_with_input(&args, tips.as_bytes()).ok(),
+            None => ctx.try_run(&args),
+        };
+        let out = out.unwrap_or_default();
+        out.lines().map(str::to_string).collect()
     };
 
     let mut found: Vec<String> = Vec::new();
@@ -274,7 +278,7 @@ pub fn graph_search(ctx: &RepoCtx, query: &str, diffs: bool, limit: usize) -> Gr
                     .into_iter()
                     .filter(|h| h.starts_with(&lower)),
             );
-            if paths.is_empty() {
+            if paths.is_empty() && from.is_none() {
                 if let Some(h) = ctx.commit_of(&text) {
                     found.push(h);
                 }

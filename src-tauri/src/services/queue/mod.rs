@@ -361,7 +361,8 @@ impl Queue {
     }
 }
 
-/// The remote a branch pushes to: its configured remote, else `origin`, else the only remote.
+/// The remote a branch pushes to: its configured remote, else the chosen main remote or `origin`,
+/// else the only remote.
 pub fn remote_for(ctx: &RepoCtx, branch: &str) -> Result<String, String> {
     if let Some(r) = ctx.try_run(&["config", "--get", &format!("branch.{branch}.remote")],
     )
@@ -374,8 +375,10 @@ pub fn remote_for(ctx: &RepoCtx, branch: &str) -> Result<String, String> {
         .lines()
         .map(str::to_string)
         .collect();
-    if remotes.iter().any(|r| r == "origin") {
-        return Ok("origin".into());
+    // The main remote, unless it is only the first by name of several.
+    let main = crate::services::remotes::chosen(ctx).unwrap_or_else(|| "origin".into());
+    if remotes.contains(&main) {
+        return Ok(main);
     }
     match remotes.as_slice() {
         [only] => Ok(only.clone()),

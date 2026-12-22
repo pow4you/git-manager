@@ -5,7 +5,8 @@ use tauri::State;
 use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
-use crate::services::rewrite::{commits, merge, precheck, redate, reshape, resplit};
+use crate::services::rewrite::radar::Radar;
+use crate::services::rewrite::{commits, merge, patches, precheck, radar, receipt, redate, reshape, resplit};
 
 /// The commits of the checked-out branch since `base`, for the Reshape (interactive rebase)
 /// board.
@@ -44,6 +45,29 @@ pub async fn check_reshape(
 ) -> Result<Option<precheck::StepConflict>, String> {
     let ctx = services.repo(repo);
     blocking(move || precheck::reshape(&ctx, &base, &steps)).await
+}
+
+/// What the Reshape board's steps would rewrite, and what keeps the old commits. Nothing is
+/// changed.
+#[tauri::command]
+pub async fn reshape_receipt(
+    services: State<'_, AppServices>,
+    repo: String,
+    base: String,
+    steps: Vec<reshape::Step>,
+) -> Result<receipt::Receipt, String> {
+    let ctx = services.repo(repo);
+    blocking(move || receipt::reshape(&ctx, &base, &steps)).await
+}
+
+/// The newest operation's old and new commits, paired, with what changed in each patch.
+#[tauri::command]
+pub async fn patch_changes(
+    services: State<'_, AppServices>,
+    repo: String,
+) -> Result<patches::PatchChanges, String> {
+    let ctx = services.repo(repo);
+    blocking(move || patches::changes(&ctx)).await
 }
 
 /// The rebase, merge, cherry-pick or revert in progress, if any, for the operation bar. `since`
@@ -276,6 +300,14 @@ pub async fn merge_preview(
     blocking(move || merge::preview(&ctx, &source, &target)).await
 }
 
+/// Where the checked-out branch would conflict with other branches that change the same files.
+/// Nothing is changed.
+#[tauri::command]
+pub async fn conflict_radar(services: State<'_, AppServices>, repo: String) -> Result<Radar, String> {
+    let ctx = services.repo(repo);
+    blocking(move || radar::scan(&ctx)).await
+}
+
 /// Merge `source` into `target`; conflicts go to the operation bar.
 #[tauri::command]
 pub async fn merge_branch(
@@ -300,6 +332,8 @@ mod tests {
             reshape_load,
             reshape_apply,
             check_reshape,
+            reshape_receipt,
+            patch_changes,
             operation_state,
             operation_continue,
             operation_abort,
@@ -317,6 +351,7 @@ mod tests {
             resplit_preview,
             resplit_create,
             merge_preview,
+            conflict_radar,
             merge_branch,
         ])
     }
@@ -384,7 +419,9 @@ mod tests {
             .map(|h| json!({ "hash": h, "action": "pick", "message": null }))
             .collect();
         let args = json!({ "repo": repo, "base": base, "steps": steps });
-        assert_eq!(invoke(&app, "check_reshape", args), Ok(Value::Null));
+        assert_eq!(invoke(&app, "check_reshape", args.clone()), Ok(Value::Null));
+        let receipt = invoke(&app, "reshape_receipt", args).unwrap();
+        assert_eq!(receipt["commits"][0]["fate"], json!("rewritten"), "{receipt}");
         let args = json!({ "repo": repo, "branch": "work", "base": base, "steps": steps, "label": "Reorder" });
         let state = invoke(&app, "reshape_apply", args).unwrap();
         assert_eq!(
@@ -392,6 +429,9 @@ mod tests {
             (&json!("none"), &json!("Reorder"))
         );
         assert_eq!(r.git(&["log", "--format=%s", "-2"]), "second\nthird");
+        let changes = invoke(&app, "patch_changes", json!({ "repo": repo })).unwrap();
+        assert_eq!(changes["label"], json!("Reorder"), "{changes}");
+        assert_eq!(changes["pairs"][0]["change"], json!("same"), "{changes}");
 
         let at = json!({ "repo": repo, "branch": "work" });
         let dates = invoke(&app, "redate_load", at).unwrap();
@@ -438,6 +478,8 @@ mod tests {
         let args = json!({ "repo": repo, "source": "side", "target": "main" });
         let preview = invoke(&app, "merge_preview", args).unwrap();
         assert_eq!(preview["conflicts"], json!(["a.txt"]), "{preview}");
+        let radar = invoke(&app, "conflict_radar", json!({ "repo": repo })).unwrap();
+        assert_eq!(radar["overlaps"][0]["conflicts"], json!(["a.txt"]), "{radar}");
         let merge =
             json!({ "repo": repo, "source": "side", "target": "main", "message": "Merge side" });
         let state = invoke(&app, "merge_branch", merge.clone()).unwrap();

@@ -14,6 +14,7 @@
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
+use crate::services::rewrite::receipt::{self, Fate};
 use crate::services::rewrite::reshape::Step;
 use crate::services::rewrite::resplit::{merge_trees, pick};
 
@@ -153,6 +154,19 @@ pub fn revert(ctx: &RepoCtx, hash: &str) -> Result<Vec<String>, String> {
     Ok(merge_trees(ctx, &head, &parent, Some(&hash))?
         .err()
         .unwrap_or_default())
+}
+
+/// The first commit `git rebase <other>` would stop on: the checked-out branch's own commits are
+/// applied in order onto `other`, without merges and what `other` already has, as git does.
+pub fn rebase(ctx: &RepoCtx, other: &str) -> Result<Option<StepConflict>, String> {
+    let onto = commit(ctx, other)?;
+    let own: Vec<String> = receipt::rebase(ctx, &onto)?
+        .commits
+        .into_iter()
+        .filter(|c| c.fate == Fate::Rewritten)
+        .map(|c| c.hash)
+        .collect();
+    replay(ctx, &own, &onto)
 }
 
 /// The first Reshape step that would stop on a conflict: the kept commits are applied in the

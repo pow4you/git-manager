@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Box: open a pull request (GitLab: merge request) for a branch: into which base (on owner/repo),
 // what it brings (checking, no commits, or how many and what is not pushed yet), title,
-// description and draft. Pushes the branch first when the remote does not have all of it.
+// description and draft, and what is worth a look about the commits it pushes. Pushes the branch first when the remote does not have all of it.
 import { GitPullRequestIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
@@ -16,6 +16,7 @@ import DialogField from "../shared/DialogField.vue";
 import DialogInput from "../shared/DialogInput.vue";
 import DialogTextarea from "../shared/DialogTextarea.vue";
 import HeadSelect from "../shared/HeadSelect.vue";
+import OutgoingNotes from "../shared/OutgoingNotes.vue";
 import KeptNote from "../shared/KeptNote.vue";
 import { provideCreatePr } from "./createPr";
 
@@ -71,6 +72,7 @@ const forge = useForgeVM();
         </DialogCheck>
         <FieldHint v-if="!pr.push">{{ t("dialogs.createPr.withoutPush", { remote: pr.draft.remote, ...forge.words }) }}</FieldHint>
       </template>
+      <OutgoingNotes v-if="pr.needsPush" class="mt-8" :outgoing="pr.outgoing" />
       <DialogCheck v-model="pr.asDraft" class="mt-8" :disabled="pr.busy">{{ t("dialogs.createPr.asDraft") }}</DialogCheck>
     </template>
     <template #note>{{ pr.step }}</template>

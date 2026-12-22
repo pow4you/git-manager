@@ -9,9 +9,11 @@
 //! must match the index is left untouched, so the original hunk positions stay valid.
 
 pub mod bounded;
+pub mod discard;
 pub mod engine;
 pub mod facts;
 pub mod reading;
+pub mod receipt;
 pub mod symbols;
 
 use std::collections::HashSet;

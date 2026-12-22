@@ -1,5 +1,5 @@
 // Dev only: a copy of the backend's lane layout (src-tauri/src/services/history/graph.rs: Layout, fold,
-// insert_stashes), so the mock can show folded merges and stash rows like the real app.
+// insert_above), so the mock can show folded merges, stash rows and other worktrees like the real app.
 import type { RefLabel, Row, Segment } from "../api";
 
 type Lane = { hash: string; dotted: boolean } | null;
@@ -14,6 +14,7 @@ export interface MockCommit {
   hasBody: boolean;
   refs: RefLabel[];
   stash: Row["stash"];
+  worktree?: Row["worktree"];
 }
 
 /** Commits hidden by each folded merge, by index (see `fold` in graph.rs). */
@@ -71,7 +72,7 @@ export function layout(commits: MockCommit[], trunkTip: string | null, foldedCou
   return commits.map((c) => {
     const folded = foldedCount.get(c.hash) ?? null;
     const parents = folded !== null ? c.parents.slice(0, 1) : c.parents;
-    const dotted = !!c.stash;
+    const dotted = !!c.stash || !!c.worktree;
     const targets = lanes.map((_, i) => i).filter((i) => waits(i, c.hash));
     const trunkFree = !lanes[0];
     const takesTrunk = trunk === c.hash || (c.hash === "worktree" && trunkFree && parents[0] === trunk);

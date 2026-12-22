@@ -6,7 +6,7 @@
   "pullTitle": "Fetch, then bring {upstream} into {branch} (fast-forward; else merge or rebase)",
   "pullNoUpstream": "{branch} has no upstream branch yet. Push it first.",
   "push": "Push",
-  "pushTitle": "git push --set-upstream {remote} {branch} (never forced)",
+  "pushTitle": "Shows what goes out, then runs git push --set-upstream {remote} {branch}",
   "pushNew": "new",
   "publish": "Publish",
   "publishTitle": "Create this repository on GitHub and push the current branch",

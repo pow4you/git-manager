@@ -218,6 +218,32 @@ struct Entry {
     /// tree come back as uncommitted changes.
     #[serde(default)]
     via: Option<String>,
+    /// The commits it rewrote, when there is something to compare.
+    #[serde(default)]
+    rewrite: Option<Rewrite>,
+}
+
+/// Which commits an operation replaced by which: what `git range-diff` needs to compare the two
+/// (see [`crate::services::rewrite::patches`]).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Rewrite {
+    /// The commit the new ones are on top of; the old ones are those `old` has and it does not.
+    pub onto: String,
+    /// The tip of the old commits.
+    pub old: String,
+    /// The new tips: the branch itself, or the branches its commits went to.
+    pub new: Vec<NewTip>,
+}
+
+/// A branch with rewritten commits.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NewTip {
+    /// Its name.
+    pub branch: String,
+    /// Its tip after the operation.
+    pub tip: String,
 }
 
 /// Entries written by M3, which only knew single-branch changes.
@@ -266,6 +292,7 @@ fn read_log(ctx: &RepoCtx) -> Vec<Entry> {
                 backup_refs: vec![l.backup_ref],
                 mixed: false,
                 via: None,
+                rewrite: None,
                 id: String::new(),
                 pending: false,
             },
@@ -381,6 +408,7 @@ fn write_entry(
         backup_refs,
         mixed,
         via,
+        rewrite: None,
         id: id.to_string(),
         pending,
     });
@@ -389,6 +417,30 @@ fn write_entry(
         drop_backups(ctx, &old);
     }
     save(ctx, &log)
+}
+
+/// Remember which commits the newest operation rewrote. Does nothing when that entry is not the
+/// one that made the new tips (nothing moved, so nothing was recorded).
+pub fn note_rewrite(ctx: &RepoCtx, rewrite: Rewrite) -> Result<(), String> {
+    let mut log = load(ctx);
+    let made = |c: &RefChange| rewrite.new.iter().any(|n| c.after.as_deref() == Some(&n.tip));
+    match log.last_mut() {
+        Some(e) if e.refs.iter().any(made) => e.rewrite = Some(rewrite),
+        _ => return Ok(()),
+    }
+    save(ctx, &log)
+}
+
+/// The newest operation's label and the commits it rewrote, if it rewrote any.
+pub fn last_rewrite(ctx: &RepoCtx) -> Option<(String, Rewrite)> {
+    let entry = load(ctx).pop()?;
+    Some((entry.label, entry.rewrite?))
+}
+
+/// The id of the newest operation if it rewrote commits, so the window can tell a new one.
+pub fn last_rewrite_id(ctx: &RepoCtx) -> Option<String> {
+    let entry = load(ctx).pop()?;
+    entry.rewrite.map(|_| entry.id)
 }
 
 /// A branch name without `refs/heads/`.
@@ -614,6 +666,9 @@ pub fn redo_last(ctx: &RepoCtx) -> Result<String, String> {
     let applied = apply(ctx, &format!("redo {}", entry.label), &again);
     intent.done()?;
     applied?;
+    if let Some(r) = entry.rewrite.clone() {
+        note_rewrite(ctx, r)?;
+    }
     list.pop();
     drop_backups(ctx, &entry);
     save_redo(ctx, &list)?;

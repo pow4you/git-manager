@@ -5,19 +5,21 @@
 // chevron folds away the commits that came in only through its other parents (and shows how many
 // it hides). When space runs out the message gives way first, down to a least width, and then the
 // lanes are cut off on the right; the author, hash and date columns keep their place either way.
+// Another worktree with changes has a dashed row too: double-click opens it.
 import { computed } from "vue";
 import type { Row } from "@/api";
 import { WORK_TREE } from "@/viewmodels/history";
 import type { DropDetail } from "@/drag";
 import { startDrag } from "@/drag";
 import { t } from "@/i18n";
-import { openRowMenu, openStashMenu } from "@/menus";
+import { openRowMenu, openStashMenu, openWorktreeRowMenu } from "@/menus";
 import AvatarImg from "@/components/ui/AvatarImg.vue";
 import Button from "@/components/ui/Button.vue";
 import FoldChevron from "@/components/ui/tree/FoldChevron.vue";
 import { useForgeVM } from "@/viewmodels/forge";
 
 
+import CommitMarks from "./CommitMarks.vue";
 import GraphLanes from "./GraphLanes.vue";
 import { bubbles } from "@/graphRefs";
 import { laneColor } from "./geometry";
@@ -27,6 +29,7 @@ import { useHistoryVM } from "@/viewmodels/history";
 import { relativeTime, shortDateTime, shortSha } from "@/format";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
+import { useWorktreesVM } from "@/viewmodels/worktrees";
 
 const props = defineProps<{ row: Row }>();
 const history = useHistoryVM();
@@ -35,7 +38,8 @@ const rewrite = useRewriteVM();
 const sync = useSyncVM();
 const forge = useForgeVM();
 
-const isWorkTree = computed(() => props.row.hash === WORK_TREE);
+/** Uncommitted changes, here or in another worktree: no commit. */
+const isWorkTree = computed(() => props.row.hash === WORK_TREE || !!props.row.worktree);
 /** Commits of the checked-out branch can be dragged onto each other to reorder (two or more). */
 const reorderable = computed(() => rewrite.ownCommits.length > 1 && rewrite.ownCommits.includes(props.row.hash));
 
@@ -43,8 +47,13 @@ function select() {
   void history.select(props.row.hash);
 }
 
+function openOther() {
+  if (props.row.worktree) void useWorktreesVM().open(props.row.worktree);
+}
+
 function menu(e: MouseEvent) {
   select();
+  if (props.row.worktree) return openWorktreeRowMenu(props.row.worktree.path, e.clientX, e.clientY);
   const stash = props.row.stash && sync.stashes.find((s) => s.hash === props.row.hash);
   if (stash) openStashMenu(stash, e.clientX, e.clientY);
   else if (!props.row.stash) openRowMenu(props.row, e.clientX, e.clientY);
@@ -88,7 +97,9 @@ function drag(e: PointerEvent) {
     :data-accept="reorderable ? 'chain' : undefined"
     :data-drop-id="row.hash"
     :data-hint-commit="t('history.graph.reorderHint')"
+    :title="row.worktree ? `${row.worktree.path}\n${t('sidebar.worktree.openHint')}` : undefined"
     @click="select"
+    @dblclick="openOther"
     @contextmenu.prevent="menu"
     @pointerdown="drag"
     @gm-drop="rewrite.reorder(($event as CustomEvent<DropDetail>).detail.payload.id, row.hash)"
@@ -116,7 +127,11 @@ function drag(e: PointerEvent) {
         :color="laneColor(row.col)"
         @hover="history.hover"
       />
+      <CommitMarks :hash="row.hash" />
       <RowText :class="textClass" :row="row" />
+      <span v-if="row.worktree?.branch" class="flex-none text-10 whitespace-nowrap text-muted">
+        {{ t("history.graph.stashOn", { branch: row.worktree.branch }) }}
+      </span>
       <span v-if="row.stash?.branch" class="flex-none text-10 whitespace-nowrap text-muted">
         {{ t("history.graph.stashOn", { branch: row.stash.branch }) }}
       </span>

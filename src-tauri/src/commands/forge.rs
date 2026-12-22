@@ -6,6 +6,7 @@ use crate::services::AppServices;
 use crate::blocking;
 use crate::services::forge;
 use crate::services::forge::authors;
+use crate::services::forge::outgoing::{self, PushReceipt};
 use crate::services::repositories::hub;
 
 /// An account's profile picture on `host` (empty: github.com) as a data URL, cached for a
@@ -73,15 +74,41 @@ pub async fn forge_sign_in_again(
     blocking(move || forge::sign_in_again(&ctx)).await
 }
 
-/// Push a local branch to the forge remote and set it as upstream. Never forces.
+/// What pushing a branch would do; `force`: replacing its upstream. Nothing is sent.
+#[tauri::command]
+pub async fn push_receipt(
+    services: State<'_, AppServices>,
+    repo: String,
+    branch: String,
+    force: bool,
+) -> Result<PushReceipt, String> {
+    let ctx = services.repo(repo);
+    blocking(move || outgoing::receipt(&ctx, &branch, force)).await
+}
+
+/// Whether the forge protects the branch this one is pushed to; none when it cannot say.
+#[tauri::command]
+pub async fn branch_protected(
+    services: State<'_, AppServices>,
+    repo: String,
+    branch: String,
+    force: bool,
+) -> Result<Option<bool>, String> {
+    let ctx = services.repo(repo);
+    blocking(move || Ok(outgoing::protected(&ctx, &branch, force))).await
+}
+
+/// Push a local branch and set it as upstream. With `lease` it replaces the remote branch, only if
+/// that is still at this commit.
 #[tauri::command]
 pub async fn push_branch(
     services: State<'_, AppServices>,
     repo: String,
     branch: String,
+    lease: Option<String>,
 ) -> Result<String, String> {
     let ctx = services.repo(repo).interactive();
-    blocking(move || forge::push(&ctx, &branch)).await
+    blocking(move || forge::push(&ctx, &branch, lease.as_deref())).await
 }
 
 /// Suggested title and body for a pull or merge request from `head` into `base`, and what
@@ -291,6 +318,8 @@ mod tests {
             cached_forge_status,
             forge_sign_in,
             forge_sign_in_again,
+            push_receipt,
+            branch_protected,
             push_branch,
             pr_draft,
             create_pr,
@@ -372,6 +401,10 @@ mod tests {
         let r = TestRepo::new("forge-push").with_origin();
         r.git(&["branch", "feat"]);
         let args = json!({ "repo": r.path(), "branch": "feat" });
+        let asked = json!({ "repo": r.path(), "branch": "feat", "force": false });
+        let receipt = invoke(&app(), "push_receipt", asked.clone()).unwrap();
+        assert_eq!(receipt["newBranch"], json!(true), "{receipt}");
+        assert_eq!(invoke(&app(), "branch_protected", asked), Ok(json!(null)));
         invoke(&app(), "push_branch", args).unwrap();
         assert_eq!(
             r.git(&["rev-parse", "--abbrev-ref", "feat@{u}"]),

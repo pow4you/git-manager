@@ -9,6 +9,7 @@ import { useMenuStore } from "@/stores/menu";
 import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { linkItem } from "./commit";
 import { prOf } from "./forge";
+import { hideItem } from "./graph";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
@@ -187,6 +188,14 @@ export function branchItems(b: Branch): MenuEntry[] {
         },
       );
 
+    if (b.isHead)
+      mergeRebase.push({
+        icon: ICONS.radar,
+        label: t("menus.app.radar"),
+        hint: t("menus.branch.radarHint"),
+        command: "git merge-tree HEAD <branch>",
+        run: () => dialogs.open("radar"),
+      });
     mergeInto(name, parent);
     mergeInto(name, def);
     mergeInto(name, head);
@@ -333,6 +342,7 @@ export function branchItems(b: Branch): MenuEntry[] {
       label: t("menus.common.showInGraph"),
       run: () => useHistoryVM().showBranch(b),
     },
+    hideItem(b),
   ]);
 }
 

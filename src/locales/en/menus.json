@@ -65,7 +65,8 @@
     "openWorktreeHint": "{branch} is checked out in {path}; switch this window there",
     "newWorktree": "New worktree",
     "newWorktreeHint": "Check {branch} out in another folder",
-    "newWorktreeTakenHint": "{branch} is checked out already; the folder gets a new branch from it"
+    "newWorktreeTakenHint": "{branch} is checked out already; the folder gets a new branch from it",
+    "radarHint": "Compare this branch with others that change the same files; nothing is merged"
   },
   "commit": {
     "createBranch": "Create branch here",
@@ -186,7 +187,9 @@
     "hideDetail": "Hide the detail pane",
     "gitLog": "Show the git log",
     "closeGitLog": "Close the git log",
-    "gitLogHint": "The git commands this app ran, with their output"
+    "gitLogHint": "The git commands this app ran, with their output",
+    "discard": "Discard all changes",
+    "radar": "Predict conflicts with other branches"
   },
   "common": {
     "short": "Short",
@@ -218,7 +221,9 @@
     "terminal": "Open in terminal",
     "folder": "Open in file manager",
     "copyPath": "Copy path",
-    "path": "Path"
+    "path": "Path",
+    "discard": "Discard changes",
+    "discardHint": "Shows what goes first"
   },
   "tag": {
     "push": "Push",
@@ -239,7 +244,14 @@
     "name": "Remote name",
     "link": "Repository on GitHub",
     "copyLinkHint": "Copy the repository's address",
-    "openHint": "Open the repository in the browser"
+    "openHint": "Open the repository in the browser",
+    "useAsMain": "Use as the main remote",
+    "useAsMainHint": "Requests, releases and the default branch come from this remote",
+    "isMain": "{remote} is the main remote",
+    "remove": "Remove",
+    "removeHint": "Forget this remote and its branches here; nothing changes on the server",
+    "copyUrl": "Copy URL",
+    "url": "Remote URL"
   },
   "pull": {
     "open": "Open on {forge}",
@@ -266,5 +278,16 @@
     "showHint": "Show or hide this section",
     "resetHeights": "Restore section heights",
     "noHeights": "No section was resized"
+  },
+  "graph": {
+    "only": "Show only this branch",
+    "onlyHint": "The checked-out branch, what it was made from and the default branch",
+    "allBranches": "Show all branches",
+    "hide": "Hide from the graph",
+    "hideHint": "Leave out the branch and the commits only it has",
+    "headShows": "The checked-out branch always shows",
+    "show": "Show in the graph again",
+    "showHidden": "Show all hidden branches",
+    "hiddenTitle": "Hidden branches"
   }
 }

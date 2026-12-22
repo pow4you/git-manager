@@ -2,7 +2,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Answer, Since } from "./saved";
 
-/** A commit found by `searchCommits`. */
 /** Graph search: the matching commits, in no order. */
 export interface GraphSearch {
   hashes: string[];
@@ -10,6 +9,7 @@ export interface GraphSearch {
   truncated: boolean;
 }
 
+/** A commit found by `searchCommits`. */
 export interface CommitHit {
   hash: string;
   subject: string;
@@ -47,8 +47,38 @@ export interface Row {
   folded: number | null;
   /** A stash shown as a row above the commit it was made on. */
   stash: { name: string; branch: string | null } | null;
+  /** Another worktree with uncommitted changes, shown as a row above the commit it has checked out. */
+  worktree?: WorktreeRow | null;
   /** A shallow clone's history stops at this commit: its parents were not downloaded. */
   shallow?: boolean;
+}
+
+/** Another worktree with uncommitted changes, as a row of the graph. */
+export interface WorktreeRow {
+  path: string;
+  name: string;
+  /** Null when detached. */
+  branch: string | null;
+  /** The commit it has checked out. */
+  head: string;
+  changes: number;
+}
+
+/** Which branches and worktrees the graph shows. */
+export interface GraphShows {
+  /** Full names of the refs left out. */
+  hidden: string[];
+  /** Only the checked-out branch, what it was made from and the default branch. */
+  only: boolean;
+  worktrees: WorktreeRow[];
+}
+
+/** What is known of the commits of the checked-out branch (`marks::Marks`). */
+export interface GraphMarks {
+  /** Commits no remote branch has. */
+  unpushed: string[];
+  /** Commits whose change is in another commit by now, by hash. */
+  replaced: Record<string, { how: "landed" | "rewritten"; on: string; by: string | null }>;
 }
 
 export interface Graph {
@@ -145,30 +175,34 @@ export interface CommitFileDiff {
 
 /** Hash of the graph's pseudo row for uncommitted changes. */
 export const WORK_TREE = "worktree";
+/** The start of the hash of another worktree's row; its path follows (`graph::WORKTREE_PREFIX`). */
+export const WORKTREE_PREFIX = "worktree:";
 
 /** The start of the error of a read that needs file contents a partial clone has not downloaded (`git::NOT_DOWNLOADED`). */
 export const NOT_DOWNLOADED = "not-downloaded";
 
 export const historyApi = {
   /** A page of the graph; see `GraphRequest` and `GraphPage`. */
-  loadGraph: (repo: string, req: GraphRequest, folded: string[], stashes: boolean, since?: Since) =>
+  loadGraph: (repo: string, req: GraphRequest, shows: GraphShows & { folded: string[]; stashes: boolean }, since?: Since) =>
     invoke<Answer<GraphPage>>("load_graph", {
       repo,
       want: req.want,
       haveKey: req.have?.key ?? null,
       haveRows: req.have?.rows ?? null,
       until: req.until ?? null,
-      folded,
-      stashes,
+      ...shows,
       since,
     }),
+  /** Which commits of the checked-out branch are unpushed, landed or rewritten. */
+  graphMarks: (repo: string) => invoke<GraphMarks>("graph_marks", { repo }),
   /** Commits whose message or author contains the text, or that it names by SHA; newest first. */
   searchCommits: (repo: string, query: string, limit?: number) =>
     invoke<CommitHit[]>("search_commits", { repo, query, limit }),
   /** Files tracked in the index, repository-relative. */
   listFiles: (repo: string) => invoke<string[]>("list_files", { repo }),
-  graphSearch: (repo: string, query: string, diffs: boolean, limit?: number) =>
-    invoke<GraphSearch>("graph_search", { repo, query, diffs, limit }),
+  /** Searches the commits the graph shows. */
+  graphSearch: (repo: string, query: string, diffs: boolean, limit: number, shows: Pick<GraphShows, "hidden" | "only">) =>
+    invoke<GraphSearch>("graph_search", { repo, query, diffs, limit, hidden: shows.hidden, only: shows.only }),
   /** With `download`, contents a partial clone is missing are fetched first, in one go. */
   commitDetail: (repo: string, hash: string, download = false) =>
     invoke<CommitDetail>("commit_detail", { repo, hash, download }),

@@ -1,0 +1,14 @@
+{
+  "protected": {
+    "forge": "{branch} is protected on {forge}, which may refuse this push.",
+    "layout": "{branch} is protected by this repository's branch layout. Work usually gets there by a merge."
+  },
+  "otherAddress": "{remote} pushes to {url}, but is fetched from {fetchUrl}.",
+  "secrets": "{n} line looks like it holds a credential. Once pushed, treat it as leaked, also when a later commit removes it. | {n} lines look like they hold credentials. Once pushed, treat them as leaked, also when a later commit removes them.",
+  "secretTitle": "{path}, line {line}, in commit {commit}",
+  "fine": "It is fine",
+  "fineTitle": "Not a real credential: do not warn about it again in this repository",
+  "large": "{n} large file goes out and stays in the history: | {n} large files go out and stay in the history:",
+  "binary": "Binary file: {names} | Binary files: {names}",
+  "scanned": "Only the newest {scanned} of {all} commits were searched for credentials."
+}

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Element: a commit's subject, with a small ↩ when the message has a body; on the work tree row,
-// the operation in progress or the size of the uncommitted changes.
+// the operation in progress or the size of the uncommitted changes; on another worktree's row, its
+// folder and how many changes it has.
 import { computed } from "vue";
 import { CornerDownLeft } from "@lucide/vue";
 import type { Row } from "@/api";
@@ -24,7 +25,11 @@ const workTreeLabel = computed(() => {
   }
   return t("history.workTree", { added, deleted }, sync.files.length);
 });
-const text = computed(() => (props.row.hash === WORK_TREE ? workTreeLabel.value || props.row.subject : props.row.subject));
+const text = computed(() => {
+  const other = props.row.worktree;
+  if (other) return t("history.otherWorktree", { name: other.name, n: other.changes }, other.changes);
+  return props.row.hash === WORK_TREE ? workTreeLabel.value || props.row.subject : props.row.subject;
+});
 </script>
 
 <template>

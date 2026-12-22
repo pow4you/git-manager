@@ -14,6 +14,7 @@ import { computed, reactive, watch } from "vue";
 import type { CommitPlan, FileStatus, LaneChoice, PlanOptions, PlannedCommit, Selection, Suggestion } from "@/gateway/changes";
 import { changesApi } from "@/gateway/changes";
 import type { Since } from "@/gateway/saved";
+import { t } from "@/i18n";
 import { messageText } from "@/message";
 import { newest } from "@/newest";
 import { json, readStored, writeStored } from "@/persisted";
@@ -27,6 +28,9 @@ import { useReposStore } from "@/stores/repos";
 import { useUiStore } from "@/stores/ui";
 import { askingToDownload } from "./downloads";
 import { useRewriteVM } from "./rewrite";
+import { useSyncVM } from "./sync";
+import type { CommitCheck } from "@/commitCheck";
+import { keysOf, leftToAsk } from "@/commitCheck";
 import type { Draft, Drafts } from "./stageDrafts";
 import { NO_DRAFT, hasDrafts, readDrafts, splitStage, stageDrafts, stageOf } from "./stageDrafts";
 
@@ -195,6 +199,22 @@ export const useChangesVM = defineStore("changesVM", () => {
   /** Removes a lock file a git program that stopped left behind. */
   const removeLock = (lock: string) => changesApi.removeLock(repos.current?.path ?? "", lock);
 
+  // ── Discarding: shown file by file first ──
+
+  /** Asks before discarding these files; none means every change. */
+  const askDiscard = (paths: string[] = []) => void useDialogsStore().open("discard", { paths });
+  const discardPreview = (paths: string[]) => changesApi.discardPreview(repos.current?.path ?? "", paths);
+
+  /** The discard dialog's answer. What went can be brought back from the notice or the Archive. */
+  function discard(paths: string[]) {
+    void useRewriteVM().run(async (r) => {
+      const kept = await changesApi.discard(r, paths);
+      const message = t("operations.discarded", paths.length);
+      notices.say(message, { action: { label: t("operations.bringBack"), run: () => useSyncVM().bringBack(kept) } });
+      return message;
+    });
+  }
+
   // ── Suggest: fills only fields that are empty or still hold the last suggestion ──
 
   const suggesting = computed(() => changes.suggesting);
@@ -273,13 +293,41 @@ export const useChangesVM = defineStore("changesVM", () => {
     { immediate: true },
   );
 
+  /** Authors said to be fine in a repository, kept across restarts: they rarely change. */
+  const authorsKey = (path: string) => `authors-ok:${path}`;
+
+  /** What is off about the commit and was not said to be fine; null when nothing is. A part of a
+   * split commit is not checked: the commit it comes from exists. */
+  async function offAbout(path: string): Promise<CommitCheck | null> {
+    if (planStore.splitting) return null;
+    const receipt = await changesApi.commitReceipt(path);
+    const fine = new Set([...planStore.fine].filter((k) => k.startsWith(path)).map((k) => k.slice(path.length + 1)));
+    for (const k of readStored<string[]>(authorsKey(path), [])) fine.add(k);
+    return leftToAsk({ receipt, protectedBranch: repo.headProtected ? planStore.branch : null }, fine);
+  }
+
+  /** The commit dialog's answer: what it asked about is fine from now on. */
+  function commitAnyway(check: CommitCheck, here: boolean) {
+    const path = repos.current?.path;
+    if (!path) return;
+    // Going to a new branch says nothing about committing to the protected one.
+    const keys = keysOf(here ? check : { ...check, protectedBranch: null });
+    for (const k of keys) planStore.fine.add(`${path} ${k}`);
+    const authors = keys.filter((k) => k.startsWith("author:"));
+    if (authors.length) writeStored(authorsKey(path), [...new Set([...readStored<string[]>(authorsKey(path), []), ...authors])]);
+    return commit(here, true);
+  }
+
   /** One commit from what is staged: where the plan puts it, or on the checked-out branch with
-   * `here`. A commit for another branch switches to it. */
-  async function commit(here = false) {
+   * `here`. A commit for another branch switches to it. When something about it is off, a dialog
+   * asks first, unless it was `checked`. */
+  async function commit(here = false, checked = false) {
     const path = repos.current?.path;
     if (!planStore.canCommit || !path) return;
     changes.busy = true;
     try {
+      const check = checked ? null : await offAbout(path);
+      if (check) return void useDialogsStore().open("commitCheck", { check });
       const plan = await planOf(path, planOptions(true, here));
       if (!plan) return;
       const c = plan.commits[0];
@@ -336,6 +384,7 @@ export const useChangesVM = defineStore("changesVM", () => {
     canSplit: computed(() => planStore.canSplit),
     splitPreview: computed<CommitPlan | null>(() => planStore.splitPreview),
     commit,
+    commitAnyway,
     messageToQueue,
     suggestSplit,
     /** The review sheet: a message for the commit made of these units. */
@@ -391,6 +440,9 @@ export const useChangesVM = defineStore("changesVM", () => {
     fileDiff,
     applyLines,
     removeLock,
+    askDiscard,
+    discardPreview,
+    discard,
     suggesting,
     suggest,
     suggestStage,

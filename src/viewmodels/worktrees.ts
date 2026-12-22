@@ -96,6 +96,15 @@ export const useWorktreesVM = defineStore("worktreesVM", () => {
     return !!w.head && !!repo.graph?.rows.some((r) => r.hash === w.head);
   }
 
+  /** Its uncommitted files as git lists them, without the ignored ones; none when it cannot be read. */
+  async function changesOf(path: string): Promise<string[]> {
+    try {
+      return (await worktreesApi.worktreeChanges(path)).filter((l) => !l.startsWith("!!"));
+    } catch {
+      return [];
+    }
+  }
+
   // ---- commands ------------------------------------------------------------------------------
 
   /** Shows the worktree's commit in History when it is loaded. */
@@ -210,6 +219,7 @@ export const useWorktreesVM = defineStore("worktreesVM", () => {
     elsewhere,
     title,
     inGraph,
+    changesOf,
     load,
     show,
     open,

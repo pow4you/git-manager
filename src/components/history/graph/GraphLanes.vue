@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Element: the lanes of one graph row, Fork-style: thin lines with square bends, a small dot for
 // a commit, a ring for a merge, a small box for a stash with a dotted line down to its base.
-// Turning lines are drawn first so the dots sit on top. The work tree row is dashed with a dashed
-// ring. The row is only as wide as its own lanes, so the message follows right after them. A
+// Turning lines are drawn first so the dots sit on top. The work tree row and those of other
+// worktrees are dashed with a dashed ring. The row is only as wide as its own lanes, so the message follows right after them. A
 // commit where a shallow clone's history stops gets a dashed stub below its dot. The svg is a pixel
 // taller than the row at each end (BLEED), so lanes overlap the rows next to them; straight runs
 // snap to whole device pixels, so rows join without seams or darker overlaps.
@@ -13,7 +13,7 @@ import { BLEED, laneColor, lanesWidth, laneX, ROW, segmentPaths } from "./geomet
 
 const props = defineProps<{ row: Row }>();
 
-const isWorkTree = computed(() => props.row.hash === WORK_TREE);
+const isWorkTree = computed(() => props.row.hash === WORK_TREE || !!props.row.worktree);
 const isMerge = computed(() => props.row.parents.length > 1 && !props.row.stash);
 /** Bends first, then straight lines, so a straight lane is never hidden under a turn. */
 const lines = computed(() => {
