@@ -9,6 +9,7 @@ import type {
   AttachCheck,
   AttachFiles,
   Checks,
+  EditRelease,
   NewRelease,
   Pipeline,
   PrDraft,
@@ -439,6 +440,24 @@ export const useForgeVM = defineStore("forgeVM", () => {
     }
   }
 
+  /** Edit a release's title and notes. */
+  function editNotes(r: Release) {
+    useDialogsStore().open("editRelease", { release: r });
+  }
+
+  /** The title and notes a release has on the forge now. */
+  function releaseText(r: Release) {
+    return forgeApi.releaseText(path(), r.id, r.tag);
+  }
+
+  /** Saves a release's title and notes; says so, then reloads the forge. */
+  async function saveRelease(edit: EditRelease, afterSave: () => void) {
+    const done = await forgeApi.editRelease(path(), edit);
+    afterSave();
+    notices.say(t("forge.saved", { name: done.name }), { url: done.url });
+    await load();
+  }
+
   /** Attach files from this computer to a draft. */
   function attachFiles(r: Release) {
     useDialogsStore().open("attachFiles", { release: r });
@@ -603,6 +622,9 @@ export const useForgeVM = defineStore("forgeVM", () => {
     createRelease,
     publish,
     deleteDraft,
+    editNotes,
+    releaseText,
+    saveRelease,
     attachFiles,
     deleteFile,
     pickReleaseFiles,

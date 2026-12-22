@@ -15,16 +15,18 @@ export function releaseItems(r: Release): MenuEntry[] {
   const forge = useForgeVM();
   const hash = useTagsVM().rows.find((x) => x.name === r.tag)?.hash ?? null;
   const inGraph = !!hash && !!useHistoryVM().graph?.rows.some((x) => x.hash === hash);
+  const editNotes = { icon: ICONS.editNotes, label: t("forge.menu.editNotes"), hint: t("forge.menu.editNotesHint"), run: () => forge.editNotes(r) };
   return tidy([
     ...(r.draft
       ? [
           { icon: ICONS.publish, label: t("forge.menu.publish"), hint: t("forge.menu.publishHint"), run: () => void forge.publish(r) },
+          editNotes,
           ...(r.id
             ? [{ icon: ICONS.attach, label: t("forge.menu.attachFiles"), hint: t("forge.menu.attachFilesHint"), run: () => forge.attachFiles(r) }]
             : []),
           "separator" as const,
         ]
-      : []),
+      : [editNotes, "separator" as const]),
     linkItem(t("forge.menu.releaseLink"), r.url, { copy: t("forge.menu.releaseCopyHint"), open: t("forge.menu.releaseOpenHint") }),
     {
       icon: ICONS.copyName,

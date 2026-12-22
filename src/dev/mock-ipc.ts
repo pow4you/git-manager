@@ -310,6 +310,8 @@ export function installMockIpc() {
   /** Files attached in this session, by release id (the draft v0.4.0 starts empty). */
   const attached: Record<number, { id: number; name: string; size: number | null; downloads: number | null; url: string }[]> = {};
   let nextFileId = 100;
+  /** Titles and notes saved in this session, by tag. */
+  const editedText: Record<string, { name: string; notes: string; prerelease: boolean }> = {};
   const mockName = (p: string) => p.split(/[\\/]/).pop() ?? p;
   const mockSize = (p: string) => (mockName(p).endsWith(".exe") ? 6_420_118 : mockName(p).endsWith(".dmg") ? 9_870_331 : 48_211);
   // `?release-files` starts the draft v0.4.0 with its build already attached.
@@ -1543,6 +1545,15 @@ export function installMockIpc() {
           files.push({ id: nextFileId++, name, size: null, downloads: null, url: `${webUrl}/-/releases/${r.tag}/downloads/${name}` });
         }
         return { id: gitlab ? 0 : 9, tag: r.tag, name: r.name || r.tag, draft: !r.publish, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases`, files, runs: [] };
+      }
+      case "release_text":
+        await sleep(300);
+        return editedText[a.tag as string] ?? { name: a.tag, notes: "Changes since the last one:\n\n" + mixedList(), prerelease: false };
+      case "edit_release": {
+        console.info(cmd, a);
+        const { id, tag, ...text } = a.edit as { id: number; tag: string; name: string; notes: string; prerelease: boolean };
+        editedText[tag] = text;
+        return { id, tag, name: text.name || tag, draft: tag === "v0.4.0", prerelease: text.prerelease, date: new Date().toISOString(), url: `${webUrl}/releases/tag/${tag}`, files: [], runs: [] };
       }
       case "publish_release":
       case "delete_release_draft":
