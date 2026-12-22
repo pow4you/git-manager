@@ -252,6 +252,7 @@ GitLab has no drafts: a release is public as soon as it is made. Its files are p
 - **Drag a commit** onto a branch for Move here and Copy here, or onto another commit of the checked-out branch to reorder (opens Reshape).
 - **Drop a folder** from Explorer onto the window to add it as a repository.
 - Escape cancels a drag, closes a dialog or the file preview.
+- **Text you typed in a dialog stays** when you close it, also after a restart: pull request, release, merge, Reshape, the split sheet, feedback, stash and tag. Open the dialog for the same thing again and the text is back, with **Start over** to drop it.
 
 ## Keyboard
 

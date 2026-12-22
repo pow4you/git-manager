@@ -97,6 +97,7 @@ Everything the app does as of M38, one line per feature, grouped by area. This i
 
 ## Look, settings and IDE
 
+- Typed text is kept: a pull request, release, merge, reshape, split, feedback, stash or tag dialog closed before its action ran has its text again next time, also after a restart; Start over drops it
 - Look: cool blue-gray toolbar and sidebar around white panes, one blue accent, an accent bar on the selected row; light, dark or follow the system (Settings, General); short transitions for hover, press, dialogs, menus and view switches, turned off when the system asks for reduced motion
 - Palettes (M36): Classic, Graphite, Paper, Harbor and Violet, each in light and dark, with a small preview each in Settings, General; every text checked for contrast against its real background. Sizes follow the golden ratio (13 px base, Fibonacci spacing, 27 px rows) and the type is Geist, shipped with the app
 - Settings (gear button at the right end of the toolbar, shown in place of the main panes; the button, Escape or a click outside closes it, and unsaved edits block closing until saved or discarded): General (theme, palette, stale-branch age, what window focus reloads, fetch interval, hosts), Branches (default branch, naming rule, layout, per repository), IDE (default and per-repo choice, Test button), Accounts (the profiles), Shortcuts, Updates, About (versions, storage paths, feedback); stored in `app.db` in the app config dir, per-repo values keyed by repo path. The toolbar, the account button and Settings work without a repository open
