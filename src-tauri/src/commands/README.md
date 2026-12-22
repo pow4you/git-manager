@@ -23,6 +23,7 @@ Each group's file has a test that sends real IPC calls through Tauri's mock runt
 | `queue.rs` | done |
 | `repositories.rs` | done |
 | `rewrite.rs` | done |
+| `runs.rs` | done |
 | `sync.rs` | done |
 | `tags.rs` | done |
 | `undo.rs` | done |

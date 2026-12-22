@@ -22,6 +22,7 @@ pub(crate) use execute::{Landing, TakeBack, land};
 pub use messages::Suggestion;
 pub use placement::{BranchSuggestion, Lane, telling};
 pub use units::Kind;
+pub(crate) use units::hash_id as id_of;
 
 use crate::core::repo_ctx::RepoCtx;
 use crate::services::changes::{DiffLine, Hunk};

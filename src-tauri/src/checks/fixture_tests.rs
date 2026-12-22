@@ -4721,3 +4721,62 @@ fn a_resplit_is_compared_with_every_new_branch() {
         [("one", Change::Same, Some("feat/a")), ("two", Change::Gone, None), ("three", Change::Same, Some("feat/b"))]
     );
 }
+
+// ---- running a command on a commit (M47) ----
+
+use crate::services::runs;
+
+/// Run a command on `commit`, without looking at its progress.
+fn run_on(f: &Fixture, commit: &str, command: &str) -> Result<runs::Outcome, String> {
+    runs::run(&f.ctx(), commit, command, &mut |_| {})
+}
+
+#[test]
+fn a_command_runs_on_a_commit_and_the_work_tree_stays_as_it_is() {
+    let f = plain_repo();
+    write(&f, ".gitignore", "built.txt\n");
+    sh(&f.work, &["add", "-A"]);
+    sh(&f.work, &["commit", "-qm", "ignore"]);
+    write(&f, "later.txt", "x\n");
+    sh(&f.work, &["add", "-A"]);
+    sh(&f.work, &["commit", "-qm", "later"]);
+    write(&f, "f.txt", "changed\n");
+    let before = sh(&f.work, &["status", "--porcelain=v2", "--branch"]);
+
+    let show = "git ls-files --others --cached && echo made> built.txt && echo left> stray.txt";
+    let out = run_on(&f, "HEAD~1", show).unwrap();
+    assert!(out.passed && out.code == Some(0), "{out:?}");
+    assert!(out.output.contains("f.txt") && !out.output.contains("later.txt"), "{out:?}");
+    // The folder stays with what git ignores; files left behind go.
+    let out = run_on(&f, "HEAD", show).unwrap();
+    assert!(out.output.contains("later.txt") && out.output.contains("built.txt"), "{out:?}");
+    assert!(!out.output.contains("stray.txt"), "{out:?}");
+
+    let out = run_on(&f, "HEAD", "echo wrong>&2 && exit 3").unwrap();
+    assert_eq!((out.passed, out.code), (false, Some(3)));
+    assert!(out.output.contains("wrong"), "{out:?}");
+    assert!(run_on(&f, "nothing", "echo").unwrap_err().contains("is not a commit"));
+
+    assert_eq!(sh(&f.work, &["status", "--porcelain=v2", "--branch"]), before);
+    assert_eq!(worktrees::list(&f.ctx()).unwrap().len(), 1, "the managed folder is not listed");
+    runs::delete_folder(&f.ctx()).unwrap();
+    assert_eq!(sh(&f.work, &["worktree", "list"]).lines().count(), 1);
+}
+
+#[test]
+fn a_running_command_stops_with_what_it_started() {
+    let f = plain_repo();
+    let endless = if cfg!(windows) { "echo on && ping -n 60 127.0.0.1" } else { "echo on; sleep 60; true" };
+    let started = std::time::Instant::now();
+    let mut refused = None;
+    let out = runs::run(&f.ctx(), "HEAD", endless, &mut |_| {
+        // One at a time.
+        refused.get_or_insert_with(|| run_on(&f, "HEAD", "echo").unwrap_err());
+        runs::stop(&f.ctx()).unwrap();
+    });
+    assert_eq!(out, Err("Stopped.".to_string()));
+    assert!(refused.unwrap().contains("already running"));
+    assert!(started.elapsed().as_secs() < 30, "it waited for the command");
+    assert!(run_on(&f, "HEAD", "echo again").unwrap().passed);
+    runs::delete_folder(&f.ctx()).unwrap();
+}

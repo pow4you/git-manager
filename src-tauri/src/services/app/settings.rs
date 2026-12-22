@@ -81,6 +81,9 @@ pub struct Settings {
     /// Per-repo default branch, branch naming and layout, keyed by repo path.
     #[serde(default)]
     pub repo_branching: BTreeMap<String, RepoBranching>,
+    /// The command last run on a commit, keyed by repo path.
+    #[serde(default)]
+    pub repo_command: BTreeMap<String, String>,
     /// Authors' GitHub pictures in the graph; initials only when off.
     #[serde(default = "yes")]
     pub author_pictures: bool,
@@ -134,6 +137,7 @@ impl Default for Settings {
             ide: None,
             repo_ide: BTreeMap::new(),
             repo_branching: BTreeMap::new(),
+            repo_command: BTreeMap::new(),
             author_pictures: true,
             graph_stashes: true,
             log_level: String::new(),
@@ -210,6 +214,7 @@ pub fn save(db: &Db, s: &Settings) -> Result<Settings, String> {
     let mut s = s.clone();
     // Drop overrides without a usable IDE, and branching rules left at their defaults.
     s.repo_ide.retain(|_, c| !c.id.is_empty());
+    s.repo_command.retain(|_, c| !c.trim().is_empty());
     s.repo_branching.retain(|_, b| !b.is_default());
     if let Some(p) = s.repo_branching.values().find_map(branching::problem) {
         return Err(p);
