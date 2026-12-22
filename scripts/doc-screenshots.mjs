@@ -333,7 +333,8 @@ const scenes = {
   },
 
   async resplit() {
-    await click({ sel: "[data-surface=sidebar] .badge.groups" }, { wait: 1200 });
+    // The "2 changes" badge opens it sorted, so there are branches to point at.
+    await click({ sel: "[data-surface=sidebar] button.groups" }, { wait: 1200 });
     await shoot("resplit", [
       { n: 1, target: { sel: ".dialog p [role=combobox]", nth: 0 }, at: "bl" },
       { n: 2, target: { sel: ".dialog section.column.out" }, at: "tl" },
@@ -373,7 +374,7 @@ const scenes = {
       { n: 2, target: { sel: "[data-surface=sidebar] .lock", nth: 0 }, at: "left", pad: 4 },
       { n: 3, target: btn("Start today's branch", { contains: true }), at: "right" },
       { n: 4, target: btn("Close"), at: "right" },
-      { n: 5, target: { sel: "[data-surface=sidebar] .badge.groups" }, at: "right" },
+      { n: 5, target: { sel: "[data-surface=sidebar] button.groups" }, at: "right" },
       { n: 6, target: { sel: ".commit-row button:is(.primary,[data-variant=primary])" }, at: "tl" },
     ]);
   },

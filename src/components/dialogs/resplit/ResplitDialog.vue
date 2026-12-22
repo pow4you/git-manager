@@ -43,7 +43,7 @@ const r = provideResplit(props.request);
             <template #subject>{{ r.source.baseSubject }}</template>
           </i18n-t>
           {{
-            r.moveOffSource && r.canMoveOff && r.source.checkedOut
+            r.moving && r.source.checkedOut
               ? t("dialogs.resplit.filesMove", { branch: r.branch })
               : t("dialogs.resplit.filesKept")
           }}
@@ -59,6 +59,7 @@ const r = provideResplit(props.request);
       </BoardColumn>
       <BranchColumn v-for="col in r.columns" :key="col.id" :column="col" />
       <div class="side flex-none flex flex-col gap-5 items-stretch">
+        <ColumnHint v-if="!r.columns.length" class="max-w-[15rem]">{{ t("dialogs.resplit.start") }}</ColumnHint>
         <Button :disabled="r.busy" @click="r.addColumn"><PlusIcon :size="14" aria-hidden="true" />{{ t("dialogs.resplit.add") }}</Button>
         <Button :disabled="r.busy || r.suggesting" :title="t('dialogs.resplit.suggestTitle')" @click="r.suggestBranches">
           <WandSparklesIcon :size="14" aria-hidden="true" />
@@ -73,10 +74,10 @@ const r = provideResplit(props.request);
     <DialogError :error="r.error" />
     <DialogFooter>
       <template #start>
-        <OptionCheck v-model="r.asChildren" :title="r.childrenTitle" :disabled="!r.canChildren || r.busy">
+        <OptionCheck v-model="r.nesting" :title="r.childrenTitle" :disabled="!r.canChildren || r.busy">
           {{ t("dialogs.resplit.children", { branch: r.branch }) }}
         </OptionCheck>
-        <OptionCheck v-if="r.offerMoveOff" v-model="r.moveOffSource" :title="r.moveOffTitle" :disabled="!r.canMoveOff || r.busy">
+        <OptionCheck v-if="r.offerMoveOff" v-model="r.moving" :title="r.moveOffTitle" :disabled="!r.canMoveOff || r.busy">
           {{ t("dialogs.resplit.moveOff", { branch: r.branch }) }}
         </OptionCheck>
         <OptionCheck v-else v-model="r.deleteSource" :title="r.deleteTitle" :disabled="!r.canDelete || r.busy">

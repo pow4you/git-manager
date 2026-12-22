@@ -95,13 +95,13 @@ const title = computed(() => {
       {{ t("sidebar.close") }}
     </Button>
     <PromoteButton :branch="b" />
-    <!-- Its commits fall into independent changes: opens Resplit. -->
+    <!-- Its commits fall into independent changes: opens Resplit with them sorted. -->
     <Button
       v-if="branchesVM.groupCounts[b.branch]"
       variant="quiet"
       class="groups shrink-0 py-0 px-5 rounded-full align-middle text-10 leading-pill bg-bg border-border text-accent hover:enabled:bg-bg-hover"
       :title="t('sidebar.groupsTitle', { n: branchesVM.groupCounts[b.branch] })"
-      @click.stop="rewrite.resplit(b.branch)"
+      @click.stop="rewrite.resplit(b.branch, { sorted: true })"
     >
       {{ t("sidebar.groups", { n: branchesVM.groupCounts[b.branch] }) }}
     </Button>

@@ -165,7 +165,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     useBranchesVM().afterMerge(state);
   }
 
-  function resplit(branch: string, opts: { base?: string | null; moveOff?: boolean; intoChildren?: boolean } = {}) {
+  function resplit(branch: string, opts: { base?: string | null; moveOff?: boolean; intoChildren?: boolean; sorted?: boolean } = {}) {
     dialogs.open("resplit", { branch, ...opts });
   }
 
