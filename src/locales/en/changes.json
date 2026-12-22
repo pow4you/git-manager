@@ -35,5 +35,7 @@
     "whatStaged": "Cut what is staged into commits, each on its branch, and review them before anything is written.",
     "whatAll": "Cut every change into commits, each on its branch, and review them before anything is written.",
     "left": "{n} change is unrelated to the rest and stays uncommitted. | {n} changes are unrelated to the rest and stay uncommitted."
-  }
+  },
+  "discardAll": "Discard all changes",
+  "discardAllTitle": "Discard all changes; shows what goes first"
 }

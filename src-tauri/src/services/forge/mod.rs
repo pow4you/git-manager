@@ -17,9 +17,11 @@ pub mod cache;
 pub mod github;
 pub mod gitlab;
 pub mod http;
+pub mod outgoing;
 pub mod pipelines;
 pub mod releases;
 pub mod requests;
+pub mod secrets;
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Mutex;
@@ -27,13 +29,13 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::core::repo_state::ensure_idle;
 use crate::services::branches::branching::in_words;
 use crate::services::changes::engine::telling;
 use crate::services::remotes;
 
 pub use auth::{sign_in, sign_in_again};
 use http::Client;
+pub use outgoing::push;
 
 /// Which kind of forge a host runs.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -537,25 +539,6 @@ pub(crate) fn bullet_list(subjects: &[String]) -> String {
         .map(|s| format!("- {s}"))
         .collect::<Vec<_>>()
         .join("\n")
-}
-
-/// Push a local branch to the forge remote and set it as upstream. Never forces.
-pub fn push(ctx: &RepoCtx, branch: &str) -> Result<String, String> {
-    ensure_idle(ctx)?;
-    let remote = repo_of(ctx)
-        .map(|g| g.remote)
-        .or_else(|| {
-            ctx.try_run(
-                &["config", "--get", &format!("branch.{branch}.remote")],
-            )
-            .map(|s| s.trim().to_string())
-        })
-        .or_else(|| remotes::main(ctx))
-        .unwrap_or_else(|| "origin".into());
-    ctx.rev(&format!("refs/heads/{branch}")).ok_or(format!("{branch} is not a local branch."))?;
-    let spec = format!("refs/heads/{branch}:refs/heads/{branch}");
-    ctx.run_env(&["push", "--set-upstream", &remote, &spec], &[])?;
-    Ok(format!("Pushed {branch} to {remote}."))
 }
 
 /// A suggested pull or merge request, for the Create dialog.

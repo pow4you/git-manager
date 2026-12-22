@@ -1,6 +1,7 @@
 // Gateway: Fetch, pull, update from, stash, the watcher.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { Receipt, StepConflict } from "./rewrite";
 import type { Answer, Looked, Since, StateChange } from "./saved";
 
 /** How the checked-out branch relates to its upstream or the default branch. */
@@ -11,6 +12,22 @@ export interface Divergence {
   behind: number;
   /** Files a merge would conflict in. */
   conflicts: string[];
+}
+
+/** A commit only one side has. */
+export interface SideCommit {
+  hash: string;
+  subject: string;
+  author: string;
+  time: number;
+  /** The other side has a commit with the same change. */
+  same: boolean;
+}
+
+/** The commits of each side, newest first; long lists are cut short. */
+export interface Story {
+  ours: SideCommit[];
+  theirs: SideCommit[];
 }
 
 export interface Stash {
@@ -44,6 +61,12 @@ export const syncApi = {
   /** Fast-forward a branch that is not checked out to its upstream, without switching. */
   pullBranch: (repo: string, branch: string) => invoke<string>("pull_branch", { repo, branch }),
   updateCheck: (repo: string, base: string) => invoke<Divergence>("update_check", { repo, base }),
+  /** The commits only the checked-out branch has and only `base` has. */
+  divergenceStory: (repo: string, base: string) => invoke<Story>("divergence_story", { repo, base }),
+  /** What rebasing the checked-out branch onto `base` would rewrite. */
+  rebaseReceipt: (repo: string, base: string) => invoke<Receipt>("rebase_receipt", { repo, base }),
+  /** The first commit that rebase would stop on, if any; takes a merge per commit. */
+  checkRebase: (repo: string, base: string) => invoke<StepConflict | null>("check_rebase", { repo, base }),
   updateFrom: (repo: string, base: string, mode: "merge" | "rebase") => invoke<string>("update_from", { repo, base, mode }),
   stashList: (repo: string, since?: Since) => invoke<Answer<Stash[]>>("stash_list", { repo, since }),
   stashSave: (repo: string, message: string, untracked: boolean) => invoke<Stash>("stash_save", { repo, message, untracked }),

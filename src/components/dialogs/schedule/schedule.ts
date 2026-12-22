@@ -8,6 +8,7 @@ import { useNoticesStore } from "@/stores/notices";
 import { useQueueVM } from "@/viewmodels/queue";
 import { fromLocalInput, nextHour, nowSecs, toLocalInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { useOutgoing } from "../shared/outgoing";
 import { useChangesVM } from "@/viewmodels/changes";
 
 const TITLES = { push: "dialogs.schedule.titlePush", drip: "dialogs.schedule.titleDrip", commit: "dialogs.schedule.titleCommit" } as const;
@@ -26,6 +27,10 @@ function create(request: DialogRequest<"schedule">) {
   const title = t(TITLES[mode], { branch });
 
   const { busy, error, run } = dialogTask();
+
+  // What is worth a look about the commits, now rather than when nobody is there.
+  const outgoing = useOutgoing(branch);
+  if (mode !== "commit") onMounted(outgoing.load);
 
   const start = ref(toLocalInput(nextHour()));
   const startSecs = computed(() => fromLocalInput(start.value));
@@ -105,6 +110,7 @@ function create(request: DialogRequest<"schedule">) {
   }
 
   return reactive({
+    outgoing,
     mode,
     branch,
     message,

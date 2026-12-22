@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Box: reshape a branch: the commit it builds on, its commits as steps (oldest first, in their
 // new order), why they cannot be applied as they are, the step the conflict check expects to stop
-// on and its files, a summary of the changes, and Apply.
+// on and its files, what is rewritten and what keeps the old commits, a summary of the changes,
+// and Apply.
 import { ShuffleIcon } from "@lucide/vue";
 import { shortSha } from "@/format";
 import { t } from "@/i18n";
@@ -14,6 +15,7 @@ import DialogHeader from "@/components/ui/dialog/DialogHeader.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import ConflictFiles from "../shared/ConflictFiles.vue";
 import KeptNote from "../shared/KeptNote.vue";
+import RebaseReceipt from "../shared/RebaseReceipt.vue";
 import { provideReshape } from "./reshape";
 import StepItem from "./StepItem.vue";
 import { useAppVM } from "@/viewmodels/app";
@@ -45,6 +47,7 @@ const settings = useAppVM();
         :message="t('dialogs.reshape.stops', { subject: r.stop.subject, ide: settings.ideName }, r.stop.files.length)"
         :files="r.stop.files"
       />
+      <RebaseReceipt v-if="r.receipt" class="mt-8" :receipt="r.receipt" />
     </div>
     <DialogError :error="r.error" />
     <DialogFooter>

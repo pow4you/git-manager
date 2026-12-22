@@ -5,9 +5,12 @@ use tauri::State;
 use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
+use crate::services::rewrite::precheck::StepConflict;
+use crate::services::rewrite::receipt::Receipt;
 use crate::services::sync;
 use crate::services::sync::autosync;
 use crate::services::sync::look::{self, Looked};
+use crate::services::sync::story::Story;
 
 /// `git fetch --all --prune` for the repository.
 #[tauri::command]
@@ -97,6 +100,40 @@ pub async fn update_check(
 ) -> Result<sync::Divergence, String> {
     let ctx = services.repo(repo);
     blocking(move || sync::update_check(&ctx, &base)).await
+}
+
+/// The commits only the checked-out branch has and only `base` has (the divergence story).
+#[tauri::command]
+pub async fn divergence_story(
+    services: State<'_, AppServices>,
+    repo: String,
+    base: String,
+) -> Result<Story, String> {
+    let ctx = services.repo(repo);
+    blocking(move || sync::story(&ctx, &base)).await
+}
+
+/// What a rebase of the checked-out branch onto `base` would rewrite, and what keeps the old
+/// commits. Nothing is changed.
+#[tauri::command]
+pub async fn rebase_receipt(
+    services: State<'_, AppServices>,
+    repo: String,
+    base: String,
+) -> Result<Receipt, String> {
+    let ctx = services.repo(repo);
+    blocking(move || sync::rebase_receipt(&ctx, &base)).await
+}
+
+/// Conflict check for that rebase: the first commit it would stop on, if any. Nothing is changed.
+#[tauri::command]
+pub async fn check_rebase(
+    services: State<'_, AppServices>,
+    repo: String,
+    base: String,
+) -> Result<Option<StepConflict>, String> {
+    let ctx = services.repo(repo);
+    blocking(move || sync::check_rebase(&ctx, &base)).await
 }
 
 /// Bring `base` into the checked-out branch: a merge commit, or a rebase onto it (`mode`).
@@ -189,6 +226,9 @@ mod tests {
             pull,
             pull_branch,
             update_check,
+            divergence_story,
+            rebase_receipt,
+            check_rebase,
             update_from,
             stash_list,
             stash_save,
@@ -244,6 +284,12 @@ mod tests {
         )
         .unwrap();
         assert_eq!(state["behind"], json!(2), "{state}");
+        let args = json!({ "repo": repo, "base": "feat" });
+        let story = invoke(&app, "divergence_story", args.clone()).unwrap();
+        assert_eq!(story["theirs"].as_array().unwrap().len(), 2, "{story}");
+        let receipt = invoke(&app, "rebase_receipt", args.clone()).unwrap();
+        assert_eq!(receipt["branch"], json!("main"), "{receipt}");
+        assert_eq!(invoke(&app, "check_rebase", args), Ok(json!(null)));
         let args = json!({ "repo": repo, "base": "feat", "mode": "merge" });
         invoke(&app, "update_from", args).unwrap();
         assert!(r.git(&["log", "--format=%s"]).contains("more"));

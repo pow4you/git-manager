@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import type { OperationState, Plan, PlanCommit, Step, StepAction, StepConflict } from "@/api";
+import type { OperationState, Plan, PlanCommit, Receipt, Step, StepAction, StepConflict } from "@/api";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
@@ -153,7 +153,8 @@ function create(request: DialogRequest<"reshape">) {
   );
 
   const reordered = computed(() => rows.value.some((r, i) => r.hash !== plan.value?.commits[i]?.hash));
-  const edited = computed(() => rows.value.some((r) => r.touched && r.draft.trim() !== r.message.trim()));
+  const isEdited = (r: ReshapeRow) => r.touched && r.draft.trim() !== r.message.trim();
+  const edited = computed(() => rows.value.some(isEdited));
   const changed = computed(() => reordered.value || rows.value.some((r) => r.action !== "pick") || edited.value);
 
   const summary = computed(() => {
@@ -196,24 +197,33 @@ function create(request: DialogRequest<"reshape">) {
   // the first one that would stop is marked. Later answers win over earlier ones; a failed check
   // only loses the mark.
   const stop = ref<StepConflict | null>(null);
+  /** What Apply rewrites, and what keeps the old commits; the last one stays until the next is read. */
+  const receipt = ref<Receipt | null>(null);
   /** A check is waiting or running; Apply waits for it so the mark is never stale. */
   const checking = ref(false);
   const checks = newest();
   let timer: ReturnType<typeof setTimeout> | undefined;
   watch(
-    () => [plan.value?.base, rows.value.map((r) => r.action + r.hash).join()],
+    // An edited message rewrites its commit too.
+    () => [plan.value?.base, rows.value.map((r) => r.action + r.hash + (isEdited(r) ? "*" : "")).join()],
     () => {
       clearTimeout(timer);
       const base = plan.value?.base;
       const n = checks.begin();
       if (!base || !changed.value) {
         stop.value = null;
+        receipt.value = null;
         checking.value = false;
         return;
       }
       checking.value = true;
       timer = setTimeout(async () => {
-        const found = await useRewriteVM().checkReshape(repoPath, base, steps()).catch(() => null);
+        const list = steps();
+        void useRewriteVM()
+          .reshapeReceipt(repoPath, base, list)
+          .catch(() => null)
+          .then((r) => n() && (receipt.value = r));
+        const found = await useRewriteVM().checkReshape(repoPath, base, list).catch(() => null);
         if (!n()) return;
         stop.value = found;
         checking.value = false;
@@ -243,6 +253,7 @@ function create(request: DialogRequest<"reshape">) {
     error,
     problems,
     stop,
+    receipt,
     summary,
     canApply,
     showsMessage,

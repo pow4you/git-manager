@@ -14,4 +14,6 @@ mod look_tests;
 #[cfg(test)]
 mod opening_tests;
 #[cfg(test)]
+mod preview_tests;
+#[cfg(test)]
 pub mod test_git;

@@ -15,6 +15,9 @@ const truth: Record<StateDomain, number> = { branches: 1, graph: 1, status: 1, o
 const asked: StateDomain[] = [];
 let look = 0;
 let send: (c: StateChange) => void = () => {};
+// What a pull would run into, and the pulls that ran.
+let conflicts: string[] = [];
+const pulled: string[] = [];
 const answer = <T>(domain: StateDomain, value: T) => (_path: string, since?: number): Promise<Answer<T>> => {
   asked.push(domain);
   return Promise.resolve({ version: truth[domain], stale: since === 0, value });
@@ -30,6 +33,8 @@ vi.mock("@/gateway/sync", () => ({
     settled: async (): Promise<Looked> => ({ look, versions: { ...truth } }),
     stashList: (path: string, since?: number) => answer("stashes", [])(path, since),
     watchRepo: async () => {},
+    pullCheck: async () => ({ branch: "main", other: "origin/main", ahead: 1, behind: 2, conflicts }),
+    pull: async (_path: string, mode: string) => (pulled.push(mode), "Pulled"),
     unwatchRepo: async () => {},
   },
   syncEvents: {
@@ -39,7 +44,7 @@ vi.mock("@/gateway/sync", () => ({
 vi.mock("./branches", () => ({ useBranchesVM: () => ({ loadBranchInfo: answer("branches", null), applyBranchInfo: () => {} }) }));
 vi.mock("./history", () => ({ useHistoryVM: () => ({ loadGraphPage: answer("graph", null), applyGraphPage: () => {}, resetGraph: () => {} }) }));
 vi.mock("./changes", () => ({ useChangesVM: () => ({ loadStatus: answer("status", []) }) }));
-vi.mock("./rewrite", () => ({ useRewriteVM: () => ({ loadOperationState: answer("operation", null), applyOperation: () => {} }) }));
+vi.mock("./rewrite", () => ({ useRewriteVM: () => ({ loadOperationState: answer("operation", null), applyOperation: () => {}, setBusy: () => {}, run: (f: (r: string) => unknown) => f(repo) }) }));
 vi.mock("./forge", () => ({ useForgeVM: () => ({ load: async () => {}, loadIfStale: () => {} }) }));
 
 const { useSyncVM } = await import("./sync");
@@ -118,4 +123,17 @@ it("clears the error bar when an action's result shows, unless the error is its 
   await useSyncVM().settled();
   expect(notices.error).toBe(null);
   expect(useRepoStore().loading).toBe(false);
+});
+
+it("pulls with a merge at once, and asks first when files would conflict", async () => {
+  const [sync, dialogs] = [useSyncVM(), useDialogsStore()];
+  pulled.length = 0;
+  conflicts = [];
+  await sync.pull("merge");
+  expect(pulled).toEqual(["merge"]);
+  expect(dialogs.stack).toEqual([]);
+  conflicts = ["a.txt"];
+  await sync.pull("merge");
+  expect(pulled).toEqual(["merge"]);
+  expect(dialogs.stack).toMatchObject([{ kind: "sync", mode: "pull" }]);
 });

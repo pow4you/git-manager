@@ -9,7 +9,10 @@ use crate::services::AppServices;
 use crate::blocking;
 use crate::core::repo_state;
 use crate::services::changes;
+use crate::services::changes::discard::{self, DiscardPreview};
 use crate::services::changes::engine as commit_plan;
+use crate::services::changes::receipt::{self, CommitReceipt};
+use crate::services::sync::Stash;
 
 /// The working tree's changed files, staged and unstaged. `since`
 /// says which saved answer will do (see [`crate::core::saved`]).
@@ -69,6 +72,38 @@ pub async fn unstage_files(
 ) -> Result<(), String> {
     let ctx = services.repo(repo);
     blocking(move || changes::unstage_files(&ctx, &paths)).await
+}
+
+/// What looks off about what is staged; everything empty when nothing does.
+#[tauri::command]
+pub async fn commit_receipt(
+    services: State<'_, AppServices>,
+    repo: String,
+) -> Result<CommitReceipt, String> {
+    let (accounts, ctx) = (services.accounts()?, services.repo(repo));
+    blocking(move || receipt::check(&ctx, &accounts)).await
+}
+
+/// What discarding these files (every change when there are none) would do. Nothing is changed.
+#[tauri::command]
+pub async fn discard_preview(
+    services: State<'_, AppServices>,
+    repo: String,
+    paths: Vec<String>,
+) -> Result<DiscardPreview, String> {
+    let ctx = services.repo(repo);
+    blocking(move || discard::preview(&ctx, &paths)).await
+}
+
+/// Discard the changes in these files. Returns the stash that keeps them, which is in the Archive.
+#[tauri::command]
+pub async fn discard_changes(
+    services: State<'_, AppServices>,
+    repo: String,
+    paths: Vec<String>,
+) -> Result<Stash, String> {
+    let ctx = services.repo(repo);
+    blocking(move || discard::discard(&ctx, &paths)).await
 }
 
 /// Commit the index with `message`; returns the new commit's hash.
@@ -174,6 +209,9 @@ mod tests {
             apply_lines,
             stage_files,
             unstage_files,
+            commit_receipt,
+            discard_preview,
+            discard_changes,
             commit,
             suggest_message,
             commit_plan,
@@ -183,6 +221,22 @@ mod tests {
             suggest_branches,
             remove_lock,
         ])
+    }
+
+    #[test]
+    fn the_frontend_discards_what_it_previewed() {
+        let r = TestRepo::new("changes-discard");
+        let (repo, app) = (r.path(), app());
+        r.write("a.txt", "changed\n");
+        r.write("new.txt", "new\n");
+        let preview = invoke(&app, "discard_preview", json!({ "repo": repo, "paths": [] })).unwrap();
+        assert_eq!(
+            (&preview["tracked"][0]["path"], &preview["untracked"][0]["path"]),
+            (&json!("a.txt"), &json!("new.txt"))
+        );
+        let stash = invoke(&app, "discard_changes", json!({ "repo": repo, "paths": ["a.txt", "new.txt"] })).unwrap();
+        assert_eq!(stash["message"], json!("Discarded a.txt and 1 more"));
+        assert_eq!(r.git(&["status", "--porcelain"]), "");
     }
 
     #[test]
@@ -222,6 +276,8 @@ mod tests {
         assert_eq!(staged(), "one\ntwo\nthree");
         let message = invoke(&app, "suggest_message", json!({ "repo": repo })).unwrap();
         assert!(!message["summary"].as_str().unwrap().is_empty());
+        let receipt = invoke(&app, "commit_receipt", json!({ "repo": repo })).unwrap();
+        assert_eq!(receipt["large"], json!([]), "{receipt}");
         let args = json!({ "repo": repo, "message": "More lines" });
         assert_eq!(
             invoke(&app, "commit", args),

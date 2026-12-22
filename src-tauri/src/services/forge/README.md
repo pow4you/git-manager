@@ -4,11 +4,13 @@ GitHub and GitLab: what the app reads from the host behind a remote, and asks of
 
 | File | What it does |
 |---|---|
-| `mod.rs` | The forge service: which host a remote is on, a repository's forge status, pushing and requests. |
+| `mod.rs` | The forge service: which host a remote is on, a repository's forge status and requests. |
 | `github.rs, gitlab.rs` | The two providers. |
 | `http.rs` | One client per account, conditional requests, rate limits. |
 | `auth.rs` | Sign-ins through Git Credential Manager. |
 | `cache.rs` | The last good status, in `cache.db`. |
+| `outgoing.rs` | Pushing a branch, and what a push would send, before it does. |
+| `secrets.rs` | Lines in a diff that look like credentials; values are masked. |
 | `requests.rs` | Pull and merge requests. |
 | `pipelines.rs` | Pipelines and workflows. |
 | `releases.rs` | Releases and their files. |

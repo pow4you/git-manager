@@ -65,7 +65,8 @@
     "openWorktreeHint": "{branch} is checked out in {path}; switch this window there",
     "newWorktree": "New worktree",
     "newWorktreeHint": "Check {branch} out in another folder",
-    "newWorktreeTakenHint": "{branch} is checked out already; the folder gets a new branch from it"
+    "newWorktreeTakenHint": "{branch} is checked out already; the folder gets a new branch from it",
+    "radarHint": "Compare this branch with others that change the same files; nothing is merged"
   },
   "commit": {
     "createBranch": "Create branch here",
@@ -185,7 +186,9 @@
     "hideDetail": "Hide the detail pane",
     "gitLog": "Show the git log",
     "closeGitLog": "Close the git log",
-    "gitLogHint": "The git commands this app ran, with their output"
+    "gitLogHint": "The git commands this app ran, with their output",
+    "discard": "Discard all changes",
+    "radar": "Predict conflicts with other branches"
   },
   "common": {
     "short": "Short",
@@ -217,7 +220,9 @@
     "terminal": "Open in terminal",
     "folder": "Open in file manager",
     "copyPath": "Copy path",
-    "path": "Path"
+    "path": "Path",
+    "discard": "Discard changes",
+    "discardHint": "Shows what goes first"
   },
   "tag": {
     "push": "Push",

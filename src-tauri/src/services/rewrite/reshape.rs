@@ -20,7 +20,7 @@ use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::{
     current_branch, ensure_clean, ensure_idle, git_path, kind_in_progress, read_json, write_json,
 };
-use crate::services::undo::{self, RefChange};
+use crate::services::undo::{self, NewTip, RefChange, Rewrite};
 use crate::core::git;
 use crate::core::saved::{self, Read};
 use crate::services::branches;
@@ -90,6 +90,9 @@ struct Pending {
     branch: String,
     /// The branch tip before.
     before: String,
+    /// For a rebase: the commit the branch's own commits go on top of.
+    #[serde(default)]
+    onto: Option<String>,
     /// Number of `done` entries when the last `edit` stop was handled.
     handled_stops: usize,
     /// Set while a split commit is being committed in parts.
@@ -121,6 +124,10 @@ pub struct OperationState {
     /// Label of the undone operation "Redo" would apply again.
     #[serde(default)]
     pub redo: Option<String>,
+    /// The id of the newest operation when it rewrote commits, so there are patches to compare
+    /// (see [`crate::services::rewrite::patches`]).
+    #[serde(default)]
+    pub rewrote: Option<String>,
 }
 
 /// The operation in progress for the window (see [`state`]).
@@ -150,12 +157,25 @@ fn clear_pending(ctx: &RepoCtx) {
 /// Track an operation on `branch` that git runs in the work tree (it may stop for conflicts);
 /// once it finishes, the branch change is recorded for Undo.
 pub(crate) fn track(ctx: &RepoCtx, label: &str, branch: &str, before: &str) -> Result<(), String> {
+    track_onto(ctx, label, branch, before, None)
+}
+
+/// [`track`] for a rebase that puts the branch's own commits on top of `onto`: once it finishes,
+/// the old and the new ones can be compared.
+pub(crate) fn track_onto(
+    ctx: &RepoCtx,
+    label: &str,
+    branch: &str,
+    before: &str,
+    onto: Option<String>,
+) -> Result<(), String> {
     save_pending(
         ctx,
         &Pending {
             label: label.to_string(),
             branch: branch.to_string(),
             before: before.to_string(),
+            onto,
             ..Default::default()
         },
     )
@@ -348,16 +368,8 @@ pub fn apply(
     fs::write(&todo_path, todo).map_err(|e| e.to_string())?;
 
     let before = ctx.rev("HEAD").ok_or("No HEAD commit")?;
-    save_pending(
-        ctx,
-        &Pending {
-            label: label.to_string(),
-            branch: branch.to_string(),
-            before,
-            handled_stops: 0,
-            split: None,
-        },
-    )?;
+    let onto = ctx.commit_of(base).ok_or_else(|| format!("{base} is not a commit."))?;
+    track_onto(ctx, label, branch, &before, Some(onto))?;
     let editor = format!("cp {}", quote(&todo_path)?);
     let result = ctx.run_env(
         &[
@@ -469,8 +481,16 @@ fn finalize_pending(ctx: &RepoCtx) -> Result<(), String> {
     undo::record(
         ctx,
         &p.label,
-        vec![RefChange::branch(&p.branch, Some(p.before), tip)],
-    )
+        vec![RefChange::branch(&p.branch, Some(p.before.clone()), tip.clone())],
+    )?;
+    // An aborted rebase left the branch where it was, and recorded nothing.
+    match (p.onto, tip) {
+        (Some(onto), Some(tip)) if tip != p.before => undo::note_rewrite(
+            ctx,
+            Rewrite { onto, old: p.before, new: vec![NewTip { branch: p.branch, tip }] },
+        ),
+        _ => Ok(()),
+    }
 }
 
 /// The operation in progress; when none is, records a finished pending operation for Undo.
@@ -508,6 +528,7 @@ pub fn state(ctx: &RepoCtx) -> Result<OperationState, String> {
     if kind == "none" {
         s.undo = undo::last_label(ctx);
         s.redo = undo::redo_label(ctx);
+        s.rewrote = undo::last_rewrite_id(ctx);
     }
     Ok(s)
 }
