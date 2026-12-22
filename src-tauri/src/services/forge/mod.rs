@@ -519,8 +519,15 @@ pub(crate) fn connect(ctx: &RepoCtx) -> Result<(ForgeRepo, Client), String> {
     Ok((fr, client))
 }
 
+/// The subjects of the commits in `range` without merges, newest first: what a request's text and
+/// a release's notes list.
+pub(crate) fn subjects_in(ctx: &RepoCtx, range: &str) -> Result<Vec<String>, String> {
+    let log = ctx.run(&["log", "--no-merges", "--format=%s", range])?;
+    Ok(log.lines().filter(|l| !l.trim().is_empty()).map(String::from).collect())
+}
+
 /// Commit subjects as a Markdown list, the body of a request or the notes of a release.
-pub(crate) fn bullet_list(subjects: &[&str]) -> String {
+pub(crate) fn bullet_list(subjects: &[String]) -> String {
     subjects
         .iter()
         .map(|s| format!("- {s}"))
@@ -579,16 +586,7 @@ pub fn pr_draft(ctx: &RepoCtx, head: &str, base: &str) -> Result<PrDraft, String
     } else {
         format!("refs/heads/{base}")
     };
-    let log = ctx.run(
-        &[
-            "log",
-            "--reverse",
-            "--no-merges",
-            "--format=%s",
-            &format!("{base_ref}..{local}"),
-        ],
-    )?;
-    let subjects: Vec<&str> = log.lines().filter(|l| !l.trim().is_empty()).collect();
+    let subjects = subjects_in(ctx, &format!("{base_ref}..{local}"))?;
     let on_remote = ctx.rev(&remote_head).is_some();
     let range = if on_remote {
         format!("{remote_head}..{local}")
@@ -601,7 +599,7 @@ pub fn pr_draft(ctx: &RepoCtx, head: &str, base: &str) -> Result<PrDraft, String
             .unwrap_or(0)
     };
     let title = if subjects.len() == 1 {
-        subjects[0].to_string()
+        subjects[0].clone()
     } else {
         let words = head.replace(['-', '_', '/'], " ");
         let mut c = words.chars();

@@ -63,6 +63,9 @@ function mixedCommits(): Row[] {
   return out;
 }
 
+/** Their subjects as a list, newest first, as a request's text and release notes have it. */
+const mixedList = () => mixedCommits().reverse().map((c) => `- ${c.subject}`).join("\n");
+
 // The fixture was recorded before line counts existed; derive them here so the trees show counts.
 type Section = { hunks: { lines: { kind: string }[] }[]; binary: boolean };
 function countSection(sec: Section | undefined) {
@@ -1224,7 +1227,7 @@ export function installMockIpc() {
       case "pr_draft":
         return {
           title: a.head === "mixed" ? "Mixed" : (a.head as string),
-          body: a.head === "mixed" ? mixedCommits().map((c) => `- ${c.subject}`).join("\n") : "",
+          body: a.head === "mixed" ? mixedList() : "",
           commits: 3,
           // sliding-underline is on origin but 2 commits behind; the others are not pushed yet.
           unpushed: a.head === "sliding-underline" ? 2 : 3,
@@ -1259,7 +1262,7 @@ export function installMockIpc() {
       case "release_draft":
         return {
           previous: "v0.3.0",
-          notes: "Changes since v0.3.0:\n\n" + mixedCommits().map((c) => `- ${c.subject}`).join("\n"),
+          notes: "Changes since v0.3.0:\n\n" + mixedList(),
           commits: mixedCommits().length,
           onRemote: false,
           remote: "origin",

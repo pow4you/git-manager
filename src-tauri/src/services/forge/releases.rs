@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
-use super::{Kind, NO_FORGE, bullet_list, connect, github, gitlab, repo_of};
+use super::{Kind, NO_FORGE, bullet_list, connect, github, gitlab, repo_of, subjects_in};
 
 /// One release.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -118,7 +118,7 @@ pub struct ReleaseDraft {
 /// The most commits listed in drafted notes.
 const MAX_NOTES: usize = 200;
 
-/// Draft notes for a release of `tag`: the commits since the tag before it, as a list.
+/// Draft notes for a release of `tag`: the commits since the tag before it, newest first.
 pub fn draft(ctx: &RepoCtx, tag: &str) -> Result<ReleaseDraft, String> {
     let fr = repo_of(ctx).ok_or(NO_FORGE)?;
     let target = format!("refs/tags/{tag}");
@@ -132,8 +132,7 @@ pub fn draft(ctx: &RepoCtx, tag: &str) -> Result<ReleaseDraft, String> {
         Some(p) => format!("refs/tags/{p}..{target}"),
         None => target.clone(),
     };
-    let log = ctx.run(&["log", "--no-merges", "--format=%s", &range])?;
-    let subjects: Vec<&str> = log.lines().filter(|l| !l.trim().is_empty()).collect();
+    let subjects = subjects_in(ctx, &range)?;
     let mut notes = match &previous {
         Some(p) => format!("Changes since {p}:\n\n"),
         None => String::new(),

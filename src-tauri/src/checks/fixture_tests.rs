@@ -1652,9 +1652,10 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     let d = forge::pr_draft(&f.ctx(), "mixed", "main").unwrap();
     assert_eq!((d.commits, d.unpushed, d.on_remote), (3, 3, false));
     assert_eq!(d.title, "Mixed");
+    let request_body = d.body;
     assert!(
-        d.body
-            .starts_with("- Search box using helper\n- Helper plus footer fix")
+        request_body.ends_with("\n- Helper plus footer fix\n- Search box using helper"),
+        "newest first: {request_body}"
     );
     let d = forge::pr_draft(&f.ctx(), "search", "main").unwrap();
     assert_eq!((d.commits, d.unpushed, d.on_remote), (1, 0, true));
@@ -1723,6 +1724,7 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     assert_eq!(d.previous.as_deref(), Some("v0.1"));
     assert_eq!(d.commits, 3);
     assert!(d.notes.starts_with("Changes since v0.1:\n\n- Underline tweak"), "{}", d.notes);
+    assert_eq!(d.notes, format!("Changes since v0.1:\n\n{request_body}"), "both list commits the same way");
     assert!(!d.on_remote && d.drafts);
     let new = forge::releases::NewRelease {
         tag: "v0.2".into(),
