@@ -10,6 +10,8 @@
   "withoutPush": "The {request} then shows only what {remote} has.",
   "titleField": "Title",
   "description": "Description",
+  "reviewers": "Ask for a review (from CODEOWNERS)",
+  "owns": "{n} file | {n} files",
   "asDraft": "Open as draft",
   "pushing": "Pushing {branch}",
   "opening": "Opening the {request}",

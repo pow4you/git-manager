@@ -1495,7 +1495,17 @@ export function installMockIpc() {
           unpushed: a.head === "sliding-underline" ? 2 : 3,
           onRemote: a.head === "sliding-underline",
           remote: "origin",
+          reviewers: [
+            { name: "demo-kim", team: false, files: 4 },
+            ...(gitlab ? [] : [{ name: "demo-org/frontend", team: true, files: 3 }]),
+            { name: "lea-v", team: false, files: 1 },
+          ],
         };
+      case "ask_reviewers":
+        console.info(cmd, a);
+        // `?noreview`: the forge refuses them, after the request was opened.
+        if (new URLSearchParams(location.search).has("noreview")) throw "GitHub: Reviews may only be requested from collaborators.";
+        return null;
       case "fetch_request_head":
         console.info(cmd, a);
         return "38eaa05b";

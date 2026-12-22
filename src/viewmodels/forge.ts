@@ -22,6 +22,7 @@ import type {
 } from "@/gateway/forge";
 import type { Branch } from "@/gateway/branches";
 import { forgeApi, forgeEvents } from "@/gateway/forge";
+import { errorText } from "@/format";
 import { platformApi } from "@/gateway/platform";
 import { t } from "@/i18n";
 import { checksOf as branchChecksOf, prOf } from "@/menus/forge";
@@ -300,12 +301,26 @@ export const useForgeVM = defineStore("forgeVM", () => {
     useDialogsStore().open("createPr", { branch });
   }
 
-  /** Opens the request; says so with its link, then reloads the forge. */
-  async function createPr(branch: string, base: string, title: string, body: string, draft: boolean, afterCreate: () => void) {
+  /** Opens the request and asks `reviewers`; says so with its link, then reloads the forge. */
+  async function createPr(
+    branch: string,
+    base: string,
+    { title, body, draft, reviewers }: { title: string; body: string; draft: boolean; reviewers: string[] },
+    afterCreate: () => void,
+  ) {
     const pr = await forgeApi.createPr(path(), branch, base, title, body, draft);
+    let unasked = "";
+    if (reviewers.length) {
+      try {
+        await forgeApi.askReviewers(path(), pr.number, reviewers);
+      } catch (e) {
+        unasked = errorText(e);
+      }
+    }
     afterCreate();
     notices.clearError();
     notices.say(t("operations.prOpened", { number: pr.number, title: pr.title, ...forge.words }), { url: pr.url });
+    if (unasked) notices.fail(t("operations.prNotAsked", { sign: forge.words.sign, number: pr.number, error: unasked }));
     await load();
   }
 
