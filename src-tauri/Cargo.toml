@@ -2,7 +2,7 @@
 name = "git-manager"
 # The one place the app version is set: About, the installer, the log and crash reports all read it
 # from here (tauri.conf.json has no version of its own, so Tauri falls back to this one).
-version = "0.0.41"
+version = "0.0.42"
 description = "A small desktop app for branch and history work"
 authors = ["Lea"]
 license = "MIT"
