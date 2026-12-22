@@ -4,6 +4,7 @@ import type { FileDiff, FileStatus, Hunk, Selection } from "@/api";
 import { NOT_DOWNLOADED } from "@/viewmodels/history";
 import type { Token } from "@/highlight";
 import { languageFor, tokenize } from "@/highlight";
+import { shortSha } from "@/format";
 import { t } from "@/i18n";
 import type { Ranges } from "@/inlineDiff";
 import { changedWords } from "@/inlineDiff";
@@ -174,7 +175,7 @@ function createDiff(source: () => DiffSource) {
     if (!d) return [];
     const list: DiffSectionView[] = [];
     if (readonly.value) {
-      const title = firstParent.value ? t("diff.mergeTitle", { hash: firstParent.value.slice(0, 7) }) : "";
+      const title = firstParent.value ? t("diff.mergeTitle", { hash: shortSha(firstParent.value) }) : "";
       if (d.unstaged.hunks.length) list.push({ name: "unstaged", title, hunks: d.unstaged.hunks });
       return list;
     }

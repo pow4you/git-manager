@@ -4,12 +4,12 @@ import { ClockIcon } from "@lucide/vue";
 import { computed } from "vue";
 import type { QueueItem } from "@/api";
 import { useTick } from "@/composables/useTick";
-import { formatWhen, relative } from "@/when";
+import { formatWhen, relativeTime } from "@/format";
 
 const props = defineProps<{ item: QueueItem }>();
 const tick = useTick();
 
-const text = computed(() => (tick.value, `${formatWhen(props.item.due)} (${relative(props.item.due)})`));
+const text = computed(() => (tick.value, `${formatWhen(props.item.due)} (${relativeTime(props.item.due)})`));
 </script>
 
 <template>

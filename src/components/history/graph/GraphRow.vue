@@ -24,7 +24,7 @@ import { laneColor } from "./geometry";
 import RefBubble from "./RefBubble.vue";
 import RowText from "./RowText.vue";
 import { useHistoryVM } from "@/viewmodels/history";
-import { relativeTime, shortDateTime } from "@/format";
+import { relativeTime, shortDateTime, shortSha } from "@/format";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 
@@ -74,7 +74,7 @@ function toggleFold() {
 function drag(e: PointerEvent) {
   if (isWorkTree.value || props.row.stash) return;
   const tags = reorderable.value ? ["commit", "chain"] : ["commit"];
-  startDrag(e, { tags, id: props.row.hash, label: `${props.row.hash.slice(0, 7)} ${props.row.subject}` });
+  startDrag(e, { tags, id: props.row.hash, label: `${shortSha(props.row.hash)} ${props.row.subject}` });
 }
 </script>
 
@@ -129,7 +129,7 @@ function drag(e: PointerEvent) {
       <span class="truncate">{{ row.author }}</span>
     </div>
     <div v-if="!isWorkTree && !row.stash" class="flex-none w-[var(--col-sha)] px-8 overflow-hidden font-mono text-12 whitespace-nowrap text-muted">
-      {{ row.hash.slice(0, 7) }}
+      {{ shortSha(row.hash) }}
     </div>
     <span v-else class="flex-none w-[var(--col-sha)]" />
     <div v-if="!isWorkTree" class="flex-none w-[var(--col-date)] pl-8 text-right truncate text-muted" :title="relativeTime(row.time)">

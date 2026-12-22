@@ -7,7 +7,7 @@ use tauri::{AppHandle, Emitter, Runtime, State};
 use crate::services::AppServices;
 use crate::services::repositories::{AddedRepo, CloneRequest, CreateRequest, RepoEntry};
 use crate::blocking;
-use crate::services::repositories::{cloning, hub};
+use crate::services::repositories::{cloning, details, hub};
 
 /// The saved repository list for the switcher; empty when nothing was added yet.
 #[tauri::command]
@@ -33,6 +33,18 @@ pub fn remove_repo(
     path: String,
 ) -> Result<Vec<RepoEntry>, String> {
     services.repositories()?.remove(&path)
+}
+
+/// What the switcher shows of a repository besides its name: where it is published, its owner,
+/// contributors and last change. With `pictures`, GitHub may be asked for contributors' logins.
+#[tauri::command]
+pub async fn repo_details(
+    services: State<'_, AppServices>,
+    repo: String,
+    pictures: bool,
+) -> Result<details::RepoDetails, String> {
+    let ctx = services.repo(repo);
+    blocking(move || details::details(&ctx, pictures)).await
 }
 
 /// The names of GitHub's .gitignore templates, for the New repository dialog.
@@ -214,6 +226,7 @@ mod tests {
             list_repos,
             add_repo,
             remove_repo,
+            repo_details,
             create_repo,
             remote_repos,
             clone_repo,
@@ -254,6 +267,49 @@ mod tests {
         // Accounts without a login have nothing to list, so no host is asked.
         let none = invoke(&app, "remote_repos", json!({}));
         assert_eq!(none, Ok(json!({ "repos": [], "errors": [] })));
+    }
+
+    #[test]
+    fn the_frontend_shows_the_details_of_a_repository() {
+        let r = TestRepo::new("repos-details");
+        let app = app();
+        // Without pictures, no test asks GitHub anything.
+        let ask = |path: String| {
+            invoke(&app, "repo_details", json!({ "repo": path, "pictures": false })).unwrap()
+        };
+        let committed: i64 = r.git(&["log", "-1", "--format=%ct"]).parse().unwrap();
+        let plain = ask(r.path());
+        assert_eq!(plain["forge"], json!(null));
+        assert_eq!(plain["edited"], json!(committed));
+        assert_eq!(plain["contributorCount"], json!(1));
+        assert_eq!(plain["contributors"][0]["name"], json!("Test"));
+
+        // Its remote, another author, and a file written after the last commit.
+        r.git(&["remote", "add", "origin", "https://github.com/octo/demo.git"]);
+        let author = "--author=Octo <12+octo@users.noreply.github.com>";
+        r.git(&["commit", "-q", "--allow-empty", "-m", "second", author]);
+        r.write("new file.txt", "x\n");
+        let file = std::fs::File::options()
+            .write(true)
+            .open(r.dir.join("new file.txt"))
+            .unwrap();
+        let ahead = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+        file.set_modified(ahead).unwrap();
+        let before = crate::core::repo_state::now();
+        let changed = ask(r.path());
+        assert_eq!(changed["forge"]["owner"], json!("octo"));
+        assert_eq!(changed["contributorCount"], json!(2));
+        assert!(changed["contributors"].to_string().contains(r#""login":"octo""#));
+        // Never in the future.
+        let edited = changed["edited"].as_i64().unwrap();
+        assert!((before..=before + 60).contains(&edited), "{edited}");
+
+        // A folder that is gone has nothing to show.
+        let gone = ask(r.root.join("missing").to_string_lossy().into_owned());
+        assert_eq!(
+            gone,
+            json!({ "forge": null, "contributors": [], "contributorCount": 0, "edited": null })
+        );
     }
 
     #[test]

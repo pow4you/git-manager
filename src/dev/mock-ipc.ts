@@ -503,6 +503,16 @@ export function installMockIpc() {
       case "remove_repo":
         repoList = repoList.filter((r) => r.path !== a.path);
         return repoList;
+      case "repo_details": {
+        const own = a.repo === repo.path;
+        const people = ["demo-user", "demo-work", "demo-kim"].map((login) => ({ name: login, email: `${login}@example.invalid`, login }));
+        return {
+          forge: own ? { kind: gitlab ? "gitlab" : "github", host: forgeHost, owner: "demo-user", name: "demo", remote: "origin", webUrl } : null,
+          contributors: own ? people : [{ name: "Demo User", email: "demo@example.invalid", login: null }],
+          contributorCount: own ? 7 : 1,
+          edited: own ? t0 - 26 * hour : t0 - 300,
+        };
+      }
       case "list_branches":
         if (a.repo === repo.path) {
           // With a time-boxed layout, yesterday's period branch is still open (to show Close).
@@ -950,7 +960,9 @@ export function installMockIpc() {
         const o = a.options as { message?: string; noBranching?: boolean; protected?: boolean; startFrom?: string | null; oneCommit?: boolean };
         if (o.oneCommit) {
           // What is staged, as one commit: the readme removal in the demo data.
-          const typed = (o.message ?? "").split("\n")[0].trim();
+          const [first, ...more] = (o.message ?? "").split("\n");
+          const typed = first.trim();
+          const description = more.join("\n").trim();
           const elsewhere = o.protected && !o.noBranching;
           const name = branchName(a.repo as string, typed || "Remove readme.md");
           const lanes = [{ branch: "main", kind: "current", start: null as string | null, parent: null, reason: "" }];
@@ -958,7 +970,7 @@ export function installMockIpc() {
           return {
             staged: true,
             units: splitUnits.filter((u) => u.id === "u-readme"),
-            commits: [{ ...planMessage(["u-readme"]), ...(typed && { summary: typed }), units: ["u-readme"], lane: elsewhere ? 1 : 0 }],
+            commits: [{ ...planMessage(["u-readme"]), ...(typed && { summary: typed }), ...((typed || description) && { description }), units: ["u-readme"], lane: elsewhere ? 1 : 0 }],
             lanes,
             direct: !elsewhere,
             headTime: Math.floor(Date.now() / 1000) - 3 * 86_400,
@@ -1336,6 +1348,8 @@ export function installMockIpc() {
         return resolve(a.repo as string);
       case "test_ide":
       case "open_in_ide":
+      case "open_in_terminal":
+      case "open_folder":
         console.info(cmd, a);
         return null;
       case "remove_lock":

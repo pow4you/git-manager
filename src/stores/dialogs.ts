@@ -32,7 +32,8 @@ export interface DialogPayloads {
   cleanup: {};
   /** `base` null: since the branch left the default branch; a revision: from there. */
   reshape: { base: string | null; preset: ReshapePreset | null };
-  resplit: { branch: string; base?: string | null; moveOff?: boolean; intoChildren?: boolean };
+  /** The board opens unsorted; `sorted`: with the suggested branches, asked for by what opened it. */
+  resplit: { branch: string; base?: string | null; moveOff?: boolean; intoChildren?: boolean; sorted?: boolean };
   review: { plan: CommitPlan };
   schedule: { mode: "push" | "drip" | "commit"; branch: string; message?: string };
   redate: { branch: string };

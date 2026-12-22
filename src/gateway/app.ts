@@ -192,8 +192,10 @@ export const appApi = {
   reportContext: (logLines: number) => invoke<ReportContext>("report_context", { logLines }),
   sendFeedback: (login: string, title: string, body: string) =>
     invoke<SentReport>("send_feedback", { login, title, body }),
-  openInIde: (repo: string, file?: string, line?: number) =>
-    invoke<null>("open_in_ide", { repo, file: file ?? null, line: line ?? null }),
+  /** `path`: a repository's folder or a file in one; the backend finds the repository and its IDE. */
+  openInIde: (path: string, line?: number) => invoke<null>("open_in_ide", { path, line: line ?? null }),
+  openInTerminal: (path: string) => invoke<null>("open_in_terminal", { path }),
+  openFolder: (path: string) => invoke<null>("open_folder", { path }),
   /** Gives the native title bar these colors (Windows 11; ignored elsewhere). */
   setTitleBarColor: (background: string, text: string) => invoke<void>("set_title_bar_color", { background, text }),
 };

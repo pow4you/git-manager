@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Box: the dates, weekdays and hours of a spread window (see spread.ts).
+import { weekdayName } from "@/format";
 import { t } from "@/i18n";
-import { DAY_ORDER, DAYS, type SpreadWindow } from "@/spread";
+import { DAY_ORDER, type SpreadWindow } from "@/spread";
 
 defineProps<{ disabled?: boolean }>();
 
@@ -16,7 +17,7 @@ const win = defineModel<SpreadWindow>({ required: true });
     <label :class="LABEL">{{ t("dialogs.spread.to") }} <input v-model="win.toDate" type="date" :class="INPUT" :disabled="disabled" /></label>
     <span class="inline-flex gap-5">
       <label v-for="d in DAY_ORDER" :key="d" :class="[LABEL, 'text-12']"
-        ><input v-model="win.weekdays[d]" type="checkbox" :class="INPUT" :disabled="disabled" />{{ t(`time.dayNames.${DAYS[d]}`) }}</label
+        ><input v-model="win.weekdays[d]" type="checkbox" :class="INPUT" :disabled="disabled" />{{ weekdayName(d) }}</label
       >
     </span>
     <label :class="LABEL">{{ t("dialogs.spread.between") }} <input v-model.number="win.hourFrom" type="number" min="0" max="23" class="w-[3.25rem]" :class="INPUT" :disabled="disabled" />:00</label>

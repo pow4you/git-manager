@@ -10,6 +10,6 @@ The uncommitted changes, and turning them into commits.
 | `facts.rs` | What changed inside a definition. |
 | `engine/` | The commit engine behind Suggest and Suggest split: units, renames, evidence, split, placement, messages, execute. |
 
-**One writer for commit messages.** `engine/messages.rs` writes every suggested message: Suggest, Commit with an empty summary, and the split sheet. A new place that needs one calls it too, it never builds its own text. (Merge commits have git's own wording, in `rewrite/merge.rs`.)
+**One writer for commit messages.** `engine/messages.rs` writes every suggested message: Suggest, the split sheet, and any commit without a summary (Commit, Later, Confirm in the sheet). What was typed stays: with only a description typed, only the summary is written (`complete`). A new place that needs one calls it too, it never builds its own text. (Merge commits have git's own wording, in `rewrite/merge.rs`.)
 
 Status: done. Its commands are in `commands/changes.rs`, the frontend's side is `src/viewmodels/changes.ts`.

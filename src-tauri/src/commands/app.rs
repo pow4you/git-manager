@@ -4,7 +4,7 @@ use tauri::{AppHandle, Runtime, State};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::services::AppServices;
-use crate::services::app::{AboutInfo, feedback, ide, settings, titlebar, updates};
+use crate::services::app::{AboutInfo, feedback, ide, open, settings, titlebar, updates};
 use crate::blocking;
 use crate::core::{git, logging, redact};
 
@@ -43,16 +43,27 @@ pub async fn resolve_ide(
     blocking(move || Ok(app.ide_of(&repo))).await
 }
 
-/// Open the repository, or a file in it at `line`, in the IDE resolved for it.
+/// Open a repository's folder, or a file in one at `line`, in the IDE resolved for it.
 #[tauri::command]
 pub async fn open_in_ide(
     services: State<'_, AppServices>,
-    repo: String,
-    file: Option<String>,
+    path: String,
     line: Option<u32>,
 ) -> Result<(), String> {
     let app = services.app()?;
-    blocking(move || app.open_in_ide(&repo, file.as_deref(), line)).await
+    blocking(move || app.open_in_ide(&path, line)).await
+}
+
+/// Open a terminal in a folder, or in the folder a file is in.
+#[tauri::command]
+pub async fn open_in_terminal(path: String) -> Result<(), String> {
+    blocking(move || open::terminal(&path)).await
+}
+
+/// Show a folder in the file manager, or a file selected in its folder.
+#[tauri::command]
+pub async fn open_folder(path: String) -> Result<(), String> {
+    blocking(move || open::folder(&path)).await
 }
 
 /// Open the repo with a choice that is not saved yet (the Test button in Settings).
@@ -181,6 +192,8 @@ mod tests {
             detect_ides,
             resolve_ide,
             open_in_ide,
+            open_in_terminal,
+            open_folder,
             test_ide,
             about_info,
             update_status,
@@ -241,8 +254,21 @@ mod tests {
             (&json!("repo"), &choice)
         );
         invoke(&app, "test_ide", json!({ "repo": repo, "choice": choice })).unwrap_err();
-        let args = json!({ "repo": repo, "file": "a.txt", "line": 1 });
-        invoke(&app, "open_in_ide", args).unwrap_err();
+        // The path alone is enough to find the repository and its IDE.
+        let file = format!("{repo}/a.txt");
+        let refused = invoke(&app, "open_in_ide", json!({ "path": file, "line": 1 })).unwrap_err();
+        assert!(refused.to_string().contains("no-such-ide"), "{refused}");
+    }
+
+    #[test]
+    fn nothing_opens_for_a_path_that_is_gone() {
+        let r = TestRepo::new("app-open");
+        let app = app();
+        let args = json!({ "path": format!("{}/no-such-file.txt", r.path()) });
+        for command in ["open_in_terminal", "open_folder"] {
+            let refused = invoke(&app, command, args.clone()).unwrap_err();
+            assert!(refused.to_string().contains("does not exist"), "{refused}");
+        }
     }
 
     #[test]

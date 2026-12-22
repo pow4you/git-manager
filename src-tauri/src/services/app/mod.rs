@@ -4,6 +4,7 @@
 
 pub mod feedback;
 pub mod ide;
+pub mod open;
 pub mod settings;
 pub mod titlebar;
 pub mod updates;
@@ -81,18 +82,16 @@ impl Application {
         )
     }
 
-    /// Open the repository, or a file in it at `line`, in the IDE resolved for it.
-    pub fn open_in_ide(
-        &self,
-        repo: &str,
-        file: Option<&str>,
-        line: Option<u32>,
-    ) -> Result<(), String> {
+    /// Open a repository's folder, or a file in one at `line`, in the IDE resolved for that
+    /// repository.
+    pub fn open_in_ide(&self, path: &str, line: Option<u32>) -> Result<(), String> {
+        let project = ide::project_of(Path::new(path)).to_string_lossy();
+        let file = (Path::new(path) != Path::new(&*project)).then_some(path);
         let choice = self
-            .ide_of(repo)
+            .ide_of(&project)
             .choice
             .ok_or("No IDE found. Choose one in Settings, or set a custom command.")?;
-        ide::open(&choice, repo, file, line)
+        ide::open(&choice, &project, file, line)
     }
 
     /// What Settings › About shows, for this version of the app.

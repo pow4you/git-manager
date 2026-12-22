@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 
+use crate::core::git;
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::{ensure_idle, now};
 use crate::core::store::repo_key;
@@ -174,7 +175,7 @@ pub fn create(ctx: &RepoCtx, name: &str, target: &str, message: &str) -> Result<
     }
     Ok(format!(
         "Tagged {} as {name}.",
-        &commit[..commit.len().min(7)]
+        git::short_sha(&commit)
     ))
 }
 

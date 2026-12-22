@@ -15,6 +15,7 @@ import DialogField from "../shared/DialogField.vue";
 import DialogInput from "../shared/DialogInput.vue";
 import DialogTextarea from "../shared/DialogTextarea.vue";
 import FieldHint from "../shared/FieldHint.vue";
+import KeptNote from "../shared/KeptNote.vue";
 import { provideTag } from "./tag";
 
 const props = defineProps<{ request: DialogRequest<"tag"> }>();
@@ -26,6 +27,7 @@ const message = computed({ get: () => tag.message, set: (v: string) => tag.editM
   <DialogShell :title="t('dialogs.tag.title')" :busy="tag.busy" :error="tag.error" @close="tag.close">
     <form id="tag-form" @submit.prevent="tag.submit">
       <p class="text-muted">{{ t("dialogs.tag.explained", { commit: tag.label }) }}</p>
+      <KeptNote v-if="tag.restored" class="mb-8" :busy="tag.busy" @reset="tag.startOver" />
       <DialogField :label="t('dialogs.tag.name')">
         <DialogInput v-model="tag.name" autoselect spellcheck="false" :placeholder="t('dialogs.tag.namePlaceholder')" :disabled="tag.busy" />
         <FieldHint v-if="tag.nameProblem" problem>{{ tag.nameProblem }}</FieldHint>

@@ -6,7 +6,7 @@
 import { ClockIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
-import { formatWhen } from "@/when";
+import { formatWhen, shortSha } from "@/format";
 import { DialogTitle } from "reka-ui";
 import Button from "@/components/ui/Button.vue";
 import Select from "@/components/ui/Select.vue";
@@ -75,7 +75,7 @@ const CELL = "py-5 px-8 border-b border-border";
               <tr v-for="(c, i) in s.source?.commits ?? []" :key="c.hash">
                 <td class="text-muted" :class="CELL">{{ i + 1 }}</td>
                 <td class="max-w-[20rem] truncate" :class="CELL">
-                  <span class="font-mono text-12 text-muted">{{ c.hash.slice(0, 7) }}</span> {{ c.subject }}
+                  <span class="font-mono text-12 text-muted">{{ shortSha(c.hash) }}</span> {{ c.subject }}
                 </td>
                 <td class="whitespace-nowrap" :class="CELL">{{ s.dues[i] ? formatWhen(s.dues[i]) : "" }}</td>
               </tr>

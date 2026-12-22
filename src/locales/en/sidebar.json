@@ -34,7 +34,7 @@
     "merges": "No open merge requests.",
     "pipelines": "No runs on these branches yet.",
     "releases": "No releases.",
-    "archive": "Deleted branches and dropped stashes show up here.",
+    "archive": "Deleted branches and stashes show up here.",
     "tags": "No tags."
   },
   "newBranch": "New branch",
@@ -133,7 +133,7 @@
     "forgetMessage": "It leaves the Archive. Its commits are gone once git cleans up, unless something else has them.",
     "branchTitle": "{name}, deleted {when}. Tip: {subject}",
     "remoteTitle": "{name}, deleted from the remote {when}. Tip: {subject}",
-    "stashTitle": "Stash \"{name}\", dropped {when}",
+    "stashTitle": "Stash \"{name}\", deleted {when}",
     "detachedTitle": "{name}: commits left on a detached HEAD, {when}. Tip: {subject}"
   },
   "newWorktree": "New worktree",

@@ -11,8 +11,9 @@ const r = useResplit();
 const n = computed(() => r.filled.length);
 const label = computed(() => {
   if (r.busy) return t("dialogs.resplit.creating");
-  if (r.asChildren && r.canChildren) return t("dialogs.resplit.createUnder", { n: n.value, branch: r.branch }, n.value);
-  if (r.moveOffSource && r.canMoveOff) return t("dialogs.resplit.createMoveOff", { n: n.value, branch: r.branch }, n.value);
+  if (!n.value) return t("dialogs.resplit.createNone");
+  if (r.nesting) return t("dialogs.resplit.createUnder", { n: n.value, branch: r.branch }, n.value);
+  if (r.moving) return t("dialogs.resplit.createMoveOff", { n: n.value, branch: r.branch }, n.value);
   if (r.mergeAfter && r.canMerge) return t("dialogs.resplit.createMerge", { n: n.value, target: r.mergeTarget ?? "" }, n.value);
   return t("dialogs.resplit.create", n.value);
 });

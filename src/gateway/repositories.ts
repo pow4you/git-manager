@@ -1,10 +1,30 @@
 // Gateway: Repository list, new, clone and publish.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { ForgeRepo } from "./forge";
 
 export interface RepoEntry {
   path: string;
   name: string;
+}
+
+/** Someone with commits in a repository. */
+export interface Contributor {
+  name: string;
+  email: string;
+  /** GitHub login, for the picture, when it is known. */
+  login: string | null;
+}
+
+/** What the repository picker shows of a repository besides its name (`details::RepoDetails`). */
+export interface RepoDetails {
+  /** Where it is published; null when it is not. */
+  forge: ForgeRepo | null;
+  /** The three with the most commits. */
+  contributors: Contributor[];
+  contributorCount: number;
+  /** The newest commit or uncommitted change, in unix seconds. */
+  edited: number | null;
 }
 
 export interface AddedRepo {
@@ -104,6 +124,8 @@ export const repositoriesApi = {
   listRepos: () => invoke<RepoEntry[]>("list_repos"),
   addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
   removeRepo: (path: string) => invoke<RepoEntry[]>("remove_repo", { path }),
+  /** With `pictures`, GitHub may be asked for contributors' logins. */
+  repoDetails: (repo: string, pictures: boolean) => invoke<RepoDetails>("repo_details", { repo, pictures }),
   gitignoreTemplates: () => invoke<string[]>("gitignore_templates"),
   createRepo: (parent: string, name: string, gitignore: string | null, readme: boolean, profile: string | null) =>
     invoke<AddedRepo>("create_repo", { parent, name, gitignore, readme, profile }),

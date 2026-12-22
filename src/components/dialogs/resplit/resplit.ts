@@ -9,7 +9,7 @@ import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 import { useChangesVM } from "@/viewmodels/changes";
 import { useBranchesVM } from "@/viewmodels/branches";
-import { errorText } from "@/format";
+import { errorText, shortSha } from "@/format";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 
@@ -27,7 +27,8 @@ export type MoveTarget = number | "out" | "new";
 
 /**
  * Resplit a branch into new branches: a board with a column per new branch and one for the
- * commits left out, checked as it changes; what happens to the source branch; and Create.
+ * commits left out, checked as it changes; what happens to the source branch; and Create. It opens
+ * with every commit left out: sorting them is up to the user, or to Suggest branches.
  */
 function create(request: DialogRequest<"resplit">) {
   const repoPath = useRepositoriesVM().current?.path ?? "";
@@ -53,12 +54,13 @@ function create(request: DialogRequest<"resplit">) {
   const loading = ref(true);
   const { busy, error, run } = dialogTask();
   const deleteSource = ref(false);
-  /** Move the commits off the source branch: it goes back to where it left the base. Starts
-   * ticked for commits that landed on a protected branch. */
+  /** Move the commits off the source branch: it goes back to where it left the base. Asked for
+   * from the start for commits that landed on a protected branch; see `moving`. */
   const moveOffSource = ref(!!request.moveOff);
   /** Merge each new branch into the default branch afterwards. */
   const mergeAfter = ref(false);
-  /** The new branches become child branches of this one, which is rebuilt as a merge of each. */
+  /** The new branches become child branches of this one, which is rebuilt as a merge of each;
+   * see `nesting`. */
   const asChildren = ref(!!request.intoChildren);
   const mergeTarget = computed(() => {
     const d = mergeInto.value ?? info.value.defaultBranch;
@@ -105,9 +107,8 @@ function create(request: DialogRequest<"resplit">) {
       const s = await useRewriteVM().loadResplit(repoPath, branch, base);
       source.value = s;
       baseRef.value = s.baseRef;
-      onePerCommit();
-      // The board opens with the suggested grouping; "One branch per commit" undoes it.
-      if (s.commits.length > 1) await suggestBranches();
+      columns.value = [];
+      if (request.sorted) await suggestBranches();
     } catch (e) {
       error.value = errorText(e);
     } finally {
@@ -194,6 +195,12 @@ function create(request: DialogRequest<"resplit">) {
     () => {
       clearTimeout(timer);
       if (!source.value || !baseRef.value) return;
+      if (!filled.value.length) {
+        token.begin();
+        previews.value = new Map();
+        checking.value = false;
+        return;
+      }
       checking.value = true;
       timer = setTimeout(async () => {
         const mine = token.begin();
@@ -223,14 +230,11 @@ function create(request: DialogRequest<"resplit">) {
     () => !!source.value && !source.value.checkedOut && unassigned.value.length === 0 && !moveOffSource.value && !asChildren.value,
   );
   const canChildren = computed(() => !!source.value && unassigned.value.length === 0);
-  watch(canChildren, (ok) => {
-    if (!ok) asChildren.value = false;
-  });
+  /** Both need every commit on a branch. Asked for earlier, they wait until that is so. */
+  const nesting = computed({ get: () => asChildren.value && canChildren.value, set: (on) => (asChildren.value = on) });
+  const moving = computed({ get: () => moveOffSource.value && canMoveOff.value, set: (on) => (moveOffSource.value = on) });
   watch(asChildren, (on) => {
-    if (on) {
-      moveOffSource.value = false;
-      mergeAfter.value = false;
-    }
+    if (on) moveOffSource.value = false;
   });
   const theBase = () => baseRef.value ?? t("dialogs.resplit.theBase");
   const childrenTitle = computed(() =>
@@ -249,7 +253,7 @@ function create(request: DialogRequest<"resplit">) {
     const s = source.value;
     const parts = [
       s
-        ? t("dialogs.resplit.moveOffBackAt", { branch, base: theBase(), hash: s.base.slice(0, 8), subject: s.baseSubject })
+        ? t("dialogs.resplit.moveOffBackAt", { branch, base: theBase(), hash: shortSha(s.base), subject: s.baseSubject })
         : t("dialogs.resplit.moveOffBack", { branch, base: theBase() }),
     ];
     if (s?.checkedOut) parts.push(t("dialogs.resplit.moveOffFiles"));
@@ -257,7 +261,7 @@ function create(request: DialogRequest<"resplit">) {
     return parts.join(" ");
   });
   // Merging the branches back into the branch they are moved off would undo the move.
-  const canMerge = computed(() => !!mergeTarget.value && !asChildren.value && !(moveOffSource.value && mergeTarget.value === branch));
+  const canMerge = computed(() => !!mergeTarget.value && !nesting.value && !(moving.value && mergeTarget.value === branch));
   watch(canMerge, (ok) => {
     if (!ok) mergeAfter.value = false;
   });
@@ -279,10 +283,10 @@ function create(request: DialogRequest<"resplit">) {
         base,
         s.base,
         filled.value.map((c) => ({ name: c.name.trim(), commits: c.commits })),
-        deleteSource.value && !asChildren.value,
+        deleteSource.value,
         mergeAfter.value && canMerge.value ? mergeTarget.value : null,
-        moveOffSource.value && canMoveOff.value,
-        asChildren.value && canChildren.value,
+        moving.value,
+        nesting.value,
       );
       created(msg);
     });
@@ -299,9 +303,9 @@ function create(request: DialogRequest<"resplit">) {
     busy,
     error,
     deleteSource,
-    moveOffSource,
+    moving,
     mergeAfter,
-    asChildren,
+    nesting,
     mergeTarget,
     mergeTitle,
     baseOptions,

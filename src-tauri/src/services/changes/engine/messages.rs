@@ -1,5 +1,5 @@
 //! The one place that writes commit messages. [`message`] is behind Suggest, the split sheet and
-//! Commit with an empty summary, so the same changes always get the same text.
+//! every commit without a summary, so the same changes always get the same text.
 //!
 //! The summary says what the commit is about: dependency updates, moves, renames, "Add X and use it
 //! in Y", formatting and comments, and otherwise what happened to the files. The description has a
@@ -29,6 +29,34 @@ pub struct Suggestion {
     pub summary: String,
     /// The description; may be empty.
     pub description: String,
+}
+
+impl Suggestion {
+    /// As git takes it: the summary, a blank line, the description.
+    pub fn text(&self) -> String {
+        if self.description.is_empty() {
+            self.summary.clone()
+        } else {
+            format!("{}\n\n{}", self.summary, self.description)
+        }
+    }
+}
+
+/// The first line of a typed message is empty: nothing was typed, or only a description.
+pub fn lacks_summary(typed: &str) -> bool {
+    typed.lines().next().is_none_or(|l| l.trim().is_empty())
+}
+
+/// The message a commit gets: what was typed stays, and a missing summary comes from `written`.
+/// Its description comes along only when none was typed either.
+pub fn complete(typed: &str, written: Suggestion) -> Suggestion {
+    let (summary, description) = typed.split_once('\n').unwrap_or((typed, ""));
+    let (summary, description) = (summary.trim(), description.trim());
+    match (summary.is_empty(), description.is_empty()) {
+        (true, true) => written,
+        (true, false) => Suggestion { summary: written.summary, description: description.into() },
+        (false, _) => Suggestion { summary: summary.into(), description: description.into() },
+    }
 }
 
 /// What a commit does to one file, the input of the templates.

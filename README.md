@@ -9,7 +9,7 @@ Git Manager keeps the calm, plain-language feel of a simple Git GUI, but goes fu
 ## Highlights
 
 - **A graph you can read.** Fork-style lanes in the colours of Vienna's U-Bahn and S-Bahn lines, with the default branch held in the first column. Branch labels, stash rows, folded merges, author pictures, and hover highlighting make it easier to follow where work came from.
-- **Split changes by what they do.** Suggest split cuts staged or uncommitted changes into blocks at function, method, component, CSS-rule and similar boundaries, then groups blocks using evidence from the syntax tree: names added and used, renames, tests calling changed code, moved lines, and manifest/lockfile pairs.
+- **Split changes by what they do.** The split button cuts staged or uncommitted changes into blocks at function, method, component, CSS-rule and similar boundaries, then groups blocks using evidence from the syntax tree: names added and used, renames, tests calling changed code, moved lines, and manifest/lockfile pairs.
 - **Put commits on the branches they belong on.** Parent branches can model epics, features and deeper structures. Git Manager can suggest child or sibling branches for new commits, keep protected branches clean, and rebuild an existing branch as one merge commit per child branch.
 - **Resplit existing history.** Drag commits into columns to create new branches from one messy branch. Dependencies and conflicts are checked before anything is written.
 - **Reshape without memorising rebase.** Reorder, reword, squash, split or drop commits from the current branch, with the underlying Git command shown before you run an operation.

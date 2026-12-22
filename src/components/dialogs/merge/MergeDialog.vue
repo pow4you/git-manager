@@ -16,6 +16,7 @@ import ConflictFiles from "../shared/ConflictFiles.vue";
 import DialogField from "../shared/DialogField.vue";
 import DialogTextarea from "../shared/DialogTextarea.vue";
 import HeadSelect from "../shared/HeadSelect.vue";
+import KeptNote from "../shared/KeptNote.vue";
 import { provideMerge } from "./merge";
 import { useAppVM } from "@/viewmodels/app";
 
@@ -61,8 +62,9 @@ const conflictMessage = computed(() => {
     <template v-if="!m.loading && m.preview">
       <ConflictFiles v-if="m.preview.conflicts.length" :message="conflictMessage" :files="m.preview.conflicts" />
       <template v-if="!m.preview.alreadyMerged">
+        <KeptNote v-if="m.restored" class="mt-8" :busy="m.busy" @reset="m.startOver" />
         <DialogField class="mt-8 mb-0" :label="t('dialogs.merge.message')">
-          <DialogTextarea v-model="m.message" rows="3" :disabled="m.busy" @input="m.touched = true" />
+          <DialogTextarea v-model="m.message" rows="3" :placeholder="m.preview.message" :disabled="m.busy" @input="m.touched = true" />
         </DialogField>
         <p class="mt-8 mx-0 mb-0 font-mono text-12 text-muted truncate" :title="m.command">{{ m.command }}</p>
       </template>
@@ -83,7 +85,7 @@ const conflictMessage = computed(() => {
       <Button
         v-else
         variant="primary"
-        :disabled="m.busy || m.loading || !m.preview || m.preview.alreadyMerged || !m.message.trim()"
+        :disabled="m.busy || m.loading || !m.preview || m.preview.alreadyMerged"
         @click="m.merge()"
       >
         <GitMergeIcon :size="14" aria-hidden="true" />
