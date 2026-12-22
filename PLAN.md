@@ -1077,8 +1077,10 @@ Built 2026-12-22 on branch `M44`:
 
 From M18.
 
-1. "Commit later" queues the reviewed plan, not only what is staged with the typed message.
-2. The resplit board writes through the executor (`execute.rs`) instead of `resplit::create`, so there is one writer and one undo path.
+1. "Commit later" queues the reviewed plan, not only what is staged with the typed message. **Done 2026-12-22**: Later on the review sheet queues its commits, branches, merges back and staggered dates; Later under the commit box queues the one commit Commit would make. The commits are written when they are queued and placed when they are due, and an item is refused when a branch moved, or when files whose changes would leave the work tree were edited meanwhile. Items queued before still run. Undo knows a queued commit now; before, it did not.
+2. The resplit board writes through the executor (`execute.rs`) instead of `resplit::create`, so there is one writer and one undo path. **Done 2026-12-22**: `resplit.rs` only loads and checks the board; `execute::land` moves the refs for Confirm, queued plans and the board. One change: when the checked-out target of "merge into" cannot move, nothing is created, where the branches used to stay.
+
+Found on the way and fixed: when a plan sent every change to two or more other branches, Undo deleted the branches and did not bring the changes back to the files; and queued commits had the icon of a push. Not covered: the commit check (M42) does not run for Later, as before. Not tried in the desktop app with the system's scheduler.
 
 ### M47: the analysis cycle: static and dynamic
 

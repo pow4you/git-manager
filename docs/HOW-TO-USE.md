@@ -111,7 +111,7 @@ When some matches are older than the loaded history, the bar shows "N older": cl
 3. **Hunk checkbox.** Stages or unstages the whole hunk.
 4. **Line checkbox.** Click a line, or drag over several, to stage only those lines.
 5. **Summary and Suggest.** The summary is optional everywhere: without one, Commit, Later and the review write it from the changes. A description you typed stays below it. Suggest reads the staged diff and writes a summary and a description ("Add highlightMatch to search.ts"). It only fills fields that are empty or still hold its last suggestion.
-6. **Commit** commits what is staged, as you selected it, as one commit with `git commit` (hooks included). Only its branch is picked: when it belongs on another branch (a child it builds on, or a new branch off a protected or busy branch), the button names it, and that branch is checked out afterwards. **Later...** commits what is staged now at a time you choose (see [Queue](#scheduling-pushes)).
+6. **Commit** commits what is staged, as you selected it, as one commit with `git commit` (hooks included). Only its branch is picked: when it belongs on another branch (a child it builds on, or a new branch off a protected or busy branch), the button names it, and that branch is checked out afterwards. **Later** commits what is staged now at a time you choose (see [Queue](#scheduling-pushes)).
 
 ## Reviewing the commits
 
@@ -130,6 +130,7 @@ Below the lanes:
 - **Everything on main** turns branching off for this commit.
 - **Stagger dates** spreads the author and commit dates over a window of dates, weekdays and hours, as Spread commit dates does, never before the current commit or in the future. Each commit shows its date.
 - A block that uses a name its commit will not have (added later, left uncommitted, or on another branch) is marked, and Confirm waits until it is moved; **Reorder commits** fixes the order, **Confirm anyway** writes it as it is.
+- **Later** queues the commits and branches as they are on the sheet for a time you choose (see [Queue](#scheduling-pushes)). When some of them leave your files for another branch, do not edit those files or stage anything until then; otherwise the item stops with the reason and nothing is changed.
 
 While a commit is split during Reshape, every commit stays on the branch being reshaped.
 
