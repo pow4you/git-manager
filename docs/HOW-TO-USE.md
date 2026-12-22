@@ -145,6 +145,7 @@ While a commit is split during Reshape, every commit stays on the branch being r
 5. **Move to branch...** takes the commit off the current branch and puts it on another. Only for commits of the current branch that the default branch does not have yet.
 6. **Copy to branch...** cherry-picks it onto another branch, in memory when that branch is not checked out.
 7. **Copy SHA**: the short or the full id.
+8. **Run a command here** tests or builds the commit in a folder of its own, so your files stay as they are. Type the command as in a terminal, with the installation the first time (`npm ci && npm test`); the folder keeps what is installed. With `{test}` in the command it runs once for each test file (`node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=lcov.info {test}`), and the review then keeps a changed test with the code it runs.
 
 The groups always come in the same order: reset and check out; reshape (reorder, reword, squash, drop) and revert; branches; delete; copy; links (copy or open the commit on GitHub); folding. In the menu, Up and Down move between items, Left and Right between chips, Right opens a submenu and Left closes it, Enter runs, Escape closes.
 

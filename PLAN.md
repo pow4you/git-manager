@@ -1096,6 +1096,63 @@ Decided 2026-12-19: before any model, the commit engine's own analysis gets bett
 5. Dynamic analysis: run the repository's test or build command on a commit in a managed worktree, without touching the work tree. That runner is reused by M51. Coverage, where the project produces it, links a test to the code it runs, as a strong link between test and code blocks.
 6. The same evidence serves absorb (M49), and is what the models in M53 would later be given.
 
+**Built 2026-12-22 on branch `M47`.** What each step came to:
+
+1. **Done.** `scripts/split-eval` (`checks/split_eval.rs`, `engine/trial.rs`) takes runs of 2 to 4 real commits in a row, squashes each, splits it again and compares. The fixed set is pinned to commits: this repository, card, PawPassport, prideflag, animalcert-dev, and ripgrep, click, pinia and fzf. A run takes about 50 seconds and only reads. The score is B-cubed F1 over the blocks (kept together and kept apart weigh the same), averaged over the repositories, where one with fewer than 20 runs counts less. Every other run is held back, to see whether a rule only fits the runs it was made on. Per rule it prints how many links it made, how many joined blocks of one real commit, and what the score loses without the rule; `--wrong <rule>` lists its wrong links. Order and branch are printed next to the score, not in it: real commits that do not depend on each other have no order to find, so order comes out near chance.
+2. **Done**, scores below. Each kept rule has a fixture test.
+3. **Done**, except return values and parameters as facts, see below. Names bound inside a function, by the grammar's `locals.scm`, no longer link to definitions elsewhere. Imports in JavaScript, TypeScript, Vue, Python and Rust are resolved to the files they load, through files that pass names on (`services/changes/imports.rs`). A renamed file goes with the imports that follow it.
+4. **Done.** `engine/together.rs` reads the last 1,000 commits once per repository, then only new ones. Commits with more than 30 files do not count. A file that changed with another in at least half of its commits, three times or more, is a weak link: it places a block nothing else places, and never joins two commits.
+5. **Done.** `services/runs/` checks a commit out in one managed worktree per repository, in the app's cache folder, runs the command there and passes its output on; it can be stopped. In the commit menu: "Run a command here". With `{test}` in the command it runs once per test file, and an LCOV file it writes is kept as the definitions that test runs. The split links a changed test to the changed code it runs when no name links it to any, and when that is at most three blocks.
+6. **Ready.** Links are made in `evidence::edges` and `together::weak` from the blocks alone, not from the split, so absorb (M49) and the models (M53) can ask for them. M51 can call `runs::run`; it runs one command per repository at a time, so running a stack in parallel needs more than one folder.
+
+| Engine | Score | First half | Held back |
+|---|---|---|---|
+| Everything in one commit | 68.2 | | |
+| One commit per file | 65.9 | | |
+| One commit per folder | 71.2 | | |
+| Before M47 | 66.8 | 66.8 | 66.8 |
+| + removed and new uses, styles with their markup, nearest change in the file | 69.1 | 68.5 | 69.5 |
+| + a commit that uses exactly one other joins it; history; tests by the name of their file | 71.4 | | |
+| + scopes and imports | 71.5 | | |
+| + keys with the code that reads them, paths of renamed files | **71.6** | 71.2 | 72.0 |
+
+Per rule: how many of its links join blocks of one real commit, and what the score loses without it, before M47 and now.
+
+| Rule | Right before | Worth before | Right now | Worth now |
+|---|---|---|---|---|
+| Helpers with everything that uses them | | 4.1 | | 6.5 |
+| Same file | | 4.3 | | 2.9 |
+| Names one block adds | 97.4 % | 2.5 | 97.3 % | 2.0 |
+| History | | | | 1.6 |
+| Formatting, comments and docs each together | 71.8 % | 1.7 | 71.8 % | 1.4 |
+| New uses of a changed definition | | | 92.9 % | 0.9 |
+| Nearest change in the file | | | | 0.8 |
+| A commit that uses exactly one other joins it | | 0.1 | | 0.5 |
+| Tests | 61.7 % | 0.7 | 61.7 % | 0.4 |
+| Moved lines | 81.5 % | 0.2 | 81.7 % | 0.4 |
+| Call sites of a changed signature | 95.7 % | 0.2 | 96.4 % | 0.3 |
+| Removed definitions with their uses | | | 97.5 % | 0.3 |
+| The only change in a folder | | 1.4 | | 0.3 |
+| Tests by the name of their file | | | | 0.3 |
+| Styles with their markup | | | 93.9 % | 0.2 |
+| Keys with the code that reads them | | | 91.3 % | 0.2 |
+| The same rename | | 0.1 | 98.1 % | 0.1 |
+| Lock files | 55.7 % | 0.4 | 55.7 % | -0.1 |
+| Import lines | 98.7 % | -0.4 | 98.7 % | -0.2 |
+
+Import lines and lock files stay although they cost a little: without them a commit would not build on its own.
+
+Tried and dropped: tests linking only by a new use (62 to 81 % of its links right, score 0.05 lower); moves that ignore lines found in more than two blocks (81 to 88 % right, 0.04 lower); a looser limit for history (same score, held-back half 0.6 lower).
+
+How to read it: 71.6 is only just above one commit per folder, and a real history is not the one right split. Most links counted as wrong are real dependencies between two commits somebody made separately.
+
+Left, with the reason:
+- Return values and parameters as facts of their own (from the prototype note in step 3): they change what messages say, not how changes are split, and this evaluation cannot score messages.
+- Coverage has no score: the evaluation would have to install and test every past commit. It has fixture tests only. Neither do renamed files: the sampled runs hold about three, none with a changed import.
+- Docs and comments stay in commits of their own (decided in M15). Joining them with the code would raise the score; that is a decision, not a measurement.
+- "Run a command here" was checked with tests on real repositories and in the mock UI, not in the built app.
+- Closing the app while a command runs leaves the command running until it ends by itself; Stop ends it with everything it started.
+
 ### M48: recovery timeline
 
 From M31, unchanged in substance.
