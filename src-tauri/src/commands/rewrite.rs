@@ -6,7 +6,7 @@ use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
 use crate::services::rewrite::radar::Radar;
-use crate::services::rewrite::{commits, merge, precheck, radar, redate, reshape, resplit};
+use crate::services::rewrite::{commits, merge, patches, precheck, radar, redate, reshape, resplit};
 
 /// The commits of the checked-out branch since `base`, for the Reshape (interactive rebase)
 /// board.
@@ -45,6 +45,16 @@ pub async fn check_reshape(
 ) -> Result<Option<precheck::StepConflict>, String> {
     let ctx = services.repo(repo);
     blocking(move || precheck::reshape(&ctx, &base, &steps)).await
+}
+
+/// The newest operation's old and new commits, paired, with what changed in each patch.
+#[tauri::command]
+pub async fn patch_changes(
+    services: State<'_, AppServices>,
+    repo: String,
+) -> Result<patches::PatchChanges, String> {
+    let ctx = services.repo(repo);
+    blocking(move || patches::changes(&ctx)).await
 }
 
 /// The rebase, merge, cherry-pick or revert in progress, if any, for the operation bar. `since`
@@ -309,6 +319,7 @@ mod tests {
             reshape_load,
             reshape_apply,
             check_reshape,
+            patch_changes,
             operation_state,
             operation_continue,
             operation_abort,
@@ -402,6 +413,9 @@ mod tests {
             (&json!("none"), &json!("Reorder"))
         );
         assert_eq!(r.git(&["log", "--format=%s", "-2"]), "second\nthird");
+        let changes = invoke(&app, "patch_changes", json!({ "repo": repo })).unwrap();
+        assert_eq!(changes["label"], json!("Reorder"), "{changes}");
+        assert_eq!(changes["pairs"][0]["change"], json!("same"), "{changes}");
 
         let at = json!({ "repo": repo, "branch": "work" });
         let dates = invoke(&app, "redate_load", at).unwrap();

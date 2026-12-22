@@ -57,6 +57,8 @@ export interface DialogPayloads {
   radar: {};
   /** `paths`: the files; none means every change. */
   discard: { paths: string[] };
+  /** What changed in the patches of the newest operation that rewrote commits. */
+  patches: {};
   stash: {};
   /** `start`: a branch, tag or commit; `label` names a commit in the dialog. */
   worktree: { start: string; label?: string };

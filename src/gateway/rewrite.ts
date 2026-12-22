@@ -54,6 +54,24 @@ export interface Radar {
   overlaps: Overlap[];
 }
 
+/** An old commit and the new one it became; `gone` has no new one, `new` no old one. */
+export interface PatchPair {
+  change: "same" | "changed" | "gone" | "new";
+  old: string | null;
+  new: string | null;
+  /** The branch the new commit is on. */
+  branch: string | null;
+  subject: string;
+  /** The difference between the two patches; a line's first character says which one has it. */
+  diff: string;
+}
+
+export interface PatchChanges {
+  /** The operation, as Undo names it. */
+  label: string;
+  pairs: PatchPair[];
+}
+
 /** What moving or copying one commit would run into, per target branch. */
 export interface CommitTargetCheck {
   targets: { target: string; files: string[] }[];
@@ -81,6 +99,8 @@ export interface OperationState {
   undo: string | null;
   /** The undone operation Redo would apply again, while it can. */
   redo: string | null;
+  /** The id of the newest operation when it rewrote commits, so there are patches to compare. */
+  rewrote: string | null;
 }
 
 export interface RedateCommit {
@@ -164,6 +184,8 @@ export const rewriteApi = {
   checkRevert: (repo: string, hash: string) => invoke<string[]>("check_revert", { repo, hash }),
   checkReshape: (repo: string, base: string, steps: Step[]) =>
     invoke<StepConflict | null>("check_reshape", { repo, base, steps }),
+  /** The newest operation's old and new commits, with what changed in each patch. */
+  patchChanges: (repo: string) => invoke<PatchChanges>("patch_changes", { repo }),
   revertCommit: (repo: string, hash: string) => invoke<OperationState>("revert_commit", { repo, hash }),
   resetTo: (repo: string, hash: string, mode: ResetMode) => invoke<string>("reset_to", { repo, hash, mode }),
   checkoutCommit: (repo: string, hash: string) => invoke<string>("checkout_commit", { repo, hash }),

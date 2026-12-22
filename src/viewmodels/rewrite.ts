@@ -59,11 +59,29 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
 
   // ── Running actions ──
 
+  /**
+   * After an action: when it rewrote commits, the notice offers to compare the old and new patches.
+   * `before` is `op.rewrote` from before it. Not after an Undo, which only uncovers an older one.
+   */
+  function offerPatches(before: string | null) {
+    const now = repo.op?.rewrote;
+    if (!now || now === before || repo.op?.redo) return;
+    const said = notices.notice ?? t("operations.rewrote", { what: repo.op?.undo ?? "" });
+    // A notice that already offers something keeps it; the action is in the app menu too.
+    if (notices.action?.for === said) return;
+    notices.say(said, { url: notices.url, action: { label: t("operations.showPatches"), run: showPatches } });
+  }
+
+  const rewroteNow = () => repo.op?.rewrote ?? null;
+  const showPatches = () => void dialogs.open("patches");
+
   /** After an operation: conflicts or a split continue in Changes. */
   function afterOperation(state: OperationState | null) {
     if (state) {
+      const before = rewroteNow();
       repo.op = state;
       useSyncVM().outdated("operation");
+      offerPatches(before);
     }
     if (state?.conflicted.length || state?.split) ui.view = "changes";
   }
@@ -76,6 +94,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
   async function run(action: (repo: string) => Promise<unknown>, stashAs?: string) {
     const current = repos.current;
     if (!current) return;
+    const before = rewroteNow();
     repo.busy = true;
     notices.dismissNotice();
     let failed = false;
@@ -93,6 +112,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     } finally {
       repo.busy = false;
       await useSyncVM().settled({ keepError: failed });
+      if (!failed && repos.current?.path === current.path) offerPatches(before);
       if (repo.op?.split || repo.op?.conflicted.length) ui.view = "changes";
     }
   }
@@ -167,6 +187,15 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
 
   function resplit(branch: string, opts: { base?: string | null; moveOff?: boolean; intoChildren?: boolean; sorted?: boolean } = {}) {
     dialogs.open("resplit", { branch, ...opts });
+  }
+
+  /** The resplit dialog finished. */
+  async function resplitted(message: string) {
+    const path = repos.current?.path;
+    const before = rewroteNow();
+    notices.say(message);
+    await useSyncVM().settled();
+    if (repos.current?.path === path) offerPatches(before);
   }
 
   /** The banner's "Move to branches": commits that landed on a protected branch. */
@@ -291,6 +320,8 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     merge,
     merged,
     resplit,
+    resplitted,
+    showPatches,
     moveStrayCommits,
     reshape,
     reorder,
@@ -313,6 +344,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     mergeBranch: pass("mergeBranch"),
     loadReshape: pass("reshapeLoad"),
     checkReshape: pass("checkReshape"),
+    patchChanges: pass("patchChanges"),
     applyReshape: pass("reshapeApply"),
     loadRedate: pass("redateLoad"),
     applyRedate: pass("redateApply"),

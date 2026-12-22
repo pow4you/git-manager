@@ -24,6 +24,7 @@ const idle = {
   untracked: 0,
   undo: null as string | null,
   redo: null as string | null,
+  rewrote: null as string | null,
 };
 
 /** A few git commands as the backend would log them, one of them failed. */
@@ -856,7 +857,7 @@ export function installMockIpc() {
         const row = split && fixture.graph.rows.find((r) => r.hash === split.hash);
         op = row
           ? { ...idle, kind: "rebase", branch: "mixed", split: { hash: row.hash, subject: row.subject, message: row.subject }, done: 2, total: 3, trackedChanges: 2 }
-          : { ...idle, undo: a.label as string };
+          : { ...idle, undo: a.label as string, rewrote: `r${Date.now()}` };
         return op;
       }
       case "operation_state":
@@ -1060,7 +1061,7 @@ export function installMockIpc() {
       }
       case "resplit_create":
         console.info(cmd, a);
-        op = { ...idle, undo: `Resplit ${a.branch as string} (mock)` };
+        op = { ...idle, undo: `Resplit ${a.branch as string} (mock)`, rewrote: `r${Date.now()}` };
         return `Created ${(a.groups as { name: string }[]).map((g) => g.name).join(", ")} (mock).${
           a.moveOff ? ` Moved the commits off ${a.branch as string}.` : a.mergeInto ? ` Merged them into ${a.mergeInto as string}.` : ""
         }`;
@@ -1149,6 +1150,26 @@ export function installMockIpc() {
       case "discard_changes":
         console.info(cmd, a);
         return { hash: "d15ca4d0", name: "stash@{0}", message: "Discarded (mock)", branch: "main", time: Math.floor(Date.now() / 1000) };
+      case "patch_changes": {
+        await sleep(300);
+        const [one, two, three] = mixedCommits();
+        const pair = (c: Row, change: string, diff = "") => ({
+          change,
+          old: c.hash,
+          new: change === "gone" ? null : c.hash.split("").reverse().join(""),
+          branch: change === "gone" ? null : "mixed",
+          subject: c.subject,
+          diff,
+        });
+        return {
+          label: op.undo,
+          pairs: [
+            pair(one, "same"),
+            pair(two, "changed", "@@ src/search.ts: export function search(\n   const words = query.split(\" \");\n-+  return words.length;\n++  return words.filter(Boolean).length;\n  }\n"),
+            pair(three, "gone"),
+          ],
+        };
+      }
       case "pull_branch":
         console.info(cmd, a);
         op = { ...idle, undo: cmd };
@@ -1156,7 +1177,7 @@ export function installMockIpc() {
       case "pull":
       case "update_from":
         console.info(cmd, a);
-        op = { ...idle, undo: cmd };
+        op = { ...idle, undo: cmd, rewrote: a.mode === "rebase" ? `r${Date.now()}` : null };
         return `${cmd} ${a.mode} (mock)`;
       case "stash_list":
         return stashes;

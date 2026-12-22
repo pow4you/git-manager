@@ -21,6 +21,7 @@ import MergeDialog from "@/components/dialogs/merge/MergeDialog.vue";
 import NewRepoDialog from "@/components/dialogs/newRepo/NewRepoDialog.vue";
 import NewWorkflowDialog from "@/components/dialogs/newWorkflow/NewWorkflowDialog.vue";
 import ParentDialog from "@/components/dialogs/parent/ParentDialog.vue";
+import PatchesDialog from "@/components/dialogs/patches/PatchesDialog.vue";
 import PublishDialog from "@/components/dialogs/publish/PublishDialog.vue";
 import PushDialog from "@/components/dialogs/push/PushDialog.vue";
 import RadarDialog from "@/components/dialogs/radar/RadarDialog.vue";
@@ -58,6 +59,7 @@ const components: Record<DialogKind, Component> = {
   newRepo: NewRepoDialog,
   newWorkflow: NewWorkflowDialog,
   parent: ParentDialog,
+  patches: PatchesDialog,
   publish: PublishDialog,
   push: PushDialog,
   radar: RadarDialog,

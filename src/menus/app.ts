@@ -10,6 +10,7 @@ import {
   CalendarClock,
   Crosshair,
   FileDiff,
+  FileStack,
   GitBranch,
   GitBranchPlus,
   GitCommitHorizontal,
@@ -149,6 +150,14 @@ export function appActions(): AppAction[] {
       label: t("menus.app.redo", { what: useRewriteVM().op?.redo ?? "" }),
       disabled: useRewriteVM().busy ? t("menus.blocked") : false,
       run: () => void useUndoVM().redo(),
+    });
+  if (useRewriteVM().op?.rewrote)
+    out.push({
+      id: "patches",
+      icon: FileStack,
+      label: t("operations.showPatches"),
+      command: "git range-diff",
+      run: () => useRewriteVM().showPatches(),
     });
   out.push(
     { id: "cleanup", icon: BrushCleaning, label: t("menus.app.cleanup"), run: () => dialogs.open("cleanup") },
