@@ -3075,6 +3075,18 @@ fn scheduled_commit_uses_what_was_staged_and_refuses_a_moved_branch() {
 }
 
 #[test]
+fn undo_brings_the_changes_back_when_all_of_them_went_to_two_branches() {
+    let f = helper_user_notes();
+    let p = plan(&f);
+    let (commits, lanes) = reviewed(&p);
+    commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap();
+    assert!(!f.work.join("notes.txt").exists() && !f.work.join("src/app.ts").exists());
+    undo::undo_last(&f.ctx()).unwrap();
+    assert_eq!(sh(&f.work, &["branch", "--list", &p.lanes[1].branch, &p.lanes[2].branch]), "");
+    assert!(f.work.join("notes.txt").exists() && f.work.join("src/app.ts").exists());
+}
+
+#[test]
 fn spreads_dates_of_unpushed_commits_and_undoes() {
     let (f, _dir, hashes) = timed_repo();
     let trees = || sh(&f.work, &["log", "--format=%T %s", "-3", "timed"]);

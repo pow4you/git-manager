@@ -5,7 +5,8 @@ Changing commits that already exist.
 | File | What it does |
 |---|---|
 | `reshape.rs` | Reorder, reword, squash, split, drop; and the operation in progress. |
-| `resplit.rs` | Copy a branch's commits onto several new branches. |
+| `resplit.rs` | Copy a branch's commits onto several new branches: what the board loads and checks. The commit engine's executor (`changes/engine/execute.rs`) moves the branches. |
+| `in_memory.rs` | Picking and merging commits in memory, for everything that writes commits without the work tree. |
 | `merge.rs` | Merging a branch into another. |
 | `redate.rs` | Spreading commit dates. |
 | `commits.rs` | Acting on single commits and branches: new, rename, delete, move, copy, revert, reset. |

@@ -15,4 +15,6 @@ The uncommitted changes, and turning them into commits.
 
 **One writer for commit messages.** `engine/messages.rs` writes every suggested message: Suggest, the split sheet, and any commit without a summary (Commit, Later, Confirm in the sheet). What was typed stays: with only a description typed, only the summary is written (`complete`). A new place that needs one calls it too, it never builds its own text. (Merge commits have git's own wording, in `rewrite/merge.rs`.)
 
+**One writer for planned commits.** `engine/execute.rs` puts commits that were written in memory on their branches (`land`): the undo entry first, then the refs in one transaction, then the work tree. Confirm, a queued plan (`draft` now, `apply_drafted` when it is due) and the resplit board go through it.
+
 Status: done. Its commands are in `commands/changes.rs`, the frontend's side is `src/viewmodels/changes.ts`.

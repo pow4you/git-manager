@@ -20,7 +20,7 @@ use crate::services::rewrite::receipt::{self, Receipt};
 use crate::services::rewrite::precheck::{self, StepConflict};
 use crate::services::rewrite::reshape::{finish_step, track_onto};
 use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
-use crate::services::rewrite::resplit::merge_trees;
+use crate::services::rewrite::in_memory::merge_trees;
 use crate::services::undo::{self, RefChange};
 
 /// How the checked-out branch relates to another branch (its upstream, or the default branch).

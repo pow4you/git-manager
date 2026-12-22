@@ -17,7 +17,8 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
-pub use execute::{LaneChoice, PlannedCommit};
+pub use execute::{Drafted, LaneChoice, PlannedCommit, apply_drafted};
+pub(crate) use execute::{Landing, TakeBack, land};
 pub use messages::Suggestion;
 pub use placement::{BranchSuggestion, Lane, telling};
 pub use units::Kind;
@@ -472,6 +473,19 @@ pub fn apply(
     let _lane = ctx.write_lane();
     let (_, ch) = load(ctx)?;
     execute::apply(ctx, &ch, commits, lanes, merge_back)
+}
+
+/// Write the reviewed plan's commits for the queue, to place them at `due` with [`apply_drafted`].
+/// No branch moves.
+pub fn draft(
+    ctx: &RepoCtx,
+    commits: &[PlannedCommit],
+    lanes: &[LaneChoice],
+    merge_back: bool,
+    due: i64,
+) -> Result<Drafted, String> {
+    let (_, ch) = load(ctx)?;
+    execute::draft_for(ctx, &ch, commits, lanes, merge_back, due)
 }
 
 /// Branches for existing commits (oldest first), by evidence: for the resplit board and the

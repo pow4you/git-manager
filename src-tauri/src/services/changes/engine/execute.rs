@@ -1,4 +1,6 @@
-//! The executor: the only code that writes the planned commits and moves refs.
+//! The executor: the only code that writes the planned commits, and the one place ([`land`]) that
+//! puts commits written in memory on their branches: the plan's, now or from the queue, and the
+//! resplit board's.
 //!
 //! Every commit is first written as a draft from a temporary index, chained on HEAD in plan
 //! order, so nothing in the repository changes until all of it is known to work. Then:
@@ -9,21 +11,25 @@
 //!   undoable step. When all the work went to one other branch, that branch is checked out
 //!   (uncommitted changes come along); otherwise the changes of branches that are not merged
 //!   back leave the work tree.
+//!
+//! For Commit later the drafts are written when the plan is queued ([`draft_for`]) and placed when
+//! it is due ([`apply_drafted`]), when newer work may be staged or in the files: that stays, and a
+//! plan that would have to touch it is refused.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
 use super::units::{self, Changes};
 use super::{message_of, messages};
 use crate::core::repo_state::{current_branch, ensure_idle};
-use crate::services::rewrite::resplit::{commit_tree, merge_trees, pick_dated};
+use crate::services::rewrite::in_memory::{Dates, commit_tree, copy_onto, merge_onto, reparent};
 use crate::services::changes::reading::{EMPTY_TREE, Status};
-use crate::services::undo::{self, RefChange};
+use crate::services::undo::{self, RefChange, Rewrite};
 use crate::services::queue;
 use crate::services::branches::{names, nesting};
-use crate::services::rewrite::{merge, redate};
+use crate::services::rewrite::redate;
 
 /// One commit of the reviewed plan. `units` holds block ids (the whole block) and line ids.
 #[derive(Deserialize, Debug, Clone, Default)]
@@ -45,7 +51,7 @@ pub struct PlannedCommit {
 }
 
 /// A branch of the reviewed plan, as the review sheet left it.
-#[derive(Deserialize, Debug, Clone, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LaneChoice {
     /// The branch name.
@@ -99,8 +105,8 @@ fn left_note(left: usize) -> String {
     }
 }
 
-/// Staggered dates: all commits have one or none does, in commit order, none in the future.
-fn check_dates(commits: &[&PlannedCommit]) -> Result<(), String> {
+/// Staggered dates: all commits have one or none does, in commit order, none after `latest`.
+fn check_dates(commits: &[&PlannedCommit], latest: i64) -> Result<(), String> {
     let times: Vec<i64> = commits.iter().filter_map(|c| c.time).collect();
     if times.is_empty() {
         return Ok(());
@@ -111,7 +117,7 @@ fn check_dates(commits: &[&PlannedCommit]) -> Result<(), String> {
     if times.windows(2).any(|w| w[1] < w[0]) {
         return Err("The dates must follow the order of the commits.".into());
     }
-    if times.iter().any(|&t| t > queue::now_secs() + 300) {
+    if times.iter().any(|&t| t > latest) {
         return Err("A commit date is in the future.".into());
     }
     Ok(())
@@ -380,7 +386,7 @@ fn drafts(
     ctx: &RepoCtx,
     head: &str,
     ch: &Changes,
-    commits: &[&PlannedCommit],
+    commits: &[PlannedCommit],
     sels: &[Selection],
 ) -> Result<Vec<String>, String> {
     let index = ctx.git_dir()?.join("git-manager-plan-index");
@@ -421,11 +427,6 @@ fn drafts(
     result
 }
 
-/// A commit's subject line; empty if it cannot be read.
-fn subject_of(ctx: &RepoCtx, hash: &str) -> String {
-    ctx.try_run(&["log", "-1", "--format=%s", hash]).unwrap_or_default().trim().to_string()
-}
-
 /// The commit with its summary written when it has none.
 fn with_summary(ctx: &RepoCtx, ch: &Changes, commit: &PlannedCommit) -> PlannedCommit {
     let mut commit = commit.clone();
@@ -433,6 +434,29 @@ fn with_summary(ctx: &RepoCtx, ch: &Changes, commit: &PlannedCommit) -> PlannedC
         commit.message = messages::complete(&commit.message, message_of(ctx, ch, &commit.units)).text();
     }
     commit
+}
+
+/// The plan's commits that take something, with their summaries, and what each takes.
+fn checked(
+    ctx: &RepoCtx,
+    ch: &Changes,
+    commits: &[PlannedCommit],
+    lanes: &[LaneChoice],
+    latest: i64,
+) -> Result<(Vec<PlannedCommit>, Vec<Selection>), String> {
+    let commits: Vec<&PlannedCommit> = commits.iter().filter(|c| !c.units.is_empty()).collect();
+    if commits.is_empty() {
+        return Err("Put some changes into a commit first.".into());
+    }
+    if commits.iter().any(|c| c.lane >= lanes.len().max(1)) {
+        return Err("A commit goes to a branch that is not in the plan.".into());
+    }
+    check_dates(&commits, latest)?;
+    if !ctx.run(&["ls-files", "-u"])?.trim().is_empty() {
+        return Err("Resolve the conflicts first.".into());
+    }
+    let sels = select(ch, &commits)?;
+    Ok((commits.into_iter().map(|c| with_summary(ctx, ch, c)).collect(), sels))
 }
 
 /// Commit the reviewed plan. Lines no commit takes stay uncommitted.
@@ -443,27 +467,36 @@ pub fn apply(
     lanes: &[LaneChoice],
     merge_back: bool,
 ) -> Result<String, String> {
-    let commits: Vec<&PlannedCommit> = commits.iter().filter(|c| !c.units.is_empty()).collect();
-    if commits.is_empty() {
-        return Err("Put some changes into a commit first.".into());
-    }
-    if commits.iter().any(|c| c.lane >= lanes.len().max(1)) {
-        return Err("A commit goes to a branch that is not in the plan.".into());
-    }
-    check_dates(&commits)?;
-    if !ctx.run(&["ls-files", "-u"])?.trim().is_empty() {
-        return Err("Resolve the conflicts first.".into());
-    }
-    let sels = select(ch, &commits)?;
-    let commits: Vec<PlannedCommit> = commits.into_iter().map(|c| with_summary(ctx, ch, c)).collect();
-    let commits: Vec<&PlannedCommit> = commits.iter().collect();
-    let head = crate::services::changes::reading::head_rev(ctx);
-    let branch = current_branch(ctx).ok();
-    let elsewhere = commits.iter().any(|c| c.lane != 0);
-    if !elsewhere {
+    let (commits, sels) = checked(ctx, ch, commits, lanes, queue::now_secs() + 300)?;
+    if commits.iter().all(|c| c.lane == 0) {
+        let head = crate::services::changes::reading::head_rev(ctx);
+        let branch = current_branch(ctx).ok();
         return commit_here(ctx, ch, &head, branch.as_deref(), &commits, &sels);
     }
-    commit_to_branches(ctx, ch, &head, branch.as_deref(), &commits, &sels, lanes, merge_back)
+    let drafted = draft(ctx, ch, &commits, &sels, lanes, merge_back)?;
+    place(ctx, &drafted, false)
+}
+
+/// Write the reviewed plan's commits without placing them, to do that at `due` with
+/// [`apply_drafted`]. Fails when they could not be placed now.
+pub fn draft_for(
+    ctx: &RepoCtx,
+    ch: &Changes,
+    commits: &[PlannedCommit],
+    lanes: &[LaneChoice],
+    merge_back: bool,
+    due: i64,
+) -> Result<Drafted, String> {
+    let (commits, sels) = checked(ctx, ch, commits, lanes, due.max(queue::now_secs()) + 300)?;
+    let drafted = draft(ctx, ch, &commits, &sels, lanes, merge_back)?;
+    settle(ctx, &drafted)?;
+    Ok(drafted)
+}
+
+/// Place the commits drafted earlier, as Confirm would have. Refuses when a branch they go on
+/// moved, or when files whose changes leave the work tree were edited since.
+pub fn apply_drafted(ctx: &RepoCtx, drafted: &Drafted) -> Result<String, String> {
+    place(ctx, &dated_now(ctx, drafted)?, true)
 }
 
 /// Every commit on the checked-out branch (or a detached HEAD, as while splitting a commit).
@@ -473,7 +506,7 @@ fn commit_here(
     ch: &Changes,
     head: &str,
     branch: Option<&str>,
-    commits: &[&PlannedCommit],
+    commits: &[PlannedCommit],
     sels: &[Selection],
 ) -> Result<String, String> {
     let before = (head != EMPTY_TREE).then(|| head.to_string());
@@ -533,243 +566,472 @@ fn commit_here(
     }
 }
 
-/// Commit the plan's commits that go on other branches, in memory, then move the branch
-/// refs (and merge back into the checked-out branch when asked).
-#[allow(clippy::too_many_arguments)]
-fn commit_to_branches(
+// ---------------------------------------------------------------------------------------------
+// Commits drafted, and placed on their branches
+
+/// A drafted commit.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Draft {
+    /// The commit, on top of the draft before it.
+    pub hash: String,
+    /// Index into the lanes; 0 is the branch the plan was made on.
+    pub lane: usize,
+    /// It has a staggered date, which it keeps.
+    pub dated: bool,
+}
+
+/// A file the drafted commits change.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Touched {
+    /// Its path.
+    pub path: String,
+    /// It is not in HEAD.
+    pub added: bool,
+    /// Its changes leave the work tree when the commits are placed.
+    pub leaves: bool,
+}
+
+/// A reviewed plan with its commits written: all it takes to place them on their branches, now or
+/// from the queue.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Drafted {
+    /// The branch it was made on; None on a detached HEAD.
+    pub branch: Option<String>,
+    /// The commit the drafts are on top of; None before the first commit.
+    pub head: Option<String>,
+    /// The commits, oldest first, each on top of the one before.
+    pub commits: Vec<Draft>,
+    /// The branches of the plan; the first is `branch`.
+    pub lanes: Vec<LaneChoice>,
+    /// Where the existing branches among the lanes were.
+    pub tips: Vec<Option<String>>,
+    /// Merge the new branches back into `branch`.
+    pub merge_back: bool,
+    /// The files the commits change.
+    pub files: Vec<Touched>,
+    /// Made from what was staged.
+    pub staged: bool,
+    /// The tree of the index it was made with.
+    pub index: String,
+    /// Blocks no commit took.
+    pub left: usize,
+}
+
+impl Drafted {
+    /// The last draft, which holds every change of the plan.
+    pub fn all(&self) -> &str {
+        self.commits.last().map(|c| c.hash.as_str()).unwrap_or_default()
+    }
+
+    /// The lanes other than the first that get commits, in order of their first commit.
+    fn used(&self) -> Vec<usize> {
+        let mut used = Vec::new();
+        for c in self.commits.iter().filter(|c| c.lane != 0) {
+            if !used.contains(&c.lane) {
+                used.push(c.lane);
+            }
+        }
+        used
+    }
+
+    /// The branches that get commits, the checked-out one first.
+    pub fn branches(&self) -> Vec<String> {
+        let here = self.commits.iter().any(|c| c.lane == 0).then(|| self.branch.clone()).flatten();
+        here.into_iter().chain(self.used().into_iter().map(|l| self.lanes[l].branch.clone())).collect()
+    }
+
+    /// The commits of one lane.
+    fn on(&self, lane: usize) -> impl Iterator<Item = &str> {
+        self.commits.iter().filter(move |c| c.lane == lane).map(|c| c.hash.as_str())
+    }
+
+    /// The other lane that all the work goes to, which is then checked out.
+    fn switch_to(&self) -> Option<usize> {
+        match self.used()[..] {
+            [only] if !self.merge_back && self.on(0).next().is_none() => Some(only),
+            _ => None,
+        }
+    }
+
+    /// The commits of a queued item from before plans were queued: `tree` as one commit.
+    pub fn from_tree(
+        ctx: &RepoCtx,
+        branch: &str,
+        parent: Option<&str>,
+        tree: &str,
+        message: &str,
+    ) -> Result<Self, String> {
+        let hash = commit_tree(ctx, tree, parent.as_slice(), message)?;
+        Ok(Self {
+            branch: Some(branch.to_string()),
+            head: parent.map(str::to_string),
+            commits: vec![Draft { hash, lane: 0, dated: false }],
+            lanes: Vec::new(),
+            tips: Vec::new(),
+            merge_back: false,
+            files: Vec::new(),
+            staged: true,
+            index: tree.to_string(),
+            left: 0,
+        })
+    }
+}
+
+/// Check the lanes and write the commits, on top of each other. No ref moves.
+fn draft(
     ctx: &RepoCtx,
     ch: &Changes,
-    head: &str,
-    branch: Option<&str>,
-    commits: &[&PlannedCommit],
+    commits: &[PlannedCommit],
     sels: &[Selection],
     lanes: &[LaneChoice],
     merge_back: bool,
-) -> Result<String, String> {
-    let branch = branch.ok_or("Switch to a branch first: other branches are planned from the checked-out one.")?;
-    if head == EMPTY_TREE {
-        return Err("Make a first commit before putting commits on other branches.".into());
-    }
-    ensure_idle(ctx)?;
-    // The lanes that get commits, in order of their first commit.
-    let mut used: Vec<usize> = Vec::new();
-    for c in commits.iter().filter(|c| c.lane != 0) {
-        if !used.contains(&c.lane) {
-            used.push(c.lane);
+) -> Result<Drafted, String> {
+    let head = crate::services::changes::reading::head_rev(ctx);
+    let mut drafted = Drafted {
+        branch: current_branch(ctx).ok(),
+        head: (head != EMPTY_TREE).then(|| head.clone()),
+        commits: commits
+            .iter()
+            .map(|c| Draft { hash: String::new(), lane: c.lane, dated: c.time.is_some() })
+            .collect(),
+        lanes: lanes.to_vec(),
+        tips: lanes
+            .iter()
+            .map(|l| (l.kind == "existing").then(|| ctx.rev(&format!("refs/heads/{}", l.branch))).flatten())
+            .collect(),
+        merge_back,
+        files: Vec::new(),
+        staged: ch.staged,
+        index: ctx.run(&["write-tree"])?.trim().to_string(),
+        left: count_left(ch, sels),
+    };
+    let used = drafted.used();
+    if !used.is_empty() {
+        let branch = drafted
+            .branch
+            .as_deref()
+            .ok_or("Switch to a branch first: other branches are planned from the checked-out one.")?;
+        if drafted.head.is_none() {
+            return Err("Make a first commit before putting commits on other branches.".into());
         }
-    }
-    let mut seen: HashSet<String> = HashSet::new();
-    for &l in &used {
-        let lane = &lanes[l];
-        if lane.branch == branch {
-            return Err(format!("{branch} is the checked-out branch; put those commits in its lane."));
-        }
-        if lane.kind == "existing" {
-            if ctx.rev(&format!("refs/heads/{}", lane.branch)).is_none() {
-                return Err(format!("{} is not a local branch.", lane.branch));
+        let mut seen: HashSet<&str> = HashSet::new();
+        for &l in &used {
+            let lane = &lanes[l];
+            if lane.branch == branch {
+                return Err(format!("{branch} is the checked-out branch; put those commits in its lane."));
             }
-            if !seen.insert(lane.branch.clone()) {
-                return Err(format!("{} is used twice.", lane.branch));
+            if lane.kind == "existing" {
+                if drafted.tips[l].is_none() {
+                    return Err(format!("{} is not a local branch.", lane.branch));
+                }
+                if !seen.insert(&lane.branch) {
+                    return Err(format!("{} is used twice.", lane.branch));
+                }
             }
         }
     }
-    let new: Vec<&str> = used.iter().map(|&l| &lanes[l]).filter(|l| l.kind != "existing").map(|l| l.branch.as_str()).collect();
-    if let Some(p) = names::problems(ctx, &new).into_iter().flatten().next() {
-        return Err(p);
-    }
-    let here_count = commits.iter().filter(|c| c.lane == 0).count();
-    // All the work goes to one other branch, which is then checked out.
-    let switch_to = (here_count == 0 && used.len() == 1 && !merge_back).then(|| used[0]);
     // Changes that end up on neither the checked-out branch nor merged into it leave the work
     // tree; a file they touch must not keep uncommitted lines.
+    let switches = drafted.switch_to().is_some();
     let leaving: BTreeSet<usize> = commits
         .iter()
         .zip(sels)
-        .filter(|(c, _)| c.lane != 0 && (switch_to.is_some() || !merge_back || lanes[c.lane].kind == "existing"))
+        .filter(|(c, _)| c.lane != 0 && (switches || !merge_back || lanes[c.lane].kind == "existing"))
         .flat_map(|(_, s)| s.files(ch))
         .collect();
     let leftovers = files_with_leftovers(ch, sels);
     let both: Vec<&str> = leaving.intersection(&leftovers).map(|&f| ch.files[f].path.as_str()).collect();
     if !both.is_empty() {
         return Err(format!(
-            "{} {} lines left uncommitted, so the changes going to other branches cannot be taken out of {}. Commit those lines too, or keep the commits on {branch}.",
+            "{} {} lines left uncommitted, so the changes going to other branches cannot be taken out of {}. Commit those lines too, or keep the commits on {}.",
             both.iter().take(5).copied().collect::<Vec<_>>().join(", "),
             if both.len() == 1 { "has" } else { "have" },
-            if both.len() == 1 { "it" } else { "them" }
+            if both.len() == 1 { "it" } else { "them" },
+            drafted.branch.as_deref().unwrap_or("HEAD"),
         ));
     }
+    let files: BTreeSet<usize> = sels.iter().flat_map(|s| s.files(ch)).collect();
+    drafted.files = files
+        .into_iter()
+        .map(|f| Touched {
+            path: ch.files[f].path.clone(),
+            added: ch.files[f].status == Status::Added,
+            leaves: leaving.contains(&f),
+        })
+        .collect();
+    for (d, hash) in drafted.commits.iter_mut().zip(drafts(ctx, &head, ch, commits, sels)?) {
+        d.hash = hash;
+    }
+    Ok(drafted)
+}
 
-    // Everything in memory first.
-    let made = drafts(ctx, head, ch, commits, sels)?;
-    let all = made.last().cloned().unwrap_or_default();
-    let mut tips: Vec<(usize, Option<String>, String)> = Vec::new();
-    for &l in &used {
-        let lane = &lanes[l];
-        let before = if lane.kind == "existing" {
-            ctx.rev(&format!("refs/heads/{}", lane.branch))
-        } else {
-            None
-        };
+/// The drafts written again with the time it is now, but for staggered dates.
+fn dated_now(ctx: &RepoCtx, drafted: &Drafted) -> Result<Drafted, String> {
+    let mut out = drafted.clone();
+    let mut parent = drafted.head.clone();
+    for c in &mut out.commits {
+        let dates = if c.dated { Dates::Kept } else { Dates::Now };
+        c.hash = reparent(ctx, &c.hash, parent.as_deref(), dates)?;
+        parent = Some(c.hash.clone());
+    }
+    Ok(out)
+}
+
+/// Where the branches end up, worked out in memory.
+struct Settled {
+    /// The other branches: lane, and how the branch changes.
+    others: Vec<(usize, RefChange)>,
+    /// The new tip of the branch the plan was made on.
+    tip: String,
+    /// The new branches merged back.
+    merged: Vec<String>,
+}
+
+/// Copy the drafts onto their branches and merge the new ones back, in memory. Refuses when the
+/// branch the plan was made on, or an existing branch it adds to, is not where it was.
+fn settle(ctx: &RepoCtx, d: &Drafted) -> Result<Settled, String> {
+    let branch = d.branch.as_deref().unwrap_or("HEAD");
+    let at = |name: &str| ctx.rev(&format!("refs/heads/{name}"));
+    let moved = |name: &str| format!("{name} has moved since these commits were planned. Plan them again.");
+    if let Some(b) = &d.branch
+        && at(b) != d.head
+    {
+        return Err(moved(b));
+    }
+    let used = d.used();
+    if used.is_empty() {
+        return Ok(Settled { others: Vec::new(), tip: d.all().to_string(), merged: Vec::new() });
+    }
+    let new: Vec<&str> =
+        used.iter().map(|&l| &d.lanes[l]).filter(|l| l.kind != "existing").map(|l| l.branch.as_str()).collect();
+    if let Some(p) = names::problems(ctx, &new).into_iter().flatten().next() {
+        return Err(p);
+    }
+    let mut others = Vec::new();
+    for l in used {
+        let lane = &d.lanes[l];
+        let before = d.tips[l].clone();
+        if before.is_some() && at(&lane.branch) != before {
+            return Err(moved(&lane.branch));
+        }
         let base = match &before {
             Some(b) => b.clone(),
             None => {
-                let start = lane.start.clone().unwrap_or_else(|| branch.to_string());
+                let start = lane.start.as_deref().unwrap_or(branch);
                 ctx.rev(&format!("refs/heads/{start}^{{commit}}"))
                     .or_else(|| ctx.rev(&format!("{start}^{{commit}}")))
                     .ok_or(format!("{start} not found."))?
             }
         };
-        let mut tip = base;
-        for (c, _) in made.iter().zip(commits).filter(|(_, c)| c.lane == l) {
-            tip = pick_dated(ctx, c, &tip)?.map_err(|files| {
-                format!(
-                    "On {}, \"{}\" does not apply without commits that go elsewhere ({}). Put them on the same branch.",
-                    lane.branch,
-                    subject_of(ctx, c),
-                    files.join(", ")
-                )
-            })?;
-        }
-        tips.push((l, before, tip));
-    }
-    let mut tip = head.to_string();
-    for (c, _) in made.iter().zip(commits).filter(|(_, c)| c.lane == 0) {
-        tip = pick_dated(ctx, c, &tip)?.map_err(|files| {
+        let tip = copy_onto(ctx, d.on(l), &base, Dates::Kept)?.map_err(|s| {
             format!(
-                "On {branch}, \"{}\" does not apply without commits that go to other branches ({}). Put it on one of them.",
-                subject_of(ctx, c),
-                files.join(", ")
+                "On {}, \"{}\" does not apply without commits that go elsewhere ({}). Put them on the same branch.",
+                lane.branch,
+                ctx.subject(&s.at),
+                s.files.join(", ")
             )
         })?;
+        others.push((l, RefChange::branch(&lane.branch, before, Some(tip))));
     }
-    let mut merged: Vec<String> = Vec::new();
-    if merge_back {
-        for (l, _, t) in tips.iter().filter(|(l, _, _)| lanes[*l].kind != "existing") {
-            let n = &lanes[*l].branch;
-            let tree = merge_trees(ctx, &tip, t, None)?.map_err(|files| {
-                format!(
-                    "Merging {n} back into {branch} conflicts in {}. Put the commits that touch them on one branch, or do not merge back.",
-                    files.join(", ")
-                )
-            })?;
-            let message = merge::default_message(ctx, &format!("refs/heads/{n}"), n, branch);
-            tip = commit_tree(ctx, &tree, &[&tip, t], &format!("{message}\n"), None)?;
-            merged.push(n.clone());
-        }
-    }
-
-    // Then the refs, in one transaction.
-    let label = parts_label(made.len());
-    let changes: Vec<RefChange> = tips
-        .iter()
-        .map(|(l, before, t)| RefChange::branch(&lanes[*l].branch, before.clone(), Some(t.clone())))
-        .collect();
-    let names: Vec<String> = tips.iter().map(|(l, _, _)| lanes[*l].branch.clone()).collect();
-    let on = format!("{label} on {}", names.join(", "));
-    // The undo entry is written before any ref moves, with how Undo takes it back: like a reset of
-    // the branch checked out at the end, or through `all` when some changes leave the work tree.
-    // Everything stays in the work tree when the checked-out branch ends up with all of it.
-    let everything = ctx.rev(&format!("{tip}^{{tree}}")) == ctx.rev(&format!("{all}^{{tree}}"));
-    let intent = if switch_to.is_some() {
-        undo::intend_mixed(ctx, &label, &changes)?
-    } else {
-        let mut planned = changes.clone();
-        planned.insert(0, RefChange::branch(branch, Some(head.to_string()), Some(tip.clone())));
-        if everything {
-            undo::intend_mixed(ctx, &label, &planned)?
-        } else {
-            undo::intend_via(ctx, &label, &planned, &all)?
-        }
-    };
-    if let Err(e) = undo::apply(ctx, &on, &changes) {
-        let _ = intent.done();
-        return Err(e);
-    }
-    let undo_refs = || {
-        let back: Vec<RefChange> = changes.iter().map(RefChange::reversed).collect();
-        let _ = undo::apply(ctx, &format!("take back {on}"), &back);
-    };
-
-    let left = left_note(count_left(ch, sels));
-    let message = if let Some(l) = switch_to {
-        let target = lanes[l].branch.clone();
-        if let Err(e) = switch_with(ctx, ch, sels, &target, &all) {
-            undo_refs();
-            let _ = intent.done();
-            return Err(e);
-        }
-        // Undone like a reset of the branch now checked out: its commits become changes again.
-        intent.done()?;
-        let n = made.len();
-        if lanes[l].kind == "existing" {
-            format!("Committed {n} {} on {target} and switched to it.{left}", commits_word(n))
-        } else {
-            let start = lanes[l].start.clone().unwrap_or_else(|| branch.to_string());
-            format!("Created {target} from {start} with {n} {} and switched to it.{left}", commits_word(n))
-        }
-    } else {
-        let moved = if everything {
-            ctx.run(&["reset", "-q", &tip])
-        } else {
-            ctx.run(&["reset", "-q", &all]).and_then(|_| {
-                ctx.run(&["reset", "--keep", "-q", &tip]).inspect_err(|_| {
-                    let _ = ctx.run(&["reset", "-q", head]);
-                })
-            })
-        };
-        if let Err(e) = moved {
-            undo_refs();
-            let _ = intent.done();
-            return Err(e);
-        }
-        intent.done()?;
-        let total = made.len();
-        let spread = if here_count > 0 {
-            format!(": {here_count} on {branch}, {} on {}", total - here_count, names.join(", "))
-        } else {
-            format!(" on {}", names.join(", "))
-        };
-        let mut msg = format!("Created {total} {}{spread}", commits_word(total));
-        if !merged.is_empty() {
-            msg.push_str(&format!(", and merged {} into {branch}", if merged.len() == names.len() { "them".to_string() } else { merged.join(", ") }));
-        }
-        msg.push('.');
-        let gone: Vec<&String> = names.iter().filter(|n| !merged.contains(n)).collect();
-        if !gone.is_empty() {
-            msg.push_str(&format!(
-                " The changes on {} left the work tree; switch to {} to see them.",
-                gone.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "),
-                if gone.len() == 1 { "it" } else { "one" }
+    let head = d.head.as_deref().unwrap_or_default();
+    let mut tip = copy_onto(ctx, d.on(0), head, Dates::Kept)?.map_err(|s| {
+        format!(
+            "On {branch}, \"{}\" does not apply without commits that go to other branches ({}). Put it on one of them.",
+            ctx.subject(&s.at),
+            s.files.join(", ")
+        )
+    })?;
+    let mut merged = Vec::new();
+    if d.merge_back {
+        let back: Vec<(&str, &str)> = others
+            .iter()
+            .filter(|(l, _)| d.lanes[*l].kind != "existing")
+            .filter_map(|(l, c)| Some((d.lanes[*l].branch.as_str(), c.after.as_deref()?)))
+            .collect();
+        let m = merge_onto(ctx, &tip, &back, branch)?;
+        if let Some(s) = m.stopped {
+            return Err(format!(
+                "Merging {} back into {branch} conflicts in {}. Put the commits that touch them on one branch, or do not merge back.",
+                s.at,
+                s.files.join(", ")
             ));
         }
-        msg.push_str(&left);
-        msg
+        tip = m.tip;
+        merged = m.names;
+    }
+    Ok(Settled { others, tip, merged })
+}
+
+/// Move the branches to the drafted commits and take the work tree along, as one undoable step.
+/// `later`: from the queue, when the index and the work tree may hold newer work, which stays.
+fn place(ctx: &RepoCtx, d: &Drafted, later: bool) -> Result<String, String> {
+    ensure_idle(ctx)?;
+    let Settled { others, tip, merged } = settle(ctx, d)?;
+    let branch = d.branch.as_deref().ok_or("Switch to a branch first.")?;
+    let all = d.all();
+    let switch_to = d.switch_to();
+    // Everything stays in the work tree when the checked-out branch ends up with all of it.
+    let everything = ctx.rev(&format!("{tip}^{{tree}}")) == ctx.rev(&format!("{all}^{{tree}}"));
+    let checked_out = current_branch(ctx).ok().as_deref() == Some(branch);
+    if later && !everything {
+        still_as_planned(ctx, d, checked_out)?;
+    }
+    let label = parts_label(d.commits.len());
+    let here = RefChange::branch(branch, d.head.clone(), Some(tip.clone()));
+    let mut refs: Vec<RefChange> = others.iter().map(|(_, c)| c.clone()).collect();
+    if switch_to.is_none() {
+        refs.insert(0, here);
+    }
+    land(
+        ctx,
+        Landing {
+            label: &label,
+            refs,
+            here: (switch_to.is_none() && !(later && everything)).then_some(branch),
+            back: if switch_to.is_some() || everything { TakeBack::Changes } else { TakeBack::ChangesVia(all) },
+            rewrite: None,
+            parents: others
+                .iter()
+                .map(|(l, _)| &d.lanes[*l])
+                .filter(|l| l.kind == "new")
+                .filter_map(|l| Some((l.branch.clone(), l.parent.clone()?)))
+                .collect(),
+        },
+        || match switch_to {
+            Some(l) => switch_with(ctx, d, &d.lanes[l].branch),
+            None if later && everything => {
+                if checked_out { follow_index(ctx, d.head.as_deref().unwrap_or(EMPTY_TREE), &tip) } else { Ok(()) }
+            }
+            None if everything => ctx.run(&["reset", "-q", &tip]).map(|_| ()),
+            None => {
+                ctx.run(&["reset", "-q", all])?;
+                ctx.run(&["reset", "--keep", "-q", &tip]).map(|_| ()).inspect_err(|_| {
+                    let _ = ctx.run(&["reset", "-q", d.head.as_deref().unwrap_or(EMPTY_TREE)]);
+                    let _ = ctx.run(&["read-tree", &d.index]);
+                })
+            }
+        },
+    )?;
+    let left = if later { String::new() } else { left_note(d.left) };
+    let total = d.commits.len();
+    let names: Vec<String> = others.iter().map(|(l, _)| d.lanes[*l].branch.clone()).collect();
+    if let Some(l) = switch_to {
+        let lane = &d.lanes[l];
+        let target = &lane.branch;
+        return Ok(if lane.kind == "existing" {
+            format!("Committed {total} {} on {target} and switched to it.{left}", commits_word(total))
+        } else {
+            let start = lane.start.as_deref().unwrap_or(branch);
+            format!("Created {target} from {start} with {total} {} and switched to it.{left}", commits_word(total))
+        });
+    }
+    let here_count = d.on(0).count();
+    let spread = if names.is_empty() {
+        format!(" on {branch}")
+    } else if here_count > 0 {
+        format!(": {here_count} on {branch}, {} on {}", total - here_count, names.join(", "))
+    } else {
+        format!(" on {}", names.join(", "))
     };
-    for &l in &used {
-        let lane = &lanes[l];
-        if lane.kind == "new"
-            && let Some(p) = &lane.parent
-        {
-            nesting::set_parent(ctx, &lane.branch, Some(p))?;
+    let mut msg = format!("Created {total} {}{spread}", commits_word(total));
+    if !merged.is_empty() {
+        msg.push_str(&format!(", and merged {} into {branch}", if merged.len() == names.len() { "them".to_string() } else { merged.join(", ") }));
+    }
+    msg.push('.');
+    let gone: Vec<&str> = names.iter().filter(|n| !merged.contains(n)).map(String::as_str).collect();
+    if !gone.is_empty() {
+        msg.push_str(&format!(
+            " The changes on {} left the work tree; switch to {} to see them.",
+            gone.join(", "),
+            if gone.len() == 1 { "it" } else { "one" }
+        ));
+    }
+    msg.push_str(&left);
+    Ok(msg)
+}
+
+/// Refuse when changes that will leave the work tree are not as they were planned: another branch
+/// is checked out, something else is staged, or a file was edited.
+fn still_as_planned(ctx: &RepoCtx, d: &Drafted, checked_out: bool) -> Result<(), String> {
+    if !checked_out {
+        return Err(format!(
+            "{} is not checked out any more, so the planned changes cannot be taken out of the files. Switch to it and run this again.",
+            d.branch.as_deref().unwrap_or("The branch")
+        ));
+    }
+    if ctx.run(&["write-tree"])?.trim() != d.index {
+        return Err("What is staged has changed since these commits were planned. Plan them again.".into());
+    }
+    let switches = d.switch_to().is_some();
+    let edited = edited_since(ctx, d.all(), d.files.iter().filter(|f| switches || f.leaves).map(|f| f.path.as_str()))?;
+    if edited.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{} {} edited since these commits were planned. Plan them again.",
+        edited.iter().take(5).copied().collect::<Vec<_>>().join(", "),
+        if edited.len() == 1 { "was" } else { "were" }
+    ))
+}
+
+/// The files that are not in the work tree as `commit` has them.
+fn edited_since<'a>(ctx: &RepoCtx, commit: &str, paths: impl Iterator<Item = &'a str>) -> Result<Vec<&'a str>, String> {
+    let listed = ctx.run(&["ls-tree", "-r", "-z", commit])?;
+    let blobs: HashMap<&str, &str> = listed
+        .split('\0')
+        .filter_map(|l| {
+            let (meta, path) = l.split_once('\t')?;
+            Some((path, meta.split(' ').nth(2)?))
+        })
+        .collect();
+    let (there, gone): (Vec<&str>, Vec<&str>) = paths.partition(|p| ctx.path().join(p).is_file());
+    let list: String = there.iter().map(|p| format!("{p}\n")).collect();
+    let now = ctx.run_with_input(&["hash-object", "--stdin-paths"], list.as_bytes())?;
+    let edited = there.into_iter().zip(now.lines()).filter(|(p, hash)| blobs.get(p) != Some(hash)).map(|(p, _)| p);
+    Ok(edited.chain(gone.into_iter().filter(|p| blobs.contains_key(p))).collect())
+}
+
+/// Take the index along from `from` to `to`: only the files that differ between them, and of those
+/// only the ones staged as `from` has them. Anything staged since stays staged.
+fn follow_index(ctx: &RepoCtx, from: &str, to: &str) -> Result<(), String> {
+    let changed = ctx.run(&["diff-tree", "-r", "-z", "--no-renames", from, to])?;
+    let listed = ctx.run(&["ls-files", "-s", "-z"])?;
+    let staged: HashMap<&str, &str> = listed
+        .split('\0')
+        .filter_map(|l| {
+            let (meta, path) = l.split_once('\t')?;
+            Some((path, meta.split(' ').nth(1)?))
+        })
+        .collect();
+    let mut entries = String::new();
+    let mut fields = changed.split('\0');
+    while let (Some(meta), Some(path)) = (fields.next(), fields.next()) {
+        // ":<old mode> <new mode> <old blob> <new blob> <status>"
+        let m: Vec<&str> = meta.trim_start_matches(':').split(' ').collect();
+        let [_, mode, old, new, _] = m[..] else { continue };
+        if staged.get(path).copied().unwrap_or(NO_BLOB) == old {
+            entries.push_str(&format!("{} {new}\t{path}\0", if new == NO_BLOB { "0" } else { mode }));
         }
     }
-    Ok(message)
+    if !entries.is_empty() {
+        ctx.run_with_input(&["update-index", "-z", "--index-info"], entries.as_bytes())?;
+    }
+    Ok(())
 }
 
 /// Take the committed changes out of the work tree and check out `target`, whose tip holds
 /// them; uncommitted changes elsewhere come along, as with any switch. On failure the files are
-/// put back from `all` (every committed change).
-fn switch_with(ctx: &RepoCtx, ch: &Changes, sels: &[Selection], target: &str, all: &str) -> Result<(), String> {
-    let files: BTreeSet<usize> = sels.iter().flat_map(|s| s.files(ch)).collect();
-    let (added, other): (Vec<usize>, Vec<usize>) = files.into_iter().partition(|&f| ch.files[f].status == Status::Added);
-    let paths = |list: &[usize]| list.iter().map(|&f| ch.files[f].path.clone()).collect::<Vec<_>>();
-    let other_paths = paths(&other);
-    let added_paths = paths(&added);
-    let every: Vec<String> = other_paths.iter().chain(&added_paths).cloned().collect();
-    if ch.staged {
+/// put back from the last draft (every committed change).
+fn switch_with(ctx: &RepoCtx, d: &Drafted, target: &str) -> Result<(), String> {
+    let (added, other): (Vec<&Touched>, Vec<&Touched>) = d.files.iter().partition(|f| f.added);
+    let every: Vec<&str> = other.iter().chain(&added).map(|f| f.path.as_str()).collect();
+    if d.staged {
         // Unstaged edits in these files are not part of the plan and would be lost.
         let mut args = vec!["-c", "core.quotepath=off", "diff", "--name-only", "--no-renames", "--"];
-        args.extend(every.iter().map(String::as_str));
+        args.extend(&every);
         let mixed: Vec<String> = ctx.run(&args)?.lines().filter(|l| !l.is_empty()).map(str::to_string).collect();
         if !mixed.is_empty() {
             return Err(format!(
@@ -780,27 +1042,93 @@ fn switch_with(ctx: &RepoCtx, ch: &Changes, sels: &[Selection], target: &str, al
         }
     }
     let result = (|| {
-        if !other_paths.is_empty() {
+        if !other.is_empty() {
             let mut args = vec!["restore", "--source=HEAD", "--staged", "--worktree", "--"];
-            args.extend(other_paths.iter().map(String::as_str));
+            args.extend(other.iter().map(|f| f.path.as_str()));
             ctx.run(&args)?;
         }
-        for p in &added_paths {
-            ctx.run(&["rm", "--cached", "-q", "--ignore-unmatch", "--", p])?;
-            let _ = std::fs::remove_file(ctx.path().join(p));
+        for f in &added {
+            ctx.run(&["rm", "--cached", "-q", "--ignore-unmatch", "--", &f.path])?;
+            let _ = std::fs::remove_file(ctx.path().join(&f.path));
         }
         ctx.run(&["switch", "-q", target]).map(|_| ())
     })();
     if let Err(e) = result {
-        let mut back = vec!["restore", "--source", all, "--worktree", "--"];
-        back.extend(every.iter().map(String::as_str));
+        let mut back = vec!["restore", "--source", d.all(), "--worktree", "--"];
+        back.extend(&every);
         let _ = ctx.run(&back);
-        if ch.staged {
-            let mut staged = vec!["restore", "--source", all, "--staged", "--"];
-            staged.extend(every.iter().map(String::as_str));
+        if d.staged {
+            let mut staged = vec!["restore", "--source", d.all(), "--staged", "--"];
+            staged.extend(&every);
             let _ = ctx.run(&staged);
         }
         return Err(format!("Could not switch to {target}: {}", e.trim()));
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Moving the refs
+
+/// How Undo takes a landing back.
+pub(crate) enum TakeBack<'a> {
+    /// The checked-out branch goes back with its files (`reset --keep`).
+    Files,
+    /// The commits of the checked-out branch become uncommitted changes again.
+    Changes,
+    /// The same, and this commit, which holds every change, brings back those that left the work
+    /// tree.
+    ChangesVia(&'a str),
+}
+
+/// Commits written in memory, about to go on their branches.
+pub(crate) struct Landing<'a> {
+    /// What Undo and the reflog call it.
+    pub label: &'a str,
+    /// Every branch it creates, moves or deletes.
+    pub refs: Vec<RefChange>,
+    /// The branch among `refs` that moves with the work tree instead of with the other refs.
+    pub here: Option<&'a str>,
+    /// How Undo takes it back.
+    pub back: TakeBack<'a>,
+    /// Which commits it replaced, to compare their patches afterwards.
+    pub rewrite: Option<Rewrite>,
+    /// New branches and the parent branch each goes under.
+    pub parents: Vec<(String, String)>,
+}
+
+/// Move the branches as one undoable step: the undo entry first, then all refs in one transaction,
+/// then `work_tree`, which moves the index and the files (and the branch in `here`). When that
+/// fails the refs go back and nothing has changed.
+pub(crate) fn land(
+    ctx: &RepoCtx,
+    landing: Landing,
+    work_tree: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let Landing { label, refs, here, back, rewrite, parents } = landing;
+    let intent = match back {
+        TakeBack::Files => undo::intend(ctx, label, &refs)?,
+        TakeBack::Changes => undo::intend_mixed(ctx, label, &refs)?,
+        TakeBack::ChangesVia(all) => undo::intend_via(ctx, label, &refs, all)?,
+    };
+    let here = here.map(|b| format!("refs/heads/{b}"));
+    let moving: Vec<RefChange> = refs.into_iter().filter(|c| Some(&c.name) != here.as_ref()).collect();
+    let moved = undo::apply(ctx, label, &moving).and_then(|_| {
+        work_tree().inspect_err(|_| {
+            let back: Vec<RefChange> = moving.iter().map(RefChange::reversed).collect();
+            let _ = undo::apply(ctx, &format!("take back {label}"), &back);
+        })
+    });
+    if let Err(e) = moved {
+        let _ = intent.done();
+        return Err(e);
+    }
+    intent.done()?;
+    if let Some(r) = rewrite {
+        undo::note_rewrite(ctx, r)?;
+    }
+    for (branch, parent) in &parents {
+        nesting::set_parent(ctx, branch, Some(parent))?;
     }
     Ok(())
 }

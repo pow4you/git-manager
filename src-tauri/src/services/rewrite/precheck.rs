@@ -16,7 +16,7 @@ use serde::Serialize;
 use crate::core::repo_ctx::RepoCtx;
 use crate::services::rewrite::receipt::{self, Fate};
 use crate::services::rewrite::reshape::Step;
-use crate::services::rewrite::resplit::{merge_trees, pick};
+use crate::services::rewrite::in_memory::{Dates, merge_trees, pick};
 
 /// The step that would stop on a conflict.
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -69,7 +69,7 @@ fn parents(ctx: &RepoCtx, hash: &str) -> Result<Vec<String>, String> {
 fn replay(ctx: &RepoCtx, hashes: &[String], onto: &str) -> Result<Option<StepConflict>, String> {
     let mut tip = onto.to_string();
     for h in hashes {
-        match pick(ctx, h, &tip)? {
+        match pick(ctx, h, &tip, Dates::Copied)? {
             Ok(next) => tip = next,
             Err(files) => {
                 return Ok(Some(StepConflict {
@@ -106,7 +106,7 @@ pub fn commit_targets(
         let files = if ctx.is_ancestor(&hash, &tip).unwrap_or(false) {
             Vec::new()
         } else {
-            pick(ctx, &hash, &tip)?.err().unwrap_or_default()
+            pick(ctx, &hash, &tip, Dates::Copied)?.err().unwrap_or_default()
         };
         out.targets.push(TargetCheck {
             target: target.clone(),

@@ -10,7 +10,7 @@ use crate::core::repo_ctx::RepoCtx;
 use crate::services::branches::{self, names};
 use crate::services::rewrite::reshape::{OperationState, finish_step, state, track};
 use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
-use crate::services::rewrite::resplit::pick;
+use crate::services::rewrite::in_memory::{Dates, pick};
 use crate::services::undo::{self, RefChange};
 
 /// `refs/heads/<name>`.
@@ -160,10 +160,10 @@ pub fn commit_context(ctx: &RepoCtx, hash: &str) -> Result<CommitContext, String
     })
 }
 
-/// Copy `hash` onto `onto` (see `resplit::pick`); conflicts become an error that names
+/// Copy `hash` onto `onto` (see `in_memory::pick`); conflicts become an error that names
 /// `target`.
 fn copy_onto(ctx: &RepoCtx, hash: &str, onto: &str, target: &str) -> Result<String, String> {
-    match pick(ctx, hash, onto)? {
+    match pick(ctx, hash, onto, Dates::Copied)? {
         Ok(c) => Ok(c),
         Err(files) => Err(format!(
             "\"{}\" conflicts on {target} in {}. Switch to {target} and copy it there to resolve them.",
@@ -221,7 +221,7 @@ pub fn move_commit(ctx: &RepoCtx, hash: &str, target: &str) -> Result<String, St
     let new_target = copy_onto(ctx, &hash, &target_tip, target)?;
     let mut tip = parents(ctx, &hash)?.remove(0);
     for c in &replay {
-        tip = match pick(ctx, c, &tip)? {
+        tip = match pick(ctx, c, &tip, Dates::Copied)? {
             Ok(n) => n,
             Err(files) => {
                 return Err(format!(
