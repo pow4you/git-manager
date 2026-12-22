@@ -175,5 +175,6 @@
   "checkTagsFailed": "The last check could not reach:",
   "dropIntoFolder": "Move into {folder}/ (git branch -m)",
   "dropToTop": "Move out of its folder (git branch -m)",
-  "checkTagsUnreachable": "unreachable"
+  "checkTagsUnreachable": "unreachable",
+  "hiddenTitle": "{branch} is hidden from the graph. Click to show it again."
 }

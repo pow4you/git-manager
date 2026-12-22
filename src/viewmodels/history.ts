@@ -4,8 +4,8 @@
 // (`@/gateway/history`) when it has to, and writes what comes back into them. Views read this,
 // never the stores.
 //
-// Besides the selection it has three parts, read as `useHistoryVM().graphSearch`, `.search` and
-// `.columns`, so the views that use one part keep their names.
+// Besides the selection it has four parts, read as `useHistoryVM().graphSearch`, `.search`,
+// `.columns` and `.scope` (which branches the graph shows, `graphScope.ts`), so the views that use one part keep their names.
 //
 // The graph's pages and folds are loaded here; when another version of the graph is there, sync
 // asks for its first page through `loadGraphPage` and hands it back to `applyGraphPage`.
@@ -14,7 +14,7 @@ import { computed, reactive, watch } from "vue";
 import type { Branch } from "@/gateway/branches";
 import type { FileStatus } from "@/gateway/changes";
 import type { CommitDetail, FileChange, GraphPage } from "@/gateway/history";
-import { WORK_TREE, historyApi } from "@/gateway/history";
+import { WORKTREE_PREFIX, WORK_TREE, historyApi } from "@/gateway/history";
 import type { Since } from "@/gateway/saved";
 /** The backend's markers: the work tree row's hash, and a file whose contents were never downloaded. Views take them from here. */
 export { NOT_DOWNLOADED, WORK_TREE } from "@/gateway/history";
@@ -24,7 +24,7 @@ import type { MessageKey } from "@/i18n";
 import { t } from "@/i18n";
 import { appActions } from "@/menus/app";
 import { branchItems } from "@/menus/branch";
-import { foldItems } from "@/menus/commit";
+import { graphItems } from "@/menus/graph";
 import { openStashMenu } from "@/menus/stash";
 import { flatten } from "@/menus/types";
 import { newest } from "@/newest";
@@ -46,6 +46,7 @@ import { useSyncVM } from "./sync";
 import { useBranchesVM } from "./branches";
 import { useRewriteVM } from "./rewrite";
 import { useAppVM } from "./app";
+import { graphScope } from "./graphScope";
 
 /** Rows in a page of the graph: the first page, and each one loaded near the end (`graph::PAGE`). */
 const GRAPH_PAGE = 2000;
@@ -96,8 +97,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
     return historyApi.loadGraph(
       path,
       { want: opts.want ?? Math.max(held?.rows ?? 0, GRAPH_PAGE), have: held, until: opts.until },
-      [...repo.folded],
-      settings.values.graphStashes,
+      { folded: [...repo.folded], stashes: settings.values.graphStashes, ...scope.request() },
       opts.since,
     );
   }
@@ -161,8 +161,10 @@ export const useHistoryVM = defineStore("historyVM", () => {
     return has();
   }
 
-  /** Lays the graph out again: after folding, or showing or hiding stash rows. */
+  /** Lays the graph out again: after folding, or showing or hiding branches or stash rows. */
   const reloadGraph = () => useSyncVM().reload("graph");
+
+  const scope = graphScope(reloadGraph, historyApi.graphMarks);
 
   /** Folds or unfolds merges (the chevron on a merge row, ← and →, the graph menu). */
   function setFolded(hashes: Iterable<string>, fold: boolean) {
@@ -208,7 +210,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
   async function select(hash: string | null, opts: { reload?: boolean } = {}) {
     history.selected = hash;
     const current = repos.current;
-    if (!hash || !current || hash === WORK_TREE) {
+    if (!hash || !current || hash === WORK_TREE || hash.startsWith(WORKTREE_PREFIX)) {
       token.drop();
       history.detail = null;
       history.loading = false;
@@ -239,6 +241,16 @@ export const useHistoryVM = defineStore("historyVM", () => {
   async function showBranch(b: Branch) {
     ui.show("history");
     if (await loadUntil(b.hash)) selectAndReveal(b.hash);
+    else if (scope.isHidden(b) || scope.only)
+      notices.say(t(scope.only ? "history.scope.notNear" : "history.scope.isHidden", { branch: b.name }), {
+        action: {
+          label: t(scope.only ? "history.scope.all" : "history.scope.show"),
+          run: () => {
+            notices.say(null);
+            void (scope.only ? scope.setOnly(false) : scope.showBranch(b)).then(() => showBranch(b));
+          },
+        },
+      });
     else notices.fail(t("history.olderThanLoaded", { branch: b.name }));
   }
 
@@ -368,7 +380,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
     gs.loading.value = true;
     gsTimer = setTimeout(async () => {
       try {
-        const r = await historyApi.graphSearch(path, q, gs.diffs.value, GRAPH_SEARCH_LIMIT);
+        const r = await historyApi.graphSearch(path, q, gs.diffs.value, GRAPH_SEARCH_LIMIT, { hidden: repo.hidden, only: scope.only });
         if (!mine()) return;
         const was = gs.currentHash.value;
         gs.found.value = new Set(r.hashes);
@@ -513,7 +525,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
         detail: repo.headBranch?.branch,
         run: () => a.run(),
       })),
-      ...flatten(foldItems()).map((a) => ({
+      ...flatten(graphItems()).map((a) => ({
         key: `graphAction:${a.label}`,
         kind: "action" as const,
         label: a.label,
@@ -747,5 +759,6 @@ export const useHistoryVM = defineStore("historyVM", () => {
     graphSearch,
     search,
     columns,
+    scope,
   };
 });

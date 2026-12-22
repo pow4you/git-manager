@@ -11,6 +11,7 @@ import {
   Crosshair,
   FileDiff,
   FileStack,
+  Focus,
   GitBranch,
   GitBranchPlus,
   GitCommitHorizontal,
@@ -184,6 +185,16 @@ export function appActions(): AppAction[] {
     { id: "showChanges", icon: FileDiff, label: t("menus.app.showChanges"), run: () => ui.show("changes") },
     { id: "showHistory", icon: GitGraph, label: t("menus.app.showHistory"), run: () => ui.show("history") },
     { id: "showQueue", icon: CalendarClock, label: t("menus.app.showQueue"), run: () => ui.show("queue") },
+    {
+      id: "onlyThisBranch",
+      icon: Focus,
+      label: t(useHistoryVM().scope.only ? "menus.graph.allBranches" : "menus.graph.only"),
+      command: t("menus.graph.onlyHint"),
+      run: () => {
+        ui.show("history");
+        void useHistoryVM().scope.setOnly(!useHistoryVM().scope.only);
+      },
+    },
     {
       id: "selectHead",
       icon: Crosshair,

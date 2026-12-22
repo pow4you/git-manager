@@ -218,7 +218,7 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     await useForgeVM().load();
   }
 
-  const picker = repoPicker(open, repositoriesApi.repoDetails);
+  const picker = repoPicker(open, rememberWorktree, repositoriesApi.repoDetails);
 
   return {
     picker,

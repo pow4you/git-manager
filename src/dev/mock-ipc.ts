@@ -5,7 +5,7 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import fixture from "./fixture.json";
-import type { RefLabel, Settings } from "../api";
+import type { RefLabel, Settings, WorktreeRow } from "../api";
 import type { MockCommit } from "./mockLayout";
 import { fold, layout } from "./mockLayout";
 import { branchingFor, periodName } from "../layout";
@@ -140,11 +140,12 @@ function stashBase(s: MockStash): string {
 
 /**
  * The graph as the backend lays it out: folded merges, the "Uncommitted changes" row on top when
- * the work tree is dirty, and stash rows above their base.
+ * the work tree is dirty, and the rows of stashes and other worktrees above their base. `leaves`
+ * says which commits and labels a hidden branch or "Only this branch" leaves.
  */
-function mockGraph(folded: string[], stashes: MockStash[] | null) {
+function mockGraph(folded: string[], stashes: MockStash[] | null, worktrees: WorktreeRow[], leaves: ReturnType<typeof mockScope>) {
   const head = fixture.branches.headHash as string;
-  let commits: MockCommit[] = fixture.graph.rows.map((r) => ({
+  let commits: MockCommit[] = fixture.graph.rows.filter((r) => leaves.commit(r.hash)).map((r) => ({
     hash: r.hash,
     parents: r.parents,
     author: r.author,
@@ -152,7 +153,7 @@ function mockGraph(folded: string[], stashes: MockStash[] | null) {
     time: r.time,
     subject: r.subject,
     hasBody: r.hasBody,
-    refs: r.refs.map((l) => ({ ...l }) as RefLabel),
+    refs: r.refs.filter(leaves.label).map((l) => ({ ...l }) as RefLabel),
     stash: null,
   }));
   const hidden = fold(commits, new Set(folded));
@@ -182,10 +183,36 @@ function mockGraph(folded: string[], stashes: MockStash[] | null) {
     // The line goes to the row that is shown: the folding merge when its base is folded away.
     commits[at].parents = [shown];
   }
+  for (const w of worktrees) {
+    const shown = foldedInto.get(w.head) ?? w.head;
+    const at = commits.findIndex((c) => c.hash === shown);
+    if (at < 0) continue;
+    commits.splice(at, 0, { hash: `worktree:${w.path}`, parents: [shown], author: "", email: "", time: commits[at].time, subject: w.name, hasBody: false, refs: [], stash: null, worktree: w });
+  }
   const trunk = fixture.graph.rows.find((r) => r.refs.some((l) => l.kind !== "remote" && l.name === fixture.branches.defaultBranch))?.hash ?? null;
   const rows = layout(commits, trunk, counts);
   const maxCols = Math.max(1, ...rows.map((r) => Math.max(r.col, ...r.top.flat(), ...r.bottom.flat()) + 1));
   return { rows, maxCols, truncated: false };
+}
+
+/** What hidden branches, or "Only this branch" (main and origin/main in the demo), leave of the graph. */
+function mockScope(hidden: string[], only: boolean) {
+  const shown = (l: { name: string; kind: string }) => {
+    if (l.kind === "tag") return true;
+    if (only) return l.name === "main" || l.name === "origin/main" || l.name === "HEAD";
+    return !hidden.includes(l.kind === "remote" ? `refs/remotes/${l.name}` : `refs/heads/${l.name}`) || l.kind === "head";
+  };
+  if (!only && !hidden.length) return { commit: () => true, label: shown };
+  const byHash = new Map(fixture.graph.rows.map((r) => [r.hash, r]));
+  const seen = new Set<string>();
+  const stack = fixture.graph.rows.filter((r) => r.hash === fixture.branches.headHash || r.refs.some((l) => l.kind !== "tag" && shown(l))).map((r) => r.hash);
+  while (stack.length) {
+    const h = stack.pop()!;
+    if (seen.has(h)) continue;
+    seen.add(h);
+    stack.push(...(byHash.get(h)?.parents ?? []));
+  }
+  return { commit: (hash: string) => seen.has(hash), label: shown };
 }
 
 /** What the backend finds wrong with a new branch's name (`before`: names made with it). */
@@ -273,6 +300,10 @@ export function installMockIpc() {
   };
   const hour = 3600;
   const t0 = Math.floor(Date.now() / 1000);
+  let remotes = [
+    { name: "origin", url: "https://github.com/demo-user/demo.git", main: true, branches: 3, trackedBy: ["main"] },
+    { name: "backup", url: "ssh://git@nas.example.invalid/demo.git", main: false, branches: 1, trackedBy: [] as string[] },
+  ];
   let stashes = [
     { hash: "5a5h0000000000000000000000000000000000a1", name: "stash@{0}", message: "Try a denser footer", branch: "sliding-underline", time: t0 - 5 * hour },
     { hash: "5a5h0000000000000000000000000000000000a2", name: "stash@{1}", message: "WIP on main: 444b330 Add project search", branch: "main", time: t0 - 50 * hour },
@@ -515,6 +546,7 @@ export function installMockIpc() {
           contributors: own ? people : [{ name: "Demo User", email: "demo@example.invalid", login: null }],
           contributorCount: own ? 7 : 1,
           edited: own ? t0 - 26 * hour : t0 - 300,
+          worktrees: own ? [{ path: `${repo.path}-sliding-underline`, name: `${repo.path.split(/[\\/]/).pop()}-sliding-underline`, branch: "sliding-underline" }] : [],
         };
       }
       case "list_branches":
@@ -713,7 +745,22 @@ export function installMockIpc() {
         };
       case "load_graph":
         // Always the whole graph from row 0, under a key that never repeats.
-        return { ...mockGraph((a.folded as string[]) ?? [], a.stashes ? stashes : null), key: String(Math.random()), from: 0 };
+        return { ...mockGraph((a.folded as string[]) ?? [], a.stashes ? stashes : null, (a.worktrees as WorktreeRow[]) ?? [], mockScope((a.hidden as string[]) ?? [], !!a.only)), key: String(Math.random()), from: 0 };
+      case "graph_marks": {
+        const [first, second, third] = fixture.graph.rows.filter((r) => reachable(r.hash, fixture.branches.headHash as string));
+        return {
+          unpushed: [first.hash],
+          replaced: { [second.hash]: { how: "rewritten", on: "origin/main", by: first.hash }, [third.hash]: { how: "landed", on: "origin/main", by: null } },
+        };
+      }
+      case "list_remotes":
+        return remotes;
+      case "set_main_remote":
+        remotes = remotes.map((r) => ({ ...r, main: r.name === a.name }));
+        return `${a.name} is the main remote.`;
+      case "remove_remote":
+        remotes = remotes.filter((r) => r.name !== a.name);
+        return `Removed the remote ${a.name}.`;
       case "search_commits": {
         const q = String(a.query ?? "").trim().toLowerCase();
         if (!q) return [];
@@ -729,7 +776,9 @@ export function installMockIpc() {
         const q = words.filter((w) => !w.startsWith("path:")).join(" ").toLowerCase();
         if (!q && !paths.length) return { hashes: [], truncated: false };
         const details = fixture.details as Record<string, { files: { path: string }[] }>;
+        const leaves = mockScope((a.hidden as string[]) ?? [], !!a.only);
         const hashes = fixture.graph.rows
+          .filter((r) => leaves.commit(r.hash))
           .filter((r) => r.hash !== "worktree")
           .filter((r) => !paths.length || details[r.hash]?.files.some((f) => paths.some((p) => f.path.startsWith(p))))
           .filter((r) => !q || r.hash.startsWith(q) || r.subject.toLowerCase().includes(q) || r.author.toLowerCase().includes(q))

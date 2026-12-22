@@ -6,13 +6,14 @@ use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
 use crate::services::changes;
-use crate::services::history::{find, graph};
+use crate::services::history::{find, graph, marks};
 
 /// A page of the history graph: rows laid out in lanes, with `folded` merges collapsed and
 /// stashes as rows when asked. `have_key` and `have_rows` name the rows the frontend holds, so
 /// only rows after them are sent while they still hold; `want` is the row count wanted in all,
-/// and `until` loads on until one of those commits is a row. `since` says which
-/// saved answer will do (see [`crate::core::saved`]). See [`graph::answer`].
+/// and `until` loads on until one of those commits is a row. `hidden` branches (full ref names) are
+/// left out; `only` shows this branch, what it was made from and the default branch; `worktrees`
+/// with changes get a row each. `since` says which saved answer will do (see [`crate::core::saved`]). See [`graph::answer`].
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn load_graph(
@@ -24,6 +25,9 @@ pub async fn load_graph(
     until: Option<Vec<String>>,
     folded: Option<Vec<String>>,
     stashes: Option<bool>,
+    hidden: Option<Vec<String>>,
+    only: Option<bool>,
+    worktrees: Option<Vec<graph::WorktreeRow>>,
     since: Option<u64>,
 ) -> Result<Answer<graph::Page>, String> {
     let ctx = services.repo(repo);
@@ -38,6 +42,9 @@ pub async fn load_graph(
             &graph::Options {
                 folded: folded.unwrap_or_default().into_iter().collect(),
                 stashes: stashes.unwrap_or(false),
+                hidden: hidden.unwrap_or_default().into_iter().collect(),
+                only: only.unwrap_or(false),
+                worktrees: worktrees.unwrap_or_default(),
             },
             since,
         )
@@ -45,8 +52,19 @@ pub async fn load_graph(
     .await
 }
 
-/// Commits of the graph that match a search, optionally also by their diffs. See
-/// [`find::graph_search`].
+/// What "Only this branch" says about its commits: not pushed, landed, rewritten. See
+/// [`marks::marks`].
+#[tauri::command]
+pub async fn graph_marks(
+    services: State<'_, AppServices>,
+    repo: String,
+) -> Result<marks::Marks, String> {
+    let ctx = services.repo(repo);
+    blocking(move || Ok(marks::marks(&ctx))).await
+}
+
+/// Commits of the graph that match a search, optionally also by their diffs; `hidden` and `only`
+/// as in [`load_graph`]. See [`find::graph_search`].
 #[tauri::command]
 pub async fn graph_search(
     services: State<'_, AppServices>,
@@ -54,14 +72,25 @@ pub async fn graph_search(
     query: String,
     diffs: bool,
     limit: Option<usize>,
+    hidden: Option<Vec<String>>,
+    only: Option<bool>,
 ) -> Result<find::GraphSearch, String> {
     let ctx = services.repo(repo);
     blocking(move || {
+        let from = graph::shown_from(
+            &ctx,
+            &graph::Options {
+                hidden: hidden.unwrap_or_default().into_iter().collect(),
+                only: only.unwrap_or(false),
+                ..Default::default()
+            },
+        );
         Ok(find::graph_search(
             &ctx,
             &query,
             diffs,
             limit.unwrap_or(5000),
+            from.as_deref(),
         ))
     })
     .await

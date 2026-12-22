@@ -9,6 +9,7 @@ import { openBranchMenu, switchToBranch } from "@/menus";
 import StarButton from "@/components/ui/StarButton.vue";
 import BranchMoreButton from "../branch/BranchMoreButton.vue";
 import ChecksDot from "../branch/ChecksDot.vue";
+import HiddenTag from "../branch/HiddenTag.vue";
 import PrBadge from "../branch/PrBadge.vue";
 import StatusTag from "../branch/StatusTag.vue";
 import RowName from "@/components/ui/RowName.vue";
@@ -44,6 +45,7 @@ const title = computed(() => `${b.value.name}\n${t("sidebar.lastCommit", { when:
       @click.stop="branchesVM.toggleFavourite(b)"
       @pointerdown.stop
     />
+    <HiddenTag :branch="b" />
     <BranchMoreButton :branch="b" />
     <PrBadge :branch="b" />
     <ChecksDot :branch="b" />

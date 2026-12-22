@@ -11,6 +11,7 @@ import { useNoticesStore } from "@/stores/notices";
 import { useTagsVM } from "@/viewmodels/tags";
 import { useUiStore } from "@/stores/ui";
 import { useWorktreesVM } from "@/viewmodels/worktrees";
+import { graphItems } from "./graph";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
@@ -59,17 +60,6 @@ export function linkItem(label: string, url: string, hints: { copy: string; open
       { label: t("menus.common.open"), hint: hints.open, command: url, run: () => forge.open(url), preferred: true },
     ],
   };
-}
-
-/** Fold every merge of the graph, or unfold them all. */
-export function foldItems(): MenuEntry[] {
-  const rows = useHistoryVM().graph?.rows ?? [];
-  const items: MenuEntry[] = [];
-  if (rows.some((r) => r.parents.length > 1 && !r.stash && r.folded === null))
-    items.push({ icon: ICONS.foldAll, label: t("menus.commit.foldAll"), hint: t("menus.commit.foldAllHint"), run: () => useHistoryVM().foldAll(true) });
-  if (useHistoryVM().folded.size)
-    items.push({ icon: ICONS.unfoldAll, label: t("menus.commit.unfoldAll"), hint: t("menus.commit.unfoldAllHint"), run: () => useHistoryVM().foldAll(false) });
-  return items;
 }
 
 /** Check out ›: the branches at this commit, then the commit itself. */
@@ -250,7 +240,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
       }),
     );
   // visibility
-  items.push("separator", ...foldItems());
+  items.push("separator", ...graphItems());
   return tidy(items);
 }
 
@@ -263,7 +253,7 @@ export function openRowMenu(row: Row, x: number, y: number) {
     const ui = useUiStore();
     menu.open(x, y, t("menus.workTree.title"), [
       { icon: ICONS.openChanges, label: t("menus.workTree.openChanges"), hint: t("menus.workTree.openChangesHint"), run: () => ui.show("changes") },
-      ...tidy(["separator", ...foldItems()]),
+      ...tidy(["separator", ...graphItems()]),
     ]);
     return;
   }

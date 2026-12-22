@@ -19,6 +19,7 @@ use super::{Kind, auth, github, gitlab, parse_remote, repo_of};
 use crate::core::redact;
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::ensure_idle;
+use crate::services::remotes;
 use crate::services::undo::archive;
 
 /// Files from this size on (bytes) are called large.
@@ -122,7 +123,7 @@ fn target(ctx: &RepoCtx, branch: &str, force: bool) -> Result<Target, String> {
             _ => Err(format!("{branch} has no upstream branch on a remote.")),
         };
     }
-    let remote = repo_of(ctx).map(|g| g.remote).or(own_remote).unwrap_or_else(|| "origin".into());
+    let remote = repo_of(ctx).map(|g| g.remote).or(own_remote).or_else(|| remotes::main(ctx)).unwrap_or_else(|| "origin".into());
     Ok(Target { remote, branch: branch.to_string() })
 }
 

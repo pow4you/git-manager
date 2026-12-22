@@ -96,7 +96,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M40 | Tidy-up | merged | |
 | M41 | Undo that cannot miss: write-ahead undo, Redo, detached HEAD, archive | done on branch M41, not merged | M40 |
 | M42 | Previews before risky actions: rebase, push and commit receipts | done | M41 |
-| M43 | Graph and sidebar leftovers, focus graph | proposed | |
+| M43 | Graph and sidebar leftovers, focus graph | done on branch M43, not merged | |
 | M44 | Big repositories and big diffs | proposed | |
 | M45 | Forge and release leftovers | proposed | |
 | M46 | Commit engine leftovers | proposed | M40 |
@@ -1041,11 +1041,13 @@ The research's top cluster (R1, R2, R6). All read-only: nothing is written until
 
 From M22, with the research's focus graph (Sapling's smartlog, GitLens's branch focus). The paged graph (M24) they waited for is in now.
 
-1. Hide branches from the graph, with an "N hidden" note on top to show them again (Fork).
-2. Only this branch: the checked-out branch, what it was made from and the default branch, the rest folded away. From smartlog: unpushed commits marked, and commits that landed or were rewritten shown as such.
-3. Other worktrees with changes as dashed rows at their checked-out commit, with folder name and change count (GitVolt).
-4. Worktrees listed under their repository in the repository switcher.
-5. Remotes: Use as the main remote, Remove, and Copy URL for remotes without a forge.
+1. Hide branches from the graph, with an "N hidden" note on top to show them again (Fork). **Done 2026-12-22**: per repository, together with the upstream of the same name; the checked-out branch cannot be hidden. The walk starts from the shown tips (`graph/scope.rs`), so hidden history is not read.
+2. Only this branch: the checked-out branch, what it was made from and the default branch, the rest folded away. From smartlog: unpushed commits marked, and commits that landed or were rewritten shown as such. **Done**: `history/marks.rs` finds landed commits by patch (`--cherry-mark`), by author, date and subject, and as a squash.
+3. Other worktrees with changes as dashed rows at their checked-out commit, with folder name and change count (GitVolt). **Done**, from the counts the sidebar has; a detached worktree whose commit is on no branch has no row.
+4. Worktrees listed under their repository in the repository switcher. **Done**; the search finds them by folder and branch.
+5. Remotes: Use as the main remote, Remove, and Copy URL for remotes without a forge. **Done**: the main remote is git's `checkout.defaultRemote`, not `remote.pushDefault`, which would move pushes.
+
+Checked with tests on real repositories (`checks/graph_scope_tests.rs`) and in the mock UI. Not yet tried in the built app on a real repository.
 
 ### M44: big repositories and big diffs
 

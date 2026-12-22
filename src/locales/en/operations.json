@@ -116,6 +116,13 @@
     "confirm": "Delete",
     "note": "It can be restored right afterwards."
   },
+  "removeRemote": {
+    "title": "Remove the remote {name}?",
+    "message": "{name} and its {n} branch are forgotten here. Nothing changes on the server. | {name} and its {n} branches are forgotten here. Nothing changes on the server.",
+    "followers": "{n} local branch loses its upstream. | {n} local branches lose their upstream.",
+    "note": "To add it back: {command}",
+    "confirm": "Remove"
+  },
   "discarded": "Discarded the changes in {n} file. The Archive keeps them. | Discarded the changes in {n} files. The Archive keeps them.",
   "bringBack": "Bring them back"
 }

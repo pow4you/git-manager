@@ -9,6 +9,7 @@ import { useMenuStore } from "@/stores/menu";
 import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { linkItem } from "./commit";
 import { prOf } from "./forge";
+import { hideItem } from "./graph";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
@@ -341,6 +342,7 @@ export function branchItems(b: Branch): MenuEntry[] {
       label: t("menus.common.showInGraph"),
       run: () => useHistoryVM().showBranch(b),
     },
+    hideItem(b),
   ]);
 }
 

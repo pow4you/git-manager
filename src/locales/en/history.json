@@ -62,5 +62,27 @@
     "sha": "Commit",
     "date": "Date",
     "resize": "Drag to change the width"
+  },
+  "otherWorktree": "{name}: {n} uncommitted change | {name}: {n} uncommitted changes",
+  "scope": {
+    "only": "Only {branch} and what it came from",
+    "onlyTitle": "The checked-out branch, the branches it was made from and the default branch. Other branches are folded away.",
+    "detached": "this commit",
+    "all": "Show all branches",
+    "hidden": "{n} hidden branch | {n} hidden branches",
+    "hiddenTitle": "See which branches are hidden, and show one again",
+    "show": "Show again",
+    "isHidden": "{branch} is hidden from the graph.",
+    "notNear": "The graph shows only the checked-out branch, so {branch} is not in it.",
+    "onlyButton": "Only this branch"
+  },
+  "marks": {
+    "unpushed": "Not pushed yet",
+    "landed": "landed",
+    "rewritten": "rewritten",
+    "landedBy": "This change is on {branch} as {sha}",
+    "landedOn": "This change is on {branch}",
+    "rewrittenBy": "A newer version of this commit is on {branch}: {sha}",
+    "rewrittenOn": "A newer version of this commit is on {branch}"
   }
 }
