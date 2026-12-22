@@ -194,6 +194,7 @@ pub fn run() {
         commands::repositories::list_repos,
         commands::repositories::add_repo,
         commands::repositories::remove_repo,
+        commands::repositories::repo_details,
         commands::repositories::gitignore_templates,
         commands::repositories::create_repo,
         commands::repositories::remote_repos,
