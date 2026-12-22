@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::core::git;
 use crate::core::repo_ctx::RepoCtx;
 use crate::services::branches::{self, BranchInfo};
 
@@ -142,7 +143,7 @@ fn delete_one(ctx: &RepoCtx, info: &BranchInfo, t: &Target) -> Result<String, St
             Ok(format!(
                 "Deleted {} (was {})",
                 t.branch,
-                &t.hash[..t.hash.len().min(8)]
+                git::short_sha(&t.hash)
             ))
         }
         ("remote", Some(remote)) => {

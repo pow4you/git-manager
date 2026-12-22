@@ -20,16 +20,6 @@ const folderFor = (u: string) =>
     .pop()
     ?.replace(/\.git$/, "") ?? "";
 
-/** How long ago a repository was pushed to, from an ISO date. */
-export function age(iso: string) {
-  if (!iso) return "";
-  const days = Math.floor((Date.now() - Date.parse(iso)) / 86400000);
-  if (days < 1) return t("dialogs.clone.age.today");
-  if (days < 30) return t("dialogs.clone.age.days", { n: days });
-  if (days < 365) return t("dialogs.clone.age.months", { n: Math.floor(days / 30) });
-  return t("dialogs.clone.age.years", { n: Math.floor(days / 365) });
-}
-
 /** Whether `p` is a full path: `C:\…`, `\\server\…` or `/…`. */
 const isFullPath = (p: string) => /^([a-zA-Z]:[\\/]|[\\/])/.test(p);
 

@@ -11,14 +11,14 @@ import Button from "@/components/ui/Button.vue";
 import Select from "@/components/ui/Select.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
 import { ACTIONS, type ReshapeRow, useReshape } from "./reshape";
-import { relativeTime } from "@/format";
+import { relativeTime, shortSha } from "@/format";
 
 const props = defineProps<{ row: ReshapeRow; index: number }>();
 const r = useReshape();
 
 function grab(e: PointerEvent) {
   if (r.busy) return;
-  startDrag(e, { tags: ["reshape-row"], id: props.row.hash, label: `${props.row.hash.slice(0, 7)} ${props.row.subject}` });
+  startDrag(e, { tags: ["reshape-row"], id: props.row.hash, label: `${shortSha(props.row.hash)} ${props.row.subject}` });
 }
 
 function onDrop(e: Event) {
@@ -49,7 +49,7 @@ const NOTE = "mt-5 mr-0 mb-0 ml-34 text-12";
       <Select v-model="row.action" class="w-[10.5rem] py-2 px-5" :disabled="r.busy">
         <SelectOption v-for="a in ACTIONS" :key="a" :value="a">{{ t(`dialogs.reshape.actions.${a}`) }}</SelectOption>
       </Select>
-      <span class="font-mono text-12 text-muted">{{ row.hash.slice(0, 7) }}</span>
+      <span class="font-mono text-12 text-muted">{{ shortSha(row.hash) }}</span>
       <span class="flex-1 min-w-0 truncate" :class="{ 'line-through text-muted': row.action === 'drop' }" :title="row.message">{{ row.subject }}</span>
       <span class="text-12 whitespace-nowrap text-muted">{{ relativeTime(row.time) }}</span>
       <span class="flex gap-2">

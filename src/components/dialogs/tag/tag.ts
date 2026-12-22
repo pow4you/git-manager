@@ -3,6 +3,7 @@ import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useTagsVM } from "@/viewmodels/tags";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { shortSha } from "@/format";
 import { newest } from "@/newest";
 
 /** New tag: its name, whether it is annotated and with what message, and pushing it. */
@@ -43,7 +44,7 @@ function create(request: DialogRequest<"tag">) {
     { immediate: true },
   );
 
-  const short = request.target.slice(0, 7);
+  const short = shortSha(request.target);
   const command = computed(() => {
     const n = name.value.trim() || "<name>";
     const tag = annotated.value ? `git tag -a ${n} -m "${message.value.trim() || n}" ${short}` : `git tag ${n} ${short}`;

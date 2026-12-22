@@ -4,6 +4,7 @@
 // opens its menu.
 import { computed } from "vue";
 import type { Worktree } from "@/gateway/worktrees";
+import { shortSha } from "@/format";
 import { t } from "@/i18n";
 import { openWorktreeMenu } from "@/menus";
 import { useWorktreesVM } from "@/viewmodels/worktrees";
@@ -30,7 +31,7 @@ const title = computed(() => worktrees.title(w.value));
   >
     <HeadDot v-if="w.current" />
     <RowName :class="{ 'font-semibold': w.current, 'text-muted line-through': w.missing }">{{ w.name }}</RowName>
-    <span class="shrink grow-0 min-w-0 max-w-[45%] truncate text-10 text-muted">{{ w.branch ?? w.head?.slice(0, 7) ?? "" }}</span>
+    <span class="shrink grow-0 min-w-0 max-w-[45%] truncate text-10 text-muted">{{ w.branch ?? (w.head && shortSha(w.head)) ?? "" }}</span>
     <RowBadge v-if="w.changes" :title="t('sidebar.worktree.changesTitle', { n: w.changes }, w.changes)">
       {{ t("sidebar.worktree.changes", { n: w.changes }, w.changes) }}
     </RowBadge>

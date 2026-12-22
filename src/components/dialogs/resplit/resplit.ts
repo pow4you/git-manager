@@ -9,7 +9,7 @@ import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 import { useChangesVM } from "@/viewmodels/changes";
 import { useBranchesVM } from "@/viewmodels/branches";
-import { errorText } from "@/format";
+import { errorText, shortSha } from "@/format";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 
@@ -249,7 +249,7 @@ function create(request: DialogRequest<"resplit">) {
     const s = source.value;
     const parts = [
       s
-        ? t("dialogs.resplit.moveOffBackAt", { branch, base: theBase(), hash: s.base.slice(0, 8), subject: s.baseSubject })
+        ? t("dialogs.resplit.moveOffBackAt", { branch, base: theBase(), hash: shortSha(s.base), subject: s.baseSubject })
         : t("dialogs.resplit.moveOffBack", { branch, base: theBase() }),
     ];
     if (s?.checkedOut) parts.push(t("dialogs.resplit.moveOffFiles"));

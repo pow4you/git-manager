@@ -5,7 +5,7 @@ import { RotateCwIcon, XIcon } from "@lucide/vue";
 import type { QueueItem } from "@/gateway/queue";
 import { t } from "@/i18n";
 import { useQueueVM } from "@/viewmodels/queue";
-import { formatWhen } from "@/when";
+import { formatWhen } from "@/format";
 import Button from "@/components/ui/Button.vue";
 import CancelButton from "./CancelButton.vue";
 import ItemMeta from "./ItemMeta.vue";

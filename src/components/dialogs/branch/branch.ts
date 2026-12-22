@@ -5,6 +5,7 @@ import { useNoticesStore } from "@/stores/notices";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { newest } from "@/newest";
 import { useBranchesVM } from "@/viewmodels/branches";
+import { shortSha } from "@/format";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 /**
@@ -74,7 +75,7 @@ function create(req: DialogRequest<"branch">) {
   const command = computed(() => {
     const n = name.value.trim() || "<name>";
     if (mode === "rename") return `git branch -m ${from} ${n}`;
-    const s = isCommit ? start.value.slice(0, 7) : start.value;
+    const s = isCommit ? shortSha(start.value) : start.value;
     return switchTo.value ? `git switch -c ${n} ${s}` : `git branch ${n} ${s}`;
   });
 

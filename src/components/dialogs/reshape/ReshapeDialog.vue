@@ -3,6 +3,7 @@
 // new order), why they cannot be applied as they are, the step the conflict check expects to stop
 // on and its files, a summary of the changes, and Apply.
 import { ShuffleIcon } from "@lucide/vue";
+import { shortSha } from "@/format";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
@@ -25,7 +26,7 @@ const settings = useAppVM();
   <DialogFrame :label="t('dialogs.reshape.aria')" :busy="r.busy" :width="47.5" @close="r.close">
     <DialogHeader class="pb-8" :title="r.plan ? t('dialogs.reshape.title', { branch: r.plan.branch }) : t('dialogs.reshape.aria')">
       <i18n-t v-if="r.plan" keypath="dialogs.reshape.onTop" tag="p" class="text-muted">
-        <template #base><span class="font-mono text-12">{{ r.plan.base.slice(0, 8) }}</span></template>
+        <template #base><span class="font-mono text-12">{{ shortSha(r.plan.base) }}</span></template>
         <template #subject>{{ r.plan.baseSubject }}</template>
       </i18n-t>
     </DialogHeader>

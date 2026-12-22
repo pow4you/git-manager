@@ -10,7 +10,7 @@ import type { Row } from "@/gateway/history";
 import type { OperationState, ResetMode } from "@/gateway/rewrite";
 import { rewriteApi } from "@/gateway/rewrite";
 import type { Since } from "@/gateway/saved";
-import { errorText } from "@/format";
+import { errorText, shortSha } from "@/format";
 import { t } from "@/i18n";
 import type { ReshapePreset } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
@@ -204,7 +204,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
       title: t("operations.revert.title"),
       message: t(isMerge ? "operations.revert.messageMerge" : "operations.revert.message", { branch, subject: row.subject }),
       conflicts: { message: t("operations.revert.conflicts", { ide: settings.ideName }, files.length), files },
-      command: `git revert --no-edit ${isMerge ? "-m 1 " : ""}${row.hash.slice(0, 7)}`,
+      command: `git revert --no-edit ${isMerge ? "-m 1 " : ""}${shortSha(row.hash)}`,
       confirmLabel: t("operations.revert.confirm"),
       note: t("operations.revert.note"),
     });
@@ -217,7 +217,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
 
   async function resetTo(row: Row, mode: ResetMode = "mixed") {
     const branch = repo.branchInfo?.head ?? t("operations.reset.theBranch");
-    const hash = row.hash.slice(0, 7);
+    const hash = shortSha(row.hash);
     const ok = await dialogs.confirm({
       title: t("operations.reset.title", { branch, hash }),
       message: t(`operations.reset.${mode === "mixed" ? "message" : mode}`, { branch, subject: row.subject }),
@@ -231,7 +231,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
   }
 
   function checkout(row: Row) {
-    return checkoutRevision(row.hash, row.hash.slice(0, 7), row.subject);
+    return checkoutRevision(row.hash, shortSha(row.hash), row.subject);
   }
 
   /** Checks out a commit, a tag or a SHA prefix without a branch (detached), after asking. */

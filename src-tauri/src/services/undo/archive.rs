@@ -7,6 +7,7 @@
 
 use serde::Serialize;
 
+use crate::core::git;
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::now;
 
@@ -111,7 +112,7 @@ fn parse(ref_name: &str, hash: &str, subject: &str, committed: i64) -> Option<Ar
         time,
     };
     if let Some(sha) = ref_name.strip_prefix(crate::services::rewrite::detached::PREFIX) {
-        return Some(item("detached", sha[..sha.len().min(8)].to_string(), committed));
+        return Some(item("detached", git::short_sha(sha).to_string(), committed));
     }
     let rest = ref_name.strip_prefix(PREFIX)?;
     let (kind, rest) = rest.split_once('/')?;

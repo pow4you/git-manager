@@ -304,14 +304,14 @@ fn normalize(source: &Source, groups: &[Group]) -> Result<Vec<Group>, String> {
             if !order.contains_key(c.as_str()) {
                 return Err(format!(
                     "Commit {} is not on {} any more. Reload the board.",
-                    &c[..c.len().min(8)],
+                    git::short_sha(c),
                     source.branch
                 ));
             }
             if !used.insert(c.clone()) {
                 return Err(format!(
                     "Commit {} is assigned twice.",
-                    &c[..c.len().min(8)]
+                    git::short_sha(c)
                 ));
             }
         }
@@ -601,7 +601,7 @@ pub fn create(
         format!(
             "Created {} and moved the commits off {branch}, which is back at {}.",
             names.join(", "),
-            &fork[..fork.len().min(8)]
+            git::short_sha(&fork)
         )
     } else {
         format!("Created {}.", names.join(", "))

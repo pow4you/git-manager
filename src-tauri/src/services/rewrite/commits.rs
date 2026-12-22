@@ -5,6 +5,7 @@
 
 use serde::Serialize;
 
+use crate::core::git;
 use crate::core::repo_ctx::RepoCtx;
 use crate::services::branches::{self, names};
 use crate::services::rewrite::reshape::{OperationState, finish_step, state, track};
@@ -326,7 +327,7 @@ pub fn reset_to(ctx: &RepoCtx, hash: &str, mode: &str) -> Result<String, String>
         .trim()
         .parse::<usize>()
         .unwrap_or(0);
-    let label = format!("Reset {branch} to {}", &hash[..7]);
+    let label = format!("Reset {branch} to {}", git::short_sha(&hash));
     let change = [RefChange::branch(&branch, Some(before), Some(hash.clone()))];
     let intent = if mode == "hard" {
         undo::intend(ctx, &label, &change)?
@@ -360,6 +361,6 @@ pub fn checkout_commit(ctx: &RepoCtx, hash: &str) -> Result<String, String> {
     ctx.run(&["switch", "--detach", &hash])?;
     Ok(format!(
         "Checked out {} (detached HEAD). Create a branch to keep new commits.",
-        &hash[..7]
+        git::short_sha(&hash)
     ))
 }

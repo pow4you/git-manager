@@ -2,7 +2,7 @@
 // Box: a finished item: what it was, when it ran and how it went.
 import type { QueueItem } from "@/gateway/queue";
 import { useQueueVM } from "@/viewmodels/queue";
-import { formatWhen } from "@/when";
+import { formatWhen } from "@/format";
 import ItemMeta from "./ItemMeta.vue";
 import QueueCard from "./QueueCard.vue";
 

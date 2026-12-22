@@ -5,6 +5,7 @@
 // what happens to the branch itself (child branches, moved off or deleted) and merging the new
 // branches; and Create.
 import { PlusIcon, Rows3Icon, WandSparklesIcon } from "@lucide/vue";
+import { shortSha } from "@/format";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
@@ -38,7 +39,7 @@ const r = provideResplit(props.request);
         </Select>
         <template v-if="r.source">
           <i18n-t keypath="dialogs.resplit.baseInfo" tag="span">
-            <template #hash><span class="font-mono text-12">{{ r.source.base.slice(0, 8) }}</span></template>
+            <template #hash><span class="font-mono text-12">{{ shortSha(r.source.base) }}</span></template>
             <template #subject>{{ r.source.baseSubject }}</template>
           </i18n-t>
           {{

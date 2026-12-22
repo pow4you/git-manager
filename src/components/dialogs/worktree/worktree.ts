@@ -3,6 +3,7 @@ import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { shortSha } from "@/format";
 import { newest } from "@/newest";
 
 /** New worktree: from what, with which new branch if any, into which folder. */
@@ -22,7 +23,7 @@ function create(request: DialogRequest<"worktree">) {
   const openAfter = ref(false);
 
   /** What the new folder is named after: the new branch, else what is checked out. */
-  const folderFor = computed(() => (newBranch.value && branchName.value.trim()) || local?.branch || remote?.branch || start.slice(0, 7));
+  const folderFor = computed(() => (newBranch.value && branchName.value.trim()) || local?.branch || remote?.branch || shortSha(start));
   const folderToken = newest();
   watch(
     folderFor,

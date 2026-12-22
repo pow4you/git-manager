@@ -1,5 +1,6 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import type { CommitTargetCheck, OperationState } from "@/api";
+import { shortSha } from "@/format";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
@@ -17,7 +18,7 @@ function create(request: DialogRequest<"commitTarget">) {
   const { busy, error, run } = dialogTask();
 
   const { mode, hash, subject } = request;
-  const short = hash.slice(0, 7);
+  const short = shortSha(hash);
   const current = computed(() => useBranchesVM().branchInfo?.head ?? null);
   // Moving takes the commit off the current branch, so the current branch is not a target.
   const targets = computed(() =>

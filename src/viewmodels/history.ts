@@ -18,7 +18,7 @@ import { WORK_TREE, historyApi } from "@/gateway/history";
 import type { Since } from "@/gateway/saved";
 /** The backend's markers: the work tree row's hash, and a file whose contents were never downloaded. Views take them from here. */
 export { NOT_DOWNLOADED, WORK_TREE } from "@/gateway/history";
-import { relativeTime } from "@/format";
+import { relativeTime, shortSha } from "@/format";
 import { fuzzyFind } from "@/fuzzy";
 import type { MessageKey } from "@/i18n";
 import { t } from "@/i18n";
@@ -573,7 +573,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
       key: `commit:${c.hash}`,
       kind: "commit",
       label: c.subject,
-      detail: `${c.hash.slice(0, 7)} · ${c.author} · ${relativeTime(c.date)}`,
+      detail: `${shortSha(c.hash)} · ${c.author} · ${relativeTime(c.date)}`,
       run: () => showCommit(c.hash),
     })),
   );

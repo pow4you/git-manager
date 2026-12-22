@@ -338,6 +338,11 @@ fn waiting_for_locks(attempt: impl Fn() -> Result<Output, String>) -> Result<Out
     attempt()
 }
 
+/// A commit's hash as shown: its first 7 characters, as the window's `shortSha`.
+pub fn short_sha(hash: &str) -> &str {
+    &hash[..hash.len().min(7)]
+}
+
 /// Split git output on a record separator, dropping empty records.
 pub fn records(out: &str, sep: char) -> impl Iterator<Item = &str> {
     out.split(sep)
