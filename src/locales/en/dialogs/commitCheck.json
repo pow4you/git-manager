@@ -1,0 +1,18 @@
+{
+  "title": "Commit this?",
+  "protected": "{branch} is protected by this repository's branch layout. Work usually goes on a branch of its own.",
+  "author": "The author would be {name} <{email}>, but the profile {label} ({login}) uses {theirName} <{theirEmail}>.",
+  "unknownAuthor": "The author would be {name} <{email}>, which is not in any of your profiles.",
+  "noAuthor": "Git has no name and email for this commit. Pick a profile first.",
+  "lineEndings": "{n} file changes mostly in its line endings: | {n} files change mostly in their line endings:",
+  "whitespace": "{n} file changes almost everywhere, but only in whitespace: | {n} files change almost everywhere, but only in whitespace:",
+  "large": "{n} large file, which stays in the history: | {n} large files, which stay in the history:",
+  "generated": "{n} new file looks like a build or an install made it: | {n} new files look like a build or an install made them:",
+  "caseOnly": "{n} name changes only in capitals, which Windows and macOS do not tell apart: | {n} names change only in capitals, which Windows and macOS do not tell apart:",
+  "renamed": "{from} -> {to}",
+  "both": "{from} and {to} (both)",
+  "more": "and {n} more",
+  "note": "What you commit anyway is not asked again.",
+  "newBranch": "On a new branch",
+  "anyway": "Commit anyway"
+}

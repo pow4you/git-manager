@@ -24,5 +24,8 @@ export const useCommitPlanStore = defineStore("commitPlan", () => {
   /** What Suggest split would do with what is staged, worked out while Changes is open. */
   const splitPreview = ref<CommitPlan | null>(null);
 
-  return { branch, splitting, canCommit, canSplit, splitPreview };
+  /** What the commit dialog asked about and was told is fine, until the app closes. */
+  const fine = ref(new Set<string>());
+
+  return { fine, branch, splitting, canCommit, canSplit, splitPreview };
 });

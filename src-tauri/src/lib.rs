@@ -146,6 +146,7 @@ pub fn run() {
         commands::changes::apply_lines,
         commands::changes::stage_files,
         commands::changes::unstage_files,
+        commands::changes::commit_receipt,
         commands::changes::commit,
         commands::changes::suggest_message,
         commands::changes::commit_plan,

@@ -1,8 +1,11 @@
-//! The previews of M42 against real repositories: the push receipt.
+//! The previews of M42 against real repositories: the push receipt and the commit receipt.
 
 use crate::checks::test_git::sh;
 use crate::commands::testing::TestRepo;
 use crate::core::repo_ctx::RepoCtx;
+use crate::core::store::Db;
+use crate::services::accounts::{Accounts, Profile};
+use crate::services::changes::receipt;
 use crate::services::forge::outgoing;
 
 fn ctx(r: &TestRepo) -> RepoCtx {
@@ -74,4 +77,67 @@ fn a_push_the_remote_would_refuse_is_told_before() {
     assert_eq!((p.total, subjects(&p.theirs)), (0, vec!["theirs"]));
     r.git(&["branch", "solo"]);
     assert!(outgoing::receipt(&ctx(&r), "solo", true).unwrap_err().contains("no upstream"));
+}
+
+fn accounts(r: &TestRepo, profiles: &[(&str, &str, &str)]) -> Accounts {
+    let saved = Accounts::new(Db::app(&r.root.join("config")), Default::default());
+    for (name, email, login) in profiles {
+        let p = Profile {
+            id: String::new(),
+            label: name.to_string(),
+            name: name.to_string(),
+            email: email.to_string(),
+            login: login.to_string(),
+            host: "github.com".into(),
+        };
+        saved.save(p).unwrap();
+    }
+    saved
+}
+
+#[test]
+fn an_ordinary_commit_has_an_empty_receipt() {
+    let r = TestRepo::new("commit-plain");
+    let nobody = accounts(&r, &[]);
+    assert_eq!(receipt::check(&ctx(&r), &nobody).unwrap(), Default::default(), "nothing staged");
+    r.write("src/build/plan.rs", &"line\n".repeat(50));
+    r.write("a.txt", "two\n");
+    r.git(&["add", "."]);
+    assert_eq!(receipt::check(&ctx(&r), &nobody).unwrap(), Default::default());
+    let known = accounts(&r, &[("Test", "test@example.invalid", "")]);
+    assert_eq!(receipt::check(&ctx(&r), &known).unwrap().author, None);
+}
+
+#[test]
+fn the_commit_receipt_says_what_is_off() {
+    let r = TestRepo::new("commit-off");
+    let body: String = (0..30).map(|i| format!("line {i}\n")).collect();
+    r.write("eol.txt", &body);
+    r.write("space.txt", &body);
+    r.write("Readme.md", "hello\n");
+    r.git(&["add", "."]);
+    r.git(&["commit", "-q", "-m", "files"]);
+    r.git(&["config", "core.ignorecase", "false"]);
+
+    r.write("eol.txt", &body.replace('\n', "\r\n"));
+    r.write("space.txt", &body.replace("line", "    line"));
+    r.write("package.json", "{}\n");
+    r.write("dist/app.js", "1\n");
+    r.write("node_modules/x/index.js", "1\n");
+    r.write("dump.sql", &"x\n".repeat(700_000));
+    r.git(&["add", "."]);
+    r.git(&["mv", "-f", "Readme.md", "README.md"]);
+    let saved = accounts(&r, &[("Work", "work@example.com", "worker"), ("Home", "home@example.com", "")]);
+    r.git(&["config", "credential.https://github.com.username", "worker"]);
+
+    let c = receipt::check(&ctx(&r), &saved).unwrap();
+    let author = c.author.unwrap();
+    assert_eq!((author.email.as_str(), author.expected.unwrap().label.as_str()), ("test@example.invalid", "Work"));
+    assert_eq!(c.line_endings, ["eol.txt"]);
+    assert_eq!(c.whitespace, ["space.txt"]);
+    assert_eq!(c.large.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["dump.sql"]);
+    assert_eq!(c.generated, ["dist/app.js", "node_modules/x/index.js"]);
+    assert_eq!(c.case_only.len(), 1);
+    let k = &c.case_only[0];
+    assert_eq!((k.from.as_str(), k.to.as_str(), k.both), ("Readme.md", "README.md", false));
 }

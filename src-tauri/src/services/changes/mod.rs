@@ -11,6 +11,7 @@
 pub mod engine;
 pub mod facts;
 pub mod reading;
+pub mod receipt;
 pub mod symbols;
 
 use std::collections::HashSet;

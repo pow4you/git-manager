@@ -10,6 +10,7 @@ use crate::blocking;
 use crate::core::repo_state;
 use crate::services::changes;
 use crate::services::changes::engine as commit_plan;
+use crate::services::changes::receipt::{self, CommitReceipt};
 
 /// The working tree's changed files, staged and unstaged. `since`
 /// says which saved answer will do (see [`crate::core::saved`]).
@@ -69,6 +70,16 @@ pub async fn unstage_files(
 ) -> Result<(), String> {
     let ctx = services.repo(repo);
     blocking(move || changes::unstage_files(&ctx, &paths)).await
+}
+
+/// What looks off about what is staged; everything empty when nothing does.
+#[tauri::command]
+pub async fn commit_receipt(
+    services: State<'_, AppServices>,
+    repo: String,
+) -> Result<CommitReceipt, String> {
+    let (accounts, ctx) = (services.accounts()?, services.repo(repo));
+    blocking(move || receipt::check(&ctx, &accounts)).await
 }
 
 /// Commit the index with `message`; returns the new commit's hash.
@@ -174,6 +185,7 @@ mod tests {
             apply_lines,
             stage_files,
             unstage_files,
+            commit_receipt,
             commit,
             suggest_message,
             commit_plan,
@@ -222,6 +234,8 @@ mod tests {
         assert_eq!(staged(), "one\ntwo\nthree");
         let message = invoke(&app, "suggest_message", json!({ "repo": repo })).unwrap();
         assert!(!message["summary"].as_str().unwrap().is_empty());
+        let receipt = invoke(&app, "commit_receipt", json!({ "repo": repo })).unwrap();
+        assert_eq!(receipt["large"], json!([]), "{receipt}");
         let args = json!({ "repo": repo, "message": "More lines" });
         assert_eq!(
             invoke(&app, "commit", args),

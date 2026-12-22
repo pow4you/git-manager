@@ -1118,6 +1118,15 @@ export function installMockIpc() {
       case "branch_protected":
         await sleep(600);
         return a.branch === "main";
+      case "commit_receipt":
+        return {
+          author: { name: "Lea", email: "lea@home.example", expected: { id: "p1", label: "Work", name: "Lea", email: "lea@work.example", login: "lea", host: "github.com" } },
+          lineEndings: [],
+          whitespace: ["src/footer.css"],
+          large: [{ path: "public/hero.mp4", size: 18_400_000 }],
+          generated: ["dist/app.js", "dist/app.js.map"],
+          caseOnly: [{ from: "Readme.md", to: "README.md", both: false }],
+        };
       case "pull_branch":
         console.info(cmd, a);
         op = { ...idle, undo: cmd };

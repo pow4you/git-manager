@@ -1,5 +1,6 @@
 // Gateway: Working changes: status, diffs, staging, commit, the commit plan.
 import { invoke } from "@tauri-apps/api/core";
+import type { Profile } from "./accounts";
 import type { Answer, Since } from "./saved";
 import type { LineCount, Section } from "./history";
 
@@ -123,6 +124,18 @@ export interface BranchSuggestion {
   commits: string[];
 }
 
+/** What looks off about what is staged (M42); all of it empty when nothing does. */
+export interface CommitReceipt {
+  /** Git's author is not who the profiles say; `expected`: the profile of the account in use. */
+  author: { name: string; email: string; expected: Profile | null } | null;
+  lineEndings: string[];
+  whitespace: string[];
+  large: { path: string; size: number }[];
+  generated: string[];
+  /** `both`: the other name is still tracked too. */
+  caseOnly: { from: string; to: string; both: boolean }[];
+}
+
 export const changesApi = {
   workingStatus: (repo: string, since?: Since) => invoke<Answer<FileStatus[]>>("working_status", { repo, since }),
   fileDiff: (repo: string, path: string, untracked: boolean) =>
@@ -131,6 +144,7 @@ export const changesApi = {
     invoke<void>("apply_lines", { repo, path, untracked, section, selections }),
   stageFiles: (repo: string, paths: string[]) => invoke<void>("stage_files", { repo, paths }),
   unstageFiles: (repo: string, paths: string[]) => invoke<void>("unstage_files", { repo, paths }),
+  commitReceipt: (repo: string) => invoke<CommitReceipt>("commit_receipt", { repo }),
   commit: (repo: string, message: string) => invoke<string>("commit", { repo, message }),
   suggestMessage: (repo: string) => invoke<Suggestion>("suggest_message", { repo }),
   /** What Commit would do with what is staged, or with every change when nothing is. */

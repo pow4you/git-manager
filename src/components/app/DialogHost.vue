@@ -10,6 +10,7 @@ import AttachFilesDialog from "@/components/dialogs/attachFiles/AttachFilesDialo
 import BranchDialog from "@/components/dialogs/branch/BranchDialog.vue";
 import CleanupDialog from "@/components/dialogs/cleanup/CleanupDialog.vue";
 import CloneDialog from "@/components/dialogs/clone/CloneDialog.vue";
+import CommitCheckDialog from "@/components/dialogs/commitCheck/CommitCheckDialog.vue";
 import CommitTargetDialog from "@/components/dialogs/commitTarget/CommitTargetDialog.vue";
 import CompleteCloneDialog from "@/components/dialogs/completeClone/CompleteCloneDialog.vue";
 import ConfirmDialog from "@/components/dialogs/confirm/ConfirmDialog.vue";
@@ -45,6 +46,7 @@ const components: Record<DialogKind, Component> = {
   cleanup: CleanupDialog,
   clone: CloneDialog,
   completeClone: CompleteCloneDialog,
+  commitCheck: CommitCheckDialog,
   commitTarget: CommitTargetDialog,
   confirm: ConfirmDialog,
   createPr: CreatePrDialog,

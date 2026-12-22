@@ -26,6 +26,8 @@ import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useUiStore } from "@/stores/ui";
 import { useRewriteVM } from "./rewrite";
+import type { CommitCheck } from "@/commitCheck";
+import { keysOf, leftToAsk } from "@/commitCheck";
 import type { Draft, Drafts } from "./stageDrafts";
 import { NO_DRAFT, hasDrafts, readDrafts, splitStage, stageDrafts, stageOf } from "./stageDrafts";
 
@@ -267,13 +269,41 @@ export const useChangesVM = defineStore("changesVM", () => {
     { immediate: true },
   );
 
+  /** Authors said to be fine in a repository, kept across restarts: they rarely change. */
+  const authorsKey = (path: string) => `authors-ok:${path}`;
+
+  /** What is off about the commit and was not said to be fine; null when nothing is. A part of a
+   * split commit is not checked: the commit it comes from exists. */
+  async function offAbout(path: string): Promise<CommitCheck | null> {
+    if (planStore.splitting) return null;
+    const receipt = await changesApi.commitReceipt(path);
+    const fine = new Set([...planStore.fine].filter((k) => k.startsWith(path)).map((k) => k.slice(path.length + 1)));
+    for (const k of readStored<string[]>(authorsKey(path), [])) fine.add(k);
+    return leftToAsk({ receipt, protectedBranch: repo.headProtected ? planStore.branch : null }, fine);
+  }
+
+  /** The commit dialog's answer: what it asked about is fine from now on. */
+  function commitAnyway(check: CommitCheck, here: boolean) {
+    const path = repos.current?.path;
+    if (!path) return;
+    // Going to a new branch says nothing about committing to the protected one.
+    const keys = keysOf(here ? check : { ...check, protectedBranch: null });
+    for (const k of keys) planStore.fine.add(`${path} ${k}`);
+    const authors = keys.filter((k) => k.startsWith("author:"));
+    if (authors.length) writeStored(authorsKey(path), [...new Set([...readStored<string[]>(authorsKey(path), []), ...authors])]);
+    return commit(here, true);
+  }
+
   /** One commit from what is staged: where the plan puts it, or on the checked-out branch with
-   * `here`. A commit for another branch switches to it. */
-  async function commit(here = false) {
+   * `here`. A commit for another branch switches to it. When something about it is off, a dialog
+   * asks first, unless it was `checked`. */
+  async function commit(here = false, checked = false) {
     const path = repos.current?.path;
     if (!planStore.canCommit || !path) return;
     changes.busy = true;
     try {
+      const check = checked ? null : await offAbout(path);
+      if (check) return void useDialogsStore().open("commitCheck", { check });
       const plan = await changesApi.commitPlan(path, planOptions(true, here));
       const c = plan.commits[0];
       const choice = (i: number) => {
@@ -327,6 +357,7 @@ export const useChangesVM = defineStore("changesVM", () => {
     canSplit: computed(() => planStore.canSplit),
     splitPreview: computed<CommitPlan | null>(() => planStore.splitPreview),
     commit,
+    commitAnyway,
     messageToQueue,
     suggestSplit,
     /** The review sheet: a message for the commit made of these units. */
