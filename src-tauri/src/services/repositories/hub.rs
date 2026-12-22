@@ -1,5 +1,5 @@
 //! The host's side of repositories: profile pictures, new local repositories, cloning, and
-//! publishing a local repository to GitHub. What differs per host goes through the forge layer (`forge/`).
+//! publishing a local repository to GitHub or GitLab. What differs per host goes through the forge layer (`forge/`).
 //!
 //! As there, the app never stores a token: GCM keeps it, and the app asks for it with
 //! `git credential fill` when it needs one.
@@ -10,14 +10,13 @@ use std::time::Duration;
 
 use base64::Engine;
 use rusqlite::OptionalExtension;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
 use super::cloning;
 use crate::services::forge::http::Client;
 use crate::services::forge::{self, Host, RemoteRepo, auth};
 use crate::core::git;
-use crate::services::accounts::CREDENTIAL_KEY;
 use crate::services::accounts::sign_in::{host_named, valid_login};
 use crate::core::repo_state::{current_branch, now};
 
@@ -418,11 +417,14 @@ fn remove_half_made(target: &Path, existed: bool) {
 
 // ----- publish -----
 
-/// What the Publish dialog needs to create a repository on GitHub.
+/// What the Publish dialog needs to create a repository on GitHub or GitLab.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct PublishInfo {
-    /// Where the repository can be created: the account first, then its organizations.
+    /// What runs on the host.
+    pub kind: forge::Kind,
+    /// Where the repository can be created: the account first, then its organizations (GitLab:
+    /// its groups).
     pub owners: Vec<String>,
     /// Suggested repository name, from the folder.
     pub name: String,
@@ -432,7 +434,7 @@ pub struct PublishInfo {
     pub remote: String,
 }
 
-/// A repository name GitHub accepts, made from a folder name.
+/// A repository name GitHub and GitLab accept, made from a folder name.
 pub fn repo_name_for(folder: &str) -> String {
     let mut s: String = folder
         .trim()
@@ -451,16 +453,22 @@ pub fn repo_name_for(folder: &str) -> String {
     s.trim_matches('-').to_string()
 }
 
-/// The remote name for publishing: `origin`, or `github` when `origin` is taken.
-fn remote_name(ctx: &RepoCtx) -> String {
+/// The remote name for publishing to `host`: `origin`, or `github` or `gitlab` when that is taken.
+fn remote_name(ctx: &RepoCtx, host: &Host) -> String {
     let remotes = ctx.try_run(&["remote"]).unwrap_or_default();
     let taken = |n: &str| remotes.lines().any(|l| l.trim() == n);
-    if !taken("origin") { "origin" } else { "github" }.to_string()
+    match host.kind {
+        _ if !taken("origin") => "origin",
+        forge::Kind::Github => "github",
+        forge::Kind::Gitlab => "gitlab",
+    }
+    .to_string()
 }
 
-/// What publishing the repository as `login` would do; refuses a repository that already
-/// has a GitHub remote or has no commit yet.
-pub fn publish_info(ctx: &RepoCtx, login: &str) -> Result<PublishInfo, String> {
+/// What publishing the repository to `host` as `login` would do; refuses a repository that
+/// already has a remote there or has no commit yet.
+pub fn publish_info(ctx: &RepoCtx, host: &str, login: &str) -> Result<PublishInfo, String> {
+    let host = host_named(ctx, host)?;
     if forge::repo_of(ctx).is_some() {
         return Err("This repository already has a GitHub or GitLab remote.".into());
     }
@@ -468,26 +476,20 @@ pub fn publish_info(ctx: &RepoCtx, login: &str) -> Result<PublishInfo, String> {
     if ctx.rev("HEAD").is_none() {
         return Err("Make a first commit before publishing.".into());
     }
-    let client = Client::for_login(&Host::github_com(), ctx, login)?;
+    let client = Client::for_login(&host, ctx, login)?;
     let mut owners = vec![login.to_string()];
-    // Listing organizations may need a scope the token lacks; then only the account is offered.
-    if let Ok(v) = client.get("/user/orgs?per_page=100") {
-        owners.extend(
-            v.as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|o| o["login"].as_str().map(str::to_string)),
-        );
-    }
+    // Listing them may need a scope the token lacks; then only the account is offered.
+    owners.extend(forge::owners_besides(&client).unwrap_or_default());
     let folder = ctx.path()
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     Ok(PublishInfo {
+        kind: host.kind,
         owners,
         name: repo_name_for(&folder),
         branch,
-        remote: remote_name(ctx),
+        remote: remote_name(ctx, &host),
     })
 }
 
@@ -497,23 +499,36 @@ pub fn publish_info(ctx: &RepoCtx, login: &str) -> Result<PublishInfo, String> {
 pub struct Published {
     /// What happened, for the notice bar.
     pub message: String,
-    /// The new repository's page on GitHub.
+    /// The new repository's page.
     pub url: String,
 }
 
-/// Creates the repository on GitHub, adds it as a remote and pushes the current branch.
-pub fn publish(
-    ctx: &RepoCtx,
-    login: &str,
-    owner: &str,
-    name: &str,
-    description: &str,
-    private: bool,
-) -> Result<Published, String> {
-    let name = name.trim();
+/// The answers of the Publish dialog.
+#[derive(Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Publish {
+    /// Where to: github.com (also when empty), gitlab.com or a host from Settings.
+    pub host: String,
+    /// The account to publish with.
+    pub login: String,
+    /// Who owns the repository: the account, or one of its organizations or groups.
+    pub owner: String,
+    /// Its name.
+    pub name: String,
+    /// Its description; may be empty.
+    pub description: String,
+    /// Only people who are invited see it.
+    pub private: bool,
+}
+
+/// Creates the repository on its host, adds it as a remote and pushes the current branch.
+pub fn publish(ctx: &RepoCtx, p: &Publish) -> Result<Published, String> {
+    let host = host_named(ctx, &p.host)?;
+    let (owner, name) = (&p.owner, p.name.trim());
     if name.is_empty() || repo_name_for(name) != name {
         return Err(format!(
-            "\"{name}\" is not a repository name GitHub accepts. Use letters, digits, '-', '_' and '.'."
+            "\"{name}\" is not a repository name {} accepts. Use letters, digits, '-', '_' and '.'.",
+            host.kind.label()
         ));
     }
     let branch = current_branch(ctx)?;
@@ -521,42 +536,39 @@ pub fn publish(
     if forge::repo_of(ctx).is_some() {
         return Err("This repository already has a GitHub or GitLab remote.".into());
     }
-    let client = Client::for_login(&Host::github_com(), ctx, login)?;
-    let path = if owner == login {
-        "/user/repos".to_string()
-    } else {
-        format!("/orgs/{owner}/repos")
+    let client = Client::for_login(&host, ctx, &p.login)?;
+    let new = forge::NewRepository {
+        login: &p.login,
+        owner,
+        name,
+        description: p.description.trim(),
+        private: p.private,
     };
-    let created = client.post(
-        &path,
-        &serde_json::json!({
-            "name": name,
-            "description": description.trim(),
-            "private": private,
-        }),
-    )?;
-    let url = created["clone_url"]
-        .as_str()
-        .ok_or("GitHub did not return the new repository's URL.")?;
-    let web = created["html_url"].as_str().unwrap_or(url).to_string();
-    connect_and_push(ctx, login, url, &branch)?;
+    let created = forge::create_repository(&client, &new)?;
+    connect_and_push(ctx, &host, &p.login, &created.clone_url, &branch)?;
     Ok(Published {
         message: format!(
             "Published {owner}/{name} as a {} repository and pushed {branch}.",
-            if private { "private" } else { "public" }
+            if p.private { "private" } else { "public" }
         ),
-        url: web,
+        url: created.web_url,
     })
 }
 
-/// Adds `url` as a remote, pins the GitHub account for this repo, and pushes the branch with
+/// Adds `url` as a remote, pins the host's account for this repo, and pushes the branch with
 /// upstream. Split out so it can be tested against a local bare repository.
-pub fn connect_and_push(ctx: &RepoCtx, login: &str, url: &str, branch: &str) -> Result<(), String> {
+pub fn connect_and_push(
+    ctx: &RepoCtx,
+    host: &Host,
+    login: &str,
+    url: &str,
+    branch: &str,
+) -> Result<(), String> {
     let remote = {
         let _lane = ctx.write_lane();
-        let remote = remote_name(ctx);
+        let remote = remote_name(ctx, host);
         ctx.run(&["remote", "add", &remote, url])?;
-        ctx.run(&["config", "--local", CREDENTIAL_KEY, login])?;
+        ctx.run(&["config", "--local", &auth::credential_key(&host.name), login])?;
         remote
     };
     let spec = format!("refs/heads/{branch}:refs/heads/{branch}");

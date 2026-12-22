@@ -23,6 +23,7 @@ const title = computed(() => {
       class="ring-1 ring-bg"
       :class="i > 0 && '-ml-5'"
       :login="p.login"
+      :host="p.host"
       :label="p.name"
       :size="1"
     />

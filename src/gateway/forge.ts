@@ -194,6 +194,39 @@ export interface PrDraft {
   unpushed: number;
   onRemote: boolean;
   remote: string;
+  /** Who CODEOWNERS names for the changed files, those with the most first. */
+  reviewers: Reviewer[];
+}
+
+/** Someone who can be asked to review a request. */
+export interface Reviewer {
+  /** The login, or `organization/team`. */
+  name: string;
+  /** A GitHub team rather than a person. */
+  team: boolean;
+  /** How many of the changed files they own. */
+  files: number;
+}
+
+/** A commit author's account, for the picture. */
+export interface Author {
+  host: string;
+  login: string;
+}
+
+/** A release's title and notes as the forge has them now. */
+export interface ReleaseText {
+  name: string;
+  notes: string;
+  /** GitHub only. */
+  prerelease: boolean;
+}
+
+/** A release's new title and notes. */
+export interface EditRelease extends ReleaseText {
+  /** GitHub's id; 0 on GitLab, where the tag names the release. */
+  id: number;
+  tag: string;
 }
 
 export interface OutCommit {
@@ -239,9 +272,9 @@ export interface PushReceipt {
 
 export const forgeApi = {
   forgeAvatar: (login: string, host?: string) => invoke<string | null>("forge_avatar", { login, host }),
-  /** GitHub logins for the authors of these rows (`[hash, email]`), keyed by lower-case email. */
+  /** Accounts of the authors of these rows (`[hash, email]`), keyed by lower-case email. */
   authorLogins: (repo: string, rows: [string, string][]) =>
-    invoke<Record<string, string>>("author_logins", { repo, rows }),
+    invoke<Record<string, Author>>("author_logins", { repo, rows }),
   forgeStatus: (repo: string) => invoke<ForgeStatus>("forge_status", { repo }),
   cachedForgeStatus: (repo: string) => invoke<ForgeStatus | null>("cached_forge_status", { repo }),
   forgeSignInAgain: (repo: string) => invoke<null>("forge_sign_in_again", { repo }),
@@ -256,6 +289,8 @@ export const forgeApi = {
   prDraft: (repo: string, head: string, base: string) => invoke<PrDraft>("pr_draft", { repo, head, base }),
   createPr: (repo: string, head: string, base: string, title: string, body: string, draft: boolean) =>
     invoke<PullRequest>("create_pr", { repo, head, base, title, body, draft }),
+  /** Asks people (and GitHub teams, `organization/team`) to review a request. */
+  askReviewers: (repo: string, number: number, names: string[]) => invoke<null>("ask_reviewers", { repo, number, names }),
   fetchRequestHead: (repo: string, number: number) => invoke<string>("fetch_request_head", { repo, number }),
   checkOutForkRequest: (repo: string, number: number) => invoke<string>("check_out_fork_request", { repo, number }),
   runPipelineAgain: (repo: string, id: number) => invoke<string>("run_pipeline_again", { repo, id }),
@@ -265,6 +300,8 @@ export const forgeApi = {
   createWorkflow: (repo: string, name: string) => invoke<string>("create_workflow", { repo, name }),
   releaseDraft: (repo: string, tag: string) => invoke<ReleaseDraft>("release_draft", { repo, tag }),
   createRelease: (repo: string, release: NewRelease) => invoke<Release>("create_release", { repo, release }),
+  releaseText: (repo: string, id: number, tag: string) => invoke<ReleaseText>("release_text", { repo, id, tag }),
+  editRelease: (repo: string, edit: EditRelease) => invoke<Release>("edit_release", { repo, edit }),
   publishRelease: (repo: string, id: number) => invoke<Release>("publish_release", { repo, id }),
   deleteReleaseDraft: (repo: string, id: number) => invoke<null>("delete_release_draft", { repo, id }),
   attachReleaseFiles: (repo: string, attach: AttachFiles) => invoke<Release>("attach_release_files", { repo, attach }),

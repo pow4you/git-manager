@@ -218,31 +218,28 @@ pub async fn complete_clone<R: Runtime>(
     blocking(move || cloning::complete(&ctx, &action, more, &mut tell_progress(app))).await
 }
 
-/// What the Publish dialog needs: where the repository can be created (the account, then its
-/// organizations), the suggested name, and the branch and remote it will use.
+/// What the Publish dialog needs for an account on `host`: where the repository can be created
+/// (the account, then its organizations or groups), the suggested name, and the branch and remote it will use.
 #[tauri::command]
 pub async fn publish_info(
     services: State<'_, AppServices>,
     repo: String,
+    host: String,
     login: String,
 ) -> Result<hub::PublishInfo, String> {
     let ctx = services.repo(repo).interactive();
-    blocking(move || hub::publish_info(&ctx, &login)).await
+    blocking(move || hub::publish_info(&ctx, &host, &login)).await
 }
 
-/// Create the repository on GitHub, add it as a remote and push the current branch.
+/// Create the repository on GitHub or GitLab, add it as a remote and push the current branch.
 #[tauri::command]
 pub async fn publish_repo(
     services: State<'_, AppServices>,
     repo: String,
-    login: String,
-    owner: String,
-    name: String,
-    description: String,
-    private: bool,
+    publish: hub::Publish,
 ) -> Result<hub::Published, String> {
     let ctx = services.repo(repo).interactive();
-    blocking(move || hub::publish(&ctx, &login, &owner, &name, &description, private)).await
+    blocking(move || hub::publish(&ctx, &publish)).await
 }
 
 #[cfg(test)]
@@ -364,18 +361,23 @@ mod tests {
             sh(&fresh, &["log", "--format=%an <%ae>"]),
             "Lea <lea@example.org>"
         );
-        let info = json!({ "repo": r.path(), "login": "lea" });
+        let info = json!({ "repo": r.path(), "host": "github.com", "login": "lea" });
         r.git(&["remote", "add", "origin", "https://github.com/lea/demo.git"]);
         let refused = invoke(&app, "publish_info", info).unwrap_err().to_string();
         assert!(refused.contains("already has a GitHub"), "{refused}");
-        let publish = json!({
-            "repo": fresh.to_string_lossy(), "login": "lea", "owner": "lea",
-            "name": "not a name", "description": "", "private": true,
-        });
-        let refused = invoke(&app, "publish_repo", publish)
-            .unwrap_err()
-            .to_string();
-        assert!(refused.contains("is not a repository name"), "{refused}");
+        for (host, expected) in [
+            ("github.com", "is not a repository name GitHub accepts"),
+            ("gitlab.com", "is not a repository name GitLab accepts"),
+            ("code.example.org", "is not a known host"),
+        ] {
+            let publish = json!({
+                "host": host, "login": "lea", "owner": "lea",
+                "name": "not a name", "description": "", "private": true,
+            });
+            let args = json!({ "repo": fresh.to_string_lossy(), "publish": publish });
+            let refused = invoke(&app, "publish_repo", args).unwrap_err().to_string();
+            assert!(refused.contains(expected), "{refused}");
+        }
         args["name"] = json!("other");
         args["profile"] = json!("gone");
         let refused = invoke(&app, "create_repo", args).unwrap_err().to_string();

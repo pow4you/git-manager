@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // Box: open a pull request (GitLab: merge request) for a branch: into which base (on owner/repo),
 // what it brings (checking, no commits, or how many and what is not pushed yet), title,
-// description and draft, and what is worth a look about the commits it pushes. Pushes the branch first when the remote does not have all of it.
+// description and draft, whom to ask for a review (from CODEOWNERS), and what is worth a look about the commits it pushes. Pushes the branch first when the remote does not have all of it.
 import { GitPullRequestIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
 import type { DialogRequest } from "@/stores/dialogs";
+import AvatarImg from "@/components/ui/AvatarImg.vue";
 import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
@@ -73,6 +74,16 @@ const forge = useForgeVM();
         <FieldHint v-if="!pr.push">{{ t("dialogs.createPr.withoutPush", { remote: pr.draft.remote, ...forge.words }) }}</FieldHint>
       </template>
       <OutgoingNotes v-if="pr.needsPush" class="mt-8" :outgoing="pr.outgoing" />
+      <fieldset v-if="pr.suggested.length" class="flex flex-col gap-5 min-w-0 mt-8 mx-0 mb-0 p-0 border-0" :disabled="pr.busy">
+        <legend class="mb-5 p-0 text-muted">{{ t("dialogs.createPr.reviewers") }}</legend>
+        <div class="flex flex-wrap gap-x-13 gap-y-5 max-h-[calc(var(--row-height)*4)] overflow-y-auto">
+          <DialogCheck v-for="r in pr.suggested" :key="r.name" :model-value="pr.picked.includes(r.name)" @update:model-value="pr.pick(r.name, $event)">
+            <AvatarImg v-if="!r.team" :login="r.name" :host="forge.status?.repo?.host" :size="1" />
+            {{ r.name }}
+            <span class="text-12 text-muted">{{ t("dialogs.createPr.owns", r.files) }}</span>
+          </DialogCheck>
+        </div>
+      </fieldset>
       <DialogCheck v-model="pr.asDraft" class="mt-8" :disabled="pr.busy">{{ t("dialogs.createPr.asDraft") }}</DialogCheck>
     </template>
     <template #note>{{ pr.step }}</template>

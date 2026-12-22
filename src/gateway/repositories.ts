@@ -1,7 +1,7 @@
 // Gateway: Repository list, new, clone and publish.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { ForgeRepo } from "./forge";
+import type { ForgeKind, ForgeRepo } from "./forge";
 
 export interface RepoEntry {
   path: string;
@@ -12,8 +12,10 @@ export interface RepoEntry {
 export interface Contributor {
   name: string;
   email: string;
-  /** GitHub login, for the picture, when it is known. */
+  /** Login, for the picture, when it is known. */
   login: string | null;
+  /** The host the login is on; github.com when not given. */
+  host: string | null;
 }
 
 /** What the repository picker shows of a repository besides its name (`details::RepoDetails`). */
@@ -163,17 +165,30 @@ export interface CloneProgress {
 }
 
 export interface PublishInfo {
+  /** What runs on the account's host. */
+  kind: ForgeKind;
+  /** The account, then its organizations (GitLab: groups). */
   owners: string[];
   name: string;
   branch: string;
   remote: string;
 }
 
+/** The new repository Publish makes. */
+export interface Publish {
+  host: string;
+  login: string;
+  owner: string;
+  name: string;
+  description: string;
+  private: boolean;
+}
+
 export const repositoriesApi = {
   listRepos: () => invoke<RepoEntry[]>("list_repos"),
   addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
   removeRepo: (path: string) => invoke<RepoEntry[]>("remove_repo", { path }),
-  /** With `pictures`, GitHub may be asked for contributors' logins. */
+  /** With `pictures`, the forge may be asked for contributors' logins. */
   repoDetails: (repo: string, pictures: boolean) => invoke<RepoDetails>("repo_details", { repo, pictures }),
   gitignoreTemplates: () => invoke<string[]>("gitignore_templates"),
   createRepo: (parent: string, name: string, gitignore: string | null, readme: boolean, profile: string | null) =>
@@ -194,9 +209,8 @@ export const repositoriesApi = {
   repoHealth: (repo: string) => invoke<Health>("repo_health", { repo }),
   runMaintenance: (repo: string) => invoke<Maintained>("run_maintenance", { repo }),
   scheduleMaintenance: (repo: string, on: boolean) => invoke<void>("schedule_maintenance", { repo, on }),
-  publishInfo: (repo: string, login: string) => invoke<PublishInfo>("publish_info", { repo, login }),
-  publishRepo: (repo: string, login: string, owner: string, name: string, description: string, isPrivate: boolean) =>
-    invoke<{ message: string; url: string }>("publish_repo", { repo, login, owner, name, description, private: isPrivate }),
+  publishInfo: (repo: string, host: string, login: string) => invoke<PublishInfo>("publish_info", { repo, host, login }),
+  publishRepo: (repo: string, publish: Publish) => invoke<{ message: string; url: string }>("publish_repo", { repo, publish }),
 };
 
 export const repositoriesEvents = {

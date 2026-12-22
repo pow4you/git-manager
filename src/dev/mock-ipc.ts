@@ -310,6 +310,8 @@ export function installMockIpc() {
   /** Files attached in this session, by release id (the draft v0.4.0 starts empty). */
   const attached: Record<number, { id: number; name: string; size: number | null; downloads: number | null; url: string }[]> = {};
   let nextFileId = 100;
+  /** Titles and notes saved in this session, by tag. */
+  const editedText: Record<string, { name: string; notes: string; prerelease: boolean }> = {};
   const mockName = (p: string) => p.split(/[\\/]/).pop() ?? p;
   const mockSize = (p: string) => (mockName(p).endsWith(".exe") ? 6_420_118 : mockName(p).endsWith(".dmg") ? 9_870_331 : 48_211);
   // `?release-files` starts the draft v0.4.0 with its build already attached.
@@ -324,6 +326,7 @@ export function installMockIpc() {
   let profiles = [
     { id: "p1", label: "Personal", name: "Demo User", email: "demo@example.invalid", login: "demo-user", host: forgeHost },
     { id: "p2", label: "Work", name: "Demo User", email: "demo@work.example.invalid", login: "demo-work", host: forgeHost },
+    { id: "p3", label: "Club", name: "Demo User", email: "demo@club.example.invalid", login: "demo-user", host: gitlab ? "github.com" : "gitlab.com" },
   ];
   let inUse = "p1";
   // A second repository without any remote, to show Publish.
@@ -702,7 +705,7 @@ export function installMockIpc() {
           emails: ["demo.new@example.invalid"],
         };
       case "author_logins":
-        return Object.fromEntries((a.rows as [string, string][]).map(([, email]) => [email.toLowerCase(), "demo-user"]));
+        return Object.fromEntries((a.rows as [string, string][]).map(([, email]) => [email.toLowerCase(), { host: forgeHost, login: "demo-user" }]));
       case "forge_avatar":
         return (a.login as string).startsWith("demo") ? avatarSvg(a.login as string) : null;
       case "gitignore_templates":
@@ -793,14 +796,16 @@ export function installMockIpc() {
         return { full: 1_480_000_000, local: 212_000_000 };
       case "publish_info":
         await sleep(300);
-        return { owners: [a.login, "demo-org"], name: "scratch", branch: "main", remote: "origin" };
-      case "publish_repo":
+        return { kind: a.host === "gitlab.com" ? "gitlab" : "github", owners: [a.login, ...(a.host === "gitlab.com" ? ["demo-club", "demo-club/tools"] : ["demo-org"])], name: "scratch", branch: "main", remote: "origin" };
+      case "publish_repo": {
         console.info(cmd, a);
         await sleep(600);
+        const p = a.publish as { host: string; owner: string; name: string; private: boolean };
         return {
-          message: `Published ${a.owner}/${a.name} as a ${a.private ? "private" : "public"} repository and pushed main.`,
-          url: `https://github.com/${a.owner}/${a.name}`,
+          message: `Published ${p.owner}/${p.name} as a ${p.private ? "private" : "public"} repository and pushed main.`,
+          url: `https://${p.host}/${p.owner}/${p.name}`,
         };
+      }
       case "load_graph":
         // Always the whole graph from row 0, under a key that never repeats.
         return { ...mockGraph((a.folded as string[]) ?? [], a.stashes ? stashes : null, (a.worktrees as WorktreeRow[]) ?? [], mockScope((a.hidden as string[]) ?? [], !!a.only)), key: String(Math.random()), from: 0 };
@@ -1490,7 +1495,17 @@ export function installMockIpc() {
           unpushed: a.head === "sliding-underline" ? 2 : 3,
           onRemote: a.head === "sliding-underline",
           remote: "origin",
+          reviewers: [
+            { name: "demo-kim", team: false, files: 4 },
+            ...(gitlab ? [] : [{ name: "demo-org/frontend", team: true, files: 3 }]),
+            { name: "lea-v", team: false, files: 1 },
+          ],
         };
+      case "ask_reviewers":
+        console.info(cmd, a);
+        // `?noreview`: the forge refuses them, after the request was opened.
+        if (new URLSearchParams(location.search).has("noreview")) throw "GitHub: Reviews may only be requested from collaborators.";
+        return null;
       case "fetch_request_head":
         console.info(cmd, a);
         return "38eaa05b";
@@ -1540,6 +1555,15 @@ export function installMockIpc() {
           files.push({ id: nextFileId++, name, size: null, downloads: null, url: `${webUrl}/-/releases/${r.tag}/downloads/${name}` });
         }
         return { id: gitlab ? 0 : 9, tag: r.tag, name: r.name || r.tag, draft: !r.publish, prerelease: false, date: new Date().toISOString(), url: `${webUrl}/releases`, files, runs: [] };
+      }
+      case "release_text":
+        await sleep(300);
+        return editedText[a.tag as string] ?? { name: a.tag, notes: "Changes since the last one:\n\n" + mixedList(), prerelease: false };
+      case "edit_release": {
+        console.info(cmd, a);
+        const { id, tag, ...text } = a.edit as { id: number; tag: string; name: string; notes: string; prerelease: boolean };
+        editedText[tag] = text;
+        return { id, tag, name: text.name || tag, draft: tag === "v0.4.0", prerelease: text.prerelease, date: new Date().toISOString(), url: `${webUrl}/releases/tag/${tag}`, files: [], runs: [] };
       }
       case "publish_release":
       case "delete_release_draft":

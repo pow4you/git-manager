@@ -30,7 +30,7 @@ function copyHash() {
   <dl class="grid grid-cols-[auto_1fr] gap-x-13 gap-y-2 m-0">
     <MetaRow :label="t('history.detail.author')" :title="commit.email">
       <span class="inline-flex items-center gap-8">
-        <AvatarImg :login="forge.loginOf(commit.email)" :label="commit.author" :size="1.5" />
+        <AvatarImg v-bind="forge.pictureOf(commit.email)" :label="commit.author" :size="1.5" />
         {{ commit.author }}
       </span>
     </MetaRow>
