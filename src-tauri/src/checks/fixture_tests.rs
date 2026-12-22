@@ -3840,6 +3840,180 @@ fn names_in_strings_comments_and_private_scripts_link_nothing() {
     assert_eq!(commit_plan::suggest_branches(&f.ctx(), &[a, b]).unwrap().len(), 2);
 }
 
+/// A repository with `before` committed on a branch and `after` written over it, uncommitted; an
+/// empty text deletes the file.
+fn changed(before: &[(&str, &str)], after: &[(&str, &str)]) -> Fixture {
+    let f = plain_repo();
+    identity(&f);
+    sh(&f.work, &["checkout", "-q", "-b", "work"]);
+    for (p, t) in before {
+        write(&f, p, t);
+    }
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "before"]);
+    for (p, t) in after {
+        if t.is_empty() {
+            std::fs::remove_file(f.work.join(p)).unwrap();
+        } else {
+            write(&f, p, t);
+        }
+    }
+    f
+}
+
+#[test]
+fn a_definition_goes_with_the_uses_that_are_removed_or_new() {
+    // `old` is removed with its use; `load` changes and gets a new use.
+    let f = changed(
+        &[
+            ("src/api.ts", "export function old() {\n  return 1;\n}\n\nexport function load() {\n  return 1;\n}\n"),
+            ("src/view/a.ts", "import { old } from '../api';\nexport function a() {\n  return [old()];\n}\n"),
+            ("src/page/b.ts", "import { load } from '../api';\nexport function b() {\n  return [];\n}\nload();\n"),
+        ],
+        &[
+            ("src/api.ts", "export function load() {\n  return 2;\n}\n"),
+            ("src/view/a.ts", "export function a() {\n  return [];\n}\n"),
+            ("src/page/b.ts", "import { load } from '../api';\nexport function b() {\n  return [load()];\n}\nload();\n"),
+        ],
+    );
+    let p = plan_here(&f);
+    assert_eq!(
+        commit_members(&p),
+        [
+            vec!["src/api.ts old", "src/view/a.ts a", "src/view/a.ts imports"],
+            vec!["src/api.ts load", "src/page/b.ts b"],
+        ]
+    );
+    assert_eq!(reason_of(&p, "src/api.ts", "old"), "Removes old, no longer used in a.ts.");
+    assert_eq!(reason_of(&p, "src/page/b.ts", "b"), "Uses load, which changes in api.ts.");
+}
+
+#[test]
+fn local_names_and_names_imported_from_elsewhere_link_nothing() {
+    let f = changed(
+        &[
+            ("src/tip.ts", "export const wait = 1;\n"),
+            ("src/line/code.ts", "export function code() {\n  return 1;\n}\n"),
+            ("src/other/list.ts", "export const list = 1;\n"),
+            ("src/view/view.ts", "import { show } from './show';\nexport function view() {\n  return 1;\n}\nshow();\n"),
+        ],
+        &[
+            ("src/tip.ts", "export const wait = 1;\nexport function text() {\n  return 2;\n}\n"),
+            // `text` is a parameter here.
+            ("src/line/code.ts", "export function code(text: string) {\n  return text.trim();\n}\n"),
+            ("src/other/list.ts", "export const list = 1;\nexport function draw() {\n  return 2;\n}\n"),
+            // This `draw` comes from a package.
+            (
+                "src/view/view.ts",
+                "import { draw } from 'canvas';\nimport { show } from './show';\nexport function view() {\n  return draw();\n}\nshow();\n",
+            ),
+        ],
+    );
+    let p = plan_here(&f);
+    assert!(p.units.iter().all(|u| u.uses.is_empty()), "{:?}", p.units);
+    let files: Vec<std::collections::HashSet<String>> = commit_members(&p)
+        .iter()
+        .map(|c| c.iter().map(|u| u.split(' ').next().unwrap().to_string()).collect())
+        .collect();
+    assert_eq!(files.len(), 4, "{files:?}");
+    assert!(files.iter().all(|c| c.len() == 1), "{files:?}");
+}
+
+#[test]
+fn styles_go_with_their_markup_and_texts_with_the_code_that_reads_them() {
+    let f = changed(
+        &[
+            ("src/Row.vue", "<template>\n  <p>a</p>\n</template>\n\n<style scoped>\n.other-row {\n  color: red;\n}\n</style>\n"),
+            ("src/locales/review.json", "{\n  \"title\": \"Review\"\n}\n"),
+            ("src/dialogs/sheet.ts", "export function heading(t: (k: string) => string) {\n  return '';\n}\n"),
+        ],
+        &[
+            (
+                "src/Row.vue",
+                "<template>\n  <p class=\"wide-row\">a</p>\n</template>\n\n<style scoped>\n.other-row {\n  color: red;\n}\n.wide-row {\n  width: 100%;\n}\n</style>\n",
+            ),
+            ("src/locales/review.json", "{\n  \"title\": \"Review\",\n  \"later\": \"Later\"\n}\n"),
+            ("src/dialogs/sheet.ts", "export function heading(t: (k: string) => string) {\n  return t('dialogs.review.later');\n}\n"),
+        ],
+    );
+    let p = plan_here(&f);
+    let members = commit_members(&p);
+    assert_eq!(members.len(), 2, "{members:?}");
+    assert_eq!(reason_of(&p, "src/Row.vue", ".wide-row"), "Styles wide-row, used in Row.vue.");
+    assert_eq!(reason_of(&p, "src/Row.vue", "template"), "Has the class wide-row, styled in Row.vue.");
+    assert_eq!(reason_of(&p, "src/dialogs/sheet.ts", "heading"), "Reads later from review.json.");
+}
+
+#[test]
+fn a_renamed_file_goes_with_the_imports_that_follow_it() {
+    let body = "export function slug(s: string) {\n  const lower = s.toLowerCase();\n  return lower.trim();\n}\n";
+    let f = changed(
+        &[
+            ("src/lib/old.ts", body),
+            ("src/view/a.ts", "import { slug } from '../lib/old';\nexport const a = slug('A');\n"),
+        ],
+        &[
+            ("src/lib/old.ts", ""),
+            ("src/lib/text.ts", body),
+            ("src/view/a.ts", "import { slug } from '../lib/text';\nexport const a = slug('A');\n"),
+        ],
+    );
+    let p = plan_here(&f);
+    assert_eq!(
+        commit_members(&p),
+        [vec!["src/lib/old.ts deleted file", "src/lib/text.ts new file", "src/view/a.ts imports"]]
+    );
+    assert_eq!(reason_of(&p, "src/view/a.ts", "imports"), "Imports text.ts from its new place.");
+}
+
+#[test]
+fn a_block_without_links_goes_where_weak_ones_point() {
+    let two = |a: &str, b: &str| {
+        format!("export function first() {{\n  return {a};\n}}\n\nexport const near = {b};\n\n\n\n\n\n\nexport function last() {{\n  return {a};\n}}\n")
+    };
+    let f = changed(
+        &[
+            ("src/both.ts", &two("1", "1")),
+            ("src/x/one.ts", "export const one = 1;\n"),
+            ("src/y/two.ts", "export const two = 1;\n"),
+            ("conf/limits.yaml", "max: 1\n"),
+            ("conf/other.yaml", "max: 1\n"),
+        ],
+        &[],
+    );
+    // limits.yaml changed with one.ts three times before.
+    for n in 2..5 {
+        write(&f, "conf/limits.yaml", &format!("max: {n}\n"));
+        write(&f, "src/x/one.ts", &format!("export const one = {n};\n"));
+        sh(&f.work, &["commit", "-qam", "limits"]);
+    }
+    write(&f, "src/both.ts", &two("2", "2"));
+    write(&f, "src/x/one.ts", "import { first } from '../both';\nexport const one = first();\n");
+    write(&f, "src/y/two.ts", "import { last } from '../both';\nexport const two = last();\n");
+    write(&f, "conf/limits.yaml", "max: 9\n");
+    write(&f, "conf/other.yaml", "max: 9\n");
+    let p = plan_here(&f);
+    let of = |path: &str, symbol: &str| {
+        let id = &p.units.iter().find(|u| u.path == path && u.symbol == symbol).unwrap().id;
+        p.commits.iter().position(|c| c.units.contains(id))
+    };
+    let first = of("src/both.ts", "first");
+    assert!(first.is_some() && first != of("src/both.ts", "last"));
+    assert_eq!(of("src/both.ts", "near"), first);
+    assert_eq!(
+        reason_of(&p, "src/both.ts", "near"),
+        "No link found; the change nearest to it in this file is in this commit."
+    );
+    let limits = p.units.iter().find(|u| u.path == "conf/limits.yaml").unwrap();
+    assert_eq!(
+        limits.reason,
+        "No link found; 4 of the last 4 commits that changed this file changed one.ts too."
+    );
+    assert_eq!(of("conf/limits.yaml", &limits.symbol), of("src/x/one.ts", "one"));
+    // Nothing points anywhere for this one.
+    assert!(left_out(&p).iter().any(|u| u.starts_with("conf/other.yaml")));
+}
+
 #[test]
 fn existing_commits_are_grouped_into_branches_by_evidence() {
     let f = plain_repo();
@@ -4778,5 +4952,45 @@ fn a_running_command_stops_with_what_it_started() {
     assert!(refused.unwrap().contains("already running"));
     assert!(started.elapsed().as_secs() < 30, "it waited for the command");
     assert!(run_on(&f, "HEAD", "echo again").unwrap().passed);
+    runs::delete_folder(&f.ctx()).unwrap();
+}
+
+#[test]
+fn a_test_goes_with_the_code_its_coverage_says_it_runs() {
+    let code = |name: &str, n: u32| format!("export function {name}() {{\n  return {n};\n}}\n");
+    // The test reaches the code through a page address, so no name links them.
+    let page = |n: u32| format!("test('page', async () => {{\n  expect(await open('/two')).toBe({n});\n}});\n");
+    let ran = "SF:src/one.ts\nFN:1,one\nFNDA:0,one\nend_of_record\nSF:src/two.ts\nFN:1,two\nFNDA:1,two\nend_of_record\n";
+    let f = changed(
+        &[
+            ("src/one.ts", &code("one", 1)),
+            ("src/two.ts", &code("two", 1)),
+            ("e2e/page.spec.ts", &page(1)),
+            ("cover/page.spec.ts.info", ran),
+        ],
+        &[],
+    );
+    write(&f, "src/one.ts", &code("one", 2));
+    write(&f, "src/two.ts", &code("two", 2));
+    write(&f, "e2e/page.spec.ts", &page(2));
+    // The files in one commit with the test.
+    let beside = |p: &Plan| {
+        let of = |id: &String| p.units.iter().find(|u| u.id == *id).unwrap().path.clone();
+        let files = p.commits.iter().map(|c| c.units.iter().map(of).collect::<Vec<_>>());
+        files.into_iter().find(|c| c.iter().any(|p| p == "e2e/page.spec.ts")).unwrap_or_default()
+    };
+    assert!(!beside(&plan_here(&f)).contains(&"src/two.ts".to_string()));
+
+    let copy = if cfg!(windows) {
+        "if not exist coverage mkdir coverage & for %f in ({test}) do copy cover\\%~nxf.info coverage\\lcov.info"
+    } else {
+        "mkdir -p coverage && cp cover/$(basename {test}).info coverage/lcov.info"
+    };
+    let out = run_on(&f, "HEAD", copy).unwrap();
+    assert_eq!((out.passed, out.covered, out.failed.len()), (true, 1, 0), "{out:?}");
+    let p = plan_here(&f);
+    let mut files = beside(&p);
+    files.sort();
+    assert_eq!(files, ["e2e/page.spec.ts", "src/two.ts"], "{:#?}", p.commits);
     runs::delete_folder(&f.ctx()).unwrap();
 }

@@ -11,6 +11,7 @@ mod messages;
 mod placement;
 mod renames;
 mod split;
+mod together;
 mod units;
 
 use std::collections::HashSet;
@@ -28,6 +29,7 @@ use crate::core::repo_ctx::RepoCtx;
 use crate::services::changes::{DiffLine, Hunk};
 use crate::services::changes::reading::{self, EMPTY_TREE, FileChange, Status};
 use crate::services::history::missing;
+use crate::services::runs::coverage;
 use units::Changes;
 
 /// A changed line of a block. `id` is empty for lines of whole-file blocks, which cannot be
@@ -235,6 +237,8 @@ fn read(ctx: &RepoCtx, everything: bool) -> Result<(String, Changes), String> {
     let mut ch = units::read(ctx, files);
     ch.staged = staged;
     ch.renames = renames;
+    let tests: Vec<&str> = ch.files.iter().map(|f| f.path.as_str()).filter(|p| reading::is_test(p)).collect();
+    ch.covered = coverage::known(ctx, &tests);
     Ok((head, ch))
 }
 
@@ -340,7 +344,7 @@ pub fn propose(ctx: &RepoCtx, opts: &Options) -> Result<Plan, String> {
             reasons: vec!["Staged.".to_string(); n],
         }
     } else {
-        split::split(&ch, &edges)
+        split::split(&ch, &edges, &together::weak(&ch, &together::load(ctx, &head)))
     };
     let mut messages: Vec<Suggestion> = split.commits.iter().map(|set| messages::message(ctx, &ch, set)).collect();
     // The typed message goes to the commit with the most changed lines.
@@ -455,7 +459,7 @@ pub fn suggest_stage(ctx: &RepoCtx) -> Result<(), String> {
         return Err("There is nothing to stage.".into());
     }
     let edges = evidence::edges(&ch);
-    let split = split::split(&ch, &edges);
+    let split = split::split(&ch, &edges, &together::weak(&ch, &together::load(ctx, &head)));
     let first: Vec<usize> = match split.commits.first() {
         Some(set) => set.clone(),
         None => vec![0],

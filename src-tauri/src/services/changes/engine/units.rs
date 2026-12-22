@@ -15,7 +15,9 @@ use crate::core::repo_ctx::RepoCtx;
 use crate::services::changes::{DiffLine, Hunk};
 use super::renames::Rename;
 use crate::services::changes::reading::{self, FileChange, Status, Touched, and_list, dir_of, file_name, is_docs, is_test};
+use crate::services::changes::imports::Import;
 use crate::services::changes::symbols;
+use crate::services::runs::coverage::Ran;
 
 /// Blocks of files with more changed lines than this move only as a whole.
 const MAX_LINES: usize = 2000;
@@ -108,6 +110,8 @@ pub struct Block {
     pub plus: BTreeSet<String>,
     /// Identifiers on removed lines, keywords left out.
     pub minus: BTreeSet<String>,
+    /// Names it uses only as local variables or parameters, so never from another file.
+    pub local: BTreeSet<String>,
     /// Names this block adds that others can use.
     pub defines: Vec<String>,
     /// Symbols whose first line (the signature) this block changes.
@@ -128,8 +132,12 @@ pub struct Changes {
     pub blocks: Vec<Block>,
     /// The definitions of each file, before and after.
     pub parsed: Vec<reading::Parsed>,
+    /// What each file imports, before and after.
+    pub imports: Vec<Vec<Import>>,
     /// Deleted and new files that are one renamed file.
     pub renames: Vec<Rename>,
+    /// What each changed test ran when its coverage was last measured.
+    pub covered: HashMap<String, Ran>,
     /// Read from what is staged rather than from all uncommitted changes.
     pub staged: bool,
     /// The real index as it was when the changes were read (`mode,blob,path` by path), for whole
@@ -358,20 +366,63 @@ struct Keyed {
     hunk: usize,
 }
 
+/// The atoms, blocks and definitions of a file.
+type FileCut = (Vec<Atom>, Vec<Block>, reading::Parsed);
+
+/// What a file imports, before and after the change.
+fn imports_of(f: &FileChange) -> Vec<Import> {
+    let mut out = Vec::new();
+    for (path, text) in [(f.old_path.as_deref().unwrap_or(&f.path), &f.old_text), (&f.path, &f.new_text)] {
+        if text.len() <= MAX_PARSE {
+            out.extend(symbols::imports(path, text));
+        }
+    }
+    out
+}
+
+/// Fill in which names each block of a file only uses as local variables.
+fn scope_names(f: &FileChange, atoms: &[Atom], blocks: &mut [Block]) {
+    if atoms.is_empty() {
+        return;
+    }
+    let read = |path: &str, text: &str| (text.len() <= MAX_PARSE).then(|| symbols::free_names(path, text)).flatten();
+    let old = read(f.old_path.as_deref().unwrap_or(&f.path), &f.old_text);
+    let new = read(&f.path, &f.new_text);
+    for b in blocks {
+        let mut free: BTreeSet<&str> = BTreeSet::new();
+        let mut local: BTreeSet<&str> = BTreeSet::new();
+        for a in b.atoms.iter().map(|&i| &atoms[i]) {
+            let (side, no) = if a.removal { (&old, a.old_no) } else { (&new, a.new_no) };
+            let line = side.as_ref().and_then(|s| s.get(no? as usize - 1));
+            for n in &a.names {
+                let here = line.is_some_and(|l| !l.contains(n));
+                if here { local.insert(n) } else { free.insert(n) };
+            }
+        }
+        b.local = local.difference(&free).map(|n| n.to_string()).collect();
+    }
+}
+
 /// Cut the changes into atoms and blocks, several files at a time: reading their code is most of
 /// the work.
 pub fn build(ctx: &RepoCtx, files: Vec<FileChange>) -> Changes {
-    let cut: Vec<(Vec<Atom>, Vec<Block>, reading::Parsed)> = ctx.compute(|| {
+    let cut: Vec<(FileCut, Vec<Import>)> = ctx.compute(|| {
         files
             .par_iter()
             .enumerate()
-            .map(|(fi, f)| build_file(ctx, fi, f))
+            .map(|(fi, f)| {
+                let mut cut = build_file(ctx, fi, f);
+                scope_names(f, &cut.0, &mut cut.1);
+                (cut, imports_of(f))
+            })
             .collect()
     });
     let mut atoms: Vec<Atom> = Vec::new();
     let mut blocks: Vec<Block> = Vec::new();
     let mut parsed: Vec<reading::Parsed> = Vec::new();
-    for (mut file_atoms, mut file_blocks, file_parsed) in cut {
+    let mut imports: Vec<Vec<Import>> = Vec::new();
+    for ((mut file_atoms, mut file_blocks, file_parsed), file_imports) in cut {
+        imports.push(file_imports);
         parsed.push(file_parsed);
         // Atoms are numbered within their file so far.
         let first = atoms.len();
@@ -388,14 +439,16 @@ pub fn build(ctx: &RepoCtx, files: Vec<FileChange>) -> Changes {
         atoms,
         blocks,
         parsed,
+        imports,
         renames: Vec::new(),
+        covered: HashMap::new(),
         staged: false,
         index: Default::default(),
     }
 }
 
 /// The atoms, blocks and definitions of one file.
-fn build_file(ctx: &RepoCtx, fi: usize, f: &FileChange) -> (Vec<Atom>, Vec<Block>, reading::Parsed) {
+fn build_file(ctx: &RepoCtx, fi: usize, f: &FileChange) -> FileCut {
     let n_lines: usize = f.hunks.iter().map(|h| h.lines.len()).sum();
     let parsed = reading::parse(f);
     if f.whole || is_lockfile(&f.path) || n_lines > MAX_LINES {
@@ -500,6 +553,7 @@ fn build_file(ctx: &RepoCtx, fi: usize, f: &FileChange) -> (Vec<Atom>, Vec<Block
             touched,
             plus: BTreeSet::new(),
             minus: BTreeSet::new(),
+        local: BTreeSet::new(),
             signature: BTreeSet::new(),
             rename: None,
             import_for: None,
@@ -595,6 +649,7 @@ fn whole_block(ctx: &RepoCtx, fi: usize, f: &FileChange, parsed: &reading::Parse
         touched: t,
         plus: BTreeSet::new(),
         minus: BTreeSet::new(),
+        local: BTreeSet::new(),
         signature: BTreeSet::new(),
         rename: None,
         import_for: None,
@@ -818,6 +873,7 @@ fn make_block(
         touched,
         plus: BTreeSet::new(),
         minus: BTreeSet::new(),
+        local: BTreeSet::new(),
         rename: None,
         import_for,
     };
