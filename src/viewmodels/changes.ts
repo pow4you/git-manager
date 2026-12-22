@@ -14,6 +14,7 @@ import { computed, reactive, watch } from "vue";
 import type { CommitPlan, FileStatus, LaneChoice, PlanOptions, PlannedCommit, Selection, Suggestion } from "@/gateway/changes";
 import { changesApi } from "@/gateway/changes";
 import type { Since } from "@/gateway/saved";
+import { messageText } from "@/message";
 import { newest } from "@/newest";
 import { json, readStored, writeStored } from "@/persisted";
 import { useChangesStore } from "@/stores/changes";
@@ -91,9 +92,6 @@ export const useChangesVM = defineStore("changesVM", () => {
   const description = computed({ get: () => changes.description, set: (v: string) => (changes.description = v) });
   const summaryFree = computed(() => changes.summaryFree);
   const descriptionFree = computed(() => changes.descriptionFree);
-
-  /** The message as git takes it: summary, blank line, description. */
-  const fullMessage = () => changes.fullMessage;
 
   /** After committing or queueing "Commit later": the message went with it. */
   function clearMessage() {
@@ -278,16 +276,30 @@ export const useChangesVM = defineStore("changesVM", () => {
     try {
       const plan = await changesApi.commitPlan(path, planOptions(true, here));
       const c = plan.commits[0];
-      const message = changes.summary.trim() ? changes.fullMessage : c.description ? `${c.summary}\n\n${c.description}` : c.summary;
       const choice = (i: number) => {
         const l = plan.lanes[i];
         return { branch: l.branch, kind: l.kind, start: l.start, parent: l.parent };
       };
       const lanes = c.lane === 0 ? [choice(0)] : [choice(0), choice(c.lane)];
-      const done = await changesApi.commitPlanApply(path, [{ message, units: c.units, lane: c.lane === 0 ? 0 : 1 }], lanes, false);
+      const done = await changesApi.commitPlanApply(path, [{ message: messageText(c), units: c.units, lane: c.lane === 0 ? 0 : 1 }], lanes, false);
       await useRewriteVM().committed(done);
     } catch (e) {
       notices.fail(e);
+    } finally {
+      changes.busy = false;
+    }
+  }
+
+  /** Later: the message Commit would use for what is staged, to queue it; null when that failed. */
+  async function messageToQueue(): Promise<string | null> {
+    const path = repos.current?.path;
+    if (!planStore.canCommit || !path) return null;
+    changes.busy = true;
+    try {
+      return messageText((await changesApi.commitPlan(path, planOptions(true, true))).commits[0]);
+    } catch (e) {
+      notices.fail(e);
+      return null;
     } finally {
       changes.busy = false;
     }
@@ -315,6 +327,7 @@ export const useChangesVM = defineStore("changesVM", () => {
     canSplit: computed(() => planStore.canSplit),
     splitPreview: computed<CommitPlan | null>(() => planStore.splitPreview),
     commit,
+    messageToQueue,
     suggestSplit,
     /** The review sheet: a message for the commit made of these units. */
     message: (path: string, units: string[]) => changesApi.commitPlanMessage(path, units),
@@ -353,7 +366,6 @@ export const useChangesVM = defineStore("changesVM", () => {
     description,
     summaryFree,
     descriptionFree,
-    fullMessage,
     clearMessage,
     selectedPath,
     selectedFile,

@@ -338,19 +338,14 @@ pub fn propose(ctx: &RepoCtx, opts: &Options) -> Result<Plan, String> {
         split::split(&ch, &edges)
     };
     let mut messages: Vec<Suggestion> = split.commits.iter().map(|set| messages::message(ctx, &ch, set)).collect();
-    // The typed summary goes to the commit with the most changed lines.
-    let typed = opts.message.trim();
-    if !typed.is_empty()
+    // The typed message goes to the commit with the most changed lines.
+    if !opts.message.trim().is_empty()
         && let Some(big) = (0..split.commits.len()).max_by_key(|&c| {
             let lines: usize = split.commits[c].iter().map(|&b| ch.blocks[b].added + ch.blocks[b].removed).sum();
             (lines, std::cmp::Reverse(c))
         })
     {
-        let (summary, description) = typed.split_once('\n').unwrap_or((typed, ""));
-        messages[big] = Suggestion {
-            summary: summary.trim().to_string(),
-            description: description.trim().to_string(),
-        };
+        messages[big] = messages::complete(&opts.message, messages[big].clone());
     }
     let feet: Vec<evidence::Footprint> = split.commits.iter().map(|set| evidence::of_blocks(&ch, set)).collect();
     let subjects: Vec<String> = messages.iter().map(|m| m.summary.clone()).collect();
@@ -429,6 +424,11 @@ pub fn message_for_staged(ctx: &RepoCtx) -> Result<Suggestion, String> {
 /// for the block they belong to.
 pub fn message_for(ctx: &RepoCtx, ids: &[String]) -> Result<Suggestion, String> {
     let (_, ch) = read(ctx, false)?;
+    Ok(message_of(ctx, &ch, ids))
+}
+
+/// The message for some blocks and lines of changes already read.
+fn message_of(ctx: &RepoCtx, ch: &Changes, ids: &[String]) -> Suggestion {
     let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
     let mut members: Vec<usize> = Vec::new();
     for (i, b) in ch.blocks.iter().enumerate() {
@@ -437,7 +437,7 @@ pub fn message_for(ctx: &RepoCtx, ids: &[String]) -> Result<Suggestion, String> 
             members.push(i);
         }
     }
-    Ok(messages::message(ctx, &ch, &members))
+    messages::message(ctx, ch, &members)
 }
 
 /// Stage the first commit the split would make, from every uncommitted change, replacing what is

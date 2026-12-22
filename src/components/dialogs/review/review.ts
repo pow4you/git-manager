@@ -3,6 +3,7 @@ import type { Block, BlockLine, CommitPlan, LaneChoice, PlannedCommit } from "@/
 import { freeName } from "@/branchNames";
 import { startDrag, type DropDetail } from "@/drag";
 import { t } from "@/i18n";
+import { messageText } from "@/message";
 import { newest } from "@/newest";
 import { defaultWindow, segments, spread } from "@/spread";
 import type { DialogRequest } from "@/stores/dialogs";
@@ -308,7 +309,9 @@ function create(request: DialogRequest<"review">) {
     let lane: number;
     if (value === "new") {
       const like = lanes.value.find((l) => l.kind === "new");
-      const name = await useBranchesVM().nameFor(repoPath, g.summary.trim() || "Update files").catch(() => "feat/new-branch");
+      const written = async () => (await useChangesVM().plan.message(repoPath, idsOf(g))).summary;
+      const summary = g.summary.trim() || (await written().catch(() => "")) || "Update files";
+      const name = await useBranchesVM().nameFor(repoPath, summary).catch(() => "feat/new-branch");
       lane = nextLane++;
       lanes.value.push({
         id: lane,
@@ -495,7 +498,6 @@ function create(request: DialogRequest<"review">) {
   }
 
   const filled = computed(() => ordered.value.filter((g) => g.cards.length));
-  const missingMessage = computed(() => filled.value.some((g) => !g.summary.trim()));
   /** Lanes other than the checked-out branch that get commits. */
   const otherLanes = computed(() => shownLanes.value.filter((l) => l.id !== HERE && filled.value.some((g) => g.lane === l.id)));
   const newLanes = computed(() => otherLanes.value.filter((l) => l.kind === "new"));
@@ -587,14 +589,13 @@ function create(request: DialogRequest<"review">) {
 
   /** Why Confirm cannot be pressed, or what it does. */
   const confirmTitle = computed(() => {
-    if (missingMessage.value) return t("dialogs.review.needSummary");
     const [badName] = nameProblems.value.values();
     if (badName) return badName;
     if (warnings.value) return t("dialogs.review.fixWarnings");
     return t("dialogs.review.writeAll");
   });
   /** Confirm anyway can write it despite warnings. */
-  const canWrite = computed(() => !busy.value && filled.value.length > 0 && !missingMessage.value && !staggerError.value && !checkingNames.value && !nameProblems.value.size);
+  const canWrite = computed(() => !busy.value && filled.value.length > 0 && !staggerError.value && !checkingNames.value && !nameProblems.value.size);
 
   async function confirm() {
     await run(async () => {
@@ -605,7 +606,7 @@ function create(request: DialogRequest<"review">) {
       const commits = filled.value.map((g): PlannedCommit => {
         const time = timeOf(g);
         return {
-          message: g.description.trim() ? `${g.summary.trim()}\n\n${g.description.trim()}` : g.summary.trim(),
+          message: messageText(g),
           units: idsOf(g),
           lane: index.get(g.lane) ?? 0,
           ...(time ? { time, offset: offsetAt(time) } : {}),

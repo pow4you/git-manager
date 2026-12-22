@@ -105,7 +105,7 @@ When some matches are older than the loaded history, the bar shows "N older": cl
 2. **The split button** (below Commit, after "or") says what it would do, for example "Commit as 3 commits on 2 branches..."; hover it for why. It cuts the changes (what is staged, or every uncommitted change when nothing is) into blocks, groups them into commits that each build on the ones before, gives each commit the branch it belongs on (see [Parent branches](#parent-branches-epics-features-and-deeper)), and opens [the review](#reviewing-the-commits). Nothing is written until you confirm.
 3. **Hunk checkbox.** Stages or unstages the whole hunk.
 4. **Line checkbox.** Click a line, or drag over several, to stage only those lines.
-5. **Summary and Suggest.** The summary is optional: without one, the commit gets a suggested message. Suggest reads the staged diff and writes a summary and a description ("Add highlightMatch to search.ts"). It only fills fields that are empty or still hold its last suggestion.
+5. **Summary and Suggest.** The summary is optional everywhere: without one, Commit, Later and the review write it from the changes. A description you typed stays below it. Suggest reads the staged diff and writes a summary and a description ("Add highlightMatch to search.ts"). It only fills fields that are empty or still hold its last suggestion.
 6. **Commit** commits what is staged, as you selected it, as one commit with `git commit` (hooks included). Only its branch is picked: when it belongs on another branch (a child it builds on, or a new branch off a protected or busy branch), the button names it, and that branch is checked out afterwards. **Later...** commits what is staged now at a time you choose (see [Queue](#scheduling-pushes)).
 
 ## Reviewing the commits
@@ -114,7 +114,7 @@ When some matches are older than the loaded history, the bar shows "N older": cl
 
 1. **Left uncommitted.** Blocks with nothing tying them to another change start here, with the reason. The column stays pinned on the left while you scroll.
 2. **One lane per branch.** The checked-out branch comes first, then existing branches and new ones. A lane shows where a new branch starts, its parent, and why the commits go there. Edit a new branch's name in place; **Move to main** puts the lane's commits back on the checked-out branch.
-3. **A block.** One function, method, CSS rule or top-level key, shown as diff lines. Drag a block by its header, or click lines (Shift for a range) and drag only those. Each commit's message is suggested from its blocks; edit it at the top of the column.
+3. **A block.** One function, method, CSS rule or top-level key, shown as diff lines. Drag a block by its header, or click lines (Shift for a range) and drag only those. Each commit's message is suggested from its blocks; edit it at the top of the column. Clear the summary and it is written again when you confirm.
 4. **Why it is here**, for example "Adds helper, used in search.ts". A wrong link is easy to spot and undo.
 5. **Branch of a commit.** Move a commit to another lane, or to a new branch named after it.
 6. **Confirm** writes every commit and branch at once. One Undo takes it all back: the changes are uncommitted again and the new branches are gone.

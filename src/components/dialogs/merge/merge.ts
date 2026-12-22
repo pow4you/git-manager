@@ -60,7 +60,8 @@ function create(request: DialogRequest<"merge">) {
   );
 
   const command = computed(() => {
-    const msg = message.value.split("\n")[0].replace(/"/g, '\\"');
+    // Left empty, the merge gets the suggested message.
+    const msg = (message.value.trim() || (preview.value?.message ?? "")).split("\n")[0].replace(/"/g, '\\"');
     return preview.value?.targetCheckedOut
       ? `git merge --no-ff -m "${msg}" ${source}`
       : `git merge-tree ${target.value} ${source}, git commit-tree, git update-ref refs/heads/${target.value}`;

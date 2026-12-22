@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import type { FileStatus, Suggestion } from "@/gateway/changes";
+import { messageText } from "@/message";
 import { useRepoStore } from "./repo";
 
 /** The Changes view: the file selected, staging, and the commit message being written. Plain state
@@ -35,10 +36,8 @@ export const useChangesStore = defineStore("changes", () => {
   const summaryFree = computed(() => free(summary.value, suggestion.value?.summary));
   const descriptionFree = computed(() => free(description.value, suggestion.value?.description));
 
-  /** The message as git takes it: summary, blank line, description. */
-  const fullMessage = computed(() =>
-    description.value.trim() ? `${summary.value.trim()}\n\n${description.value.trim()}` : summary.value.trim(),
-  );
+  /** What is typed; the first line is empty while there is no summary. */
+  const fullMessage = computed(() => messageText({ summary: summary.value, description: description.value }));
 
   return {
     summary,

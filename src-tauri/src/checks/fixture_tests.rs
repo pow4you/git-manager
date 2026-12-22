@@ -2759,6 +2759,40 @@ fn every_button_writes_the_same_message() {
     }
 }
 
+/// An empty summary is written, and a typed description stays below it.
+#[test]
+fn a_commit_without_a_summary_gets_one() {
+    let f = plain_repo();
+    identity(&f);
+    write(&f, "a.ts", "export function f(a:number) {\n  return a+1;\n}\n");
+    write(&f, "b.ts", "export const b = 1;\n");
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "base"]);
+    write(&f, "a.ts", "export function f(a: number) {\n  return a + 1;\n}\n");
+    write(&f, "b.ts", "export  const b = 1;\n");
+    let typed = |message: &str| {
+        let p = plan_with(&f, Options { message: message.into(), one_commit: true, no_branching: true, ..Default::default() });
+        (p.commits[0].summary.clone(), p.commits[0].description.clone())
+    };
+    sh(&f.work, &["add", "a.ts"]);
+    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+    assert_eq!(typed(""), pair("Format a.ts", ""));
+    assert_eq!(typed("\n\n- one reason\n- another"), pair("Format a.ts", "- one reason\n- another"));
+    assert_eq!(typed("Mine\n\nBecause."), pair("Mine", "Because."));
+    sh(&f.work, &["reset", "-q"]);
+
+    // Confirm in the split sheet, with the summaries cleared.
+    let p = plan_with(&f, Options { no_branching: true, ..Default::default() });
+    let of = |path: &str| p.units.iter().filter(|u| u.path == path).map(|u| u.id.clone()).collect::<Vec<_>>();
+    let commits = [
+        PlannedCommit { message: String::new(), units: of("a.ts"), ..Default::default() },
+        PlannedCommit { message: "\n\nWhy it matters.".into(), units: of("b.ts"), ..Default::default() },
+    ];
+    commit_plan::apply(&f.ctx(), &commits, &here(), false).unwrap();
+    assert_eq!(sh(&f.work, &["log", "-1", "--format=%B", "HEAD~1"]).trim(), "Format a.ts");
+    assert_eq!(sh(&f.work, &["log", "-1", "--format=%B"]).trim(), "Format b.ts\n\nWhy it matters.");
+}
+
 /// Files without text are renamed when they are identical, and only then.
 #[test]
 fn a_renamed_picture_is_told() {

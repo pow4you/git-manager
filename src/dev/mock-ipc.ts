@@ -960,7 +960,9 @@ export function installMockIpc() {
         const o = a.options as { message?: string; noBranching?: boolean; protected?: boolean; startFrom?: string | null; oneCommit?: boolean };
         if (o.oneCommit) {
           // What is staged, as one commit: the readme removal in the demo data.
-          const typed = (o.message ?? "").split("\n")[0].trim();
+          const [first, ...more] = (o.message ?? "").split("\n");
+          const typed = first.trim();
+          const description = more.join("\n").trim();
           const elsewhere = o.protected && !o.noBranching;
           const name = branchName(a.repo as string, typed || "Remove readme.md");
           const lanes = [{ branch: "main", kind: "current", start: null as string | null, parent: null, reason: "" }];
@@ -968,7 +970,7 @@ export function installMockIpc() {
           return {
             staged: true,
             units: splitUnits.filter((u) => u.id === "u-readme"),
-            commits: [{ ...planMessage(["u-readme"]), ...(typed && { summary: typed }), units: ["u-readme"], lane: elsewhere ? 1 : 0 }],
+            commits: [{ ...planMessage(["u-readme"]), ...(typed && { summary: typed }), ...((typed || description) && { description }), units: ["u-readme"], lane: elsewhere ? 1 : 0 }],
             lanes,
             direct: !elsewhere,
             headTime: Math.floor(Date.now() / 1000) - 3 * 86_400,
