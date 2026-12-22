@@ -15,6 +15,7 @@ import DialogFrame from "@/components/ui/dialog/DialogFrame.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import ChoiceLabel from "../shared/ChoiceLabel.vue";
 import { provideSchedule } from "./schedule";
+import OutgoingNotes from "../shared/OutgoingNotes.vue";
 import ScheduleRow from "./ScheduleRow.vue";
 
 const props = defineProps<{ request: DialogRequest<"schedule"> }>();
@@ -83,6 +84,7 @@ const CELL = "py-5 px-8 border-b border-border";
           </table>
         </div>
       </template>
+      <OutgoingNotes v-if="s.mode !== 'commit'" class="min-h-0 overflow-auto" :outgoing="s.outgoing" />
       <p v-if="s.error" class="m-0 text-danger whitespace-pre-wrap">{{ s.error }}</p>
       <footer class="flex justify-end gap-8 mt-5">
         <CancelButton :busy="s.busy" @click="s.close" />

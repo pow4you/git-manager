@@ -1,6 +1,8 @@
 // Gateway: Working changes: status, diffs, staging, commit, the commit plan.
 import { invoke } from "@tauri-apps/api/core";
+import type { Profile } from "./accounts";
 import type { Answer, Since } from "./saved";
+import type { Stash } from "./sync";
 import type { LineCount, Section } from "./history";
 
 export interface FileStatus {
@@ -123,6 +125,27 @@ export interface BranchSuggestion {
   commits: string[];
 }
 
+/** What looks off about what is staged (M42); all of it empty when nothing does. */
+export interface CommitReceipt {
+  /** Git's author is not who the profiles say; `expected`: the profile of the account in use. */
+  author: { name: string; email: string; expected: Profile | null } | null;
+  lineEndings: string[];
+  whitespace: string[];
+  large: { path: string; size: number }[];
+  generated: string[];
+  /** `both`: the other name is still tracked too. */
+  caseOnly: { from: string; to: string; both: boolean }[];
+}
+
+/** What discarding would do. */
+export interface DiscardPreview {
+  tracked: FileStatus[];
+  /** Deleted; git has no copy of them. */
+  untracked: FileStatus[];
+  /** Repositories inside this one, which stay. */
+  kept: string[];
+}
+
 export const changesApi = {
   workingStatus: (repo: string, since?: Since) => invoke<Answer<FileStatus[]>>("working_status", { repo, since }),
   fileDiff: (repo: string, path: string, untracked: boolean) =>
@@ -131,6 +154,11 @@ export const changesApi = {
     invoke<void>("apply_lines", { repo, path, untracked, section, selections }),
   stageFiles: (repo: string, paths: string[]) => invoke<void>("stage_files", { repo, paths }),
   unstageFiles: (repo: string, paths: string[]) => invoke<void>("unstage_files", { repo, paths }),
+  commitReceipt: (repo: string) => invoke<CommitReceipt>("commit_receipt", { repo }),
+  /** What discarding these files, or every change when there are none, would do. */
+  discardPreview: (repo: string, paths: string[]) => invoke<DiscardPreview>("discard_preview", { repo, paths }),
+  /** Discards them; the stash that keeps them is in the Archive. */
+  discard: (repo: string, paths: string[]) => invoke<Stash>("discard_changes", { repo, paths }),
   commit: (repo: string, message: string) => invoke<string>("commit", { repo, message }),
   suggestMessage: (repo: string) => invoke<Suggestion>("suggest_message", { repo }),
   /** What Commit would do with what is staged, or with every change when nothing is. */

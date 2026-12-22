@@ -22,6 +22,12 @@ pub(crate) fn default_branch(client: &Client, fr: &ForgeRepo) -> Result<Option<S
     Ok(info["default_branch"].as_str().map(str::to_string))
 }
 
+/// Whether a branch protection rule or ruleset covers the branch.
+pub(crate) fn protects(client: &Client, fr: &ForgeRepo, branch: &str) -> Result<Option<bool>, String> {
+    let info = client.get(&format!("{}/branches/{}", base(fr), gitlab::encode(branch)))?;
+    Ok(info["protected"].as_bool())
+}
+
 /// The repository's size in bytes, as GitHub reports it (`size`, in KiB, about what a full
 /// clone downloads).
 pub(crate) fn repo_size(client: &Client, fr: &ForgeRepo) -> Result<Option<u64>, String> {

@@ -24,6 +24,7 @@ const idle = {
   untracked: 0,
   undo: null as string | null,
   redo: null as string | null,
+  rewrote: null as string | null,
 };
 
 /** A few git commands as the backend would log them, one of them failed. */
@@ -856,7 +857,7 @@ export function installMockIpc() {
         const row = split && fixture.graph.rows.find((r) => r.hash === split.hash);
         op = row
           ? { ...idle, kind: "rebase", branch: "mixed", split: { hash: row.hash, subject: row.subject, message: row.subject }, done: 2, total: 3, trackedChanges: 2 }
-          : { ...idle, undo: a.label as string };
+          : { ...idle, undo: a.label as string, rewrote: `r${Date.now()}` };
         return op;
       }
       case "operation_state":
@@ -1060,7 +1061,7 @@ export function installMockIpc() {
       }
       case "resplit_create":
         console.info(cmd, a);
-        op = { ...idle, undo: `Resplit ${a.branch as string} (mock)` };
+        op = { ...idle, undo: `Resplit ${a.branch as string} (mock)`, rewrote: `r${Date.now()}` };
         return `Created ${(a.groups as { name: string }[]).map((g) => g.name).join(", ")} (mock).${
           a.moveOff ? ` Moved the commits off ${a.branch as string}.` : a.mergeInto ? ` Merged them into ${a.mergeInto as string}.` : ""
         }`;
@@ -1087,6 +1088,137 @@ export function installMockIpc() {
         return { branch: "main", other: "origin/main", ahead: 1, behind: 2, conflicts: ["src/search.ts"] };
       case "update_check":
         return { branch: "main", other: a.base, ahead: 3, behind: 4, conflicts: [] };
+      case "divergence_story": {
+        await sleep(300);
+        const now = Math.floor(Date.now() / 1000);
+        const [x, y, z] = mixedCommits();
+        const side = (c: Row, author: string, days: number, same = false) => ({ hash: c.hash, subject: c.subject, author, time: now - days * 86_400, same });
+        const theirs = [
+          { hash: "b7c1d2e3", subject: "Search: ignore accents", author: "Sam", time: now - 7200, same: false },
+          { hash: "c8d2e3f4", subject: z.subject, author: "Sam", time: now - 90_000, same: true },
+        ];
+        return a.base === "origin/main" ? { ours: [side(x, "Lea", 1)], theirs } : { ours: [side(z, "Lea", 1, true), side(y, "Lea", 2), side(x, "Lea", 3)], theirs };
+      }
+      case "push_receipt": {
+        await sleep(300);
+        const list = mixedCommits().map((c) => ({ hash: c.hash, subject: c.subject, author: "Lea" }));
+        const main = a.branch === "main";
+        return {
+          branch: a.branch,
+          remote: "origin",
+          remoteBranch: a.branch,
+          url: "https://github.com/lea/portfolio.git",
+          fetchUrl: main ? null : "https://github.com/upstream/portfolio.git",
+          login: "lea",
+          newBranch: !main,
+          commits: main ? list.slice(0, 1) : list,
+          total: main ? 1 : 3,
+          theirs: a.force ? [{ hash: "b7c1d2e3", subject: "Search: ignore accents", author: "Sam" }] : [],
+          theirsTotal: a.force ? 1 : 0,
+          lease: main ? "b7c1d2e3f4a5" : null,
+          files: main ? [] : [{ path: "public/hero.mp4", size: 18_400_000, binary: true, large: true }, { path: "public/logo.png", size: 8_200, binary: true, large: false }],
+          findings: main
+            ? []
+            : [
+                { id: "f1", kind: "GitHub token", path: "scripts/deploy.sh", line: 12, commit: list[1].hash, excerpt: "ghp_a1***" },
+                { id: "f2", kind: "password in a URL", path: "tests/fixtures/db.env", line: 3, commit: list[2].hash, excerpt: "postgres://***" },
+              ],
+          newCommits: main ? 1 : 3,
+          scanned: main ? 1 : 3,
+        };
+      }
+      case "branch_protected":
+        await sleep(600);
+        return a.branch === "main";
+      case "commit_receipt":
+        return {
+          author: { name: "Lea", email: "lea@home.example", expected: { id: "p1", label: "Work", name: "Lea", email: "lea@work.example", login: "lea", host: "github.com" } },
+          lineEndings: [],
+          whitespace: ["src/footer.css"],
+          large: [{ path: "public/hero.mp4", size: 18_400_000 }],
+          generated: ["dist/app.js", "dist/app.js.map"],
+          caseOnly: [{ from: "Readme.md", to: "README.md", both: false }],
+        };
+      case "conflict_radar": {
+        await sleep(900);
+        const now = Math.floor(Date.now() / 1000);
+        return {
+          branch: "main",
+          compared: 7,
+          leftOut: 0,
+          overlaps: [
+            { branch: "projects-search", remote: false, author: "Lea", time: now - 86_400, shared: 3, conflicts: ["src/search.ts", "src/footer.css"] },
+            { branch: "origin/sam/accents", remote: true, author: "Sam", time: now - 4 * 86_400, shared: 1, conflicts: ["src/search.ts"] },
+            { branch: "sliding-underline", remote: false, author: "Lea", time: now - 9 * 86_400, shared: 2, conflicts: [] },
+          ],
+        };
+      }
+      case "discard_preview": {
+        const paths = a.paths as string[];
+        const files = statusWithLines().filter((f) => !paths.length || paths.includes(f.path));
+        return { tracked: files.filter((f) => !f.untracked), untracked: files.filter((f) => f.untracked), kept: paths.length ? [] : ["vendor/theme/"] };
+      }
+      case "discard_changes":
+        console.info(cmd, a);
+        return { hash: "d15ca4d0", name: "stash@{0}", message: "Discarded (mock)", branch: "main", time: Math.floor(Date.now() / 1000) };
+      case "rebase_receipt": {
+        await sleep(400);
+        const commits = mixedCommits();
+        return {
+          branch: "main",
+          onto: commits[0].parents[0],
+          ontoSubject: "Tip of the other side",
+          kept: 0,
+          commits: commits.map((c, i) => ({ hash: c.hash, subject: c.subject, fate: i === 2 ? "present" : "rewritten" })),
+          pushed: a.base === "origin/main" ? 0 : 1,
+          leftBehind: ["prideflag-copy", "v0.3.0"],
+        };
+      }
+      case "check_rebase": {
+        await sleep(1200);
+        const c = mixedCommits()[1];
+        return a.base === "origin/main" ? { hash: c.hash, subject: c.subject, files: ["src/search.ts"] } : null;
+      }
+      case "reshape_receipt": {
+        const original = mixedCommits();
+        const steps = a.steps as { hash: string; action: string; message: string | null }[];
+        const at = steps.findIndex((s, i) => s.action !== "pick" || s.message || s.hash !== original[i].hash);
+        const kept = at < 0 ? steps.length : steps[at].action === "squash" ? Math.max(at - 1, 0) : at;
+        const fates: Record<string, string> = { drop: "dropped", squash: "squashed", split: "split" };
+        return {
+          branch: "mixed",
+          onto: original[0].parents[0],
+          ontoSubject: "",
+          kept,
+          commits: steps.slice(kept).map((s) => ({
+            hash: s.hash,
+            subject: original.find((c) => c.hash === s.hash)?.subject ?? "",
+            fate: fates[s.action] ?? "rewritten",
+          })),
+          pushed: 0,
+          leftBehind: ["prideflag-copy"],
+        };
+      }
+      case "patch_changes": {
+        await sleep(300);
+        const [one, two, three] = mixedCommits();
+        const pair = (c: Row, change: string, diff = "") => ({
+          change,
+          old: c.hash,
+          new: change === "gone" ? null : c.hash.split("").reverse().join(""),
+          branch: change === "gone" ? null : "mixed",
+          subject: c.subject,
+          diff,
+        });
+        return {
+          label: op.undo,
+          pairs: [
+            pair(one, "same"),
+            pair(two, "changed", "@@ src/search.ts: export function search(\n   const words = query.split(\" \");\n-+  return words.length;\n++  return words.filter(Boolean).length;\n  }\n"),
+            pair(three, "gone"),
+          ],
+        };
+      }
       case "pull_branch":
         console.info(cmd, a);
         op = { ...idle, undo: cmd };
@@ -1094,7 +1226,7 @@ export function installMockIpc() {
       case "pull":
       case "update_from":
         console.info(cmd, a);
-        op = { ...idle, undo: cmd };
+        op = { ...idle, undo: cmd, rewrote: a.mode === "rebase" ? `r${Date.now()}` : null };
         return `${cmd} ${a.mode} (mock)`;
       case "stash_list":
         return stashes;

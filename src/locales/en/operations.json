@@ -31,6 +31,8 @@
   "created": "Created {target} from {source}.",
   "switched": "Switched to {branch}.",
   "merged": "Merged {source} into {target}.",
+  "rewrote": "Done: {what}.",
+  "showPatches": "What changed in the patches",
   "prOpened": "Opened {request} {sign}{number}: {title}",
   "upToDate": "{branch} is up to date with {other}.",
   "upToDateAhead": "{branch} is up to date with {other} ({ahead} to push).",
@@ -89,7 +91,7 @@
   "reset": {
     "title": "Reset {branch} to {hash}?",
     "message": "{branch} moves back to \"{subject}\". Later commits leave the branch; their changes become uncommitted, so nothing is lost.",
-    "warning": "If they were pushed, pushing again needs a force push, which this app never does.",
+    "warning": "If they were pushed, pushing again needs a force push, which Pull then offers.",
     "theBranch": "the branch",
     "confirm": "Reset {branch}",
     "soft": "{branch} moves back to \"{subject}\". Later commits leave the branch; their changes stay staged.",
@@ -113,5 +115,7 @@
     "messageBranch": "\"{message}\" (made on {branch}) is removed from the list.",
     "confirm": "Delete",
     "note": "It can be restored right afterwards."
-  }
+  },
+  "discarded": "Discarded the changes in {n} file. The Archive keeps them. | Discarded the changes in {n} files. The Archive keeps them.",
+  "bringBack": "Bring them back"
 }

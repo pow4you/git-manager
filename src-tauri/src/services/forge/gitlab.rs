@@ -35,6 +35,12 @@ pub(crate) fn default_branch(client: &Client, fr: &ForgeRepo) -> Result<Option<S
     Ok(info["default_branch"].as_str().map(str::to_string))
 }
 
+/// Whether the branch is protected.
+pub(crate) fn protects(client: &Client, fr: &ForgeRepo, branch: &str) -> Result<Option<bool>, String> {
+    let info = client.get(&format!("{}/repository/branches/{}", base(fr), encode(branch)))?;
+    Ok(info["protected"].as_bool())
+}
+
 /// The project's repository size in bytes (`statistics.repository_size`; GitLab shows it to
 /// members with the Reporter role and up, so it can be missing).
 pub(crate) fn repo_size(client: &Client, fr: &ForgeRepo) -> Result<Option<u64>, String> {

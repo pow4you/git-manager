@@ -187,6 +187,14 @@ export function branchItems(b: Branch): MenuEntry[] {
         },
       );
 
+    if (b.isHead)
+      mergeRebase.push({
+        icon: ICONS.radar,
+        label: t("menus.app.radar"),
+        hint: t("menus.branch.radarHint"),
+        command: "git merge-tree HEAD <branch>",
+        run: () => dialogs.open("radar"),
+      });
     mergeInto(name, parent);
     mergeInto(name, def);
     mergeInto(name, head);

@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::core::repo_ctx::RepoCtx;
 use crate::services::rewrite::reshape::PlanCommit;
 use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
-use crate::services::undo::{self, RefChange};
+use crate::services::undo::{self, NewTip, RefChange, Rewrite};
 use crate::core::git;
 use crate::services::branches::{self, names};
 use crate::services::rewrite::merge;
@@ -595,6 +595,7 @@ pub fn create(
     let ff_error = ff.and_then(|tip| ctx.run(&["merge", "--ff-only", "-q", tip]).err());
     // A target that could not fast-forward is still where it was, so it leaves the entry.
     intent.done()?;
+    undo::note_rewrite(ctx, rewrite_of(&source.base, &source_tip, &previews))?;
     let mut msg = if delete_source {
         format!("Created {} and deleted {branch}.", names.join(", "))
     } else if move_off {
@@ -620,6 +621,18 @@ pub fn create(
         ));
     }
     Ok(msg)
+}
+
+/// What a resplit did to the commits, for comparing their patches afterwards.
+fn rewrite_of(onto: &str, source_tip: &str, previews: &[GroupPreview]) -> Rewrite {
+    Rewrite {
+        onto: onto.to_string(),
+        old: source_tip.to_string(),
+        new: previews
+            .iter()
+            .filter_map(|p| Some(NewTip { branch: p.name.clone(), tip: p.tip.clone()? }))
+            .collect(),
+    }
 }
 
 /// Create the new branches as children of `branch` and rebuild `branch` from `fork` as a
@@ -674,6 +687,7 @@ fn into_children_of(
     ));
     // Same tree, so a checked-out branch needs no reset: the index still matches.
     undo::move_refs(ctx, &label, changes)?;
+    undo::note_rewrite(ctx, rewrite_of(fork, source_tip, previews))?;
     for n in &names {
         let _ = crate::services::branches::nesting::set_parent(ctx, n, Some(branch));
     }

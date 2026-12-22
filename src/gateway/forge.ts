@@ -196,6 +196,47 @@ export interface PrDraft {
   remote: string;
 }
 
+export interface OutCommit {
+  hash: string;
+  subject: string;
+  author: string;
+}
+
+/** Something in the lines that go out that looks like a credential; the value itself is masked. */
+export interface Finding {
+  /** What dismissing it remembers. */
+  id: string;
+  kind: string;
+  path: string;
+  line: number;
+  commit: string;
+  excerpt: string;
+}
+
+/** What a push would do, before it does (M42). */
+export interface PushReceipt {
+  branch: string;
+  remote: string;
+  remoteBranch: string;
+  url: string;
+  /** Where the remote is fetched from, when that is another place. */
+  fetchUrl: string | null;
+  login: string | null;
+  newBranch: boolean;
+  commits: OutCommit[];
+  total: number;
+  /** Only on the remote: a force push takes them off, a plain push is refused because of them. */
+  theirs: OutCommit[];
+  theirsTotal: number;
+  /** The commit a force push insists the remote branch is still at. */
+  lease: string | null;
+  /** Large and binary files. */
+  files: { path: string; size: number; binary: boolean; large: boolean }[];
+  findings: Finding[];
+  newCommits: number;
+  scanned: number;
+}
+
 export const forgeApi = {
   forgeAvatar: (login: string, host?: string) => invoke<string | null>("forge_avatar", { login, host }),
   /** GitHub logins for the authors of these rows (`[hash, email]`), keyed by lower-case email. */
@@ -206,7 +247,12 @@ export const forgeApi = {
   forgeSignInAgain: (repo: string) => invoke<null>("forge_sign_in_again", { repo }),
   /** Signs in as the repository's login; Git Credential Manager shows its window when it has to. */
   forgeSignIn: (repo: string) => invoke<null>("forge_sign_in", { repo }),
-  pushBranch: (repo: string, branch: string) => invoke<string>("push_branch", { repo, branch }),
+  /** What pushing a branch would do; `force`: replacing its upstream. */
+  pushReceipt: (repo: string, branch: string, force: boolean) => invoke<PushReceipt>("push_receipt", { repo, branch, force }),
+  /** Whether the forge protects the branch it goes to; null when it cannot say. */
+  branchProtected: (repo: string, branch: string, force: boolean) => invoke<boolean | null>("branch_protected", { repo, branch, force }),
+  /** With `lease` it replaces the remote branch, only if that is still at this commit. */
+  pushBranch: (repo: string, branch: string, lease: string | null = null) => invoke<string>("push_branch", { repo, branch, lease }),
   prDraft: (repo: string, head: string, base: string) => invoke<PrDraft>("pr_draft", { repo, head, base }),
   createPr: (repo: string, head: string, base: string, title: string, body: string, draft: boolean) =>
     invoke<PullRequest>("create_pr", { repo, head, base, title, body, draft }),

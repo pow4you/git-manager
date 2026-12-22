@@ -1,0 +1,12 @@
+{
+  "title": "Discard changes",
+  "reading": "Reading what would go",
+  "nothing": "There is nothing to discard.",
+  "tracked": "{n} file goes back to the last commit, staged or not: | {n} files go back to the last commit, staged or not:",
+  "untracked": "{n} untracked file is deleted. It was never committed: | {n} untracked files are deleted. They were never committed:",
+  "kept": "{names} stays: it is a repository of its own. | {names} stay: they are repositories of their own.",
+  "files": "<files>",
+  "note": "The Archive keeps them for {n} day. | The Archive keeps them for {n} days.",
+  "noteForever": "The Archive keeps them.",
+  "discard": "Discard {n} file | Discard {n} files"
+}

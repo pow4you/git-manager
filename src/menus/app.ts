@@ -10,18 +10,21 @@ import {
   CalendarClock,
   Crosshair,
   FileDiff,
+  FileStack,
   GitBranch,
   GitBranchPlus,
   GitCommitHorizontal,
   GitGraph,
   MessageCircleMore,
   PanelRight,
+  Radar,
   RefreshCw,
   ScrollText,
   Search,
   Settings,
   Shuffle,
   SquareArrowOutUpRight,
+  Trash2,
   ZoomIn,
   ZoomOut,
   Redo2,
@@ -38,6 +41,7 @@ import { useUndoVM } from "@/viewmodels/undo";
 import { stepZoom, zoomLabel } from "@/zoom";
 import { useAppVM } from "@/viewmodels/app";
 import { useHistoryVM } from "@/viewmodels/history";
+import { useChangesVM } from "@/viewmodels/changes";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
@@ -108,6 +112,21 @@ export function appActions(): AppAction[] {
       run: () => dialogs.open("stash"),
     },
     {
+      id: "discard",
+      icon: Trash2,
+      label: t("menus.app.discard"),
+      disabled: blocked || (useSyncVM().files.length ? false : t("changes.clean")),
+      run: () => useChangesVM().askDiscard(),
+    },
+    {
+      id: "radar",
+      icon: Radar,
+      label: t("menus.app.radar"),
+      command: "git merge-tree HEAD <branch>",
+      disabled: useBranchesVM().branchInfo?.head ? false : t("menus.detached"),
+      run: () => dialogs.open("radar"),
+    },
+    {
       id: "reshape",
       icon: Shuffle,
       label: t("menus.app.reshape"),
@@ -131,6 +150,14 @@ export function appActions(): AppAction[] {
       label: t("menus.app.redo", { what: useRewriteVM().op?.redo ?? "" }),
       disabled: useRewriteVM().busy ? t("menus.blocked") : false,
       run: () => void useUndoVM().redo(),
+    });
+  if (useRewriteVM().op?.rewrote)
+    out.push({
+      id: "patches",
+      icon: FileStack,
+      label: t("operations.showPatches"),
+      command: "git range-diff",
+      run: () => useRewriteVM().showPatches(),
     });
   out.push(
     { id: "cleanup", icon: BrushCleaning, label: t("menus.app.cleanup"), run: () => dialogs.open("cleanup") },

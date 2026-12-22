@@ -1,0 +1,11 @@
+{
+  "title": "Conflicts with other branches",
+  "comparing": "Comparing with other branches",
+  "none": "None of the {compared} other branches compared changes the same files as {branch}.",
+  "summary": "{n} of {compared} other branches changes the same files as {branch}. | {n} of {compared} other branches change the same files as {branch}.",
+  "leftOut": "{n} older branch was left out. | {n} older branches were left out.",
+  "by": "{author}, {when}",
+  "conflicts": "{n} file would conflict | {n} files would conflict",
+  "clean": "{n} shared file, merges cleanly | {n} shared files, merge cleanly",
+  "note": "A prediction from the commits as last fetched. Nothing is merged."
+}

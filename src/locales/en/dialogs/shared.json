@@ -1,4 +1,5 @@
 {
   "kept": "This is what you typed last time.",
-  "startOver": "Start over"
+  "startOver": "Start over",
+  "moreCommits": "and {n} more commit | and {n} more commits"
 }

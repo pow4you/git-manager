@@ -10,16 +10,21 @@ import AttachFilesDialog from "@/components/dialogs/attachFiles/AttachFilesDialo
 import BranchDialog from "@/components/dialogs/branch/BranchDialog.vue";
 import CleanupDialog from "@/components/dialogs/cleanup/CleanupDialog.vue";
 import CloneDialog from "@/components/dialogs/clone/CloneDialog.vue";
+import CommitCheckDialog from "@/components/dialogs/commitCheck/CommitCheckDialog.vue";
 import CommitTargetDialog from "@/components/dialogs/commitTarget/CommitTargetDialog.vue";
 import CompleteCloneDialog from "@/components/dialogs/completeClone/CompleteCloneDialog.vue";
 import ConfirmDialog from "@/components/dialogs/confirm/ConfirmDialog.vue";
 import CreatePrDialog from "@/components/dialogs/createPr/CreatePrDialog.vue";
+import DiscardDialog from "@/components/dialogs/discard/DiscardDialog.vue";
 import FeedbackDialog from "@/components/dialogs/feedback/FeedbackDialog.vue";
 import MergeDialog from "@/components/dialogs/merge/MergeDialog.vue";
 import NewRepoDialog from "@/components/dialogs/newRepo/NewRepoDialog.vue";
 import NewWorkflowDialog from "@/components/dialogs/newWorkflow/NewWorkflowDialog.vue";
 import ParentDialog from "@/components/dialogs/parent/ParentDialog.vue";
+import PatchesDialog from "@/components/dialogs/patches/PatchesDialog.vue";
 import PublishDialog from "@/components/dialogs/publish/PublishDialog.vue";
+import PushDialog from "@/components/dialogs/push/PushDialog.vue";
+import RadarDialog from "@/components/dialogs/radar/RadarDialog.vue";
 import RedateDialog from "@/components/dialogs/redate/RedateDialog.vue";
 import ReleaseDialog from "@/components/dialogs/release/ReleaseDialog.vue";
 import ReshapeDialog from "@/components/dialogs/reshape/ReshapeDialog.vue";
@@ -44,15 +49,20 @@ const components: Record<DialogKind, Component> = {
   cleanup: CleanupDialog,
   clone: CloneDialog,
   completeClone: CompleteCloneDialog,
+  commitCheck: CommitCheckDialog,
   commitTarget: CommitTargetDialog,
   confirm: ConfirmDialog,
   createPr: CreatePrDialog,
+  discard: DiscardDialog,
   feedback: FeedbackDialog,
   merge: MergeDialog,
   newRepo: NewRepoDialog,
   newWorkflow: NewWorkflowDialog,
   parent: ParentDialog,
+  patches: PatchesDialog,
   publish: PublishDialog,
+  push: PushDialog,
+  radar: RadarDialog,
   redate: RedateDialog,
   release: ReleaseDialog,
   reshape: ReshapeDialog,

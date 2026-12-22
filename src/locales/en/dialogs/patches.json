@@ -1,0 +1,24 @@
+{
+  "title": "What changed in the patches",
+  "loading": "Comparing the old and new commits",
+  "allSame": "All {n} commits have the same change as before. | {n} commit has the same change as before. | All {n} commits have the same change as before.",
+  "summary": "{list}.",
+  "same": "{n} the same",
+  "changed": "{n} changed",
+  "gone": "{n} gone",
+  "new": "{n} new",
+  "change": {
+    "same": "same",
+    "changed": "changed",
+    "gone": "gone",
+    "new": "new"
+  },
+  "changeTitle": {
+    "same": "Same change and message, new hash",
+    "changed": "The change or the message is different; click to see how",
+    "gone": "Not a commit of its own any more: dropped, squashed, split, or the other side already had it",
+    "new": "No old commit matches it"
+  },
+  "legend": "- only in the old commit, + only in the new one",
+  "note": "Undo brings the old commits back."
+}
