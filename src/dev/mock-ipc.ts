@@ -448,6 +448,7 @@ export function installMockIpc() {
     ide: null as null | { id: string; name: string; path: string | null; command: string | null },
     repoIde: {} as Record<string, { id: string; name: string; path: string | null; command: string | null }>,
     repoBranching: {} as Settings["repoBranching"],
+    repoCommand: {} as Settings["repoCommand"],
     authorPictures: true,
     graphStashes: true,
     logLevel: "" as Settings["logLevel"],
@@ -658,6 +659,27 @@ export function installMockIpc() {
           { path: `${parent}/hotfix-old`, name: "hotfix-old", branch: null, head: head.hash, main: false, current: false, bare: false, locked: null, missing: true, changes: null },
         ];
       }
+      case "run_on_commit": {
+        console.info(cmd, a);
+        mockCancel = false;
+        const command = String(a.command);
+        const fails = command.includes("fail");
+        const files = command.includes("{test}") ? ["src/toolbar.test.ts", "src/underline.test.ts", "src/menu.test.ts"] : [""];
+        let output = "";
+        for (const [i, file] of files.entries())
+          for (const line of [`> ${command.replace("{test}", file)}`, "", " RUN  v4.0.0", ...Array.from({ length: 8 }, (_, n) => ` ✓ case ${n + 1}`), fails ? " ✗ case 9: expected 2, got 1" : " 8 passed"]) {
+            if (mockCancel) throw "Stopped.";
+            output += `${line}\n`;
+            await emit("run-progress", { text: `${line}\n`, test: file ? i + 1 : 0, tests: file ? files.length : 0 });
+            await sleep(120);
+          }
+        return { passed: !fails, code: fails ? 1 : 0, seconds: files.length * 1.4, output, failed: fails && files[0] ? files : [], covered: files[0] ? files.length : 0 };
+      }
+      case "stop_run":
+        mockCancel = true;
+        return null;
+      case "delete_run_folder":
+        return "Deleted the folder commands run in.";
       case "worktree_changes":
         return [" M src/App.vue", "?? notes.txt"];
       case "worktree_default_path":

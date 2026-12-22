@@ -22,6 +22,7 @@ export const useSettingsStore = defineStore("settings", () => {
     ide: null,
     repoIde: {},
     repoBranching: {},
+    repoCommand: {},
     authorPictures: true,
     graphStashes: true,
     logLevel: "",

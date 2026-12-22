@@ -44,6 +44,8 @@ export interface DialogPayloads {
   /** `branch`: preselected when the forge has it; else the checked-out, else the default branch. */
   runPipeline: { branch?: string };
   newWorkflow: {};
+  /** `label` names the commit in the dialog. */
+  runCommand: { hash: string; label: string };
   branch:
     | { mode: "create"; start: string; commitLabel?: string; subject?: string; parent?: string }
     | { mode: "rename"; from: string };
