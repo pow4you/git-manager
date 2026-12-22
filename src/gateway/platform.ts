@@ -1,5 +1,5 @@
 // Gateway: the operating system through Tauri's plugins: URLs, file pickers,
-// folders dropped on the window, the window's theme and zoom.
+// files and folders dropped on the window, the window's theme and zoom.
 // Every group's view-model may call this one.
 import { documentDir, join } from "@tauri-apps/api/path";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -24,10 +24,10 @@ export const platformApi = {
   /** A folder inside the user's Documents folder, e.g. Documents/GitHub. */
   inDocuments: async (name: string) => join(await documentDir(), name),
   /**
-   * Folders dragged over the window: `over` while they are, then `dropped` with their paths.
+   * Files and folders dragged over the window: `over` while they are, then `dropped` with their paths.
    * Resolves to the function that stops listening.
    */
-  onFolderDrop: (over: (yes: boolean) => void, dropped: (paths: string[]) => void) =>
+  onDrop: (over: (yes: boolean) => void, dropped: (paths: string[]) => void) =>
     getCurrentWebview().onDragDropEvent((e) => {
       const p = e.payload;
       if (p.type === "enter" || p.type === "over") over(true);

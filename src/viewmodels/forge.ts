@@ -28,6 +28,7 @@ import { pathIn } from "@/paths";
 import { newest } from "@/newest";
 import { useAuthorsStore } from "@/stores/authors";
 import { useDialogsStore } from "@/stores/dialogs";
+import { useFileDropStore } from "@/stores/fileDrop";
 import { useForgeStore } from "@/stores/forge";
 import { useNoticesStore } from "@/stores/notices";
 import { useReleaseFilesStore } from "@/stores/releaseFiles";
@@ -468,6 +469,12 @@ export const useForgeVM = defineStore("forgeVM", () => {
     return (await platformApi.pickFiles(t("dialogs.attachFiles.pick"))) ?? [];
   }
 
+  const drops = useFileDropStore();
+  /** Files dropped on the window go to this dialog while it is on top; answers what ends it. */
+  const takeDroppedFiles = (dialog: number, add: (paths: string[]) => void) => drops.take(dialog, add);
+  /** Files are over the window that this dialog would get. */
+  const filesOver = (dialog: number) => drops.over && drops.taker?.dialog === dialog;
+
   function checkReleaseFiles(tag: string, paths: string[]): Promise<AttachCheck> {
     return forgeApi.checkReleaseFiles(path(), tag, paths);
   }
@@ -599,6 +606,8 @@ export const useForgeVM = defineStore("forgeVM", () => {
     attachFiles,
     deleteFile,
     pickReleaseFiles,
+    takeDroppedFiles,
+    filesOver,
     checkReleaseFiles,
     attachReleaseFiles,
     cancelReleaseUpload,
