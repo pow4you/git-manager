@@ -122,6 +122,14 @@ export interface PlannedCommit {
 
 export type LaneChoice = Omit<Lane, "reason">;
 
+/** The commits to make and where they go, as Confirm sends them. Only lanes that get commits matter. */
+export interface ReviewedPlan {
+  commits: PlannedCommit[];
+  lanes: LaneChoice[];
+  /** Merge the new branches back into the checked-out one. */
+  mergeBack: boolean;
+}
+
 export interface BranchSuggestion {
   name: string;
   /** Oldest first. */
@@ -172,9 +180,8 @@ export const changesApi = {
   /** Stage only the first commit the split suggests (from every change). */
   commitPlanStage: (repo: string, download = false) => invoke<void>("commit_plan_stage", { repo, download }),
   commitPlanMessage: (repo: string, units: string[]) => invoke<Suggestion>("commit_plan_message", { repo, units }),
-  /** Write the commits and branches in one undoable step. Only lanes that get commits matter. */
-  commitPlanApply: (repo: string, commits: PlannedCommit[], lanes: LaneChoice[], mergeBack: boolean) =>
-    invoke<string>("commit_plan_apply", { repo, commits, lanes, mergeBack }),
+  /** Write the commits and branches in one undoable step. */
+  commitPlanApply: (repo: string, plan: ReviewedPlan) => invoke<string>("commit_plan_apply", { repo, ...plan }),
   suggestBranches: (repo: string, commits: string[], download = false) =>
     invoke<BranchSuggestion[]>("suggest_branches", { repo, commits, download }),
   removeLock: (repo: string, lock: string) => invoke<null>("remove_lock", { repo, lock }),

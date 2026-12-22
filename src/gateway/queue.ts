@@ -1,10 +1,13 @@
 // Gateway: Timed pushes and commits.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { LaneChoice, ReviewedPlan } from "./changes";
 
+/** `plan`: a reviewed plan, its commits already written. `commit`: one queued before plans were. */
 export type QueueAction =
-  | { type: "Push"; branch: string; remote: string; expect: string; commit: string | null }
-  | { type: "Commit"; branch: string; message: string; tree: string; parent: string | null };
+  | { type: "push"; branch: string; remote: string; expect: string; commit: string | null }
+  | { type: "plan"; drafted: { branch: string | null; commits: { hash: string; lane: number }[]; lanes: LaneChoice[] } }
+  | { type: "commit"; branch: string; message: string; tree: string; parent: string | null };
 
 export interface QueueItem {
   id: string;
@@ -47,7 +50,8 @@ export const queueApi = {
   queuePush: (repo: string, branch: string, due: number) => invoke<QueueState>("queue_push", { repo, branch, due }),
   dripSource: (repo: string, branch: string) => invoke<DripSource>("drip_source", { repo, branch }),
   queueDrip: (repo: string, branch: string, dues: number[]) => invoke<QueueState>("queue_drip", { repo, branch, dues }),
-  queueCommit: (repo: string, message: string, due: number) => invoke<QueueState>("queue_commit", { repo, message, due }),
+  /** Writes the plan's commits now and puts them on their branches at `due`. */
+  queueCommit: (repo: string, plan: ReviewedPlan, due: number) => invoke<QueueState>("queue_commit", { repo, ...plan, due }),
   queueCancel: (id: string, rest: boolean) => invoke<QueueState>("queue_cancel", { id, rest }),
   queueRunNow: (id: string) => invoke<QueueOutcome[]>("queue_run_now", { id }),
   queueClearFinished: () => invoke<QueueState>("queue_clear_finished"),

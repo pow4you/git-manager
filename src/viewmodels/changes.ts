@@ -11,7 +11,7 @@
 // reload.
 import { defineStore } from "pinia";
 import { computed, reactive, watch } from "vue";
-import type { CommitPlan, FileStatus, LaneChoice, PlanOptions, PlannedCommit, Selection, Suggestion } from "@/gateway/changes";
+import type { CommitPlan, FileStatus, LaneChoice, PlanOptions, ReviewedPlan, Selection, Suggestion } from "@/gateway/changes";
 import { changesApi } from "@/gateway/changes";
 import type { Since } from "@/gateway/saved";
 import { t } from "@/i18n";
@@ -318,6 +318,16 @@ export const useChangesVM = defineStore("changesVM", () => {
     return commit(here, true);
   }
 
+  /** A plan of one commit, as it was proposed. */
+  function asPlanned(plan: CommitPlan): ReviewedPlan {
+    const [c] = plan.commits;
+    const lanes = (c.lane === 0 ? [0] : [0, c.lane]).map((i): LaneChoice => {
+      const { branch, kind, start, parent } = plan.lanes[i];
+      return { branch, kind, start, parent };
+    });
+    return { commits: [{ message: messageText(c), units: c.units, lane: lanes.length - 1 }], lanes, mergeBack: false };
+  }
+
   /** One commit from what is staged: where the plan puts it, or on the checked-out branch with
    * `here`. A commit for another branch switches to it. When something about it is off, a dialog
    * asks first, unless it was `checked`. */
@@ -330,13 +340,7 @@ export const useChangesVM = defineStore("changesVM", () => {
       if (check) return void useDialogsStore().open("commitCheck", { check });
       const plan = await planOf(path, planOptions(true, here));
       if (!plan) return;
-      const c = plan.commits[0];
-      const choice = (i: number) => {
-        const l = plan.lanes[i];
-        return { branch: l.branch, kind: l.kind, start: l.start, parent: l.parent };
-      };
-      const lanes = c.lane === 0 ? [choice(0)] : [choice(0), choice(c.lane)];
-      const done = await changesApi.commitPlanApply(path, [{ message: messageText(c), units: c.units, lane: c.lane === 0 ? 0 : 1 }], lanes, false);
+      const done = await changesApi.commitPlanApply(path, asPlanned(plan));
       await useRewriteVM().committed(done);
     } catch (e) {
       notices.fail(e);
@@ -345,14 +349,14 @@ export const useChangesVM = defineStore("changesVM", () => {
     }
   }
 
-  /** Later: the message Commit would use for what is staged, to queue it; null when that failed. */
-  async function messageToQueue(): Promise<string | null> {
+  /** Later: the commit that Commit would make from what is staged, to queue it; null when that failed. */
+  async function planToQueue(): Promise<ReviewedPlan | null> {
     const path = repos.current?.path;
     if (!planStore.canCommit || !path) return null;
     changes.busy = true;
     try {
       const plan = await planOf(path, planOptions(true, true));
-      return plan && messageText(plan.commits[0]);
+      return plan && asPlanned(plan);
     } catch (e) {
       notices.fail(e);
       return null;
@@ -385,13 +389,12 @@ export const useChangesVM = defineStore("changesVM", () => {
     splitPreview: computed<CommitPlan | null>(() => planStore.splitPreview),
     commit,
     commitAnyway,
-    messageToQueue,
+    planToQueue,
     suggestSplit,
     /** The review sheet: a message for the commit made of these units. */
     message: (path: string, units: string[]) => changesApi.commitPlanMessage(path, units),
     /** The review sheet: makes the commits on their lanes; returns what happened, for a notice. */
-    apply: (path: string, commits: PlannedCommit[], lanes: LaneChoice[], mergeBack: boolean) =>
-      changesApi.commitPlanApply(path, commits, lanes, mergeBack),
+    apply: (path: string, plan: ReviewedPlan) => changesApi.commitPlanApply(path, plan),
     /** The resplit board: commits grouped into branches by what they depend on. Null when that takes a
      * download and the answer is no. */
     suggestBranches: (path: string, commits: string[]) =>

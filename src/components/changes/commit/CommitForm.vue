@@ -23,8 +23,8 @@ const branches = useBranchesVM();
 
 /** The dialog shows the message it queues, so a missing summary is written first. */
 async function later() {
-  const message = await plan.messageToQueue();
-  if (message) dialogs.open("schedule", { mode: "commit", branch: branches.branchInfo?.head ?? "", message });
+  const queued = await plan.planToQueue();
+  if (queued) dialogs.open("schedule", { mode: "commit", branch: branches.branchInfo?.head ?? "", plan: queued });
 }
 
 /** The rule on each side of "or". */

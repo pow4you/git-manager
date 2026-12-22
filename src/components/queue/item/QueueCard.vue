@@ -15,7 +15,7 @@ const attrs = useAttrs();
 <template>
   <article v-bind="{ ...attrs, class: cn('flex gap-8 items-start p-8 mb-5 border border-border rounded-8 bg-bg', attrs.class) }">
     <component
-      :is="item.action.type === 'Commit' ? GitCommitHorizontalIcon : UploadIcon"
+      :is="item.action.type === 'push' ? UploadIcon : GitCommitHorizontalIcon"
       :size="16"
       class="flex-none mt-2 text-muted"
     />

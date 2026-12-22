@@ -3029,18 +3029,22 @@ fn drip_feed_pushes_one_commit_at_a_time_and_stops_when_the_branch_moves() {
     assert!(!queue.has_pending());
 }
 
+/// What Later sends: what is staged as one commit on the checked-out branch.
+fn queue_staged(queue: &Queue, f: &Fixture, message: &str, due: i64) -> Result<queue::Item, String> {
+    let options = Options { message: message.into(), no_branching: true, one_commit: true, ..Default::default() };
+    let p = commit_plan::propose(&f.ctx(), &options)?;
+    let commit = PlannedCommit { message: message.into(), units: p.commits[0].units.clone(), ..Default::default() };
+    queue.add_plan(&f.ctx(), &[commit], &[lane("timed", "current", None)], false, due)
+}
+
 #[test]
 fn scheduled_commit_uses_what_was_staged_and_refuses_a_moved_branch() {
     let (f, dir, [_, _, c3]) = timed_repo();
-    let (queue, ctx) = (Queue::new(Db::app(&dir), Contexts::default()), f.ctx());
-    assert!(
-        queue.add_commit(&ctx, "Later", now())
-            .unwrap_err()
-            .contains("Nothing is staged")
-    );
+    let queue = Queue::new(Db::app(&dir), Contexts::default());
     write(&f, "t1.txt", "staged\n");
+    assert!(queue_staged(&queue, &f, "Later", now()).unwrap_err().contains("Nothing is staged"));
     sh(&f.work, &["add", "t1.txt"]);
-    let item = queue.add_commit(&ctx, "Commit later\n\nWith a body.", now() - 5).unwrap();
+    let item = queue_staged(&queue, &f, "Commit later\n\nWith a body.", now() - 5).unwrap();
     assert_eq!(item.label, "Commit on timed: Commit later");
     // Edits made after scheduling are not part of it.
     write(&f, "t1.txt", "changed afterwards\n");
@@ -3056,7 +3060,7 @@ fn scheduled_commit_uses_what_was_staged_and_refuses_a_moved_branch() {
     assert_eq!(sh(&f.work, &["for-each-ref", "refs/git-manager/queue"]), "");
 
     sh(&f.work, &["add", "t1.txt"]);
-    queue.add_commit(&ctx, "Second", now() - 5).unwrap();
+    queue_staged(&queue, &f, "Second", now() - 5).unwrap();
     sh(&f.work, &["commit", "-q", "-m", "Made by hand"]);
     let out = queue.run_due(now());
     assert!(!out[0].ok);
@@ -3072,6 +3076,91 @@ fn scheduled_commit_uses_what_was_staged_and_refuses_a_moved_branch() {
         .unwrap();
     queue.cancel(&failed.id, false).unwrap();
     assert_eq!(sh(&f.work, &["for-each-ref", "refs/git-manager/queue"]), "");
+}
+
+#[test]
+fn a_queued_plan_of_unstaged_changes_leaves_newer_work_alone_and_is_undone_in_one_step() {
+    let f = helper_user_notes();
+    let queue = Queue::new(Db::app(&f.root.join("config")), Contexts::default());
+    let base = rev_of(&f, "HEAD");
+    let p = plan_here(&f);
+    let (mut commits, _) = reviewed(&p);
+    let t0 = head_time(&f);
+    for (i, c) in commits.iter_mut().enumerate() {
+        c.time = Some(t0 + i as i64);
+    }
+    let item = queue.add_plan(&f.ctx(), &commits, &[lane("main", "current", None)], false, now() - 5).unwrap();
+    assert_eq!(item.label, format!("Commit on main: {} and 1 more", p.commits[0].summary));
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    // Meanwhile something else is staged, and a planned file is edited.
+    write(&f, "other.txt", "other\n");
+    sh(&f.work, &["add", "other.txt"]);
+    write(&f, "notes.txt", "newer notes\n");
+    let out = queue.run_due(now());
+    assert_eq!((out[0].ok, out[0].message.as_str()), (true, "Created 2 commits on main."), "{out:?}");
+    assert_eq!(sh(&f.work, &["rev-list", "--count", &format!("{base}..main")]), "2");
+    assert_eq!(sh(&f.work, &["log", "-1", "--format=%at %ct"]), format!("{0} {0}", t0 + 1));
+    let status = sh(&f.work, &["status", "--porcelain"]);
+    assert_eq!(status.lines().map(str::trim).collect::<Vec<_>>(), ["M notes.txt", "A  other.txt"]);
+    undo::undo_last(&f.ctx()).unwrap();
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    assert_eq!(std::fs::read_to_string(f.work.join("notes.txt")).unwrap(), "newer notes\n");
+}
+
+#[test]
+fn a_queued_plan_puts_commits_on_branches_unless_their_files_were_edited() {
+    let f = helper_user_notes();
+    let queue = Queue::new(Db::app(&f.root.join("config")), Contexts::default());
+    let base = rev_of(&f, "HEAD");
+    let notes = std::fs::read_to_string(f.work.join("notes.txt")).unwrap();
+    let p = plan_here(&f);
+    let (mut commits, _) = reviewed(&p);
+    commits[commit_of(&p, "notes.txt")].lane = 1;
+    let lanes = [lane("main", "current", None), lane("notes", "new", Some("main"))];
+    let item = queue.add_plan(&f.ctx(), &commits, &lanes, false, now() - 5).unwrap();
+    assert!(item.label.starts_with("Commit on main, notes: "), "{}", item.label);
+    write(&f, "notes.txt", "edited\n");
+    let out = queue.run_due(now());
+    assert_eq!(out[0].message, "notes.txt was edited since these commits were planned. Plan them again.");
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    assert_eq!(sh(&f.work, &["branch", "--list", "notes"]), "");
+    // As planned again: Retry works.
+    write(&f, "notes.txt", &notes);
+    let out = queue.run_now(&item.id).unwrap();
+    assert!(out[0].ok, "{out:?}");
+    assert!(!f.work.join("notes.txt").exists());
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+    assert_eq!(sh(&f.work, &["show", "notes:notes.txt"]), notes.trim());
+    undo::undo_last(&f.ctx()).unwrap();
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    assert!(f.work.join("notes.txt").exists() && f.work.join("src/app.ts").exists());
+
+    // What cannot be placed is refused when it is queued, not when it is due.
+    sh(&f.work, &["branch", "taken"]);
+    let lanes = [lane("main", "current", None), lane("taken", "new", Some("main"))];
+    let err = queue.add_plan(&f.ctx(), &commits, &lanes, false, now() + 500).unwrap_err();
+    assert_eq!(err, "A branch named taken already exists.");
+    assert!(!queue.has_pending());
+}
+
+#[test]
+fn a_commit_queued_before_plans_were_queued_still_runs() {
+    let (f, dir, [_, _, c3]) = timed_repo();
+    write(&f, "t1.txt", "staged\n");
+    sh(&f.work, &["add", "."]);
+    let tree = sh(&f.work, &["write-tree"]);
+    std::fs::create_dir_all(&dir).unwrap();
+    let old = serde_json::json!({ "items": [{
+        "id": "old", "repo": f.work.to_string_lossy(), "label": "Commit on timed: Old", "due": 1, "created": 1,
+        "action": { "type": "commit", "branch": "timed", "message": "Old", "tree": tree, "parent": c3 },
+        "state": "pending", "message": null, "started": null, "finished": null, "group": null, "step": null, "steps": null
+    }]});
+    std::fs::write(dir.join("queue.json"), old.to_string()).unwrap();
+    let queue = Queue::new(Db::app(&dir), Contexts::default());
+    let out = queue.run_due(now());
+    assert_eq!((out[0].ok, out[0].message.as_str()), (true, "Created 1 commit on timed."), "{out:?}");
+    assert_eq!(sh(&f.work, &["log", "-1", "--format=%s %P"]), format!("Old {c3}"));
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
 }
 
 #[test]

@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import type { CommitPlan, Divergence, Release, StepAction } from "@/api";
+import type { CommitPlan, Divergence, Release, ReviewedPlan, StepAction } from "@/api";
 import type { CommitCheck } from "@/commitCheck";
 
 /** Reshape opened from a shortcut: one commit's action, or a new order from dragging in the graph. */
@@ -36,7 +36,8 @@ export interface DialogPayloads {
   /** The board opens unsorted; `sorted`: with the suggested branches, asked for by what opened it. */
   resplit: { branch: string; base?: string | null; moveOff?: boolean; intoChildren?: boolean; sorted?: boolean };
   review: { plan: CommitPlan };
-  schedule: { mode: "push" | "drip" | "commit"; branch: string; message?: string };
+  /** `plan`: the commits to make later; `queued` runs once they are in the queue. */
+  schedule: { mode: "push" | "drip"; branch: string } | { mode: "commit"; branch: string; plan: ReviewedPlan; queued?: () => void };
   redate: { branch: string };
   merge: { source: string; target: string };
   createPr: { branch: string };

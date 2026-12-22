@@ -5,7 +5,7 @@
 //! while git runs.
 //!
 //! Every item records what it expects to find: a push the branch tip at scheduling time, a
-//! commit the commit it goes on top of. If that changed, the item fails with the reason and
+//! plan the commits its branches are at. If that changed, the item fails with the reason and
 //! stays in the queue. Nothing is ever forced.
 //!
 //! A [`Queue`] is the queue in one database. What reads a repository takes its `&RepoCtx`;
@@ -21,8 +21,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::git;
 use crate::core::repo_ctx::{Contexts, RepoCtx};
-use crate::core::repo_state::{current_branch, now};
+use crate::core::repo_state::{current_branch, ensure_idle, now};
 use crate::core::store::{Db, Problem};
+use crate::services::changes::engine::{self, Drafted, LaneChoice, PlannedCommit};
 
 /// The app identifier from tauri.conf.json; the headless mode derives the config dir from it.
 pub const IDENTIFIER: &str = "dev.lea.gitmanager";
@@ -51,7 +52,14 @@ pub enum Action {
         /// The commit to push (a drip-feed step); None pushes the whole branch.
         commit: Option<String>,
     },
-    /// Commit `tree` (what was staged) on `branch`, on top of `parent`.
+    /// Place the commits of a reviewed plan on their branches.
+    #[serde(rename_all = "camelCase")]
+    Plan {
+        /// The commits, written when they were queued.
+        drafted: Drafted,
+    },
+    /// Commit `tree` on `branch`, on top of `parent`. Only in queues from before plans were
+    /// queued.
     #[serde(rename_all = "camelCase")]
     Commit {
         /// The branch to commit on.
@@ -229,7 +237,7 @@ fn new_id(made: &AtomicU32) -> String {
     )
 }
 
-/// The ref that keeps a queued commit's tree reachable until it runs.
+/// The ref that keeps queued commits reachable until they are on a branch.
 fn keep_ref(id: &str) -> String {
     format!("refs/git-manager/queue/{id}")
 }
@@ -554,36 +562,32 @@ impl Queue {
         })
     }
 
-    /// Queue a commit of what is staged now, on the checked-out branch.
-    pub fn add_commit(&self, ctx: &RepoCtx, message: &str, due: i64) -> Result<Item, String> {
-        let message = message.trim();
-        if message.is_empty() {
-            return Err("Write a commit message first.".into());
-        }
+    /// Queue a reviewed plan: its commits are written now and go on their branches at `due`.
+    pub fn add_plan(
+        &self,
+        ctx: &RepoCtx,
+        commits: &[PlannedCommit],
+        lanes: &[LaneChoice],
+        merge_back: bool,
+        due: i64,
+    ) -> Result<Item, String> {
         let _lane = ctx.write_lane();
-        let branch = current_branch(ctx).map_err(|_| "Check out a branch first.".to_string())?;
-        let tree = ctx.run(&["write-tree"])?.trim().to_string();
-        let parent = ctx.rev("HEAD");
-        let head_tree = parent
-            .as_ref()
-            .and_then(|p| ctx.rev(&format!("{p}^{{tree}}")));
-        if head_tree.as_deref() == Some(tree.as_str()) {
-            return Err("Nothing is staged.".into());
-        }
-        let summary = message.lines().next().unwrap_or("");
-        let item = self.base_item(
-            ctx.path(),
-            format!("Commit on {branch}: {summary}"),
-            Action::Commit {
-                branch: branch.clone(),
-                message: message.into(),
-                tree: tree.clone(),
-                parent,
-            },
-            due,
+        ensure_idle(ctx)?;
+        current_branch(ctx).map_err(|_| "Check out a branch first.".to_string())?;
+        let drafted = engine::draft(ctx, commits, lanes, merge_back, due)?;
+        let more = match drafted.commits.len() {
+            1 => String::new(),
+            n => format!(" and {} more", n - 1),
+        };
+        let label = format!(
+            "Commit on {}: {}{more}",
+            drafted.branches().join(", "),
+            ctx.subject(&drafted.commits[0].hash)
         );
-        // Keep the staged tree alive until the commit is made (git gc prunes unreachable objects).
-        ctx.run(&["update-ref", &keep_ref(&item.id), &tree])?;
+        // Keeps the commits until they are on a branch (git gc prunes unreachable objects).
+        let all = drafted.all().to_string();
+        let item = self.base_item(ctx.path(), label, Action::Plan { drafted }, due);
+        ctx.run(&["update-ref", &keep_ref(&item.id), &all])?;
         self.update(|items| {
             items.push(item.clone());
             Ok(item)
@@ -594,7 +598,7 @@ impl Queue {
 /// Drop the keep ref of a commit item once it ran.
 fn drop_keep_ref(ctx: &RepoCtx, item: &Item) {
     let _lane = ctx.write_lane();
-    if matches!(item.action, Action::Commit { .. }) {
+    if matches!(item.action, Action::Plan { .. } | Action::Commit { .. }) {
         let _ = ctx.run(&["update-ref", "-d", &keep_ref(&item.id)]);
     }
 }
@@ -789,32 +793,12 @@ fn execute(ctx: &RepoCtx, item: &Item) -> Result<String, String> {
             parent,
         } => {
             let _lane = ctx.write_lane();
-            let now_at = ctx.rev(&format!("refs/heads/{branch}"));
-            if &now_at != parent {
-                return Err(format!(
-                    "{branch} has moved since this commit was scheduled. Stage the changes and schedule it again."
-                ));
-            }
-            let mut args = vec!["commit-tree", tree.as_str()];
-            if let Some(p) = parent {
-                args.extend(["-p", p.as_str()]);
-            }
-            args.extend(["-F", "-"]);
-            let hash = ctx.run_with_input(&args, message.as_bytes())?
-                .trim()
-                .to_string();
-            let old = parent.clone().unwrap_or_default();
-            ctx.run(
-                &[
-                    "update-ref",
-                    "-m",
-                    "git-manager: scheduled commit",
-                    &format!("refs/heads/{branch}"),
-                    &hash,
-                    &old,
-                ],
-            )?;
-            Ok(format!("Committed {} on {branch}.", git::short_sha(&hash)))
+            let drafted = Drafted::from_tree(ctx, branch, parent.as_deref(), tree, message)?;
+            engine::apply_drafted(ctx, &drafted)
+        }
+        Action::Plan { drafted } => {
+            let _lane = ctx.write_lane();
+            engine::apply_drafted(ctx, drafted)
         }
     }
 }

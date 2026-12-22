@@ -417,7 +417,7 @@ export function installMockIpc() {
   const qItem = (id: string, label: string, due: number, state: string, extra: Record<string, unknown> = {}) => ({
     id, repo: "C:/demo/work", label, due, created: t0 - 3 * hour, state, message: null as string | null,
     started: null, finished: null as number | null, group: null as string | null, step: null as number | null, steps: null as number | null,
-    action: { type: "Push", branch: "sliding-underline", remote: "origin", expect: "abc", commit: null },
+    action: { type: "push", branch: "sliding-underline", remote: "origin", expect: "abc", commit: null },
     ...extra,
   });
   let queueItems = [
@@ -428,7 +428,7 @@ export function installMockIpc() {
     }),
     qItem("q4", "Commit on main: Tidy the footer links", t0 - 5 * hour, "done", {
       finished: t0 - 5 * hour, message: "Committed 72ae107 on main.",
-      action: { type: "Commit", branch: "main", message: "Tidy the footer links", tree: "t", parent: "p" },
+      action: { type: "commit", branch: "main", message: "Tidy the footer links", tree: "t", parent: "p" },
     }),
     qItem("q5", "Push 1 of 3 of sliding-underline to origin: bb75c52 Underline markup", t0 - 2 * hour, "done", {
       finished: t0 - 2 * hour, message: "Pushed bb75c52 to origin/sliding-underline.", group: "g1", step: 1, steps: 3,
@@ -1033,13 +1033,17 @@ export function installMockIpc() {
         );
         return queueState();
       }
-      case "queue_commit":
-        queueItems.push(
-          qItem(`q${Date.now()}`, `Commit on main: ${(a.message as string).split("\n")[0]}`, a.due as number, "pending", {
-            action: { type: "Commit", branch: "main", message: a.message, tree: "t", parent: "p" },
-          }),
-        );
+      case "queue_commit": {
+        console.info(cmd, a);
+        const commits = a.commits as { message: string; lane: number }[];
+        const lanes = a.lanes as { branch: string }[];
+        const on = [...new Set(commits.map((c) => lanes[c.lane].branch))].sort((x) => (x === "main" ? -1 : 1)).join(", ");
+        const more = commits.length > 1 ? ` and ${commits.length - 1} more` : "";
+        const drafted = { branch: "main", commits: commits.map((c, i) => ({ hash: `${i}`, lane: c.lane })), lanes };
+        const label = `Commit on ${on}: ${commits[0].message.split("\n")[0]}${more}`;
+        queueItems.push(qItem(`q${Date.now()}`, label, a.due as number, "pending", { action: { type: "plan", drafted } }));
         return queueState();
+      }
       case "queue_cancel": {
         const it = queueItems.find((i) => i.id === a.id);
         queueItems = queueItems.filter(
