@@ -28,6 +28,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::ensure_idle;
+use crate::services::branches::branching::in_words;
+use crate::services::changes::engine::telling;
 
 pub use auth::{sign_in, sign_in_again};
 use http::Client;
@@ -557,7 +559,7 @@ pub fn push(ctx: &RepoCtx, branch: &str) -> Result<String, String> {
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct PrDraft {
-    /// Suggested title (the subject of a single commit, else from the branch name).
+    /// Suggested title (see [`title_for`]).
     pub title: String,
     /// Suggested body (the commit list).
     pub body: String,
@@ -573,6 +575,24 @@ pub struct PrDraft {
 
 /// The message when a repository has no remote on a known host.
 const NO_FORGE: &str = "This repository has no GitHub or GitLab remote.";
+
+/// The title for a request from `head` with these commits (newest first): the subject of a single
+/// one; for several, the branch name in words and the commit that says most ("Search box: Add
+/// highlightMatch"), or one of the two when they are the same.
+fn title_for(head: &str, subjects: &[String]) -> String {
+    if let [only] = subjects {
+        return only.clone();
+    }
+    let branch = in_words(head);
+    let commit = telling(subjects.iter().rev().map(String::as_str)).trim();
+    if commit.is_empty() || commit.to_lowercase() == branch.to_lowercase() {
+        branch
+    } else if branch.is_empty() {
+        commit.to_string()
+    } else {
+        format!("{branch}: {commit}")
+    }
+}
 
 /// Suggested title and body for a request from `head` into `base`, and what still needs pushing.
 pub fn pr_draft(ctx: &RepoCtx, head: &str, base: &str) -> Result<PrDraft, String> {
@@ -598,15 +618,7 @@ pub fn pr_draft(ctx: &RepoCtx, head: &str, base: &str) -> Result<PrDraft, String
             .and_then(|s| s.trim().parse().ok())
             .unwrap_or(0)
     };
-    let title = if subjects.len() == 1 {
-        subjects[0].clone()
-    } else {
-        let words = head.replace(['-', '_', '/'], " ");
-        let mut c = words.chars();
-        c.next()
-            .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
-            .unwrap_or_default()
-    };
+    let title = title_for(head, &subjects);
     let body = if subjects.len() > 1 {
         bullet_list(&subjects)
     } else {
@@ -838,6 +850,21 @@ mod tests {
             Host::named(ctx, "ghe.example.org").unwrap().api_base(),
             "https://ghe.example.org/api/v3"
         );
+    }
+
+    #[test]
+    fn titles_have_the_branch_and_the_telling_commit() {
+        let title = |head: &str, newest_first: &[&str]| {
+            title_for(head, &newest_first.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+        };
+        assert_eq!(title("feat/heal", &["Add heal to the player"]), "Add heal to the player");
+        assert_eq!(
+            title("feat/heal-update-take-damage", &["Tweak footer", "Add heal to the player", "Update src (4 files)"]),
+            "Heal update take damage: Add heal to the player"
+        );
+        assert_eq!(title("lea/search_box", &["Fix it", "Add search"]), "Lea search box: Add search");
+        assert_eq!(title("fix/footer-layout", &["Tidy up", "Footer layout"]), "Footer layout");
+        assert_eq!(title("feat/empty", &[]), "Empty");
     }
 
     #[test]

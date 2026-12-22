@@ -1651,7 +1651,7 @@ fn github_status_and_create_pr_use_the_pinned_account() {
 
     let d = forge::pr_draft(&f.ctx(), "mixed", "main").unwrap();
     assert_eq!((d.commits, d.unpushed, d.on_remote), (3, 3, false));
-    assert_eq!(d.title, "Mixed");
+    assert_eq!(d.title, "Mixed: Search box using helper");
     let request_body = d.body;
     assert!(
         request_body.ends_with("\n- Helper plus footer fix\n- Search box using helper"),

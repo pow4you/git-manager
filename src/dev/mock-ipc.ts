@@ -1226,7 +1226,7 @@ export function installMockIpc() {
         return `Pushed ${a.branch as string} to origin (mock).`;
       case "pr_draft":
         return {
-          title: a.head === "mixed" ? "Mixed" : (a.head as string),
+          title: a.head === "mixed" ? `Mixed: ${mixedCommits()[0].subject}` : (a.head as string),
           body: a.head === "mixed" ? mixedList() : "",
           commits: 3,
           // sliding-underline is on origin but 2 commits behind; the others are not pushed yet.

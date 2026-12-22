@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 pub use execute::{LaneChoice, PlannedCommit};
 pub use messages::Suggestion;
-pub use placement::{BranchSuggestion, Lane};
+pub use placement::{BranchSuggestion, Lane, telling};
 pub use units::Kind;
 
 use crate::core::repo_ctx::RepoCtx;

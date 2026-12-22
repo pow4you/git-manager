@@ -165,7 +165,7 @@ fn generic_subject(s: &str) -> bool {
     s.ends_with(" files)") || s.contains(" more (") || (s.starts_with("Update ") && s.split_whitespace().count() <= 3)
 }
 
-/// The most telling of some subjects, for a branch name.
+/// The most telling of some subjects (oldest first), for a branch name or a request's title.
 pub fn telling<'a>(subjects: impl IntoIterator<Item = &'a str> + Clone) -> &'a str {
     subjects
         .clone()

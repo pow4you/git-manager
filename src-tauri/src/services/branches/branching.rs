@@ -259,6 +259,30 @@ fn without_extensions(subject: &str) -> String {
         .join(" ")
 }
 
+/// The type a word stands for, in a conventional prefix or as the folder of a branch name.
+fn type_of(word: &str) -> Option<&'static str> {
+    match word {
+        "feat" | "feature" => Some("feat"),
+        "fix" | "bugfix" | "hotfix" => Some("fix"),
+        "docs" | "doc" => Some("docs"),
+        "test" | "tests" => Some("test"),
+        "refactor" | "perf" | "style" => Some("refactor"),
+        "chore" | "build" | "ci" | "deps" => Some("chore"),
+        _ => None,
+    }
+}
+
+/// A branch name in words, without the folder of its type: `feat/search-box` is "Search box".
+pub fn in_words(branch: &str) -> String {
+    let name = match branch.split_once('/') {
+        Some((folder, rest)) if type_of(&folder.to_lowercase()).is_some() => rest,
+        _ => branch,
+    };
+    let words = name.replace(['-', '_', '/'], " ");
+    let mut c = words.trim().chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
 /// The type of a conventional prefix (`feat:`, `fix(ui):`, `chore!:`), and the subject without it.
 fn conventional(subject: &str) -> (Option<&'static str>, &str) {
     if let Some((head, rest)) = subject.split_once(':') {
@@ -268,15 +292,7 @@ fn conventional(subject: &str) -> (Option<&'static str>, &str) {
             .unwrap_or("")
             .trim()
             .to_lowercase();
-        let t = match word.as_str() {
-            "feat" | "feature" => Some("feat"),
-            "fix" | "bugfix" | "hotfix" => Some("fix"),
-            "docs" | "doc" => Some("docs"),
-            "test" | "tests" => Some("test"),
-            "refactor" | "perf" | "style" => Some("refactor"),
-            "chore" | "build" | "ci" | "deps" => Some("chore"),
-            _ => None,
-        };
+        let t = type_of(&word);
         if t.is_some() {
             return (t, rest.trim());
         }
