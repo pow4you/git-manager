@@ -12,7 +12,7 @@ It may read any store but writes only its own (table below). It never imports a 
 
 | View-model | Writes stores |
 |---|---|
-| `repositories.ts` | `repos`, `thisClone` |
+| `repositories.ts` | `repos`, `repoPicker`, `thisClone` |
 | `branches.ts` | `repo` (branch part), `branches`, `picker` |
 | `history.ts` | `history`, `graphSearch`, `search`, `graphColumns`, graph part of `repo` (rows, folds) |
 | `changes.ts` | `changes`, `commitPlan`, `fileTree` |

@@ -23,7 +23,7 @@ The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); t
 
 ![The main window with the History view](images/overview.png)
 
-1. **Repository switcher.** Switch between repositories, add one (or drop a folder from Explorer onto the window), create a new repository or clone one. Next to it, **Current branch** opens the [branch picker](#switching-branches) (Ctrl+B).
+1. **Repository switcher.** Switch between repositories (type to search, star your favourites to keep them on top; the others are sorted by last change), add one (or drop a folder from Explorer onto the window), create a new repository or clone one. Next to it, **Current branch** opens the [branch picker](#switching-branches) (Ctrl+B).
 2. **Views.** Changes shows uncommitted work (the badge counts changed files), History shows the graph, Queue shows scheduled commits and pushes.
 3. **Branch sidebar.** Local branches, remote branches and stashes, in that order. Names with a slash are grouped into folders, as in WebStorm: `feat/search` shows as `search` in the folder `feat`; click a folder to fold it. Branches show commits to push (↑) and pull (↓) and `merged` and `stale` badges. Right-click a branch, or use its `...` button, for the [branch menu](#acting-on-a-branch).
    - **Favourites** come first, with a filled star. The default branches (the repository's default branch, `origin/HEAD`, and `main`, `master` and `develop`) start as favourites. Hover any branch and click its star to add or remove it, or use "Add to favourites" in its menu. Favourites are kept per repository.

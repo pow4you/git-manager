@@ -503,6 +503,16 @@ export function installMockIpc() {
       case "remove_repo":
         repoList = repoList.filter((r) => r.path !== a.path);
         return repoList;
+      case "repo_details": {
+        const own = a.repo === repo.path;
+        const people = ["demo-user", "demo-work", "demo-kim"].map((login) => ({ name: login, email: `${login}@example.invalid`, login }));
+        return {
+          forge: own ? { kind: gitlab ? "gitlab" : "github", host: forgeHost, owner: "demo-user", name: "demo", remote: "origin", webUrl } : null,
+          contributors: own ? people : [{ name: "Demo User", email: "demo@example.invalid", login: null }],
+          contributorCount: own ? 7 : 1,
+          edited: own ? t0 - 26 * hour : t0 - 300,
+        };
+      }
       case "list_branches":
         if (a.repo === repo.path) {
           // With a time-boxed layout, yesterday's period branch is still open (to show Close).
