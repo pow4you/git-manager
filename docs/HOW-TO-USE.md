@@ -161,7 +161,7 @@ The menu also has Switch to, Pull (fast-forward, rebase or merge, on the checked
 2. **Left out.** Commits dropped here go on none of the new branches.
 3. **Branch name**, from the [naming rule](#branch-names-default-branch-and-layouts). Each column becomes one branch.
 4. **Check per branch.** "Applies cleanly", or which commit needs a commit from another column.
-5. **Add branch, Suggest branches, One branch per commit.** The board opens already grouped: a commit that uses or edits what another one added goes on its branch. "One branch per commit" starts over.
+5. **Add branch, Suggest branches, One branch per commit.** The board opens with every commit in Left out. Add a branch and drag commits onto it, or click "Suggest branches": a commit that uses or edits what another one added goes on its branch. "One branch per commit" gives each its own.
 6. **After creating:** delete the source branch, or merge each new branch into main with a merge commit. On a protected branch, "Move the commits off" takes the place of Delete.
 7. **Create.** Works in memory without touching your files, and is one undoable step.
 
@@ -179,7 +179,7 @@ Any local branch can sit under a parent branch, to any depth: an epic with a fea
    Commits that build on each other go to the same branch. When a commit goes elsewhere, the Commit button names the branch and the review shows each lane with its reason; "Everything on <branch>" in the review keeps it where you are, and "Commit here directly" in a branch's menu turns branching off for that branch. It decides by code, not by meaning: a docs or config change shares no names, so it counts as building on nothing.
 3. **Several stories at once.** Unrelated changes on an epic each get a new branch under it in the same review.
 4. **Finish a feature.** "Merge into <parent>..." comes first in its menu. Once the parent has all of it, it shows as merged.
-5. **Commits already on the epic.** "Turn its commits into child branches..." opens the resplit board with "Make them child branches of <epic>" ticked: each column becomes a child, and the epic is rebuilt as one merge commit per child, with exactly the same files. Refused for pushed commits.
+5. **Commits already on the epic.** "Turn its commits into child branches..." opens the resplit board with "Make them child branches of <epic>" chosen; it switches on once every commit is on a branch. Each column becomes a child, and the epic is rebuilt as one merge commit per child, with exactly the same files. Refused for pushed commits.
 
 ## Branch names, default branch and layouts
 
@@ -198,11 +198,11 @@ Settings, Branches. Everything here is per repository; layouts are off until you
 
 ![The sidebar and commit box with a time-boxed layout](images/layout-at-work.png)
 
-1. **Banner.** A protected branch has local commits its remote does not have. "Move to branches" opens the resplit board with those commits grouped and "Move the commits off main" ticked. Dismiss hides it until the branch moves.
+1. **Banner.** A protected branch has local commits its remote does not have. "Move to branches" opens the resplit board with those commits. "Move the commits off main" switches on once every commit is on a branch. Dismiss hides it until the branch moves.
 2. **Lock.** The branch is protected. The sidebar is grouped by role: Production, Testing, Integration, Work, Features.
 3. **Start today's branch** creates the current period's branch from the integration branch and switches to it.
 4. **Close** appears on a period branch whose period is over and that is not merged yet. It merges the branch into the integration branch with a merge commit, then starts the current period's branch. Nothing happens on its own.
-5. **"2 changes"**: this branch's commits fall into two independent groups. Click to put them on separate branches.
+5. **"2 changes"**: this branch's commits fall into two independent groups. Click to open the resplit board with them sorted into branches.
 6. **Commit** never commits on a protected branch: the work goes to a new branch named from the summary, from where the layout starts new branches (or from the protected branch when it builds on commits only that branch has). The protected branch does not move. "Everything on main" in the review commits directly.
 
 In an Environments layout, Promote merges the integration branch into testing and testing into production, each with a merge commit. New feature branches start from the current period branch, or from the integration branch.
