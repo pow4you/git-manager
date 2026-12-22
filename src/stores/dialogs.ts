@@ -77,6 +77,8 @@ export interface DialogPayloads {
   publish: {};
   /** `tag`: the tag to release; null picks the newest one without a release. */
   release: { tag: string | null };
+  /** The title and notes of a release that is there already. */
+  editRelease: { release: Release };
   /** Files from this computer onto a draft release. */
   attachFiles: { release: Release };
   /** A bug report, an idea, or a report of crashes from earlier runs. */

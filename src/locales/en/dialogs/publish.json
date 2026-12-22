@@ -1,8 +1,9 @@
 {
-  "title": "Publish to GitHub",
-  "noAccount": "Add a GitHub account in Settings > Accounts first.",
+  "title": "Publish repository",
+  "noAccount": "Add a GitHub or GitLab account in Settings > Accounts first.",
   "badName": "Use letters, digits, '-', '_' and '.'.",
   "account": "Account",
+  "accountOn": "{login} on {host}",
   "owner": "Owner",
   "you": "{owner} (you)",
   "name": "Repository name",

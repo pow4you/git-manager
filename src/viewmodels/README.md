@@ -12,7 +12,7 @@ It may read any store but writes only its own (table below). It never imports a 
 
 | View-model | Writes stores |
 |---|---|
-| `repositories.ts` | `repos`, `repoPicker`, `thisClone` |
+| `repositories.ts` | `repos`, `repoPicker`, `thisClone`, `fileDrop` |
 | `branches.ts` | `repo` (branch part), `branches`, `picker` |
 | `history.ts` | `history`, `graphSearch`, `search`, `graphColumns`, graph part of `repo` (rows, folds, hidden branches, only this branch) |
 | `changes.ts` | `changes`, `commitPlan`, `fileTree` |
@@ -24,7 +24,7 @@ It may read any store but writes only its own (table below). It never imports a 
 | `worktrees.ts` | `worktrees` |
 | `runs.ts` | none: a run belongs to its dialog |
 | `queue.ts` | `queue` |
-| `forge.ts` | `forge`, `forgeWork`, `releaseFiles`, `authors` |
+| `forge.ts` | `forge`, `forgeWork`, `releaseFiles`, `authors`, and the takers in `fileDrop` |
 | `accounts.ts` | `profiles` |
 | `app.ts` | `settings`, `settingsForm`, `updates`, `gitLog`, `feedback` |
 

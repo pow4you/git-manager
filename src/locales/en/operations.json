@@ -34,6 +34,7 @@
   "rewrote": "Done: {what}.",
   "showPatches": "What changed in the patches",
   "prOpened": "Opened {request} {sign}{number}: {title}",
+  "prNotAsked": "{sign}{number} is open, but nobody was asked for a review: {error}",
   "upToDate": "{branch} is up to date with {other}.",
   "upToDateAhead": "{branch} is up to date with {other} ({ahead} to push).",
   "copied": "Copied the {what}.",

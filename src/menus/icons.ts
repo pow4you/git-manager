@@ -105,4 +105,5 @@ export const ICONS = {
   release: PackageOpen,
   download: Download,
   attach: FilePlus2,
+  editNotes: PencilLine,
 };

@@ -9,6 +9,7 @@ import type {
   AttachCheck,
   AttachFiles,
   Checks,
+  EditRelease,
   NewRelease,
   Pipeline,
   PrDraft,
@@ -21,6 +22,7 @@ import type {
 } from "@/gateway/forge";
 import type { Branch } from "@/gateway/branches";
 import { forgeApi, forgeEvents } from "@/gateway/forge";
+import { errorText } from "@/format";
 import { platformApi } from "@/gateway/platform";
 import { t } from "@/i18n";
 import { checksOf as branchChecksOf, prOf } from "@/menus/forge";
@@ -28,6 +30,7 @@ import { pathIn } from "@/paths";
 import { newest } from "@/newest";
 import { useAuthorsStore } from "@/stores/authors";
 import { useDialogsStore } from "@/stores/dialogs";
+import { useFileDropStore } from "@/stores/fileDrop";
 import { useForgeStore } from "@/stores/forge";
 import { useNoticesStore } from "@/stores/notices";
 import { useReleaseFilesStore } from "@/stores/releaseFiles";
@@ -298,12 +301,26 @@ export const useForgeVM = defineStore("forgeVM", () => {
     useDialogsStore().open("createPr", { branch });
   }
 
-  /** Opens the request; says so with its link, then reloads the forge. */
-  async function createPr(branch: string, base: string, title: string, body: string, draft: boolean, afterCreate: () => void) {
+  /** Opens the request and asks `reviewers`; says so with its link, then reloads the forge. */
+  async function createPr(
+    branch: string,
+    base: string,
+    { title, body, draft, reviewers }: { title: string; body: string; draft: boolean; reviewers: string[] },
+    afterCreate: () => void,
+  ) {
     const pr = await forgeApi.createPr(path(), branch, base, title, body, draft);
+    let unasked = "";
+    if (reviewers.length) {
+      try {
+        await forgeApi.askReviewers(path(), pr.number, reviewers);
+      } catch (e) {
+        unasked = errorText(e);
+      }
+    }
     afterCreate();
     notices.clearError();
     notices.say(t("operations.prOpened", { number: pr.number, title: pr.title, ...forge.words }), { url: pr.url });
+    if (unasked) notices.fail(t("operations.prNotAsked", { sign: forge.words.sign, number: pr.number, error: unasked }));
     await load();
   }
 
@@ -438,6 +455,24 @@ export const useForgeVM = defineStore("forgeVM", () => {
     }
   }
 
+  /** Edit a release's title and notes. */
+  function editNotes(r: Release) {
+    useDialogsStore().open("editRelease", { release: r });
+  }
+
+  /** The title and notes a release has on the forge now. */
+  function releaseText(r: Release) {
+    return forgeApi.releaseText(path(), r.id, r.tag);
+  }
+
+  /** Saves a release's title and notes; says so, then reloads the forge. */
+  async function saveRelease(edit: EditRelease, afterSave: () => void) {
+    const done = await forgeApi.editRelease(path(), edit);
+    afterSave();
+    notices.say(t("forge.saved", { name: done.name }), { url: done.url });
+    await load();
+  }
+
   /** Attach files from this computer to a draft. */
   function attachFiles(r: Release) {
     useDialogsStore().open("attachFiles", { release: r });
@@ -467,6 +502,12 @@ export const useForgeVM = defineStore("forgeVM", () => {
   async function pickReleaseFiles(): Promise<string[]> {
     return (await platformApi.pickFiles(t("dialogs.attachFiles.pick"))) ?? [];
   }
+
+  const drops = useFileDropStore();
+  /** Files dropped on the window go to this dialog while it is on top; answers what ends it. */
+  const takeDroppedFiles = (dialog: number, add: (paths: string[]) => void) => drops.take(dialog, add);
+  /** Files are over the window that this dialog would get. */
+  const filesOver = (dialog: number) => drops.over && drops.taker?.dialog === dialog;
 
   function checkReleaseFiles(tag: string, paths: string[]): Promise<AttachCheck> {
     return forgeApi.checkReleaseFiles(path(), tag, paths);
@@ -539,10 +580,10 @@ export const useForgeVM = defineStore("forgeVM", () => {
     }
   }
 
-  /** The author's login, or null (initials) when unknown or pictures are off. */
-  function loginOf(email: string): string | null {
-    if (!settings.values.authorPictures) return null;
-    return authors.logins[email.toLowerCase()] ?? null;
+  /** The author's account, for AvatarImg; none (initials) when unknown or pictures are off. */
+  function pictureOf(email: string): { login: string | null; host?: string } {
+    const author = settings.values.authorPictures ? authors.logins[email.toLowerCase()] : undefined;
+    return author ?? { login: null };
   }
 
   return {
@@ -596,9 +637,14 @@ export const useForgeVM = defineStore("forgeVM", () => {
     createRelease,
     publish,
     deleteDraft,
+    editNotes,
+    releaseText,
+    saveRelease,
     attachFiles,
     deleteFile,
     pickReleaseFiles,
+    takeDroppedFiles,
+    filesOver,
     checkReleaseFiles,
     attachReleaseFiles,
     cancelReleaseUpload,
@@ -607,6 +653,6 @@ export const useForgeVM = defineStore("forgeVM", () => {
     toggleFiles,
     avatar,
     wantAuthors,
-    loginOf,
+    pictureOf,
   };
 });

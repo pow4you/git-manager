@@ -18,12 +18,13 @@ pub mod github;
 pub mod gitlab;
 pub mod http;
 pub mod outgoing;
+pub mod owners;
 pub mod pipelines;
 pub mod releases;
 pub mod requests;
 pub mod secrets;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
@@ -104,6 +105,14 @@ impl Host {
             (Kind::Github, host) => format!("https://{host}/api/v3"),
             (Kind::Gitlab, host) => format!("https://{host}/api/v4"),
         }
+    }
+
+    /// The GraphQL API's URL: next to the REST API's version (`/api/graphql`), or under
+    /// `api.github.com`.
+    pub fn graphql_url(&self) -> String {
+        let base = self.api_base();
+        let root = base.strip_suffix("/v3").or_else(|| base.strip_suffix("/v4"));
+        format!("{}/graphql", root.unwrap_or(&base))
     }
 }
 
@@ -393,23 +402,47 @@ pub struct ForgeStatus {
 /// The most branches whose checks are loaded.
 const MAX_CHECKED: usize = 20;
 
+/// Branches as the forge remote has them, each with its commit.
+struct RemoteTips {
+    /// The remote's default branch, when `origin/HEAD` names it.
+    default: Option<(String, String)>,
+    /// The remote branch of every local branch.
+    locals: Vec<(String, String)>,
+}
+
+/// Read [`RemoteTips`] from the remote-tracking branches.
+fn remote_tips(ctx: &RepoCtx, fr: &ForgeRepo) -> RemoteTips {
+    let prefix = format!("refs/remotes/{}/", fr.remote);
+    let tip = |b: &str| Some((b.to_string(), ctx.rev(&format!("{prefix}{b}"))?));
+    let default = ctx
+        .try_run(&["symbolic-ref", "--quiet", &format!("{prefix}HEAD")])
+        .and_then(|head| tip(head.trim().strip_prefix(&prefix)?));
+    let locals = ctx
+        .try_run(&["for-each-ref", "--format=%(refname:short)", "refs/heads/"])
+        .unwrap_or_default();
+    RemoteTips {
+        default,
+        locals: locals
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .filter_map(tip)
+            .collect(),
+    }
+}
+
 /// Branches (on the forge remote) whose checks are shown: the default branch, branches with an
 /// open request, and the remote branch of every local branch.
-fn checked_branches(ctx: &RepoCtx, fr: &ForgeRepo, prs: &[PullRequest]) -> Vec<(String, String)> {
+fn checked_branches(tips: &RemoteTips, prs: &[PullRequest]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     let mut seen = HashSet::new();
-    let mut add = |branch: &str, sha: Option<String>| {
-        if let Some(sha) = sha.filter(|s| !s.is_empty())
-            && seen.insert(branch.to_string())
-        {
-            out.push((branch.to_string(), sha));
+    let mut add = |branch: &str, sha: &str| {
+        if !sha.is_empty() && seen.insert(branch.to_string()) {
+            out.push((branch.to_string(), sha.to_string()));
         }
     };
-    let prefix = format!("refs/remotes/{}/", fr.remote);
-    if let Some(head) = ctx.try_run(&["symbolic-ref", "--quiet", &format!("{prefix}HEAD")])
-        && let Some(b) = head.trim().strip_prefix(&prefix)
-    {
-        add(b, ctx.rev(&format!("{prefix}{b}")));
+    if let Some((branch, sha)) = &tips.default {
+        add(branch, sha);
     }
     for pr in prs {
         // A fork's branch name may match one of ours; its checks are found by commit.
@@ -418,14 +451,10 @@ fn checked_branches(ctx: &RepoCtx, fr: &ForgeRepo, prs: &[PullRequest]) -> Vec<(
         } else {
             pr.head.clone()
         };
-        add(&key, Some(pr.head_sha.clone()));
+        add(&key, &pr.head_sha);
     }
-    let locals = ctx.try_run(
-        &["for-each-ref", "--format=%(refname:short)", "refs/heads/"],
-    )
-    .unwrap_or_default();
-    for b in locals.lines().map(str::trim).filter(|l| !l.is_empty()) {
-        add(b, ctx.rev(&format!("{prefix}{b}")));
+    for (branch, sha) in &tips.locals {
+        add(branch, sha);
     }
     out.truncate(MAX_CHECKED);
     out
@@ -465,27 +494,49 @@ pub fn status(ctx: &RepoCtx) -> ForgeStatus {
     st
 }
 
+/// What one GitHub query answers: everything [`load_remote_state`] otherwise asks for request by
+/// request.
+pub(crate) struct Overview {
+    /// The repository's default branch.
+    pub default_branch: Option<String>,
+    /// Open requests, their review state included.
+    pub prs: Vec<PullRequest>,
+    /// Checks by commit: of the requests' heads and of the commits asked for.
+    pub checks: HashMap<String, Checks>,
+}
+
 /// Load default branch, open requests and their checks into `st`.
 fn load_remote_state(ctx: &RepoCtx, fr: &ForgeRepo, st: &mut ForgeStatus) -> Result<(), String> {
     let client = Client::for_repo(ctx, fr)?;
+    let tips = remote_tips(ctx, fr);
+    let shas: Vec<String> = checked_branches(&tips, &[]).into_iter().map(|(_, sha)| sha).collect();
+    // One query on GitHub. When it fails (a token that may not read checks, a GitHub Enterprise
+    // without a field), the REST calls below answer or say why not.
+    let mut overview = match fr.kind {
+        Kind::Github => github::overview(&client, fr, &shas).ok(),
+        Kind::Gitlab => None,
+    };
     // For the default branch detection when origin/HEAD is not set (repositories that were pushed
     // rather than cloned). Not fatal: requests and checks still load without it.
-    let default = match fr.kind {
-        Kind::Github => github::default_branch(&client, fr),
-        Kind::Gitlab => gitlab::default_branch(&client, fr),
+    let default = match (&mut overview, fr.kind) {
+        (Some(o), _) => Ok(o.default_branch.take()),
+        (None, Kind::Github) => github::default_branch(&client, fr),
+        (None, Kind::Gitlab) => gitlab::default_branch(&client, fr),
     };
     if let Ok(Some(b)) = default {
         crate::services::branches::branching::remember_github_default(ctx, &b);
         st.default_branch = Some(b);
     }
-    st.prs = match fr.kind {
-        Kind::Github => github::open_requests(&client, fr)?,
-        Kind::Gitlab => gitlab::open_requests(&client, fr)?,
+    st.prs = match (&mut overview, fr.kind) {
+        (Some(o), _) => std::mem::take(&mut o.prs),
+        (None, Kind::Github) => github::open_requests(&client, fr)?,
+        (None, Kind::Gitlab) => gitlab::open_requests(&client, fr)?,
     };
-    for (branch, sha) in checked_branches(ctx, fr, &st.prs) {
-        let checks = match fr.kind {
-            Kind::Github => github::checks(&client, fr, &sha)?,
-            Kind::Gitlab => gitlab::checks(&client, fr, &sha)?,
+    for (branch, sha) in checked_branches(&tips, &st.prs) {
+        let checks = match (&overview, fr.kind) {
+            (Some(o), _) => o.checks.get(&sha).cloned().unwrap_or_else(|| Tally::default().finish()),
+            (None, Kind::Github) => github::checks(&client, fr, &sha)?,
+            (None, Kind::Gitlab) => gitlab::checks(&client, fr, &sha)?,
         };
         st.checks.push(BranchChecks {
             branch,
@@ -493,7 +544,9 @@ fn load_remote_state(ctx: &RepoCtx, fr: &ForgeRepo, st: &mut ForgeStatus) -> Res
             checks,
         });
     }
-    requests::add_reviews(&client, fr, &mut st.prs);
+    if overview.is_none() {
+        requests::add_reviews(&client, fr, &mut st.prs);
+    }
     requests::forget_closed(ctx, fr, &st.prs);
     // Pipelines and releases are extras: when they fail (Actions or CI turned off, no access),
     // requests and checks still show.
@@ -557,6 +610,8 @@ pub struct PrDraft {
     pub on_remote: bool,
     /// The forge remote's name.
     pub remote: String,
+    /// Who CODEOWNERS names for the changed files.
+    pub reviewers: Vec<owners::Reviewer>,
 }
 
 /// The message when a repository has no remote on a known host.
@@ -616,6 +671,7 @@ pub fn pr_draft(ctx: &RepoCtx, head: &str, base: &str) -> Result<PrDraft, String
         commits: count(&format!("{base_ref}..{local}")),
         unpushed: count(&range),
         on_remote,
+        reviewers: owners::suggest(ctx, &fr, &base_ref, &local),
         remote: fr.remote,
     })
 }
@@ -667,6 +723,45 @@ pub(crate) struct NewRequest<'a> {
     pub body: &'a str,
     /// Open as a draft.
     pub draft: bool,
+}
+
+/// What a new repository on a forge is made of.
+pub(crate) struct NewRepository<'a> {
+    /// The signed-in account.
+    pub login: &'a str,
+    /// Who owns it: the account, or one of its organizations or groups.
+    pub owner: &'a str,
+    /// Its name, which is its address too.
+    pub name: &'a str,
+    /// Its description; may be empty.
+    pub description: &'a str,
+    /// Only people who are invited see it.
+    pub private: bool,
+}
+
+/// A repository that was just made.
+pub(crate) struct CreatedRepo {
+    /// The https URL to push to.
+    pub clone_url: String,
+    /// Its page.
+    pub web_url: String,
+}
+
+/// Where the account can make repositories besides under its own name: GitHub organizations,
+/// GitLab groups.
+pub(crate) fn owners_besides(client: &Client) -> Result<Vec<String>, String> {
+    match client.host.kind {
+        Kind::Github => github::organizations(client),
+        Kind::Gitlab => gitlab::groups(client),
+    }
+}
+
+/// Make an empty repository on the client's host.
+pub(crate) fn create_repository(client: &Client, r: &NewRepository) -> Result<CreatedRepo, String> {
+    match client.host.kind {
+        Kind::Github => github::create_repository(client, r),
+        Kind::Gitlab => gitlab::create_repository(client, r),
+    }
 }
 
 /// What the forge says about a newly signed-in account; the frontend turns it into a profile.
@@ -759,8 +854,9 @@ pub(crate) fn avatar_url(ctx: &RepoCtx, host: &Host, login: &str) -> Option<Stri
                 .unwrap_or_else(|_| "https://avatars.githubusercontent.com".into());
             Some(format!("{base}/{login}?s=96"))
         }
-        Kind::Github => github::avatar_url(&Client::anonymous(host, ctx), login),
-        Kind::Gitlab => gitlab::avatar_url(&Client::anonymous(host, ctx), login),
+        // A company's own host often answers only accounts.
+        Kind::Github => github::avatar_url(&Client::known(host, ctx), login),
+        Kind::Gitlab => gitlab::avatar_url(&Client::known(host, ctx), login),
     }
 }
 
@@ -836,6 +932,9 @@ mod tests {
             Host::named(ctx, "ghe.example.org").unwrap().api_base(),
             "https://ghe.example.org/api/v3"
         );
+        let graphql = |h: &str| Host::named(ctx, h).unwrap().graphql_url();
+        assert_eq!(graphql("ghe.example.org"), "https://ghe.example.org/api/graphql");
+        assert_eq!(graphql("code.example.org"), "https://code.example.org/api/graphql");
     }
 
     #[test]

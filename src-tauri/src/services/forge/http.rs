@@ -15,6 +15,9 @@ use serde_json::Value;
 use crate::core::repo_ctx::RepoCtx;
 use super::{ForgeRepo, Host, Kind, auth};
 
+/// The method a GraphQL query is logged as: a POST that only reads.
+const GRAPHQL: &str = "QUERY";
+
 /// The most remembered answers (ETag and body) before the memory is cleared.
 const MAX_REMEMBERED: usize = 1000;
 
@@ -113,6 +116,15 @@ impl Client {
         Client::with_token(host, ctx, "", None)
     }
 
+    /// A client for any account of the host that is signed in this session, else one without a
+    /// token.
+    pub(crate) fn known(host: &Host, ctx: &RepoCtx) -> Client {
+        match auth::any_cached(ctx, host) {
+            Some((login, token)) => Client::with_token(host, ctx, &login, Some(token)),
+            None => Client::anonymous(host, ctx),
+        }
+    }
+
     /// A client for one account; GCM shows its sign-in when it has no token yet.
     pub(crate) fn for_login(host: &Host, ctx: &RepoCtx, login: &str) -> Result<Client, String> {
         let token = auth::token(ctx, host, login)?;
@@ -209,24 +221,47 @@ impl Client {
         }
     }
 
-    /// `POST` JSON to an API path, parsed as JSON.
-    pub(crate) fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
-        match self.logged("POST", path, || {
-            self.request("POST", path).send_json(body.clone())
+    /// Send JSON to an API path with `method`; the answer parsed as JSON.
+    fn send(&self, method: &str, path: &str, body: &Value) -> Result<Value, String> {
+        match self.logged(method, path, || {
+            self.request(method, path).send_json(body.clone())
         })? {
             Answer::Body(v, _) => Ok(v),
             Answer::NotModified => Ok(Value::Null),
         }
     }
 
+    /// `POST` JSON to an API path, parsed as JSON.
+    pub(crate) fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
+        self.send("POST", path, body)
+    }
+
     /// `PATCH` JSON to an API path, parsed as JSON.
     pub(crate) fn patch(&self, path: &str, body: &Value) -> Result<Value, String> {
-        match self.logged("PATCH", path, || {
-            self.request("PATCH", path).send_json(body.clone())
-        })? {
-            Answer::Body(v, _) => Ok(v),
-            Answer::NotModified => Ok(Value::Null),
+        self.send("PATCH", path, body)
+    }
+
+    /// `PUT` JSON to an API path, parsed as JSON.
+    pub(crate) fn put(&self, path: &str, body: &Value) -> Result<Value, String> {
+        self.send("PUT", path, body)
+    }
+
+    /// Ask the GraphQL API; the answer's `data`. An answer that carries `errors` counts as
+    /// failed, also when part of its data came through.
+    pub(crate) fn graphql(&self, query: &str, variables: Value) -> Result<Value, String> {
+        let body = serde_json::json!({ "query": query, "variables": variables });
+        let answer = self.logged(GRAPHQL, "/graphql", || {
+            self.request_on(&self.agent, "POST", &self.host.graphql_url())
+                .send_json(body)
+        })?;
+        let Answer::Body(mut v, _) = answer else {
+            return Ok(Value::Null);
+        };
+        if let Some(e) = v["errors"].as_array().and_then(|a| a.first()) {
+            let why = e["message"].as_str().unwrap_or("no reason given");
+            return Err(format!("{} refused the query: {why}", self.host.kind.label()));
         }
+        Ok(v["data"].take())
     }
 
     /// `DELETE` an API path.
@@ -281,7 +316,7 @@ impl Client {
         };
         let shown = crate::core::redact::secrets(path);
         let ms = started.elapsed().as_millis();
-        let level = if method == "GET" {
+        let level = if matches!(method, "GET" | GRAPHQL) {
             log::Level::Debug
         } else {
             log::Level::Info

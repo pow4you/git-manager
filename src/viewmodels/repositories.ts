@@ -11,10 +11,12 @@ import type {
   CloneOptions,
   CloneProgress,
   MoreHistory,
+  Publish,
   RepoEntry,
 } from "@/gateway/repositories";
 import { repositoriesApi, repositoriesEvents } from "@/gateway/repositories";
 import { t } from "@/i18n";
+import { useFileDropStore } from "@/stores/fileDrop";
 import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
@@ -123,9 +125,19 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     if (folder) await addAndOpen([folder]);
   }
 
-  /** Folders dropped on the window are added and opened; `over` says while they are dragged over
-   * it. Resolves to the function that stops listening. */
-  const followFolderDrops = (over: (yes: boolean) => void) => platformApi.onFolderDrop(over, (paths) => void addAndOpen(paths));
+  const drops = useFileDropStore();
+  /** A folder dragged over the window would be added when dropped. */
+  const folderOver = computed(() => drops.over && drops.forRepositories);
+  /** Hands what is dropped on the window to the dialog that takes files; without a dialog, folders
+   * are added and opened. Resolves to the function that stops listening. */
+  const followDrops = () =>
+    platformApi.onDrop(
+      (yes) => (drops.over = yes),
+      (paths) => {
+        if (drops.taker) drops.taker.add(paths);
+        else if (drops.forRepositories) void addAndOpen(paths);
+      },
+    );
 
   async function remove(r: RepoEntry) {
     try {
@@ -213,11 +225,11 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
 
   // ── Publish ──
 
-  const publishInfo = (login: string) => repositoriesApi.publishInfo(path(), login);
+  const publishInfo = (host: string, login: string) => repositoriesApi.publishInfo(path(), host, login);
 
-  /** Makes the repository on GitHub and pushes; `afterPublish` (closing the dialog) runs first. */
-  async function publishRepo(login: string, owner: string, name: string, description: string, isPrivate: boolean, afterPublish: () => void) {
-    const result = await repositoriesApi.publishRepo(path(), login, owner, name, description, isPrivate);
+  /** Makes the repository on its host and pushes; `afterPublish` (closing the dialog) runs first. */
+  async function publishRepo(publish: Publish, afterPublish: () => void) {
+    const result = await repositoriesApi.publishRepo(path(), publish);
     afterPublish();
     notices.clearError();
     notices.say(result.message, { url: result.url });
@@ -240,7 +252,8 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     addFolders,
     addAndOpen,
     addExisting,
-    followFolderDrops,
+    folderOver,
+    followDrops,
     remove,
     created,
     gitignoreTemplates,

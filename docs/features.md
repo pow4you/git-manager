@@ -96,6 +96,10 @@ Everything the app does as of M38, one line per feature, grouped by area. This i
 - Pull and merge requests (M26): every open one, forks included, with author, number, title, draft, review state (approved, changes, waiting) and checks. Clicking selects its head in History, fetching `pull/<n>/head` (GitLab `merge-requests/<n>/head`) when it is not here; Check out switches to its branch, or makes `pr-<n>` for a fork's
 - Pipelines (M26): the last runs on the checked-out and the default branch, with a turning ring while running; Run failed jobs again asks first
 - Releases (M26, M35): the newest 20 with tag, draft or pre-release and date; New release from a tag drafts the notes from the commits since the previous tag. Each row folds open to its files (name, size, downloads; Download, File link, and Delete on drafts). Files from disk go into New release or a draft's Attach files..., with progress and Stop, an optional `SHA256SUMS`, and a warning when HEAD is not the tag's commit, tracked files have changes or a file is older than the tag. A dot shows the runs the tag started. On GitHub a draft of a tag that is only here is saved before the tag is pushed, so a release workflow finds it; Publish lists the files and warns about a running or failed run. On GitLab the files go to the package registry first and the release links to them, so it is never public without them
+- Edit title and notes (M45): in every release's menu, drafts and published ones; the text is read from the forge when the dialog opens
+- Files dropped on the window go to New release or Attach files while one of them is open; without a dialog, a dropped folder is added as a repository
+- Publish (M45, for a repository without a remote): creates it on GitHub or GitLab with any signed-in account, under the account or one of its organizations or groups, then adds the remote and pushes
+- Reviewers (M45): Create pull request lists the people and teams CODEOWNERS names for the changed files, with how many each owns; those you tick are asked once the request is open
 
 ## Syncing and scheduling
 

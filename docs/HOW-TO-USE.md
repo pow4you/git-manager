@@ -240,7 +240,7 @@ The usual way to get build files onto a release is a workflow in the repository 
 
 Attach files... in a draft's menu (or Files in New release) sends files from this computer:
 
-1. **Files** picked with Add files...; × takes one off the list.
+1. **Files** picked with Add files... or dropped on the window; × takes one off the list.
 2. **Older than the tag**: the file was last changed before the tag's commit, so it may be an old build.
 3. **SHA256SUMS** adds a checksum file listing the files, so people can check their download.
 4. **Warnings** when the checked-out commit is not the tag's or there are uncommitted changes: files built here may not match the tag.
@@ -249,6 +249,8 @@ Attach files... in a draft's menu (or Files in New release) sends files from thi
 ![Publishing a draft](images/publish-release.png)
 
 Publish... in a draft's menu asks first and lists the files it has (1). It warns (2) while its tag's build still runs, when that build failed, or when it has no files. Some repositories make published releases immutable, so check the files before publishing.
+
+"Edit title and notes" in the menu of any release changes what it says. On a published release everyone sees the change once you save.
 
 GitLab has no drafts: a release is public as soon as it is made. Its files are picked in New release; they go to the project's package registry first, then the release is made with links to them, so it is never public without its files. To add files to a GitLab release later, use GitLab.
 

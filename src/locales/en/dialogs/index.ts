@@ -8,6 +8,7 @@ import commitCheck from "./commitCheck.json";
 import commitTarget from "./commitTarget.json";
 import createPr from "./createPr.json";
 import discard from "./discard.json";
+import editRelease from "./editRelease.json";
 import feedback from "./feedback.json";
 import health from "./health.json";
 import merge from "./merge.json";
@@ -36,4 +37,4 @@ import sync from "./sync.json";
 import tag from "./tag.json";
 import worktree from "./worktree.json";
 
-export default { attachFiles, branch, cleanup, clone, completeClone, commitCheck, commitTarget, createPr, discard, feedback, health, merge, newRepo, newWorkflow, outgoing, parent, patches, publish, push, radar, receipt, redate, release, reshape, resplit, review, runCommand, runPipeline, schedule, setup, shared, spread, stash, sync, tag, worktree };
+export default { attachFiles, branch, cleanup, clone, completeClone, commitCheck, commitTarget, createPr, discard, editRelease, feedback, health, merge, newRepo, newWorkflow, outgoing, parent, patches, publish, push, radar, receipt, redate, release, reshape, resplit, review, runCommand, runPipeline, schedule, setup, shared, spread, stash, sync, tag, worktree };
