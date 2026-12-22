@@ -25,6 +25,7 @@ pub use units::Kind;
 use crate::core::repo_ctx::RepoCtx;
 use crate::services::changes::{DiffLine, Hunk};
 use crate::services::changes::reading::{self, EMPTY_TREE, FileChange, Status};
+use crate::services::history::missing;
 use units::Changes;
 
 /// A changed line of a block. `id` is empty for lines of whole-file blocks, which cannot be
@@ -157,6 +158,7 @@ fn whole_add_hunk(text: &str) -> Hunk {
             old_no: None,
             new_no: Some(i as u32 + 1),
             no_newline: false,
+            cut: 0,
         })
         .collect();
     let n = lines.len() as u32;
@@ -185,6 +187,7 @@ fn read_changes(ctx: &RepoCtx, everything: bool) -> Result<(String, bool, Vec<Fi
     if staged {
         args.push("--cached");
     }
+    missing::ensure(ctx, missing::Of::Changes(staged))?;
     args.extend([head.as_str(), "-U0", "--no-renames", "--no-color", "--no-ext-diff"]);
     let patch = ctx.run(&args)?;
     let mut files = reading::read_patch(ctx, &patch, &head)?;

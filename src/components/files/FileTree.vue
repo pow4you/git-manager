@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // Box: one file tree for every file list: Changes, the commit detail and the work tree detail.
 // Collapsed folders are remembered per `stateKey`. Up and Down move between files.
-import { computed, nextTick, provide, reactive, ref, watch } from "vue";
+// A long list shows a page of rows at a time; the next loads when its end scrolls into view.
+import { computed, nextTick, onMounted, provide, reactive, ref, watch } from "vue";
 import type { TreeFile } from "@/fileTree";
 import { checkOf, treeRows } from "@/fileTree";
 import FileRow from "./row/FileRow.vue";
 import FolderRow from "./row/FolderRow.vue";
+import MoreRows from "./row/MoreRows.vue";
 import { TREE } from "./treeContext";
 import { useChangesVM } from "@/viewmodels/changes";
 
@@ -28,6 +30,12 @@ const store = useChangesVM().tree;
 watch(() => props.stateKey, store.load, { immediate: true });
 
 const rows = computed(() => treeRows(props.files, store.of(props.stateKey)));
+
+/** Rows on a page: enough to fill any window, few enough to draw at once. */
+const PAGE = 200;
+const limit = ref(PAGE);
+const shown = computed(() => (rows.value.length > limit.value ? rows.value.slice(0, limit.value) : rows.value));
+watch(() => props.stateKey, () => (limit.value = PAGE));
 
 provide(
   TREE,
@@ -59,21 +67,25 @@ function onKey(e: KeyboardEvent) {
   emit("select", list[Math.min(list.length - 1, Math.max(0, i < 0 ? 0 : i + step))]);
 }
 
-watch(
-  () => props.selected,
-  async (path) => {
-    await nextTick();
-    if (path) el.value?.querySelector(`[data-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: "nearest" });
-  },
-);
+async function reveal(path: string | null) {
+  if (!path) return;
+  // The file may be further down than what is shown.
+  const at = rows.value.findIndex((r) => r.kind === "file" && r.key === path);
+  if (at >= limit.value) limit.value = at + PAGE;
+  await nextTick();
+  el.value?.querySelector(`[data-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: "nearest" });
+}
+watch(() => props.selected, reveal);
+onMounted(() => reveal(props.selected));
 </script>
 
 <template>
   <ul ref="el" class="tree group/tree list-none m-0 py-2 px-0 overflow-auto outline-none" tabindex="0" role="tree" @keydown="onKey">
-    <template v-for="row in rows" :key="row.kind + row.key">
+    <template v-for="row in shown" :key="row.kind + row.key">
       <FolderRow v-if="row.kind === 'folder'" :row="row" />
       <FileRow v-else :row="row" />
     </template>
+    <MoreRows v-if="rows.length > shown.length" :left="rows.length - shown.length" @more="limit += PAGE" />
   </ul>
 </template>
 

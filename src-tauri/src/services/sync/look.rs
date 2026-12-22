@@ -19,7 +19,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use serde::Serialize;
 
 use super::STASHES;
-use super::watch::{Change, RepoWatcher};
+use super::watch::{Change, RepoWatcher, Watched};
 use crate::core::redact;
 use crate::core::refs::fingerprint;
 use crate::core::repo_ctx::RepoCtx;
@@ -103,9 +103,9 @@ pub fn start(ctx: &RepoCtx, tell: impl Fn(StateChanged) + Send + Sync + 'static)
     app::listen(ctx, touched);
 }
 
-/// The window shows this repository: follow what the app does to it, and what `watcher` sees. An
-/// error leaves the watcher out.
-pub fn follow(watcher: &RepoWatcher, ctx: &RepoCtx) -> Result<(), String> {
+/// The window shows this repository: follow what the app does to it, and what `watcher` sees; it
+/// says how much that is. An error leaves the watcher out.
+pub fn follow(watcher: &RepoWatcher, ctx: &RepoCtx) -> Result<Watched, String> {
     *lock(&ctx.shared::<Looks>().open) = Some(ctx.clone());
     let shown = ctx.clone();
     watcher.start(ctx, move |change| outside(&shown, &change))

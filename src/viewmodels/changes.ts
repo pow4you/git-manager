@@ -26,6 +26,7 @@ import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useUiStore } from "@/stores/ui";
+import { askingToDownload } from "./downloads";
 import { useRewriteVM } from "./rewrite";
 import { useSyncVM } from "./sync";
 import type { CommitCheck } from "@/commitCheck";
@@ -187,8 +188,9 @@ export const useChangesVM = defineStore("changesVM", () => {
   /** The uncommitted files (for a reload, which applies them); `since` says which saved answer will do. */
   const loadStatus = (path: string, since?: Since) => changesApi.workingStatus(path, since);
 
-  /** A work tree file's diff, staged and unstaged. */
-  const fileDiff = (path: string, file: string, untracked: boolean) => changesApi.fileDiff(path, file, untracked);
+  /** A work tree file's diff, staged and unstaged: the first `lines` lines of each, a large new file only with `big`. */
+  const fileDiff = (path: string, file: string, untracked: boolean, lines?: number, big?: boolean) =>
+    changesApi.fileDiff(path, file, untracked, lines, big);
 
   /** Stages or unstages the selected lines of one file (`section` is where they are now). */
   const applyLines = (path: string, file: string, untracked: boolean, section: "staged" | "unstaged", selections: Selection[]) =>
@@ -230,9 +232,9 @@ export const useChangesVM = defineStore("changesVM", () => {
     changes.suggesting = true;
     const asked = stage.value;
     try {
-      const s = await changesApi.suggestMessage(current.path);
+      const s = await askingToDownload((download) => changesApi.suggestMessage(current.path, download));
       // Something else is staged by now, or another repository is open.
-      if (stage.value === asked && repos.current?.path === current.path) fill(s);
+      if (s && stage.value === asked && repos.current?.path === current.path) fill(s);
     } catch (e) {
       notices.fail(e);
     } finally {
@@ -245,7 +247,7 @@ export const useChangesVM = defineStore("changesVM", () => {
   function suggestStage() {
     const current = repos.current;
     if (!current) return;
-    void run(() => changesApi.commitPlanStage(current.path));
+    void run(() => askingToDownload((download) => changesApi.commitPlanStage(current.path, download)));
   }
 
   // ── Committing: one commit, or a split reviewed in its sheet ──
@@ -262,6 +264,10 @@ export const useChangesVM = defineStore("changesVM", () => {
     noBranching: noBranching || !!planStore.splitting || !planStore.branch,
     oneCommit,
   });
+
+  /** The plan for a click: asks before downloading what it reads. Null when the answer is no. */
+  const planOf = (path: string, options: PlanOptions) =>
+    askingToDownload((download) => changesApi.commitPlan(path, options, download));
 
   // What Suggest split would do with what is staged: asked 500 ms after what it depends on stops
   // changing; only the newest answer is kept. With nothing staged nothing is worked out: the
@@ -322,7 +328,8 @@ export const useChangesVM = defineStore("changesVM", () => {
     try {
       const check = checked ? null : await offAbout(path);
       if (check) return void useDialogsStore().open("commitCheck", { check });
-      const plan = await changesApi.commitPlan(path, planOptions(true, here));
+      const plan = await planOf(path, planOptions(true, here));
+      if (!plan) return;
       const c = plan.commits[0];
       const choice = (i: number) => {
         const l = plan.lanes[i];
@@ -344,7 +351,8 @@ export const useChangesVM = defineStore("changesVM", () => {
     if (!planStore.canCommit || !path) return null;
     changes.busy = true;
     try {
-      return messageText((await changesApi.commitPlan(path, planOptions(true, true))).commits[0]);
+      const plan = await planOf(path, planOptions(true, true));
+      return plan && messageText(plan.commits[0]);
     } catch (e) {
       notices.fail(e);
       return null;
@@ -360,7 +368,8 @@ export const useChangesVM = defineStore("changesVM", () => {
     if (!planStore.canSplit || !path) return;
     changes.busy = true;
     try {
-      useDialogsStore().open("review", { plan: await changesApi.commitPlan(path, planOptions(false)) });
+      const plan = await planOf(path, planOptions(false));
+      if (plan) useDialogsStore().open("review", { plan });
     } catch (e) {
       notices.fail(e);
     } finally {
@@ -383,8 +392,10 @@ export const useChangesVM = defineStore("changesVM", () => {
     /** The review sheet: makes the commits on their lanes; returns what happened, for a notice. */
     apply: (path: string, commits: PlannedCommit[], lanes: LaneChoice[], mergeBack: boolean) =>
       changesApi.commitPlanApply(path, commits, lanes, mergeBack),
-    /** The resplit board: commits grouped into branches by what they depend on. */
-    suggestBranches: (path: string, commits: string[]) => changesApi.suggestBranches(path, commits),
+    /** The resplit board: commits grouped into branches by what they depend on. Null when that takes a
+     * download and the answer is no. */
+    suggestBranches: (path: string, commits: string[]) =>
+      askingToDownload((download) => changesApi.suggestBranches(path, commits, download)),
   });
 
   // ── File trees: the folders collapsed in each, per view and repository ──

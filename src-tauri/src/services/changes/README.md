@@ -5,6 +5,7 @@ The uncommitted changes, and turning them into commits.
 | File | What it does |
 |---|---|
 | `mod.rs` | The changes service: status, diffs, staging files and lines. |
+| `bounded.rs` | Diffs of files, cut to what a screen can take. |
 | `reading.rs` | Reads a diff: the files, and which definitions the changed lines belong to. |
 | `symbols.rs` | Named definitions in a file (functions, classes, …). |
 | `facts.rs` | What changed inside a definition. |

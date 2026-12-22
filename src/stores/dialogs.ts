@@ -69,6 +69,8 @@ export interface DialogPayloads {
   clone: {};
   /** Fetch what a partial clone lacks: more history, all files, other folders, every branch. */
   completeClone: { action: "history" | "files" | "folders" | "branches" };
+  /** Size, shape and upkeep of the repository, and `git maintenance`. */
+  health: {};
   publish: {};
   /** `tag`: the tag to release; null picks the newest one without a release. */
   release: { tag: string | null };

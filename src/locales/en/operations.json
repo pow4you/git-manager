@@ -68,6 +68,13 @@
     "confirm": "Stash and continue",
     "note": "The stash shows in the sidebar."
   },
+  "download": {
+    "title": "Download missing files",
+    "message": "This clone downloads files when needed. {n} version of a file is missing for this. | This clone downloads files when needed. {n} versions of files are missing for this.",
+    "some": "This clone downloads files when needed, and some are missing for this.",
+    "note": "They are fetched from the remote in one go, and stay here.",
+    "confirm": "Download"
+  },
   "deleteBranch": {
     "title": "Delete {branch}?",
     "merged": "{branch} is merged into {base}; nothing is lost.",

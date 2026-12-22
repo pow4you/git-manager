@@ -148,6 +148,11 @@ impl RepoCtx {
         ctx
     }
 
+    /// Whether reads may download what a partial clone is missing.
+    pub fn is_downloading(&self) -> bool {
+        self.downloads
+    }
+
     /// The runner: where git is, and what it ran.
     pub fn git(&self) -> &dyn GitRunner {
         &*self.git

@@ -44,6 +44,7 @@ export const useSyncVM = defineStore("syncVM", () => {
   const files = computed(() => repo.files);
   const stashes = computed(() => repo.stashes);
   const version = computed(() => repo.version);
+  const filesWatched = computed(() => repo.filesWatched);
   const loading = computed(() => repo.loading);
   const fetching = computed(() => repo.fetching);
   const trackedChanges = computed(() => repo.trackedChanges);
@@ -423,8 +424,9 @@ export const useSyncVM = defineStore("syncVM", () => {
     if (!repos.current || dialogs.isOpen || repo.loading) return;
     // Ask the remote first: the reload below counts as busy.
     if (Date.now() - lastCheck > FOCUS_CHECK_GAP) void checkRemote(false);
+    // Files nobody watches are looked at here, whatever the setting says.
+    if (settings.values.refreshOnFocus || !repo.filesWatched) void refresh({ keepError: true });
     if (settings.values.refreshOnFocus) {
-      void refresh({ keepError: true });
       if (settings.values.githubOnFocus) useForgeVM().loadIfStale();
     }
   }
@@ -444,7 +446,16 @@ export const useSyncVM = defineStore("syncVM", () => {
           syncApi.unwatchRepo().catch(() => {});
           return;
         }
-        syncApi.watchRepo(path).catch((e) => console.debug("the files are not watched; looking on focus only", e));
+        const watched = (all: boolean) => {
+          if (repos.current?.path === path) repo.filesWatched = all;
+        };
+        syncApi.watchRepo(path).then(
+          (w) => watched(w === "everything"),
+          (e) => {
+            watched(false);
+            console.debug("nothing is watched; looking on focus only", e);
+          },
+        );
       },
       { immediate: true },
     );
@@ -476,6 +487,7 @@ export const useSyncVM = defineStore("syncVM", () => {
     files,
     stashes,
     version,
+    filesWatched,
     loading,
     fetching,
     trackedChanges,

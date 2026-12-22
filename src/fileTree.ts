@@ -31,7 +31,8 @@ interface Folder {
   files: TreeFile[];
 }
 
-const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+const names = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+const byName = (a: string, b: string) => names.compare(a, b);
 
 function allFiles(dir: Folder): TreeFile[] {
   return [...dir.files, ...[...dir.folders.values()].flatMap(allFiles)];

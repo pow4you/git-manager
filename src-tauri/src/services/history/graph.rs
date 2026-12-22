@@ -20,6 +20,7 @@ use crate::core::repo_ctx::RepoCtx;
 use crate::core::git;
 use crate::core::saved::{Answer, Read};
 use crate::services::branches;
+use crate::services::history::missing;
 use scope::{Near, Scope};
 
 /// Hash of the pseudo row for uncommitted changes at the top of the graph.
@@ -1373,6 +1374,9 @@ pub struct CommitDetail {
     pub message: String,
     /// The files it changed, against its first parent.
     pub files: Vec<FileChange>,
+    /// Versions of files a partial clone has not downloaded: without them there are no line
+    /// counts and no renames.
+    pub missing: usize,
 }
 
 /// Parse `git diff --name-status -z` output.
@@ -1411,6 +1415,9 @@ pub fn is_stash(ctx: &RepoCtx, hash: &str) -> bool {
 /// The commit panel's view of a commit: message, people, dates and changed files with line
 /// counts.
 pub fn detail(ctx: &RepoCtx, hash: &str) -> Result<CommitDetail, String> {
+    if ctx.is_downloading() {
+        missing::ensure(ctx, missing::Of::Commits(&[hash.to_string()]))?;
+    }
     let out = ctx.run(
         &[
             "show",
@@ -1451,7 +1458,12 @@ pub fn detail(ctx: &RepoCtx, hash: &str) -> Result<CommitDetail, String> {
         other => other?,
     };
     let list = |what: &str| list_with(what, renames);
-    let counts = crate::services::history::numstat::parse(&list("--numstat").unwrap_or_default());
+    let counted = list("--numstat");
+    let missing = match &counted {
+        Err(e) if git::not_downloaded(e) => missing::count(ctx, hash),
+        _ => 0,
+    };
+    let counts = crate::services::history::numstat::parse(&counted.unwrap_or_default());
     let mut files = parse_name_status(&files_out);
     for f in &mut files {
         f.lines = counts.get(&f.path).copied();
@@ -1487,6 +1499,7 @@ pub fn detail(ctx: &RepoCtx, hash: &str) -> Result<CommitDetail, String> {
         commit_time: f[6].parse().unwrap_or(0),
         message: f[7].trim_end().to_string(),
         files,
+        missing,
     })
 }
 

@@ -21,6 +21,7 @@ use super::evidence::{self, CommitFoot, Footprint, builds_on, related};
 use crate::core::repo_state::current_branch;
 use crate::services::changes::reading::Groups;
 use crate::services::branches;
+use crate::services::history::missing;
 use crate::services::branches::{branching, names, nesting};
 
 /// At most this many child and sibling branches are read.
@@ -121,7 +122,7 @@ pub fn context(ctx: &RepoCtx, protected: bool, start_from: Option<String>) -> Re
             .map(|b| format!("refs/heads/{b}"))
     };
     let own = match &own_base {
-        Some(b) => evidence::of_commits(ctx, &commits_in(ctx, &format!("{b}..HEAD")))?,
+        Some(b) => commits_in(ctx, &format!("{b}..HEAD")),
         None => Vec::new(),
     };
     let mut others = Vec::new();
@@ -136,14 +137,22 @@ pub fn context(ctx: &RepoCtx, protected: bool, start_from: Option<String>) -> Re
     };
     for k in kids.iter().take(MAX_BRANCHES) {
         let list = commits_in(ctx, &format!("HEAD..refs/heads/{k}"));
-        others.push((k.clone(), evidence::of_commits(ctx, &list)?));
+        others.push((k.clone(), list));
     }
     if let Some(p) = &parent {
         for s in siblings.iter().take(MAX_BRANCHES.saturating_sub(kids.len())) {
             let list = commits_in(ctx, &format!("refs/heads/{p}..refs/heads/{s}"));
-            others.push((s.clone(), evidence::of_commits(ctx, &list)?));
+            others.push((s.clone(), list));
         }
     }
+    // One question and one download for all of them.
+    let all: Vec<String> = own.iter().chain(others.iter().flat_map(|(_, l)| l)).cloned().collect();
+    missing::ensure(ctx, missing::Of::Commits(&all))?;
+    let own = evidence::of_commits(ctx, &own)?;
+    let others = others
+        .into_iter()
+        .map(|(branch, list)| Ok((branch, evidence::of_commits(ctx, &list)?)))
+        .collect::<Result<_, String>>()?;
     Ok(Context {
         head,
         protected,
@@ -335,6 +344,7 @@ pub struct BranchSuggestion {
 /// Group existing commits (oldest first) into branches: commits that build on each other share
 /// one, the rest get their own. For the resplit board and the sidebar hint.
 pub fn suggest_branches(ctx: &RepoCtx, commits: &[String]) -> Result<Vec<BranchSuggestion>, String> {
+    missing::ensure(ctx, missing::Of::Commits(commits))?;
     let feet = evidence::of_commits(ctx, commits)?;
     Ok(evidence::group_commits(&feet)
         .into_iter()

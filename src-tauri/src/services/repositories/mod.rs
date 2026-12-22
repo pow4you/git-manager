@@ -1,10 +1,11 @@
 //! Repositories: the list in the switcher, and making, cloning and adding repositories to it.
 //! What talks to the host (the Clone dialog's list, publishing, profile pictures) is in [`hub`],
 //! clones that hold less than the whole repository in [`cloning`], what the switcher shows of each
-//! repository in [`details`]. See `README.md`.
+//! repository in [`details`], its size and upkeep in [`health`]. See `README.md`.
 
 pub mod cloning;
 pub mod details;
+pub mod health;
 pub mod hub;
 
 use std::path::{Path, PathBuf};

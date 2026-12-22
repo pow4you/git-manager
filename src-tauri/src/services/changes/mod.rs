@@ -8,6 +8,7 @@
 //! applies the staged diff (HEAD -> index) in reverse. In both cases the side of the patch that
 //! must match the index is left untouched, so the original hunk positions stay valid.
 
+pub mod bounded;
 pub mod discard;
 pub mod engine;
 pub mod facts;
@@ -23,8 +24,8 @@ use crate::core::repo_ctx::RepoCtx;
 use crate::core::saved::{self, Read};
 use crate::services::history::numstat::{self, LineCount};
 
-/// Above this many diff lines the UI shows a notice instead of the hunks.
-const MAX_LINES: usize = 5000;
+/// Lines of an untracked file are counted up to this many.
+const MAX_COUNTED: u32 = 5000;
 
 /// A changed file in the working tree or the index.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -133,7 +134,7 @@ fn add_line_counts(ctx: &RepoCtx, files: &mut [FileStatus]) {
     let unstaged = stat(&["diff", "--numstat", "-z", "--no-ext-diff"]);
     for f in files.iter_mut() {
         f.lines = if f.untracked {
-            Some(numstat::untracked(&ctx.path().join(&f.path), MAX_LINES as u32))
+            Some(numstat::untracked(&ctx.path().join(&f.path), MAX_COUNTED))
         } else {
             match (staged.get(&f.path), unstaged.get(&f.path)) {
                 (None, None) => None,
@@ -155,8 +156,6 @@ pub struct CommitFileDiff {
     pub path: String,
     /// The diff.
     pub section: Section,
-    /// The diff is too large to show; hunks are left out.
-    pub too_large: bool,
     /// False when the content is not UTF-8 text.
     pub text: bool,
     /// Set for merge commits: the parent the diff is against.
@@ -212,25 +211,12 @@ pub fn commit_file_diff(
         Ok(t) => (parse_diff(&t), true),
         Err(_) => (Section::default(), false),
     };
-    let mut diff = CommitFileDiff {
+    Ok(CommitFileDiff {
         path: path.to_string(),
-        too_large: false,
         text,
         first_parent: (parents.len() > 1).then(|| parents[0].to_string()),
         section,
-    };
-    if diff
-        .section
-        .hunks
-        .iter()
-        .map(|h| h.lines.len())
-        .sum::<usize>()
-        > MAX_LINES
-    {
-        diff.too_large = true;
-        diff.section.hunks.clear();
-    }
-    Ok(diff)
+    })
 }
 
 /// One line of a hunk.
@@ -247,6 +233,8 @@ pub struct DiffLine {
     pub new_no: Option<u32>,
     /// Followed by "\ No newline at end of file".
     pub no_newline: bool,
+    /// Characters left out at the end of a very long line (see [`bounded`]).
+    pub cut: usize,
 }
 
 /// A hunk of a diff.
@@ -281,6 +269,8 @@ pub struct Section {
     pub hunks: Vec<Hunk>,
     /// Binary content: no hunks.
     pub binary: bool,
+    /// Lines left out at the end (see [`bounded`]). The last hunk may be cut short.
+    pub more_lines: usize,
 }
 
 /// A changed file's staged and unstaged diffs, for line staging.
@@ -295,8 +285,8 @@ pub struct FileDiff {
     pub unstaged: Section,
     /// The file is untracked (its content shows as unstaged additions).
     pub untracked: bool,
-    /// Hunks were left out because the diff is too large to show.
-    pub too_large: bool,
+    /// A large new file that was not read, with its size in bytes (see [`bounded`]).
+    pub ask_first: Option<u64>,
     /// False for binary or non-UTF-8 content: only whole-file staging is offered.
     pub line_staging: bool,
 }
@@ -387,6 +377,7 @@ pub fn parse_diff(out: &str) -> Section {
                             old_no: None,
                             new_no: Some(new_no),
                             no_newline: false,
+                            cut: 0,
                         });
                         new_no += 1;
                     }
@@ -397,6 +388,7 @@ pub fn parse_diff(out: &str) -> Section {
                             old_no: Some(old_no),
                             new_no: None,
                             no_newline: false,
+                            cut: 0,
                         });
                         old_no += 1;
                     }
@@ -407,6 +399,7 @@ pub fn parse_diff(out: &str) -> Section {
                             old_no: Some(old_no),
                             new_no: Some(new_no),
                             no_newline: false,
+                            cut: 0,
                         });
                         old_no += 1;
                         new_no += 1;
@@ -449,13 +442,14 @@ fn count_header(start: u32, count: u32) -> String {
 /// An untracked file shown as one all-added hunk, laid out the way `git diff` would show it
 /// after `git add -N`, so selections made on it map onto git's hunk.
 fn untracked_section(ctx: &RepoCtx, path: &str) -> Result<(Section, bool), String> {
-    let bytes = std::fs::read(ctx.path().join(path)).map_err(|e| format!("Cannot read {path}: {e}"))?;
+    let file = ctx.path().join(path);
+    let cannot = |e| format!("Cannot read {path}: {e}");
     let mut section = Section::default();
-    if bytes.iter().take(8000).any(|&b| b == 0) {
+    if bounded::is_binary(&file).map_err(cannot)? {
         section.binary = true;
         return Ok((section, false));
     }
-    let Ok(text) = String::from_utf8(bytes) else {
+    let Ok(text) = String::from_utf8(std::fs::read(&file).map_err(cannot)?) else {
         return Ok((section, false));
     };
     if text.is_empty() {
@@ -473,6 +467,7 @@ fn untracked_section(ctx: &RepoCtx, path: &str) -> Result<(Section, bool), Strin
             old_no: None,
             new_no: Some(i as u32 + 1),
             no_newline: false,
+            cut: 0,
         })
         .collect();
     if let Some(last) = lines.last_mut() {
@@ -518,28 +513,14 @@ pub fn file_diff(ctx: &RepoCtx, path: &str, untracked: bool) -> Result<FileDiff,
             }
         }
     };
-    let mut diff = FileDiff {
+    Ok(FileDiff {
         path: path.to_string(),
         line_staging: line_staging && !staged.binary && !unstaged.binary,
         staged,
         unstaged,
         untracked,
-        too_large: false,
-    };
-    let total: usize = diff
-        .staged
-        .hunks
-        .iter()
-        .chain(diff.unstaged.hunks.iter())
-        .map(|h| h.lines.len())
-        .sum();
-    if total > MAX_LINES {
-        diff.too_large = true;
-        diff.line_staging = false;
-        diff.staged.hunks.clear();
-        diff.unstaged.hunks.clear();
-    }
-    Ok(diff)
+        ask_first: None,
+    })
 }
 
 /// Lines chosen in one hunk for staging or unstaging.
@@ -551,7 +532,11 @@ pub struct Selection {
     /// The hunk `id` the UI saw; the request is refused if the diff changed since.
     pub id: String,
     /// Indices into the hunk's `lines`; context lines are ignored.
+    #[serde(default)]
     pub lines: Vec<usize>,
+    /// Every line of the hunk, also those the UI has not shown yet (see [`bounded`]).
+    #[serde(default)]
+    pub whole: bool,
 }
 
 /// Build a patch that applies only the selected lines.
@@ -697,7 +682,12 @@ pub fn apply_lines(
                 .get(s.hunk)
                 .filter(|h| h.id == s.id)
                 .ok_or("The file changed since it was shown. Refresh and try again.")?;
-            picks.push((hunk, s.lines.iter().copied().collect::<HashSet<_>>()));
+            let lines: HashSet<usize> = if s.whole {
+                (0..hunk.lines.len()).collect()
+            } else {
+                s.lines.iter().copied().collect()
+            };
+            picks.push((hunk, lines));
         }
         let patch = build_patch(&parsed, &picks, reverse, path);
         if !patch.contains("\n@@ ") {

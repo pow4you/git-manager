@@ -275,6 +275,7 @@ fn diff_line(a: &Atom) -> DiffLine {
         old_no: a.old_no,
         new_no: a.new_no,
         no_newline: a.no_newline,
+        cut: 0,
     }
 }
 
@@ -1129,6 +1130,7 @@ fn hunks_of(ops: &[Op], old: &[&str], new: &[&str], old_ends: bool, new_ends: bo
                 old_no: Some(o as u32),
                 new_no: None,
                 no_newline: o == old.len() && !old_ends,
+                cut: 0,
             })
             .collect();
         lines.extend(ins.iter().map(|&n| DiffLine {
@@ -1137,6 +1139,7 @@ fn hunks_of(ops: &[Op], old: &[&str], new: &[&str], old_ends: bool, new_ends: bo
             old_no: None,
             new_no: Some(n as u32),
             no_newline: n == new.len() && !new_ends,
+            cut: 0,
         }));
         let old_start = dels.first().copied().unwrap_or(o_before) as u32;
         let new_start = ins.first().copied().unwrap_or(n_before) as u32;
@@ -1290,6 +1293,7 @@ export function highlightMatch(s: string) {
                     old_no,
                     new_no,
                     no_newline: false,
+                    cut: 0,
                 })
                 .collect()
         };

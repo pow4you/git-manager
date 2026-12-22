@@ -8,6 +8,11 @@
 //!
 //! What that means for the window is in [`look`](super::look).
 //!
+//! Where every watched folder costs one of the system's watches (Linux), a work tree of more than
+//! [`MAX_FOLDERS`] folders is not watched: only the git directory is, and the window looks at the
+//! files when it gets the focus (M44). Windows and macOS watch a whole tree at once, however many
+//! folders it has. The same happens anywhere when the work tree cannot be watched.
+//!
 //! Ignored: `objects/`, `logs/`, `hooks/` and lock files in the git directory, and work-tree paths
 //! that `.gitignore` excludes (`git check-ignore`), so builds in `target/` or `node_modules/` do not
 //! cause reloads.
@@ -16,6 +21,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+use serde::Serialize;
 
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
@@ -27,6 +34,20 @@ const SETTLE: Duration = Duration::from_millis(150);
 const MAX_WAIT: Duration = Duration::from_secs(1);
 /// Work-tree paths checked against `.gitignore` per batch; past this the batch counts as a change.
 const MAX_CHECKED: usize = 2000;
+/// Work trees with more folders than this are not watched where each folder costs a watch.
+const MAX_FOLDERS: usize = 20_000;
+/// Whether watching a tree takes one watch for each of its folders (inotify).
+const WATCH_PER_FOLDER: bool = cfg!(any(target_os = "linux", target_os = "android"));
+
+/// What is watched of a repository.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Watched {
+    /// The git directory and the work tree.
+    Everything,
+    /// The git directory only: the files are looked at when the window gets the focus.
+    GitOnly,
+}
 
 /// What changed in the repository.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -114,15 +135,46 @@ fn summarize(ctx: &RepoCtx, git_dir: &Path, paths: &[PathBuf]) -> Option<Change>
     (change.refs || change.worktree).then_some(change)
 }
 
+/// Whether `dir` holds more than `limit` folders, itself not counted. Stops at the limit, and
+/// does not follow links.
+fn more_folders_than(dir: &Path, limit: usize) -> bool {
+    let mut left = vec![dir.to_path_buf()];
+    let mut found = 0;
+    while let Some(dir) = left.pop() {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                found += 1;
+                if found > limit {
+                    return true;
+                }
+                left.push(entry.path());
+            }
+        }
+    }
+    false
+}
+
 fn absolute_git_dir(ctx: &RepoCtx) -> Result<PathBuf, String> {
     let p = ctx.git_dir()?;
     Ok(p.canonicalize().unwrap_or_else(|_| p.to_path_buf()))
 }
 
 impl RepoWatcher {
-    /// Starts watching the repository, replacing any earlier one. An error (too many folders for the
-    /// system's limit, say) leaves the app reloading on focus only.
-    pub fn start(&self, ctx: &RepoCtx, on_change: impl Fn(Change) + Send + 'static) -> Result<(), String> {
+    /// Starts watching the repository, replacing any earlier one, and says how much of it is
+    /// watched. An error (not even the git directory can be watched) leaves the app reloading on
+    /// focus only.
+    pub fn start(&self, ctx: &RepoCtx, on_change: impl Fn(Change) + Send + 'static) -> Result<Watched, String> {
+        let folders = if WATCH_PER_FOLDER { MAX_FOLDERS } else { usize::MAX };
+        self.start_within(folders, ctx, on_change)
+    }
+
+    /// [`start`](Self::start), without the work tree when it has more than `folders` folders.
+    fn start_within(
+        &self,
+        folders: usize,
+        ctx: &RepoCtx,
+        on_change: impl Fn(Change) + Send + 'static,
+    ) -> Result<Watched, String> {
         self.stop();
         let repo = ctx.path().to_string_lossy().into_owned();
         let work = ctx.path().canonicalize().unwrap_or_else(|_| ctx.path().to_path_buf());
@@ -130,12 +182,21 @@ impl RepoWatcher {
         let git_dir = absolute_git_dir(&ctx)?;
 
         let (tx, rx) = channel::<notify::Result<Event>>();
-        let mut watcher = notify::recommended_watcher(tx).map_err(|e| e.to_string())?;
-        watcher
-            .watch(&work, RecursiveMode::Recursive)
-            .map_err(|e| format!("Cannot watch {repo}: {e}"))?;
+        let mut watcher = notify::recommended_watcher(tx.clone()).map_err(|e| e.to_string())?;
+        let mut watched = Watched::GitOnly;
+        if folders != usize::MAX && more_folders_than(&work, folders) {
+            log::info!("{repo} has more than {folders} folders: only its git directory is watched");
+        } else if let Err(e) = watcher.watch(&work, RecursiveMode::Recursive) {
+            log::warn!("cannot watch the files of {repo}, only its git directory: {e}");
+            // A new one: the watches made before the error would stay.
+            watcher = notify::recommended_watcher(tx.clone()).map_err(|e| e.to_string())?;
+        } else {
+            watched = Watched::Everything;
+        }
+        // The thread below ends when the watcher drops the last sender.
+        drop(tx);
         // A linked work tree or a separate git dir lives elsewhere.
-        if !git_dir.starts_with(&work) {
+        if watched == Watched::GitOnly || !git_dir.starts_with(&work) {
             watcher
                 .watch(&git_dir, RecursiveMode::Recursive)
                 .map_err(|e| format!("Cannot watch {}: {e}", git_dir.display()))?;
@@ -170,7 +231,7 @@ impl RepoWatcher {
         });
 
         *self.current.lock().unwrap_or_else(|e| e.into_inner()) = Some(watcher);
-        Ok(())
+        Ok(watched)
     }
 
     /// Stops watching.
@@ -254,6 +315,31 @@ mod tests {
         assert!(c.worktree && !c.refs);
         let refs = [g.join("refs/heads/main")];
         assert!(summarize(&RepoCtx::open(&work), &g, &refs).unwrap().refs);
+    }
+
+    #[test]
+    fn a_work_tree_with_too_many_folders_is_left_to_the_focus() {
+        let work = repo("many");
+        std::fs::create_dir_all(work.join("a/b/c")).unwrap();
+        // The three above and those of .git.
+        assert!(more_folders_than(&work, 3));
+        assert!(!more_folders_than(&work.join("a"), 2));
+        assert!(more_folders_than(&work.join("a"), 1));
+
+        let (tx, rx) = channel();
+        let watcher = RepoWatcher::default();
+        let ctx = RepoCtx::open(&work);
+        let watched = watcher
+            .start_within(3, &ctx, move |c| {
+                let _ = tx.send(c);
+            })
+            .unwrap();
+        assert_eq!(watched, Watched::GitOnly);
+        std::fs::write(work.join("a/b/new.txt"), "hi").unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(800)).is_err(), "files are not watched");
+        std::fs::write(work.join(".git/refs/heads/x"), "0").unwrap();
+        assert!(rx.recv_timeout(Duration::from_secs(5)).expect("a change").refs);
+        watcher.stop();
     }
 
     #[test]

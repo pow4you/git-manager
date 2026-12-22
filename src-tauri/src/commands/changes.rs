@@ -8,7 +8,7 @@ use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
 use crate::core::repo_state;
-use crate::services::changes;
+use crate::services::changes::{self, bounded};
 use crate::services::changes::discard::{self, DiscardPreview};
 use crate::services::changes::engine as commit_plan;
 use crate::services::changes::receipt::{self, CommitReceipt};
@@ -26,16 +26,19 @@ pub async fn working_status(
     blocking(move || changes::STATUS.answer(&ctx, since)).await
 }
 
-/// The diff of one changed file in the working tree or the index, as hunks with line ids.
+/// The diff of one changed file in the working tree or the index, as hunks with line ids: the
+/// first `lines` lines of each section. A large new file is only read with `big`.
 #[tauri::command]
 pub async fn file_diff(
     services: State<'_, AppServices>,
     repo: String,
     path: String,
     untracked: bool,
+    lines: Option<usize>,
+    big: Option<bool>,
 ) -> Result<changes::FileDiff, String> {
     let ctx = services.repo(repo);
-    blocking(move || changes::file_diff(&ctx, &path, untracked)).await
+    blocking(move || bounded::file_diff(&ctx, &path, untracked, lines, big.unwrap_or(false))).await
 }
 
 /// Stage (`section == "unstaged"`) or unstage (`section == "staged"`) the selected lines.
@@ -117,13 +120,16 @@ pub async fn commit(
     blocking(move || changes::commit(&ctx, &message)).await
 }
 
-/// A commit message suggested for what is staged.
+/// A commit message suggested for what is staged. In a partial clone this and the other
+/// suggestions fail with [`git::NOT_DOWNLOADED`](crate::core::git::NOT_DOWNLOADED) and how many
+/// versions of files are missing, unless `download` lets git fetch them.
 #[tauri::command]
 pub async fn suggest_message(
     services: State<'_, AppServices>,
     repo: String,
+    download: Option<bool>,
 ) -> Result<commit_plan::Suggestion, String> {
-    let ctx = services.repo(repo);
+    let ctx = services.repo(repo).downloading(download.unwrap_or(false));
     blocking(move || commit_plan::message_for_staged(&ctx)).await
 }
 
@@ -133,8 +139,9 @@ pub async fn commit_plan(
     services: State<'_, AppServices>,
     repo: String,
     options: commit_plan::Options,
+    download: Option<bool>,
 ) -> Result<commit_plan::Plan, String> {
-    let ctx = services.repo(repo);
+    let ctx = services.repo(repo).downloading(download.unwrap_or(false));
     blocking(move || commit_plan::propose(&ctx, &options)).await
 }
 
@@ -143,8 +150,9 @@ pub async fn commit_plan(
 pub async fn commit_plan_stage(
     services: State<'_, AppServices>,
     repo: String,
+    download: Option<bool>,
 ) -> Result<(), String> {
-    let ctx = services.repo(repo);
+    let ctx = services.repo(repo).downloading(download.unwrap_or(false));
     blocking(move || commit_plan::suggest_stage(&ctx)).await
 }
 
@@ -179,8 +187,9 @@ pub async fn suggest_branches(
     services: State<'_, AppServices>,
     repo: String,
     commits: Vec<String>,
+    download: Option<bool>,
 ) -> Result<Vec<commit_plan::BranchSuggestion>, String> {
-    let ctx = services.repo(repo);
+    let ctx = services.repo(repo).downloading(download.unwrap_or(false));
     blocking(move || commit_plan::suggest_branches(&ctx, &commits)).await
 }
 

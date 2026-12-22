@@ -5,7 +5,7 @@ use tauri::State;
 use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
-use crate::services::changes;
+use crate::services::changes::{self, bounded};
 use crate::services::history::{find, graph, marks};
 
 /// A page of the history graph: rows laid out in lanes, with `folded` merges collapsed and
@@ -120,20 +120,22 @@ pub async fn list_files(
 }
 
 /// Everything the commit panel shows for one commit: message, author, parents and changed
-/// files.
+/// files. In a partial clone it says how many versions of files are missing; `download` fetches
+/// them first, in one go.
 #[tauri::command]
 pub async fn commit_detail(
     services: State<'_, AppServices>,
     repo: String,
     hash: String,
+    download: Option<bool>,
 ) -> Result<graph::CommitDetail, String> {
-    let ctx = services.repo(repo);
+    let ctx = services.repo(repo).downloading(download.unwrap_or(false));
     blocking(move || graph::detail(&ctx, &hash)).await
 }
 
 /// The diff of one file in a commit, against its parent (the first parent for merges). In a
 /// partial clone it fails with [`git::NOT_DOWNLOADED`] when the contents are missing, unless
-/// `download` lets git fetch them.
+/// `download` lets git fetch them. Only the first `lines` lines come back, and how many are left.
 #[tauri::command]
 pub async fn commit_file_diff(
     services: State<'_, AppServices>,
@@ -142,11 +144,15 @@ pub async fn commit_file_diff(
     path: String,
     old_path: Option<String>,
     download: Option<bool>,
+    lines: Option<usize>,
 ) -> Result<changes::CommitFileDiff, String> {
     let ctx = services
         .repo(repo)
         .downloading(download.unwrap_or(false));
-    blocking(move || changes::commit_file_diff(&ctx, &hash, &path, old_path.as_deref())).await
+    blocking(move || {
+        bounded::commit_file_diff(&ctx, &hash, &path, old_path.as_deref(), lines)
+    })
+    .await
 }
 
 #[cfg(test)]

@@ -3,4 +3,5 @@
 pub mod find;
 pub mod graph;
 pub mod marks;
+pub mod missing;
 pub mod numstat;

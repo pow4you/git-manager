@@ -110,6 +110,51 @@ function detailWithLines(hash: string) {
   if (!d) return d;
   return { ...d, files: d.files.map((f) => ({ ...f, lines: fakeLines(hash, f) })) };
 }
+/** `?big`: a commit of 5,000 files that a partial clone has not downloaded, and long diffs. */
+const bigDemo = new URLSearchParams(location.search).has("big");
+let bigDownloaded = false;
+const BIG_FILES = Array.from({ length: 5000 }, (_, i) => `src/part${String(i % 40).padStart(2, "0")}/file${i}.ts`);
+const BIG_LINES = 48_231;
+
+/** The first `lines` lines of a long all-added file, one of them very long. */
+function bigSection(lines = 500) {
+  const shown = Math.min(lines, BIG_LINES);
+  const text = (i: number) => (i === 4 ? `const data = "${"x".repeat(1987)}` : `export const value${i} = compute(${i * 3}, "row ${i}");`);
+  const list = Array.from({ length: shown }, (_, i) => ({ kind: "+", text: text(i), oldNo: null, newNo: i + 1, noNewline: false, cut: i === 4 ? 120_000 : 0 }));
+  const hunk = { id: "big", header: `@@ -0,0 +1,${BIG_LINES} @@`, oldStart: 0, oldCount: 0, newStart: 1, newCount: BIG_LINES, lines: list };
+  return { hunks: [hunk], binary: false, moreLines: BIG_LINES - shown };
+}
+
+function mockHealth(scheduled: boolean, tidied: boolean) {
+  return {
+    size: 412_000_000,
+    loose: tidied ? 0 : 8213,
+    packs: tidied ? 2 : 61,
+    branches: 14,
+    remoteBranches: 39,
+    tags: 27,
+    files: 5312,
+    largestFiles: [
+      { path: "assets/intro.mp4", bytes: 48_200_000 },
+      { path: "src/dev/fixture.json", bytes: 1_310_000 },
+      { path: "pnpm-lock.yaml", bytes: 412_000 },
+    ],
+    largestFolders: [
+      { path: "assets", bytes: 61_000_000 },
+      { path: "src", bytes: 4_100_000 },
+      { path: "docs", bytes: 2_300_000 },
+    ],
+    unknown: bigDemo ? 212 : 0,
+    commitGraph: tidied,
+    fsmonitor: false,
+    scheduled,
+    untidy: !tidied,
+    clone: { remote: "origin", shallowSince: null, filter: bigDemo ? "blob:none" : null, singleBranch: null, folders: null },
+  };
+}
+let maintained = false;
+let maintenanceScheduled = false;
+
 function fakeCommitDiff(hash: string, path: string) {
   type Detail = { parents: string[]; files: { status: string; path: string; lines: { added: number; deleted: number } }[] };
   // A stash (not in the fixture): a few added lines.
@@ -127,7 +172,7 @@ function fakeCommitDiff(hash: string, path: string) {
   const hunks = lines.length
     ? [{ id: "h0", header: `@@ -${start || 0},${del + (start ? 3 : 0)} +${start || 1},${add + (start ? 3 : 0)} @@`, oldStart: start, oldCount: del, newStart: start || 1, newCount: add, lines }]
     : [];
-  return { path, section: { hunks, binary: false }, tooLarge: false, text: true, firstParent: d.parents.length > 1 ? d.parents[0] : null };
+  return { path, section: { hunks, binary: false, moreLines: 0 }, text: true, firstParent: d.parents.length > 1 ? d.parents[0] : null };
 }
 
 type MockStash = { hash: string; name: string; message: string; branch: string | null; time: number };
@@ -730,6 +775,19 @@ export function installMockIpc() {
         return null;
       case "clone_state":
         return { ...mockClone };
+      case "repo_health":
+        await sleep(300);
+        return mockHealth(maintenanceScheduled, maintained);
+      case "run_maintenance":
+        await sleep(900);
+        maintained = true;
+        return {
+          before: [{ read: "status", ms: 84 }, { read: "history", ms: 1420 }, { read: "branches", ms: 1810 }],
+          after: [{ read: "status", ms: 80 }, { read: "history", ms: 118 }, { read: "branches", ms: 52 }],
+        };
+      case "schedule_maintenance":
+        maintenanceScheduled = a.on as boolean;
+        return null;
       case "clone_size":
         await sleep(300);
         return { full: 1_480_000_000, local: 212_000_000 };
@@ -830,9 +888,19 @@ export function installMockIpc() {
               { status: "A", path: "notes/footer-idea.md", oldPath: null, lines: { added: 4, deleted: 0, binary: false } },
             ],
           };
-        return detailWithLines(a.hash as string);
+        if (bigDemo && a.hash === fixture.branches.headHash) {
+          if (a.download) {
+            await sleep(600);
+            bigDownloaded = true;
+          }
+          const lines = bigDownloaded ? { added: 12, deleted: 3, binary: false, capped: false } : null;
+          const files = BIG_FILES.map((path) => ({ status: "M", path, oldPath: null, lines }));
+          return { ...detailWithLines(a.hash as string), files, missing: bigDownloaded ? 0 : 9874 };
+        }
+        return { ...detailWithLines(a.hash as string), missing: 0 };
       }
       case "commit_file_diff":
+        if (bigDemo) return { path: a.path, section: bigSection(a.lines as number | undefined), text: true, firstParent: null };
         return fakeCommitDiff(a.hash as string, a.path as string);
       case "cleanup_candidates":
         // The first one is merged into its parent branch only.
@@ -851,14 +919,21 @@ export function installMockIpc() {
         return false;
       case "watch_repo":
         watched = a.repo;
-        return null;
+        return "everything";
       case "unwatch_repo":
         watched = null;
         return null;
       case "working_status":
         return statusWithLines();
-      case "file_diff":
-        return (fixture.diffs as Record<string, unknown>)[a.path as string];
+      case "file_diff": {
+        const d = (fixture.diffs as unknown as Record<string, { staged: object; unstaged: object }>)[a.path as string];
+        const whole = { ...d, askFirst: null, staged: { ...d.staged, moreLines: 0 }, unstaged: { ...d.unstaged, moreLines: 0 } };
+        if (!bigDemo) return whole;
+        // New files wait to be asked for; the others are long.
+        const none = { hunks: [], binary: false, moreLines: 0 };
+        if (a.untracked && !a.big) return { ...whole, staged: none, unstaged: none, askFirst: 12_400_000, lineStaging: false };
+        return { ...whole, staged: none, unstaged: bigSection(a.lines as number | undefined), lineStaging: true };
+      }
       case "stage_files":
       case "unstage_files":
         console.info(cmd, a);
@@ -1008,6 +1083,7 @@ export function installMockIpc() {
           throw "Stage some changes first.";
         return planMessage([...stagedNow.entries()].some(([p, s]) => s === "all" && /helper\.ts$/.test(p)) ? HELPER_UNITS : ["u-readme"]);
       case "commit_plan": {
+        if (bigDemo && !a.download) throw "not-downloaded: 37";
         // Footer formatting builds on the unpushed work on main, the search helper on the open
         // child projects-search; removing the readme goes to a branch of its own.
         const o = a.options as { message?: string; noBranching?: boolean; protected?: boolean; startFrom?: string | null; oneCommit?: boolean };

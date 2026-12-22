@@ -50,7 +50,8 @@ export const syncApi = {
    * The window shows this repository: `state-changed` events follow whenever the app or something
    * else changed it. Fails when its files cannot be watched; the app's own changes still count.
    */
-  watchRepo: (repo: string) => invoke<void>("watch_repo", { repo }),
+  /** Says what is watched: without the files, the window looks at them on focus. */
+  watchRepo: (repo: string) => invoke<"everything" | "gitOnly">("watch_repo", { repo }),
   unwatchRepo: () => invoke<void>("unwatch_repo"),
   /** Asks git about every part now. */
   lookAgain: (repo: string) => invoke<Looked>("look_again", { repo }),
