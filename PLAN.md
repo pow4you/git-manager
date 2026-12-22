@@ -98,7 +98,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M42 | Previews before risky actions: rebase, push and commit receipts | done | M41 |
 | M43 | Graph and sidebar leftovers, focus graph | done on branch M43, not merged | |
 | M44 | Big repositories and big diffs | done on branch M44, not merged | |
-| M45 | Forge and release leftovers | proposed | |
+| M45 | Forge and release leftovers | done on branch M45, not merged | |
 | M46 | Commit engine leftovers | proposed | M40 |
 | M47 | The analysis cycle: static and dynamic | proposed | M46 |
 | M48 | Recovery timeline | proposed | M41 |
@@ -1066,12 +1066,14 @@ Built 2026-12-22 on branch `M44`:
 
 ### M45: forge and release leftovers
 
-1. One GraphQL query for open pull requests with `statusCheckRollup`, in place of a check-runs call per PR (M25, M26).
-2. Publish to GitLab, and GitLab authors' pictures in the graph (M25).
-3. Edit release notes after saving (M26).
-4. Drop files onto the release dialogs: the window's folder-drop overlay leaves files to an open dialog (M35).
-5. A release workflow for Git Manager itself (tauri-action: Windows, macOS and Linux, uploading into the draft for the tag). It is the first real test of M35's draft-then-tag order, and builds the installers from Not scheduled. Settings › Updates (M38) already looks for these releases.
-6. Reviewers suggested from CODEOWNERS in Create pull request (R4).
+1. One GraphQL query for open pull requests with `statusCheckRollup`, in place of a check-runs call per PR (M25, M26). **Done 2026-12-22**: `github::overview` asks for the default branch, the open requests and their checks at once; when GitHub does not answer it, the calls per request are used as before.
+2. Publish to GitLab, and GitLab authors' pictures in the graph (M25). **Done 2026-12-22**: the Publish dialog offers the accounts of every host, with a GitLab account's groups as owners. Authors come from GitLab's GraphQL, 10 commits per query, because it refuses larger ones.
+3. Edit release notes after saving (M26). **Done 2026-12-22**: "Edit title and notes" in every release's menu, drafts and published ones, read from the forge when the dialog opens.
+4. Drop files onto the release dialogs: the window's folder-drop overlay leaves files to an open dialog (M35). **Done 2026-12-22**: files go to the dialog on top when it takes them (New release, Attach files); under any other dialog a drop does nothing.
+5. A release workflow for Git Manager itself (tauri-action: Windows, macOS and Linux, uploading into the draft for the tag). It is the first real test of M35's draft-then-tag order, and builds the installers from Not scheduled. Settings › Updates (M38) already looks for these releases. **Written 2026-12-22, not run yet**: `.github/workflows/release.yml`, see [docs/development.md](docs/development.md#releases). It first runs when a version tag is pushed.
+6. Reviewers suggested from CODEOWNERS in Create pull request (R4). **Done 2026-12-22**: GitHub's and GitLab's files, with how many of the changed files each person or team owns. Nobody is ticked at first, because asking notifies them.
+
+Checked with tests against stub servers and in the mock UI; the GitHub query against GitHub's published schema, the GitLab author query on a public project. Not yet tried: a signed-in GitLab account, files dropped on the built app, and the workflow, including first builds on macOS and Linux.
 
 ### M46: commit engine leftovers
 

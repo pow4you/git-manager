@@ -19,9 +19,6 @@ use crate::core::store::{Db, Problem};
 use crate::services::forge::{self, auth::credential_key};
 use sign_in::valid_login;
 
-/// The git config key that names the github.com account for https remotes (GCM reads it).
-pub const CREDENTIAL_KEY: &str = "credential.https://github.com.username";
-
 /// The host of profiles saved before GitLab support.
 fn github_com() -> String {
     "github.com".into()

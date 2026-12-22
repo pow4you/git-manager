@@ -1,5 +1,5 @@
 //! Releases: the list, release notes drafted from the commits since the previous tag, and
-//! creating, publishing and deleting a release.
+//! creating, publishing, editing and deleting a release.
 //!
 //! GitHub keeps a new release as a draft until it is published. GitLab has no drafts: a release
 //! is public the moment it is created, so the dialog asks before it does that.
@@ -235,6 +235,67 @@ pub fn create(ctx: &RepoCtx, new: &NewRelease, progress: &mut dyn FnMut(UploadPr
             })?;
             gitlab::create_release(&client, &fr, new, name, &links)
         }
+    }
+}
+
+/// A release's title and notes, read from the forge when they are about to be edited.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseText {
+    /// Its title; the tag when it has none.
+    pub name: String,
+    /// The notes (Markdown).
+    pub notes: String,
+    /// Marked as a pre-release (GitHub only).
+    pub prerelease: bool,
+}
+
+impl ReleaseText {
+    /// The text of a release whose notes are `notes`. GitHub's site saves them with CRLF.
+    pub(super) fn new(r: Release, notes: Option<&str>) -> Self {
+        ReleaseText {
+            name: r.name,
+            notes: notes.unwrap_or("").replace("\r\n", "\n"),
+            prerelease: r.prerelease,
+        }
+    }
+}
+
+/// A release's new title and notes.
+#[derive(Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct EditRelease {
+    /// The release (GitHub's id; 0 on GitLab).
+    pub id: u64,
+    /// Its tag.
+    pub tag: String,
+    /// The title; empty gives it the tag's name.
+    pub name: String,
+    /// The notes (Markdown).
+    pub notes: String,
+    /// Mark it as a pre-release (GitHub).
+    pub prerelease: bool,
+}
+
+/// The title and notes a release has on the forge now.
+pub fn text(ctx: &RepoCtx, id: u64, tag: &str) -> Result<ReleaseText, String> {
+    let (fr, client) = connect(ctx)?;
+    match fr.kind {
+        Kind::Github => github::release_text(&client, &fr, id),
+        Kind::Gitlab => gitlab::release_text(&client, &fr, tag),
+    }
+}
+
+/// Change the title and notes of a release, a draft or a published one.
+pub fn edit(ctx: &RepoCtx, e: &EditRelease) -> Result<Release, String> {
+    let (fr, client) = connect(ctx)?;
+    let name = match e.name.trim() {
+        "" => e.tag.as_str(),
+        name => name,
+    };
+    match fr.kind {
+        Kind::Github => github::edit_release(&client, &fr, e, name),
+        Kind::Gitlab => gitlab::edit_release(&client, &fr, e, name),
     }
 }
 

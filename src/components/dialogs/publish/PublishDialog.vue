@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Box: publish a local repository: create it on GitHub, add it as a remote, push the current
-// branch. The form first (the account, with its avatar; owner, name, description, visibility),
+// Box: publish a local repository: create it on GitHub or GitLab, add it as a remote, push the
+// current branch. The form first (the account, with its avatar; owner, name, description, visibility),
 // then the confirmation: what will be created, visibility first (in red when public), and what
 // happens after. Submit continues to the confirmation, then creates the repository.
 import { ArrowLeftIcon, GlobeIcon } from "@lucide/vue";
@@ -30,16 +30,16 @@ const p = providePublish(props.request);
       <template v-if="!p.confirming">
         <DialogField :label="t('dialogs.publish.account')">
           <span class="flex items-center gap-8">
-            <AvatarImg :login="p.account" :size="1.25" />
-            <DialogSelect v-model="p.account" class="flex-1" :disabled="p.busy || !p.accounts.length">
-              <SelectOption v-for="a in p.accounts" :key="a" :value="a">{{ a }}</SelectOption>
+            <AvatarImg :login="p.account?.login" :host="p.account?.host" :size="1.25" />
+            <DialogSelect v-model="p.key" class="flex-1" :disabled="p.busy || !p.accounts.length">
+              <SelectOption v-for="a in p.accounts" :key="a.key" :value="a.key">{{ t("dialogs.publish.accountOn", { ...a }) }}</SelectOption>
             </DialogSelect>
           </span>
         </DialogField>
         <DialogField :label="t('dialogs.publish.owner')">
           <DialogSelect v-model="p.owner" :disabled="p.busy || !p.info">
             <SelectOption v-for="o in p.info?.owners ?? []" :key="o" :value="o">
-              {{ o === p.account ? t("dialogs.publish.you", { owner: o }) : o }}
+              {{ o === p.account?.login ? t("dialogs.publish.you", { owner: o }) : o }}
             </SelectOption>
           </DialogSelect>
         </DialogField>
@@ -65,9 +65,9 @@ const p = providePublish(props.request);
         </WarningNote>
         <p>{{ t("dialogs.publish.then", { remote: p.info?.remote ?? "", branch: p.info?.branch ?? "" }) }}</p>
       </template>
-      <CommandLine v-if="p.info">
-        POST {{ p.owner === p.account ? "/user/repos" : `/orgs/${p.owner}/repos` }}, git remote add {{ p.info.remote }}, git
-        config --local credential.https://github.com.username {{ p.account }}, git push --set-upstream {{ p.info.remote }}
+      <CommandLine v-if="p.info && p.account">
+        {{ p.apiCall }}, git remote add {{ p.info.remote }}, git config --local credential.https://{{ p.account.host }}.username
+        {{ p.account.login }}, git push --set-upstream {{ p.info.remote }}
         {{ p.info.branch }}
       </CommandLine>
     </form>

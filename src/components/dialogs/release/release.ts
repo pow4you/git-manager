@@ -47,7 +47,7 @@ function create(request: DialogRequest<"release">) {
   const busy = ref(false);
   const error = ref<string | null>(null);
   /** Files to attach once the draft is saved (GitHub). A new release has none yet. */
-  const files = provideFilesForm(createFilesForm(tag, () => []));
+  const files = provideFilesForm(createFilesForm(request, tag, () => []));
   /** The draft was saved but its files failed: saving again would make a second one. */
   const saved = ref(false);
 

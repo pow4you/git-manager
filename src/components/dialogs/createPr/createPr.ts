@@ -28,6 +28,12 @@ function create(request: DialogRequest<"createPr">) {
   const title = ref(kept.saved?.title ?? "");
   const body = ref(kept.saved?.body ?? "");
   const asDraft = ref(false);
+  /** Whom to ask for a review, among those CODEOWNERS names. Nobody unless picked: they are told. */
+  const picked = ref<string[]>([]);
+  const suggested = computed(() => draft.value?.reviewers ?? []);
+  function pick(name: string, yes: boolean) {
+    picked.value = yes ? [...picked.value, name] : picked.value.filter((n) => n !== name);
+  }
   /** Push the commits the remote lacks first; asked when the branch is there but behind. */
   const push = ref(true);
   /** The title or description was edited: a new base keeps them. */
@@ -94,7 +100,8 @@ function create(request: DialogRequest<"createPr">) {
         await forge.pushBranch(branch);
       }
       step.value = t("dialogs.createPr.opening", { ...forge.words });
-      await forge.createPr(branch, base.value, title.value, body.value, asDraft.value, () => {
+      const reviewers = suggested.value.map((r) => r.name).filter((n) => picked.value.includes(n));
+      await forge.createPr(branch, base.value, { title: title.value, body: body.value, draft: asDraft.value, reviewers }, () => {
         kept.used();
         close();
       });
@@ -116,6 +123,9 @@ function create(request: DialogRequest<"createPr">) {
     title,
     body,
     asDraft,
+    picked,
+    suggested,
+    pick,
     push,
     canSkipPush,
     touched,

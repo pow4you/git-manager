@@ -140,7 +140,7 @@ function drag(e: PointerEvent) {
       </span>
     </div>
     <div class="flex-none w-[var(--col-author)] px-8 flex items-center gap-5 min-w-0 text-muted" :title="row.email">
-      <AvatarImg v-if="row.author" :login="forge.loginOf(row.email)" :label="row.author" :size="1" />
+      <AvatarImg v-if="row.author" v-bind="forge.pictureOf(row.email)" :label="row.author" :size="1" />
       <span class="truncate">{{ row.author }}</span>
     </div>
     <div v-if="!isWorkTree && !row.stash" class="flex-none w-[var(--col-sha)] px-8 overflow-hidden font-mono text-12 whitespace-nowrap text-muted">
