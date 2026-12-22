@@ -19,7 +19,7 @@
     "part": "Commit part with {n} file | Commit part with {n} files",
     "partTo": "Commit part with {n} file to {branch} | Commit part with {n} files to {branch}",
     "title": "Commit what is staged as one commit",
-    "nothingStaged": "Stage changes to commit them, or use Suggest split",
+    "nothingStaged": "Stage changes to commit them, or use \"{button}\" below",
     "later": "Later",
     "laterTitle": "Commit what is staged now at a later time"
   },

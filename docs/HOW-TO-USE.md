@@ -101,7 +101,7 @@ When some matches are older than the loaded history, the bar shows "N older": cl
 
 ![The Changes view](images/changes.png)
 
-1. **Changed files.** Tick a file or a folder to stage it; the numbers are lines added and removed, the letter is the status. **Suggest stage** above the list stages only the changes that belong in the next commit (the first commit Suggest split would make, down to single lines) in place of what is staged, and suggests its message. Commit it, then click again for the next one.
+1. **Changed files.** Tick a file or a folder to stage it; the numbers are lines added and removed, the letter is the status. **Suggest stage** above the list stages only the changes that belong in the next commit (the first commit the split button would make, down to single lines) in place of what is staged. Commit it, then click again for the next one.
 2. **The split button** (below Commit, after "or") says what it would do, for example "Commit as 3 commits on 2 branches..."; hover it for why. It cuts the changes (what is staged, or every uncommitted change when nothing is) into blocks, groups them into commits that each build on the ones before, gives each commit the branch it belongs on (see [Parent branches](#parent-branches-epics-features-and-deeper)), and opens [the review](#reviewing-the-commits). Nothing is written until you confirm.
 3. **Hunk checkbox.** Stages or unstages the whole hunk.
 4. **Line checkbox.** Click a line, or drag over several, to stage only those lines.
@@ -170,7 +170,7 @@ The menu also has Switch to, Pull (fast-forward, rebase or merge, on the checked
 Any local branch can sit under a parent branch, to any depth: an epic with a feature branch per story, and branches under those. The sidebar shows children indented under their parent, like folders; the arrow folds a parent away. The parent is stored in the repository's git config (`branch.<name>.gm-parent`), so renaming a branch keeps it.
 
 1. **Make the structure.** "New child branch..." on a branch, the Parent field in New branch, or "Put under a parent branch..." for one that exists. No commits move.
-2. **Commit.** Commit and Suggest split work out which branch each commit belongs on. A change builds on a commit when it uses a name the commit adds, edits what it changed, or touches the lines next to its edits. Names come from the code's syntax tree, so a name in a string or a comment links nothing.
+2. **Commit.** Commit and the split button work out which branch each commit belongs on. A change builds on a commit when it uses a name the commit adds, edits what it changed, or touches the lines next to its edits. Names come from the code's syntax tree, so a name in a string or a comment links nothing.
    - It builds on an open child branch (or a sibling under the same parent): it goes there.
    - It builds on the branch's own commits (since its parent, or since the default branch; on the default branch, the unpushed ones): it stays.
    - It builds on nothing, and the branch has no commits or children yet: it stays, as the branch's first story.

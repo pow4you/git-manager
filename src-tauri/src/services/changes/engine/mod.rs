@@ -326,7 +326,7 @@ pub fn propose(ctx: &RepoCtx, opts: &Options) -> Result<Plan, String> {
     let edges = evidence::edges(&ch);
     let split = if opts.one_commit {
         if !ch.staged {
-            return Err("Nothing is staged. Stage the changes to commit, or use Suggest split.".into());
+            return Err("Nothing is staged. Stage the changes to commit, or split all changes into commits.".into());
         }
         let n = ch.blocks.len();
         split::Split {

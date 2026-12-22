@@ -145,7 +145,6 @@
     "applyCmd": "git stash apply {name} (keeps the stash)",
     "pop": "Pop",
     "popCmd": "git stash pop {name} (apply, then remove the stash)",
-    "drop": "Drop",
     "applyHint": "Apply the stash and keep it: staged changes come back staged",
     "popHint": "Apply the stash, then remove it",
     "dropHint": "Delete the stash",
