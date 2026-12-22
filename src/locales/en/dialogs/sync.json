@@ -7,9 +7,19 @@
   "theirs": "{other} has {n} commit that {branch} does not | {other} has {n} commits that {branch} does not",
   "theirsOnly": "{theirs}.",
   "both": "{theirs}, and {branch} has {n} commit of its own. | {theirs}, and {branch} has {n} commits of its own.",
-  "conflicts": "Conflicts expected in {n} file. Either way stops: resolve them in {ide}, then Continue or Abort. | Conflicts expected in {n} files. Either way stops: resolve them in {ide}, then Continue or Abort.",
+  "conflicts": "Conflicts expected in {n} file: resolve them in {ide}, then Continue or Abort. | Conflicts expected in {n} files: resolve them in {ide}, then Continue or Abort.",
   "merge": "Merge",
   "mergeExplained": "Adds a merge commit that brings in {other}. Nothing is rewritten.",
   "rebase": "Rebase",
-  "rebaseExplained": "Replays {branch}'s {n} commit onto {other} as a new commit. If it was pushed, pushing again needs a force push, which this app never does. | Replays {branch}'s {n} commits onto {other} as new commits. If they were pushed, pushing again needs a force push, which this app never does."
+  "rebaseExplained": "Replays {branch}'s {n} commit onto {other} as a new commit. | Replays {branch}'s {n} commits onto {other} as new commits.",
+  "rebaseForward": "{branch} has no commits of its own, so it only moves forward to {other}. Nothing is rewritten.",
+  "reading": "Reading what a rebase rewrites",
+  "checking": "Checking for conflicts",
+  "stops": "\"{subject}\" will stop on a conflict in {n} file: resolve it in {ide}, then Continue. Later commits are not checked. | \"{subject}\" will stop on conflicts in {n} files: resolve them in {ide}, then Continue. Later commits are not checked.",
+  "only": "Only on {branch} ({n})",
+  "same": "on both sides",
+  "sameTitle": "The other side has a commit with the same change; a rebase leaves it out",
+  "force": "Force push",
+  "forceTitle": "Shows what goes out and what leaves the remote first",
+  "forceExplained": "Makes {other} the same as {branch}: {n} commit leaves {other}. Use it right after rewriting commits you had pushed, not when someone else added to it. | Makes {other} the same as {branch}: {n} commits leave {other}. Use it right after rewriting commits you had pushed, not when someone else added to it."
 }

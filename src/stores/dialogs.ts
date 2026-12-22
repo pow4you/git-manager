@@ -48,7 +48,8 @@ export interface DialogPayloads {
     | { mode: "rename"; from: string };
   parent: { branch: string };
   commitTarget: { mode: "move" | "copy"; hash: string; subject: string };
-  sync: { mode: "pull" | "update"; info: Divergence; bases?: string[] };
+  /** `how`: only that way is offered, since it was asked for. */
+  sync: { mode: "pull" | "update"; info: Divergence; bases?: string[]; how?: "rebase" };
   /** `force`: replaces the upstream, from the Pull dialog. */
   push: { branch: string; force?: boolean };
   /** What is off about a commit, before it is made. */

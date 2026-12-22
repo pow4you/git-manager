@@ -4366,3 +4366,134 @@ fn release_files_are_checked_against_the_tag() {
     assert!(!forge::releases::check_files(&f.ctx(), "v2.0", &paths).unwrap().head_is_tag);
     assert!(forge::releases::check_files(&f.ctx(), "v2.0", &[f.root.to_string_lossy().into_owned()]).is_err());
 }
+
+/// The receipt before a rebase (M42) names what is rewritten and what keeps the old commits, and
+/// the comparison afterwards shows only what really changed.
+#[test]
+fn a_rebase_says_what_it_rewrites_and_what_changed() {
+    use crate::services::rewrite::receipt::Fate;
+    use crate::services::rewrite::{patches, patches::Change};
+    use crate::services::sync;
+    let f = topic_fixture();
+    let ctx = f.ctx();
+    // `one` is on a remote, `child` builds on `two`, and main gets the same patch as `three`.
+    sh(&f.work, &["push", "-q", "origin", "topic~2:refs/heads/topic"]);
+    sh(&f.work, &["branch", "child", "topic~1"]);
+    sh(&f.work, &["switch", "-q", "main"]);
+    commit(&f.work, "main-only.txt", "main only");
+    sh(&f.work, &["cherry-pick", "topic"]);
+    sh(&f.work, &["switch", "-q", "topic"]);
+    let refs = sh(&f.work, &["for-each-ref"]);
+
+    let r = sync::rebase_receipt(&ctx, "main").unwrap();
+    let fates: Vec<_> = r.commits.iter().map(|c| (c.subject.as_str(), c.fate)).collect();
+    assert_eq!(fates, [("one", Fate::Rewritten), ("two", Fate::Rewritten), ("three", Fate::Present)]);
+    assert_eq!((r.branch.as_str(), r.onto, r.pushed), ("topic", tip(&f, "main"), 1));
+    assert_eq!(r.left_behind, ["child"]);
+    assert_eq!(sync::check_rebase(&ctx, "main").unwrap(), None);
+    assert_eq!(sh(&f.work, &["for-each-ref"]), refs);
+
+    // The user's own setting would move `child` along, which Undo could not take back.
+    sh(&f.work, &["config", "rebase.updateRefs", "true"]);
+    let child = tip(&f, "child");
+    sync::update_from(&ctx, "main", "rebase").unwrap();
+    assert_eq!(tip(&f, "child"), child);
+    let c = patches::changes(&ctx).unwrap();
+    let got: Vec<_> = c.pairs.iter().map(|p| (p.subject.as_str(), p.change)).collect();
+    assert_eq!(got, [("one", Change::Same), ("two", Change::Same), ("three", Change::Gone)]);
+    assert_eq!(c.pairs[1].new.as_deref(), Some(tip(&f, "topic").as_str()));
+
+    // Undo leaves nothing to compare; Redo brings it back.
+    undo::undo_last(&ctx).unwrap();
+    assert!(patches::changes(&ctx).is_err());
+    undo::redo_last(&ctx).unwrap();
+    assert_eq!(patches::changes(&ctx).unwrap().pairs, c.pairs);
+    // An operation that rewrites nothing has nothing to compare.
+    crate::services::rewrite::commits::create_branch(&ctx, "fresh", "main", false).unwrap();
+    assert!(patches::changes(&ctx).is_err());
+}
+
+/// Where a rebase stops is not where a merge conflicts: the later commit that goes back to the
+/// other side's line merges cleanly, but the first one stops.
+#[test]
+fn the_rebase_check_names_the_commit_it_stops_on() {
+    use crate::services::rewrite::{patches, patches::Change, reshape};
+    use crate::services::sync;
+    let (f, a, _) = precheck_repo();
+    let ctx = f.ctx();
+    let stop = sync::check_rebase(&ctx, "other").unwrap().unwrap();
+    assert_eq!((stop.hash.as_str(), stop.files.as_slice()), (a.as_str(), &["f.txt".to_string()][..]));
+    let before = tip(&f, "topic");
+    sync::update_from(&ctx, "other", "rebase").unwrap();
+    assert_eq!(reshape::state(&ctx).unwrap().conflicted, ["f.txt"]);
+    reshape::abort_op(&ctx).unwrap();
+    assert_eq!(tip(&f, "topic"), before);
+    assert_eq!(reshape::state(&ctx).unwrap().rewrote, None, "an aborted rebase rewrote nothing");
+
+    // Resolved by hand: the comparison shows that the patch is another one now.
+    sync::update_from(&ctx, "other", "rebase").unwrap();
+    for text in ["mine\n", "both\n"] {
+        if reshape::state(&ctx).unwrap().kind == "none" {
+            break;
+        }
+        std::fs::write(f.work.join("f.txt"), text).unwrap();
+        sh(&f.work, &["add", "f.txt"]);
+        reshape::continue_op(&ctx).unwrap();
+    }
+    let s = reshape::state(&ctx).unwrap();
+    assert_eq!(s.kind, "none");
+    assert!(s.rewrote.is_some());
+    let pairs = patches::changes(&ctx).unwrap().pairs;
+    assert!(pairs.iter().any(|p| p.change != Change::Same), "{pairs:?}");
+}
+
+#[test]
+fn a_reshape_receipt_leaves_out_what_stays() {
+    use crate::services::rewrite::receipt::{self, Fate};
+    use crate::services::rewrite::{patches, patches::Change, reshape};
+    let f = topic_fixture();
+    let ctx = f.ctx();
+    let hashes: Vec<String> = ["topic~2", "topic~1", "topic"].iter().map(|r| rev_of(&f, r)).collect();
+    let base = rev_of(&f, "topic~3");
+    let fates = |steps: &[reshape::Step]| {
+        let r = receipt::reshape(&ctx, &base, steps).unwrap();
+        (r.kept, r.onto, r.commits.iter().map(|c| c.fate).collect::<Vec<_>>())
+    };
+    let [one, two, three] = [&hashes[0], &hashes[1], &hashes[2]];
+    assert_eq!(
+        fates(&[st(one, "pick", None), st(three, "pick", None), st(two, "pick", None)]),
+        (1, one.clone(), vec![Fate::Rewritten, Fate::Rewritten])
+    );
+    // The commit a later one is squashed into changes as well.
+    let squash = [st(one, "pick", None), st(two, "pick", None), st(three, "squash", None)];
+    assert_eq!(fates(&squash), (1, one.clone(), vec![Fate::Rewritten, Fate::Squashed]));
+    let drop = [st(one, "pick", None), st(two, "pick", None), st(three, "drop", None)];
+    assert_eq!(fates(&drop), (2, two.clone(), vec![Fate::Dropped]));
+
+    reshape::apply(&ctx, "topic", &base, &squash, "Reshape topic").unwrap();
+    let pairs = patches::changes(&ctx).unwrap().pairs;
+    let got: Vec<_> = pairs.iter().map(|p| p.change).collect();
+    assert_eq!(got, [Change::Same, Change::Changed, Change::Gone], "{pairs:?}");
+    assert!(pairs[1].diff.lines().any(|l| l.starts_with('+') && l.contains("three")), "{pairs:?}");
+}
+
+#[test]
+fn a_resplit_is_compared_with_every_new_branch() {
+    use crate::services::rewrite::{patches, patches::Change};
+    let f = topic_fixture();
+    let ctx = f.ctx();
+    let source = resplit::load(&ctx, "topic", Some("main")).unwrap();
+    let group = |name: &str, commits: &[usize]| resplit::Group {
+        name: name.into(),
+        commits: commits.iter().map(|i| source.commits[*i].hash.clone()).collect(),
+    };
+    let groups = [group("feat/a", &[0]), group("feat/b", &[2])];
+    let finish = resplit::Finish { delete_source: false, merge_into: None, move_off: false, into_children: false };
+    resplit::create(&ctx, "topic", "main", &source.base, &groups, &finish).unwrap();
+    let pairs = patches::changes(&ctx).unwrap().pairs;
+    let got: Vec<_> = pairs.iter().map(|p| (p.subject.as_str(), p.change, p.branch.as_deref())).collect();
+    assert_eq!(
+        got,
+        [("one", Change::Same, Some("feat/a")), ("two", Change::Gone, None), ("three", Change::Same, Some("feat/b"))]
+    );
+}

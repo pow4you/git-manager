@@ -1088,6 +1088,17 @@ export function installMockIpc() {
         return { branch: "main", other: "origin/main", ahead: 1, behind: 2, conflicts: ["src/search.ts"] };
       case "update_check":
         return { branch: "main", other: a.base, ahead: 3, behind: 4, conflicts: [] };
+      case "divergence_story": {
+        await sleep(300);
+        const now = Math.floor(Date.now() / 1000);
+        const [x, y, z] = mixedCommits();
+        const side = (c: Row, author: string, days: number, same = false) => ({ hash: c.hash, subject: c.subject, author, time: now - days * 86_400, same });
+        const theirs = [
+          { hash: "b7c1d2e3", subject: "Search: ignore accents", author: "Sam", time: now - 7200, same: false },
+          { hash: "c8d2e3f4", subject: z.subject, author: "Sam", time: now - 90_000, same: true },
+        ];
+        return a.base === "origin/main" ? { ours: [side(x, "Lea", 1)], theirs } : { ours: [side(z, "Lea", 1, true), side(y, "Lea", 2), side(x, "Lea", 3)], theirs };
+      }
       case "push_receipt": {
         await sleep(300);
         const list = mixedCommits().map((c) => ({ hash: c.hash, subject: c.subject, author: "Lea" }));
@@ -1150,6 +1161,44 @@ export function installMockIpc() {
       case "discard_changes":
         console.info(cmd, a);
         return { hash: "d15ca4d0", name: "stash@{0}", message: "Discarded (mock)", branch: "main", time: Math.floor(Date.now() / 1000) };
+      case "rebase_receipt": {
+        await sleep(400);
+        const commits = mixedCommits();
+        return {
+          branch: "main",
+          onto: commits[0].parents[0],
+          ontoSubject: "Tip of the other side",
+          kept: 0,
+          commits: commits.map((c, i) => ({ hash: c.hash, subject: c.subject, fate: i === 2 ? "present" : "rewritten" })),
+          pushed: a.base === "origin/main" ? 0 : 1,
+          leftBehind: ["prideflag-copy", "v0.3.0"],
+        };
+      }
+      case "check_rebase": {
+        await sleep(1200);
+        const c = mixedCommits()[1];
+        return a.base === "origin/main" ? { hash: c.hash, subject: c.subject, files: ["src/search.ts"] } : null;
+      }
+      case "reshape_receipt": {
+        const original = mixedCommits();
+        const steps = a.steps as { hash: string; action: string; message: string | null }[];
+        const at = steps.findIndex((s, i) => s.action !== "pick" || s.message || s.hash !== original[i].hash);
+        const kept = at < 0 ? steps.length : steps[at].action === "squash" ? Math.max(at - 1, 0) : at;
+        const fates: Record<string, string> = { drop: "dropped", squash: "squashed", split: "split" };
+        return {
+          branch: "mixed",
+          onto: original[0].parents[0],
+          ontoSubject: "",
+          kept,
+          commits: steps.slice(kept).map((s) => ({
+            hash: s.hash,
+            subject: original.find((c) => c.hash === s.hash)?.subject ?? "",
+            fate: fates[s.action] ?? "rewritten",
+          })),
+          pushed: 0,
+          leftBehind: ["prideflag-copy"],
+        };
+      }
       case "patch_changes": {
         await sleep(300);
         const [one, two, three] = mixedCommits();

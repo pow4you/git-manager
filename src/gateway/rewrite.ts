@@ -34,6 +34,26 @@ export interface StepConflict {
   files: string[];
 }
 
+/** What a rebase does to one commit; see `Fate` in the backend's `receipt.rs`. */
+export type Fate = "rewritten" | "squashed" | "split" | "dropped" | "present" | "merge";
+
+/** What a rebase or reshape would rewrite, before it runs (M42). */
+export interface Receipt {
+  /** The checked-out branch, the only ref that moves. */
+  branch: string;
+  /** The commit the new ones go on top of. */
+  onto: string;
+  ontoSubject: string;
+  /** Commits that stay as they are. */
+  kept: number;
+  /** The others, oldest first. */
+  commits: { hash: string; subject: string; fate: Fate }[];
+  /** How many of `commits` are on a remote. */
+  pushed: number;
+  /** Other local branches and tags that keep the old commits. */
+  leftBehind: string[];
+}
+
 /** Another branch that changes files the checked-out one changes too. */
 export interface Overlap {
   branch: string;
@@ -184,6 +204,7 @@ export const rewriteApi = {
   checkRevert: (repo: string, hash: string) => invoke<string[]>("check_revert", { repo, hash }),
   checkReshape: (repo: string, base: string, steps: Step[]) =>
     invoke<StepConflict | null>("check_reshape", { repo, base, steps }),
+  reshapeReceipt: (repo: string, base: string, steps: Step[]) => invoke<Receipt>("reshape_receipt", { repo, base, steps }),
   /** The newest operation's old and new commits, with what changed in each patch. */
   patchChanges: (repo: string) => invoke<PatchChanges>("patch_changes", { repo }),
   revertCommit: (repo: string, hash: string) => invoke<OperationState>("revert_commit", { repo, hash }),

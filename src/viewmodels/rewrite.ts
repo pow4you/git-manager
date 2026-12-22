@@ -344,6 +344,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     mergeBranch: pass("mergeBranch"),
     loadReshape: pass("reshapeLoad"),
     checkReshape: pass("checkReshape"),
+    reshapeReceipt: pass("reshapeReceipt"),
     patchChanges: pass("patchChanges"),
     applyReshape: pass("reshapeApply"),
     loadRedate: pass("redateLoad"),

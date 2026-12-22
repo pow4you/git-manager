@@ -8,6 +8,7 @@
 
 pub mod autosync;
 pub mod look;
+pub mod story;
 pub mod watch;
 
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use crate::core::refs;
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::saved::Read;
+use crate::services::rewrite::receipt::{self, Receipt};
+use crate::services::rewrite::precheck::{self, StepConflict};
 use crate::services::rewrite::reshape::{finish_step, track_onto};
 use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
 use crate::services::rewrite::resplit::merge_trees;
@@ -234,6 +237,21 @@ pub fn update_check(ctx: &RepoCtx, base: &str) -> Result<Divergence, String> {
     let branch = current_branch(ctx)?;
     let r = base_ref(ctx, base)?;
     divergence(ctx, &branch, base, &r)
+}
+
+/// The commits only the checked-out branch has and only `base` has.
+pub fn story(ctx: &RepoCtx, base: &str) -> Result<story::Story, String> {
+    story::between(ctx, &base_ref(ctx, base)?)
+}
+
+/// What rebasing the checked-out branch onto `base` (`origin/main`, or its upstream) would rewrite.
+pub fn rebase_receipt(ctx: &RepoCtx, base: &str) -> Result<Receipt, String> {
+    receipt::rebase(ctx, &base_ref(ctx, base)?)
+}
+
+/// The first commit rebasing onto `base` would stop on, if any. One merge per commit.
+pub fn check_rebase(ctx: &RepoCtx, base: &str) -> Result<Option<StepConflict>, String> {
+    precheck::rebase(ctx, &base_ref(ctx, base)?)
 }
 
 /// Brings `base` into the checked-out branch: a merge commit, or a rebase onto it.

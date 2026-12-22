@@ -91,7 +91,7 @@
   "reset": {
     "title": "Reset {branch} to {hash}?",
     "message": "{branch} moves back to \"{subject}\". Later commits leave the branch; their changes become uncommitted, so nothing is lost.",
-    "warning": "If they were pushed, pushing again needs a force push, which this app never does.",
+    "warning": "If they were pushed, pushing again needs a force push, which Pull then offers.",
     "theBranch": "the branch",
     "confirm": "Reset {branch}",
     "soft": "{branch} moves back to \"{subject}\". Later commits leave the branch; their changes stay staged.",

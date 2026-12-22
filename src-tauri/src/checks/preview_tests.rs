@@ -1,4 +1,5 @@
-//! The previews of M42 against real repositories: the push receipt, the commit receipt, the conflict radar and discarding.
+//! The previews of M42 against real repositories: the divergence story and the force push it
+//! offers, the push and commit receipts, the conflict radar, and discarding.
 
 use crate::checks::test_git::sh;
 use crate::commands::testing::TestRepo;
@@ -29,6 +30,45 @@ fn someone_pushes(r: &TestRepo, file: &str, message: &str) {
 
 fn subjects(list: &[outgoing::OutCommit]) -> Vec<&str> {
     list.iter().map(|c| c.subject.as_str()).collect()
+}
+
+#[test]
+fn both_sides_are_told_apart_and_a_force_push_insists_on_what_was_shown() {
+    let r = TestRepo::new("story").with_origin();
+    someone_pushes(&r, "same.txt", "same work");
+    someone_pushes(&r, "theirs.txt", "theirs");
+    r.commit("same.txt", "same work", "same work");
+    r.commit("ours.txt", "ours", "ours");
+    let ctx = ctx(&r);
+    let d = sync::pull_check(&ctx).unwrap();
+    assert_eq!((d.ahead, d.behind), (2, 2));
+    let story = sync::story(&ctx, "origin/main").unwrap();
+    let of = |side: &[sync::story::SideCommit]| -> Vec<(String, bool)> {
+        side.iter().map(|c| (c.subject.clone(), c.same)).collect()
+    };
+    assert_eq!(of(&story.ours), [("ours".into(), false), ("same work".into(), true)]);
+    assert_eq!(of(&story.theirs), [("theirs".into(), false), ("same work".into(), true)]);
+
+    let plan = outgoing::receipt(&ctx, "main", true).unwrap();
+    assert_eq!(subjects(&plan.commits), ["ours", "same work"]);
+    assert_eq!(subjects(&plan.theirs), ["theirs", "same work"]);
+    let seen = plan.lease.unwrap();
+    assert_eq!(seen, r.git(&["rev-parse", "origin/main"]));
+
+    // Someone pushes after the receipt was shown, and a fetch even brings that in: refused.
+    someone_pushes(&r, "late.txt", "late");
+    r.git(&["fetch", "-q"]);
+    let late = r.git(&["rev-parse", "origin/main"]);
+    let refused = outgoing::push(&ctx, "main", Some(&seen)).unwrap_err();
+    assert!(refused.contains("has changed since it was shown"), "{refused}");
+    assert_eq!(r.git(&["ls-remote", "origin", "refs/heads/main"]).split('\t').next(), Some(late.as_str()));
+
+    outgoing::push(&ctx, "main", Some(&late)).unwrap();
+    assert_eq!(r.git(&["rev-parse", "origin/main"]), r.git(&["rev-parse", "main"]));
+    let kept = archive::list(&ctx, 30);
+    assert_eq!((kept[0].name.as_str(), &kept[0].hash), ("origin/main-replaced", &late));
+    archive::restore(&ctx, &kept[0].ref_name).unwrap();
+    assert_eq!(r.git(&["rev-parse", "main-replaced"]), late);
 }
 
 #[test]

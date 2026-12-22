@@ -1,3 +1,23 @@
 {
+  "fate": {
+    "rewritten": "new commit",
+    "squashed": "squashed",
+    "split": "split",
+    "dropped": "dropped",
+    "present": "already there",
+    "merge": "merge, left out"
+  },
+  "fateTitle": {
+    "rewritten": "Comes back as a new commit with the same change",
+    "squashed": "Goes into the commit before it",
+    "split": "The rebase stops here, to commit it in parts",
+    "dropped": "Leaves the branch",
+    "present": "The other side has a commit with the same change, so it is left out",
+    "merge": "A rebase leaves merge commits out; the commits they brought in are replayed"
+  },
+  "rewrites": "Rewrites {n} commit. | Rewrites {n} commits.",
+  "keeps": "The {n} before stays as it is. | The {n} before stay as they are.",
+  "pushed": "{n} commit here is already on a remote. After the rebase, {branch} and the remote differ; Pull then offers a force push. | {n} commits here are already on a remote. After the rebase, {branch} and the remote differ; Pull then offers a force push.",
+  "leftBehind": "Only {branch} moves. {names} keeps the old commits. | Only {branch} moves. {names} keep the old commits.",
   "andMore": "{names} and {n} more"
 }

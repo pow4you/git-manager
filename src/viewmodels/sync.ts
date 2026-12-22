@@ -199,8 +199,11 @@ export const useSyncVM = defineStore("syncVM", () => {
 
   // ── Pull and update from ──
 
-  /** Fetch, then pull; asks how when both sides have new commits. */
-  async function pull() {
+  /**
+   * Fetch, then pull; asks how when both sides have new commits. `how`: a rebase shows what it
+   * would do first, a merge only asks when it would conflict.
+   */
+  async function pull(how?: "merge" | "rebase") {
     const current = repos.current;
     if (!current) return;
     const rewrite = useRewriteVM();
@@ -217,9 +220,12 @@ export const useSyncVM = defineStore("syncVM", () => {
       } else if (d.ahead === 0) {
         rewrite.setBusy(false);
         await run((r) => syncApi.pull(r, "ff"), t("operations.what.pulling"));
+      } else if (how === "merge" && !d.conflicts.length) {
+        rewrite.setBusy(false);
+        await run((r) => syncApi.pull(r, "merge"), t("operations.what.pulling"));
       } else {
         await settled();
-        dialogs.open("sync", { mode: "pull", info: d });
+        dialogs.open("sync", { mode: "pull", info: d, how: how === "rebase" ? how : undefined });
       }
     } catch (e) {
       notices.fail(e);
@@ -228,9 +234,13 @@ export const useSyncVM = defineStore("syncVM", () => {
     }
   }
 
-  /** Pull the checked-out branch in a given way, without asking (the Pull menu item's chips). */
+  /**
+   * Pull the checked-out branch in a given way (the Pull menu item's chips): without asking, except
+   * that a rebase says first which commits it rewrites, and a merge which files would conflict.
+   */
   function pullWith(mode: "ff" | "merge" | "rebase") {
-    void run((r) => syncApi.pull(r, mode), t("operations.what.pulling"));
+    if (mode !== "ff") return void pull(mode);
+    void run((r) => syncApi.pull(r, "ff"), t("operations.what.pulling"));
   }
 
   /** Pull a branch that is not checked out: fast-forward it to its upstream without switching. */
@@ -253,6 +263,13 @@ export const useSyncVM = defineStore("syncVM", () => {
 
   /** The sync dialog: how the checked-out branch relates to another base. */
   const updateCheck = (path: string, base: string) => syncApi.updateCheck(path, base);
+
+  /** The sync dialog: the commits only one side has. */
+  const divergenceStory = (path: string, base: string) => syncApi.divergenceStory(path, base);
+
+  /** The sync dialog: what rebasing onto `base` would rewrite, and the commit it would stop on. */
+  const rebaseReceipt = (path: string, base: string) => syncApi.rebaseReceipt(path, base);
+  const checkRebase = (path: string, base: string) => syncApi.checkRebase(path, base);
 
   /** The sync dialog's answer. */
   function sync(mode: "pull" | "update", how: "merge" | "rebase", other: string) {
@@ -475,6 +492,9 @@ export const useSyncVM = defineStore("syncVM", () => {
     pullBranch,
     updateFrom,
     updateCheck,
+    divergenceStory,
+    rebaseReceipt,
+    checkRebase,
     sync,
     offerStash,
     withCleanTree,

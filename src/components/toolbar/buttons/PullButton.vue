@@ -33,7 +33,7 @@ const title = computed(() => {
     :label="t('toolbar.pull')"
     collapse="late"
     :title="title"
-    @click="sync.pull"
+    @click="sync.pull()"
   >
     <template #trail><ToolbarCount v-if="branches.headBranch.behind">&darr;{{ branches.headBranch.behind }}</ToolbarCount></template>
   </ToolbarButton>

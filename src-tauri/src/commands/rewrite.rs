@@ -6,7 +6,7 @@ use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
 use crate::services::rewrite::radar::Radar;
-use crate::services::rewrite::{commits, merge, patches, precheck, radar, redate, reshape, resplit};
+use crate::services::rewrite::{commits, merge, patches, precheck, radar, receipt, redate, reshape, resplit};
 
 /// The commits of the checked-out branch since `base`, for the Reshape (interactive rebase)
 /// board.
@@ -45,6 +45,19 @@ pub async fn check_reshape(
 ) -> Result<Option<precheck::StepConflict>, String> {
     let ctx = services.repo(repo);
     blocking(move || precheck::reshape(&ctx, &base, &steps)).await
+}
+
+/// What the Reshape board's steps would rewrite, and what keeps the old commits. Nothing is
+/// changed.
+#[tauri::command]
+pub async fn reshape_receipt(
+    services: State<'_, AppServices>,
+    repo: String,
+    base: String,
+    steps: Vec<reshape::Step>,
+) -> Result<receipt::Receipt, String> {
+    let ctx = services.repo(repo);
+    blocking(move || receipt::reshape(&ctx, &base, &steps)).await
 }
 
 /// The newest operation's old and new commits, paired, with what changed in each patch.
@@ -319,6 +332,7 @@ mod tests {
             reshape_load,
             reshape_apply,
             check_reshape,
+            reshape_receipt,
             patch_changes,
             operation_state,
             operation_continue,
@@ -405,7 +419,9 @@ mod tests {
             .map(|h| json!({ "hash": h, "action": "pick", "message": null }))
             .collect();
         let args = json!({ "repo": repo, "base": base, "steps": steps });
-        assert_eq!(invoke(&app, "check_reshape", args), Ok(Value::Null));
+        assert_eq!(invoke(&app, "check_reshape", args.clone()), Ok(Value::Null));
+        let receipt = invoke(&app, "reshape_receipt", args).unwrap();
+        assert_eq!(receipt["commits"][0]["fate"], json!("rewritten"), "{receipt}");
         let args = json!({ "repo": repo, "branch": "work", "base": base, "steps": steps, "label": "Reorder" });
         let state = invoke(&app, "reshape_apply", args).unwrap();
         assert_eq!(
