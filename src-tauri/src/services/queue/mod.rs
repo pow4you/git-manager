@@ -19,6 +19,7 @@ use std::time::Duration;
 use rusqlite::{Connection, Transaction, params};
 use serde::{Deserialize, Serialize};
 
+use crate::core::git;
 use crate::core::repo_ctx::{Contexts, RepoCtx};
 use crate::core::repo_state::{current_branch, now};
 use crate::core::store::{Db, Problem};
@@ -231,11 +232,6 @@ fn new_id(made: &AtomicU32) -> String {
 /// The ref that keeps a queued commit's tree reachable until it runs.
 fn keep_ref(id: &str) -> String {
     format!("refs/git-manager/queue/{id}")
-}
-
-/// A short hash.
-fn short(h: &str) -> &str {
-    &h[..h.len().min(7)]
 }
 
 /// The queue and whether the scheduled task that runs it is set up.
@@ -532,7 +528,7 @@ impl Queue {
                         "Push {} of {n} of {branch} to {}: {} {}",
                         i + 1,
                         src.remote,
-                        short(&c.hash),
+                        git::short_sha(&c.hash),
                         c.subject
                     ),
                     Action::Push {
@@ -758,8 +754,8 @@ fn execute(ctx: &RepoCtx, item: &Item) -> Result<String, String> {
             if &tip != expect {
                 return Err(format!(
                     "{branch} has changed since this was scheduled (it was at {}, now {}). Schedule it again.",
-                    short(expect),
-                    short(&tip)
+                    git::short_sha(expect),
+                    git::short_sha(&tip)
                 ));
             }
             // A whole-branch push and the last drip step push the branch itself, which also
@@ -779,7 +775,7 @@ fn execute(ctx: &RepoCtx, item: &Item) -> Result<String, String> {
             args.extend([remote.as_str(), spec.as_str()]);
             ctx.run_env(&args, &[])?;
             Ok(match commit {
-                Some(c) => format!("Pushed {} to {remote}/{branch}.", short(c)),
+                Some(c) => format!("Pushed {} to {remote}/{branch}.", git::short_sha(c)),
                 None => format!("Pushed {branch} to {remote}."),
             })
         }
@@ -815,7 +811,7 @@ fn execute(ctx: &RepoCtx, item: &Item) -> Result<String, String> {
                     &old,
                 ],
             )?;
-            Ok(format!("Committed {} on {branch}.", short(&hash)))
+            Ok(format!("Committed {} on {branch}.", git::short_sha(&hash)))
         }
     }
 }

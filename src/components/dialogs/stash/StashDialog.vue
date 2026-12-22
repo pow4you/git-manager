@@ -11,6 +11,7 @@ import CommandLine from "../shared/CommandLine.vue";
 import DialogCheck from "../shared/DialogCheck.vue";
 import DialogField from "../shared/DialogField.vue";
 import DialogInput from "../shared/DialogInput.vue";
+import KeptNote from "../shared/KeptNote.vue";
 import { provideStash } from "./stash";
 
 const props = defineProps<{ request: DialogRequest<"stash"> }>();
@@ -21,6 +22,7 @@ const stash = provideStash(props.request);
   <DialogShell :title="t('dialogs.stash.title')" :busy="stash.busy" :error="stash.error" @close="stash.close">
     <form id="stash-form" @submit.prevent="stash.submit">
       <p class="text-muted">{{ t("dialogs.stash.explained") }}</p>
+      <KeptNote v-if="stash.restored" class="mb-8" :busy="stash.busy" @reset="stash.startOver" />
       <DialogField :label="t('dialogs.stash.message')">
         <DialogInput
           v-model="stash.message"

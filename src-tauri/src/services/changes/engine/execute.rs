@@ -16,6 +16,7 @@ use serde::Deserialize;
 
 use crate::core::repo_ctx::RepoCtx;
 use super::units::{self, Changes};
+use super::{message_of, messages};
 use crate::core::repo_state::{current_branch, ensure_idle};
 use crate::services::rewrite::resplit::{commit_tree, merge_trees, pick_dated};
 use crate::services::changes::reading::{EMPTY_TREE, Status};
@@ -28,7 +29,7 @@ use crate::services::rewrite::{merge, redate};
 #[derive(Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct PlannedCommit {
-    /// The full commit message.
+    /// The full commit message. Its summary (the first line) may be empty: it is written then.
     pub message: String,
     /// Block and line ids.
     pub units: Vec<String>,
@@ -425,6 +426,15 @@ fn subject_of(ctx: &RepoCtx, hash: &str) -> String {
     ctx.try_run(&["log", "-1", "--format=%s", hash]).unwrap_or_default().trim().to_string()
 }
 
+/// The commit with its summary written when it has none.
+fn with_summary(ctx: &RepoCtx, ch: &Changes, commit: &PlannedCommit) -> PlannedCommit {
+    let mut commit = commit.clone();
+    if messages::lacks_summary(&commit.message) {
+        commit.message = messages::complete(&commit.message, message_of(ctx, ch, &commit.units)).text();
+    }
+    commit
+}
+
 /// Commit the reviewed plan. Lines no commit takes stay uncommitted.
 pub fn apply(
     ctx: &RepoCtx,
@@ -437,9 +447,6 @@ pub fn apply(
     if commits.is_empty() {
         return Err("Put some changes into a commit first.".into());
     }
-    if commits.iter().any(|c| c.message.trim().is_empty()) {
-        return Err("Every commit needs a message.".into());
-    }
     if commits.iter().any(|c| c.lane >= lanes.len().max(1)) {
         return Err("A commit goes to a branch that is not in the plan.".into());
     }
@@ -448,6 +455,8 @@ pub fn apply(
         return Err("Resolve the conflicts first.".into());
     }
     let sels = select(ch, &commits)?;
+    let commits: Vec<PlannedCommit> = commits.into_iter().map(|c| with_summary(ctx, ch, c)).collect();
+    let commits: Vec<&PlannedCommit> = commits.iter().collect();
     let head = crate::services::changes::reading::head_rev(ctx);
     let branch = current_branch(ctx).ok();
     let elsewhere = commits.iter().any(|c| c.lane != 0);

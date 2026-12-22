@@ -40,7 +40,7 @@
   "stashed": "Stashed your changes as \"{message}\".",
   "stashedAfter": "{done} Your changes are stashed as \"{message}\".",
   "restoreStashed": "Restore stashed changes",
-  "dropped": "Dropped the stash \"{message}\".",
+  "dropped": "Deleted the stash \"{message}\".",
   "restoreDropped": "Restore it",
   "repoCreated": "Created {name} in {path}.",
   "repoCloned": "Cloned {name} in {path}.",
@@ -108,10 +108,10 @@
     "confirm": "Check out"
   },
   "dropStash": {
-    "title": "Drop this stash?",
+    "title": "Delete this stash?",
     "message": "\"{message}\" is removed from the list.",
     "messageBranch": "\"{message}\" (made on {branch}) is removed from the list.",
-    "confirm": "Drop",
+    "confirm": "Delete",
     "note": "It can be restored right afterwards."
   }
 }

@@ -17,6 +17,7 @@ import type { Since } from "@/gateway/saved";
 import { branchesApi } from "@/gateway/branches";
 import { toggleFavourite as toggled } from "@/branchOrder";
 import type { SortMode } from "@/branchOrder";
+import { shortSha } from "@/format";
 import { t } from "@/i18n";
 import { newest } from "@/newest";
 import { useBranchesStore } from "@/stores/branches";
@@ -301,7 +302,7 @@ export const useBranchesVM = defineStore("branchesVM", () => {
     if (repo.op?.kind === "rebase" && repo.op.branch) return t("operations.headLabel.rebasing", { branch: repo.op.branch });
     if (info.head) return info.head;
     return info.headHash
-      ? t("operations.headLabel.detached", { hash: info.headHash.slice(0, 8) })
+      ? t("operations.headLabel.detached", { hash: shortSha(info.headHash) })
       : t("operations.headLabel.noCommits");
   });
 

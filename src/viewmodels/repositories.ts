@@ -22,6 +22,7 @@ import { useThisCloneStore } from "@/stores/thisClone";
 import { useAppVM } from "./app";
 import { useForgeVM } from "./forge";
 import { useHistoryVM } from "./history";
+import { repoPicker } from "./repoPicker";
 import { useSyncVM } from "./sync";
 
 export const useRepositoriesVM = defineStore("repositoriesVM", () => {
@@ -129,6 +130,7 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
   async function remove(r: RepoEntry) {
     try {
       repos.list = await repositoriesApi.removeRepo(r.path);
+      repos.favourites = repos.favourites.filter((p) => p !== r.path);
       if (repos.current?.path === r.path) await open(repos.list[0] ?? null);
     } catch (e) {
       notices.fail(e);
@@ -216,7 +218,10 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     await useForgeVM().load();
   }
 
+  const picker = repoPicker(open, repositoriesApi.repoDetails);
+
   return {
+    picker,
     list,
     current,
     defaultParent,

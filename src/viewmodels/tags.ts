@@ -3,7 +3,7 @@
 import { defineStore } from "pinia";
 import { computed, watch } from "vue";
 import { tagsApi } from "@/gateway/tags";
-import { formatDate, relativeTime } from "@/format";
+import { formatDate, relativeTime, shortSha } from "@/format";
 import { t } from "@/i18n";
 import { newest } from "@/newest";
 import { filterList } from "@/stores/sidebar";
@@ -128,7 +128,7 @@ export const useTagsVM = defineStore("tagsVM", () => {
   /** A tag row's tooltip: name, short hash and date, and whether it is annotated. */
   function title(row: TagRow): string {
     if (!row.hash) return row.name;
-    return [row.name, `${row.hash.slice(0, 7)}, ${formatDate(row.date)}`, t(row.annotated ? "sidebar.tag.annotated" : "sidebar.tag.lightweight")].join("\n");
+    return [row.name, `${shortSha(row.hash)}, ${formatDate(row.date)}`, t(row.annotated ? "sidebar.tag.annotated" : "sidebar.tag.lightweight")].join("\n");
   }
 
   /** Whether the tag's commit is among the loaded History rows. */

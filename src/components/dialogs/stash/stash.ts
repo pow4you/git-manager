@@ -3,6 +3,7 @@ import { json, usePersisted } from "@/persisted";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { typedText } from "../shared/typedText";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
@@ -17,7 +18,13 @@ function create(request: DialogRequest<"stash">) {
   const repositories = useRepositoriesVM();
   const { busy, error, run } = dialogTask();
 
-  const message = ref("");
+  const kept = typedText<string>("stash", repositories.current?.path ?? "");
+  const message = ref(kept.saved ?? "");
+  kept.follow(() => (message.value.trim() ? message.value : null));
+  function startOver() {
+    kept.restored.value = false;
+    message.value = "";
+  }
   const untracked = ref(lastUntracked.value[repositories.current?.path ?? ""] ?? false);
   const branch = computed(() => useBranchesVM().branchInfo?.head ?? null);
   const hasUntracked = computed(() => useSyncVM().files.some((f) => f.untracked));
@@ -33,12 +40,13 @@ function create(request: DialogRequest<"stash">) {
     await run(async () => {
       const s = await useSyncVM().saveStash(current.path, message.value, untracked.value);
       lastUntracked.value = { ...lastUntracked.value, [current.path]: untracked.value };
+      kept.used();
       close();
       await useSyncVM().stashed(s);
     });
   }
 
-  return reactive({ busy, error, message, untracked, branch, hasUntracked, command, close, submit });
+  return reactive({ busy, error, message, restored: kept.restored, startOver, untracked, branch, hasUntracked, command, close, submit });
 }
 
 const context = dialogContext<ReturnType<typeof create>>("stash");

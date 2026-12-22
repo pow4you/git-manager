@@ -12,7 +12,6 @@ export interface SpreadWindow {
   hourTo: number;
 }
 
-export { DAYS } from "./when";
 /** Monday first, for the checkboxes. */
 export const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 

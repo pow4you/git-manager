@@ -18,6 +18,7 @@ import DialogField from "../shared/DialogField.vue";
 import DialogInput from "../shared/DialogInput.vue";
 import DialogTextarea from "../shared/DialogTextarea.vue";
 import HeadSelect from "../shared/HeadSelect.vue";
+import KeptNote from "../shared/KeptNote.vue";
 import StopButton from "../shared/StopButton.vue";
 import { provideRelease } from "./release";
 
@@ -70,8 +71,9 @@ const STATUS = "mt-8 mx-0 mb-0";
       </p>
     </template>
     <template v-if="!rel.loading && rel.draft && !rel.hasRelease">
+      <KeptNote v-if="rel.restored" class="mt-8" :busy="rel.busy" @reset="rel.startOver" />
       <DialogField class="mt-8 mb-0" :label="t('dialogs.release.name')">
-        <DialogInput v-model="rel.name" :disabled="rel.busy" />
+        <DialogInput v-model="rel.name" :disabled="rel.busy" @input="rel.named = true" />
       </DialogField>
       <DialogField class="mt-8 mb-0" :label="t('dialogs.release.notes')">
         <DialogTextarea v-model="rel.notes" rows="8" :disabled="rel.busy" @input="rel.touched = true" />

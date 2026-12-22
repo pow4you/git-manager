@@ -16,6 +16,7 @@ import DialogHeader from "@/components/ui/dialog/DialogHeader.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import ColumnHint from "../shared/ColumnHint.vue";
 import ColumnTitle from "../shared/ColumnTitle.vue";
+import KeptNote from "../shared/KeptNote.vue";
 import SpreadFields from "../shared/SpreadFields.vue";
 import BlockCard from "./BlockCard.vue";
 import OptionsRow from "./OptionsRow.vue";
@@ -56,6 +57,8 @@ const note = computed(() => {
       </PlanColumn>
       <ReviewLane v-for="lane in r.shownLanes" :key="lane.id" :lane="lane" />
     </div>
+    <!-- Not above the board: the first button gets the focus, and Enter must not drop the text. -->
+    <OptionsRow v-if="r.restored"><KeptNote :busy="r.busy" @reset="r.startOver" /></OptionsRow>
     <OptionsRow v-if="r.otherLanes.length">
       <ReviewCheck v-if="r.newLanes.length" v-model="r.mergeBack" :disabled="r.busy">
         {{

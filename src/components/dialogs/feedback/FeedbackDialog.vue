@@ -16,6 +16,7 @@ import DialogInput from "../shared/DialogInput.vue";
 import DialogSelect from "../shared/DialogSelect.vue";
 import DialogTextarea from "../shared/DialogTextarea.vue";
 import FieldHint from "../shared/FieldHint.vue";
+import KeptNote from "../shared/KeptNote.vue";
 import { LOG_LINES, provideFeedback } from "./feedback";
 
 const props = defineProps<{ request: DialogRequest<"feedback"> }>();
@@ -40,6 +41,7 @@ const f = provideFeedback(props.request);
           {{ t(`dialogs.feedback.kinds.${k}`) }}
         </Button>
       </div>
+      <KeptNote v-if="f.restored" class="mb-8" :busy="f.busy" @reset="f.startOver" />
       <DialogField :label="t('dialogs.feedback.titleLabel')">
         <DialogInput v-model="f.title" autoselect :placeholder="t(`dialogs.feedback.titlePlaceholder.${f.kind as ReportKind}`)" :disabled="f.busy" />
       </DialogField>

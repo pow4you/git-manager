@@ -4,7 +4,7 @@
 // empty).
 import { computed } from "vue";
 import { t } from "@/i18n";
-import { formatWhen } from "@/when";
+import { formatWhen } from "@/format";
 import Select from "@/components/ui/Select.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
 import MiniButton from "./MiniButton.vue";

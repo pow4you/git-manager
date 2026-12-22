@@ -9,7 +9,7 @@ import Button from "@/components/ui/Button.vue";
 import MetaRow from "@/components/ui/MetaRow.vue";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useHistoryVM } from "@/viewmodels/history";
-import { formatDate } from "@/format";
+import { formatDate, shortSha } from "@/format";
 
 
 const props = defineProps<{ commit: CommitDetail }>();
@@ -40,7 +40,7 @@ function copyHash() {
     </MetaRow>
     <MetaRow :label="t('history.detail.commit')">
       <Button variant="link" class="font-mono text-12" :title="t('history.detail.copyHash')" @click="copyHash">
-        {{ commit.hash.slice(0, 10) }}
+        {{ shortSha(commit.hash) }}
       </Button>
     </MetaRow>
     <MetaRow :label="t('history.detail.parent', commit.parents.length > 1 ? 2 : 1)">
@@ -54,7 +54,7 @@ function copyHash() {
         :title="t('history.detail.goToParent')"
         @click="history.selectAndReveal(p)"
       >
-        {{ p.slice(0, 10) }}
+        {{ shortSha(p) }}
       </Button>
     </MetaRow>
   </dl>

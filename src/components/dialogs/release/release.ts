@@ -6,9 +6,11 @@ import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useNoticesStore } from "@/stores/notices";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useTagsVM } from "@/viewmodels/tags";
 import { createFilesForm, provideFilesForm, STOPPED } from "../attachFiles/files";
 import { dialogContext } from "../shared/dialogContext";
+import { typedText } from "../shared/typedText";
 import { newest } from "@/newest";
 
 /** New release: a tag, notes drafted from the commits since the tag before it, and saving it as a
@@ -24,14 +26,23 @@ function create(request: DialogRequest<"release">) {
   /** Local tags, newest version first; those without a release come first. */
   const tags = (useTagsVM().rows ?? []).filter((r) => !!r.hash).map((r) => r.name);
   const choices = [...tags.filter((x) => !released.has(x)), ...tags.filter((x) => released.has(x))];
-  const tag = ref(request.tag ?? choices[0] ?? "");
+  const kept = typedText<{ tag: string; name: string | null; notes: string | null }>("release", useRepositoriesVM().current?.path ?? "", request.tag);
+  /** Opened without a tag, the text comes back with the tag it was written for. */
+  const keptTag = !request.tag && kept.saved && tags.includes(kept.saved.tag) && !released.has(kept.saved.tag) ? kept.saved.tag : null;
+  const tag = ref(request.tag ?? keptTag ?? choices[0] ?? "");
 
   const draft = ref<ReleaseDraft | null>(null);
-  const name = ref("");
-  const notes = ref("");
+  const name = ref(kept.saved?.name ?? "");
+  const notes = ref(kept.saved?.notes ?? "");
   const prerelease = ref(false);
   /** The notes were edited: another tag keeps them. */
-  const touched = ref(false);
+  const touched = ref(!!kept.saved?.notes);
+  /** The title was edited: another tag keeps it. */
+  const named = ref(!!kept.saved?.name);
+  kept.follow(() => {
+    const typed = { tag: tag.value, name: (named.value && name.value) || null, notes: (touched.value && notes.value) || null };
+    return typed.name || typed.notes ? typed : null;
+  });
   const loading = ref(false);
   const busy = ref(false);
   const error = ref<string | null>(null);
@@ -39,6 +50,18 @@ function create(request: DialogRequest<"release">) {
   const files = provideFilesForm(createFilesForm(tag, () => []));
   /** The draft was saved but its files failed: saving again would make a second one. */
   const saved = ref(false);
+
+  /** The tag as title and the notes worked out from the commits, where nothing was typed. */
+  function fill() {
+    if (!touched.value) notes.value = draft.value?.notes ?? "";
+    if (!named.value) name.value = tag.value;
+  }
+  function startOver() {
+    kept.restored.value = false;
+    touched.value = false;
+    named.value = false;
+    fill();
+  }
 
   const token = newest();
   watch(
@@ -52,10 +75,7 @@ function create(request: DialogRequest<"release">) {
         const d = await forge.releaseDraft(tg);
         if (!mine()) return;
         draft.value = d;
-        if (!touched.value) {
-          notes.value = d.notes;
-          name.value = tg;
-        }
+        fill();
       } catch (e) {
         if (mine()) error.value = errorText(e);
       } finally {
@@ -92,6 +112,7 @@ function create(request: DialogRequest<"release">) {
         publish && files.paths.length
           ? await files.track(() => forge.createRelease({ ...fields, files: files.paths, checksums: files.checksums }))
           : await forge.createRelease(fields);
+      kept.used();
       if (r.draft && files.paths.length) {
         try {
           await files.upload(r.id);
@@ -123,6 +144,9 @@ function create(request: DialogRequest<"release">) {
     notes,
     prerelease,
     touched,
+    named,
+    restored: kept.restored,
+    startOver,
     loading,
     busy,
     error,

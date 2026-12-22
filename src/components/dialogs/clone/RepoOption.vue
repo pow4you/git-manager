@@ -4,12 +4,18 @@
 import { computed } from "vue";
 import { GitForkIcon, LockIcon } from "@lucide/vue";
 import type { RemoteRepo } from "@/api";
+import { isoSecs } from "@/forgeTime";
+import { relativeTime } from "@/format";
 import { t } from "@/i18n";
 import AvatarImg from "@/components/ui/AvatarImg.vue";
-import { age, useClone } from "./clone";
+import { useClone } from "./clone";
 
 const props = defineProps<{ repo: RemoteRepo }>();
 const c = useClone();
+const pushed = computed(() => {
+  const at = isoSecs(props.repo.pushedAt);
+  return at === null ? "" : relativeTime(at);
+});
 const selected = computed(() => c.selected?.fullName === props.repo.fullName);
 
 function clone() {
@@ -32,7 +38,7 @@ function clone() {
       <LockIcon v-if="repo.private" :size="12" class="text-muted" :aria-label="t('dialogs.clone.private')" />
       <GitForkIcon v-if="repo.fork" :size="12" class="text-muted" :aria-label="t('dialogs.clone.fork')" />
     </span>
-    <span class="text-10 text-right text-muted">{{ age(repo.pushedAt) }}</span>
+    <span class="text-10 text-right text-muted">{{ pushed }}</span>
     <span v-if="repo.description" class="col-start-1 text-12 truncate text-muted">{{ repo.description }}</span>
     <span v-if="c.accounts.length > 1" class="inline-flex items-center justify-end gap-3 col-start-2 text-10 text-right text-muted"><AvatarImg :login="repo.account" :host="repo.host" :size="0.75" /> {{ repo.account }}</span>
   </div>

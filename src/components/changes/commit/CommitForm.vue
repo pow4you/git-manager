@@ -21,8 +21,10 @@ const dialogs = useDialogsStore();
 const plan = useChangesVM().plan;
 const branches = useBranchesVM();
 
-function later() {
-  dialogs.open("schedule", { mode: "commit", branch: branches.branchInfo?.head ?? "", message: changes.fullMessage() });
+/** The dialog shows the message it queues, so a missing summary is written first. */
+async function later() {
+  const message = await plan.messageToQueue();
+  if (message) dialogs.open("schedule", { mode: "commit", branch: branches.branchInfo?.head ?? "", message });
 }
 
 /** The rule on each side of "or". */
@@ -51,7 +53,7 @@ const RULE = "flex-1 border-t border-[color-mix(in_srgb,var(--text-muted)_55%,tr
       <Button
         v-if="!plan.splitting"
         type="button"
-        :disabled="!plan.canCommit || !plan.branch || !changes.summary.trim()"
+        :disabled="!plan.canCommit || !plan.branch"
         :title="t('changes.commit.laterTitle')"
         @click="later"
       >

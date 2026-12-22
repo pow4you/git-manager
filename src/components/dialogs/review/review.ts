@@ -3,15 +3,18 @@ import type { Block, BlockLine, CommitPlan, LaneChoice, PlannedCommit } from "@/
 import { freeName } from "@/branchNames";
 import { startDrag, type DropDetail } from "@/drag";
 import { t } from "@/i18n";
+import { messageText } from "@/message";
 import { newest } from "@/newest";
 import { defaultWindow, segments, spread } from "@/spread";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
-import { formatWhen, offsetAt, toDateInput } from "@/when";
+import { offsetAt, toDateInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { typedText } from "../shared/typedText";
+import { type KeptBoard, carryOver, keepBoard, sameBoard } from "./kept";
 import { useChangesVM } from "@/viewmodels/changes";
 import { useBranchesVM } from "@/viewmodels/branches";
-import { errorText } from "@/format";
+import { errorText, formatWhen } from "@/format";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 
@@ -40,6 +43,8 @@ export interface LaneState {
   start: string | null;
   parent: string | null;
   reason: string;
+  /** Its name was typed. */
+  typed?: boolean;
 }
 
 /** The column of uncommitted changes. */
@@ -75,8 +80,8 @@ function create(request: DialogRequest<"review">) {
   const close = () => dialogs.close(request);
 
   const units = ref<Block[]>(plan.units);
-  const lanes = ref<LaneState[]>(plan.lanes.map((l, i) => ({ ...l, id: i, branch: i === HERE ? (branch ?? l.branch) : l.branch })));
-  let nextLane = lanes.value.length;
+  const lanes = ref<LaneState[]>([]);
+  let nextLane = 0;
   const { busy, error, run } = dialogTask();
   const expanded = ref<Set<number>>(new Set());
   const selected = ref<Map<number, Set<string>>>(new Map());
@@ -95,9 +100,18 @@ function create(request: DialogRequest<"review">) {
     return { key: nextKey++, unit: u.id, lines: u.whole ? [] : u.lines.map((l) => l.id) };
   }
 
-  const used = new Set<string>();
-  const groups = ref<Group[]>(
-    plan.commits.map((c) => {
+  const groups = ref<Group[]>([]);
+  const outCards = ref<Card[]>([]);
+  /** The changes each suggested message was written for, by commit. */
+  const suggestedFor = new Map<number, string>();
+
+  /** Lays the plan out. */
+  function layOut() {
+    lanes.value = plan.lanes.map((l, i) => ({ ...l, id: i, branch: i === HERE ? (branch ?? l.branch) : l.branch }));
+    nextLane = lanes.value.length;
+    nextId = 1;
+    const used = new Set<string>();
+    groups.value = plan.commits.map((c) => {
       const id = nextId++;
       for (const u of c.units) {
         used.add(u);
@@ -111,10 +125,38 @@ function create(request: DialogRequest<"review">) {
         auto: true,
         lane: c.lane,
       };
-    }),
+    });
+    outCards.value = plan.units.filter((u) => !used.has(u.id)).map(fullCard);
+    for (const c of outCards.value) proposedIn.set(c.unit, OUT);
+    noteSuggested();
+  }
+
+  // Typed messages and branch names are kept with the board they were typed on. For the same
+  // changes all of it comes back; after new edits, the texts go to the commits they fit best.
+  const kept = typedText<KeptBoard>("review", repoPath, branch, useRewriteVM().op?.split?.hash ?? null);
+  kept.follow(() =>
+    groups.value.some((g) => !g.auto) || lanes.value.some((l) => l.typed) ? keepBoard(plan, lanes.value, groups.value, outCards.value) : null,
   );
-  const outCards = ref<Card[]>(plan.units.filter((u) => !used.has(u.id)).map(fullCard));
-  for (const c of outCards.value) proposedIn.set(c.unit, OUT);
+  layOut();
+  if (kept.saved) {
+    const same = sameBoard(kept.saved, plan);
+    if (same) {
+      lanes.value = same.lanes;
+      groups.value = same.groups;
+      outCards.value = same.out;
+      nextLane = Math.max(...same.lanes.map((l) => l.id)) + 1;
+      nextId = Math.max(0, ...same.groups.map((g) => g.id)) + 1;
+      nextKey = Math.max(0, ...[...same.out, ...same.groups.flatMap((g) => g.cards)].map((c) => c.key)) + 1;
+      noteSuggested();
+    } else kept.restored.value = carryOver(kept.saved, plan, lanes.value, groups.value);
+  }
+
+  function startOver() {
+    kept.restored.value = false;
+    selected.value = new Map();
+    expanded.value = new Set();
+    layOut();
+  }
   const headTime = plan.headTime;
 
   const laneById = computed(() => new Map(lanes.value.map((l) => [l.id, l])));
@@ -267,7 +309,9 @@ function create(request: DialogRequest<"review">) {
     let lane: number;
     if (value === "new") {
       const like = lanes.value.find((l) => l.kind === "new");
-      const name = await useBranchesVM().nameFor(repoPath, g.summary.trim() || "Update files").catch(() => "feat/new-branch");
+      const written = async () => (await useChangesVM().plan.message(repoPath, idsOf(g))).summary;
+      const summary = g.summary.trim() || (await written().catch(() => "")) || "Update files";
+      const name = await useBranchesVM().nameFor(repoPath, summary).catch(() => "feat/new-branch");
       lane = nextLane++;
       lanes.value.push({
         id: lane,
@@ -408,7 +452,10 @@ function create(request: DialogRequest<"review">) {
   }
 
   // Messages that were not edited follow the changes in their commit. The plan comes with them.
-  const suggestedFor = new Map<number, string>(groups.value.map((g) => [g.id, JSON.stringify(idsOf(g))]));
+  function noteSuggested() {
+    suggestedFor.clear();
+    for (const g of groups.value) suggestedFor.set(g.id, JSON.stringify(idsOf(g)));
+  }
   let timer: ReturnType<typeof setTimeout> | undefined;
   watch(
     () => JSON.stringify(groups.value.map((g) => [g.id, idsOf(g), g.auto])),
@@ -451,7 +498,6 @@ function create(request: DialogRequest<"review">) {
   }
 
   const filled = computed(() => ordered.value.filter((g) => g.cards.length));
-  const missingMessage = computed(() => filled.value.some((g) => !g.summary.trim()));
   /** Lanes other than the checked-out branch that get commits. */
   const otherLanes = computed(() => shownLanes.value.filter((l) => l.id !== HERE && filled.value.some((g) => g.lane === l.id)));
   const newLanes = computed(() => otherLanes.value.filter((l) => l.kind === "new"));
@@ -543,14 +589,13 @@ function create(request: DialogRequest<"review">) {
 
   /** Why Confirm cannot be pressed, or what it does. */
   const confirmTitle = computed(() => {
-    if (missingMessage.value) return t("dialogs.review.needSummary");
     const [badName] = nameProblems.value.values();
     if (badName) return badName;
     if (warnings.value) return t("dialogs.review.fixWarnings");
     return t("dialogs.review.writeAll");
   });
   /** Confirm anyway can write it despite warnings. */
-  const canWrite = computed(() => !busy.value && filled.value.length > 0 && !missingMessage.value && !staggerError.value && !checkingNames.value && !nameProblems.value.size);
+  const canWrite = computed(() => !busy.value && filled.value.length > 0 && !staggerError.value && !checkingNames.value && !nameProblems.value.size);
 
   async function confirm() {
     await run(async () => {
@@ -561,13 +606,14 @@ function create(request: DialogRequest<"review">) {
       const commits = filled.value.map((g): PlannedCommit => {
         const time = timeOf(g);
         return {
-          message: g.description.trim() ? `${g.summary.trim()}\n\n${g.description.trim()}` : g.summary.trim(),
+          message: messageText(g),
           units: idsOf(g),
           lane: index.get(g.lane) ?? 0,
           ...(time ? { time, offset: offsetAt(time) } : {}),
         };
       });
       const message = await useChangesVM().plan.apply(repoPath, commits, laneChoices, mergeBack.value);
+      kept.used();
       close();
       await useRewriteVM().committed(message);
     });
@@ -628,6 +674,8 @@ function create(request: DialogRequest<"review">) {
     confirmTitle,
     canWrite,
     confirm,
+    restored: kept.restored,
+    startOver,
     close,
   });
 }

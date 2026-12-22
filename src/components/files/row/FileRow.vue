@@ -2,7 +2,8 @@
 // Box: a file: guides, staging checkbox, icon (faded when deleted), name, line count, its status
 // letter (A, M, D, R, C, T, U, ?) coloured by what happened to it, and Open, which opens the
 // current version in the IDE (disabled for a deleted file) and shows on the hovered and the
-// selected row. A click selects it; the selected row is outlined while the tree has keyboard focus.
+// selected row. A click selects it, right-click opens its menu; the selected row is outlined while
+// the tree has keyboard focus.
 import { SquareArrowOutUpRightIcon } from "@lucide/vue";
 import { computed } from "vue";
 import type { FileRow } from "@/fileTree";
@@ -10,6 +11,7 @@ import { t } from "@/i18n";
 import Button from "@/components/ui/Button.vue";
 import RowName from "@/components/ui/RowName.vue";
 import TreeItem from "@/components/ui/tree/TreeItem.vue";
+import { openFileMenu } from "@/menus";
 import { litGuides, useTree } from "../treeContext";
 import FileIcon from "./FileIcon.vue";
 import LineCounts from "./LineCounts.vue";
@@ -47,6 +49,7 @@ const FOCUSED = "group-focus-visible/tree:outline-1 group-focus-visible/tree:out
     :aria-selected="active"
     :title="props.row.file.title ?? props.row.file.path"
     @click="tree.select(props.row.key)"
+    @contextmenu.prevent.stop="openFileMenu(props.row.file, $event.clientX, $event.clientY)"
   >
     <TreeCheckbox v-if="tree.checkable" :files="[props.row.file]" />
     <FileIcon :path="props.row.key" :class="{ 'opacity-50': props.row.file.status === 'D' }" />

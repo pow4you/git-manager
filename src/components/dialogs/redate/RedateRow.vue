@@ -4,7 +4,7 @@
 import { computed } from "vue";
 import type { RedateCommit } from "@/api";
 import { t } from "@/i18n";
-import { formatWhen } from "@/when";
+import { formatWhen, shortSha } from "@/format";
 import { useRedate } from "./redate";
 
 const props = defineProps<{ commit: RedateCommit; index: number }>();
@@ -27,7 +27,7 @@ const CELL = "py-5 px-8 border-b border-border";
       />
     </td>
     <td class="max-w-[21.25rem] truncate" :class="[CELL, { 'text-muted': kept }]">
-      <span class="font-mono text-12 text-muted">{{ commit.hash.slice(0, 7) }}</span> {{ commit.subject
+      <span class="font-mono text-12 text-muted">{{ shortSha(commit.hash) }}</span> {{ commit.subject
       }}<span v-if="commit.merge" class="text-danger">{{ " " + t("dialogs.redate.merge") }}</span>
     </td>
     <td class="whitespace-nowrap text-muted" :class="CELL">{{ formatWhen(commit.authorTime) }}</td>

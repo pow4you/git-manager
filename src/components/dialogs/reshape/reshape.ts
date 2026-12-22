@@ -4,9 +4,11 @@ import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { typedText } from "../shared/typedText";
 import { newest } from "@/newest";
 import { errorText } from "@/format";
 import { useRewriteVM } from "@/viewmodels/rewrite";
+import { useBranchesVM } from "@/viewmodels/branches";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 
 export interface ReshapeRow extends PlanCommit {
@@ -42,21 +44,54 @@ function create(request: DialogRequest<"reshape">) {
   const loading = ref(true);
   const { busy, error, run } = dialogTask();
 
+  // A message belongs to its place on the board (a squash, a new order), so the board is kept
+  // with it. Another shortcut opens another board.
+  const kept = typedText<Pick<ReshapeRow, "hash" | "action" | "draft" | "touched">[]>(
+    "reshape",
+    repoPath,
+    useBranchesVM().branchInfo?.head ?? null,
+    base,
+    preset && JSON.stringify(preset),
+  );
+  kept.follow(() =>
+    rows.value.some((r) => r.touched && r.draft.trim() !== r.message.trim())
+      ? rows.value.map(({ hash, action, draft, touched }) => ({ hash, action, draft, touched }))
+      : null,
+  );
+
+  /** The commits as they are, with what the shortcut asked for. */
+  function fresh(p: Plan): ReshapeRow[] {
+    const list = p.commits.map((c): ReshapeRow => ({
+      ...c,
+      action: (c.hash === preset?.hash && preset.action) || "pick",
+      draft: c.message,
+      touched: false,
+    }));
+    const order = preset?.order;
+    if (!order) return list;
+    const at = (h: string) => (order.includes(h) ? order.indexOf(h) : order.length);
+    return list.sort((a, b) => at(a.hash) - at(b.hash));
+  }
+
+  /** The board as it was left; null when the branch has other commits now. */
+  function asLeft(p: Plan): ReshapeRow[] | null {
+    const byHash = new Map(p.commits.map((c) => [c.hash, c]));
+    if (kept.saved?.length !== byHash.size || !kept.saved.every((r) => byHash.has(r.hash))) return null;
+    return kept.saved.map((r) => ({ ...byHash.get(r.hash)!, ...r }));
+  }
+
+  function startOver() {
+    kept.restored.value = false;
+    if (plan.value) rows.value = fresh(plan.value);
+  }
+
   onMounted(async () => {
     try {
       const p = await useRewriteVM().loadReshape(repoPath, base);
       plan.value = p;
-      rows.value = p.commits.map((c) => ({
-        ...c,
-        action: (c.hash === preset?.hash && preset.action) || "pick",
-        draft: c.message,
-        touched: false,
-      }));
-      const order = preset?.order;
-      if (order) {
-        const at = (h: string) => (order.includes(h) ? order.indexOf(h) : order.length);
-        rows.value.sort((a, b) => at(a.hash) - at(b.hash));
-      }
+      const left = asLeft(p);
+      kept.restored.value = !!left;
+      rows.value = left ?? fresh(p);
     } catch (e) {
       error.value = errorText(e);
     } finally {
@@ -195,6 +230,7 @@ function create(request: DialogRequest<"reshape">) {
     await run(async () => {
       const { branch, base: onto } = p;
       const state = await useRewriteVM().applyReshape(repoPath, branch, onto, steps(), t("dialogs.reshape.undoLabel", { branch }));
+      kept.used();
       applied(state);
     });
   }
@@ -213,6 +249,8 @@ function create(request: DialogRequest<"reshape">) {
     move,
     moveHash,
     apply,
+    restored: kept.restored,
+    startOver,
     close,
   });
 }

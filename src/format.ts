@@ -7,9 +7,16 @@ export function describeDeletion(x: Target): string {
   return x.kind === "remote" ? `git push ${x.remote} --delete ${x.branch}` : `git branch -D ${x.branch}`;
 }
 
-/** "just now", "5 minutes ago", "2 years ago". */
+/** A commit's hash as shown: its first 7 characters. The only place that says how many. */
+export const shortSha = (hash: string) => hash.slice(0, 7);
+
+/**
+ * How long ago, or how long until: "just now", "5 minutes ago", "2 years ago", "in 3 hours".
+ * Always rounded down, so 100 minutes are 1 hour.
+ */
 export function relativeTime(unix: number): string {
-  const s = Math.max(0, Date.now() / 1000 - unix);
+  const diff = Date.now() / 1000 - unix;
+  const future = diff < 0;
   const steps: [number, "second" | "minute" | "hour" | "day" | "month" | "year"][] = [
     [60, "second"],
     [60, "minute"],
@@ -18,31 +25,57 @@ export function relativeTime(unix: number): string {
     [12, "month"],
     [Infinity, "year"],
   ];
-  let value = s;
+  let value = Math.abs(diff);
   for (const [size, unit] of steps) {
     if (value < size) {
       const n = Math.floor(value);
-      if (unit === "second") return t("time.justNow");
-      return t(`time.unitsAgo.${unit}`, n);
+      if (unit === "second") return t(future ? "time.underMinute" : "time.justNow");
+      return t(future ? `time.unitsIn.${unit}` : `time.unitsAgo.${unit}`, n);
     }
     value /= size;
   }
   return "";
 }
 
-/** Date and time in the locale's short form, for the graph's date column. */
-export function shortDateTime(unix: number): string {
-  return new Date(unix * 1000).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
-}
+// Dates and times are written as the computer's language writes them. The words
+// around them ("Today", "ago") are the app's.
 
-export function formatDate(unix: number): string {
+/** A full date and time, e.g. "Tue, Dec 8, 2026, 23:42". */
+export function formatDate(unix: number, withSeconds = false): string {
   return new Date(unix * 1000).toLocaleString(undefined, {
+    weekday: "short",
     year: "numeric",
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    second: withSeconds ? "2-digit" : undefined,
   });
+}
+
+/** Like `formatDate`, with the days next to now by name: "Today 14:30", "Tomorrow 09:00". */
+export function formatWhen(unix: number, withSeconds = false): string {
+  const d = new Date(unix * 1000);
+  const today = new Date();
+  const days = Math.round(
+    (new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() -
+      new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) /
+      86_400_000,
+  );
+  if (Math.abs(days) > 1) return formatDate(unix, withSeconds);
+  const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: withSeconds ? "2-digit" : undefined });
+  return t(days === 0 ? "time.today" : days === 1 ? "time.tomorrow" : "time.yesterday", { time });
+}
+
+/** The same date and time in figures only, for the graph's narrow date column. */
+export function shortDateTime(unix: number): string {
+  return new Date(unix * 1000).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+}
+
+/** The short name of a weekday (0 is Sunday, like Date.getDay()), as the dates have it. */
+export function weekdayName(day: number): string {
+  // 4 January 1970 was a Sunday.
+  return new Date(1970, 0, 4 + day).toLocaleDateString(undefined, { weekday: "short" });
 }
 
 /** The start of the error of a request whose account has no stored sign-in (`auth::NOT_SIGNED_IN`). */

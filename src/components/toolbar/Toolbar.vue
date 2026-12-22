@@ -19,6 +19,7 @@ import { useAppVM } from "@/viewmodels/app";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
+import { openRepoOpenInMenu } from "@/menus";
 
 const dialogs = useDialogsStore();
 const forge = useForgeVM();
@@ -130,6 +131,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       :disabled="!repos.current"
       :title="repos.current ? t('toolbar.openInIdeTitle', { ide: settings.ideName }) : noRepo"
       @click="settings.openRepoInIde()"
+      @contextmenu.prevent.stop="openRepoOpenInMenu($event.clientX, $event.clientY)"
     />
     <span :class="SEP" aria-hidden="true" />
     <AccountButton />

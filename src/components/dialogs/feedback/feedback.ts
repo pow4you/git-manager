@@ -8,6 +8,7 @@ import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { typedText } from "../shared/typedText";
 import { newest } from "@/newest";
 import { useAccountsVM } from "@/viewmodels/accounts";
 import { useAppVM } from "@/viewmodels/app";
@@ -27,8 +28,20 @@ function create(request: DialogRequest<"feedback">) {
   const { busy, error, run } = dialogTask();
 
   const kind = ref<ReportKind>(request.report ?? "bug");
-  const title = ref(kind.value === "crash" ? (feedback.crashes[feedback.crashes.length - 1]?.message.split("\n")[0].slice(0, 80) ?? "") : "");
-  const description = ref("");
+  /** A report about a crash starts with what the crash said. */
+  const suggested = kind.value === "crash" ? (feedback.crashes[feedback.crashes.length - 1]?.message.split("\n")[0].slice(0, 80) ?? "") : "";
+  const kept = typedText<{ kind: ReportKind; title: string; description: string }>("feedback", kind.value === "crash" ? "crash" : null);
+  if (kept.saved && !request.report && (kept.saved.kind !== "crash" || feedback.crashes.length)) kind.value = kept.saved.kind;
+  const title = ref(kept.saved?.title ?? suggested);
+  const description = ref(kept.saved?.description ?? "");
+  kept.follow(() =>
+    (title.value && title.value !== suggested) || description.value ? { kind: kind.value, title: title.value, description: description.value } : null,
+  );
+  function startOver() {
+    kept.restored.value = false;
+    title.value = suggested;
+    description.value = "";
+  }
 
   const includeSystem = ref(true);
   const includeErrors = ref(kind.value !== "idea" && feedback.errors.length > 0);
@@ -88,6 +101,7 @@ function create(request: DialogRequest<"feedback">) {
     await run(async () => {
       if (sendAs.value) {
         const sent = await feedback.send(sendAs.value, fullTitle.value, body.value);
+        kept.used();
         close();
         notices.say(t("dialogs.feedback.sent", { number: sent.number }), { url: sent.url });
         return;
@@ -95,6 +109,7 @@ function create(request: DialogRequest<"feedback">) {
       const { url, fits } = issueUrl(fullTitle.value, body.value, t("dialogs.feedback.pasteHere"));
       if (!fits) await navigator.clipboard.writeText(body.value);
       await feedback.openIssuePage(url);
+      kept.used();
       close();
       notices.say(t(fits ? "dialogs.feedback.openedBrowser" : "dialogs.feedback.copiedBrowser"));
     });
@@ -106,6 +121,8 @@ function create(request: DialogRequest<"feedback">) {
     kind,
     title,
     description,
+    restored: kept.restored,
+    startOver,
     includeSystem,
     includeErrors,
     includeCrashes,

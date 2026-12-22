@@ -4,13 +4,13 @@ import { t } from "@/i18n";
 import { useMenuStore } from "@/stores/menu";
 import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { ICONS } from "./icons";
+import { copyPathItem, openInItems } from "./openIn";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 import { useAppVM } from "@/viewmodels/app";
 
 export function worktreeItems(w: Worktree): MenuEntry[] {
   const worktrees = useWorktreesVM();
-  const ide = useAppVM().ideName;
   const inGraph = worktrees.inGraph(w);
   const removeBlocked = w.main ? t("menus.worktree.isMain") : w.current ? t("menus.worktree.isOpen") : false;
 
@@ -22,18 +22,10 @@ export function worktreeItems(w: Worktree): MenuEntry[] {
       disabled: w.current ? t("menus.worktree.isOpen") : w.missing ? t("menus.worktree.isMissing") : false,
       run: () => void worktrees.open(w),
     },
-    {
-      icon: ICONS.openInIde,
-      label: t("menus.worktree.openInIde", { ide }),
-      disabled: w.missing ? t("menus.worktree.isMissing") : false,
-      run: () => void worktrees.openInIde(w),
-    },
-    {
-      icon: ICONS.reveal,
-      label: t("menus.worktree.reveal"),
-      disabled: w.missing ? t("menus.worktree.isMissing") : false,
-      run: () => worktrees.reveal(w),
-    },
+    ...openInItems(
+      { ide: () => worktrees.openInIde(w), terminal: () => worktrees.openInTerminal(w), folder: () => worktrees.openFolder(w) },
+      w.missing && t("menus.worktree.isMissing"),
+    ),
     "separator",
     {
       icon: ICONS.delete,
@@ -45,12 +37,7 @@ export function worktreeItems(w: Worktree): MenuEntry[] {
       run: () => void worktrees.remove(w),
     },
     "separator",
-    {
-      icon: ICONS.copyName,
-      label: t("menus.worktree.copyPath"),
-      command: w.path,
-      run: () => useAppVM().copyText(w.path, t("menus.worktree.path")),
-    },
+    copyPathItem(w.path),
     w.branch
       ? {
           icon: ICONS.copyName,

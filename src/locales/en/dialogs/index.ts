@@ -20,10 +20,11 @@ import runPipeline from "./runPipeline.json";
 import review from "./review.json";
 import schedule from "./schedule.json";
 import setup from "./setup.json";
+import shared from "./shared.json";
 import spread from "./spread.json";
 import stash from "./stash.json";
 import sync from "./sync.json";
 import tag from "./tag.json";
 import worktree from "./worktree.json";
 
-export default { attachFiles, branch, cleanup, clone, completeClone, commitTarget, createPr, feedback, merge, newRepo, newWorkflow, parent, publish, redate, release, reshape, resplit, review, runPipeline, schedule, setup, spread, stash, sync, tag, worktree };
+export default { attachFiles, branch, cleanup, clone, completeClone, commitTarget, createPr, feedback, merge, newRepo, newWorkflow, parent, publish, redate, release, reshape, resplit, review, runPipeline, schedule, setup, shared, spread, stash, sync, tag, worktree };

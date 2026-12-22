@@ -1,12 +1,12 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import type { DripSource } from "@/gateway/queue";
-import { errorText } from "@/format";
+import { errorText, formatWhen } from "@/format";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
 import { useQueueVM } from "@/viewmodels/queue";
-import { formatWhen, fromLocalInput, nextHour, nowSecs, toLocalInput } from "@/when";
+import { fromLocalInput, nextHour, nowSecs, toLocalInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { useChangesVM } from "@/viewmodels/changes";
 

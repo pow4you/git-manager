@@ -513,6 +513,14 @@ pub fn command_for(
     Ok((program, args))
 }
 
+/// The folder an IDE opens for `path`: the repository or worktree it is in (the nearest folder
+/// with a `.git`), else the path itself.
+pub fn project_of(path: &Path) -> &Path {
+    path.ancestors()
+        .find(|dir| dir.join(".git").exists())
+        .unwrap_or(path)
+}
+
 /// Start an IDE without a console window, its output discarded.
 fn spawn(program: &str, args: &[String]) -> Result<std::process::Child, String> {
     log::info!("starting {program} {}", crate::core::redact::secrets(&args.join(" ")));
@@ -695,6 +703,21 @@ mod tests {
         assert!(found[0].path.contains("WebStorm 2026.2.3"));
         assert_eq!(found[2].version.as_deref(), Some("1.107.0"));
         assert_eq!(fallback(&found).unwrap().id, "webstorm");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_file_opens_in_the_repository_it_is_in() {
+        let root = std::env::temp_dir().join(format!("gm-project-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (repo, linked) = (root.join("repo"), root.join("linked"));
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        // A worktree's `.git` is a file.
+        std::fs::create_dir_all(&linked).unwrap();
+        std::fs::write(linked.join(".git"), "gitdir: x").unwrap();
+        assert_eq!(project_of(&repo), repo);
+        assert_eq!(project_of(&repo.join("src").join("a.ts")), repo);
+        assert_eq!(project_of(&linked.join("a.ts")), linked);
         let _ = std::fs::remove_dir_all(&root);
     }
 

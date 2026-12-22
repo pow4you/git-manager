@@ -12,7 +12,7 @@ It may read any store but writes only its own (table below). It never imports a 
 
 | View-model | Writes stores |
 |---|---|
-| `repositories.ts` | `repos`, `thisClone` |
+| `repositories.ts` | `repos`, `repoPicker`, `thisClone` |
 | `branches.ts` | `repo` (branch part), `branches`, `picker` |
 | `history.ts` | `history`, `graphSearch`, `search`, `graphColumns`, graph part of `repo` (rows, folds) |
 | `changes.ts` | `changes`, `commitPlan`, `fileTree` |
@@ -34,7 +34,7 @@ Each one is a Pinia setup store: `export const useTagsVM = defineStore("tagsVM",
 
 A view-model may have parts, read as `useAppVM().form` or `useBranchesVM().picker`. A big part lives in its own file next to it (`branchPicker.ts`), a plain function the view-model calls once; it is not a store of its own. `stageDrafts.ts` is one: it keeps the commit message of each stage, so staging the same files again brings the text back.
 
-A view-model may call `src/gateway/platform.ts` (file manager, URLs, pickers) besides its own gateway file. It reaches another group through that group's view-model (worktrees calls `useAppVM().openInIde`), or that group's store while it has none.
+A view-model may call `src/gateway/platform.ts` (URLs, pickers) besides its own gateway file. It reaches another group through that group's view-model (worktrees calls `useAppVM().openInIde`), or that group's store while it has none.
 
 No action asks for a reload. The backend looks at the repository again after everything the app did, and when an IDE or a terminal changed something, and sends `state-changed` with the version of each part. `sync.ts` loads the parts that are another version than the one on screen (`shownState.ts` knows which), each through the view-model that owns it (`loadBranchInfo`, `loadGraphPage`, `loadStatus`, `loadOperationState`), and shows them together. While a dialog is open or an action runs, that waits.
 

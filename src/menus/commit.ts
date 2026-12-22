@@ -2,6 +2,7 @@
 import type { CommitContext, CommitTargetCheck, Row } from "@/api";
 import { WORK_TREE } from "@/viewmodels/history";
 import type { DropDetail } from "@/drag";
+import { shortSha } from "@/format";
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
@@ -40,7 +41,7 @@ export function copyShaItem(hash: string): MenuEntry {
     icon: ICONS.copySha,
     label: t("menus.commit.copySha"),
     variants: [
-      { label: t("menus.common.short"), hint: t("menus.common.shortHint"), command: hash.slice(0, 7), run: () => useAppVM().copyText(hash.slice(0, 7), t("menus.commit.hash")) },
+      { label: t("menus.common.short"), hint: t("menus.common.shortHint"), command: shortSha(hash), run: () => useAppVM().copyText(shortSha(hash), t("menus.commit.hash")) },
       { label: t("menus.common.full"), hint: t("menus.common.fullHint"), command: hash, run: () => useAppVM().copyText(hash, t("menus.commit.hash")) },
     ],
   };
@@ -73,7 +74,7 @@ export function foldItems(): MenuEntry[] {
 
 /** Check out ›: the branches at this commit, then the commit itself. */
 function checkoutItems(row: Row, ctx: CommitContext, blocked: string | false): MenuEntry[] {
-  const short = row.hash.slice(0, 7);
+  const short = shortSha(row.hash);
   const locals = row.refs.filter((r) => r.kind === "local").map((r) => r.name);
   const remotes = row.refs
     .filter((r) => r.kind === "remote" && !r.name.endsWith("/HEAD"))
@@ -113,7 +114,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
   const forge = useForgeVM();
   const dialogs = useDialogsStore();
   const busy = useRewriteVM().opBlocked;
-  const short = row.hash.slice(0, 7);
+  const short = shortSha(row.hash);
   const branch = ctx.branch;
   const blocked = busy ? t("menus.blocked") : false;
   // Rewriting history is limited to the checked-out branch's own commits.
@@ -273,7 +274,7 @@ export function openRowMenu(row: Row, x: number, y: number) {
         useRewriteVM().commitContext(path, row.hash),
         history.commitDetail(row.hash),
       ]);
-      return { title: `${row.hash.slice(0, 7)} ${row.subject}`, items: commitItems(row, ctx, d.message) };
+      return { title: `${shortSha(row.hash)} ${row.subject}`, items: commitItems(row, ctx, d.message) };
     } catch (e) {
       useNoticesStore().fail(e);
       return null;
@@ -300,7 +301,7 @@ function dropConflicts(
 }
 
 export function dropCommitItems(hash: string, ctx: CommitContext, target: string, check: CommitTargetCheck | null = null): MenuEntry[] {
-  const short = hash.slice(0, 7);
+  const short = shortSha(hash);
   const why = moveCopyBlockers(ctx, useRewriteVM().opBlocked);
   const same = target === ctx.branch ? t("menus.drop.alreadyOn", { target }) : false;
   const conflicts = dropConflicts(check, target, ctx.branch);
