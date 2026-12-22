@@ -1,0 +1,109 @@
+# Builds the installers for a release and puts them on its draft.
+#
+# Runs when a version tag is pushed. Git Manager's own New release saves the draft first and pushes
+# the tag after, so the draft is there; a tag pushed any other way gets a new draft. Publishing
+# stays a click, once every installer is on it.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]*", "dev[0-9]*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to build again
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+concurrency: release-${{ inputs.tag || github.ref_name }}
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  draft:
+    name: Find or make the draft
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.release.outputs.id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      # Settings, Updates compares the numbers in the tag with the version the app was built as.
+      - name: Check that the tag is the app's version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -n 1)
+          numbers() { grep -oE '[0-9]+' <<< "$1" | paste -sd .; }
+          if [ "$(numbers "$TAG")" != "$(numbers "$version")" ]; then
+            echo "::error file=src-tauri/Cargo.toml::The tag is $TAG, but the app is version $version."
+            exit 1
+          fi
+
+      - name: Find the release, or make a draft
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq 'map(select(.tag_name == env.TAG))[0].id // empty')
+          if [ -z "$id" ]; then
+            prerelease=false
+            [[ "$TAG" == dev* ]] && prerelease=true
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f name="$TAG" \
+              -F draft=true -F prerelease="$prerelease" -F generate_release_notes=true --jq .id)
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build for ${{ matrix.name }}
+    needs: draft
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      # One system failing leaves the others' installers on the draft.
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, runner: windows-latest, target: x86_64-pc-windows-msvc }
+          - { name: macOS (Apple silicon), runner: macos-latest, target: aarch64-apple-darwin }
+          - { name: macOS (Intel), runner: macos-latest, target: x86_64-apple-darwin }
+          # The oldest Ubuntu runner, so the app starts on older systems too.
+          - { name: Linux, runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - name: Install what Tauri needs on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add ${{ matrix.target }}
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # Signs for this machine only: without any signature Apple silicon does not start an app.
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && '-' || '' }}
+        with:
+          releaseId: ${{ needs.draft.outputs.id }}
+          args: --target ${{ matrix.target }}
+          # For Tauri's updater plugin, which the app does not use.
+          uploadUpdaterJson: false
