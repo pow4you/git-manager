@@ -15,6 +15,7 @@ import CommitTargetDialog from "@/components/dialogs/commitTarget/CommitTargetDi
 import CompleteCloneDialog from "@/components/dialogs/completeClone/CompleteCloneDialog.vue";
 import ConfirmDialog from "@/components/dialogs/confirm/ConfirmDialog.vue";
 import CreatePrDialog from "@/components/dialogs/createPr/CreatePrDialog.vue";
+import DiscardDialog from "@/components/dialogs/discard/DiscardDialog.vue";
 import FeedbackDialog from "@/components/dialogs/feedback/FeedbackDialog.vue";
 import MergeDialog from "@/components/dialogs/merge/MergeDialog.vue";
 import NewRepoDialog from "@/components/dialogs/newRepo/NewRepoDialog.vue";
@@ -51,6 +52,7 @@ const components: Record<DialogKind, Component> = {
   commitTarget: CommitTargetDialog,
   confirm: ConfirmDialog,
   createPr: CreatePrDialog,
+  discard: DiscardDialog,
   feedback: FeedbackDialog,
   merge: MergeDialog,
   newRepo: NewRepoDialog,

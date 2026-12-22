@@ -1,13 +1,15 @@
-//! The previews of M42 against real repositories: the push receipt, the commit receipt and the conflict radar.
+//! The previews of M42 against real repositories: the push receipt, the commit receipt, the conflict radar and discarding.
 
 use crate::checks::test_git::sh;
 use crate::commands::testing::TestRepo;
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::store::Db;
 use crate::services::accounts::{Accounts, Profile};
-use crate::services::changes::receipt;
+use crate::services::changes::{discard, receipt, status};
 use crate::services::forge::outgoing;
 use crate::services::rewrite::radar;
+use crate::services::sync;
+use crate::services::undo::archive;
 
 fn ctx(r: &TestRepo) -> RepoCtx {
     RepoCtx::open(&r.dir)
@@ -186,4 +188,98 @@ fn the_radar_lists_branches_that_touch_the_same_files() {
     assert_eq!((found.branch.as_str(), found.left_out), ("work", 0));
     assert_eq!(r.git(&["for-each-ref"]), refs);
     assert_eq!(r.git(&["status", "--porcelain"]), "");
+}
+
+/// A work tree with every kind of change.
+fn messy(name: &str) -> TestRepo {
+    let r = TestRepo::new(name);
+    for f in ["mod.txt", "both.txt", "gone.txt", "old.txt", "keep.txt", "[x].txt", "x.txt", "back.txt"] {
+        r.write(f, &format!("{f}\nsecond\nthird\n"));
+    }
+    r.git(&["add", "."]);
+    r.git(&["commit", "-q", "-m", "files"]);
+    r.write("mod.txt", "changed\n");
+    r.write("both.txt", "staged\n");
+    r.git(&["add", "both.txt"]);
+    r.write("both.txt", "staged and more\n");
+    std::fs::remove_file(r.dir.join("gone.txt")).unwrap();
+    r.git(&["mv", "old.txt", "new.txt"]);
+    // Staged as deleted, and there again; staged as new, and gone.
+    r.git(&["rm", "-q", "back.txt"]);
+    r.write("back.txt", "back again\n");
+    r.write("brief.txt", "brief\n");
+    r.git(&["add", "brief.txt"]);
+    std::fs::remove_file(r.dir.join("brief.txt")).unwrap();
+    r.write("added.txt", "added\n");
+    r.git(&["add", "added.txt"]);
+    r.write("my notes/todo.txt", "todo\n");
+    r.write("keep.txt", "kept change\n");
+    r.git(&["add", "keep.txt"]);
+    r.write("[x].txt", "bracket\n");
+    r.write("x.txt", "not a match\n");
+    r.write(".git/info/exclude", "ignored.txt\n");
+    r.write("ignored.txt", "ignored\n");
+    r.write("inner/file.txt", "inner\n");
+    sh(&r.dir.join("inner"), &["init", "-q"]);
+    sh(&r.dir.join("inner"), &["add", "."]);
+    sh(&r.dir.join("inner"), &["commit", "-q", "-m", "inner"]);
+    r
+}
+
+#[test]
+fn a_discard_takes_what_its_preview_lists_and_nothing_else() {
+    let r = messy("discard-some");
+    let ctx = ctx(&r);
+    let picked: Vec<String> = ["mod.txt", "both.txt", "gone.txt", "new.txt", "added.txt", "my notes/todo.txt", "[x].txt", "back.txt", "brief.txt"]
+        .map(String::from)
+        .to_vec();
+    let p = discard::preview(&ctx, &picked).unwrap();
+    let names = |l: &[crate::services::changes::FileStatus]| l.iter().map(|f| f.path.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&p.untracked), ["back.txt", "my notes/todo.txt"]);
+    assert_eq!(names(&p.tracked), ["[x].txt", "added.txt", "back.txt", "both.txt", "brief.txt", "gone.txt", "mod.txt", "new.txt"]);
+
+    let stash = discard::discard(&ctx, &picked).unwrap();
+    let left: Vec<_> = status(&ctx).unwrap().into_iter().map(|f| (f.path, f.staged)).collect();
+    assert_eq!(std::fs::read_to_string(r.dir.join("back.txt")).unwrap(), "back.txt\nsecond\nthird\n");
+    assert_eq!(
+        left,
+        [("inner/", "none"), ("keep.txt", "all"), ("x.txt", "none")].map(|(p, s)| (p.to_string(), s.to_string()))
+    );
+    assert!(r.dir.join("old.txt").exists() && !r.dir.join("my notes/todo.txt").exists());
+    assert_eq!(std::fs::read_to_string(r.dir.join("ignored.txt")).unwrap(), "ignored\n");
+    assert_eq!(r.git(&["stash", "list"]), "", "it does not clutter the stash list");
+    assert_eq!(archive::list(&ctx, 30)[0].hash, stash.hash);
+
+    // Taken back.
+    sync::stash_restore(&ctx, &stash.hash, &stash.message, stash.branch.as_deref()).unwrap();
+    sync::stash_apply(&ctx, &stash.hash, true).unwrap();
+    let read = |f: &str| std::fs::read_to_string(r.dir.join(f)).unwrap();
+    assert_eq!((read("both.txt"), read("my notes/todo.txt")), ("staged and more\n".into(), "todo\n".into()));
+    assert_eq!(read("back.txt"), "back again\n");
+    assert!(r.dir.join("new.txt").exists() && !r.dir.join("gone.txt").exists() && !r.dir.join("old.txt").exists());
+}
+
+#[test]
+fn discarding_everything_leaves_ignored_files_and_inner_repositories() {
+    let r = messy("discard-all");
+    let ctx = ctx(&r);
+    let p = discard::preview(&ctx, &[]).unwrap();
+    assert_eq!(p.kept, ["inner/"]);
+    assert!(discard::discard(&ctx, &[]).unwrap_err().contains("nothing to discard"));
+    let all: Vec<String> = p.tracked.iter().chain(&p.untracked).map(|f| f.path.clone()).collect();
+    discard::discard(&ctx, &all).unwrap();
+    assert_eq!(r.git(&["status", "--porcelain"]), "?? inner/");
+    assert!(r.dir.join("ignored.txt").exists() && r.dir.join("inner/file.txt").exists());
+    assert!(discard::discard(&ctx, &all).unwrap_err().contains("no changes any more"));
+}
+
+#[test]
+fn an_untracked_file_alone_can_be_discarded() {
+    let r = TestRepo::new("discard-new");
+    let ctx = ctx(&r);
+    r.write("new.txt", "new\n");
+    r.write("other.txt", "other\n");
+    r.write("a.txt", "changed\n");
+    discard::discard(&ctx, &["new.txt".into()]).unwrap();
+    assert_eq!(r.git(&["status", "--porcelain"]), "M a.txt\n?? other.txt");
 }

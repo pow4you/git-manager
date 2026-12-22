@@ -113,5 +113,7 @@
     "messageBranch": "\"{message}\" (made on {branch}) is removed from the list.",
     "confirm": "Delete",
     "note": "It can be restored right afterwards."
-  }
+  },
+  "discarded": "Discarded the changes in {n} file. The Archive keeps them. | Discarded the changes in {n} files. The Archive keeps them.",
+  "bringBack": "Bring them back"
 }

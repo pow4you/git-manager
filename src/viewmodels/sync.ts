@@ -330,6 +330,14 @@ export const useSyncVM = defineStore("syncVM", () => {
     });
   }
 
+  /** Discarded changes come back: their stash goes on the list again and is applied. */
+  function bringBack(s: Stash) {
+    void run(async (r) => {
+      await syncApi.stashRestore(r, s.hash, s.message, s.branch);
+      return syncApi.stashApply(r, s.hash, true);
+    });
+  }
+
   /** The stash dialog: stashes the uncommitted changes (with untracked files when asked). */
   const saveStash = (path: string, message: string, untracked: boolean) => syncApi.stashSave(path, message, untracked);
 
@@ -472,6 +480,7 @@ export const useSyncVM = defineStore("syncVM", () => {
     withCleanTree,
     applyStash,
     dropStash,
+    bringBack,
     saveStash,
     stashed,
     startAutoSync,

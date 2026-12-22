@@ -5,6 +5,8 @@ import { t } from "@/i18n";
 import { pathIn } from "@/paths";
 import { useMenuStore } from "@/stores/menu";
 import { useAppVM } from "@/viewmodels/app";
+import { useChangesVM } from "@/viewmodels/changes";
+import { useRewriteVM } from "@/viewmodels/rewrite";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { ICONS } from "./icons";
 import type { MenuEntry, MenuItem } from "./types";
@@ -46,10 +48,21 @@ export function openRepoOpenInMenu(x: number, y: number) {
   if (repo) useMenuStore().open(x, y, repo.name, pathItems(repo.path));
 }
 
-/** A file of the open repository. */
+/** A file of the open repository: a commit's, or one of the changes, which can be discarded. */
 export function openFileMenu(file: TreeFile, x: number, y: number) {
   const repo = useRepositoriesVM().current;
   if (!repo) return;
   const deleted = file.noOpen || file.status === "D" ? t("files.deleted") : false;
-  useMenuStore().open(x, y, file.path.split("/").pop() ?? file.path, pathItems(pathIn(repo.path, file.path), deleted));
+  const items = pathItems(pathIn(repo.path, file.path), deleted);
+  // Only files of the work tree can be staged; a commit's files have nothing to discard.
+  if (file.check !== undefined)
+    items.push("separator", {
+      icon: ICONS.discard,
+      label: t("menus.openIn.discard"),
+      hint: t("menus.openIn.discardHint"),
+      danger: true,
+      disabled: useRewriteVM().opBlocked ? t("menus.blocked") : false,
+      run: () => useChangesVM().askDiscard([file.path]),
+    });
+  useMenuStore().open(x, y, file.path.split("/").pop() ?? file.path, items);
 }

@@ -8,6 +8,7 @@
 //! applies the staged diff (HEAD -> index) in reverse. In both cases the side of the patch that
 //! must match the index is left untouched, so the original hunk positions stay valid.
 
+pub mod discard;
 pub mod engine;
 pub mod facts;
 pub mod reading;

@@ -58,6 +58,7 @@ export const ICONS = {
   reset: RotateCcw,
   merge: GitMerge,
   radar: Radar,
+  discard: Trash2,
   reshape: Wand,
   reword: PencilLine,
   squash: Combine,

@@ -147,6 +147,8 @@ pub fn run() {
         commands::changes::stage_files,
         commands::changes::unstage_files,
         commands::changes::commit_receipt,
+        commands::changes::discard_preview,
+        commands::changes::discard_changes,
         commands::changes::commit,
         commands::changes::suggest_message,
         commands::changes::commit_plan,

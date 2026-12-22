@@ -1141,6 +1141,14 @@ export function installMockIpc() {
           ],
         };
       }
+      case "discard_preview": {
+        const paths = a.paths as string[];
+        const files = statusWithLines().filter((f) => !paths.length || paths.includes(f.path));
+        return { tracked: files.filter((f) => !f.untracked), untracked: files.filter((f) => f.untracked), kept: paths.length ? [] : ["vendor/theme/"] };
+      }
+      case "discard_changes":
+        console.info(cmd, a);
+        return { hash: "d15ca4d0", name: "stash@{0}", message: "Discarded (mock)", branch: "main", time: Math.floor(Date.now() / 1000) };
       case "pull_branch":
         console.info(cmd, a);
         op = { ...idle, undo: cmd };

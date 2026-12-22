@@ -23,6 +23,7 @@ import {
   Settings,
   Shuffle,
   SquareArrowOutUpRight,
+  Trash2,
   ZoomIn,
   ZoomOut,
   Redo2,
@@ -39,6 +40,7 @@ import { useUndoVM } from "@/viewmodels/undo";
 import { stepZoom, zoomLabel } from "@/zoom";
 import { useAppVM } from "@/viewmodels/app";
 import { useHistoryVM } from "@/viewmodels/history";
+import { useChangesVM } from "@/viewmodels/changes";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
@@ -107,6 +109,13 @@ export function appActions(): AppAction[] {
       command: "git stash push",
       disabled: useSyncVM().files.length ? false : t("sidebar.noChangesToStash"),
       run: () => dialogs.open("stash"),
+    },
+    {
+      id: "discard",
+      icon: Trash2,
+      label: t("menus.app.discard"),
+      disabled: blocked || (useSyncVM().files.length ? false : t("changes.clean")),
+      run: () => useChangesVM().askDiscard(),
     },
     {
       id: "radar",

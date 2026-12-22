@@ -55,6 +55,8 @@ export interface DialogPayloads {
   commitCheck: { check: CommitCheck };
   /** Where the checked-out branch would conflict with others. */
   radar: {};
+  /** `paths`: the files; none means every change. */
+  discard: { paths: string[] };
   stash: {};
   /** `start`: a branch, tag or commit; `label` names a commit in the dialog. */
   worktree: { start: string; label?: string };

@@ -14,6 +14,7 @@ import { computed, reactive, watch } from "vue";
 import type { CommitPlan, FileStatus, LaneChoice, PlanOptions, PlannedCommit, Selection, Suggestion } from "@/gateway/changes";
 import { changesApi } from "@/gateway/changes";
 import type { Since } from "@/gateway/saved";
+import { t } from "@/i18n";
 import { messageText } from "@/message";
 import { newest } from "@/newest";
 import { json, readStored, writeStored } from "@/persisted";
@@ -26,6 +27,7 @@ import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
 import { useUiStore } from "@/stores/ui";
 import { useRewriteVM } from "./rewrite";
+import { useSyncVM } from "./sync";
 import type { CommitCheck } from "@/commitCheck";
 import { keysOf, leftToAsk } from "@/commitCheck";
 import type { Draft, Drafts } from "./stageDrafts";
@@ -194,6 +196,22 @@ export const useChangesVM = defineStore("changesVM", () => {
 
   /** Removes a lock file a git program that stopped left behind. */
   const removeLock = (lock: string) => changesApi.removeLock(repos.current?.path ?? "", lock);
+
+  // ── Discarding: shown file by file first ──
+
+  /** Asks before discarding these files; none means every change. */
+  const askDiscard = (paths: string[] = []) => void useDialogsStore().open("discard", { paths });
+  const discardPreview = (paths: string[]) => changesApi.discardPreview(repos.current?.path ?? "", paths);
+
+  /** The discard dialog's answer. What went can be brought back from the notice or the Archive. */
+  function discard(paths: string[]) {
+    void useRewriteVM().run(async (r) => {
+      const kept = await changesApi.discard(r, paths);
+      const message = t("operations.discarded", paths.length);
+      notices.say(message, { action: { label: t("operations.bringBack"), run: () => useSyncVM().bringBack(kept) } });
+      return message;
+    });
+  }
 
   // ── Suggest: fills only fields that are empty or still hold the last suggestion ──
 
@@ -411,6 +429,9 @@ export const useChangesVM = defineStore("changesVM", () => {
     fileDiff,
     applyLines,
     removeLock,
+    askDiscard,
+    discardPreview,
+    discard,
     suggesting,
     suggest,
     suggestStage,
