@@ -96,7 +96,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M40 | Tidy-up | merged | |
 | M41 | Undo that cannot miss: write-ahead undo, Redo, detached HEAD, archive | done on branch M41, not merged | M40 |
 | M42 | Previews before risky actions: rebase, push and commit receipts | proposed | M41 |
-| M43 | Graph and sidebar leftovers, focus graph | proposed | |
+| M43 | Graph and sidebar leftovers, focus graph | done on branch M43, not merged | |
 | M44 | Big repositories and big diffs | proposed | |
 | M45 | Forge and release leftovers | proposed | |
 | M46 | Commit engine leftovers | proposed | M40 |
