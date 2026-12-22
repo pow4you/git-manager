@@ -14,6 +14,7 @@ import {
   GitBranchPlus,
   GitCommitHorizontal,
   GitGraph,
+  HeartPulse,
   MessageCircleMore,
   PanelRight,
   RefreshCw,
@@ -134,6 +135,7 @@ export function appActions(): AppAction[] {
     });
   out.push(
     { id: "cleanup", icon: BrushCleaning, label: t("menus.app.cleanup"), run: () => dialogs.open("cleanup") },
+    { id: "health", icon: HeartPulse, label: t("menus.app.health"), run: () => dialogs.open("health") },
     {
       id: "openInIde",
       icon: SquareArrowOutUpRight,

@@ -7,7 +7,7 @@ use tauri::{AppHandle, Emitter, Runtime, State};
 use crate::services::AppServices;
 use crate::services::repositories::{AddedRepo, CloneRequest, CreateRequest, RepoEntry};
 use crate::blocking;
-use crate::services::repositories::{cloning, details, hub};
+use crate::services::repositories::{cloning, details, health, hub};
 
 /// The saved repository list for the switcher; empty when nothing was added yet.
 #[tauri::command]
@@ -171,6 +171,37 @@ pub async fn clone_size(
 ) -> Result<cloning::SizeEstimate, String> {
     let ctx = services.repo(repo);
     blocking(move || Ok(cloning::estimate(&ctx))).await
+}
+
+/// The repository's size and shape, and what keeps it fast (Repository health).
+#[tauri::command]
+pub async fn repo_health(
+    services: State<'_, AppServices>,
+    repo: String,
+) -> Result<health::Health, String> {
+    let ctx = services.repo(repo);
+    blocking(move || health::health(&ctx)).await
+}
+
+/// Run `git maintenance` now; answers with how long the app's reads took before and after.
+#[tauri::command]
+pub async fn run_maintenance(
+    services: State<'_, AppServices>,
+    repo: String,
+) -> Result<health::Maintained, String> {
+    let ctx = services.repo(repo);
+    blocking(move || health::maintain(&ctx)).await
+}
+
+/// Have git maintain the repository on a schedule, or no longer.
+#[tauri::command]
+pub async fn schedule_maintenance(
+    services: State<'_, AppServices>,
+    repo: String,
+    on: bool,
+) -> Result<(), String> {
+    let ctx = services.repo(repo);
+    blocking(move || health::schedule(&ctx, on)).await
 }
 
 /// Complete a partial clone: more history, every file's contents, or every branch, reporting

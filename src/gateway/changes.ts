@@ -19,7 +19,8 @@ export interface FileDiff {
   staged: Section;
   unstaged: Section;
   untracked: boolean;
-  tooLarge: boolean;
+  /** A large new file that was not read; its size in bytes. */
+  askFirst: number | null;
   lineStaging: boolean;
 }
 
@@ -27,6 +28,8 @@ export interface Selection {
   hunk: number;
   id: string;
   lines: number[];
+  /** All of the hunk, also lines not shown yet. */
+  whole?: boolean;
 }
 
 export interface Suggestion {
@@ -125,22 +128,26 @@ export interface BranchSuggestion {
 
 export const changesApi = {
   workingStatus: (repo: string, since?: Since) => invoke<Answer<FileStatus[]>>("working_status", { repo, since }),
-  fileDiff: (repo: string, path: string, untracked: boolean) =>
-    invoke<FileDiff>("file_diff", { repo, path, untracked }),
+  /** The first `lines` lines of each section; a large new file is only read with `big`. */
+  fileDiff: (repo: string, path: string, untracked: boolean, lines?: number, big?: boolean) =>
+    invoke<FileDiff>("file_diff", { repo, path, untracked, lines, big }),
   applyLines: (repo: string, path: string, untracked: boolean, section: "staged" | "unstaged", selections: Selection[]) =>
     invoke<void>("apply_lines", { repo, path, untracked, section, selections }),
   stageFiles: (repo: string, paths: string[]) => invoke<void>("stage_files", { repo, paths }),
   unstageFiles: (repo: string, paths: string[]) => invoke<void>("unstage_files", { repo, paths }),
   commit: (repo: string, message: string) => invoke<string>("commit", { repo, message }),
-  suggestMessage: (repo: string) => invoke<Suggestion>("suggest_message", { repo }),
+  // In a partial clone the suggestions fail with NOT_DOWNLOADED and a count, unless `download`.
+  suggestMessage: (repo: string, download = false) => invoke<Suggestion>("suggest_message", { repo, download }),
   /** What Commit would do with what is staged, or with every change when nothing is. */
-  commitPlan: (repo: string, options: PlanOptions) => invoke<CommitPlan>("commit_plan", { repo, options }),
+  commitPlan: (repo: string, options: PlanOptions, download = false) =>
+    invoke<CommitPlan>("commit_plan", { repo, options, download }),
   /** Stage only the first commit the split suggests (from every change). */
-  commitPlanStage: (repo: string) => invoke<void>("commit_plan_stage", { repo }),
+  commitPlanStage: (repo: string, download = false) => invoke<void>("commit_plan_stage", { repo, download }),
   commitPlanMessage: (repo: string, units: string[]) => invoke<Suggestion>("commit_plan_message", { repo, units }),
   /** Write the commits and branches in one undoable step. Only lanes that get commits matter. */
   commitPlanApply: (repo: string, commits: PlannedCommit[], lanes: LaneChoice[], mergeBack: boolean) =>
     invoke<string>("commit_plan_apply", { repo, commits, lanes, mergeBack }),
-  suggestBranches: (repo: string, commits: string[]) => invoke<BranchSuggestion[]>("suggest_branches", { repo, commits }),
+  suggestBranches: (repo: string, commits: string[], download = false) =>
+    invoke<BranchSuggestion[]>("suggest_branches", { repo, commits, download }),
   removeLock: (repo: string, lock: string) => invoke<null>("remove_lock", { repo, lock }),
 };

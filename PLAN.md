@@ -1054,6 +1054,14 @@ From M22, with the research's focus graph (Sapling's smartlog, GitLens's branch 
 3. Bounded diffs (complaint 3; one report calls GitHub's diff view near unusable past about 5,000 lines): a diff past a set size shows its first part and "Show N more lines"; a long file list loads in pages; large untracked files are not diffed until asked (Fork does this). Each step stays inside the 300 ms target.
 4. Repository health (from Later ideas, Not scheduled and R14): size and shape (largest files and folders, number of refs and packs, as git-sizer reports), commit-graph and maintenance state, partial clone and sparse checkout, FSMonitor; `git maintenance` run and scheduled from there, with timings before and after.
 
+Built 2026-12-22 on branch `M44`:
+
+- Missing contents: `history/missing.rs` counts what a read would need and fetches it in one go. The commit preview shows a note with Download; the commit engine asks first (`viewmodels/downloads.ts`).
+- The folder limit applies on Linux only, where each folder costs a watch; Windows and macOS watch the whole tree with one. On any system the watcher falls back to `.git` when the work tree cannot be watched, and the app then refreshes on focus.
+- Diffs: the first 500 lines, then 1,000 more per click; a line longer than 2,000 characters is cut on screen; a new file over 1 MiB waits for "Show it"; file lists load 200 rows at a time. Ticking a hunk that is shown in part stages all of it.
+- Measured in the demo build on a busy machine: 124 to 271 ms per "Show more", 259 to 294 ms for the next file (once 596 ms, coming from a diff with 3,500 lines shown), about 60 ms per page of files. Not measured in the desktop app.
+- Repository health: in search and in the sidebar's "..." menu. Maintenance runs `loose-objects`, `incremental-repack`, `pack-refs` and `commit-graph`, not `gc`: Undo and the Archive may still need commits that nothing points to. Turning the schedule on was not tried, because it changes the system's task scheduler and the global git configuration.
+
 ### M45: forge and release leftovers
 
 1. One GraphQL query for open pull requests with `statusCheckRollup`, in place of a check-runs call per PR (M25, M26).

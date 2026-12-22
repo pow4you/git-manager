@@ -104,6 +104,8 @@ export interface CommitDetail {
   commitTime: number;
   message: string;
   files: FileChange[];
+  /** Versions of files a partial clone has not downloaded: no line counts or renames without them. */
+  missing: number;
 }
 
 export interface DiffLine {
@@ -112,6 +114,8 @@ export interface DiffLine {
   oldNo: number | null;
   newNo: number | null;
   noNewline: boolean;
+  /** Characters left out at the end of a very long line. */
+  cut?: number;
 }
 
 export interface Hunk {
@@ -127,12 +131,13 @@ export interface Hunk {
 export interface Section {
   hunks: Hunk[];
   binary: boolean;
+  /** Lines left out at the end; the last hunk may be cut short. */
+  moreLines: number;
 }
 
 export interface CommitFileDiff {
   path: string;
   section: Section;
-  tooLarge: boolean;
   text: boolean;
   /** Set for merge commits: the parent the diff is against. */
   firstParent: string | null;
@@ -164,9 +169,10 @@ export const historyApi = {
   listFiles: (repo: string) => invoke<string[]>("list_files", { repo }),
   graphSearch: (repo: string, query: string, diffs: boolean, limit?: number) =>
     invoke<GraphSearch>("graph_search", { repo, query, diffs, limit }),
-  commitDetail: (repo: string, hash: string) =>
-    invoke<CommitDetail>("commit_detail", { repo, hash }),
-  /** Fails with an error starting with `NOT_DOWNLOADED` in a partial clone that lacks the contents, unless `download`. */
-  commitFileDiff: (repo: string, hash: string, path: string, oldPath: string | null, download = false) =>
-    invoke<CommitFileDiff>("commit_file_diff", { repo, hash, path, oldPath, download }),
+  /** With `download`, contents a partial clone is missing are fetched first, in one go. */
+  commitDetail: (repo: string, hash: string, download = false) =>
+    invoke<CommitDetail>("commit_detail", { repo, hash, download }),
+  /** The first `lines` lines. Fails with an error starting with `NOT_DOWNLOADED` in a partial clone that lacks the contents, unless `download`. */
+  commitFileDiff: (repo: string, hash: string, path: string, oldPath: string | null, download = false, lines?: number) =>
+    invoke<CommitFileDiff>("commit_file_diff", { repo, hash, path, oldPath, download, lines }),
 };

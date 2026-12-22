@@ -205,7 +205,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
   const scrollTop = computed(() => history.scrollTop);
 
   const token = newest();
-  async function select(hash: string | null, opts: { reload?: boolean } = {}) {
+  async function select(hash: string | null, opts: { reload?: boolean; download?: boolean } = {}) {
     history.selected = hash;
     const current = repos.current;
     if (!hash || !current || hash === WORK_TREE) {
@@ -218,16 +218,22 @@ export const useHistoryVM = defineStore("historyVM", () => {
     const mine = token.begin();
     history.loading = true;
     try {
-      const d = await historyApi.commitDetail(current.path, hash);
+      const d = await historyApi.commitDetail(current.path, hash, opts.download);
       if (mine()) history.detail = d;
     } catch (e) {
       if (mine()) {
-        history.detail = null;
+        // A download that failed leaves what was shown.
+        if (!opts.download) history.detail = null;
         notices.fail(e);
       }
     } finally {
       if (mine()) history.loading = false;
     }
+  }
+
+  /** Downloads what a partial clone is missing of the commit shown, in one go. */
+  function downloadCommit() {
+    if (history.detail) void select(history.detail.hash, { reload: true, download: true });
   }
 
   function selectAndReveal(hash: string) {
@@ -267,8 +273,8 @@ export const useHistoryVM = defineStore("historyVM", () => {
   }
 
   /** The diff of one file of a commit; with `download`, also both versions' contents. */
-  const commitFileDiff = (path: string, hash: string, file: string, oldPath: string | null, download = false) =>
-    historyApi.commitFileDiff(path, hash, file, oldPath, download);
+  const commitFileDiff = (path: string, hash: string, file: string, oldPath: string | null, download = false, lines?: number) =>
+    historyApi.commitFileDiff(path, hash, file, oldPath, download, lines);
 
   function reset() {
     token.drop();
@@ -739,6 +745,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
     scrollToTop,
     commitDetail,
     commitFileDiff,
+    downloadCommit,
     reset,
     previewFile,
     previewWorkTreeFile,

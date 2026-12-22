@@ -81,11 +81,19 @@ function toToken(t: ThemedToken): Token {
   return { content: t.content, style: `--light:${light};--dark:${dark}` };
 }
 
+/** Where the grammar was after some lines, to go on from there (inside a comment, say). */
+export type GrammarState = ReturnType<HighlighterCore["codeToTokens"]>["grammarState"];
+
 /**
- * Tokenize consecutive source lines (one side of a hunk). Returns one token list per line,
- * or null when the language is unknown.
+ * Tokenize consecutive source lines (one side of a hunk), going on from `after` when lines before
+ * them were tokenized already. Returns one token list per line and the state after them, or null
+ * when the language is unknown.
  */
-export async function tokenize(lines: string[], lang: string | null): Promise<Token[][] | null> {
+export async function tokenize(
+  lines: string[],
+  lang: string | null,
+  after?: GrammarState,
+): Promise<{ lines: Token[][]; state: GrammarState } | null> {
   if (!lang || !LANGS[lang] || lines.length === 0) return null;
   const hl = await getHighlighter();
   if (!loaded.has(lang)) {
@@ -96,6 +104,7 @@ export async function tokenize(lines: string[], lang: string | null): Promise<To
   const result = hl.codeToTokens(lines.map((l) => l.replace(/\r$/, "")).join("\n"), {
     lang,
     themes: { light: "github-light", dark: "github-dark" },
+    grammarState: after,
   });
-  return result.tokens.map((line) => line.map(toToken));
+  return { lines: result.tokens.map((line) => line.map(toToken)), state: result.grammarState };
 }

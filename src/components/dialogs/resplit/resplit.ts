@@ -172,6 +172,7 @@ function create(request: DialogRequest<"resplit">) {
         repoPath,
         source.value.commits.map((c) => c.hash),
       );
+      if (!groups) return;
       const taken = new Set<string>();
       columns.value = groups.map((g) => ({ id: nextId++, name: uniqueName(g.name, taken), commits: g.commits }));
     } catch (e) {

@@ -204,6 +204,13 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
   /** After This clone changed: read it again. */
   const cloneChanged = () => loadCloneState();
 
+  // ── Repository health ──
+
+  const health = () => repositoriesApi.repoHealth(path());
+  /** Runs `git maintenance` now. */
+  const maintain = () => repositoriesApi.runMaintenance(path());
+  const scheduleMaintenance = (on: boolean) => repositoriesApi.scheduleMaintenance(path(), on);
+
   // ── Publish ──
 
   const publishInfo = (login: string) => repositoriesApi.publishInfo(path(), login);
@@ -252,6 +259,9 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     cloneSize,
     completeClone,
     cloneChanged,
+    health,
+    maintain,
+    scheduleMaintenance,
     publishInfo,
     publishRepo,
   };

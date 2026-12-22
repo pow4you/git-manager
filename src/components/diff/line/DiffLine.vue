@@ -33,6 +33,8 @@ const lineClass = computed(() =>
     "line relative grid",
     diff.readonly ? "grid-cols-[2.5rem_2.5rem_0.875rem_1fr]" : "grid-cols-[1.5rem_2.5rem_2.5rem_0.875rem_1fr]",
     "font-mono text-12 leading-[var(--h-line)]",
+    // Lines out of view are not laid out: a long diff has thousands.
+    "[content-visibility:auto] [contain-intrinsic-block-size:auto_var(--h-line)]",
     KIND[line.value?.kind ?? " "] ?? "ctx",
     diff.picking(props.section, props.hunk, props.index) && "picking bg-bg-selected",
   ),

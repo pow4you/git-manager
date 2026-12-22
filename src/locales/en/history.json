@@ -2,6 +2,9 @@
   "olderThanLoaded": "{branch} points to a commit that the graph does not show.",
   "workTree": "Uncommitted changes ({n} file, +{added} -{deleted}) | Uncommitted changes ({n} files, +{added} -{deleted})",
   "detail": {
+    "missing": "{n} version of a file is not downloaded: no line counts or renames. | {n} versions of files are not downloaded: no line counts or renames.",
+    "download": "Download",
+    "downloadTitle": "Fetch them from the remote in one go",
     "loading": "Loading",
     "empty": "Select a commit.",
     "author": "Author",

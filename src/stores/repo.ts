@@ -30,6 +30,8 @@ export const useRepoStore = defineStore("repo", () => {
   const version = ref(0);
   /** Goes up when everything was looked at again: the lists that are not saved follow it (worktrees, tags on the remotes, the Archive). */
   const checked = ref(0);
+  /** Changed files are noticed as they change; else they are looked at when the window gets the focus. */
+  const filesWatched = ref(true);
   const loading = ref(false);
   const fetching = ref(false);
   /** An action started from the toolbar or a bar is running. */
@@ -128,6 +130,7 @@ export const useRepoStore = defineStore("repo", () => {
     op,
     version,
     checked,
+    filesWatched,
     loading,
     fetching,
     busy,

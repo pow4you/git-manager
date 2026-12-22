@@ -521,6 +521,128 @@ fn a_partial_clone_shows_not_downloaded_until_asked() {
     assert!(!diff.section.hunks.is_empty());
 }
 
+/// A clone of the fixture without file contents (`--filter=blob:none`), nothing checked out.
+fn without_contents(f: &Fixture) -> PathBuf {
+    sh(&f.work, &["config", "uploadpack.allowFilter", "true"]);
+    sh(&f.work, &["config", "uploadpack.allowAnySHA1InWant", "true"]);
+    let url = format!("file://{}", f.work.display());
+    let dir = f.root.join("no-contents");
+    sh(&f.root, &["clone", "-q", "--filter=blob:none", "--no-checkout", &url, dir.to_str().unwrap()]);
+    dir
+}
+
+#[test]
+fn missing_contents_are_counted_then_fetched_in_one_go() {
+    use crate::core::git;
+    use crate::services::history::missing::{self, Of};
+    let f = fixture();
+    // Two files, one of them changed: three versions.
+    std::fs::write(f.work.join("one.txt"), "1\n2\n").unwrap();
+    commit(&f.work, "two.txt", "first");
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "--allow-empty", "-m", "both"]);
+    std::fs::write(f.work.join("one.txt"), "1\n2\n3\n").unwrap();
+    std::fs::write(f.work.join("new.txt"), "new\n").unwrap();
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "change"]);
+    let head = sh(&f.work, &["rev-parse", "HEAD"]).trim().to_string();
+    let dir = without_contents(&f);
+    let ctx = RepoCtx::open(&dir);
+    let of = || Of::Commits(std::slice::from_ref(&head));
+
+    let err = missing::ensure(&ctx, of()).unwrap_err();
+    assert_eq!(err, format!("{}: 3", git::NOT_DOWNLOADED));
+    let detail = graph::detail(&ctx, &head).unwrap();
+    assert_eq!((detail.missing, detail.files.len()), (3, 2));
+    assert!(detail.files.iter().all(|f| f.lines.is_none()));
+    let suggest = |ctx: &RepoCtx| {
+        crate::services::changes::engine::suggest_branches(ctx, std::slice::from_ref(&head))
+    };
+    assert!(git::not_downloaded(&suggest(&ctx).unwrap_err()));
+
+    // Asked to download: one fetch, and everything is there for later reads too.
+    let downloading = ctx.downloading(true);
+    let detail = graph::detail(&downloading, &head).unwrap();
+    assert_eq!(detail.missing, 0);
+    assert!(detail.files.iter().all(|f| f.lines.is_some_and(|l| l.added == 1)));
+    let fetches = ctx.git().history().iter().filter(|c| c.args.contains("fetch ")).count();
+    assert_eq!(fetches, 1);
+    missing::ensure(&ctx, of()).unwrap();
+    assert_eq!(suggest(&ctx).unwrap().len(), 1);
+    // A full clone has nothing to ask about.
+    missing::ensure(&f.ctx(), of()).unwrap();
+}
+
+#[test]
+fn a_long_diff_is_shown_in_parts_and_staged_whole() {
+    use crate::services::changes::bounded;
+    let f = fixture();
+    let ctx = f.ctx();
+    let text = |n: usize| (0..n).map(|i| format!("line {i}\n")).collect::<String>();
+    std::fs::write(f.work.join("long.txt"), text(3000)).unwrap();
+    let first = bounded::file_diff(&ctx, "long.txt", true, None, false).unwrap();
+    assert_eq!((first.unstaged.hunks[0].lines.len(), first.unstaged.more_lines), (500, 2500));
+    assert!(first.line_staging);
+    let more = bounded::file_diff(&ctx, "long.txt", true, Some(3000), false).unwrap();
+    assert_eq!(more.unstaged.more_lines, 0);
+
+    // The part shown names the hunk: one of its lines, then all of it.
+    let id = first.unstaged.hunks[0].id.clone();
+    let pick = |id: String, lines: Vec<usize>, whole| [changes::Selection { hunk: 0, id, lines, whole }];
+    changes::apply_lines(&ctx, "long.txt", true, "unstaged", &pick(id, vec![0], false)).unwrap();
+    assert_eq!(sh(&f.work, &["show", ":long.txt"]).lines().count(), 1);
+    let rest = bounded::file_diff(&ctx, "long.txt", false, None, false).unwrap();
+    let id = rest.unstaged.hunks[0].id.clone();
+    changes::apply_lines(&ctx, "long.txt", false, "unstaged", &pick(id, vec![], true)).unwrap();
+    assert_eq!(sh(&f.work, &["show", ":long.txt"]).lines().count(), 3000);
+
+    // A large new file waits to be asked for; a binary one says so at once.
+    std::fs::write(f.work.join("big.txt"), text(200_000)).unwrap();
+    let asked = bounded::file_diff(&ctx, "big.txt", true, None, false).unwrap();
+    assert!(asked.ask_first.is_some_and(|size| size > 1_000_000));
+    assert!(asked.unstaged.hunks.is_empty() && !asked.line_staging);
+    let read = bounded::file_diff(&ctx, "big.txt", true, None, true).unwrap();
+    assert_eq!((read.ask_first, read.unstaged.more_lines), (None, 199_500));
+    std::fs::write(f.work.join("big.bin"), vec![0u8; 2_000_000]).unwrap();
+    let binary = bounded::file_diff(&ctx, "big.bin", true, None, false).unwrap();
+    assert!(binary.unstaged.binary && binary.ask_first.is_none());
+}
+
+#[test]
+fn health_describes_the_repository_and_maintenance_tidies_it() {
+    use crate::services::repositories::health;
+    let f = fixture();
+    let ctx = f.ctx();
+    std::fs::create_dir_all(f.work.join("assets")).unwrap();
+    std::fs::write(f.work.join("assets/big.dat"), vec![7u8; 50_000]).unwrap();
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "assets"]);
+    let before = health::health(&ctx).unwrap();
+    assert_eq!(
+        (before.largest_files[0].path.as_str(), before.largest_files[0].bytes),
+        ("assets/big.dat", 50_000)
+    );
+    assert_eq!(before.largest_folders[0].path, "assets");
+    assert!(before.loose > 0 && before.branches > 0 && before.unknown == 0);
+    assert!(!before.commit_graph && !before.scheduled && !before.untidy);
+
+    // A commit nothing points at (Undo may want it back) is still there afterwards.
+    let dropped = sh(&f.work, &["commit-tree", "HEAD^{tree}", "-m", "dropped"]).trim().to_string();
+    let refs = sh(&f.work, &["for-each-ref"]);
+    let done = health::maintain(&ctx).unwrap();
+    let reads: Vec<&str> = done.after.iter().map(|t| t.read).collect();
+    assert_eq!(reads, ["status", "history", "branches"]);
+    let after = health::health(&ctx).unwrap();
+    assert!(after.commit_graph && after.packs > 0, "{after:?}");
+    assert_eq!(sh(&f.work, &["cat-file", "-t", &dropped]).trim(), "commit");
+    assert_eq!(sh(&f.work, &["for-each-ref"]), refs);
+
+    // Sizes a partial clone does not know are counted, not downloaded.
+    let partial = RepoCtx::open(without_contents(&f));
+    let h = health::health(&partial).unwrap();
+    assert_eq!((h.unknown, h.largest_files.len()), (h.files, 0));
+}
+
 /// Writes real backend output for a repo to JSON so the UI can run in a plain browser
 /// (see `src/dev/mock-ipc.ts`). Run with:
 /// `DUMP_REPO=<path> DUMP_OUT=<file> cargo test dump_ui_fixture -- --ignored`
@@ -602,6 +724,7 @@ fn select_changes(
             .filter(|(_, l)| l.kind != ' ' && pred(l))
             .map(|(i, _)| i)
             .collect(),
+        whole: false,
     }
 }
 

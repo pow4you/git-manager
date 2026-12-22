@@ -8,6 +8,7 @@ use crate::blocking;
 use crate::services::sync;
 use crate::services::sync::autosync;
 use crate::services::sync::look::{self, Looked};
+use crate::services::sync::watch::Watched;
 
 /// `git fetch --all --prune` for the repository.
 #[tauri::command]
@@ -28,9 +29,13 @@ pub async fn background_fetch(
 }
 
 /// The window shows this repository: from here on it is looked at again when the app or something
-/// else changes it, and `state-changed` events follow. Replaces the previous one.
+/// else changes it, and `state-changed` events follow. Replaces the previous one. Says how much
+/// of it is watched; without the files, the window looks at them when it gets the focus.
 #[tauri::command]
-pub async fn watch_repo(services: State<'_, AppServices>, repo: String) -> Result<(), String> {
+pub async fn watch_repo(
+    services: State<'_, AppServices>,
+    repo: String,
+) -> Result<Watched, String> {
     let (watcher, ctx) = (services.watcher(), services.repo(repo));
     blocking(move || look::follow(&watcher, &ctx)).await
 }

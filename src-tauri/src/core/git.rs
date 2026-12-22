@@ -506,7 +506,9 @@ impl GitCli {
             // Reads such as `git status` skip the optional index refresh, so they never take
             // `index.lock` from under the IDE or a terminal, and never wake the file watcher.
             .env("GIT_OPTIONAL_LOCKS", "0");
-        if browses(args) && !self.downloads {
+        // Asking what is here (`cat-file --batch-check`) is no reason to download it.
+        let asks = args.iter().any(|a| a.starts_with("--batch-check"));
+        if browses(args) && (!self.downloads || asks) {
             cmd.env("GIT_NO_LAZY_FETCH", "1");
         }
         #[cfg(windows)]

@@ -15,6 +15,7 @@ import CompleteCloneDialog from "@/components/dialogs/completeClone/CompleteClon
 import ConfirmDialog from "@/components/dialogs/confirm/ConfirmDialog.vue";
 import CreatePrDialog from "@/components/dialogs/createPr/CreatePrDialog.vue";
 import FeedbackDialog from "@/components/dialogs/feedback/FeedbackDialog.vue";
+import HealthDialog from "@/components/dialogs/health/HealthDialog.vue";
 import MergeDialog from "@/components/dialogs/merge/MergeDialog.vue";
 import NewRepoDialog from "@/components/dialogs/newRepo/NewRepoDialog.vue";
 import NewWorkflowDialog from "@/components/dialogs/newWorkflow/NewWorkflowDialog.vue";
@@ -48,6 +49,7 @@ const components: Record<DialogKind, Component> = {
   confirm: ConfirmDialog,
   createPr: CreatePrDialog,
   feedback: FeedbackDialog,
+  health: HealthDialog,
   merge: MergeDialog,
   newRepo: NewRepoDialog,
   newWorkflow: NewWorkflowDialog,

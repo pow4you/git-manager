@@ -167,6 +167,7 @@
     "undo": "Undo {what}",
     "redo": "Redo {what}",
     "cleanup": "Clean up branches",
+    "health": "Repository health",
     "branchPicker": "Switch branch",
     "showChanges": "Show Changes",
     "showHistory": "Show History",

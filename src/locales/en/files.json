@@ -1,6 +1,7 @@
 {
   "stageFolder": "Stage everything in this folder",
   "unstageFolder": "Unstage everything in this folder",
+  "more": "{n} more row | {n} more rows",
   "binary": "binary",
   "deleted": "The file was deleted",
   "openTitle": "Open the current version in {ide}",

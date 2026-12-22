@@ -1,8 +1,9 @@
 // The sidebar's own menu (its "..." button, or right-click on a section header): which sections
-// show, and giving them their natural heights back.
+// show, giving them their natural heights back, and the repository's health.
 import { t } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
+import { useDialogsStore } from "@/stores/dialogs";
 import { useMenuStore } from "@/stores/menu";
 import type { SectionId } from "@/stores/sidebarSections";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
@@ -55,6 +56,7 @@ export function sectionsItems(clicked?: SectionId): MenuEntry[] {
     disabled: sections.hasHeights ? false : t("menus.sections.noHeights"),
     run: () => sections.resetHeights(),
   });
+  if (!clicked) items.push("separator", { label: t("menus.app.health"), run: () => useDialogsStore().open("health") });
   return tidy(items);
 }
 

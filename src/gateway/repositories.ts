@@ -95,6 +95,45 @@ export interface CloneState {
   folders: string[] | null;
 }
 
+/** A file or folder of the checked-out commit, with its size. */
+export interface Weight {
+  path: string;
+  bytes: number;
+}
+
+/** A repository's size and shape, and what keeps it fast (`health::Health`). */
+export interface Health {
+  size: number;
+  loose: number;
+  packs: number;
+  branches: number;
+  remoteBranches: number;
+  tags: number;
+  files: number;
+  largestFiles: Weight[];
+  largestFolders: Weight[];
+  /** Files a partial clone has not downloaded: their sizes are not known. */
+  unknown: number;
+  commitGraph: boolean;
+  fsmonitor: boolean;
+  /** `git maintenance` runs on a schedule here. */
+  scheduled: boolean;
+  /** Maintenance would pay off. */
+  untidy: boolean;
+  clone: CloneState;
+}
+
+export interface Timing {
+  read: "status" | "history" | "branches";
+  ms: number;
+}
+
+/** How long the app's reads took before and after maintenance. */
+export interface Maintained {
+  before: Timing[];
+  after: Timing[];
+}
+
 /** How much more history a shallow clone fetches. */
 export type MoreHistory = "year" | "commits" | "all";
 
@@ -142,6 +181,9 @@ export const repositoriesApi = {
   cloneSize: (repo: string) => invoke<SizeEstimate>("clone_size", { repo }),
   completeClone: (repo: string, action: CloneAction, more?: MoreHistory) =>
     invoke<void>("complete_clone", { repo, action, more: more ?? null }),
+  repoHealth: (repo: string) => invoke<Health>("repo_health", { repo }),
+  runMaintenance: (repo: string) => invoke<Maintained>("run_maintenance", { repo }),
+  scheduleMaintenance: (repo: string, on: boolean) => invoke<void>("schedule_maintenance", { repo, on }),
   publishInfo: (repo: string, login: string) => invoke<PublishInfo>("publish_info", { repo, login }),
   publishRepo: (repo: string, login: string, owner: string, name: string, description: string, isPrivate: boolean) =>
     invoke<{ message: string; url: string }>("publish_repo", { repo, login, owner, name, description, private: isPrivate }),
