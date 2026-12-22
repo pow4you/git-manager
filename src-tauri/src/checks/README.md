@@ -1,6 +1,6 @@
 # Checks
 
-Guards for the whole backend. All but `bench.rs` run with `cargo test` only.
+Guards for the whole backend. All but `bench.rs` and `split_eval.rs` run with `cargo test` only.
 
 | File | What it checks |
 |---|---|
@@ -11,3 +11,4 @@ Guards for the whole backend. All but `bench.rs` run with `cargo test` only.
 | `preview_tests.rs` | What the previews before risky actions say, and what the actions then do. |
 | `test_git.rs` | Helper: runs git in those test repositories. |
 | `bench.rs` | `--bench <repo>`: times what opening a repository asks git for. Part of the app, not a test. |
+| `split_eval.rs` | `--split-eval <repo>`: squashes real commits, splits them again and scores the result, per rule. `scripts/split-eval` runs it on a fixed set. Part of the app, not a test. |

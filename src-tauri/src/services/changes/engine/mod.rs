@@ -12,6 +12,7 @@ mod placement;
 mod renames;
 mod split;
 mod together;
+pub(crate) mod trial;
 mod units;
 
 use std::collections::HashSet;

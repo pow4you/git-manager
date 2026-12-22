@@ -1,0 +1,40 @@
+#!/bin/sh
+# Score how the commit engine splits changes against how they were really committed (M47).
+# Usage: scripts/split-eval [--wrong <rule>] [<repo>[@<commit>]...]
+# Without repositories it uses the fixed set below, so scores can be compared over time: the
+# public ones are fetched once into src-tauri/target/split-eval, the local ones are used when
+# they lie next to this repository. All of them are only read.
+# See src-tauri/src/checks/split_eval.rs.
+set -e
+cd "$(dirname "$0")/.."
+wrong=
+if [ "$1" = --wrong ]; then wrong="--wrong $2"; shift 2; fi
+
+if [ $# -eq 0 ]; then
+  store=src-tauri/target/split-eval
+  public() {
+    if ! git -C "$store/$1.git" cat-file -e "$3" 2>/dev/null; then
+      git init -q --bare "$store/$1.git"
+      git -C "$store/$1.git" fetch -q --depth 500 "https://github.com/$2" "$3"
+    fi
+    set_="$set_ $store/$1.git@$3"
+  }
+  public ripgrep BurntSushi/ripgrep 3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f
+  public click pallets/click 656c391b60c93f2cb052967f7e9c66a8d678900d
+  public pinia vuejs/pinia f2077c78fa8825cb8a6e2e433c25783aedb91395
+  public fzf junegunn/fzf 9438a918fbdefe05b1ead1fcfe598d906c3011f1
+  set_="$set_ .@78e2c19a327bb5f7973d719db409f14a1773a414"
+  # The folder that holds the main checkout, also from a linked worktree.
+  beside=$(dirname "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")")
+  for local in card@72ae107c063b4282bb20fc9e6eb041b4c0bf666a \
+    PawPassport@3228c8c3ba03d8e1eeb2ab410baabe05b041b465 \
+    prideflag@bb63762cc634083247480cd300ab8d3b61e522a8 \
+    animalcert-dev@65e1d4db8f3d1daca9302ed4bec7b73213a3810f; do
+    if [ -e "$beside/${local%@*}/.git" ]; then set_="$set_ $beside/$local"; fi
+  done
+  # shellcheck disable=SC2086
+  set -- $set_
+fi
+cargo build --profile eval --manifest-path src-tauri/Cargo.toml
+# shellcheck disable=SC2086
+exec src-tauri/target/eval/git-manager --split-eval $wrong "$@"

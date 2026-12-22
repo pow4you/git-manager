@@ -66,3 +66,13 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# scripts/split-eval: quick to build again after a change to a rule, fast enough to read hundreds
+# of commits in about a minute.
+[profile.eval]
+inherits = "dev"
+opt-level = 1
+debug = false
+
+[profile.eval.package."*"]
+opt-level = 2
