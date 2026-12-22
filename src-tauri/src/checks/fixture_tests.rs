@@ -191,7 +191,7 @@ fn search_commits_by_message_author_and_sha() {
 fn graph_search_by_message_path_and_diff() {
     let f = fixture();
     let subjects = |q: &str, diffs: bool| -> Vec<String> {
-        let mut s: Vec<String> = find::graph_search(&f.ctx(), q, diffs, 100)
+        let mut s: Vec<String> = find::graph_search(&f.ctx(), q, diffs, 100, None)
             .hashes
             .iter()
             .map(|h| sh(&f.work, &["log", "-1", "--format=%s", h]))
@@ -206,10 +206,10 @@ fn graph_search_by_message_path_and_diff() {
     assert!(subjects("old", false).is_empty());
     assert_eq!(subjects("old", true), ["upgrade dep"]);
     let wip = sh(&f.work, &["rev-parse", "wip"]);
-    assert_eq!(find::graph_search(&f.ctx(), &wip[..8], false, 100).hashes, [wip]);
-    let all = find::graph_search(&f.ctx(), "test", false, 2);
+    assert_eq!(find::graph_search(&f.ctx(), &wip[..8], false, 100, None).hashes, [wip]);
+    let all = find::graph_search(&f.ctx(), "test", false, 2, None);
     assert_eq!((all.hashes.len(), all.truncated), (2, true));
-    assert!(find::graph_search(&f.ctx(), " path: ", false, 100).hashes.is_empty());
+    assert!(find::graph_search(&f.ctx(), " path: ", false, 100, None).hashes.is_empty());
 }
 
 #[test]
@@ -364,7 +364,7 @@ fn graph_folds_merges_and_shows_stash_rows() {
         .collect();
     let opts = graph::Options {
         folded: merges.clone(),
-        stashes: false,
+        ..Default::default()
     };
     let folded = graph::load_with(&f.ctx(), 5000, &opts).unwrap();
     let hidden: usize = folded.rows.iter().filter_map(|r| r.folded).sum();
@@ -381,8 +381,8 @@ fn graph_folds_merges_and_shows_stash_rows() {
     sh(&f.work, &["stash", "push", "-u", "-m", "try an idea"]);
     let head = sh(&f.work, &["rev-parse", "HEAD"]).trim().to_string();
     let opts = graph::Options {
-        folded: Default::default(),
         stashes: true,
+        ..Default::default()
     };
     let g = graph::load_with(&f.ctx(), 5000, &opts).unwrap();
     let s = g.rows.iter().position(|r| r.stash.is_some()).unwrap();

@@ -6,6 +6,8 @@ pub mod bench;
 #[cfg(test)]
 mod fixture_tests;
 #[cfg(test)]
+mod graph_scope_tests;
+#[cfg(test)]
 mod layer_rules;
 #[cfg(test)]
 mod look_tests;

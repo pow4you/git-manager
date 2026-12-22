@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Box: the repository picker: a search field, the repositories (favourites first, then the last
-// changed), and below them, always in view, the buttons to add, start or clone one. Up and Down
+// changed) with their worktrees under them, and below them, always in view, the buttons to add, start or clone one. Up and Down
 // move, Enter opens.
 import { nextTick, ref, watch } from "vue";
 import { t } from "@/i18n";
@@ -10,6 +10,7 @@ import AddExistingButton from "./AddExistingButton.vue";
 import CloneRepoButton from "./CloneRepoButton.vue";
 import NewRepoButton from "./NewRepoButton.vue";
 import RepoMenuItem from "./RepoMenuItem.vue";
+import RepoWorktreeItem from "./RepoWorktreeItem.vue";
 
 const repos = useRepositoriesVM();
 const picker = repos.picker;
@@ -17,14 +18,14 @@ const list = ref<HTMLElement | null>(null);
 
 // Keep the highlighted row in view.
 watch(
-  () => picker.active?.repo.path,
+  () => picker.activePath,
   () => void nextTick(() => list.value?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" })),
 );
 
 function onKey(e: KeyboardEvent) {
   if (e.key === "ArrowDown") picker.move(1);
   else if (e.key === "ArrowUp") picker.move(-1);
-  else if (e.key === "Enter" && picker.active) picker.pick(picker.active.repo);
+  else if (e.key === "Enter" && picker.activePath) picker.pickActive();
   else return;
   e.preventDefault();
 }
@@ -43,7 +44,10 @@ function onKey(e: KeyboardEvent) {
       @keydown="onKey"
     />
     <div ref="list" class="min-h-0 overflow-auto" role="listbox">
-      <RepoMenuItem v-for="row in picker.rows" :key="row.repo.path" :row="row" :active="row === picker.active" />
+      <template v-for="row in picker.rows" :key="row.repo.path">
+        <RepoMenuItem :row="row" :active="row.repo.path === picker.activePath" />
+        <RepoWorktreeItem v-for="w in row.worktrees" :key="w.worktree.path" :entry="w" :active="w.worktree.path === picker.activePath" />
+      </template>
       <div v-if="!picker.rows.length" class="py-5 px-8 text-muted">
         {{ repos.list.length ? t("toolbar.repo.noMatch") : t("toolbar.repo.empty") }}
       </div>

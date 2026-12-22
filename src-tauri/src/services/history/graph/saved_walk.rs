@@ -22,6 +22,7 @@ pub fn load(ctx: &RepoCtx, tips: u64) -> Option<Walk> {
 pub fn save(ctx: &RepoCtx, walk: &Walk) {
     let start = Walk {
         tips: walk.tips,
+        from: None,
         has_head: walk.has_head,
         shallow: walk.shallow.clone(),
         tags: walk.tags.clone(),

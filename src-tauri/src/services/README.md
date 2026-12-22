@@ -32,5 +32,6 @@ Most groups are functions that take a `&RepoCtx`. State goes in one of two place
 | `sync/` | done: the watcher in `AppServices`; fetches take the repository's fetch lane |
 | `changes/` | done |
 | `forge/` | done: host rules, tokens and HTTP connections in `core/shared.rs` |
+| `remotes/` | done |
 | `repositories/` | done: the list is `Repositories` in `AppServices` |
 | `app/` | done: `Application` in `AppServices` has the settings and the config folder |

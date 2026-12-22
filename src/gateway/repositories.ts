@@ -25,6 +25,16 @@ export interface RepoDetails {
   contributorCount: number;
   /** The newest commit or uncommitted change, in unix seconds. */
   edited: number | null;
+  /** Its other worktrees; missing in details kept by an older version. */
+  worktrees?: LinkedWorktree[];
+}
+
+/** Another worktree of a repository in the picker (`details::LinkedWorktree`). */
+export interface LinkedWorktree {
+  path: string;
+  name: string;
+  /** Null when detached. */
+  branch: string | null;
 }
 
 export interface AddedRepo {

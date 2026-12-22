@@ -146,6 +146,17 @@ pub fn list(ctx: &RepoCtx) -> Result<Vec<Worktree>, String> {
     Ok(list)
 }
 
+/// The other worktrees when this is the repository's main one, else none. Their changes are not
+/// counted.
+pub fn linked(ctx: &RepoCtx) -> Vec<Worktree> {
+    let out = ctx.try_run(&["worktree", "list", "--porcelain"]);
+    let mut list = parse(&out.unwrap_or_default()).into_iter();
+    match list.next() {
+        Some(main) if same_folder(Path::new(&main.path), ctx.path()) => list.collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// The worktree other than this one that has `branch` checked out, if any.
 pub fn checked_out_elsewhere(ctx: &RepoCtx, branch: &str) -> Option<Worktree> {
     list(ctx)

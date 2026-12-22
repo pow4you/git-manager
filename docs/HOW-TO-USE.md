@@ -47,7 +47,12 @@ The graph follows Fork: thin lines that turn at right angles with a rounded corn
 4. **Stash.** Each stash is a row above the commit it was made on, with a box and a dotted line down to that commit, and the branch it was made on. Select it to see its files and diff, right-click for Apply, Pop, Delete and Copy. Clicking a stash in the sidebar selects its row.
 5. **Folded merge.** The chevron on a merge folds away the commits that came in through it; the row then shows how many (+2), and the branch labels from inside move onto it, greyed. With a merge selected, ← folds it and → unfolds it. Fold all merges and Unfold all merges are in the commit menu. Folded merges are kept per repository.
 6. **Longer message.** ↩ after the subject means the message has more lines; they show in the commit detail.
-7. **Columns.** Author (with the GitHub picture), short commit id, and date and time in your system's format (hover it for how long ago). Drag a column title's left edge to make it wider or narrower; the widths are kept.
+7. **Another worktree.** A worktree of this repository with uncommitted changes is a dashed row above the commit it has checked out: its folder name and how many changes. Select it to see the files, double-click it to open it in this window.
+8. **Columns.** Author (with the GitHub picture), short commit id, and date and time in your system's format (hover it for how long ago). Drag a column title's left edge to make it wider or narrower; the widths are kept.
+
+To see less, right-click a branch and choose **Hide from the graph**. The bar above the graph says how many branches are hidden: click it to pick one to show again, or "Show again" for all of them. A crossed-out eye in the sidebar marks a hidden branch and shows it again too.
+
+**Only this branch** (the button next to "Message") keeps the checked-out branch, what it was made from and the default branch. The commits then say where they stand: an arrow means not pushed yet, *landed* means the change is on the default branch, *rewritten* means a newer version of the commit is on the remote. Hover a mark to see which commit that is.
 
 Pictures come from GitHub: `...@users.noreply.github.com` addresses need no request; other addresses are looked up once per repository for the commits in view, while you are signed in to GitHub for it. Settings > General turns pictures off (initials only) and can hide stash rows from the graph.
 

@@ -308,7 +308,7 @@ mod tests {
         let gone = ask(r.root.join("missing").to_string_lossy().into_owned());
         assert_eq!(
             gone,
-            json!({ "forge": null, "contributors": [], "contributorCount": 0, "edited": null })
+            json!({ "forge": null, "contributors": [], "contributorCount": 0, "edited": null, "worktrees": [] })
         );
     }
 

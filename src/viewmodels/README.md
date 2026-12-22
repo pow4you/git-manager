@@ -14,12 +14,13 @@ It may read any store but writes only its own (table below). It never imports a 
 |---|---|
 | `repositories.ts` | `repos`, `repoPicker`, `thisClone` |
 | `branches.ts` | `repo` (branch part), `branches`, `picker` |
-| `history.ts` | `history`, `graphSearch`, `search`, `graphColumns`, graph part of `repo` (rows, folds) |
+| `history.ts` | `history`, `graphSearch`, `search`, `graphColumns`, graph part of `repo` (rows, folds, hidden branches, only this branch) |
 | `changes.ts` | `changes`, `commitPlan`, `fileTree` |
 | `rewrite.ts` | operation part of `repo` (`op`, `busy`) |
 | `undo.ts` | `archive` |
 | `sync.ts` | `repo` (status, stashes, `loading`, `fetching`, `version`, `checked`) |
 | `tags.ts` | `tags` |
+| `remotes.ts` | none: a remote's menu asks when it opens |
 | `worktrees.ts` | `worktrees` |
 | `queue.ts` | `queue` |
 | `forge.ts` | `forge`, `forgeWork`, `releaseFiles`, `authors` |

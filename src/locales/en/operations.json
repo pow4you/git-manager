@@ -113,5 +113,12 @@
     "messageBranch": "\"{message}\" (made on {branch}) is removed from the list.",
     "confirm": "Delete",
     "note": "It can be restored right afterwards."
+  },
+  "removeRemote": {
+    "title": "Remove the remote {name}?",
+    "message": "{name} and its {n} branch are forgotten here. Nothing changes on the server. | {name} and its {n} branches are forgotten here. Nothing changes on the server.",
+    "followers": "{n} local branch loses its upstream. | {n} local branches lose their upstream.",
+    "note": "To add it back: {command}",
+    "confirm": "Remove"
   }
 }

@@ -8,6 +8,7 @@ import { rewriteApi } from "./gateway/rewrite";
 import { undoApi } from "./gateway/undo";
 import { syncApi } from "./gateway/sync";
 import { tagsApi } from "./gateway/tags";
+import { remotesApi } from "./gateway/remotes";
 import { worktreesApi } from "./gateway/worktrees";
 import { queueApi } from "./gateway/queue";
 import { forgeApi } from "./gateway/forge";
@@ -22,6 +23,7 @@ export * from "./gateway/rewrite";
 export * from "./gateway/undo";
 export * from "./gateway/sync";
 export * from "./gateway/tags";
+export * from "./gateway/remotes";
 export * from "./gateway/worktrees";
 export * from "./gateway/queue";
 export * from "./gateway/forge";
@@ -39,6 +41,7 @@ export const api = {
   ...undoApi,
   ...syncApi,
   ...tagsApi,
+  ...remotesApi,
   ...worktreesApi,
   ...queueApi,
   ...forgeApi,

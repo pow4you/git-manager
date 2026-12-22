@@ -30,6 +30,7 @@ use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::ensure_idle;
 use crate::services::branches::branching::in_words;
 use crate::services::changes::engine::telling;
+use crate::services::remotes;
 
 pub use auth::{sign_in, sign_in_again};
 use http::Client;
@@ -203,7 +204,7 @@ pub fn parse_remote(ctx: &RepoCtx, url: &str) -> Option<(Host, String, String)> 
     Some((host, owner.to_string(), name.to_string()))
 }
 
-/// The forge repository behind `origin`, or behind the first remote on a known host.
+/// The forge repository behind the main remote, or behind the first remote on a known host.
 pub fn repo_of(ctx: &RepoCtx) -> Option<ForgeRepo> {
     let remotes = ctx.try_run(&["remote"])?;
     let mut names: Vec<&str> = remotes
@@ -211,7 +212,8 @@ pub fn repo_of(ctx: &RepoCtx) -> Option<ForgeRepo> {
         .map(str::trim)
         .filter(|l| !l.is_empty())
         .collect();
-    names.sort_by_key(|n| *n != "origin");
+    let main = remotes::main(ctx);
+    names.sort_by_key(|n| main.as_deref() != Some(*n));
     names.into_iter().find_map(|remote| {
         // The URL as git uses it (after `insteadOf` rewrites), else as configured.
         let (host, owner, name) = ctx.try_run(&["remote", "get-url", remote])
@@ -548,6 +550,7 @@ pub fn push(ctx: &RepoCtx, branch: &str) -> Result<String, String> {
             )
             .map(|s| s.trim().to_string())
         })
+        .or_else(|| remotes::main(ctx))
         .unwrap_or_else(|| "origin".into());
     ctx.rev(&format!("refs/heads/{branch}")).ok_or(format!("{branch} is not a local branch."))?;
     let spec = format!("refs/heads/{branch}:refs/heads/{branch}");

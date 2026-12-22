@@ -5,6 +5,7 @@ export * from "./forge";
 export * from "./branch";
 export * from "./branchSort";
 export * from "./commit";
+export * from "./graph";
 export * from "./stash";
 export * from "./worktree";
 export * from "./openIn";

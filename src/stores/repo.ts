@@ -23,6 +23,12 @@ export const useRepoStore = defineStore("repo", () => {
   /** Folded merges per repository path. */
   const foldedByRepo = usePersisted<Record<string, string[]>>("folded-merges", {}, json());
   const folded = computed(() => new Set(foldedByRepo.value[repos.current?.path ?? ""] ?? []));
+  /** Branches left out of the graph per repository path, by full ref name. */
+  const hiddenByRepo = usePersisted<Record<string, string[]>>("hidden-branches", {}, json());
+  const hidden = computed(() => hiddenByRepo.value[repos.current?.path ?? ""] ?? []);
+  /** Repository paths whose graph shows only the checked-out branch and what it came from. */
+  const onlyByRepo = usePersisted<Record<string, boolean>>("only-this-branch", {}, json());
+  const onlyThisBranch = computed(() => !!onlyByRepo.value[repos.current?.path ?? ""]);
   const files = ref<FileStatus[]>([]);
   const stashes = ref<Stash[]>([]);
   const op = ref<OperationState | null>(null);
@@ -123,6 +129,10 @@ export const useRepoStore = defineStore("repo", () => {
     loadingOlder,
     foldedByRepo,
     folded,
+    hiddenByRepo,
+    hidden,
+    onlyByRepo,
+    onlyThisBranch,
     files,
     stashes,
     op,

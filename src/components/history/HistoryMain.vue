@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Box: the graph search bar while open, the graph, and below it, when a file is previewed, a
+// Box: the graph search bar while open, what the graph leaves out, the graph, and below it, when a file is previewed, a
 // divider and the preview (an uncommitted file, editable like in Changes, or a file of the selected
 // commit). Escape closes the preview.
 import { computed } from "vue";
@@ -9,6 +9,7 @@ import { number, usePersisted } from "@/persisted";
 
 import DiffView from "@/components/diff/DiffView.vue";
 import SplitDivider from "@/components/ui/SplitDivider.vue";
+import GraphScopeBar from "./graph/GraphScopeBar.vue";
 import GraphView from "./graph/GraphView.vue";
 import GraphSearchBar from "./search/GraphSearchBar.vue";
 import { useHistoryVM } from "@/viewmodels/history";
@@ -29,7 +30,10 @@ const rows = computed(() => {
 <template>
   <div class="grid grid-cols-[minmax(0,1fr)] min-h-0 min-w-0 *:min-h-0" :style="rows">
     <GraphSearchBar v-if="search.open" />
-    <GraphView />
+    <div class="flex flex-col min-w-0">
+      <GraphScopeBar class="flex-none" />
+      <GraphView class="flex-1" />
+    </div>
     <template v-if="history.previewOpen">
       <SplitDivider v-model="split" />
       <DiffView v-if="history.workTreeFile" class="animate-fade-up" :file="history.workTreeFile" closable />

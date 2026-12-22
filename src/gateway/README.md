@@ -18,12 +18,13 @@ One file per backend group (the command areas in the class diagram):
 |---|---|
 | `repositories.ts` | repo list, new, clone, publish |
 | `branches.ts` | branches, parents, naming, Clean up |
-| `history.ts` | graph pages, commit detail, search |
+| `history.ts` | graph pages, marks on commits, commit detail, search |
 | `changes.ts` | status, diffs, staging, commit, commit plan |
 | `rewrite.ts` | move, copy, revert, reset, reshape, resplit, merge, redate, operation bar |
 | `undo.ts` | undo, redo, archive |
 | `sync.ts` | fetch, pull, update from, stash, watcher |
 | `tags.ts` | tags, local and remote |
+| `remotes.ts` | remotes: list, main one, remove |
 | `worktrees.ts` | worktrees |
 | `queue.ts` | timed pushes and commits |
 | `forge.ts` | requests, pipelines, releases, avatars, author logins |

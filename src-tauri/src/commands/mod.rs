@@ -12,6 +12,7 @@ pub mod changes;
 pub mod forge;
 pub mod history;
 pub mod queue;
+pub mod remotes;
 pub mod repositories;
 pub mod rewrite;
 pub mod sync;
