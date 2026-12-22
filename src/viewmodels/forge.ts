@@ -275,10 +275,19 @@ export const useForgeVM = defineStore("forgeVM", () => {
     return forgeApi.pushBranch(path(), branch);
   }
 
-  /** The toolbar's Push: pushes a branch, then reloads pull requests and checks. */
-  function push(branch: string) {
+  /** Push: shows first where the branch goes and what goes out. `force`: replacing its upstream. */
+  function push(branch: string, force = false) {
+    useDialogsStore().open("push", { branch, force });
+  }
+
+  /** The push dialogs: what goes out, and whether the forge protects the branch it goes to. */
+  const pushReceipt = (branch: string, force: boolean) => forgeApi.pushReceipt(path(), branch, force);
+  const branchProtected = (branch: string, force: boolean) => forgeApi.branchProtected(path(), branch, force);
+
+  /** The push dialog's answer: pushes, then reloads pull requests and checks. */
+  function pushNow(branch: string, lease: string | null = null) {
     void useRewriteVM().run(async (r) => {
-      const msg = await forgeApi.pushBranch(r, branch);
+      const msg = await forgeApi.pushBranch(r, branch, lease);
       void load();
       return msg;
     });
@@ -573,6 +582,9 @@ export const useForgeVM = defineStore("forgeVM", () => {
     prDraft,
     pushBranch,
     push,
+    pushReceipt,
+    branchProtected,
+    pushNow,
     createPr,
     runAgain,
     pipelineChoices,

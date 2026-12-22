@@ -174,6 +174,8 @@ pub fn run() {
         commands::forge::check_release_files,
         commands::forge::cancel_release_upload,
         commands::forge::delete_release_file,
+        commands::forge::push_receipt,
+        commands::forge::branch_protected,
         commands::forge::push_branch,
         commands::forge::pr_draft,
         commands::forge::create_pr,

@@ -7,6 +7,7 @@ import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { dialogContext } from "../shared/dialogContext";
+import { useOutgoing } from "../shared/outgoing";
 import { typedText } from "../shared/typedText";
 import { newest } from "@/newest";
 
@@ -79,6 +80,10 @@ function create(request: DialogRequest<"createPr">) {
     () => !busy.value && !loading.value && !!draft.value && draft.value.commits > 0 && !!title.value.trim(),
   );
 
+  // What the push before it would send.
+  const outgoing = useOutgoing(branch);
+  watch(needsPush, (yes) => yes && !outgoing.receipt && void outgoing.load(), { immediate: true });
+
   async function submit() {
     if (!draft.value) return;
     busy.value = true;
@@ -102,6 +107,7 @@ function create(request: DialogRequest<"createPr">) {
   }
 
   return reactive({
+    outgoing,
     branch,
     bases,
     repoName,

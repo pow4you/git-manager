@@ -48,6 +48,8 @@ export interface DialogPayloads {
   parent: { branch: string };
   commitTarget: { mode: "move" | "copy"; hash: string; subject: string };
   sync: { mode: "pull" | "update"; info: Divergence; bases?: string[] };
+  /** `force`: replaces the upstream, from the Pull dialog. */
+  push: { branch: string; force?: boolean };
   stash: {};
   /** `start`: a branch, tag or commit; `label` names a commit in the dialog. */
   worktree: { start: string; label?: string };

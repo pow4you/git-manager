@@ -1418,14 +1418,14 @@ fn push_sets_upstream_and_never_forces() {
     let f = fixture();
     sh(&f.work, &["checkout", "-q", "-b", "fresh"]);
     commit(&f.work, "fresh.txt", "fresh work");
-    let msg = forge::push(&f.ctx(), "fresh").unwrap();
+    let msg = forge::push(&f.ctx(), "fresh", None).unwrap();
     assert_eq!(msg, "Pushed fresh to origin.");
     assert_eq!(rev_of(&f, "origin/fresh"), rev_of(&f, "fresh"));
     assert_eq!(sh(&f.work, &["config", "branch.fresh.remote"]), "origin");
 
     // A rewritten branch is refused instead of overwriting the remote.
     sh(&f.work, &["commit", "-q", "--amend", "-m", "rewritten"]);
-    assert!(forge::push(&f.ctx(), "fresh").is_err());
+    assert!(forge::push(&f.ctx(), "fresh", None).is_err());
     assert_ne!(rev_of(&f, "origin/fresh"), rev_of(&f, "fresh"));
 }
 

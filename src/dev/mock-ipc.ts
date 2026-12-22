@@ -1087,6 +1087,37 @@ export function installMockIpc() {
         return { branch: "main", other: "origin/main", ahead: 1, behind: 2, conflicts: ["src/search.ts"] };
       case "update_check":
         return { branch: "main", other: a.base, ahead: 3, behind: 4, conflicts: [] };
+      case "push_receipt": {
+        await sleep(300);
+        const list = mixedCommits().map((c) => ({ hash: c.hash, subject: c.subject, author: "Lea" }));
+        const main = a.branch === "main";
+        return {
+          branch: a.branch,
+          remote: "origin",
+          remoteBranch: a.branch,
+          url: "https://github.com/lea/portfolio.git",
+          fetchUrl: main ? null : "https://github.com/upstream/portfolio.git",
+          login: "lea",
+          newBranch: !main,
+          commits: main ? list.slice(0, 1) : list,
+          total: main ? 1 : 3,
+          theirs: a.force ? [{ hash: "b7c1d2e3", subject: "Search: ignore accents", author: "Sam" }] : [],
+          theirsTotal: a.force ? 1 : 0,
+          lease: main ? "b7c1d2e3f4a5" : null,
+          files: main ? [] : [{ path: "public/hero.mp4", size: 18_400_000, binary: true, large: true }, { path: "public/logo.png", size: 8_200, binary: true, large: false }],
+          findings: main
+            ? []
+            : [
+                { id: "f1", kind: "GitHub token", path: "scripts/deploy.sh", line: 12, commit: list[1].hash, excerpt: "ghp_a1***" },
+                { id: "f2", kind: "password in a URL", path: "tests/fixtures/db.env", line: 3, commit: list[2].hash, excerpt: "postgres://***" },
+              ],
+          newCommits: main ? 1 : 3,
+          scanned: main ? 1 : 3,
+        };
+      }
+      case "branch_protected":
+        await sleep(600);
+        return a.branch === "main";
       case "pull_branch":
         console.info(cmd, a);
         op = { ...idle, undo: cmd };
