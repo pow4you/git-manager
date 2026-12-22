@@ -1336,6 +1336,8 @@ export function installMockIpc() {
         return resolve(a.repo as string);
       case "test_ide":
       case "open_in_ide":
+      case "open_in_terminal":
+      case "open_folder":
         console.info(cmd, a);
         return null;
       case "remove_lock":

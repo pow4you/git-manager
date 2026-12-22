@@ -24,6 +24,7 @@ import { forgeApi, forgeEvents } from "@/gateway/forge";
 import { platformApi } from "@/gateway/platform";
 import { t } from "@/i18n";
 import { checksOf as branchChecksOf, prOf } from "@/menus/forge";
+import { pathIn } from "@/paths";
 import { newest } from "@/newest";
 import { useAuthorsStore } from "@/stores/authors";
 import { useDialogsStore } from "@/stores/dialogs";
@@ -356,12 +357,12 @@ export const useForgeVM = defineStore("forgeVM", () => {
     afterCreate();
     notices.clearError();
     notices.say(t("dialogs.newWorkflow.created", { file: rel }));
-    await useAppVM().openInIde(repoPath, rel);
+    await useAppVM().openInIde(pathIn(repoPath, rel));
   }
 
   /** Opens a file of the repository (`.gitlab-ci.yml`) in the IDE. */
   function openFile(file: string) {
-    return useAppVM().openInIde(path(), file);
+    return useAppVM().openInIde(pathIn(path(), file));
   }
 
   // ---- releases ------------------------------------------------------------------------------

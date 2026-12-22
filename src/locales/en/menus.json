@@ -207,12 +207,15 @@
     "isOpen": "This worktree is open",
     "isMissing": "The folder is gone",
     "isMain": "The repository's own folder cannot be removed",
-    "openInIde": "Open in {ide}",
-    "reveal": "Open in file manager",
     "forget": "Forget",
     "forgetHint": "Its folder is gone; forget it",
     "remove": "Remove",
-    "removeHint": "Delete the folder; asks first if it has changes",
+    "removeHint": "Delete the folder; asks first if it has changes"
+  },
+  "openIn": {
+    "ide": "Open in {ide}",
+    "terminal": "Open in terminal",
+    "folder": "Open in file manager",
     "copyPath": "Copy path",
     "path": "Path"
   },

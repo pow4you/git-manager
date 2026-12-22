@@ -3,7 +3,6 @@
 import { defineStore } from "pinia";
 import { computed, watch } from "vue";
 import type { Branch } from "@/gateway/branches";
-import { platformApi } from "@/gateway/platform";
 import type { Worktree } from "@/gateway/worktrees";
 import { worktreesApi } from "@/gateway/worktrees";
 import { t } from "@/i18n";
@@ -157,13 +156,9 @@ export const useWorktreesVM = defineStore("worktreesVM", () => {
     void useRewriteVM().run((r) => worktreesApi.pruneWorktrees(r));
   }
 
-  function reveal(w: Worktree) {
-    platformApi.reveal(w.path).catch((e) => notices.fail(e));
-  }
-
-  function openInIde(w: Worktree) {
-    return useAppVM().openInIde(w.path);
-  }
+  const openInIde = (w: Worktree) => useAppVM().openInIde(w.path);
+  const openInTerminal = (w: Worktree) => useAppVM().openInTerminal(w.path);
+  const openFolder = (w: Worktree) => useAppVM().openFolder(w.path);
 
   // ---- for New worktree ----------------------------------------------------------------------
 
@@ -221,8 +216,9 @@ export const useWorktreesVM = defineStore("worktreesVM", () => {
     create,
     remove,
     prune,
-    reveal,
     openInIde,
+    openInTerminal,
+    openFolder,
     startOf,
     defaultPath,
     add,

@@ -14,6 +14,7 @@ import { appApi } from "@/gateway/app";
 import { platformApi } from "@/gateway/platform";
 import { t } from "@/i18n";
 import { branchingFor, periodName, preset, resolveRoles, withBranching, withPeriod } from "@/layout";
+import { pathIn } from "@/paths";
 import { writeStored } from "@/persisted";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useFeedbackStore } from "@/stores/feedback";
@@ -58,10 +59,31 @@ export const useAppVM = defineStore("appVM", () => {
 
   // ── Opening things ──
 
-  /** Opens a repository or worktree folder (and a file in it, at a line) in the chosen IDE. */
-  async function openInIde(path: string, file?: string, line?: number) {
+  // Each takes the full path of a file or folder. Other view-models wrap these for what they have
+  // (a worktree, a file of the repository).
+
+  /** Opens a repository or worktree folder, or a file in one at a line, in the IDE chosen for it. */
+  async function openInIde(path: string, line?: number) {
     try {
-      await appApi.openInIde(path, file, line);
+      await appApi.openInIde(path, line);
+    } catch (e) {
+      notices.fail(e);
+    }
+  }
+
+  /** Opens a terminal in a folder, or in the folder a file is in. */
+  async function openInTerminal(path: string) {
+    try {
+      await appApi.openInTerminal(path);
+    } catch (e) {
+      notices.fail(e);
+    }
+  }
+
+  /** Shows a folder in the file manager, or a file selected in its folder. */
+  async function openFolder(path: string) {
+    try {
+      await appApi.openFolder(path);
     } catch (e) {
       notices.fail(e);
     }
@@ -70,7 +92,7 @@ export const useAppVM = defineStore("appVM", () => {
   /** Opens the open repository (and a file in it, at a line) in the chosen IDE. */
   function openRepoInIde(file?: string, line?: number) {
     const current = repos.current;
-    if (current) return openInIde(current.path, file, line);
+    if (current) return openInIde(file ? pathIn(current.path, file) : current.path, line);
   }
 
   /** Copies text to the clipboard and says so (`what` names it). */
@@ -652,6 +674,8 @@ export const useAppVM = defineStore("appVM", () => {
 
   return {
     openInIde,
+    openInTerminal,
+    openFolder,
     openRepoInIde,
     copyText,
     openPage,

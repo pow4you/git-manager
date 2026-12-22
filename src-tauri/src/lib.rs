@@ -115,6 +115,8 @@ pub fn run() {
         commands::app::detect_ides,
         commands::app::resolve_ide,
         commands::app::open_in_ide,
+        commands::app::open_in_terminal,
+        commands::app::open_folder,
         commands::app::test_ide,
         commands::app::about_info,
         commands::app::update_status,
