@@ -36,6 +36,7 @@ const CACHE: &[&str] = &[
     include_str!("cache/001_first.sql"),
     include_str!("cache/002_saved_answers.sql"),
     include_str!("cache/003_coverage.sql"),
+    include_str!("cache/004_commit_checks.sql"),
 ];
 
 /// Why a read or change failed, as text the frontend can show. Lets a change use `?` on SQLite's

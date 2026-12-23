@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use crate::checks::test_git::{sh, sh_env};
+use crate::checks::test_git::{forge_api, sh, sh_env};
 use crate::core::repo_ctx::{Contexts, RepoCtx};
 use crate::core::store::Db;
 use crate::services::accounts::{self, Accounts};
@@ -1485,7 +1485,7 @@ fn undo_refuses_after_later_work_and_reads_old_entries() {
 
 // ---- M5: profiles, push, GitHub ----
 
-fn profile(label: &str, login: &str) -> accounts::Profile {
+pub(super) fn profile(label: &str, login: &str) -> accounts::Profile {
     accounts::Profile {
         id: String::new(),
         label: label.into(),
@@ -1553,11 +1553,11 @@ fn push_sets_upstream_and_never_forces() {
 }
 
 /// What a stubbed forge answers: status line, JSON body, and an ETag.
-type Reply = (&'static str, serde_json::Value, Option<&'static str>);
+pub(super) type Reply = (&'static str, serde_json::Value, Option<&'static str>);
 
 /// A tiny HTTP server that plays a forge API: `respond(method, path, body, auth, if_none_match)`
 /// gives each answer. Returns its base URL and the requests seen (`method path auth body`).
-fn forge_stub(
+pub(super) fn forge_stub(
     respond: impl Fn(&str, &str, &str, &str, &str) -> Reply + Send + 'static,
 ) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
     use std::io::{BufRead, BufReader, Read, Write};
@@ -1803,7 +1803,8 @@ fn github_status_and_create_pr_use_the_pinned_account() {
     assert!(st.error.as_deref().unwrap().contains("Choose a profile"));
 
     let (base, seen) = github_stub(c1.clone());
-    // SAFETY: only this test reads or writes this variable.
+    let _api = forge_api();
+    // SAFETY: the tests that read or write this variable take turns.
     unsafe { std::env::set_var("GIT_MANAGER_GITHUB_API", &base) };
     accounts::apply(&f.ctx(), &profile("Work", "test-login")).unwrap();
     let st = forge::status(&f.ctx());
@@ -2082,7 +2083,8 @@ fn gitlab_merge_requests_pipelines_and_the_disk_cache() {
             ("404 Not Found", serde_json::json!({ "message": "404 Not Found" }), None)
         }
     });
-    // SAFETY: only this test reads or writes this variable.
+    let _api = forge_api();
+    // SAFETY: the tests that read or write this variable take turns.
     unsafe { std::env::set_var("GIT_MANAGER_GITLAB_API", &base) };
     let mut p = profile("Lab", "gl-login");
     p.host = "gitlab.com".into();
@@ -3155,7 +3157,7 @@ fn drip_feed_pushes_one_commit_at_a_time_and_stops_when_the_branch_moves() {
     assert_eq!(src.remote, "origin");
     assert_eq!(src.commits.len(), 3);
     let t = now();
-    let items = queue.add_drip(&ctx, "timed", &[t - 10, t + 1000, t + 2000]).unwrap();
+    let items = queue.add_drip(&ctx, "timed", &[t - 10, t + 1000, t + 2000], false).unwrap();
     assert_eq!(
         items[1].label,
         format!("Push 2 of 3 of timed to origin: {} Timed 2", &c2[..7])

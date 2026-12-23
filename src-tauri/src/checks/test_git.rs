@@ -2,6 +2,14 @@
 
 use std::path::Path;
 use std::process::Command;
+use std::sync::{Mutex, MutexGuard};
+
+/// Held by a test while it points github.com or gitlab.com at a stub (`GIT_MANAGER_GITHUB_API`,
+/// `GIT_MANAGER_GITLAB_API`), so that no other test sees that stub.
+pub fn forge_api() -> MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    TURN.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// Runs git in `dir` as the test author and returns its output, trimmed. Panics with git's
 /// message when it fails.
@@ -28,4 +36,22 @@ pub fn sh_env(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> String {
         String::from_utf8_lossy(&out.stderr)
     );
     String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+/// Writes commits and refs from a `git fast-import` stream: far quicker than a commit at a time.
+pub fn fast_import(dir: &Path, stream: &str) {
+    let path = dir.join(".git").join("fast-import-stream");
+    std::fs::write(&path, stream).unwrap();
+    let out = Command::new("git")
+        .current_dir(dir)
+        .args(["fast-import", "--quiet", "--force"])
+        .stdin(std::fs::File::open(&path).unwrap())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// The JSON of a request's body; null for none.
+pub fn json_of(body: &str) -> serde_json::Value {
+    serde_json::from_str(body).unwrap_or_default()
 }

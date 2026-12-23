@@ -1,11 +1,14 @@
 //! Running the repository's own test or build command on a commit (M47), without touching the
 //! work tree: the commit is checked out in a folder the app manages, one per repository, and the
 //! command runs there. The folder stays, so installed packages and build results are there the next
-//! time. M51 checks stacks with this.
+//! time. [`checks`] keeps how a command went per commit, and [`bisect`] finds the first commit it
+//! fails on.
 //!
 //! A command with `{test}` in it runs once for every test file, and what each one ran is kept as
 //! evidence for the commit split (see [`coverage`]).
 
+pub mod bisect;
+pub mod checks;
 pub mod coverage;
 mod lcov;
 
@@ -34,6 +37,8 @@ const KEPT: usize = 64 * 1024;
 const EVERY: Duration = Duration::from_millis(100);
 /// The folder with the managed worktrees, in the app's cache folder.
 const FOLDER: &str = "runs";
+/// At most this many folders per repository, for commits checked next to each other.
+pub const MOST_AT_ONCE: usize = 4;
 
 /// How a command on a commit went.
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -103,8 +108,8 @@ pub(crate) fn key(ctx: &RepoCtx) -> Result<String, String> {
     Ok(repo_key(Path::new(dir.trim())))
 }
 
-/// The managed folder of the repository `key`.
-fn folder(ctx: &RepoCtx, key: &str) -> PathBuf {
+/// The managed folder of the repository `key`; `place` counts from 0, for running at the same time.
+fn folder(ctx: &RepoCtx, key: &str, place: usize) -> PathBuf {
     let name: String = key
         .trim_end_matches("/.git")
         .rsplit('/')
@@ -115,7 +120,8 @@ fn folder(ctx: &RepoCtx, key: &str) -> PathBuf {
         .collect();
     let id = crate::services::changes::engine::id_of(&[key]);
     let base = ctx.cache().folder().unwrap_or_else(|| std::env::temp_dir().join("git-manager"));
-    base.join(FOLDER).join(format!("{name}-{id}"))
+    let more = if place == 0 { String::new() } else { format!("-{}", place + 1) };
+    base.join(FOLDER).join(format!("{name}-{id}{more}"))
 }
 
 /// Whether a worktree is one of the managed folders, which the lists of worktrees leave out.
@@ -159,8 +165,9 @@ fn shell(command: &str, dir: &Path) -> Command {
     let mut c = {
         use std::os::windows::process::CommandExt;
         let mut c = Command::new("cmd");
-        // As typed: cmd does its own reading of quotes.
-        c.raw_arg(format!("/D /S /C \"{command}\"")).creation_flags(0x0800_0000);
+        // As typed: cmd does its own reading of quotes. By itself it would end with 1 for a command
+        // that does not exist, like for one that failed; `exit` hands on its 9009.
+        c.raw_arg(format!("/D /S /C \"{command} & call exit %^errorlevel%\"")).creation_flags(0x0800_0000);
         c
     };
     #[cfg(unix)]
@@ -286,17 +293,62 @@ pub fn run(
     command: &str,
     on_progress: &mut dyn FnMut(Progress),
 ) -> Result<Outcome, String> {
-    let command = command.trim();
-    if command.is_empty() {
-        return Err("Type the command to run.".into());
+    if command.trim().is_empty() {
+        return Err(NO_COMMAND.into());
     }
     let hash = ctx.commit_of(commit).ok_or_else(|| format!("{commit} is not a commit."))?;
-    let key = key(ctx)?;
-    let slot = Slot::take(ctx, &key)?;
-    let dir = folder(ctx, &key);
-    check_out(ctx, &dir, &hash)?;
+    run_in(ctx, &Session::open(ctx)?, 0, &hash, command.trim(), on_progress)
+}
 
-    let listed = ctx.run(&["-c", "core.quotepath=off", "ls-tree", "-r", "-z", "--name-only", &hash])?;
+const NO_COMMAND: &str = "Type the command to run.";
+
+/// The repository's turn to run commands on its commits: nobody else runs one until it is dropped,
+/// and [`stop`] ends all of it.
+pub(crate) struct Session {
+    slot: Slot,
+}
+
+impl Session {
+    pub(crate) fn open(ctx: &RepoCtx) -> Result<Self, String> {
+        Ok(Self { slot: Slot::take(ctx, &key(ctx)?)? })
+    }
+
+    /// The name of its repository (see [`key`]).
+    fn key(&self) -> &str {
+        &self.slot.key
+    }
+
+    fn stopped(&self) -> bool {
+        self.slot.stop.load(Ordering::Relaxed)
+    }
+
+    /// End what runs in it.
+    fn stop(&self) {
+        self.slot.stop.store(true, Ordering::Relaxed);
+    }
+
+    /// Check a commit out in the managed folder, for looking at its files; gives the folder.
+    fn files(&self, ctx: &RepoCtx, commit: &str) -> Result<PathBuf, String> {
+        let dir = folder(ctx, self.key(), 0);
+        check_out(ctx, &dir, commit)?;
+        Ok(dir)
+    }
+}
+
+/// [`run`] in the managed folder `place`; `hash` is a full hash.
+fn run_in(
+    ctx: &RepoCtx,
+    session: &Session,
+    place: usize,
+    hash: &str,
+    command: &str,
+    on_progress: &mut dyn FnMut(Progress),
+) -> Result<Outcome, String> {
+    let key = session.key();
+    let dir = folder(ctx, key, place);
+    check_out(ctx, &dir, hash)?;
+
+    let listed = ctx.run(&["-c", "core.quotepath=off", "ls-tree", "-r", "-z", "--name-only", hash])?;
     let files: Vec<String> = listed.split('\0').filter(|p| !p.is_empty()).map(String::from).collect();
     let tests: Vec<Option<&String>> = if command.contains(TEST) {
         let found: Vec<_> = files.iter().filter(|f| is_test(f) && symbols::supported(f)).map(Some).collect();
@@ -324,7 +376,7 @@ pub fn run(
         if test.is_some() {
             tell(format!("> {line}\n"));
         }
-        let code = execute(&line, &dir, &slot.stop, &mut tell)?;
+        let code = execute(&line, &dir, &session.slot.stop, &mut tell)?;
         if code != Some(0) {
             out.passed = false;
             out.code = code;
@@ -333,7 +385,7 @@ pub fn run(
         if let Some(test) = test
             && let Some(ran) = lcov::read(&dir, &files)
         {
-            coverage::save(ctx, &key, test, &hash, &ran)?;
+            coverage::save(ctx, key, test, hash, &ran)?;
             out.covered += 1;
         }
     }
@@ -351,17 +403,20 @@ pub fn stop(ctx: &RepoCtx) -> Result<(), String> {
     Ok(())
 }
 
-/// Delete the managed folder with everything installed and built in it. The next run makes it
+/// Delete the managed folders with everything installed and built in it. The next run makes it
 /// again.
 pub fn delete_folder(ctx: &RepoCtx) -> Result<String, String> {
     let key = key(ctx)?;
     let _slot = Slot::take(ctx, &key)?;
     let _lane = ctx.write_lane();
-    let dir = folder(ctx, &key);
-    if !dir.exists() {
+    let mut dirs: Vec<PathBuf> = (0..MOST_AT_ONCE).map(|place| folder(ctx, &key, place)).collect();
+    dirs.retain(|d| d.exists());
+    if dirs.is_empty() {
         return Ok("There is no folder to delete.".into());
     }
-    std::fs::remove_dir_all(&dir).map_err(|e| format!("Could not delete {}: {e}", dir.display()))?;
+    for dir in &dirs {
+        std::fs::remove_dir_all(dir).map_err(|e| format!("Could not delete {}: {e}", dir.display()))?;
+    }
     ctx.run(&["worktree", "prune"])?;
     Ok("Deleted the folder commands run in.".into())
 }

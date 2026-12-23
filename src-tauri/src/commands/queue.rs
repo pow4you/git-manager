@@ -44,18 +44,19 @@ pub async fn drip_source(
 }
 
 /// Queue one push per unpushed commit of `branch`, at the given times (one per commit, in
-/// order).
+/// order). Without `allow_failing` it refuses past a commit that failed its check.
 #[tauri::command]
 pub async fn queue_drip(
     services: State<'_, AppServices>,
     repo: String,
     branch: String,
     dues: Vec<i64>,
+    allow_failing: Option<bool>,
 ) -> Result<QueueState, String> {
     let (queue, ctx) = (services.queue()?, services.repo(repo));
     blocking(move || {
         queue
-            .add_drip(&ctx, &branch, &dues)
+            .add_drip(&ctx, &branch, &dues, allow_failing.unwrap_or(false))
             .and_then(|_| queue.state())
     })
     .await
