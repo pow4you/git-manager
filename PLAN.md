@@ -1,5 +1,7 @@
 # Git manager: plan
 
+Status (2026-12-23): M39 to M48 are done and merged into main (version 0.0.48); M39's testing sheet has been gone through. M49 is next. Newer than that sheet, and not noted as tried in the desktop app: hiding branches and Only this branch (M43), large diffs (M44), files dropped on the release dialogs and a signed-in GitLab account (M45), Commit later with the system's scheduler (M46), and "Run a command here" (M47). The release workflow (M45) has not run yet; it starts with the next version tag.
+
 Status (2026-12-19): everything up to M38 is merged into main: M22 to M27, M35, M36 (frontend rework), M37 (feedback and crash reports) and M38 (setup checks and clone fixes). Every feature still open in those milestones, and every Phase 8 proposal, is cancelled where it stands and moved, re-sorted and fleshed out, into Phase 9 near the end of this file (M39 to M53), together with the strongest ideas from the market analysis "State of the art in Git clients" (2026-12-15). Models wait: first the commit engine's static and dynamic analysis gets better in measured cycles (M47), then models come smallest first: classifiers, fast "system one" models, code completion models, and a full LLM last (M53). The status lines below are history.
 
 Status (2026-12-15): M35 (release files) is approved and comes next, ahead of Phase 8: a release's files, attaching built files from disk, and the build run behind a tag. It is the immediate work; nothing else is started before it.
@@ -92,15 +94,15 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M33 | Regroup commits with a model, with proof that nothing changed | cancelled, moved to M53 | M17, M18 |
 | M34 | Stack sync and stack checks | cancelled, moved to M51 | M22, M24, M26 |
 | **Phase 9: the open work, re-sorted (2026-12-19)** | | | |
-| M39 | Shakedown and loose checks | proposed | |
-| M40 | Tidy-up | merged | |
-| M41 | Undo that cannot miss: write-ahead undo, Redo, detached HEAD, archive | done on branch M41, not merged | M40 |
+| M39 | Shakedown and loose checks | done | |
+| M40 | Tidy-up | done | |
+| M41 | Undo that cannot miss: write-ahead undo, Redo, detached HEAD, archive | done | M40 |
 | M42 | Previews before risky actions: rebase, push and commit receipts | done | M41 |
-| M43 | Graph and sidebar leftovers, focus graph | done on branch M43, not merged | |
-| M44 | Big repositories and big diffs | done on branch M44, not merged | |
-| M45 | Forge and release leftovers | done on branch M45, not merged | |
-| M46 | Commit engine leftovers | proposed | M40 |
-| M47 | The analysis cycle: static and dynamic | proposed | M46 |
+| M43 | Graph and sidebar leftovers, focus graph | done | |
+| M44 | Big repositories and big diffs | done | |
+| M45 | Forge and release leftovers | done | |
+| M46 | Commit engine leftovers | done | M40 |
+| M47 | The analysis cycle: static and dynamic | done | M46 |
 | M48 | Recovery timeline | done | M41 |
 | M49 | History surgery: absorb, recorded resolutions | proposed | M47 |
 | M50 | Change IDs | proposed | M48 |
@@ -973,10 +975,10 @@ The features have run ahead of real-world checks (the brainstorm said so on 2026
 
 1. The M6 testing sheet, in the desktop app, on card and the other repos in `WebstormProjects`: graph speed on card's full history, Open in IDE at a line, the GCM sign-in, pull requests and CI.
 2. The checks earlier milestones left for the real app: the Commit button and review sheet on a real repository (M18); the pink and light green lanes on white (M21); a real GitLab account with merge requests, pipelines and release uploads (M25, M35); cloning a large public repository with each option and browsing a partial clone without downloads (M27, M24).
-3. Pick the default palette after living with the five (M36), and decide whether arbitrary Tailwind values such as `min-w-[16.25rem]` are allowed for layout widths or get tokens. **Arbitrary values decided 2026-12-19:** a size on the scale is always its token class, and arbitrary values stay for one-off layout sizes, breakpoints, grid templates and `inherit` resets (`docs/styling.md`). Of 281 arbitrary values, 19 equalled a token; 16 became token classes, and three stayed because the token of that size means something else (a 14 px checkbox and a menu icon are not fold chevrons, a line-number column is not a toolbar button). `styleRules.test.ts` now refuses a spelled-out value that equals a numbered token (spacing, text size, radius). The default palette is still open.
+3. Pick the default palette after living with the five (M36), and decide whether arbitrary Tailwind values such as `min-w-[16.25rem]` are allowed for layout widths or get tokens. **Arbitrary values decided 2026-12-19:** a size on the scale is always its token class, and arbitrary values stay for one-off layout sizes, breakpoints, grid templates and `inherit` resets (`docs/styling.md`). Of 281 arbitrary values, 19 equalled a token; 16 became token classes, and three stayed because the token of that size means something else (a 14 px checkbox and a menu icon are not fold chevrons, a line-number column is not a toolbar button). `styleRules.test.ts` now refuses a spelled-out value that equals a numbered token (spacing, text size, radius). **Default palette decided 2026-12-23:** Classic stays.
 4. `docs/features.md` brought up from M23 to now. **Done 2026-12-19:** up to M38.
 
-Done when the sheet comes back all ✓, or each ✗ has a fix or its own item below.
+Done when the sheet comes back all ✓, or each ✗ has a fix or its own item below. **Done 2026-12-23**: the sheet has been gone through; its answers per line are not recorded here.
 
 Testing sheet (2026-12-19), for items 1 and 2. Run the desktop app (`pnpm tauri dev`, or the latest build), not the browser build. Answered in one line, as M6's was: `1✓ 2✓ 3✗ slow scroll 4– no GitLab …` (– for skipped).
 
