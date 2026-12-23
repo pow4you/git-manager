@@ -167,6 +167,12 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
       disabled: blocked || (!branch ? t("menus.detached") : false),
       run: () => void useRewriteVM().revert(row),
     },
+    {
+      icon: ICONS.changeHistory,
+      label: t("menus.commit.changeHistory"),
+      hint: t("menus.commit.changeHistoryHint"),
+      run: () => dialogs.open("changeHistory", { hash: row.hash }),
+    },
     "separator",
     // branch
     {

@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import type { CommitDetail, GraphMarks } from "@/gateway/history";
+import type { ChangeId, CommitDetail, GraphMarks } from "@/gateway/history";
 import type { CommitFileRef } from "@/composables/useDiff";
 import { branchCommits } from "@/graphHighlight";
 import { useRepoStore } from "./repo";
@@ -18,6 +18,10 @@ export const useHistoryStore = defineStore("history", () => {
   const loading = ref(false);
   /** Unpushed, landed and rewritten commits, while the graph shows only this branch. */
   const marks = ref<GraphMarks | null>(null);
+  /** The change the selected commit is a version of. */
+  const change = ref<ChangeId | null>(null);
+  /** Commits whose change went different ways. */
+  const diverged = ref<string[]>([]);
   /** Asks the graph to scroll to a commit; a new object each time. */
   const reveal = ref<{ hash: string } | null>(null);
   /** Asks the graph to scroll back to the top; bumped on every request. */
@@ -46,5 +50,5 @@ export const useHistoryStore = defineStore("history", () => {
   const workTreeFile = computed(() => repo.files.find((f) => f.path === workTreePreview.value) ?? null);
   const previewOpen = computed(() => !!preview.value || !!workTreeFile.value);
 
-  return { selected, detail, loading, marks, reveal, scrollTop, hovered, highlighted, preview, workTreePreview, workTreeFile, previewOpen };
+  return { selected, detail, loading, marks, change, diverged, reveal, scrollTop, hovered, highlighted, preview, workTreePreview, workTreeFile, previewOpen };
 });

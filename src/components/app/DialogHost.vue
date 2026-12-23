@@ -8,6 +8,7 @@ import { useDialogsStore } from "@/stores/dialogs";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import AttachFilesDialog from "@/components/dialogs/attachFiles/AttachFilesDialog.vue";
 import BranchDialog from "@/components/dialogs/branch/BranchDialog.vue";
+import ChangeHistoryDialog from "@/components/dialogs/changeHistory/ChangeHistoryDialog.vue";
 import CleanupDialog from "@/components/dialogs/cleanup/CleanupDialog.vue";
 import CloneDialog from "@/components/dialogs/clone/CloneDialog.vue";
 import CommitCheckDialog from "@/components/dialogs/commitCheck/CommitCheckDialog.vue";
@@ -51,6 +52,7 @@ const components: Record<DialogKind, Component> = {
   attachFiles: AttachFilesDialog,
   editRelease: EditReleaseDialog,
   branch: BranchDialog,
+  changeHistory: ChangeHistoryDialog,
   cleanup: CleanupDialog,
   clone: CloneDialog,
   completeClone: CompleteCloneDialog,

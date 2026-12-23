@@ -8,6 +8,7 @@ import fixture from "./fixture.json";
 import type { RefLabel, Settings, WorktreeRow } from "../api";
 import type { MockCommit } from "./mockLayout";
 import { fold, layout } from "./mockLayout";
+import * as changes from "./mockChanges";
 import { branchingFor, periodName } from "../layout";
 
 type Args = Record<string, unknown>;
@@ -925,8 +926,25 @@ export function installMockIpc() {
           const files = BIG_FILES.map((path) => ({ status: "M", path, oldPath: null, lines }));
           return { ...detailWithLines(a.hash as string), files, missing: bigDownloaded ? 0 : 9874 };
         }
-        return { ...detailWithLines(a.hash as string), missing: 0 };
+        return { ...(changes.versionDetail(a.hash as string) ?? detailWithLines(a.hash as string)), missing: 0 };
       }
+      case "change_of":
+        return changes.changeOf(a.hash as string);
+      case "change_history":
+        return changes.changeHistory(a.hash as string);
+      case "version_difference":
+        await sleep(200);
+        return changes.versionDifference(a.old as string, a.new as string);
+      case "version_patch":
+        return changes.versionPatch(a.hash as string);
+      case "diverged_changes":
+        return changes.divergedChanges();
+      case "check_restore_version":
+        return { branch: "main", later: 2, pushed: (a.files as string[]).length ? 0 : 1, refusal: null };
+      case "restore_version":
+        console.info(cmd, a);
+        op = { ...idle, undo: "Restore a version" };
+        return "Restored the version on main. (mock)";
       case "commit_file_diff":
         if (bigDemo) return { path: a.path, section: bigSection(a.lines as number | undefined), text: true, firstParent: null };
         return fakeCommitDiff(a.hash as string, a.path as string);

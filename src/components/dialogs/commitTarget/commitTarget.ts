@@ -26,6 +26,9 @@ function create(request: DialogRequest<"commitTarget">) {
   );
   const target = ref(targets.value.find((b) => b !== current.value) ?? targets.value[0] ?? "");
 
+  /** A copy keeps the change ID; else it is a change of its own. */
+  const sameChange = ref(false);
+
   // Conflict check before acting: every target is tried in memory once, when the dialog opens.
   // Submitting waits for it; if the check itself fails, the action stays possible, since the
   // backend refuses a move or copy that would conflict anyway.
@@ -78,7 +81,7 @@ function create(request: DialogRequest<"commitTarget">) {
       if (mode === "move") {
         message = await useRewriteVM().moveCommitNow(path, hash, target.value);
       } else {
-        state = await useRewriteVM().copyCommitNow(path, hash, target.value);
+        state = await useRewriteVM().copyCommitNow(path, hash, target.value, sameChange.value);
         message = state.conflicted.length ? "" : t("operations.copiedTo", { target: target.value });
       }
       close();
@@ -96,6 +99,7 @@ function create(request: DialogRequest<"commitTarget">) {
     current,
     targets,
     target,
+    sameChange,
     checking,
     conflictsOn,
     conflicts,

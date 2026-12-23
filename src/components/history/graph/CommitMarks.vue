@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Element: with "Only this branch", what is known of a commit: an arrow when no remote has it yet,
-// and "landed" or "rewritten" when its change is in another commit by now.
+// and "landed" or "rewritten" when its change is in another commit by now. Always: that its change
+// went two ways.
 import { ArrowUpIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { shortSha } from "@/format";
@@ -9,6 +10,7 @@ import { useHistoryVM } from "@/viewmodels/history";
 
 const props = defineProps<{ hash: string }>();
 const scope = useHistoryVM().scope;
+const changes = useHistoryVM().changes;
 
 const replaced = computed(() => scope.replaced(props.hash));
 const title = computed(() => {
@@ -29,5 +31,8 @@ const title = computed(() => {
     :title="title"
   >
     {{ t(`history.marks.${replaced.how}`) }}
+  </span>
+  <span v-if="changes.isDiverged(hash)" class="flex-none px-5 rounded-full text-10 leading-pill whitespace-nowrap bg-diff-del text-fg" :title="t('history.marks.divergedTitle')">
+    {{ t("history.marks.diverged") }}
   </span>
 </template>

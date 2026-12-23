@@ -286,6 +286,14 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     }, t("operations.what.copying", { target }));
   }
 
+  /** What bringing `version` of a change back in place of `now` would do. */
+  const checkRestoreVersion = (now: string, version: string, files: string[]) =>
+    rewriteApi.checkRestoreVersion(repos.current?.path ?? "", now, version, files);
+
+  function restoreVersion(now: string, version: string, files: string[], pushedToo: boolean) {
+    return run((r) => rewriteApi.restoreVersion(r, now, version, files, pushedToo), t("operations.what.restoringVersion"));
+  }
+
   /** The commit button or the review sheet wrote commits: say what was made and select the tip. */
   async function committed(message: string) {
     useChangesVM().clearMessage();
@@ -331,6 +339,8 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     checkoutRevision,
     moveCommit,
     copyCommit,
+    checkRestoreVersion,
+    restoreVersion,
     committed,
     /** The commit menu: which branches have the commit, and what moving it would do. */
     commitContext: pass("commitContext"),

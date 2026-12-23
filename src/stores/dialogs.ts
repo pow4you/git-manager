@@ -61,6 +61,8 @@ export interface DialogPayloads {
   radar: {};
   /** `paths`: the files; none means every change. */
   discard: { paths: string[] };
+  /** Every version of the change that the commit `hash` belongs to. */
+  changeHistory: { hash: string };
   /** What changed in the patches of the newest operation that rewrote commits. */
   patches: {};
   stash: {};
