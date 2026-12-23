@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // Box: the message (summary and description) and the two ways to commit: Commit to the checked-out
 // branch (Enter in the summary, Ctrl+Enter in either field) or Later, which queues it for a set
-// time (not while splitting); and, after an "or", Split into commits on their branches. The file
-// list above and this form split the column φ : 1; the form grows past that only to fit.
-import { ClockIcon } from "@lucide/vue";
+// time (not while splitting); and, after an "or", Split into commits on their branches and, with
+// something staged, Absorb into the earlier commits it belongs to. The file list above and this form
+// split the column φ : 1; the form grows past that only to fit.
+import { ClockIcon, MagnetIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 
 
@@ -65,5 +66,9 @@ const RULE = "flex-1 border-t border-[color-mix(in_srgb,var(--text-muted)_55%,tr
       <span :class="RULE" />{{ t("changes.or") }}<span :class="RULE" />
     </div>
     <SuggestSplitButton />
+    <Button v-if="changes.absorb.can" type="button" :disabled="changes.busy" :title="t('changes.absorbTitle')" @click="changes.absorb.open">
+      <MagnetIcon :size="14" aria-hidden="true" />
+      {{ t("changes.absorb") }}
+    </Button>
   </form>
 </template>

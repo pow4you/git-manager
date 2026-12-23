@@ -10,7 +10,7 @@ use crate::blocking;
 use crate::core::repo_state;
 use crate::services::changes::{self, bounded};
 use crate::services::changes::discard::{self, DiscardPreview};
-use crate::services::changes::engine as commit_plan;
+use crate::services::changes::engine::{self as commit_plan, absorb};
 use crate::services::changes::receipt::{self, CommitReceipt};
 use crate::services::sync::Stash;
 
@@ -180,6 +180,45 @@ pub async fn commit_plan_apply(
     blocking(move || commit_plan::apply(&ctx, &commits, &lanes, merge_back.unwrap_or(false))).await
 }
 
+/// Where everything that is staged would go among the earlier commits of the branch.
+#[tauri::command]
+pub async fn absorb_plan(
+    services: State<'_, AppServices>,
+    repo: String,
+    allow: absorb::Allow,
+    download: Option<bool>,
+) -> Result<absorb::Plan, String> {
+    let ctx = services.repo(repo).downloading(download.unwrap_or(false));
+    blocking(move || absorb::plan(&ctx, allow)).await
+}
+
+/// What absorbing these groups would rewrite, and the first commit that would conflict. No ref
+/// moves.
+#[tauri::command]
+pub async fn absorb_check(
+    services: State<'_, AppServices>,
+    repo: String,
+    head: String,
+    groups: Vec<absorb::Group>,
+    allow: absorb::Allow,
+) -> Result<absorb::Check, String> {
+    let ctx = services.repo(repo);
+    blocking(move || absorb::check(&ctx, &head, &groups, allow)).await
+}
+
+/// Put the groups into their commits, as one undoable step.
+#[tauri::command]
+pub async fn absorb_apply(
+    services: State<'_, AppServices>,
+    repo: String,
+    head: String,
+    groups: Vec<absorb::Group>,
+    allow: absorb::Allow,
+) -> Result<String, String> {
+    let ctx = services.repo(repo);
+    blocking(move || absorb::apply(&ctx, &head, &groups, allow)).await
+}
+
 /// Branches for existing commits (oldest first), by evidence: for the resplit board and the
 /// sidebar hint.
 #[tauri::command]
@@ -227,9 +266,41 @@ mod tests {
             commit_plan_stage,
             commit_plan_message,
             commit_plan_apply,
+            absorb_plan,
+            absorb_check,
+            absorb_apply,
             suggest_branches,
             remove_lock,
         ])
+    }
+
+    #[test]
+    fn the_frontend_absorbs_what_is_staged() {
+        let r = TestRepo::new("changes-absorb");
+        let (repo, app) = (r.path(), app());
+        r.git(&["switch", "-q", "-c", "work"]);
+        r.commit("b.txt", "two\n", "second");
+        let third = r.commit("c.txt", "three\n", "third");
+        r.write("b.txt", "too\n");
+        r.git(&["add", "."]);
+        let allow = json!({ "pushed": false, "merges": false, "authors": false });
+        let plan = invoke(&app, "absorb_plan", json!({ "repo": repo, "allow": allow, "download": false })).unwrap();
+        assert_eq!((&plan["branch"], &plan["head"], &plan["stopped"]), (&json!("work"), &json!(third), &Value::Null));
+        assert_eq!((&plan["commits"][1]["subject"], &plan["targets"][0]), (&json!("second"), &plan["commits"][1]["hash"]));
+        let groups = json!([{ "commit": plan["targets"][0], "units": [plan["units"][0]["id"]] }]);
+        let args = json!({ "repo": repo, "head": third, "groups": groups, "allow": allow });
+        let check = invoke(&app, "absorb_check", args.clone()).unwrap();
+        assert_eq!((&check["conflict"], &check["receipt"]["ontoSubject"]), (&Value::Null, &json!("first")));
+        let said = invoke(&app, "absorb_apply", args).unwrap();
+        assert_eq!(said, json!("Absorbed 1 change into 1 commit."));
+        assert_eq!(r.git(&["show", "HEAD~1:b.txt"]), "too");
+
+        r.git(&["branch", "-q", "--set-upstream-to=main"]);
+        r.git(&["update-ref", "refs/remotes/origin/work", "HEAD"]);
+        r.write("b.txt", "2\n");
+        r.git(&["add", "."]);
+        let plan = invoke(&app, "absorb_plan", json!({ "repo": repo, "allow": allow, "download": false })).unwrap();
+        assert_eq!((&plan["stopped"]["why"], &plan["stopped"]["at"]["subject"]), (&json!("pushed"), &json!("third")));
     }
 
     #[test]

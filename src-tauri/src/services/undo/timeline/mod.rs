@@ -32,6 +32,7 @@ use super::{RefChange, Running};
 use crate::core::lanes::git_dirs;
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::{kind_in_progress, now, read_json, write_json};
+use crate::services::history::versions;
 use snapshot::Snapshot;
 
 /// Where the refs that keep the points' commits live.
@@ -306,12 +307,25 @@ fn record(ctx: &RepoCtx, why: Why) -> Result<(), String> {
         },
     };
     keep(ctx, &point, &now_is.tree, matches!(why, Why::Did(..)))?;
+    let mut to_follow = point.changes.clone();
+    if let Some(before) = last.map(|p| &p.head)
+        && before.branch.is_none()
+        && point.head.branch.is_none()
+    {
+        to_follow.push(RefChange {
+            name: "HEAD".into(),
+            before: Some(before.hash.clone()),
+            after: Some(point.head.hash.clone()),
+        });
+    }
+    let label = point.label.clone();
     log.refs = now_is.refs;
     log.points.push(point);
     let gone = log.thin(now());
     log.save(ctx)?;
     let_go(ctx, &gone);
-    Ok(())
+    // Every rewrite passes here, whichever program made it: the change IDs go along.
+    versions::follow::follow(ctx, &to_follow, &label)
 }
 
 /// Note the repository as it is before an operation, so that it can come back to this. Whatever

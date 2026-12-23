@@ -2471,16 +2471,16 @@ fn copy_a_commit_in_memory_or_by_cherry_pick() {
     let f = topic_fixture();
     let one = tip(&f, "topic~2");
     // Onto a branch that is not checked out: in memory.
-    let s = commits::copy_commit(&f.ctx(), &one, "other").unwrap();
+    let s = commits::copy_commit(&f.ctx(), &one, "other", false).unwrap();
     assert_eq!(s.kind, "none");
     assert_eq!(log_range(&f, "main..other"), ["one"]);
-    assert!(commits::copy_commit(&f.ctx(), &one, "topic").is_err());
+    assert!(commits::copy_commit(&f.ctx(), &one, "topic", false).is_err());
     undo::undo_last(&f.ctx()).unwrap();
     assert_eq!(tip(&f, "other"), tip(&f, "main"));
 
     // Onto the checked-out branch: git cherry-pick, then undoable.
     sh(&f.work, &["switch", "-q", "other"]);
-    commits::copy_commit(&f.ctx(), &one, "other").unwrap();
+    commits::copy_commit(&f.ctx(), &one, "other", false).unwrap();
     assert_eq!(log_range(&f, "main..other"), ["one"]);
     assert!(crate::services::rewrite::reshape::state(&f.ctx()).unwrap().undo.is_some());
 }

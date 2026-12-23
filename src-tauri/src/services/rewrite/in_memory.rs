@@ -97,6 +97,11 @@ pub(crate) fn reparent(ctx: &RepoCtx, hash: &str, parent: Option<&str>, dates: D
     c.write(ctx, &c.tree, parent.as_slice(), dates)
 }
 
+/// `hash` with other files and another parent.
+pub(crate) fn on_tree(ctx: &RepoCtx, hash: &str, tree: &str, parent: &str) -> Result<String, String> {
+    CommitData::read(ctx, hash)?.write(ctx, tree, &[parent], Dates::Copied)
+}
+
 /// Merge `theirs` into `ours` in memory (with `base` as merge base if given). Returns the
 /// resulting tree, or the conflicting files.
 pub(crate) fn merge_trees(
@@ -150,6 +155,36 @@ pub(crate) fn pick(
         Err(files) => return Ok(Err(files)),
     };
     c.write(ctx, &tree, &[onto], dates).map(Ok)
+}
+
+/// [`pick`] for any commit, a merge too: it keeps its other parents and what it brought in from
+/// them, and only its first parent becomes `onto`.
+pub(crate) fn replay(
+    ctx: &RepoCtx,
+    hash: &str,
+    onto: &str,
+    dates: Dates,
+) -> Result<Result<String, Vec<String>>, String> {
+    let c = CommitData::read(ctx, hash)?;
+    let [parent, others @ ..] = &c.parents[..] else {
+        return Err("The first commit of a repository goes on top of no other.".into());
+    };
+    if others.is_empty() || parent == onto {
+        return pick(ctx, hash, onto, dates);
+    }
+    let tree = match merge_trees(ctx, onto, hash, Some(parent))? {
+        Ok(t) => t,
+        Err(files) => return Ok(Err(files)),
+    };
+    let parents: Vec<&str> = std::iter::once(onto).chain(others.iter().map(String::as_str)).collect();
+    c.write(ctx, &tree, &parents, dates).map(Ok)
+}
+
+/// `hash` with other files, where it is.
+pub(crate) fn amend(ctx: &RepoCtx, hash: &str, tree: &str, dates: Dates) -> Result<String, String> {
+    let c = CommitData::read(ctx, hash)?;
+    let parents: Vec<&str> = c.parents.iter().map(String::as_str).collect();
+    c.write(ctx, tree, &parents, dates)
 }
 
 /// A commit or branch that conflicts with what is there already.

@@ -20,4 +20,6 @@ mod preview_tests;
 #[cfg(test)]
 mod stacks_tests;
 #[cfg(test)]
+mod surgery_tests;
+#[cfg(test)]
 pub mod test_git;

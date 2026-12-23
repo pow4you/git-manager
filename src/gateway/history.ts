@@ -81,6 +81,60 @@ export interface GraphMarks {
   replaced: Record<string, { how: "landed" | "rewritten"; on: string; by: string | null }>;
 }
 
+/** The change a commit is a version of (`versions::ChangeId`). */
+export interface ChangeId {
+  id: string;
+  /** Which version the commit is, from 1. */
+  number: number;
+  versions: number;
+  /** Two versions that did not come from each other are on branches. */
+  diverged: boolean;
+  /** It was split, copied or squashed, or came from that. */
+  linked: boolean;
+}
+
+/** One version of a change. */
+export interface ChangeVersion {
+  hash: string;
+  number: number;
+  /** The version it was rewritten from. */
+  from: string | null;
+  /** What made it, as Undo or the reflog calls it; empty for the first. */
+  how: string;
+  /** Unix seconds. */
+  at: number;
+  subject: string;
+  /** Full names of the branches that have it. */
+  on: string[];
+  /** Git no longer has it. */
+  gone: boolean;
+  patchChanged: boolean;
+  messageChanged: boolean;
+  diverged: boolean;
+}
+
+/** Another change this one came from (`cameFrom`) or went into. */
+export interface LinkedChange {
+  kind: "split" | "copied" | "squashed";
+  cameFrom: boolean;
+  id: string;
+  hash: string;
+  subject: string;
+}
+
+export interface ChangeHistory {
+  id: string;
+  /** Newest first. */
+  versions: ChangeVersion[];
+  links: LinkedChange[];
+}
+
+/** Text of git's, cut where it gets long. */
+export interface ShownText {
+  text: string;
+  moreLines: number;
+}
+
 export interface Graph {
   rows: Row[];
   maxCols: number;
@@ -195,6 +249,14 @@ export const historyApi = {
     }),
   /** Which commits of the checked-out branch are unpushed, landed or rewritten. */
   graphMarks: (repo: string) => invoke<GraphMarks>("graph_marks", { repo }),
+  /** The change a commit is a version of. */
+  changeOf: (repo: string, hash: string) => invoke<ChangeId>("change_of", { repo, hash }),
+  changeHistory: (repo: string, hash: string) => invoke<ChangeHistory>("change_history", { repo, hash }),
+  /** The difference between two versions' patches; empty when only their place differs. */
+  versionDifference: (repo: string, old: string, now: string) => invoke<ShownText>("version_difference", { repo, old, new: now }),
+  versionPatch: (repo: string, hash: string) => invoke<ShownText>("version_patch", { repo, hash }),
+  /** Commits that are one of several versions of a change that went different ways. */
+  divergedChanges: (repo: string) => invoke<string[]>("diverged_changes", { repo }),
   /** Commits whose message or author contains the text, or that it names by SHA; newest first. */
   searchCommits: (repo: string, query: string, limit?: number) =>
     invoke<CommitHit[]>("search_commits", { repo, query, limit }),

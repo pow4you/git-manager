@@ -1,7 +1,9 @@
 // Messages of the dialogs, one file per dialog.
+import absorb from "./absorb.json";
 import attachFiles from "./attachFiles.json";
 import bisect from "./bisect.json";
 import branch from "./branch.json";
+import changeHistory from "./changeHistory.json";
 import checkStack from "./checkStack.json";
 import cleanup from "./cleanup.json";
 import clone from "./clone.json";
@@ -23,6 +25,7 @@ import publish from "./publish.json";
 import push from "./push.json";
 import radar from "./radar.json";
 import receipt from "./receipt.json";
+import recordings from "./recordings.json";
 import redate from "./redate.json";
 import release from "./release.json";
 import reshape from "./reshape.json";
@@ -42,4 +45,4 @@ import tag from "./tag.json";
 import timeline from "./timeline.json";
 import worktree from "./worktree.json";
 
-export default { attachFiles, bisect, branch, checkStack, cleanup, clone, completeClone, commitCheck, commitTarget, createPr, discard, editRelease, feedback, health, merge, newRepo, newWorkflow, outgoing, parent, patches, publish, push, radar, receipt, redate, release, reshape, resplit, review, runCommand, runPipeline, schedule, setup, shared, spread, stackRequests, stash, sync, syncStack, tag, timeline, worktree };
+export default { absorb, attachFiles, bisect, branch, changeHistory, checkStack, cleanup, clone, commitCheck, commitTarget, completeClone, createPr, discard, editRelease, feedback, health, merge, newRepo, newWorkflow, outgoing, parent, patches, publish, push, radar, receipt, recordings, redate, release, reshape, resplit, review, runCommand, runPipeline, schedule, setup, shared, spread, stackRequests, stash, sync, syncStack, tag, timeline, worktree };

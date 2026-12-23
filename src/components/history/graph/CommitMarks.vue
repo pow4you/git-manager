@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Element: with "Only this branch", what is known of a commit: an arrow when no remote has it yet,
-// and "landed" or "rewritten" when its change is in another commit by now. For the commits of a
-// checked stack, whether the command passed, failed, or was not run on it.
+// and "landed" or "rewritten" when its change is in another commit by now. Always: that its change
+// went two ways, and for the commits of a checked stack, whether the command passed, failed, or was
+// not run on it.
 import { ArrowUpIcon, CheckIcon, CircleDashedIcon, XIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { relativeTime, shortSha } from "@/format";
@@ -12,6 +13,7 @@ import { useStacksVM } from "@/viewmodels/stacks";
 const props = defineProps<{ hash: string }>();
 const scope = useHistoryVM().scope;
 const stacks = useStacksVM();
+const changes = useHistoryVM().changes;
 
 const replaced = computed(() => scope.replaced(props.hash));
 const title = computed(() => {
@@ -45,5 +47,8 @@ const checked = computed(() => {
     :title="title"
   >
     {{ t(`history.marks.${replaced.how}`) }}
+  </span>
+  <span v-if="changes.isDiverged(hash)" class="flex-none px-5 rounded-full text-10 leading-pill whitespace-nowrap bg-diff-del text-fg" :title="t('history.marks.divergedTitle')">
+    {{ t("history.marks.diverged") }}
   </span>
 </template>

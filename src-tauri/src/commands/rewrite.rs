@@ -6,7 +6,7 @@ use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
 use crate::services::rewrite::radar::Radar;
-use crate::services::rewrite::{commits, merge, patches, precheck, radar, receipt, redate, reshape, resplit};
+use crate::services::rewrite::{commits, merge, patches, precheck, radar, receipt, recordings, redate, reshape, resplit, restore_version};
 
 /// The commits of the checked-out branch since `base`, for the Reshape (interactive rebase)
 /// board.
@@ -102,6 +102,39 @@ pub async fn operation_abort(
     blocking(move || reshape::abort_op(&ctx)).await
 }
 
+/// Bring one conflict of the step in progress back that was resolved from a recording, and forget
+/// that recording.
+#[tauri::command]
+pub async fn undo_recorded(
+    services: State<'_, AppServices>,
+    repo: String,
+    path: String,
+) -> Result<reshape::OperationState, String> {
+    let ctx = services.repo(repo);
+    blocking(move || recordings::undo(&ctx, &path)).await
+}
+
+/// The recorded conflict resolutions, newest first.
+#[tauri::command]
+pub async fn list_recordings(
+    services: State<'_, AppServices>,
+    repo: String,
+) -> Result<Vec<recordings::Recording>, String> {
+    let ctx = services.repo(repo);
+    blocking(move || recordings::list(&ctx)).await
+}
+
+/// Delete recorded conflict resolutions.
+#[tauri::command]
+pub async fn forget_recordings(
+    services: State<'_, AppServices>,
+    repo: String,
+    ids: Vec<String>,
+) -> Result<(), String> {
+    let ctx = services.repo(repo);
+    blocking(move || recordings::forget(&ctx, &ids)).await
+}
+
 /// What the commit menu needs to know about a commit: whether it is on the checked-out or the
 /// default branch, and whether it is a merge or a root commit.
 #[tauri::command]
@@ -127,16 +160,53 @@ pub async fn move_commit(
     blocking(move || commits::move_commit(&ctx, &hash, &target)).await
 }
 
-/// Copy a commit onto `target`; may stop for conflicts when `target` is checked out.
+/// Copy a commit onto `target`; may stop for conflicts when `target` is checked out. With
+/// `same_change` the copy keeps the change ID.
 #[tauri::command]
 pub async fn copy_commit(
     services: State<'_, AppServices>,
     repo: String,
     hash: String,
     target: String,
+    same_change: Option<bool>,
 ) -> Result<reshape::OperationState, String> {
     let ctx = services.repo(repo);
-    blocking(move || commits::copy_commit(&ctx, &hash, &target)).await
+    blocking(move || commits::copy_commit(&ctx, &hash, &target, same_change.unwrap_or(false))).await
+}
+
+/// What bringing `version` of the change that is `now` back would do: all of it, or only
+/// `files`. Nothing is changed.
+#[tauri::command]
+pub async fn check_restore_version(
+    services: State<'_, AppServices>,
+    repo: String,
+    now: String,
+    version: String,
+    files: Vec<String>,
+) -> Result<restore_version::Outlook, String> {
+    let ctx = services.repo(repo);
+    blocking(move || {
+        restore_version::check(&ctx, &restore_version::Wanted { now: &now, version: &version, files: &files })
+    })
+    .await
+}
+
+/// Bring `version` back in place of `now`; `pushed_too` allows rewriting commits a remote has.
+#[tauri::command]
+pub async fn restore_version(
+    services: State<'_, AppServices>,
+    repo: String,
+    now: String,
+    version: String,
+    files: Vec<String>,
+    pushed_too: bool,
+) -> Result<String, String> {
+    let ctx = services.repo(repo);
+    blocking(move || {
+        let want = restore_version::Wanted { now: &now, version: &version, files: &files };
+        restore_version::restore(&ctx, &want, pushed_too)
+    })
+    .await
 }
 
 /// Conflict check before moving or copying a commit: the files that would conflict on each of
@@ -337,9 +407,14 @@ mod tests {
             operation_state,
             operation_continue,
             operation_abort,
+            undo_recorded,
+            list_recordings,
+            forget_recordings,
             commit_context,
             move_commit,
             copy_commit,
+            check_restore_version,
+            restore_version,
             check_commit_targets,
             revert_commit,
             check_revert,
@@ -354,6 +429,33 @@ mod tests {
             conflict_radar,
             merge_branch,
         ])
+    }
+
+    #[test]
+    fn the_frontend_sees_undoes_and_deletes_recorded_resolutions() {
+        let r = TestRepo::new("rewrite-recordings");
+        r.git(&["switch", "-q", "-c", "side"]);
+        r.commit("a.txt", "side\n", "side");
+        r.git(&["switch", "-q", "main"]);
+        r.commit("a.txt", "main\n", "main");
+        let (repo, app) = (r.path(), app());
+        let merge = json!({ "repo": repo, "source": "side", "target": "main", "message": "Merge side" });
+        let state = invoke(&app, "merge_branch", merge.clone()).unwrap();
+        assert_eq!((&state["conflicted"], &state["recorded"]), (&json!(["a.txt"]), &json!([])));
+        r.write("a.txt", "both\n");
+        r.git(&["add", "."]);
+        invoke(&app, "operation_continue", json!({ "repo": repo })).unwrap();
+        r.git(&["reset", "-q", "--hard", "HEAD~1"]);
+
+        let state = invoke(&app, "merge_branch", merge).unwrap();
+        assert_eq!((&state["recorded"][0]["path"], &state["recorded"][0]["edited"]), (&json!("a.txt"), &json!(false)));
+        assert!(state["recorded"][0]["recorded"].as_i64().unwrap() > 0);
+        let list = invoke(&app, "list_recordings", json!({ "repo": repo })).unwrap();
+        assert_eq!((&list[0]["path"], &list[0]["more"]), (&json!("a.txt"), &json!(0)));
+        let state = invoke(&app, "undo_recorded", json!({ "repo": repo, "path": "a.txt" })).unwrap();
+        assert_eq!((&state["conflicted"], &state["recorded"]), (&json!(["a.txt"]), &json!([])));
+        invoke(&app, "forget_recordings", json!({ "repo": repo, "ids": [list[0]["id"]] })).unwrap();
+        assert_eq!(invoke(&app, "list_recordings", json!({ "repo": repo })).unwrap(), json!([]));
     }
 
     #[test]
@@ -378,7 +480,7 @@ mod tests {
             (subjects("work"), subjects("other")),
             ("second\nfirst".into(), "third\nfirst".into())
         );
-        let args = json!({ "repo": repo, "hash": second, "target": "other" });
+        let args = json!({ "repo": repo, "hash": second, "target": "other", "sameChange": true });
         let state = invoke(&app, "copy_commit", args).unwrap();
         assert_eq!(state["kind"], json!("none"));
         assert_eq!(subjects("other"), "second\nthird\nfirst");
@@ -396,6 +498,23 @@ mod tests {
         assert!(r.dir.join("b.txt").exists());
         invoke(&app, "checkout_commit", at).unwrap();
         assert_eq!(r.git(&["branch", "--show-current"]), "");
+    }
+
+    #[test]
+    fn the_frontend_reaches_bringing_a_version_back() {
+        let r = TestRepo::new("rewrite-version");
+        r.git(&["switch", "-q", "-c", "work"]);
+        let first = r.commit("b.txt", "one\n", "second");
+        let (repo, app) = (r.path(), app());
+        invoke(&app, "check_restore_version", json!({ "repo": repo, "now": first, "version": first, "files": [] })).unwrap();
+        r.write("b.txt", "two\n");
+        r.git(&["commit", "-q", "-a", "--amend", "-m", "second"]);
+        let now = r.git(&["rev-parse", "HEAD"]);
+        let want = json!({ "repo": repo, "now": now, "version": first, "files": ["b.txt"], "pushedToo": false });
+        let outlook = invoke(&app, "check_restore_version", want.clone()).unwrap();
+        assert_eq!(outlook, json!({ "branch": "work", "later": 0, "pushed": 0, "refusal": null }));
+        invoke(&app, "restore_version", want).unwrap();
+        assert_eq!(r.git(&["show", "HEAD:b.txt"]), "one");
     }
 
     #[test]

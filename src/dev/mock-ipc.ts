@@ -8,6 +8,7 @@ import fixture from "./fixture.json";
 import type { RefLabel, Settings, WorktreeRow } from "../api";
 import type { MockCommit } from "./mockLayout";
 import { fold, layout } from "./mockLayout";
+import * as changes from "./mockChanges";
 import { branchingFor, periodName } from "../layout";
 
 type Args = Record<string, unknown>;
@@ -17,6 +18,7 @@ const idle = {
   kind: "none",
   branch: "main",
   conflicted: [] as string[],
+  recorded: [] as { path: string; recorded: number; edited: boolean }[],
   split: null as null | { hash: string; subject: string; message: string },
   done: 0,
   total: 0,
@@ -436,6 +438,26 @@ export function installMockIpc() {
       [line("-", ".footer{color:red}", 4, null), line("+", ".footer {", null, 4), line("+", "  color: red;", null, 5), line("+", "}", null, 6)],
       { reason: "Formatting only." }),
   ];
+
+  /** The newest commits of main, for Absorb: the first five are not pushed in the demo. */
+  const absorbCommits = () =>
+    fixture.graph.rows.slice(0, 7).map((r) => ({ hash: r.hash, subject: r.subject, author: r.author, time: r.time, merge: r.parents.length > 1 }));
+
+  // M49: recorded conflict resolutions. `?recorded` opens in a rebase that used two of them.
+  let recordings = [
+    {
+      id: "r1", path: "src/search.ts" as string | null, recorded: t0 - 42 * 24 * hour, more: 0,
+      diff: ["@@ -11,9 +11,5 @@", " export function search(items: string[], q: string) {", "-<<<<<<<", "-  return items.filter((i) => i.includes(q));", "-=======", "-  return items.filter((i) => i.startsWith(q));", "->>>>>>>", "+  return items.filter((i) => i.toLowerCase().includes(q));", " }"],
+    },
+    { id: "r2", path: "src/footer.css", recorded: t0 - 26 * hour, more: 0, diff: ["@@ -1,6 +1,2 @@", " .footer {", "-<<<<<<<", "-  color: red;", "-=======", "-  color: blue;", "->>>>>>>", "+  color: teal;"] },
+    { id: "r3", path: null, recorded: t0 - 58 * 24 * hour, more: 12, diff: ["@@ -1,5 +1 @@", "-<<<<<<<", "-a", "-=======", "-b", "->>>>>>>", "+c"] },
+  ];
+
+  if (new URLSearchParams(location.search).has("recorded"))
+    op = {
+      ...idle, kind: "rebase", done: 2, total: 3, conflicted: ["src/search.ts", "src/footer.css"],
+      recorded: recordings.slice(0, 2).map((r, i) => ({ path: r.path!, recorded: r.recorded, edited: i === 1 })),
+    };
 
   /** The new helper and what uses it, one commit in the demo data. */
   const HELPER_UNITS = ["u-helper", "u-search-imports", "u-search"];
@@ -1034,8 +1056,25 @@ export function installMockIpc() {
           const files = BIG_FILES.map((path) => ({ status: "M", path, oldPath: null, lines }));
           return { ...detailWithLines(a.hash as string), files, missing: bigDownloaded ? 0 : 9874 };
         }
-        return { ...detailWithLines(a.hash as string), missing: 0 };
+        return { ...(changes.versionDetail(a.hash as string) ?? detailWithLines(a.hash as string)), missing: 0 };
       }
+      case "change_of":
+        return changes.changeOf(a.hash as string);
+      case "change_history":
+        return changes.changeHistory(a.hash as string);
+      case "version_difference":
+        await sleep(200);
+        return changes.versionDifference(a.old as string, a.new as string);
+      case "version_patch":
+        return changes.versionPatch(a.hash as string);
+      case "diverged_changes":
+        return changes.divergedChanges();
+      case "check_restore_version":
+        return { branch: "main", later: 2, pushed: (a.files as string[]).length ? 0 : 1, refusal: null };
+      case "restore_version":
+        console.info(cmd, a);
+        op = { ...idle, undo: "Restore a version" };
+        return "Restored the version on main. (mock)";
       case "commit_file_diff":
         if (bigDemo) return { path: a.path, section: bigSection(a.lines as number | undefined), text: true, firstParent: null };
         return fakeCommitDiff(a.hash as string, a.path as string);
@@ -1123,6 +1162,16 @@ export function installMockIpc() {
       }
       case "operation_state":
         return op;
+      case "undo_recorded":
+        // The conflict is back in the file, and its recording is gone.
+        op = { ...op, recorded: op.recorded.filter((r) => r.path !== a.path), conflicted: [...new Set([...op.conflicted, a.path as string])] };
+        recordings = recordings.filter((r) => r.path !== a.path);
+        return op;
+      case "list_recordings":
+        return recordings;
+      case "forget_recordings":
+        recordings = recordings.filter((r) => !(a.ids as string[]).includes(r.id));
+        return null;
       case "operation_continue":
       case "operation_abort":
         op = { ...idle, undo: cmd === "operation_continue" ? "Reshape mixed" : null };
@@ -1328,6 +1377,62 @@ export function installMockIpc() {
         const typed = (o.message ?? "").split("\n")[0].trim();
         if (typed) commits[1].summary = typed;
         return { staged: false, units: splitUnits, commits, lanes, direct: false, headTime: Math.floor(Date.now() / 1000) - 3 * 86_400 };
+      }
+      case "absorb_plan": {
+        await sleep(300);
+        const allow = a.allow as { pushed: boolean };
+        const own = absorbCommits();
+        const commits = allow.pushed ? own : own.slice(0, 5);
+        // The pushed commit wrote the footer; the others are within reach.
+        const to: Record<string, [number, string]> = {
+          "u-helper": [2, "search needs it."],
+          "u-search-imports": [2, "search needs it."],
+          "u-search": [2, "Changes lines it wrote."],
+          "u-highlight": [1, "Changes lines next to the ones it wrote."],
+          "u-fmt": [5, "Changes lines it wrote."],
+        };
+        return {
+          branch: "main",
+          head: own[0].hash,
+          commits,
+          units: splitUnits.map((u) => ({
+            ...u,
+            reason: !to[u.id]
+              ? "No commit here changed these lines or anything they need."
+              : commits[to[u.id][0]] ? to[u.id][1] : `Belongs in "${own[to[u.id][0]].subject}", which is already pushed.`,
+          })),
+          targets: splitUnits.map((u) => (to[u.id] && commits[to[u.id][0]]?.hash) ?? null),
+          stopped: allow.pushed ? null : { why: "pushed", at: own[5] },
+        };
+      }
+      case "absorb_check": {
+        await sleep(300);
+        const own = absorbCommits();
+        const groups = a.groups as { commit: string; units: string[] }[];
+        const at = Math.max(...groups.map((g) => own.findIndex((c) => c.hash === g.commit)));
+        // The use of the helper does not fit in a commit before the search it changes.
+        const early = groups.find((g) => g.units.includes("u-search") && own.findIndex((c) => c.hash === g.commit) > 2);
+        const stop = early && own.find((c) => c.hash === early.commit);
+        return {
+          receipt: {
+            branch: "main",
+            onto: own[at + 1]?.hash ?? "",
+            ontoSubject: own[at + 1]?.subject ?? "",
+            kept: 0,
+            commits: own.slice(0, at + 1).reverse().map((c) => ({ hash: c.hash, subject: c.subject, fate: "rewritten" })),
+            pushed: Math.max(at - 4, 0),
+            leftBehind: ["prideflag-copy"],
+          },
+          conflict: stop ? { hash: stop.hash, subject: stop.subject, files: ["src/search.ts"] } : null,
+        };
+      }
+      case "absorb_apply": {
+        console.info(cmd, a);
+        const groups = a.groups as { units: string[] }[];
+        const n = groups.reduce((sum, g) => sum + g.units.length, 0);
+        const what = `${n} ${n === 1 ? "change" : "changes"} into ${groups.length} ${groups.length === 1 ? "commit" : "commits"}`;
+        op = { ...idle, undo: `Absorb ${what}`, rewrote: `r${Date.now()}` };
+        return `Absorbed ${what} (mock).`;
       }
       case "commit_plan_stage":
         // The first suggested commit: the helper and its use in search.

@@ -18,7 +18,11 @@
     "reshapeFromHere": "Reshape from here",
     "reshapeTitle": "Reorder, reword, squash, split or drop this and later commits",
     "files": "{n} file | {n} files",
-    "firstParent": "(compared with the first parent)"
+    "firstParent": "(compared with the first parent)",
+    "change": "Change",
+    "changeTitle": "The same through every amend, rebase and reword. Click for its versions",
+    "version": "version {number} of {n}",
+    "diverged": "went two ways"
   },
   "previewHint": "Click a file to preview it",
   "graph": {
@@ -89,6 +93,8 @@
     "landedBy": "This change is on {branch} as {sha}",
     "landedOn": "This change is on {branch}",
     "rewrittenBy": "A newer version of this commit is on {branch}: {sha}",
-    "rewrittenOn": "A newer version of this commit is on {branch}"
+    "rewrittenOn": "A newer version of this commit is on {branch}",
+    "diverged": "two versions",
+    "divergedTitle": "Another version of this change is on another branch. Its history shows them side by side"
   }
 }

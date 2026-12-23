@@ -137,7 +137,9 @@
     "runCommand": "Run a command here",
     "runCommandHint": "Test or build this commit in a folder of its own",
     "bisect": "Find the first bad commit since",
-    "bisectHint": "Use this commit as the good one and search from here to the checked-out branch"
+    "bisectHint": "Use this commit as the good one and search from here to the checked-out branch",
+    "changeHistory": "Versions of this change",
+    "changeHistoryHint": "Every version from before an amend, rebase or squash; bring one back"
   },
   "drop": {
     "moveTo": "Move to {target}",
@@ -207,7 +209,10 @@
     "syncStack": "Sync the stack of this branch",
     "checkStack": "Check the stack of this branch",
     "bisect": "Find the first bad commit",
-    "noStack": "Check out a branch of a stack first"
+    "noStack": "Check out a branch of a stack first",
+    "absorb": "Absorb staged changes into earlier commits",
+    "absorbNothing": "Stage the changes to absorb first",
+    "recordings": "Recorded conflict resolutions"
   },
   "common": {
     "short": "Short",

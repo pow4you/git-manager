@@ -4,6 +4,7 @@ import type { Profile } from "./accounts";
 import type { Answer, Since } from "./saved";
 import type { Stash } from "./sync";
 import type { LineCount, Section } from "./history";
+import type { Receipt, StepConflict } from "./rewrite";
 
 export interface FileStatus {
   path: string;
@@ -157,6 +158,50 @@ export interface DiscardPreview {
   kept: string[];
 }
 
+/** What absorbing may go past; each is off unless ticked (M49). */
+export interface AbsorbAllow {
+  pushed: boolean;
+  merges: boolean;
+  authors: boolean;
+}
+
+/** Why the walk down the branch stopped. */
+export type AbsorbStop = "pushed" | "merge" | "author";
+
+/** A commit that can take staged changes; a merge takes none. */
+export interface AbsorbTarget {
+  hash: string;
+  subject: string;
+  author: string;
+  time: number;
+  merge: boolean;
+}
+
+/** Where everything that is staged would go. */
+export interface AbsorbPlan {
+  branch: string;
+  /** The branch's tip; a plan for another one is refused. */
+  head: string;
+  /** Newest first. */
+  commits: AbsorbTarget[];
+  units: Block[];
+  /** The commit of each block; null stays staged. */
+  targets: (string | null)[];
+  stopped: { why: AbsorbStop; at: AbsorbTarget } | null;
+}
+
+/** The blocks and lines for one commit. */
+export interface AbsorbGroup {
+  commit: string;
+  units: string[];
+}
+
+/** What absorbing would do. Without a conflict the branch ends with the same files as a commit on top. */
+export interface AbsorbCheck {
+  receipt: Receipt;
+  conflict: StepConflict | null;
+}
+
 export const changesApi = {
   workingStatus: (repo: string, since?: Since) => invoke<Answer<FileStatus[]>>("working_status", { repo, since }),
   /** The first `lines` lines of each section; a large new file is only read with `big`. */
@@ -182,6 +227,12 @@ export const changesApi = {
   commitPlanMessage: (repo: string, units: string[]) => invoke<Suggestion>("commit_plan_message", { repo, units }),
   /** Write the commits and branches in one undoable step. */
   commitPlanApply: (repo: string, plan: ReviewedPlan) => invoke<string>("commit_plan_apply", { repo, ...plan }),
+  absorbPlan: (repo: string, allow: AbsorbAllow, download = false) => invoke<AbsorbPlan>("absorb_plan", { repo, allow, download }),
+  absorbCheck: (repo: string, head: string, groups: AbsorbGroup[], allow: AbsorbAllow) =>
+    invoke<AbsorbCheck>("absorb_check", { repo, head, groups, allow }),
+  /** One undoable step; returns what happened, for a notice. */
+  absorbApply: (repo: string, head: string, groups: AbsorbGroup[], allow: AbsorbAllow) =>
+    invoke<string>("absorb_apply", { repo, head, groups, allow }),
   suggestBranches: (repo: string, commits: string[], download = false) =>
     invoke<BranchSuggestion[]>("suggest_branches", { repo, commits, download }),
   removeLock: (repo: string, lock: string) => invoke<null>("remove_lock", { repo, lock }),

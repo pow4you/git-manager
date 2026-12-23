@@ -1,5 +1,7 @@
 # Git manager: plan
 
+Status (2026-12-23): M39 to M50 are done and merged into main; M51 (stacks) is done on the branch `claude/m51-719f99` (version 0.0.51). M39's testing sheet has been gone through. M52 is next. Newer than that sheet, and not noted as tried in the desktop app: hiding branches and Only this branch (M43), large diffs (M44), files dropped on the release dialogs and a signed-in GitLab account (M45), Commit later with the system's scheduler (M46), "Run a command here" (M47), and stacks, stack checks and bisect (M51), which have not been on a real GitHub or GitLab either. The release workflow (M45) has not run yet; it starts with the next version tag.
+
 Status (2026-12-19): everything up to M38 is merged into main: M22 to M27, M35, M36 (frontend rework), M37 (feedback and crash reports) and M38 (setup checks and clone fixes). Every feature still open in those milestones, and every Phase 8 proposal, is cancelled where it stands and moved, re-sorted and fleshed out, into Phase 9 near the end of this file (M39 to M53), together with the strongest ideas from the market analysis "State of the art in Git clients" (2026-12-15). Models wait: first the commit engine's static and dynamic analysis gets better in measured cycles (M47), then models come smallest first: classifiers, fast "system one" models, code completion models, and a full LLM last (M53). The status lines below are history.
 
 Status (2026-12-15): M35 (release files) is approved and comes next, ahead of Phase 8: a release's files, attaching built files from disk, and the build run behind a tag. It is the immediate work; nothing else is started before it.
@@ -92,19 +94,19 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M33 | Regroup commits with a model, with proof that nothing changed | cancelled, moved to M53 | M17, M18 |
 | M34 | Stack sync and stack checks | cancelled, moved to M51 | M22, M24, M26 |
 | **Phase 9: the open work, re-sorted (2026-12-19)** | | | |
-| M39 | Shakedown and loose checks | proposed | |
-| M40 | Tidy-up | merged | |
-| M41 | Undo that cannot miss: write-ahead undo, Redo, detached HEAD, archive | done on branch M41, not merged | M40 |
+| M39 | Shakedown and loose checks | done | |
+| M40 | Tidy-up | done | |
+| M41 | Undo that cannot miss: write-ahead undo, Redo, detached HEAD, archive | done | M40 |
 | M42 | Previews before risky actions: rebase, push and commit receipts | done | M41 |
-| M43 | Graph and sidebar leftovers, focus graph | done on branch M43, not merged | |
-| M44 | Big repositories and big diffs | done on branch M44, not merged | |
-| M45 | Forge and release leftovers | done on branch M45, not merged | |
-| M46 | Commit engine leftovers | proposed | M40 |
-| M47 | The analysis cycle: static and dynamic | proposed | M46 |
+| M43 | Graph and sidebar leftovers, focus graph | done | |
+| M44 | Big repositories and big diffs | done | |
+| M45 | Forge and release leftovers | done | |
+| M46 | Commit engine leftovers | done | M40 |
+| M47 | The analysis cycle: static and dynamic | done | M46 |
 | M48 | Recovery timeline | done | M41 |
-| M49 | History surgery: absorb, recorded resolutions | proposed | M47 |
-| M50 | Change IDs | proposed | M48 |
-| M51 | Stacks: sync, checks, bisect | done on branch claude/m51-719f99, not merged | M42, M47 |
+| M49 | History surgery: absorb, recorded resolutions | done | M47 |
+| M50 | Change IDs | done | M48 |
+| M51 | Stacks: sync, checks, bisect | done | M42, M47 |
 | M52 | Accessibility | proposed | |
 | M53 | Models, smallest first | proposed | M47 |
 | M54 | Pipeline builder (nodes) | proposed | M45, M47 |
@@ -944,7 +946,7 @@ Left out of the plan: vanity hashes, made-up intermediate commits, merging two r
 From the 2026-12-14 brainstorm (Phase 8):
 - Order: settled 2026-12-19 by Phase 9 (shakedown and tidy-up first, models last).
 - Licence: none yet; the README says the project is not open source for now.
-- Change IDs (now M50): a trailer in the commit message from the start, or local only until the feature proves itself?
+- Change IDs: decided in M50. Local only; nothing is written into commits.
 - Snapshots: decided in M48. Untracked files are opt-in per repository; the timeline is pruned with the Archive's days and has at most 1000 points.
 - A full LLM (now M53 step 4): local first, a provider of your own (API key), or both behind one contract? Settled in part: classifiers, system one models and code completion models come before any full LLM.
 - Golden ratio sizing: settled by M36 (233 px minimum, the ratio from about 1,600 px wide).
@@ -973,10 +975,10 @@ The features have run ahead of real-world checks (the brainstorm said so on 2026
 
 1. The M6 testing sheet, in the desktop app, on card and the other repos in `WebstormProjects`: graph speed on card's full history, Open in IDE at a line, the GCM sign-in, pull requests and CI.
 2. The checks earlier milestones left for the real app: the Commit button and review sheet on a real repository (M18); the pink and light green lanes on white (M21); a real GitLab account with merge requests, pipelines and release uploads (M25, M35); cloning a large public repository with each option and browsing a partial clone without downloads (M27, M24).
-3. Pick the default palette after living with the five (M36), and decide whether arbitrary Tailwind values such as `min-w-[16.25rem]` are allowed for layout widths or get tokens. **Arbitrary values decided 2026-12-19:** a size on the scale is always its token class, and arbitrary values stay for one-off layout sizes, breakpoints, grid templates and `inherit` resets (`docs/styling.md`). Of 281 arbitrary values, 19 equalled a token; 16 became token classes, and three stayed because the token of that size means something else (a 14 px checkbox and a menu icon are not fold chevrons, a line-number column is not a toolbar button). `styleRules.test.ts` now refuses a spelled-out value that equals a numbered token (spacing, text size, radius). The default palette is still open.
+3. Pick the default palette after living with the five (M36), and decide whether arbitrary Tailwind values such as `min-w-[16.25rem]` are allowed for layout widths or get tokens. **Arbitrary values decided 2026-12-19:** a size on the scale is always its token class, and arbitrary values stay for one-off layout sizes, breakpoints, grid templates and `inherit` resets (`docs/styling.md`). Of 281 arbitrary values, 19 equalled a token; 16 became token classes, and three stayed because the token of that size means something else (a 14 px checkbox and a menu icon are not fold chevrons, a line-number column is not a toolbar button). `styleRules.test.ts` now refuses a spelled-out value that equals a numbered token (spacing, text size, radius). **Default palette decided 2026-12-23:** Classic stays.
 4. `docs/features.md` brought up from M23 to now. **Done 2026-12-19:** up to M38.
 
-Done when the sheet comes back all ✓, or each ✗ has a fix or its own item below.
+Done when the sheet comes back all ✓, or each ✗ has a fix or its own item below. **Done 2026-12-23**: the sheet has been gone through; its answers per line are not recorded here.
 
 Testing sheet (2026-12-19), for items 1 and 2. Run the desktop app (`pnpm tauri dev`, or the latest build), not the browser build. Answered in one line, as M6's was: `1✓ 2✓ 3✗ slow scroll 4– no GitLab …` (– for skipped).
 
@@ -1186,9 +1188,45 @@ From M30, under the Phase 8 rules for rewriting.
 
 Patch diffs, the third part of M30, moved to M42.
 
+Built 2026-12-23 (`services/changes/engine/absorb.rs`, `services/rewrite/recordings.rs`, the Absorb and Recorded conflict resolutions dialogs):
+
+- Where a block goes: from the newest commit down, to the latest one it cannot be moved past, because it wrote the lines the block changes or touches, or because the block needs it (`evidence::edges`). A block nothing holds goes where a commit or another block needs it, where the same definition was changed, or where a weak link (`together::weak`) points. Imports and added helpers go along with the change that uses them. The rest stays staged. Every block says why.
+- The walk covers the commits only this branch has, at most 50 along first parents. It stops at the first pushed commit, merge or commit by another author (an email other than `user.email`); each has its own checkbox. A merge itself never takes changes. A few commits behind the stop are still read, to say where a block belongs.
+- Applying: the branch is written up again in memory and must end with the same files as a commit on top, else nothing moves. It lands through `execute::land`, and the index and files are not touched. Undo and Redo move the branch alone (`reset --soft`), so what was staged is staged again.
+- Only whole blocks can be moved in the dialog, not single lines. Lines that a formatter moved are not followed.
+- Recordings: every git command of the app runs with `rerere.enabled=true` and `rerere.autoUpdate=false`; no config is written. A file resolved from a recording stays in conflict until it is ticked. Git then has an `rr-cache` folder in the repository, which makes git in a terminal use the recordings there too, unless the user's config says no.
+- Git does not say which files it resolved from a recording, nor which file a recording is about. The first is worked out by making the step's conflict again in memory and comparing it; the second is noted in `git-manager/recordings.json` in the git folder. Recordings made in a terminal show as "Unknown file".
+- Undo on a file brings its conflict back and deletes that recording. The badge is there while the step is in progress; once Continue has gone past it, only Undo of the whole operation takes it back.
+- Tested on throwaway repositories (`checks/surgery_tests.rs`) and, with made-up answers, in the browser in light and dark. Not tried: the desktop app itself, a real project's history, and how long a plan takes on a large repository.
+
 ### M50: change IDs
 
-From M32, unchanged: an ID per change that survives amend, rebase and split (Jujutsu, Sapling, GitButler's change-id header); a history per change with the diff between versions; two diverged versions of one change shown side by side. Starts with a short design step. Open: a trailer in the commit message, or local only until it proves itself.
+From M32, unchanged: an ID per change that survives amend, rebase and split (Jujutsu, Sapling, GitButler's change-id header); a history per change with the diff between versions; two diverged versions of one change shown side by side.
+
+Design (2026-12-23):
+
+- **Where the ID lives.** Local only, in `app.db`: `cache.db` may be deleted at any time, and what a change was called before a rewrite cannot be asked of git again. Nothing is written into commits. The table has one row per hash a change has had, keyed by the shared git dir, so a repository's worktrees share it.
+- **When a commit gets one.** At once, without a row: the ID of a commit that was never rewritten is worked out from its hash, in the letters `k` to `z` as Jujutsu does, so it never looks like a hash. It is the same in every clone. Rows are written only when a commit is rewritten. So a repository with a million commits costs nothing, and the graph never reads the table.
+- **Amend, reword, rebase, move, redate, absorb.** The new hash is the next version of the same change.
+- **Copy.** A copy is a change of its own, linked to the original. A box in the copy dialog keeps the ID instead, for a fix that goes to several branches and should stay one change.
+- **Split.** Every part gets an ID of its own, linked to the original.
+- **Squash.** The result is the next version of the commit the others went into; those are linked to it.
+- **Undo and Redo.** They bring back a hash that is in the table, so the change is at that version again. No version is added.
+- **Rewrites made outside the app.** The timeline (M48) is the one place that sees every ref that moved, by whichever program, so the IDs are followed there and not in each operation. The branch's reflog gives the steps in between. Old and new commits are paired by author, author date and subject, then by patch, then by `git range-diff`; what is left is a split or a squash when the files say so, and otherwise a new change. An operation that knows better says which commit came from which.
+- **How long.** The IDs stay. The old commits stay as long as the timeline keeps them from git's gc; a version whose commit is gone is listed as such.
+
+Decided 2026-12-23: local only. Nothing is written into commits, neither a trailer in the message nor a header as Jujutsu and GitButler write. Either would take the ID to other clones, but changes messages or hashes and ends up on the remote.
+
+Built 2026-12-23 on branch `claude/m50-282548` (`services/history/versions/`, `services/rewrite/restore_version.rs`, `app/002_changes.sql`, the change history dialog):
+
+- The commit details show the change ID and which version the commit is. A click, or "Versions of this change" in the commit menu, opens the history: every version with what made it, when, what it changed and the branches that have it; the difference since the version before, the difference to the change now, and its own patch.
+- Restore a version, or one file of it. It becomes the next version of the change, and the later commits of the branch are put on top again. Everything is worked out in memory first: a conflict, a merge commit after it, a branch checked out in another worktree, or a change already on the remote's default branch refuses and changes nothing. Commits that a remote has are only rewritten after a warning. One undo step.
+- Two versions of a change on branches, where neither came from the other: a mark on the graph row, and both patches side by side in the history, with "Use this one".
+- Copying: a box in the copy dialog, off at first, keeps the change ID; the text next to it says what each choice means. Dropping a commit on a branch always makes a change of its own.
+- Pull requests: the history shows the requests of every branch that has any version of the change, so a rewritten commit still leads to its request before the push. Each version is named by the operation that made it, in Undo's words.
+- IDs are followed in `timeline::record` only, so a new operation is followed without a call of its own.
+- Limits: a rewrite that also changes the message, the files and the author date at once is a new change. A cherry-pick made outside the app is not linked to its original. A request that was squashed on the forge is not followed into the squash commit. What was rewritten before the app first saw the repository has no history. The IDs are not in the Archive or the timeline dialogs, and undo does not take a change ID to undo.
+- Not tried in the desktop app: only fixture tests on throwaway repositories, and the UI in a browser with demo answers. Not measured on a large repository; the graph itself reads nothing new, but the check for diverged changes runs after each graph load.
 
 ### M51: stacks
 

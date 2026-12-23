@@ -166,6 +166,11 @@ impl PrivateIndex {
         ctx.run_with_input_env(args, input.as_bytes(), &self.env())
     }
 
+    /// With text on stdin.
+    pub fn with_input(&self, ctx: &RepoCtx, args: &[&str], input: &str) -> Result<String, String> {
+        ctx.run_with_input_env(args, input.as_bytes(), &self.env())
+    }
+
     /// Tracked files (by this index) that differ in the work tree, or are gone from it.
     pub fn differing(&self, ctx: &RepoCtx) -> Result<Vec<String>, String> {
         let args = ["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--ignore-submodules=all"];

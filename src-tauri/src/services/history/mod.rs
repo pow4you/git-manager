@@ -5,3 +5,4 @@ pub mod graph;
 pub mod marks;
 pub mod missing;
 pub mod numstat;
+pub mod versions;

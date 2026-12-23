@@ -64,6 +64,7 @@ impl InConfig {
     fn new(dir: PathBuf, contexts: &Contexts) -> Self {
         let db = Db::app(&dir);
         let accounts = Accounts::new(db.clone(), contexts.clone());
+        history::versions::install(&contexts.anywhere(), db.clone());
         Self {
             app: Application::new(dir, db.clone(), contexts.clone()),
             repositories: Repositories::new(db.clone(), contexts.clone(), accounts.clone()),

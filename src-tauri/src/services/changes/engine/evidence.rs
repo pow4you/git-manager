@@ -607,10 +607,10 @@ pub struct CommitFoot {
     pub foot: Footprint,
 }
 
-/// Read the footprints of existing commits (each against its first parent), in the given order.
-pub fn of_commits(ctx: &RepoCtx, commits: &[String]) -> Result<Vec<CommitFoot>, String> {
+/// What existing commits change, each against its first parent: subject and files, by hash.
+fn read_commits(ctx: &RepoCtx, commits: &[String]) -> Result<HashMap<String, (String, Vec<FileChange>)>, String> {
     if commits.is_empty() {
-        return Ok(Vec::new());
+        return Ok(HashMap::new());
     }
     let mut args: Vec<&str> = vec![
         "-c",
@@ -625,24 +625,35 @@ pub fn of_commits(ctx: &RepoCtx, commits: &[String]) -> Result<Vec<CommitFoot>, 
     ];
     args.extend(commits.iter().map(String::as_str));
     let out = ctx.run(&args)?;
-    let mut found: HashMap<String, CommitFoot> = HashMap::new();
+    let mut found = HashMap::new();
     for rec in out.split('\u{1}').filter(|r| !r.trim().is_empty()) {
         let (head, patch) = rec.split_once('\n').unwrap_or((rec, ""));
         let (hash, subject) = head.split_once('\u{2}').unwrap_or((head, ""));
         let hash = hash.trim().to_string();
         let files = reading::read_patch(ctx, patch, &format!("{hash}^"))?;
-        let mut feet: Vec<FileFoot> = ctx.compute(|| files.par_iter().map(of_file).collect());
-        finish(&mut feet);
-        found.insert(
-            hash.clone(),
-            CommitFoot {
-                hash,
-                subject: subject.to_string(),
-                foot: Footprint { files: feet },
-            },
-        );
+        found.insert(hash, (subject.to_string(), files));
     }
-    Ok(commits.iter().filter_map(|h| found.remove(h)).collect())
+    Ok(found)
+}
+
+/// The files each of these commits changes, in the given order.
+pub fn changes_of(ctx: &RepoCtx, commits: &[String]) -> Result<Vec<Vec<FileChange>>, String> {
+    let mut found = read_commits(ctx, commits)?;
+    Ok(commits.iter().map(|h| found.remove(h).map(|(_, files)| files).unwrap_or_default()).collect())
+}
+
+/// Read the footprints of existing commits (each against its first parent), in the given order.
+pub fn of_commits(ctx: &RepoCtx, commits: &[String]) -> Result<Vec<CommitFoot>, String> {
+    let mut found = read_commits(ctx, commits)?;
+    Ok(commits
+        .iter()
+        .filter_map(|h| {
+            let (subject, files) = found.remove(h)?;
+            let mut feet: Vec<FileFoot> = ctx.compute(|| files.par_iter().map(of_file).collect());
+            finish(&mut feet);
+            Some(CommitFoot { hash: h.clone(), subject, foot: Footprint { files: feet } })
+        })
+        .collect())
 }
 
 /// Whether two `(start, count)` ranges overlap or come within `slack` lines of each other.
