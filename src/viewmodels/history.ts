@@ -4,8 +4,8 @@
 // (`@/gateway/history`) when it has to, and writes what comes back into them. Views read this,
 // never the stores.
 //
-// Besides the selection it has four parts, read as `useHistoryVM().graphSearch`, `.search`,
-// `.columns` and `.scope` (which branches the graph shows, `graphScope.ts`), so the views that use one part keep their names.
+// Besides the selection it has five parts, read as `useHistoryVM().graphSearch`, `.search`,
+// `.columns`, `.changes` (change IDs, `changeIds.ts`) and `.scope` (which branches the graph shows, `graphScope.ts`), so the views that use one part keep their names.
 //
 // The graph's pages and folds are loaded here; when another version of the graph is there, sync
 // asks for its first page through `loadGraphPage` and hands it back to `applyGraphPage`.
@@ -46,6 +46,7 @@ import { useSyncVM } from "./sync";
 import { useBranchesVM } from "./branches";
 import { useRewriteVM } from "./rewrite";
 import { useAppVM } from "./app";
+import { changeIds } from "./changeIds";
 import { graphScope } from "./graphScope";
 
 /** Rows in a page of the graph: the first page, and each one loaded near the end (`graph::PAGE`). */
@@ -165,6 +166,8 @@ export const useHistoryVM = defineStore("historyVM", () => {
   const reloadGraph = () => useSyncVM().reload("graph");
 
   const scope = graphScope(reloadGraph, historyApi.graphMarks);
+
+  const changes = changeIds(historyApi);
 
   /** Folds or unfolds merges (the chevron on a merge row, ← and →, the graph menu). */
   function setFolded(hashes: Iterable<string>, fold: boolean) {
@@ -766,6 +769,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
     graphSearch,
     search,
     columns,
+    changes,
     scope,
   };
 });

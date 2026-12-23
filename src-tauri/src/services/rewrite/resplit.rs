@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::core::repo_ctx::RepoCtx;
 use crate::services::rewrite::reshape::PlanCommit;
 use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
+use crate::services::history::versions;
 use crate::services::undo::{NewTip, RefChange, Rewrite};
 use crate::core::git;
 use crate::services::branches::{self, names};
@@ -380,6 +381,8 @@ pub fn create(
     if into_children {
         return into_children_of(ctx, branch, &fork, &source_tip, &previews);
     }
+    // Where the source keeps its commits, the new branches have copies of them.
+    versions::follow::copying(ctx, source.commits.iter().map(|c| c.hash.clone()).collect(), false);
     let names: Vec<&str> = previews.iter().map(|p| p.name.as_str()).collect();
     let merges = match merge_into {
         Some(target) => Some(merge_all(ctx, branch, target.trim(), &previews)?),

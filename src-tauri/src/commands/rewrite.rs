@@ -6,7 +6,7 @@ use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
 use crate::services::rewrite::radar::Radar;
-use crate::services::rewrite::{commits, merge, patches, precheck, radar, receipt, recordings, redate, reshape, resplit};
+use crate::services::rewrite::{commits, merge, patches, precheck, radar, receipt, recordings, redate, reshape, resplit, restore_version};
 
 /// The commits of the checked-out branch since `base`, for the Reshape (interactive rebase)
 /// board.
@@ -160,16 +160,53 @@ pub async fn move_commit(
     blocking(move || commits::move_commit(&ctx, &hash, &target)).await
 }
 
-/// Copy a commit onto `target`; may stop for conflicts when `target` is checked out.
+/// Copy a commit onto `target`; may stop for conflicts when `target` is checked out. With
+/// `same_change` the copy keeps the change ID.
 #[tauri::command]
 pub async fn copy_commit(
     services: State<'_, AppServices>,
     repo: String,
     hash: String,
     target: String,
+    same_change: Option<bool>,
 ) -> Result<reshape::OperationState, String> {
     let ctx = services.repo(repo);
-    blocking(move || commits::copy_commit(&ctx, &hash, &target)).await
+    blocking(move || commits::copy_commit(&ctx, &hash, &target, same_change.unwrap_or(false))).await
+}
+
+/// What bringing `version` of the change that is `now` back would do: all of it, or only
+/// `files`. Nothing is changed.
+#[tauri::command]
+pub async fn check_restore_version(
+    services: State<'_, AppServices>,
+    repo: String,
+    now: String,
+    version: String,
+    files: Vec<String>,
+) -> Result<restore_version::Outlook, String> {
+    let ctx = services.repo(repo);
+    blocking(move || {
+        restore_version::check(&ctx, &restore_version::Wanted { now: &now, version: &version, files: &files })
+    })
+    .await
+}
+
+/// Bring `version` back in place of `now`; `pushed_too` allows rewriting commits a remote has.
+#[tauri::command]
+pub async fn restore_version(
+    services: State<'_, AppServices>,
+    repo: String,
+    now: String,
+    version: String,
+    files: Vec<String>,
+    pushed_too: bool,
+) -> Result<String, String> {
+    let ctx = services.repo(repo);
+    blocking(move || {
+        let want = restore_version::Wanted { now: &now, version: &version, files: &files };
+        restore_version::restore(&ctx, &want, pushed_too)
+    })
+    .await
 }
 
 /// Conflict check before moving or copying a commit: the files that would conflict on each of
@@ -376,6 +413,8 @@ mod tests {
             commit_context,
             move_commit,
             copy_commit,
+            check_restore_version,
+            restore_version,
             check_commit_targets,
             revert_commit,
             check_revert,
@@ -441,7 +480,7 @@ mod tests {
             (subjects("work"), subjects("other")),
             ("second\nfirst".into(), "third\nfirst".into())
         );
-        let args = json!({ "repo": repo, "hash": second, "target": "other" });
+        let args = json!({ "repo": repo, "hash": second, "target": "other", "sameChange": true });
         let state = invoke(&app, "copy_commit", args).unwrap();
         assert_eq!(state["kind"], json!("none"));
         assert_eq!(subjects("other"), "second\nthird\nfirst");
@@ -459,6 +498,23 @@ mod tests {
         assert!(r.dir.join("b.txt").exists());
         invoke(&app, "checkout_commit", at).unwrap();
         assert_eq!(r.git(&["branch", "--show-current"]), "");
+    }
+
+    #[test]
+    fn the_frontend_reaches_bringing_a_version_back() {
+        let r = TestRepo::new("rewrite-version");
+        r.git(&["switch", "-q", "-c", "work"]);
+        let first = r.commit("b.txt", "one\n", "second");
+        let (repo, app) = (r.path(), app());
+        invoke(&app, "check_restore_version", json!({ "repo": repo, "now": first, "version": first, "files": [] })).unwrap();
+        r.write("b.txt", "two\n");
+        r.git(&["commit", "-q", "-a", "--amend", "-m", "second"]);
+        let now = r.git(&["rev-parse", "HEAD"]);
+        let want = json!({ "repo": repo, "now": now, "version": first, "files": ["b.txt"], "pushedToo": false });
+        let outlook = invoke(&app, "check_restore_version", want.clone()).unwrap();
+        assert_eq!(outlook, json!({ "branch": "work", "later": 0, "pushed": 0, "refusal": null }));
+        invoke(&app, "restore_version", want).unwrap();
+        assert_eq!(r.git(&["show", "HEAD:b.txt"]), "one");
     }
 
     #[test]

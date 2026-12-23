@@ -13,3 +13,4 @@ pub mod recordings;
 pub mod redate;
 pub mod reshape;
 pub mod resplit;
+pub mod restore_version;

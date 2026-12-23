@@ -6,7 +6,7 @@ use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
 use crate::services::changes::{self, bounded};
-use crate::services::history::{find, graph, marks};
+use crate::services::history::{find, graph, marks, versions};
 
 /// A page of the history graph: rows laid out in lanes, with `folded` merges collapsed and
 /// stashes as rows when asked. `have_key` and `have_rows` name the rows the frontend holds, so
@@ -61,6 +61,54 @@ pub async fn graph_marks(
 ) -> Result<marks::Marks, String> {
     let ctx = services.repo(repo);
     blocking(move || Ok(marks::marks(&ctx))).await
+}
+
+/// The change a commit is a version of.
+#[tauri::command]
+pub async fn change_of(services: State<'_, AppServices>, repo: String, hash: String) -> Result<versions::ChangeId, String> {
+    let ctx = services.repo(repo);
+    blocking(move || versions::change_of(&ctx, &hash)).await
+}
+
+/// Every version of the change a commit belongs to, newest first.
+#[tauri::command]
+pub async fn change_history(
+    services: State<'_, AppServices>,
+    repo: String,
+    hash: String,
+) -> Result<versions::History, String> {
+    let ctx = services.repo(repo);
+    blocking(move || versions::history(&ctx, &hash)).await
+}
+
+/// What is different between two versions of a change.
+#[tauri::command]
+pub async fn version_difference(
+    services: State<'_, AppServices>,
+    repo: String,
+    old: String,
+    new: String,
+) -> Result<versions::Shown, String> {
+    let ctx = services.repo(repo);
+    blocking(move || versions::difference(&ctx, &old, &new)).await
+}
+
+/// What one version of a change changes, as a patch.
+#[tauri::command]
+pub async fn version_patch(
+    services: State<'_, AppServices>,
+    repo: String,
+    hash: String,
+) -> Result<versions::Shown, String> {
+    let ctx = services.repo(repo);
+    blocking(move || versions::patch(&ctx, &hash)).await
+}
+
+/// Commits that are one of several versions of a change that went different ways.
+#[tauri::command]
+pub async fn diverged_changes(services: State<'_, AppServices>, repo: String) -> Result<Vec<String>, String> {
+    let ctx = services.repo(repo);
+    blocking(move || versions::diverged(&ctx)).await
 }
 
 /// Commits of the graph that match a search, optionally also by their diffs; `hidden` and `only`
@@ -174,6 +222,11 @@ mod tests {
             list_files,
             commit_detail,
             commit_file_diff,
+            change_of,
+            change_history,
+            version_difference,
+            version_patch,
+            diverged_changes,
         ]);
 
         let page = invoke(&app, "load_graph", json!({ "repo": repo })).unwrap();
@@ -224,5 +277,24 @@ mod tests {
         )
         .unwrap();
         assert!(diff.to_string().contains("two"), "{diff}");
+
+        let fresh = invoke(&app, "change_of", json!({ "repo": repo, "hash": second })).unwrap();
+        assert_eq!(fresh["versions"], json!(1), "{fresh}");
+        r.git(&["commit", "-q", "--amend", "-m", "second, said better"]);
+        let amended = r.git(&["rev-parse", "HEAD"]);
+        let at = json!({ "repo": repo, "hash": amended });
+        let change = invoke(&app, "change_of", at.clone()).unwrap();
+        assert_eq!((&change["number"], &change["versions"]), (&json!(2), &json!(2)), "{change}");
+        assert_eq!(change["id"], fresh["id"]);
+        let history = invoke(&app, "change_history", at.clone()).unwrap();
+        assert_eq!(history["id"], change["id"]);
+        assert_eq!(history["versions"][0]["from"], json!(second), "{history}");
+        assert_eq!(history["versions"][0]["messageChanged"], json!(true), "{history}");
+        let between = json!({ "repo": repo, "old": second, "new": amended });
+        let difference = invoke(&app, "version_difference", between).unwrap();
+        assert!(difference["text"].as_str().unwrap().contains("said better"), "{difference}");
+        let patch = invoke(&app, "version_patch", at).unwrap();
+        assert!(patch["text"].as_str().unwrap().contains("+two"), "{patch}");
+        assert_eq!(invoke(&app, "diverged_changes", json!({ "repo": repo })), Ok(json!([])));
     }
 }

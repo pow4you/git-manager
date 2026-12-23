@@ -92,6 +92,18 @@ export interface PatchChanges {
   pairs: PatchPair[];
 }
 
+/** What bringing a version of a change back would do. */
+export interface RestoreOutlook {
+  /** The branch that moves. */
+  branch: string;
+  /** Commits after it that are rewritten too. */
+  later: number;
+  /** How many of the rewritten commits a remote has. */
+  pushed: number;
+  /** Why it cannot be done, if so. */
+  refusal: string | null;
+}
+
 /** What moving or copying one commit would run into, per target branch. */
 export interface CommitTargetCheck {
   targets: { target: string; files: string[] }[];
@@ -223,8 +235,14 @@ export const rewriteApi = {
   forgetRecordings: (repo: string, ids: string[]) => invoke<void>("forget_recordings", { repo, ids }),
   commitContext: (repo: string, hash: string) => invoke<CommitContext>("commit_context", { repo, hash }),
   moveCommit: (repo: string, hash: string, target: string) => invoke<string>("move_commit", { repo, hash, target }),
-  copyCommit: (repo: string, hash: string, target: string) =>
-    invoke<OperationState>("copy_commit", { repo, hash, target }),
+  /** With `sameChange` the copy keeps the change ID. */
+  copyCommit: (repo: string, hash: string, target: string, sameChange = false) =>
+    invoke<OperationState>("copy_commit", { repo, hash, target, sameChange }),
+  /** `now`: the commit that is the change now; no `files`: all of the version. */
+  checkRestoreVersion: (repo: string, now: string, version: string, files: string[]) =>
+    invoke<RestoreOutlook>("check_restore_version", { repo, now, version, files }),
+  restoreVersion: (repo: string, now: string, version: string, files: string[], pushedToo: boolean) =>
+    invoke<string>("restore_version", { repo, now, version, files, pushedToo }),
   checkCommitTargets: (repo: string, hash: string, targets: string[], moving: boolean) =>
     invoke<CommitTargetCheck>("check_commit_targets", { repo, hash, targets, moving }),
   checkRevert: (repo: string, hash: string) => invoke<string[]>("check_revert", { repo, hash }),

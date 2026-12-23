@@ -129,7 +129,9 @@
     "newWorktree": "New worktree here",
     "newWorktreeHint": "Check this commit out in another folder",
     "runCommand": "Run a command here",
-    "runCommandHint": "Test or build this commit in a folder of its own"
+    "runCommandHint": "Test or build this commit in a folder of its own",
+    "changeHistory": "Versions of this change",
+    "changeHistoryHint": "Every version from before an amend, rebase or squash; bring one back"
   },
   "drop": {
     "moveTo": "Move to {target}",

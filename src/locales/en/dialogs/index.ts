@@ -2,6 +2,7 @@
 import absorb from "./absorb.json";
 import attachFiles from "./attachFiles.json";
 import branch from "./branch.json";
+import changeHistory from "./changeHistory.json";
 import cleanup from "./cleanup.json";
 import clone from "./clone.json";
 import completeClone from "./completeClone.json";
@@ -40,4 +41,4 @@ import tag from "./tag.json";
 import timeline from "./timeline.json";
 import worktree from "./worktree.json";
 
-export default { absorb, attachFiles, branch, cleanup, clone, completeClone, commitCheck, commitTarget, createPr, discard, editRelease, feedback, health, merge, newRepo, newWorkflow, outgoing, parent, patches, publish, push, radar, receipt, recordings, redate, release, reshape, resplit, review, runCommand, runPipeline, schedule, setup, shared, spread, stash, sync, tag, timeline, worktree };
+export default { absorb, attachFiles, branch, changeHistory, cleanup, clone, completeClone, commitCheck, commitTarget, createPr, discard, editRelease, feedback, health, merge, newRepo, newWorkflow, outgoing, parent, patches, publish, push, radar, receipt, recordings, redate, release, reshape, resplit, review, runCommand, runPipeline, schedule, setup, shared, spread, stash, sync, tag, timeline, worktree };

@@ -8,6 +8,8 @@ import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import CommandLine from "../shared/CommandLine.vue";
 import ConflictFiles from "../shared/ConflictFiles.vue";
+import DialogCheck from "../shared/DialogCheck.vue";
+import FieldHint from "../shared/FieldHint.vue";
 import WarningNote from "../shared/WarningNote.vue";
 import { provideCommitTarget } from "./commitTarget";
 import TargetField from "./TargetField.vue";
@@ -27,6 +29,10 @@ const c = provideCommitTarget(props.request);
     <TargetField v-if="c.targets.length" />
     <WarningNote v-else>{{ t("dialogs.commitTarget.noOtherBranch") }}</WarningNote>
     <p v-if="c.target">{{ c.explanation }}</p>
+    <div v-if="c.mode === 'copy' && c.target" class="flex flex-wrap items-center gap-x-8 mb-8">
+      <DialogCheck v-model="c.sameChange" :disabled="c.busy">{{ t("dialogs.commitTarget.sameChange") }}</DialogCheck>
+      <FieldHint>{{ t(c.sameChange ? "dialogs.commitTarget.keepsId" : "dialogs.commitTarget.forksId") }}</FieldHint>
+    </div>
     <ConflictFiles v-if="c.conflicts?.files.length" :message="c.conflicts.message" :files="c.conflicts.files" />
     <WarningNote v-else-if="c.conflicts">{{ c.conflicts.message }}</WarningNote>
     <CommandLine v-if="c.target">{{ c.command }}</CommandLine>
