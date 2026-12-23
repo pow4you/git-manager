@@ -427,6 +427,18 @@ fn drafts(
     result
 }
 
+/// The commits written on top of `head`, for a caller that puts them elsewhere, and how many blocks
+/// have something that none of them takes.
+pub(super) fn drafts_of(
+    ctx: &RepoCtx,
+    head: &str,
+    ch: &Changes,
+    commits: &[PlannedCommit],
+) -> Result<(Vec<String>, usize), String> {
+    let sels = select(ch, &commits.iter().collect::<Vec<_>>())?;
+    Ok((drafts(ctx, head, ch, commits, &sels)?, count_left(ch, &sels)))
+}
+
 /// The commit with its summary written when it has none.
 fn with_summary(ctx: &RepoCtx, ch: &Changes, commit: &PlannedCommit) -> PlannedCommit {
     let mut commit = commit.clone();
@@ -1080,6 +1092,8 @@ pub(crate) enum TakeBack<'a> {
     /// The same, and this commit, which holds every change, brings back those that left the work
     /// tree.
     ChangesVia(&'a str),
+    /// Only the checked-out branch goes back: the index and the files were never touched.
+    Branch,
 }
 
 /// Commits written in memory, about to go on their branches.
@@ -1111,6 +1125,7 @@ pub(crate) fn land(
         TakeBack::Files => undo::intend(ctx, label, &refs)?,
         TakeBack::Changes => undo::intend_mixed(ctx, label, &refs)?,
         TakeBack::ChangesVia(all) => undo::intend_via(ctx, label, &refs, all)?,
+        TakeBack::Branch => undo::intend_soft(ctx, label, &refs)?,
     };
     let here = here.map(|b| format!("refs/heads/{b}"));
     let moving: Vec<RefChange> = refs.into_iter().filter(|c| Some(&c.name) != here.as_ref()).collect();

@@ -24,6 +24,7 @@ use crate::services::undo::{self, NewTip, RefChange, Rewrite, timeline};
 use crate::core::git;
 use crate::core::saved::{self, Read};
 use crate::services::branches;
+use crate::services::rewrite::recordings::{self, Resolved};
 
 /// A commit on the Reshape board.
 #[derive(Serialize, Debug, Clone)]
@@ -109,6 +110,10 @@ pub struct OperationState {
     pub branch: Option<String>,
     /// Files with unresolved conflicts.
     pub conflicted: Vec<String>,
+    /// Files of this step that git resolved as it was done before (see
+    /// [`crate::services::rewrite::recordings`]). They stay here once they are ticked.
+    #[serde(default)]
+    pub recorded: Vec<Resolved>,
     /// Set while the user is committing a split commit in parts.
     pub split: Option<SplitInfo>,
     /// Rebase steps done.
@@ -526,7 +531,9 @@ pub fn state(ctx: &RepoCtx) -> Result<OperationState, String> {
     } else {
         s.branch = current_branch(ctx).ok();
     }
-    if kind == "none" {
+    if kind != "none" {
+        s.recorded = recordings::resolved(ctx);
+    } else {
         s.undo = undo::last_label(ctx);
         s.redo = undo::redo_label(ctx);
         s.rewrote = undo::last_rewrite_id(ctx);

@@ -71,7 +71,7 @@ pub fn only_reads(args: &[&str]) -> bool {
         "log" | "show" | "rev-parse" | "rev-list" | "for-each-ref" | "status" | "diff"
         | "diff-tree" | "diff-index" | "range-diff" | "cat-file" | "ls-files" | "ls-tree"
         | "ls-remote"
-        | "merge-base" | "merge-tree" | "show-ref" | "describe" | "blame" | "grep"
+        | "merge-base" | "merge-tree" | "merge-file" | "show-ref" | "describe" | "blame" | "grep"
         | "name-rev" | "shortlog" | "var" | "check-ref-format" | "check-ignore"
         | "count-objects" | "fsck" | "--version" | "version" | "stripspace" | "hash-object"
         | "write-tree" | "read-tree" | "update-index" | "commit-tree" | "mktree" | "credential" => {
@@ -500,6 +500,12 @@ impl GitCli {
                 "diff.noprefix=false",
                 "-c",
                 "diff.mnemonicPrefix=false",
+                // Conflict resolutions are recorded and used again (services/rewrite/recordings.rs);
+                // each still has to be looked at before it is staged.
+                "-c",
+                "rerere.enabled=true",
+                "-c",
+                "rerere.autoUpdate=false",
             ])
             .args(args)
             // Never block on a terminal prompt; credential helpers with a GUI still work.

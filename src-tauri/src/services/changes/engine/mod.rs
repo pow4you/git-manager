@@ -5,6 +5,7 @@
 //! (`split`), given messages (`messages`) and a branch each (`placement`). The review sheet shows
 //! the plan; `execute` writes it as one undoable step.
 
+pub mod absorb;
 mod evidence;
 mod execute;
 mod messages;
