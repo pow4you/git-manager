@@ -2,7 +2,7 @@
 //! while. Deleted branches (local, or remote ones deleted in Clean up) and dropped or popped
 //! stashes live under `refs/git-manager/archive/<kind>/<unix seconds>/<name>`; kept detached work
 //! (see [`crate::services::rewrite::detached`]) is listed with them. Entries older than the days the user keeps
-//! them are pruned when the archive is read.
+//! them are pruned when the archive is read, and so is the timeline.
 
 
 use serde::Serialize;
@@ -69,6 +69,7 @@ fn keep(ctx: &RepoCtx, kind: &str, name: &str, hash: &str) -> Result<(), String>
 /// Everything archived, newest first. Prunes entries older than `keep_days` (0 keeps them all),
 /// and branches that are back at the same tip (after Undo, say).
 pub fn list(ctx: &RepoCtx, keep_days: u32) -> Vec<Archived> {
+    super::timeline::prune(ctx, keep_days);
     let out = ctx.try_run(
         &["for-each-ref", "--format=%(refname)%00%(objectname)%00%(contents:subject)%00%(committerdate:unix)", PREFIX, crate::services::rewrite::detached::PREFIX],
     )
@@ -149,6 +150,7 @@ pub fn restore(ctx: &RepoCtx, ref_name: &str) -> Result<String, String> {
         "stash" => {
             let subject = ctx.run(&["log", "-1", "--format=%s", &hash])?;
             ctx.run(&["stash", "store", "-m", subject.trim(), &hash])?;
+            super::forget_discard(ctx, &hash);
             format!("Restored the stash \"{}\".", subject.trim())
         }
         _ => return Err("Detached work comes back as a new branch.".into()),

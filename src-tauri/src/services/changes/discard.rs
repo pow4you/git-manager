@@ -1,6 +1,6 @@
 //! Discarding uncommitted changes (M42): files go back to the last commit, and untracked files are
 //! deleted. [`preview`] lists exactly what goes, and [`discard`] keeps it: git puts the changes in
-//! a stash, which moves to the Archive at once, so a discard can be taken back.
+//! a stash, which moves to the Archive at once; Undo brings it back too.
 //!
 //! The list comes from `git status` with every untracked file on its own, which is what
 //! `git stash push --include-untracked` takes. Ignored files, and other repositories inside this
@@ -12,6 +12,7 @@ use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::ensure_idle;
 use crate::services::changes::{FileStatus, status};
 use crate::services::sync::{Stash, stash_drop, stash_list};
+use crate::services::undo;
 
 /// What discarding would do.
 #[derive(Serialize, Debug, PartialEq)]
@@ -66,6 +67,7 @@ pub fn discard(ctx: &RepoCtx, paths: &[String]) -> Result<Stash, String> {
             names.push('\0');
         }
     }
+    undo::timeline::before(ctx);
     // Git refuses to stash a path that the index does not have: a staged deletion, or the old name
     // of a staged rename. Unstaged, it is a file missing from the work tree, which it does take.
     let mut unstage: Vec<String> = Vec::new();
@@ -91,5 +93,7 @@ pub fn discard(ctx: &RepoCtx, paths: &[String]) -> Result<Stash, String> {
     ctx.run_with_input_env(&args, names.as_bytes(), &[("GIT_LITERAL_PATHSPECS", "1")])?;
     let made = top(ctx).filter(|now| Some(now) != before.as_ref()).ok_or("Git kept nothing, so nothing was discarded.")?;
     let stash = stash_list(ctx)?.into_iter().find(|s| s.hash == made).ok_or("The stash was not created.")?;
-    stash_drop(ctx, &stash.hash)
+    let kept = stash_drop(ctx, &stash.hash)?;
+    undo::record_discard(ctx, &message, &kept.hash)?;
+    Ok(kept)
 }

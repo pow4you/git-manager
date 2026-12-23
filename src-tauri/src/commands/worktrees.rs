@@ -141,7 +141,7 @@ mod tests {
                 "remove_worktree",
                 json!({ "repo": repo, "path": path, "force": true, "seen": seen })
             ),
-            Ok(json!("Removed the worktree repo-feat-x."))
+            Ok(json!("Removed the worktree repo-feat-x. Its uncommitted changes are in the Archive."))
         );
         assert_eq!(
             invoke(&app, "prune_worktrees", json!({ "repo": repo })),

@@ -358,7 +358,8 @@ pub fn checkout_commit(ctx: &RepoCtx, hash: &str) -> Result<String, String> {
     let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     let hash = commit_id(ctx, hash)?;
-    ctx.run(&["switch", "--detach", &hash])?;
+    let label = format!("Check out {}", git::short_sha(&hash));
+    crate::services::undo::timeline::operation(ctx, &label, || ctx.run(&["switch", "--detach", &hash]))?;
     Ok(format!(
         "Checked out {} (detached HEAD). Create a branch to keep new commits.",
         git::short_sha(&hash)

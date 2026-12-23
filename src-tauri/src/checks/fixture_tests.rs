@@ -4228,8 +4228,9 @@ fn a_commit_of_many_files_takes_a_few_git_calls() {
     commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap();
     let made = calls() - before;
     println!("40 files: {made} git calls in {:?}", started.elapsed());
-    // It was three per file (120 and more); now a few per commit.
-    assert!(made < 30, "{made} git calls");
+    // It was three per file (120 and more); now a few per commit, and 15 for the timeline before
+    // and after it, however many files there are.
+    assert!(made < 40, "{made} git calls");
     assert_eq!(sh(&f.work, &["show", "--name-only", "--format=", "HEAD"]).lines().count(), 40);
     assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
 }

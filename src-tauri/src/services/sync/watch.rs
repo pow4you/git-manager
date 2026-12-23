@@ -81,6 +81,9 @@ fn classify(path: &Path, work: &Path, git_dir: &Path) -> Option<Kind> {
         // off a refresh of everything while the commit ran.
         if matches!(first, "objects" | "logs" | "hooks" | "lfs" | "FETCH_HEAD")
             || first.starts_with("git-manager")
+            // What the timeline notes is no news, nor is the folder it is in.
+            || rel == Path::new("refs/git-manager")
+            || rel.starts_with("refs/git-manager/timeline")
             || name.ends_with(".lock")
         {
             return None;
@@ -296,6 +299,9 @@ mod tests {
         assert_eq!(classify(Path::new("/r/.git/index.lock"), work, g), None);
         assert_eq!(classify(Path::new("/r/.git/git-manager-stage-index"), work, g), None);
         assert_eq!(classify(Path::new("/r/.git/git-manager/stage-1/0"), work, g), None);
+        assert_eq!(classify(Path::new("/r/.git/refs/git-manager/timeline/main/1"), work, g), None);
+        assert_eq!(classify(Path::new("/r/.git/refs/git-manager"), work, g), None);
+        assert_eq!(classify(Path::new("/r/.git/refs/git-manager/archive/branch/1/x"), work, g), Some(Kind::Refs));
         assert_eq!(
             classify(Path::new("/r/.git/refs/heads/main.lock"), work, g),
             None

@@ -12,7 +12,7 @@ use crate::core::repo_ctx::RepoCtx;
 use crate::services::rewrite::reshape::{OperationState, finish_step, state, track};
 use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
 use crate::services::rewrite::resplit::{commit_tree, merge_trees};
-use crate::services::undo::{self, RefChange};
+use crate::services::undo::{self, RefChange, timeline};
 
 /// What merging one branch into another would do, for the Merge dialog.
 #[derive(Serialize, Debug)]
@@ -160,5 +160,5 @@ pub fn switch(ctx: &RepoCtx, branch: &str) -> Result<(), String> {
             w.path
         ));
     }
-    ctx.run(&["switch", branch]).map(|_| ())
+    timeline::operation(ctx, &format!("Switch to {branch}"), || ctx.run(&["switch", branch]).map(|_| ()))
 }

@@ -33,10 +33,13 @@ pub(crate) fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> 
     serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
 }
 
-/// Write a value as pretty JSON.
+/// Write a value as pretty JSON. The file is replaced in one step, so that a read meanwhile, or the
+/// app stopping halfway, never finds half of it.
 pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    fs::write(path, text).map_err(|e| e.to_string())
+    let new = path.with_extension("json.new");
+    fs::write(&new, text).map_err(|e| e.to_string())?;
+    fs::rename(&new, path).map_err(|e| e.to_string())
 }
 
 /// The checked-out branch; an error when HEAD is detached.

@@ -20,7 +20,7 @@ use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::{
     current_branch, ensure_clean, ensure_idle, git_path, kind_in_progress, read_json, write_json,
 };
-use crate::services::undo::{self, NewTip, RefChange, Rewrite};
+use crate::services::undo::{self, NewTip, RefChange, Rewrite, timeline};
 use crate::core::git;
 use crate::core::saved::{self, Read};
 use crate::services::branches;
@@ -169,6 +169,7 @@ pub(crate) fn track_onto(
     before: &str,
     onto: Option<String>,
 ) -> Result<(), String> {
+    timeline::before(ctx);
     save_pending(
         ctx,
         &Pending {
@@ -606,6 +607,7 @@ fn clear_untracked_for_abort(ctx: &RepoCtx) -> Result<(), String> {
 /// Abort the operation in progress (`--abort`).
 pub fn abort_op(ctx: &RepoCtx) -> Result<OperationState, String> {
     let _lane = ctx.write_lane();
+    timeline::before(ctx);
     if kind_in_progress(ctx)? == "rebase" {
         clear_untracked_for_abort(ctx)?;
     }

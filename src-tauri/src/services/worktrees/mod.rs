@@ -12,6 +12,7 @@ use serde::Serialize;
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::kind_in_progress;
 use crate::services::branches::names;
+use crate::services::undo::timeline::keep_left_behind;
 
 /// One worktree of the repository.
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -322,13 +323,22 @@ pub fn remove(ctx: &RepoCtx, path: &str, force: bool, seen: &[String]) -> Result
             format!("{} has ignored files that would be deleted.", w.name)
         });
     }
+    let mut said = format!("Removed the worktree {}.", w.name);
+    if changed_count(&now) > 0 {
+        let too_large = keep_left_behind(&ctx.at(folder), &w.name)?;
+        said += " Its uncommitted changes are in the Archive";
+        said += &match too_large.is_empty() {
+            true => ".".to_string(),
+            false => format!(", without {}: too large.", too_large.join(", ")),
+        };
+    }
     let mut args = vec!["worktree", "remove"];
     if !now.is_empty() {
         args.push("--force");
     }
     args.push(&w.path);
     ctx.run(&args)?;
-    Ok(format!("Removed the worktree {}.", w.name))
+    Ok(said)
 }
 
 /// Forget worktrees whose folders are gone.

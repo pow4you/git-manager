@@ -76,6 +76,10 @@ const JSON_ALLOWED: &[(&str, &str)] = &[
         "undo and redo in the git dir stay there (decided 2026-12-20)",
     ),
     (
+        "services/undo/timeline/mod.rs",
+        "the operation log lives beside undo.json in the git dir",
+    ),
+    (
         "core/repo_state.rs",
         "read_json and write_json for the git dir's state folder; their callers are counted",
     ),

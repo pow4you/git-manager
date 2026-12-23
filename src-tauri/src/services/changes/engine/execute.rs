@@ -476,6 +476,7 @@ fn commit_here(
     commits: &[&PlannedCommit],
     sels: &[Selection],
 ) -> Result<String, String> {
+    undo::timeline::before(ctx);
     let before = (head != EMPTY_TREE).then(|| head.to_string());
     // What was staged before is replaced by the commits. A copy of the index puts the staging
     // back if not even the first commit can be made.
