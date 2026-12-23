@@ -252,7 +252,9 @@ GitLab has no drafts: a release is public as soon as it is made. Its files are p
 
 ## Undo, drag and drop
 
-- **Undo** (toolbar) reverts the last operation that changed branches: reshape, resplit, merge, move, copy, revert, reset, new, renamed or deleted branches, Commit (all its commits and branches at once), spread dates. It works as long as nothing was committed on top since.
+- **Undo** (toolbar) reverts the last operation that changed branches: reshape, resplit, merge, move, copy, revert, reset, new, renamed or deleted branches, Commit (all its commits and branches at once), spread dates, discarded changes and "Restore everything" from the timeline. It works as long as nothing was committed on top since.
+- **Timeline** (right-click Undo or Redo, the clock on the Archive section in the sidebar, or search for "Timeline"). **Every moment** lists what the repository was like after each operation, also after work in a terminal or an IDE. Choose the moment before something went wrong: **Restore** on a branch brings back only that one, **Bring back files** applies the uncommitted changes of then, and **Restore everything** goes back to all of it. What is there now is on the timeline first, and Undo takes it back. Files that git does not track are only kept after you tick "Also keep untracked files in this repository".
+- **What can come back** (the timeline's second tab): deleted branches, dropped stashes and lost commits, newest first. A stash or branch comes back as it was; a lost commit gets a new branch. How long things are kept is in Settings, General, Archive.
 - **Drag a branch** (sidebar row or graph label) onto a local branch to merge it.
 - **Drag a commit** onto a branch for Move here and Copy here, or onto another commit of the checked-out branch to reorder (opens Reshape).
 - **Drop a folder** from Explorer onto the window to add it as a repository.

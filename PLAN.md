@@ -101,7 +101,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M45 | Forge and release leftovers | proposed | |
 | M46 | Commit engine leftovers | proposed | M40 |
 | M47 | The analysis cycle: static and dynamic | proposed | M46 |
-| M48 | Recovery timeline | proposed | M41 |
+| M48 | Recovery timeline | done on branch M48, not merged | M41 |
 | M49 | History surgery: absorb, recorded resolutions | proposed | M47 |
 | M50 | Change IDs | proposed | M48 |
 | M51 | Stacks: sync, checks, bisect | proposed | M42, M47 |
@@ -945,7 +945,7 @@ From the 2026-12-14 brainstorm (Phase 8):
 - Order: settled 2026-12-19 by Phase 9 (shakedown and tidy-up first, models last).
 - Licence: none yet; the README says the project is not open source for now.
 - Change IDs (now M50): a trailer in the commit message from the start, or local only until the feature proves itself?
-- Snapshots (now M48): untracked files included by default, or opt-in per repository? How much disk may the operation log use, and when is it pruned?
+- Snapshots: decided in M48. Untracked files are opt-in per repository; the timeline is pruned with the Archive's days and has at most 1000 points.
 - A full LLM (now M53 step 4): local first, a provider of your own (API key), or both behind one contract? Settled in part: classifiers, system one models and code completion models come before any full LLM.
 - Golden ratio sizing: settled by M36 (233 px minimum, the ratio from about 1,600 px wide).
 - Later ideas: is a structured merge tool (mergiraf) worth bundling or only detected; are virtual lanes worth the IDE seeing a tree that exists on no branch?
@@ -1104,7 +1104,17 @@ From M31, unchanged in substance.
 4. One list of what can come back: lost commits, dropped stashes and archived branches (M41), with message and date (`git fsck` for what nothing points to any more).
 5. Undo and Redo walk this log. Nothing on the remote is touched, as before.
 
-Open: storage budget and pruning.
+Built 2026-12-22 on branch `M48` (`services/undo/timeline/`, `services/undo/lost.rs`, the Timeline dialog):
+
+- A point is made before and after every operation that changes branches, HEAD or files, when refs moved outside the app (named by the newest reflog entry), and when uncommitted work has been left alone for 10 seconds, at most once a minute. Snapshots are made in a private index: the files, the real index and the stash list stay as they are.
+- The log is `timeline.json` in the git folder, one per worktree, with only what moved per point. One ref per point under `refs/git-manager/timeline/` keeps its commits from git's gc. (`refs/worktree/` was tried: `git gc` in the main folder deletes what only a linked worktree's ref keeps.)
+- Restore everything: local branches, tags, HEAD, the index and tracked files. Remote-tracking branches and the stash list stay. A branch that another worktree has checked out stays and is named; untracked files are never overwritten or deleted. One branch, or only the uncommitted work, can come back alone.
+- What can come back: the Archive, and commits and stashes found through the reflogs, the undo log, the timeline and then `git fsck`. Older versions of commits still on a branch (after a rebase or an amend) are hidden until asked for.
+- Undo and Redo: every step is a point. Undo now also takes back a discard and a "Restore everything". Redo does not offer a discard again. The undo log holds 100 operations (20 before).
+- Right-click on Undo or Redo in the toolbar: Undo, Redo, Open timeline.
+- Removing a worktree with uncommitted changes keeps them in the Archive as a stash.
+- Storage: points go after the days the Archive keeps things (Settings, General), at most 1000 stay, snapshots older than a day are thinned to one an hour, and files over 50 MB are left out and named. There is no limit in bytes.
+- Cost: 4 git calls before an operation and 6 after it in a clean work tree, some of them at the same time; more with uncommitted changes. Not measured on a large repository.
 
 ### M49: history surgery
 
