@@ -1,0 +1,32 @@
+{
+  "title": "Sync the stack of {branch}",
+  "looking": "Fetching and trying the rebase",
+  "offline": "{remote} could not be fetched, so this is as of the last fetch.",
+  "diverged": "{base} has commits that {onto} does not, so it stays as it is. The stack goes on {onto}.",
+  "nothing": "The stack is up to date with {onto}.",
+  "pulls": "The stack goes on {onto}. | {base} gets {n} commit, and the stack goes on top. | {base} gets {n} commits, and the stack goes on top.",
+  "current": "up to date",
+  "rebased": "moves onto {onto} | {n} commit onto {onto} | {n} commits onto {onto}",
+  "landed": "landed",
+  "conflicts": "stays: \"{subject}\" conflicts",
+  "waits": "stays with {below}",
+  "elsewhere": "stays: checked out in {because}",
+  "behind": "stays: {because} has newer commits",
+  "archive": "Archive it",
+  "checkedOut": "Switch to another branch to archive it.",
+  "commits": "Commits",
+  "leftBehind": "{names} keeps the old commits. | {names} keep the old commits.",
+  "fate": {
+    "squashed": "squashed",
+    "split": "split",
+    "dropped": "dropped",
+    "present": "there already",
+    "merge": "merge, left out"
+  },
+  "push": "Push the rebased branches | Push the rebased branches and update {n} {request} | Push the rebased branches and update {n} {request}s",
+  "replaces": "Replaces {place}, if nobody pushed to it since.",
+  "rebases": "{sign}{number} merges into {base}.",
+  "note": "One undo step takes the local branches back.",
+  "again": "Look again",
+  "sync": "Sync"
+}

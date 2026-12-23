@@ -22,7 +22,8 @@ It may read any store but writes only its own (table below). It never imports a 
 | `tags.ts` | `tags` |
 | `remotes.ts` | none: a remote's menu asks when it opens |
 | `worktrees.ts` | `worktrees` |
-| `runs.ts` | none: a run belongs to its dialog |
+| `runs.ts` | `runs` (the bisect under way); a run belongs to its dialog |
+| `stacks.ts` | `stacks` |
 | `queue.ts` | `queue` |
 | `forge.ts` | `forge`, `forgeWork`, `releaseFiles`, `authors`, and the takers in `fileDrop` |
 | `accounts.ts` | `profiles` |

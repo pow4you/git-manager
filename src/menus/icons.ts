@@ -33,7 +33,10 @@ import {
   SquareTerminal,
   Tag,
   Link,
+  Layers,
+  ListChecks,
   ListTree,
+  SearchCode,
   LogIn,
   MessageSquareText,
   Network,
@@ -54,6 +57,9 @@ import {
 
 export const ICONS = {
   runCommand: SquareTerminal,
+  syncStack: Layers,
+  checkStack: ListChecks,
+  bisect: SearchCode,
   checkout: LogIn,
   pull: ArrowDownToLine,
   updateFrom: RefreshCw,

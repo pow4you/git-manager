@@ -1,0 +1,12 @@
+{
+  "title": "Stacked {request}s for {branch}",
+  "explained": "One {request} per branch, each into the branch below, so that every one shows only its own commits.",
+  "asking": "Asking {forge}",
+  "into": "into {base}",
+  "commits": "{n} commit | {n} commits",
+  "moves": "Merges into {now} now; changes to {base}.",
+  "pushes": "Pushed first.",
+  "link": "Link them as a stack on GitHub",
+  "open": "Open {n} {request} | Open {n} {request}s",
+  "update": "Update"
+}

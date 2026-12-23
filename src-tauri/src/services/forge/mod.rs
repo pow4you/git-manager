@@ -620,7 +620,7 @@ const NO_FORGE: &str = "This repository has no GitHub or GitLab remote.";
 /// The title for a request from `head` with these commits (newest first): the subject of a single
 /// one; for several, the branch name in words and the commit that says most ("Search box: Add
 /// highlightMatch"), or one of the two when they are the same.
-fn title_for(head: &str, subjects: &[String]) -> String {
+pub(crate) fn title_for(head: &str, subjects: &[String]) -> String {
     if let [only] = subjects {
         return only.clone();
     }
@@ -708,6 +708,22 @@ pub fn create_request(
     match fr.kind {
         Kind::Github => github::create_request(&client, &fr, &new),
         Kind::Gitlab => gitlab::create_request(&client, &fr, &new),
+    }
+}
+
+/// The open requests of the forge repository, asked now.
+pub(crate) fn open_requests(client: &Client, fr: &ForgeRepo) -> Result<Vec<PullRequest>, String> {
+    match fr.kind {
+        Kind::Github => github::open_requests(client, fr),
+        Kind::Gitlab => gitlab::open_requests(client, fr),
+    }
+}
+
+/// Let a request merge into another branch.
+pub(crate) fn set_base(client: &Client, fr: &ForgeRepo, number: u64, base: &str) -> Result<(), String> {
+    match fr.kind {
+        Kind::Github => github::set_base(client, fr, number, base),
+        Kind::Gitlab => gitlab::set_base(client, fr, number, base),
     }
 }
 

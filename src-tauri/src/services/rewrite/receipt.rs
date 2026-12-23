@@ -7,7 +7,7 @@
 //! since Undo records one branch. Other refs that point at a rewritten commit, or build on one,
 //! are named instead.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
@@ -50,7 +50,7 @@ pub struct ReceiptCommit {
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Receipt {
-    /// The checked-out branch, the only ref that moves.
+    /// The branch that moves: the checked-out one, or one of a stack.
     pub branch: String,
     /// The commit the new ones go on top of.
     pub onto: String,
@@ -76,8 +76,8 @@ struct Commit {
     present: bool,
 }
 
-/// The commits of HEAD that `other` does not have, oldest first.
-fn own_commits(ctx: &RepoCtx, other: &str) -> Result<Vec<Commit>, String> {
+/// The commits of `tip` that `other` does not have, oldest first.
+fn own_commits(ctx: &RepoCtx, other: &str, tip: &str) -> Result<Vec<Commit>, String> {
     let out = ctx.run(&[
         "log",
         "--reverse",
@@ -85,7 +85,7 @@ fn own_commits(ctx: &RepoCtx, other: &str) -> Result<Vec<Commit>, String> {
         "--right-only",
         "--cherry-mark",
         "--format=%m%x1f%H%x1f%P%x1f%s%x1e",
-        &format!("{other}...HEAD"),
+        &format!("{other}...{tip}"),
     ])?;
     Ok(git::records(&out, '\x1e')
         .filter_map(|r| {
@@ -132,10 +132,11 @@ fn receipt(
     onto: String,
     kept: usize,
     commits: Vec<(&Commit, Fate)>,
+    tip: &str,
 ) -> Result<Receipt, String> {
     let touched: Vec<&Commit> = commits.iter().map(|(c, _)| *c).collect();
     let local: HashSet<String> =
-        ctx.run(&["rev-list", "HEAD", "--not", "--remotes"])?.lines().map(str::to_string).collect();
+        ctx.run(&["rev-list", tip, "--not", "--remotes"])?.lines().map(str::to_string).collect();
     Ok(Receipt {
         left_behind: left_behind(ctx, &branch, &touched)?,
         pushed: touched.iter().filter(|c| !local.contains(&c.hash)).count(),
@@ -154,7 +155,7 @@ fn receipt(
 pub fn rebase(ctx: &RepoCtx, other: &str) -> Result<Receipt, String> {
     let branch = current_branch(ctx)?;
     let onto = ctx.commit_of(other).ok_or_else(|| format!("{other} is not a commit."))?;
-    let own = own_commits(ctx, &onto)?;
+    let own = own_commits(ctx, &onto, "HEAD")?;
     let commits = own
         .iter()
         .map(|c| {
@@ -166,7 +167,16 @@ pub fn rebase(ctx: &RepoCtx, other: &str) -> Result<Receipt, String> {
             (c, fate)
         })
         .collect();
-    receipt(ctx, branch, onto, 0, commits)
+    receipt(ctx, branch, onto, 0, commits, "HEAD")
+}
+
+/// What moving a branch of a stack onto `onto` would do; `fates` says what happens to each of its
+/// own commits, by hash. The commits it has from branches below it are not listed.
+pub(crate) fn stacked(ctx: &RepoCtx, branch: &str, onto: &str, fates: &HashMap<String, Fate>) -> Result<Receipt, String> {
+    let tip = format!("refs/heads/{branch}");
+    let all = own_commits(ctx, onto, &tip)?;
+    let commits = all.iter().filter_map(|c| Some((c, *fates.get(&c.hash)?))).collect();
+    receipt(ctx, branch.to_string(), onto.to_string(), 0, commits, &tip)
 }
 
 /// The receipt for commits of the checked-out branch that are written again where they are: hash,
@@ -177,7 +187,7 @@ pub fn rewriting(ctx: &RepoCtx, branch: &str, commits: Vec<(String, Vec<String>,
         .map(|(hash, parents, subject)| Commit { hash, parents, subject, present: false })
         .collect();
     let onto = commits.first().and_then(|c| c.parents.first()).cloned().unwrap_or_default();
-    receipt(ctx, branch.to_string(), onto, 0, commits.iter().map(|c| (c, Fate::Rewritten)).collect())
+    receipt(ctx, branch.to_string(), onto, 0, commits.iter().map(|c| (c, Fate::Rewritten)).collect(), "HEAD")
 }
 
 /// How many of the first steps leave their commit as it is: git fast-forwards over them.
@@ -200,7 +210,7 @@ fn unchanged_steps(steps: &[Step], original: &[Commit]) -> usize {
 pub fn reshape(ctx: &RepoCtx, base: &str, steps: &[Step]) -> Result<Receipt, String> {
     let branch = current_branch(ctx)?;
     let base = ctx.commit_of(base).ok_or_else(|| format!("{base} is not a commit."))?;
-    let original = own_commits(ctx, &base)?;
+    let original = own_commits(ctx, &base, "HEAD")?;
     let kept = unchanged_steps(steps, &original);
     let commits = steps[kept..]
         .iter()
@@ -222,5 +232,5 @@ pub fn reshape(ctx: &RepoCtx, base: &str, steps: &[Step]) -> Result<Receipt, Str
         0 => base,
         n => original[n - 1].hash.clone(),
     };
-    receipt(ctx, branch, onto, kept, commits)
+    receipt(ctx, branch, onto, kept, commits, "HEAD")
 }

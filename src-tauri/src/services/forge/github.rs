@@ -469,6 +469,38 @@ pub(crate) fn create_request(
     Ok(parse_pr(&v))
 }
 
+/// Let a pull request merge into another branch.
+pub(crate) fn set_base(client: &Client, fr: &ForgeRepo, number: u64, base_branch: &str) -> Result<(), String> {
+    client.patch(&format!("{}/pulls/{number}", base(fr)), &serde_json::json!({ "base": base_branch })).map(|_| ())
+}
+
+/// Link pull requests, bottom to top, as one of GitHub's stacks: a new one, or on top of the one
+/// the first of them are in.
+pub(crate) fn link_stack(client: &Client, fr: &ForgeRepo, numbers: &[u64]) -> Result<(), String> {
+    let stacks = format!("{}/stacks", base(fr));
+    for n in numbers {
+        let found = client.get(&format!("{stacks}?pull_request={n}"))?;
+        let Some(stack) = found.as_array().and_then(|a| a.iter().find(|s| s["open"] != false)) else { continue };
+        let open: Vec<u64> = stack["pull_requests"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|p| p["state"] == "open")
+            .filter_map(|p| p["number"].as_u64())
+            .collect();
+        let new = match numbers.strip_prefix(&open[..]) {
+            Some([]) => return Ok(()),
+            Some(new) => new,
+            None if open.starts_with(numbers) => return Ok(()),
+            None => return Err(format!("#{n} is in another stack already.")),
+        };
+        let number = stack["number"].as_u64().unwrap_or(0);
+        let body = serde_json::json!({ "pull_requests": new });
+        return client.post(&format!("{stacks}/{number}/add"), &body).map(|_| ());
+    }
+    client.post(&stacks, &serde_json::json!({ "pull_requests": numbers })).map(|_| ())
+}
+
 /// A pull request from the API's JSON; `full` is this repository's `owner/name`, lower case.
 fn parse_pr_in(v: &Value, full: &str) -> PullRequest {
     let mut pr = parse_pr(v);

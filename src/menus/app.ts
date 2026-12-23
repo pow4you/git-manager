@@ -20,12 +20,15 @@ import {
   GitGraph,
   HeartPulse,
   History,
+  Layers,
+  ListChecks,
   MessageCircleMore,
   PanelRight,
   Radar,
   RefreshCw,
   ScrollText,
   Search,
+  SearchCode,
   Settings,
   Shuffle,
   SquareArrowOutUpRight,
@@ -48,6 +51,7 @@ import { useAppVM } from "@/viewmodels/app";
 import { useHistoryVM } from "@/viewmodels/history";
 import { useChangesVM } from "@/viewmodels/changes";
 import { useBranchesVM } from "@/viewmodels/branches";
+import { useStacksVM } from "@/viewmodels/stacks";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 
@@ -130,6 +134,26 @@ export function appActions(): AppAction[] {
       command: "git merge-tree HEAD <branch>",
       disabled: useBranchesVM().branchInfo?.head ? false : t("menus.detached"),
       run: () => dialogs.open("radar"),
+    },
+    {
+      id: "syncStack",
+      icon: Layers,
+      label: t("menus.app.syncStack"),
+      disabled: blocked || (head && useStacksVM().inStack(head.branch) ? false : t("menus.app.noStack")),
+      run: () => head && dialogs.open("syncStack", { branch: head.branch }),
+    },
+    {
+      id: "checkStack",
+      icon: ListChecks,
+      label: t("menus.app.checkStack"),
+      disabled: head && useStacksVM().inStack(head.branch) ? false : t("menus.app.noStack"),
+      run: () => head && dialogs.open("checkStack", { branch: head.branch }),
+    },
+    {
+      id: "bisect",
+      icon: SearchCode,
+      label: t("menus.app.bisect"),
+      run: () => dialogs.open("bisect"),
     },
     {
       id: "absorb",

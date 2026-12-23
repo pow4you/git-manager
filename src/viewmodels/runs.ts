@@ -1,10 +1,12 @@
 // View-model: runs. Runs the repository's own test or build command on a commit (`@/gateway/runs`)
-// and remembers the command per repository in the settings. It has no store: a run belongs to the
-// dialog that started it.
+// and remembers the command per repository in the settings; checks several commits, and finds the
+// first bad one between a good and a bad commit. A run belongs to the dialog that started it; only
+// the marks of a bisect are kept (the runs store), so it can go on later.
 import { defineStore } from "pinia";
-import type { RunOutcome, RunProgress } from "@/gateway/runs";
+import type { BisectMarks, BisectStep, CheckEvent, CommitCheck, RunOutcome, RunProgress } from "@/gateway/runs";
 import { runsApi, runsEvents } from "@/gateway/runs";
 import { useNoticesStore } from "@/stores/notices";
+import { useRunsStore } from "@/stores/runs";
 import { useAppVM } from "./app";
 
 export const useRunsVM = defineStore("runsVM", () => {
@@ -34,5 +36,38 @@ export const useRunsVM = defineStore("runsVM", () => {
     useNoticesStore().say(await runsApi.deleteRunFolder(repo));
   }
 
-  return { lastCommand, run, stop, deleteFolder };
+  /** Runs `action` while `onEvent` hears how the commits go. */
+  async function listening<T>(onEvent: (e: CheckEvent) => void, action: () => Promise<T>): Promise<T> {
+    const unlisten = await runsEvents.checking(onEvent);
+    try {
+      return await action();
+    } finally {
+      unlisten();
+    }
+  }
+
+  /** Runs `command` on every commit, `atOnce` next to each other; ones with a result only with `again`. */
+  function check(repo: string, commits: string[], command: string, opts: { again: boolean; atOnce: number }, onEvent: (e: CheckEvent) => void): Promise<CommitCheck[]> {
+    remember(repo, command);
+    return listening(onEvent, () => runsApi.checkCommits(repo, commits, command, opts.again, opts.atOnce));
+  }
+
+  // ---- bisect --------------------------------------------------------------------------------
+
+  /** The marks of the bisect under way; null without one. */
+  const bisect = (repo: string) => useRunsStore().bisects[repo] ?? null;
+  function keepBisect(repo: string, marks: BisectMarks | null) {
+    const { [repo]: _, ...others } = useRunsStore().bisects;
+    useRunsStore().bisects = marks ? { ...others, [repo]: marks } : others;
+  }
+
+  const bisectStep = (repo: string, marks: BisectMarks) => runsApi.bisectStep(repo, marks);
+  /** Lets `command` mark the commits until the first bad one is certain. */
+  function bisectRun(repo: string, marks: BisectMarks, command: string, onEvent: (e: CheckEvent) => void): Promise<BisectStep> {
+    remember(repo, command);
+    return listening(onEvent, () => runsApi.bisectRun(repo, marks, command));
+  }
+  const bisectFiles = (repo: string, commit: string) => runsApi.bisectFiles(repo, commit);
+
+  return { lastCommand, run, stop, deleteFolder, check, bisect, keepBisect, bisectStep, bisectRun, bisectFiles };
 });

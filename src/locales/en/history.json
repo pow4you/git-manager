@@ -85,6 +85,9 @@
   },
   "marks": {
     "unpushed": "Not pushed yet",
+    "passed": "Passed {when}: {command}",
+    "failed": "Failed {when}: {command}",
+    "untested": "Not checked yet",
     "landed": "landed",
     "rewritten": "rewritten",
     "landedBy": "This change is on {branch} as {sha}",

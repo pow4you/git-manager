@@ -95,7 +95,7 @@ fn unpushed(ctx: &RepoCtx, near: &Near, locals: &[String]) -> Vec<String> {
 /// The commits that only `branch` has whose change is also in one that only `with` has, and that
 /// one when it is known. With `squash`, also all of them when one commit there has all their
 /// changes together.
-fn same_changes(
+pub(crate) fn same_changes(
     ctx: &RepoCtx,
     with: &str,
     branch: &str,

@@ -16,6 +16,7 @@ pub mod remotes;
 pub mod repositories;
 pub mod rewrite;
 pub mod runs;
+pub mod stacks;
 pub mod sync;
 pub mod tags;
 pub mod undo;

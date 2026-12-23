@@ -80,6 +80,16 @@ pub(crate) struct Client {
     connections: Arc<Connections>,
 }
 
+/// The version of GitHub's REST API to ask for: stacks are only in a newer one than the rest is
+/// read with.
+fn api_version(url: &str) -> &'static str {
+    let path = url.split_once("/repos/").map_or("", |(_, p)| p);
+    match path.split(['/', '?']).nth(2) {
+        Some("stacks") => "2026-03-10",
+        _ => "2022-11-28",
+    }
+}
+
 impl Client {
     /// A client with a known token (or none).
     pub(crate) fn with_token(
@@ -170,7 +180,7 @@ impl Client {
         let req = match self.host.kind {
             Kind::Github => req
                 .set("Accept", "application/vnd.github+json")
-                .set("X-GitHub-Api-Version", "2022-11-28"),
+                .set("X-GitHub-Api-Version", api_version(url)),
             Kind::Gitlab => req.set("Accept", "application/json"),
         };
         match &self.token {

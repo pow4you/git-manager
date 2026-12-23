@@ -10,7 +10,7 @@ import DialogField from "../shared/DialogField.vue";
 import DialogInput from "../shared/DialogInput.vue";
 import FieldHint from "../shared/FieldHint.vue";
 import StopButton from "../shared/StopButton.vue";
-import RunOutput from "./RunOutput.vue";
+import RunOutput from "../shared/RunOutput.vue";
 import { useRunCommand } from "./runCommand";
 
 const props = defineProps<{ request: DialogRequest<"runCommand"> }>();

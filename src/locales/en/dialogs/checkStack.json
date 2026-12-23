@@ -1,0 +1,16 @@
+{
+  "title": "Check the stack of {branch}",
+  "explained": "Runs the command on every commit of the stack, in a folder of its own. Your files stay as they are.",
+  "atOnce": "At the same time",
+  "again": "Also where it ran before",
+  "reading": "Reading the commits",
+  "none": "This stack has no commits.",
+  "passed": "passed",
+  "failed": "failed",
+  "skipped": "skipped",
+  "running": "running",
+  "untested": "not checked",
+  "summary": "{passed} passed, {failed} failed, {untested} not checked.",
+  "note": "Each commit runs once per command, until its lock files or tool versions change. Exit code 125 skips a commit.",
+  "check": "Check"
+}

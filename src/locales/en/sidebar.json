@@ -37,6 +37,12 @@
     "archive": "Deleted branches and stashes show up here.",
     "tags": "No tags."
   },
+  "stack": {
+    "clean": "Updates cleanly onto {base}",
+    "landed": "{base} has all of its changes",
+    "conflicts": "\"{subject}\" would conflict with {base} | \"{subject}\" would conflict with {base} in {n} file: | \"{subject}\" would conflict with {base} in {n} files:",
+    "waits": "Waits for {below}, which would conflict with {base}"
+  },
   "newBranch": "New branch",
   "newBranchLabel": "New branch",
   "newStash": "Stash changes",

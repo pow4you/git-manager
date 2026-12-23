@@ -46,6 +46,12 @@ export interface DialogPayloads {
   newWorkflow: {};
   /** `label` names the commit in the dialog. */
   runCommand: { hash: string; label: string };
+  /** The stack a branch is in: brought up to date, every commit checked, a request per branch. */
+  syncStack: { branch: string };
+  checkStack: { branch: string };
+  stackRequests: { branch: string };
+  /** Find the first bad commit; without marks it goes on where it was. */
+  bisect: { good?: string; bad?: string };
   branch:
     | { mode: "create"; start: string; commitLabel?: string; subject?: string; parent?: string }
     | { mode: "rename"; from: string };

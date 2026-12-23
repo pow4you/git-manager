@@ -110,9 +110,9 @@ export const useQueueVM = defineStore("queueVM", () => {
     queue.state = await queueApi.queuePush(repoPath(), branch, at);
   }
 
-  /** Pushes the branch's unpushed commits one at a time, at `dues`. */
-  async function scheduleDrip(branch: string, dues: number[]) {
-    queue.state = await queueApi.queueDrip(repoPath(), branch, dues);
+  /** Pushes the branch's unpushed commits one at a time, at `dues`; past one that failed its check only with `allowFailing`. */
+  async function scheduleDrip(branch: string, dues: number[], allowFailing: boolean) {
+    queue.state = await queueApi.queueDrip(repoPath(), branch, dues, allowFailing);
   }
 
   /** Puts the plan's commits on their branches at `at`. */

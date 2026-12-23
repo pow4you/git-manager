@@ -23,6 +23,9 @@
   "reading": "Reading the commits",
   "commit": "Commit",
   "pushAt": "Push at",
+  "failed": "failed",
+  "failing": "\"{subject}\" failed its check, so nothing is pushed from there on. | \"{subject}\" failed its check, so nothing is pushed from there on. | {n} commits failed their check, the first is \"{subject}\". Nothing is pushed from there on.",
+  "allowFailing": "Push failing commits too",
   "queuing": "Queuing",
   "queueDrip": "Queue {n} push | Queue {n} pushes",
   "queue": "Queue"

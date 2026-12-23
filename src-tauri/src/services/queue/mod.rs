@@ -24,6 +24,7 @@ use crate::core::repo_ctx::{Contexts, RepoCtx};
 use crate::core::repo_state::{current_branch, ensure_idle, now};
 use crate::core::store::{Db, Problem};
 use crate::services::changes::engine::{self, Drafted, LaneChoice, PlannedCommit};
+use crate::services::runs::checks;
 
 /// The app identifier from tauri.conf.json; the headless mode derives the config dir from it.
 pub const IDENTIFIER: &str = "dev.lea.gitmanager";
@@ -51,6 +52,9 @@ pub enum Action {
         expect: String,
         /// The commit to push (a drip-feed step); None pushes the whole branch.
         commit: Option<String>,
+        /// Push it also when a check found that one of its commits fails.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        allow_failing: bool,
     },
     /// Place the commits of a reviewed plan on their branches.
     #[serde(rename_all = "camelCase")]
@@ -434,6 +438,7 @@ impl Queue {
                 remote,
                 expect: tip,
                 commit: None,
+                allow_failing: true,
             },
             due,
         );
@@ -466,29 +471,22 @@ pub struct DripSource {
     pub remote: String,
     /// Commits the remote does not have, oldest first (first parents only).
     pub commits: Vec<DripCommit>,
+    /// The commits that would go out and failed their last check, oldest first; also ones that a
+    /// merge brings along.
+    pub failing: Vec<DripCommit>,
 }
 
-/// The commits a drip-feed would push one by one.
-pub fn drip_source(ctx: &RepoCtx, branch: &str) -> Result<DripSource, String> {
-    let remote = remote_for(ctx, branch)?;
-    ctx.branch_tip(branch)?;
-    let local = format!("refs/heads/{branch}");
-    let tracking = format!("refs/remotes/{remote}/{branch}");
-    let mut args = vec![
-        "log",
-        "--reverse",
-        "--first-parent",
-        "--format=%H%x00%ct%x00%s",
-        &local,
-    ];
-    let not_tracking = format!("^{tracking}");
-    if ctx.rev(&tracking).is_some() {
-        args.push(&not_tracking);
-    } else {
-        args.extend(["--not", "--remotes"]);
-    }
-    let out = ctx.run(&args)?;
-    let commits = out
+/// Those of the commits `args` lists that failed their last check, oldest first.
+fn failing(ctx: &RepoCtx, args: &[&str]) -> Result<Vec<DripCommit>, String> {
+    let listed = drip_commits(ctx, args)?;
+    let failed = checks::failing(ctx, listed.iter().map(|c| c.hash.as_str()));
+    Ok(listed.into_iter().filter(|c| failed.contains(&c.hash)).collect())
+}
+
+/// The commits `args` lists, oldest first.
+fn drip_commits(ctx: &RepoCtx, args: &[&str]) -> Result<Vec<DripCommit>, String> {
+    let out = ctx.run(&[&["log", "--reverse", "--format=%H%x00%ct%x00%s"], args].concat())?;
+    Ok(out
         .lines()
         .filter_map(|l| {
             let mut p = l.splitn(3, '\0');
@@ -498,17 +496,53 @@ pub fn drip_source(ctx: &RepoCtx, branch: &str) -> Result<DripSource, String> {
                 subject: p.next().unwrap_or("").to_string(),
             })
         })
-        .collect();
+        .collect())
+}
+
+/// Why commits that fail are not pushed; empty when there are none.
+fn refuse_failing(failing: &[DripCommit]) -> Result<(), String> {
+    match failing.first() {
+        None => Ok(()),
+        Some(c) => Err(format!(
+            "{} \"{}\" failed its check. Fix it, check it again, or allow failing commits.",
+            git::short_sha(&c.hash),
+            c.subject
+        )),
+    }
+}
+
+/// The commits a drip-feed would push one by one.
+pub fn drip_source(ctx: &RepoCtx, branch: &str) -> Result<DripSource, String> {
+    let remote = remote_for(ctx, branch)?;
+    ctx.branch_tip(branch)?;
+    let local = format!("refs/heads/{branch}");
+    let tracking = format!("refs/remotes/{remote}/{branch}");
+    let mut args = vec![local.as_str()];
+    let not_tracking = format!("^{tracking}");
+    if ctx.rev(&tracking).is_some() {
+        args.push(&not_tracking);
+    } else {
+        args.extend(["--not", "--remotes"]);
+    }
     Ok(DripSource {
         branch: branch.into(),
         remote,
-        commits,
+        failing: failing(ctx, &args)?,
+        commits: drip_commits(ctx, &[&["--first-parent"], &args[..]].concat())?,
     })
 }
 
 impl Queue {
-    /// Queue one push per unpushed commit of `branch`, at the given times (one per commit, in order).
-    pub fn add_drip(&self, ctx: &RepoCtx, branch: &str, dues: &[i64]) -> Result<Vec<Item>, String> {
+    /// Queue one push per unpushed commit of `branch`, at the given times (one per commit, in
+    /// order). Refuses when one of them failed its check, unless `allow_failing`; the steps ask
+    /// again when they run.
+    pub fn add_drip(
+        &self,
+        ctx: &RepoCtx,
+        branch: &str,
+        dues: &[i64],
+        allow_failing: bool,
+    ) -> Result<Vec<Item>, String> {
         let src = drip_source(ctx, branch)?;
         if src.commits.is_empty() {
             return Err(format!(
@@ -523,6 +557,9 @@ impl Queue {
         }
         if dues.windows(2).any(|w| w[1] < w[0]) {
             return Err("The push times must be in order.".into());
+        }
+        if !allow_failing {
+            refuse_failing(&src.failing)?;
         }
         let tip = ctx.branch_tip(branch)?;
         let group = new_id(&self.made);
@@ -547,6 +584,7 @@ impl Queue {
                         remote: src.remote.clone(),
                         expect: tip.clone(),
                         commit: Some(c.hash.clone()),
+                        allow_failing,
                     },
                     due,
                 );
@@ -756,6 +794,7 @@ fn execute(ctx: &RepoCtx, item: &Item) -> Result<String, String> {
             remote,
             expect,
             commit,
+            allow_failing,
         } => {
             let tip = ctx.branch_tip(branch)?;
             if &tip != expect {
@@ -774,6 +813,10 @@ fn execute(ctx: &RepoCtx, item: &Item) -> Result<String, String> {
             } else {
                 commit.as_deref().unwrap_or(expect)
             };
+            if commit.is_some() && !allow_failing {
+                let not_there = format!("--remotes={remote}");
+                refuse_failing(&failing(ctx, &[what, "--not", &not_there])?)?;
+            }
             let spec = format!("{what}:refs/heads/{branch}");
             let mut args = vec!["push"];
             if whole {
@@ -972,6 +1015,7 @@ mod tests {
                 remote: "o".into(),
                 expect: "x".into(),
                 commit: None,
+                allow_failing: false,
             },
             due: 0,
             created: 0,

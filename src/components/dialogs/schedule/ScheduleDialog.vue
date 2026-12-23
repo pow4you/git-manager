@@ -2,7 +2,8 @@
 // Box: schedule a push, a drip-feed of commits, or commits: what will be queued (for commits,
 // their messages, and their branches when there are several), when it runs (when the drip-feed starts), and for a drip-feed how far apart
 // (a fixed interval in minutes or hours, or one commit a day, weekends skipped or not) with each
-// unpushed commit and the time it is pushed; and Queue.
+// unpushed commit and the time it is pushed (with a warning to override when one failed its check);
+// and Queue.
 import { ClockIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
@@ -15,6 +16,8 @@ import DialogFrame from "@/components/ui/dialog/DialogFrame.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import ChoiceLabel from "../shared/ChoiceLabel.vue";
 import { provideSchedule } from "./schedule";
+import DialogCheck from "../shared/DialogCheck.vue";
+import WarningNote from "../shared/WarningNote.vue";
 import OutgoingNotes from "../shared/OutgoingNotes.vue";
 import ScheduleRow from "./ScheduleRow.vue";
 
@@ -81,12 +84,17 @@ const CELL = "py-5 px-8 border-b border-border";
                 <td class="text-muted" :class="CELL">{{ i + 1 }}</td>
                 <td class="max-w-[20rem] truncate" :class="CELL">
                   <span class="font-mono text-12 text-muted">{{ shortSha(c.hash) }}</span> {{ c.subject }}
+                  <span v-if="s.failed(c.hash)" class="text-danger">{{ t("dialogs.schedule.failed") }}</span>
                 </td>
                 <td class="whitespace-nowrap" :class="CELL">{{ s.dues[i] ? formatWhen(s.dues[i]) : "" }}</td>
               </tr>
             </tbody>
           </table>
         </div>
+        <WarningNote v-if="s.failing.length" class="mb-0">
+          <p>{{ t("dialogs.schedule.failing", { subject: s.failing[0].subject }, s.failing.length) }}</p>
+          <DialogCheck v-model="s.allowFailing" :disabled="s.busy">{{ t("dialogs.schedule.allowFailing") }}</DialogCheck>
+        </WarningNote>
       </template>
       <OutgoingNotes v-if="s.mode !== 'commit'" class="min-h-0 overflow-auto" :outgoing="s.outgoing" />
       <p v-if="s.error" class="m-0 text-danger whitespace-pre-wrap">{{ s.error }}</p>

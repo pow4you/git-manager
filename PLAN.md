@@ -1,6 +1,6 @@
 # Git manager: plan
 
-Status (2026-12-23): M39 to M48 are done and merged into main (version 0.0.48); M39's testing sheet has been gone through. M49 is next. Newer than that sheet, and not noted as tried in the desktop app: hiding branches and Only this branch (M43), large diffs (M44), files dropped on the release dialogs and a signed-in GitLab account (M45), Commit later with the system's scheduler (M46), and "Run a command here" (M47). The release workflow (M45) has not run yet; it starts with the next version tag.
+Status (2026-12-23): M39 to M50 are done and merged into main; M51 (stacks) is done on the branch `claude/m51-719f99` (version 0.0.51). M39's testing sheet has been gone through. M52 is next. Newer than that sheet, and not noted as tried in the desktop app: hiding branches and Only this branch (M43), large diffs (M44), files dropped on the release dialogs and a signed-in GitLab account (M45), Commit later with the system's scheduler (M46), "Run a command here" (M47), and stacks, stack checks and bisect (M51), which have not been on a real GitHub or GitLab either. The release workflow (M45) has not run yet; it starts with the next version tag.
 
 Status (2026-12-19): everything up to M38 is merged into main: M22 to M27, M35, M36 (frontend rework), M37 (feedback and crash reports) and M38 (setup checks and clone fixes). Every feature still open in those milestones, and every Phase 8 proposal, is cancelled where it stands and moved, re-sorted and fleshed out, into Phase 9 near the end of this file (M39 to M53), together with the strongest ideas from the market analysis "State of the art in Git clients" (2026-12-15). Models wait: first the commit engine's static and dynamic analysis gets better in measured cycles (M47), then models come smallest first: classifiers, fast "system one" models, code completion models, and a full LLM last (M53). The status lines below are history.
 
@@ -106,7 +106,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M48 | Recovery timeline | done | M41 |
 | M49 | History surgery: absorb, recorded resolutions | done | M47 |
 | M50 | Change IDs | done | M48 |
-| M51 | Stacks: sync, checks, bisect | proposed | M42, M47 |
+| M51 | Stacks: sync, checks, bisect | done | M42, M47 |
 | M52 | Accessibility | proposed | |
 | M53 | Models, smallest first | proposed | M47 |
 | M54 | Pipeline builder (nodes) | proposed | M45, M47 |
@@ -1237,6 +1237,25 @@ From M34, plus bisect from the research.
 3. Check a stack: the M47 runner on every commit, cached per commit, command and a fingerprint of lock files and toolchain versions; passed, failed or untested in the graph. A drip-feed refuses to push past a failing commit unless overridden.
 4. Guided bisect (complaint 9): pick a good and a bad commit; the runner or the user marks each step; the first failing commit is named and selected. SmartGit has a guided version; git has the algorithm.
 5. Stacked pull requests, each child's targeting the branch below; check first what GitHub offers by then.
+
+What the forges offer (read in their official docs on 2026-12-23):
+
+- **GitHub** has stacked pull requests of its own ([concept](https://docs.github.com/en/pull-requests/reference/stacked-pull-requests), [REST](https://docs.github.com/en/rest/pulls/stacks)). A stack is an object with ordered requests, bottom to top, all in one repository; each request's base must be the head of the one below. Matching bases alone make no stack: it is made with `POST /repos/{owner}/{repo}/stacks` (`pull_requests: [1, 2]`), extended on top with `POST .../stacks/{number}/add`, found with `GET .../stacks?pull_request=N`, and taken apart with `POST .../unstack`. Rules and checks count against the stack's base, and after a merge GitHub rebases the next request onto that base. The old merge endpoint refuses stacked requests; `merge-async` replaces it (this app merges no requests). The docs do not say: which plans and GitHub Enterprise versions have it, a size limit, and what changing the base of a request in a stack does.
+- **GitLab** (19.1 and later, all tiers) finds stacks by itself: a merge request that targets another open one's source branch, by the same author, up to 20 of them ([docs](https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/)). There is no API for a stack. When a request is merged and its source branch deleted, the next one gets the default branch as its target.
+- **So**: the app opens each request against the branch below, which is all GitLab needs and works on any GitHub version, and on GitHub then links them as a stack. When the link is refused (an older server, a stack that branches out), the requests stay as they are and the message says so. Bases are changed only where they are wrong.
+
+**Built 2026-12-23** (`services/stacks/`, `services/runs/{checks,bisect}.rs`, dialogs `syncStack`, `checkStack`, `bisect`, `stackRequests`):
+
+- **Trial rebase** (`trial.rs`): one `git merge-tree --stdin` replays the next commit of every branch, so the number of git calls follows the longest stack. It runs whenever the branches changed, so after each fetch that brought something, and only for stacks that moved. Measured on generated repositories of 2,000 files with stacks of three branches, two commits each, a third of them conflicting: 30 branches 1.7 s, 270 branches 3.8 s, both 24 git calls; with nothing new 0.4 s and 1.0 s, 7 calls. The computer was busy with other builds then: git needed about 0.1 s to start, and the same trial took 12 s at a worse moment. A test holds the number of calls. The 300 branches with the newest commits are tried. The trial's trees stay as loose objects until git's own clean-up.
+- **Landed** is decided by patch id (whole branch or single commits) or by author, date and subject for amended commits. The trial compares patches as text for all branches at once and can be wrong about binary files; the sync asks git per branch.
+- **Sync** moves what it can: a branch that conflicts stays with everything on top of it. So do branches checked out in another worktree, and branches whose remote one has commits the local one never had. The basis of the preview is checked again before anything moves.
+- **Checks** are kept in `cache.db` per commit, command and fingerprint. Up to four at a time, each in a folder of its own next to the M47 one. A command that cannot be found is an error, not a failed commit. Exit code 125 skips, as in `git bisect run`.
+- **Drip-feed**: a failing commit is refused when queueing and again when the push is due.
+- **Bisect** uses `git rev-list --bisect-vars`, so git picks the commits and nothing is checked out in the work tree; the marks live as long as the app is open.
+
+Checked with fixture tests on throwaway repositories, a local bare remote and stub forge servers, and in the browser build with demo answers in light and dark.
+
+Not tried: the desktop app; a real GitHub or GitLab, so also whether GitHub accepts the link and a changed base in a real stack; the trial on a large real repository; macOS and Linux.
 
 ### M52: accessibility
 
