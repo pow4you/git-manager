@@ -9,6 +9,10 @@
   "continue": "Continue",
   "continueTitle": "Continue the operation",
   "notReady": "Not ready yet; see the message",
+  "recordedOn": "Recorded: {date}",
+  "undoRecorded": "Undo",
+  "undoRecordedTitle": "Bring the conflict in {file} back and forget how it was resolved",
+  "recordings": "Recorded resolutions",
   "abort": "Abort",
   "abortTitle": "Stop and put the branch back as it was"
 }

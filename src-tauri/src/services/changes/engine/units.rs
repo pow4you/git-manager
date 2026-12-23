@@ -145,6 +145,32 @@ pub struct Changes {
     pub index: std::collections::HashMap<String, String>,
 }
 
+impl Changes {
+    /// These changes with `later` ones behind them, so that links between the two can be found. A
+    /// file changed in both is there twice.
+    pub(super) fn followed_by(&self, later: &Changes) -> Changes {
+        let (files, atoms, blocks) = (self.files.len(), self.atoms.len(), self.blocks.len());
+        let mut out = Changes {
+            files: self.files.iter().chain(&later.files).cloned().collect(),
+            atoms: self.atoms.iter().chain(&later.atoms).cloned().collect(),
+            blocks: self.blocks.iter().chain(&later.blocks).cloned().collect(),
+            parsed: self.parsed.iter().chain(&later.parsed).cloned().collect(),
+            imports: self.imports.iter().chain(&later.imports).cloned().collect(),
+            renames: self.renames.clone(),
+            covered: self.covered.clone(),
+            staged: self.staged,
+            index: HashMap::new(),
+        };
+        out.atoms[atoms..].iter_mut().for_each(|a| a.file += files);
+        for b in &mut out.blocks[blocks..] {
+            b.file += files;
+            b.atoms.iter_mut().for_each(|a| *a += atoms);
+            b.import_for.iter_mut().flatten().for_each(|t| *t += blocks);
+        }
+        out
+    }
+}
+
 /// A short stable id from some strings.
 pub fn hash_id(parts: &[&str]) -> String {
     use std::hash::{Hash, Hasher};

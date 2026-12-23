@@ -5,9 +5,9 @@
 // repo store, asks the backend (`@/gateway/rewrite`) and reloads through sync. Views read this,
 // never the stores.
 import { defineStore } from "pinia";
-import { computed } from "vue";
+import { computed, reactive } from "vue";
 import type { Row } from "@/gateway/history";
-import type { OperationState, ResetMode } from "@/gateway/rewrite";
+import type { OperationState, ResetMode, Resolved } from "@/gateway/rewrite";
 import { rewriteApi } from "@/gateway/rewrite";
 import type { Since } from "@/gateway/saved";
 import { errorText, shortSha } from "@/format";
@@ -139,6 +139,8 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     const s = repo.op;
     if (!s || s.kind === "none") return "";
     if (s.conflicted.length) {
+      const recorded = new Set(s.recorded.map((r) => r.path));
+      if (s.conflicted.every((p) => recorded.has(p))) return t("operations.bar.recorded", { what: opName.value }, s.conflicted.length);
       return t("operations.bar.conflicts", { what: opName.value, ide: settings.ideName }, s.conflicted.length);
     }
     if (s.split) {
@@ -167,6 +169,30 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
 
   const continueOp = () => run(rewriteApi.operationContinue);
   const abortOp = () => run(rewriteApi.operationAbort);
+
+  // ── Conflicts resolved from a recording ──
+
+  /** Brings one conflict back; asks first when the file was changed since. */
+  async function undoRecorded(file: Resolved) {
+    const ok =
+      !file.edited ||
+      (await dialogs.confirm({
+        title: t("operations.recorded.title"),
+        message: t("operations.recorded.message", { file: file.path }),
+        confirmLabel: t("operations.recorded.confirm"),
+        danger: true,
+      }));
+    if (ok) await run((r) => rewriteApi.undoRecorded(r, file.path));
+  }
+
+  const recordings = {
+    /** Of the step in progress. */
+    used: computed(() => repo.op?.recorded ?? []),
+    undo: undoRecorded,
+    open: () => void dialogs.open("recordings"),
+    list: (path: string) => rewriteApi.listRecordings(path),
+    forget: (path: string, ids: string[]) => rewriteApi.forgetRecordings(path, ids),
+  };
 
   // ── Merging and resplitting ──
 
@@ -317,6 +343,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     canContinue,
     continueOp,
     abortOp,
+    recordings: reactive(recordings),
     merge,
     merged,
     resplit,

@@ -107,10 +107,32 @@ export interface SplitInfo {
   message: string;
 }
 
+/** A file of the step in progress that git resolved as it was done before (M49). */
+export interface Resolved {
+  path: string;
+  /** When that was recorded. */
+  recorded: number;
+  /** Changed since git resolved it. */
+  edited: boolean;
+}
+
+/** A recorded conflict resolution. */
+export interface Recording {
+  id: string;
+  /** The file it was made in; null when the app was not there. */
+  path: string | null;
+  recorded: number;
+  /** From the conflict to its resolution, as the lines of a diff. */
+  diff: string[];
+  more: number;
+}
+
 export interface OperationState {
   kind: "none" | "rebase" | "merge" | "cherry-pick" | "revert";
   branch: string | null;
   conflicted: string[];
+  /** Files of this step that were resolved from a recording, ticked since or not. */
+  recorded: Resolved[];
   split: SplitInfo | null;
   done: number;
   total: number;
@@ -195,6 +217,10 @@ export const rewriteApi = {
   operationState: (repo: string, since?: Since) => invoke<Answer<OperationState>>("operation_state", { repo, since }),
   operationContinue: (repo: string) => invoke<OperationState>("operation_continue", { repo }),
   operationAbort: (repo: string) => invoke<OperationState>("operation_abort", { repo }),
+  /** Bring the conflict back and forget its recording. */
+  undoRecorded: (repo: string, path: string) => invoke<OperationState>("undo_recorded", { repo, path }),
+  listRecordings: (repo: string) => invoke<Recording[]>("list_recordings", { repo }),
+  forgetRecordings: (repo: string, ids: string[]) => invoke<void>("forget_recordings", { repo, ids }),
   commitContext: (repo: string, hash: string) => invoke<CommitContext>("commit_context", { repo, hash }),
   moveCommit: (repo: string, hash: string, target: string) => invoke<string>("move_commit", { repo, hash, target }),
   copyCommit: (repo: string, hash: string, target: string) =>

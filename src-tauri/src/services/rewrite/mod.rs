@@ -9,6 +9,7 @@ pub mod patches;
 pub mod precheck;
 pub mod radar;
 pub mod receipt;
+pub mod recordings;
 pub mod redate;
 pub mod reshape;
 pub mod resplit;
