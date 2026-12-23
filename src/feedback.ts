@@ -70,6 +70,16 @@ export function reportBody(p: ReportParts): string {
   return out.join("\n");
 }
 
+/** A thrown value as text: its message, then the calls that led to it. */
+export function errorTrace(thrown: unknown): string {
+  if (!(thrown instanceof Error)) return String(thrown);
+  const text = String(thrown);
+  // WebView2's stack starts with the message; WebKit's (macOS, Linux) has only the calls.
+  const stack = thrown.stack?.trimEnd() ?? "";
+  if (!stack) return text;
+  return stack.includes(thrown.message) ? stack : `${text}\n${stack}`;
+}
+
 /** The issue title, with the kind in front so reports are easy to sort. */
 export function reportTitle(kind: ReportKind, title: string): string {
   return `${KIND_TITLES[kind]}: ${title.trim()}`;

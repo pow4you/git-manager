@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { issueUrl, reportBody, reportTitle, URL_MAX } from "./feedback";
+import { issueUrl, reportBody, reportTitle, URL_MAX, errorTrace } from "./feedback";
 
 describe("reportBody", () => {
   it("puts the description first and only what was ticked after it", () => {
@@ -49,5 +49,20 @@ describe("issueUrl", () => {
     const { url, fits } = issueUrl("t", "x".repeat(URL_MAX), "paste");
     expect(fits).toBe(false);
     expect(new URL(url).searchParams.get("body")).toBe("paste");
+  });
+});
+
+describe("errorTrace", () => {
+  const thrown = (stack: string | undefined) => Object.assign(new TypeError("no name"), { stack });
+
+  it("has the message once, with or without it in the stack", () => {
+    const calls = "at openMenu (menus/openIn.ts:81:36)";
+    expect(errorTrace(thrown(`TypeError: no name\n    ${calls}`))).toBe(`TypeError: no name\n    ${calls}`);
+    expect(errorTrace(thrown("openMenu@menus/openIn.ts:81:36"))).toBe("TypeError: no name\nopenMenu@menus/openIn.ts:81:36");
+  });
+
+  it("is the message without a stack, and the text of anything else thrown", () => {
+    expect(errorTrace(thrown(undefined))).toBe("TypeError: no name");
+    expect(errorTrace("winget failed")).toBe("winget failed");
   });
 });

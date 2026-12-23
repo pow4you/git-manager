@@ -9,17 +9,18 @@ import "./style.css";
 import "./palettes.css";
 import "./theme";
 import "./tooltip";
+import { errorTrace } from "./feedback";
 import { useAppVM } from "@/viewmodels/app";
 
 /** Uncaught errors and rejected promises go to the backend's log file, and can be reported. */
 function logUncaught(pinia: Pinia) {
   const record = (message: string) => useAppVM(pinia).feedback.logUncaught(message);
   window.addEventListener("error", (e) => {
-    record(`uncaught: ${e.message} at ${e.filename}:${e.lineno}:${e.colno}`);
+    // Vue throws errors on from its own code, so the event's place is Vue's; the trace has the real one.
+    record(e.error ? `uncaught: ${errorTrace(e.error)}` : `uncaught: ${e.message} at ${e.filename}:${e.lineno}:${e.colno}`);
   });
   window.addEventListener("unhandledrejection", (e) => {
-    const r: unknown = e.reason;
-    record(`unhandled rejection: ${r instanceof Error ? (r.stack ?? r.message) : String(r)}`);
+    record(`unhandled rejection: ${errorTrace(e.reason)}`);
   });
 }
 
