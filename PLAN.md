@@ -1202,7 +1202,7 @@ Design (2026-12-23):
 - **Rewrites made outside the app.** The timeline (M48) is the one place that sees every ref that moved, by whichever program, so the IDs are followed there and not in each operation. The branch's reflog gives the steps in between. Old and new commits are paired by author, author date and subject, then by patch, then by `git range-diff`; what is left is a split or a squash when the files say so, and otherwise a new change. An operation that knows better says which commit came from which.
 - **How long.** The IDs stay. The old commits stay as long as the timeline keeps them from git's gc; a version whose commit is gone is listed as such.
 
-Open: a trailer in the commit message (or a header, as Jujutsu and GitButler write), so that the ID also travels to other clones. It changes messages or hashes and ends up on the remote. Recommended: local only until it has proven itself. No trailer is written.
+Decided 2026-12-23: local only. Nothing is written into commits, neither a trailer in the message nor a header as Jujutsu and GitButler write. Either would take the ID to other clones, but changes messages or hashes and ends up on the remote.
 
 Built 2026-12-23 on branch `claude/m50-282548` (`services/history/versions/`, `services/rewrite/restore_version.rs`, `app/002_changes.sql`, the change history dialog):
 
