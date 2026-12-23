@@ -379,6 +379,12 @@ pub(crate) fn create_request(
     Ok(parse_mr(&v))
 }
 
+/// Let a merge request merge into another branch.
+pub(crate) fn set_base(client: &Client, fr: &ForgeRepo, number: u64, base_branch: &str) -> Result<(), String> {
+    let body = serde_json::json!({ "target_branch": base_branch });
+    client.put(&format!("{}/merge_requests/{number}", base(fr)), &body).map(|_| ())
+}
+
 /// A merge request from the API's JSON.
 fn parse_mr(v: &Value) -> PullRequest {
     PullRequest {

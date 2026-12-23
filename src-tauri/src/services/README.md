@@ -35,4 +35,5 @@ Most groups are functions that take a `&RepoCtx`. State goes in one of two place
 | `remotes/` | done |
 | `repositories/` | done: the list is `Repositories` in `AppServices` |
 | `runs/` | done: what runs now in `core/shared.rs`, coverage in `cache.db` |
+| `stacks/` | done: what earlier trials found in `core/shared.rs` |
 | `app/` | done: `Application` in `AppServices` has the settings and the config folder |

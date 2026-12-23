@@ -72,7 +72,7 @@ pub fn only_reads(args: &[&str]) -> bool {
         | "diff-tree" | "diff-index" | "range-diff" | "cat-file" | "ls-files" | "ls-tree"
         | "ls-remote"
         | "merge-base" | "merge-tree" | "show-ref" | "describe" | "blame" | "grep"
-        | "name-rev" | "shortlog" | "var" | "check-ref-format" | "check-ignore"
+        | "patch-id" | "name-rev" | "shortlog" | "var" | "check-ref-format" | "check-ignore"
         | "count-objects" | "fsck" | "--version" | "version" | "stripspace" | "hash-object"
         | "write-tree" | "read-tree" | "update-index" | "commit-tree" | "mktree" | "credential" => {
             true

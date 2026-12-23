@@ -151,6 +151,45 @@ pub fn push(ctx: &RepoCtx, branch: &str, lease: Option<&str>) -> Result<String, 
     Ok(format!("Replaced {place} with {branch}. The Archive keeps what was there."))
 }
 
+/// A rebased branch to push.
+pub(crate) struct Rebased {
+    /// The local branch.
+    pub branch: String,
+    /// The remote it goes to.
+    pub remote: String,
+    /// The branch there.
+    pub remote_branch: String,
+    /// Where that was when the user agreed: it is replaced only while it is still there.
+    pub seen: String,
+}
+
+/// Push rebased branches over what their remote has, all of a remote's or none of them.
+pub(crate) fn push_rebased(ctx: &RepoCtx, branches: &[Rebased]) -> Result<(), String> {
+    let mut by_remote: BTreeMap<&str, Vec<&Rebased>> = BTreeMap::new();
+    for b in branches {
+        by_remote.entry(&b.remote).or_default().push(b);
+    }
+    for (remote, all) in by_remote {
+        let leases = all.iter().map(|b| format!("--force-with-lease=refs/heads/{}:{}", b.remote_branch, b.seen));
+        let specs = all.iter().map(|b| format!("refs/heads/{}:refs/heads/{}", b.branch, b.remote_branch));
+        let args: Vec<String> = std::iter::once("--atomic".to_string())
+            .chain(leases)
+            .chain([remote.to_string()])
+            .chain(specs)
+            .collect();
+        let mut push = vec!["push"];
+        push.extend(args.iter().map(String::as_str));
+        ctx.run_env(&push, &[]).map_err(|e| {
+            if e.contains("stale info") {
+                format!("{remote} has newer commits on one of these branches, so none was pushed there. Sync the stack again.")
+            } else {
+                e
+            }
+        })?;
+    }
+    Ok(())
+}
+
 /// The commits of `range` (revision arguments), newest first, and how many there are.
 fn commits(ctx: &RepoCtx, range: &[&str]) -> Result<(Vec<OutCommit>, usize), String> {
     let max = format!("--max-count={MAX_LISTED}");
