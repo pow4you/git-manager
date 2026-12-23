@@ -103,7 +103,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M47 | The analysis cycle: static and dynamic | proposed | M46 |
 | M48 | Recovery timeline | done | M41 |
 | M49 | History surgery: absorb, recorded resolutions | proposed | M47 |
-| M50 | Change IDs | proposed | M48 |
+| M50 | Change IDs | done on branch claude/m50-282548, not merged | M48 |
 | M51 | Stacks: sync, checks, bisect | proposed | M42, M47 |
 | M52 | Accessibility | proposed | |
 | M53 | Models, smallest first | proposed | M47 |
@@ -1188,7 +1188,32 @@ Patch diffs, the third part of M30, moved to M42.
 
 ### M50: change IDs
 
-From M32, unchanged: an ID per change that survives amend, rebase and split (Jujutsu, Sapling, GitButler's change-id header); a history per change with the diff between versions; two diverged versions of one change shown side by side. Starts with a short design step. Open: a trailer in the commit message, or local only until it proves itself.
+From M32, unchanged: an ID per change that survives amend, rebase and split (Jujutsu, Sapling, GitButler's change-id header); a history per change with the diff between versions; two diverged versions of one change shown side by side.
+
+Design (2026-12-23):
+
+- **Where the ID lives.** Local only, in `app.db`: `cache.db` may be deleted at any time, and what a change was called before a rewrite cannot be asked of git again. Nothing is written into commits. The table has one row per hash a change has had, keyed by the shared git dir, so a repository's worktrees share it.
+- **When a commit gets one.** At once, without a row: the ID of a commit that was never rewritten is worked out from its hash, in the letters `k` to `z` as Jujutsu does, so it never looks like a hash. It is the same in every clone. Rows are written only when a commit is rewritten. So a repository with a million commits costs nothing, and the graph never reads the table.
+- **Amend, reword, rebase, move, redate, absorb.** The new hash is the next version of the same change.
+- **Copy.** A copy is a change of its own, linked to the original. A box in the copy dialog keeps the ID instead, for a fix that goes to several branches and should stay one change.
+- **Split.** Every part gets an ID of its own, linked to the original.
+- **Squash.** The result is the next version of the commit the others went into; those are linked to it.
+- **Undo and Redo.** They bring back a hash that is in the table, so the change is at that version again. No version is added.
+- **Rewrites made outside the app.** The timeline (M48) is the one place that sees every ref that moved, by whichever program, so the IDs are followed there and not in each operation. The branch's reflog gives the steps in between. Old and new commits are paired by author, author date and subject, then by patch, then by `git range-diff`; what is left is a split or a squash when the files say so, and otherwise a new change. An operation that knows better says which commit came from which.
+- **How long.** The IDs stay. The old commits stay as long as the timeline keeps them from git's gc; a version whose commit is gone is listed as such.
+
+Open: a trailer in the commit message (or a header, as Jujutsu and GitButler write), so that the ID also travels to other clones. It changes messages or hashes and ends up on the remote. Recommended: local only until it has proven itself. No trailer is written.
+
+Built 2026-12-23 on branch `claude/m50-282548` (`services/history/versions/`, `services/rewrite/restore_version.rs`, `app/002_changes.sql`, the change history dialog):
+
+- The commit details show the change ID and which version the commit is. A click, or "Versions of this change" in the commit menu, opens the history: every version with what made it, when, what it changed and the branches that have it; the difference since the version before, the difference to the change now, and its own patch.
+- Restore a version, or one file of it. It becomes the next version of the change, and the later commits of the branch are put on top again. Everything is worked out in memory first: a conflict, a merge commit after it, a branch checked out in another worktree, or a change already on the remote's default branch refuses and changes nothing. Commits that a remote has are only rewritten after a warning. One undo step.
+- Two versions of a change on branches, where neither came from the other: a mark on the graph row, and both patches side by side in the history, with "Use this one".
+- Copying: a box in the copy dialog, off at first, keeps the change ID; the text next to it says what each choice means. Dropping a commit on a branch always makes a change of its own.
+- Pull requests: the history shows the requests of every branch that has any version of the change, so a rewritten commit still leads to its request before the push. Each version is named by the operation that made it, in Undo's words.
+- IDs are followed in `timeline::record` only, so a new operation is followed without a call of its own.
+- Limits: a rewrite that also changes the message, the files and the author date at once is a new change. A cherry-pick made outside the app is not linked to its original. A request that was squashed on the forge is not followed into the squash commit. What was rewritten before the app first saw the repository has no history. The IDs are not in the Archive or the timeline dialogs, and undo does not take a change ID to undo.
+- Not tried in the desktop app: only fixture tests on throwaway repositories, and the UI in a browser with demo answers. Not measured on a large repository; the graph itself reads nothing new, but the check for diverged changes runs after each graph load.
 
 ### M51: stacks
 

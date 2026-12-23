@@ -468,10 +468,15 @@ class commits {
   +delete_branch(repo, name)
   +commit_context(repo, hash) CommitContext
   +move_commit(repo, hash, target)
-  +copy_commit(repo, hash, target) OperationState
+  +copy_commit(repo, hash, target, same_change) OperationState
   +revert_commit(repo, hash) OperationState
   +reset_to(repo, hash, mode)
   +checkout_commit(repo, hash)
+}
+class restore_version {
+  <<module>>
+  +check(repo, wanted) Outlook
+  +restore(repo, wanted, pushed_too) String
 }
 class cleanup {
   <<module>>
@@ -645,6 +650,14 @@ class Row {
   +time : i64
   +subject : String
   +col : usize
+}
+class versions {
+  <<module>>
+  +change_of(repo, hash) ChangeId
+  +history(repo, hash) History
+  +difference(repo, old, new) Shown
+  +patch(repo, hash) Shown
+  +diverged(repo) Vec~String~
 }
 class CommitDetail {
   <<struct>>
@@ -1681,8 +1694,8 @@ const VIEWS = [
 const COMMANDS = {
  "Repositories":"list_repos add_repo remove_repo",
  "Branches":"list_branches branch_name_problem create_branch set_branch_parent set_branch_off rename_branch delete_branch switch_branch branch_name_for branch_name_preview branch_groups cleanup_candidates delete_branches restore_branch",
- "History and search":"load_graph commit_detail commit_file_diff search_commits graph_search list_files",
- "Commits":"commit_context move_commit copy_commit revert_commit check_commit_targets check_revert reset_to checkout_commit",
+ "History and search":"load_graph commit_detail commit_file_diff search_commits graph_search list_files change_of change_history version_difference version_patch diverged_changes",
+ "Commits":"commit_context move_commit copy_commit revert_commit check_commit_targets check_revert reset_to checkout_commit check_restore_version restore_version",
  "Changes":"working_status file_diff apply_lines stage_files unstage_files commit_receipt discard_preview discard_changes commit remove_lock",
  "Rewrite":"reshape_load reshape_apply check_reshape reshape_receipt patch_changes operation_state operation_continue operation_abort resplit_load resplit_preview resplit_create merge_preview merge_branch conflict_radar redate_load redate_apply",
  "Undo and archive":"undo_last redo_last archive_list archive_restore archive_forget",
