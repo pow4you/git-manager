@@ -19,12 +19,15 @@ export const useNoticesStore = defineStore("notices", () => {
   const notice = ref<string | null>(null);
   /** "Open on GitHub" next to the notice. */
   const url = ref<string | null>(null);
+  /** The notice is about something that went wrong: red instead of green. */
+  const bad = ref(false);
   const action = ref<NoticeAction | null>(null);
 
   /** Shows a notice; an empty message clears it. */
-  function say(message: string | null, opts: { url?: string | null; action?: Omit<NoticeAction, "for"> } = {}) {
+  function say(message: string | null, opts: { url?: string | null; action?: Omit<NoticeAction, "for">; bad?: boolean } = {}) {
     notice.value = message || null;
     url.value = opts.url ?? null;
+    bad.value = opts.bad ?? false;
     if (message && opts.action) action.value = { for: message, ...opts.action };
   }
 
@@ -49,5 +52,5 @@ export const useNoticesStore = defineStore("notices", () => {
     dismissNotice();
   }
 
-  return { error, errorAt, failures, notice, url, action, say, fail, clearError, dismissNotice, clear };
+  return { error, errorAt, failures, notice, url, bad, action, say, fail, clearError, dismissNotice, clear };
 });

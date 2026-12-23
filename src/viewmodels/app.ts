@@ -623,6 +623,7 @@ export const useAppVM = defineStore("appVM", () => {
     if (source !== "uncaught" || !settings.values.offerReports || offered.has(text)) return;
     offered.add(text);
     notices.say(t("dialogs.feedback.offerError"), {
+      bad: true,
       action: { label: t("dialogs.feedback.offerAction"), run: () => openFeedback("bug") },
     });
   }
@@ -653,6 +654,7 @@ export const useAppVM = defineStore("appVM", () => {
     }
     if (!feedbackStore.crashes.length || !settings.values.offerReports) return;
     notices.say(t("dialogs.feedback.offerCrash", feedbackStore.crashes.length), {
+      bad: true,
       action: { label: t("dialogs.feedback.offerAction"), run: () => openFeedback("crash") },
     });
   }
