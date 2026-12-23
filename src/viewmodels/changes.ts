@@ -11,7 +11,7 @@
 // reload.
 import { defineStore } from "pinia";
 import { computed, reactive, watch } from "vue";
-import type { CommitPlan, FileStatus, LaneChoice, PlanOptions, ReviewedPlan, Selection, Suggestion } from "@/gateway/changes";
+import type { AbsorbAllow, AbsorbGroup, CommitPlan, FileStatus, LaneChoice, PlanOptions, ReviewedPlan, Selection, Suggestion } from "@/gateway/changes";
 import { changesApi } from "@/gateway/changes";
 import type { Since } from "@/gateway/saved";
 import { t } from "@/i18n";
@@ -401,6 +401,18 @@ export const useChangesVM = defineStore("changesVM", () => {
       askingToDownload((download) => changesApi.suggestBranches(path, commits, download)),
   });
 
+  // ── Absorbing what is staged into earlier commits ──
+
+  const absorb = {
+    /** Nothing is staged, or an operation or split is in progress. */
+    can: computed(() => changes.stagedCount > 0 && !planStore.splitting && !!repo.branchInfo?.head && !repo.opBlocked),
+    open: () => void useDialogsStore().open("absorb"),
+    /** Null when that takes a download and the answer is no. */
+    load: (path: string, allow: AbsorbAllow) => askingToDownload((download) => changesApi.absorbPlan(path, allow, download)),
+    check: (path: string, tip: string, groups: AbsorbGroup[], allow: AbsorbAllow) => changesApi.absorbCheck(path, tip, groups, allow),
+    apply: (path: string, tip: string, groups: AbsorbGroup[], allow: AbsorbAllow) => changesApi.absorbApply(path, tip, groups, allow),
+  };
+
   // ── File trees: the folders collapsed in each, per view and repository ──
 
   const treeStore = useFileTreeStore();
@@ -450,6 +462,7 @@ export const useChangesVM = defineStore("changesVM", () => {
     suggest,
     suggestStage,
     plan,
+    absorb: reactive(absorb),
     tree,
   };
 });
