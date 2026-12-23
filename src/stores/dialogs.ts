@@ -71,6 +71,8 @@ export interface DialogPayloads {
   completeClone: { action: "history" | "files" | "folders" | "branches" };
   /** Size, shape and upkeep of the repository, and `git maintenance`. */
   health: {};
+  /** Every moment of the repository, or (`tab`) what can come back. */
+  timeline: { tab?: "moments" | "back" };
   publish: {};
   /** `tag`: the tag to release; null picks the newest one without a release. */
   release: { tag: string | null };

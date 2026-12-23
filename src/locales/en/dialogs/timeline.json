@@ -1,0 +1,66 @@
+{
+  "title": "Timeline",
+  "tabs": {
+    "moments": "Every moment",
+    "back": "What can come back"
+  },
+  "loading": "Reading the timeline",
+  "kind": {
+    "start": "The timeline starts here",
+    "work": "Uncommitted changes",
+    "workGone": "No uncommitted changes any more",
+    "movedOne": "{name} moved",
+    "moved": "{n} remote branch or tag moved | {n} remote branches or tags moved",
+    "changed": "Something changed"
+  },
+  "next": "Undo",
+  "nextTitle": "Undo takes this back next",
+  "undone": "undone",
+  "outside": "outside",
+  "outsideTitle": "Done outside this app, in a terminal or an IDE",
+  "files": "{n} file with uncommitted changes | {n} files with uncommitted changes",
+  "on": "{when}, on {place}",
+  "detachedAt": "a detached HEAD at {hash}",
+  "detached": "a detached HEAD",
+  "same": "As it is now",
+  "now": {
+    "gone": "gone; was at {then}",
+    "moved": "was at {then}, now at {now}",
+    "new": "did not exist yet",
+    "same": "the same"
+  },
+  "restore": "Restore",
+  "branchTitle": "Put {name} back where it was; nothing else moves",
+  "elsewhere": "Checked out in the worktree {path}. Move it there.",
+  "work": "Bring back {n} file | Bring back {n} files",
+  "workTitle": "Applies these uncommitted changes on top of what is there now",
+  "leftOut": "Too large to keep: {files}",
+  "graph": "The graph as it was",
+  "truncated": "Older commits are not shown.",
+  "all": "Restore everything",
+  "allTitle": "Go back to this moment?",
+  "allMessage": "Your branches, tags and files become as they were, on {place}, with no uncommitted changes.",
+  "allMessageWork": "Your branches, tags and files become as they were, on {place}, with the uncommitted changes of then.",
+  "allNote": "What is there now is on the timeline first, and Undo takes this back. Nothing on a remote changes.",
+  "back": {
+    "gone": "{name} comes back at {hash}",
+    "moved": "{name} moves back to {hash}",
+    "new": "{name} goes; the Archive keeps it",
+    "same": "{name} stays",
+    "stays": "{name} stays: another worktree has it checked out",
+    "tags": "{n} tag goes back | {n} tags go back"
+  },
+  "untracked": "Also keep untracked files in this repository",
+  "untrackedTitle": "Snapshots of uncommitted work then have the files git does not track yet too, but not ignored ones.",
+  "replaced": "Show {n} older version of commits still on a branch | Show {n} older versions of commits still on a branch",
+  "searching": "Looking for lost commits",
+  "nothing": "Nothing was deleted or lost.",
+  "more": "and {n} more commit | and {n} more commits",
+  "what": {
+    "branch": "Deleted branch",
+    "remote": "Remote branch",
+    "stash": "Stash",
+    "detached": "Detached work",
+    "commit": "Lost commit"
+  }
+}

@@ -297,6 +297,7 @@ function byParent(row: Row): Row {
 export function installMockIpc() {
   const repo = { path: fixture.repo, name: "demo (mock)" };
   let op = { ...idle };
+  let timelineUntracked = false;
   // `?partial` shows the demo repository as a shallow, blobless, single-branch, sparse clone.
   const partialDemo = new URLSearchParams(location.search).has("partial");
   const mockClone: { remote: string; shallowSince: string | null; filter: string | null; singleBranch: string | null; folders: string[] | null } = partialDemo
@@ -1007,6 +1008,64 @@ export function installMockIpc() {
       case "archive_forget":
         console.info(cmd, a);
         return cmd === "archive_restore" ? "Restored (mock)." : "Removed it from the archive.";
+      case "timeline_list": {
+        const now = Math.floor(Date.now() / 1000);
+        const head = { branch: fixture.branches.head, hash: fixture.branches.headHash };
+        const p = (id: number, ago: number, kind: string, label: string, more = {}) => ({
+          id: String(id), time: now - ago, label, kind, head, files: 0, leftOut: [], moved: 0, only: null, next: false, undone: false, ...more,
+        });
+        return {
+          untracked: timelineUntracked,
+          points: [
+            p(8, 20, "work", "", { files: 3 }),
+            p(7, 400, "app", "Undo Move main", { moved: 1, only: "main" }),
+            p(6, 900, "app", "Move main", { moved: 1, only: "main", undone: true }),
+            p(5, 4000, "app", "Delete branch old-experiment", { moved: 1, only: "old-experiment", next: true }),
+            p(4, 9000, "remote", "", { moved: 4 }),
+            p(3, 90_000, "outside", "commit: Fix the footer from a terminal", { moved: 1, only: "main" }),
+            p(2, 95_000, "work", "", { files: 1 }),
+            p(1, 200_000, "start", ""),
+          ],
+        };
+      }
+      case "timeline_at": {
+        const now = a.id === "8";
+        const [first, second] = fixture.graph.rows;
+        return {
+          id: a.id,
+          head: { branch: fixture.branches.head, hash: fixture.branches.headHash },
+          graph: { ...mockGraph([], null, [], mockScope([], false)), truncated: true },
+          branches: now ? [] : [
+            { name: "old-experiment", then: first.hash, now: null, elsewhere: null },
+            { name: "main", then: second.hash, now: first.hash, elsewhere: null },
+            { name: "feat/made-later", then: null, now: first.hash, elsewhere: null },
+            { name: "in-a-worktree", then: second.hash, now: first.hash, elsewhere: "D:/work/other" },
+          ],
+          tags: now ? 0 : 1,
+          files: now || a.id === "2" ? ["src/App.vue", "src/components/footer/Footer.vue", "README.md"] : [],
+          leftOut: now ? [] : ["video.mp4"],
+          same: now,
+        };
+      }
+      case "timeline_untracked":
+        timelineUntracked = a.on as boolean;
+        return null;
+      case "lost_list": {
+        const now = Math.floor(Date.now() / 1000);
+        const l = (kind: string, hash: string, subject: string, ago: number, count = 1, replaced = false) => ({
+          kind, hash, subject, author: "Someone", time: now - ago, count, replaced,
+        });
+        const quick = [l("commit", "38eaa05b11", "Try a denser footer", 7000, 3), l("commit", "dfb7d73b22", "Reword me", 50_000, 1, true)];
+        if (!a.deep) return quick;
+        await new Promise((r) => setTimeout(r, 600));
+        return [...quick, l("stash", "a1b2c3d433", "On main: forgotten experiment", 800_000)];
+      }
+      case "timeline_restore":
+      case "timeline_restore_branch":
+      case "timeline_restore_work":
+      case "lost_restore":
+        console.info(cmd, a);
+        return "Restored (mock).";
       case "redo_last":
         op = { ...idle, undo: op.redo };
         return "Redid (mock)";

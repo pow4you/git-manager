@@ -126,6 +126,8 @@
   },
   "sectionsMenu": "Sections",
   "archive": {
+    "timeline": "Timeline",
+    "timelineTitle": "Everything that can come back, and the repository at every moment",
     "restore": "Restore",
     "makeBranch": "Create branch",
     "forget": "Delete forever",

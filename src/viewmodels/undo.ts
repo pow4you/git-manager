@@ -1,4 +1,4 @@
-// View-model: undo, redo and the Archive. Reads the archive store first, asks the backend
+// View-model: undo, redo, the Archive and the timeline (`timeline.ts`). Reads the archive store first, asks the backend
 // (`@/gateway/undo`) when it has to, and writes what comes back into the archive store. Views read
 // this, never the store.
 import { defineStore } from "pinia";
@@ -17,6 +17,7 @@ import { useSettingsStore } from "@/stores/settings";
 import { filterList } from "@/stores/sidebar";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
 import { useRewriteVM } from "./rewrite";
+import { timelinePart } from "./timeline";
 
 const ARCHIVE_TITLES = {
   branch: "sidebar.archive.branchTitle",
@@ -132,6 +133,7 @@ export const useUndoVM = defineStore("undoVM", () => {
   }
 
   return {
+    timeline: timelinePart(undoApi),
     undoWhat,
     redoWhat,
     undo,

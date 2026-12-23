@@ -21,7 +21,7 @@ One file per backend group (the command areas in the class diagram):
 | `history.ts` | graph pages, marks on commits, commit detail, search |
 | `changes.ts` | status, diffs, staging, commit, commit plan |
 | `rewrite.ts` | move, copy, revert, reset, reshape, resplit, merge, redate, operation bar |
-| `undo.ts` | undo, redo, archive |
+| `undo.ts` | undo, redo, archive, timeline, lost commits |
 | `sync.ts` | fetch, pull, update from, stash, watcher |
 | `tags.ts` | tags, local and remote |
 | `remotes.ts` | remotes: list, main one, remove |

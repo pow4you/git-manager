@@ -67,6 +67,12 @@ export function formatWhen(unix: number, withSeconds = false): string {
   return t(days === 0 ? "time.today" : days === 1 ? "time.tomorrow" : "time.yesterday", { time });
 }
 
+/** A day without its time, e.g. "Tuesday, December 8, 2026". */
+export const formatDay = (unix: number) => new Date(unix * 1000).toLocaleDateString(undefined, { dateStyle: "full" });
+
+/** Only the time, e.g. "23:42". */
+export const formatTime = (unix: number) => new Date(unix * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+
 /** The same date and time in figures only, for the graph's narrow date column. */
 export function shortDateTime(unix: number): string {
   return new Date(unix * 1000).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
