@@ -26,6 +26,7 @@ One file per backend group (the command areas in the class diagram):
 | `tags.ts` | tags, local and remote |
 | `remotes.ts` | remotes: list, main one, remove |
 | `worktrees.ts` | worktrees |
+| `runs.ts` | a command on a commit |
 | `queue.ts` | timed pushes and commits |
 | `forge.ts` | requests, pipelines, releases, avatars, author logins |
 | `accounts.ts` | profiles |

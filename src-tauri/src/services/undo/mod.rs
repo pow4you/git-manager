@@ -182,8 +182,8 @@ pub fn intend_mixed(ctx: &RepoCtx, label: &str, changes: &[RefChange]) -> Result
 }
 
 /// [`intend`] for an operation that takes some committed changes out of the work tree: undoing it
-/// brings the checked-out branch back through `via` (which holds every change) and then to where
-/// it was, so all of the changes are uncommitted again.
+/// brings the checked-out branch (in `changes` also when it stays where it is) back through `via`,
+/// which holds every change, and then to where it was, so all of the changes are uncommitted again.
 pub fn intend_via(ctx: &RepoCtx, label: &str, changes: &[RefChange], via: &str) -> Result<Intent, String> {
     intend_entry(ctx, label, changes.to_vec(), How { mixed: true, via: Some(via.to_string()), ..How::default() })
 }
@@ -204,11 +204,12 @@ fn intend_entry(
     Ok(intent)
 }
 
-/// Settle a pending entry from where its refs are now; false when none of them moved.
+/// Settle a pending entry from where its refs are now; false when none of them moved. The branch
+/// a `via` entry goes back through stays in it, also when it did not move.
 fn resolve(ctx: &RepoCtx, entry: &mut Entry) -> bool {
-    entry.refs.retain(|c| ctx.rev(&c.name) != c.before);
+    entry.refs.retain(|c| c.before == c.after || ctx.rev(&c.name) != c.before);
     entry.pending = false;
-    !entry.refs.is_empty()
+    entry.refs.iter().any(|c| c.before != c.after)
 }
 
 /// One operation in the undo log.
@@ -450,9 +451,9 @@ fn write_entry(
 ) -> Result<(), String> {
     let refs: Vec<RefChange> = changes
         .into_iter()
-        .filter(|c| c.before != c.after)
+        .filter(|c| c.before != c.after || how.via.is_some())
         .collect();
-    if refs.is_empty() && !how.is_more_than_refs() {
+    if refs.iter().all(|c| c.before == c.after) && !how.is_more_than_refs() {
         return Ok(());
     }
     if new_work {

@@ -98,7 +98,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M42 | Previews before risky actions: rebase, push and commit receipts | done | M41 |
 | M43 | Graph and sidebar leftovers, focus graph | done on branch M43, not merged | |
 | M44 | Big repositories and big diffs | done on branch M44, not merged | |
-| M45 | Forge and release leftovers | proposed | |
+| M45 | Forge and release leftovers | done on branch M45, not merged | |
 | M46 | Commit engine leftovers | proposed | M40 |
 | M47 | The analysis cycle: static and dynamic | proposed | M46 |
 | M48 | Recovery timeline | done | M41 |
@@ -1066,19 +1066,23 @@ Built 2026-12-22 on branch `M44`:
 
 ### M45: forge and release leftovers
 
-1. One GraphQL query for open pull requests with `statusCheckRollup`, in place of a check-runs call per PR (M25, M26).
-2. Publish to GitLab, and GitLab authors' pictures in the graph (M25).
-3. Edit release notes after saving (M26).
-4. Drop files onto the release dialogs: the window's folder-drop overlay leaves files to an open dialog (M35).
-5. A release workflow for Git Manager itself (tauri-action: Windows, macOS and Linux, uploading into the draft for the tag). It is the first real test of M35's draft-then-tag order, and builds the installers from Not scheduled. Settings › Updates (M38) already looks for these releases.
-6. Reviewers suggested from CODEOWNERS in Create pull request (R4).
+1. One GraphQL query for open pull requests with `statusCheckRollup`, in place of a check-runs call per PR (M25, M26). **Done 2026-12-22**: `github::overview` asks for the default branch, the open requests and their checks at once; when GitHub does not answer it, the calls per request are used as before.
+2. Publish to GitLab, and GitLab authors' pictures in the graph (M25). **Done 2026-12-22**: the Publish dialog offers the accounts of every host, with a GitLab account's groups as owners. Authors come from GitLab's GraphQL, 10 commits per query, because it refuses larger ones.
+3. Edit release notes after saving (M26). **Done 2026-12-22**: "Edit title and notes" in every release's menu, drafts and published ones, read from the forge when the dialog opens.
+4. Drop files onto the release dialogs: the window's folder-drop overlay leaves files to an open dialog (M35). **Done 2026-12-22**: files go to the dialog on top when it takes them (New release, Attach files); under any other dialog a drop does nothing.
+5. A release workflow for Git Manager itself (tauri-action: Windows, macOS and Linux, uploading into the draft for the tag). It is the first real test of M35's draft-then-tag order, and builds the installers from Not scheduled. Settings › Updates (M38) already looks for these releases. **Written 2026-12-22, not run yet**: `.github/workflows/release.yml`, see [docs/development.md](docs/development.md#releases). It first runs when a version tag is pushed.
+6. Reviewers suggested from CODEOWNERS in Create pull request (R4). **Done 2026-12-22**: GitHub's and GitLab's files, with how many of the changed files each person or team owns. Nobody is ticked at first, because asking notifies them.
+
+Checked with tests against stub servers and in the mock UI; the GitHub query against GitHub's published schema, the GitLab author query on a public project. Not yet tried: a signed-in GitLab account, files dropped on the built app, and the workflow, including first builds on macOS and Linux.
 
 ### M46: commit engine leftovers
 
 From M18.
 
-1. "Commit later" queues the reviewed plan, not only what is staged with the typed message.
-2. The resplit board writes through the executor (`execute.rs`) instead of `resplit::create`, so there is one writer and one undo path.
+1. "Commit later" queues the reviewed plan, not only what is staged with the typed message. **Done 2026-12-22**: Later on the review sheet queues its commits, branches, merges back and staggered dates; Later under the commit box queues the one commit Commit would make. The commits are written when they are queued and placed when they are due, and an item is refused when a branch moved, or when files whose changes would leave the work tree were edited meanwhile. Items queued before still run. Undo knows a queued commit now; before, it did not.
+2. The resplit board writes through the executor (`execute.rs`) instead of `resplit::create`, so there is one writer and one undo path. **Done 2026-12-22**: `resplit.rs` only loads and checks the board; `execute::land` moves the refs for Confirm, queued plans and the board. One change: when the checked-out target of "merge into" cannot move, nothing is created, where the branches used to stay.
+
+Found on the way and fixed: when a plan sent every change to two or more other branches, Undo deleted the branches and did not bring the changes back to the files; and queued commits had the icon of a push. Not covered: the commit check (M42) does not run for Later, as before. Not tried in the desktop app with the system's scheduler.
 
 ### M47: the analysis cycle: static and dynamic
 
@@ -1093,6 +1097,63 @@ Decided 2026-12-19: before any model, the commit engine's own analysis gets bett
 4. History: files that changed together before, as a weak link (open since M15), read once per repository and cached, bounded so big repositories stay fast.
 5. Dynamic analysis: run the repository's test or build command on a commit in a managed worktree, without touching the work tree. That runner is reused by M51. Coverage, where the project produces it, links a test to the code it runs, as a strong link between test and code blocks.
 6. The same evidence serves absorb (M49), and is what the models in M53 would later be given.
+
+**Built 2026-12-22 on branch `M47`.** What each step came to:
+
+1. **Done.** `scripts/split-eval` (`checks/split_eval.rs`, `engine/trial.rs`) takes runs of 2 to 4 real commits in a row, squashes each, splits it again and compares. The fixed set is pinned to commits: this repository, card, PawPassport, prideflag, animalcert-dev, and ripgrep, click, pinia and fzf. A run takes about 50 seconds and only reads. The score is B-cubed F1 over the blocks (kept together and kept apart weigh the same), averaged over the repositories, where one with fewer than 20 runs counts less. Every other run is held back, to see whether a rule only fits the runs it was made on. Per rule it prints how many links it made, how many joined blocks of one real commit, and what the score loses without the rule; `--wrong <rule>` lists its wrong links. Order and branch are printed next to the score, not in it: real commits that do not depend on each other have no order to find, so order comes out near chance.
+2. **Done**, scores below. Each kept rule has a fixture test.
+3. **Done**, except return values and parameters as facts, see below. Names bound inside a function, by the grammar's `locals.scm`, no longer link to definitions elsewhere. Imports in JavaScript, TypeScript, Vue, Python and Rust are resolved to the files they load, through files that pass names on (`services/changes/imports.rs`). A renamed file goes with the imports that follow it.
+4. **Done.** `engine/together.rs` reads the last 1,000 commits once per repository, then only new ones. Commits with more than 30 files do not count. A file that changed with another in at least half of its commits, three times or more, is a weak link: it places a block nothing else places, and never joins two commits.
+5. **Done.** `services/runs/` checks a commit out in one managed worktree per repository, in the app's cache folder, runs the command there and passes its output on; it can be stopped. In the commit menu: "Run a command here". With `{test}` in the command it runs once per test file, and an LCOV file it writes is kept as the definitions that test runs. The split links a changed test to the changed code it runs when no name links it to any, and when that is at most three blocks.
+6. **Ready.** Links are made in `evidence::edges` and `together::weak` from the blocks alone, not from the split, so absorb (M49) and the models (M53) can ask for them. M51 can call `runs::run`; it runs one command per repository at a time, so running a stack in parallel needs more than one folder.
+
+| Engine | Score | First half | Held back |
+|---|---|---|---|
+| Everything in one commit | 68.2 | | |
+| One commit per file | 65.9 | | |
+| One commit per folder | 71.2 | | |
+| Before M47 | 66.8 | 66.8 | 66.8 |
+| + removed and new uses, styles with their markup, nearest change in the file | 69.1 | 68.5 | 69.5 |
+| + a commit that uses exactly one other joins it; history; tests by the name of their file | 71.4 | | |
+| + scopes and imports | 71.5 | | |
+| + keys with the code that reads them, paths of renamed files | **71.6** | 71.2 | 72.0 |
+
+Per rule: how many of its links join blocks of one real commit, and what the score loses without it, before M47 and now.
+
+| Rule | Right before | Worth before | Right now | Worth now |
+|---|---|---|---|---|
+| Helpers with everything that uses them | | 4.1 | | 6.5 |
+| Same file | | 4.3 | | 2.9 |
+| Names one block adds | 97.4 % | 2.5 | 97.3 % | 2.0 |
+| History | | | | 1.6 |
+| Formatting, comments and docs each together | 71.8 % | 1.7 | 71.8 % | 1.4 |
+| New uses of a changed definition | | | 92.9 % | 0.9 |
+| Nearest change in the file | | | | 0.8 |
+| A commit that uses exactly one other joins it | | 0.1 | | 0.5 |
+| Tests | 61.7 % | 0.7 | 61.7 % | 0.4 |
+| Moved lines | 81.5 % | 0.2 | 81.7 % | 0.4 |
+| Call sites of a changed signature | 95.7 % | 0.2 | 96.4 % | 0.3 |
+| Removed definitions with their uses | | | 97.5 % | 0.3 |
+| The only change in a folder | | 1.4 | | 0.3 |
+| Tests by the name of their file | | | | 0.3 |
+| Styles with their markup | | | 93.9 % | 0.2 |
+| Keys with the code that reads them | | | 91.3 % | 0.2 |
+| The same rename | | 0.1 | 98.1 % | 0.1 |
+| Lock files | 55.7 % | 0.4 | 55.7 % | -0.1 |
+| Import lines | 98.7 % | -0.4 | 98.7 % | -0.2 |
+
+Import lines and lock files stay although they cost a little: without them a commit would not build on its own.
+
+Tried and dropped: tests linking only by a new use (62 to 81 % of its links right, score 0.05 lower); moves that ignore lines found in more than two blocks (81 to 88 % right, 0.04 lower); a looser limit for history (same score, held-back half 0.6 lower).
+
+How to read it: 71.6 is only just above one commit per folder, and a real history is not the one right split. Most links counted as wrong are real dependencies between two commits somebody made separately.
+
+Left, with the reason:
+- Return values and parameters as facts of their own (from the prototype note in step 3): they change what messages say, not how changes are split, and this evaluation cannot score messages.
+- Coverage has no score: the evaluation would have to install and test every past commit. It has fixture tests only. Neither do renamed files: the sampled runs hold about three, none with a changed import.
+- Docs and comments stay in commits of their own (decided in M15). Joining them with the code would raise the score; that is a decision, not a measurement.
+- "Run a command here" was checked with tests on real repositories and in the mock UI, not in the built app.
+- Closing the app while a command runs leaves the command running until it ends by itself; Stop ends it with everything it started.
 
 ### M48: recovery timeline
 

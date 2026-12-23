@@ -17,14 +17,21 @@ const isWeekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6;
 
 /**
  * Schedule. push: the whole branch at one time. drip: its unpushed commits one at a time, spaced
- * by an interval or daily. commit: what is staged now, committed later with `message`.
+ * by an interval or daily. commit: the commits of a reviewed plan, put on their branches later.
  */
 function create(request: DialogRequest<"schedule">) {
   const dialogs = useDialogsStore();
   const queueVM = useQueueVM();
-  const { mode, branch, message } = request;
+  const { mode, branch } = request;
+  /** The commits to queue, each with the branch it goes on. */
+  const plan = request.mode === "commit" ? request.plan : null;
+  const commits = (plan?.commits ?? []).map((c) => ({ message: c.message, branch: plan?.lanes[c.lane]?.branch || branch }));
+  const onBranches = [...new Set(commits.map((c) => c.branch))];
+  /** Branches whose changes leave the work tree, so their files must not be edited until then. */
+  const leaving = plan ? plan.lanes.filter((l, i) => i > 0 && !(plan.mergeBack && l.kind === "new")).map((l) => l.branch) : [];
   const close = () => dialogs.close(request);
-  const title = t(TITLES[mode], { branch });
+  const title =
+    onBranches.length > 1 ? t("dialogs.schedule.titleCommits", { n: onBranches.length }) : t(TITLES[mode], { branch: onBranches[0] ?? branch });
 
   const { busy, error, run } = dialogTask();
 
@@ -84,7 +91,7 @@ function create(request: DialogRequest<"schedule">) {
       startSecs.value !== null &&
       !tooEarly.value &&
       (mode !== "drip" || dues.value.length > 0) &&
-      (mode !== "commit" || !!message?.trim()),
+      (mode !== "commit" || commits.length > 0),
   );
 
   async function queue() {
@@ -99,8 +106,11 @@ function create(request: DialogRequest<"schedule">) {
         await queueVM.scheduleDrip(branch, dues.value);
         text = t("dialogs.schedule.queuedDrip", { branch, when: formatWhen(dues.value[0]) }, dues.value.length);
       } else {
-        await queueVM.scheduleCommit(message ?? "", at);
-        text = t("dialogs.schedule.queuedCommit", { branch, when: formatWhen(at) });
+        if (request.mode === "commit") {
+          await queueVM.scheduleCommit(request.plan, at);
+          request.queued?.();
+        }
+        text = t("dialogs.schedule.queuedCommit", { n: commits.length, branch: onBranches.join(", "), when: formatWhen(at) }, commits.length);
         // The message went with it.
         useChangesVM().clearMessage();
       }
@@ -113,7 +123,9 @@ function create(request: DialogRequest<"schedule">) {
     outgoing,
     mode,
     branch,
-    message,
+    commits,
+    onBranches,
+    leaving,
     title,
     busy,
     error,

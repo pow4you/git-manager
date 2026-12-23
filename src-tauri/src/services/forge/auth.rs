@@ -121,6 +121,16 @@ pub(crate) fn cached(ctx: &RepoCtx, host: &Host, login: &str) -> Option<String> 
         .cloned()
 }
 
+/// An account of the host whose token is known this session: its login and token.
+pub(crate) fn any_cached(ctx: &RepoCtx, host: &Host) -> Option<(String, String)> {
+    let known = ctx.shared::<SignIns>();
+    let tokens = known.tokens.lock().unwrap();
+    let mine = key(&host.name, "");
+    tokens
+        .iter()
+        .find_map(|(k, token)| Some((k.strip_prefix(&mine)?.to_string(), token.clone())))
+}
+
 /// The token of an account: from the session cache, else from `git credential fill`. GCM shows
 /// its sign-in only for an [interactive](RepoCtx::interactive) context; elsewhere a missing sign-in is a [`NOT_SIGNED_IN`]
 /// error.

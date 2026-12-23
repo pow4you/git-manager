@@ -6,17 +6,22 @@
 //!    blocks of the same aside kind (formatting, comments, docs) form one commit.
 //! 2. A block that stands alone and is used by others goes with every block using it: a helper
 //!    and its callers are one change ("Add X and use it in a and b").
-//! 3. A block still on its own that uses exactly one larger commit joins it; one that uses two
-//!    or more stays a commit of its own, after them.
-//! 4. A block without any link joins the one commit holding the other changes of its file. A
-//!    file whose blocks have no links and that is the only change in its folder is a commit.
-//!    Everything else without a link is left uncommitted until placed.
+//! 3. A commit that uses exactly one other commit joins it; one that uses two or more stays a
+//!    commit of its own, after them.
+//! 4. A block without any link joins the commit holding the other changes of its file, or the
+//!    change nearest to it when they went to several commits. Otherwise a weak link places it: a
+//!    test goes with the file it is named after, and a file with the one it changed together with
+//!    before (see `together`). A file whose blocks have no links and that is the only change in its
+//!    folder is a commit. Everything else is left uncommitted until placed.
+//!
+//!    None of this joins two commits: only strong links do.
 //! 5. Commits are ordered so that whatever a commit uses comes before it; imports go with the
 //!    first commit that needs them.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use super::evidence::{Edge, Why, is_aside};
+use super::evidence::{Edge, Why, is_aside, refers};
+use super::together::{Hint, Weak};
 use super::units::{Changes, Kind};
 use crate::services::changes::reading::{Groups, and_list, dir_of, file_name, is_test, tested_stem};
 use crate::services::changes::symbols;
@@ -38,6 +43,10 @@ enum Joined {
     Link,
     /// Rule 4: no link, but every other change in its file is in that commit.
     ByFile,
+    /// Rule 4: no link, but the change nearest to it in its file is in that commit.
+    Near,
+    /// Rule 4: a weak link, by its index.
+    Weak(usize),
     /// Rule 4: the only change in its folder.
     Lone,
 }
@@ -64,9 +73,45 @@ fn sizes(g: &mut Groups, n: usize) -> HashMap<usize, usize> {
     out
 }
 
+/// The rules that join blocks beyond the links themselves, so each can be measured on its own
+/// (see `trial`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Join {
+    /// Rule 2: a helper goes with every block using it.
+    Helpers,
+    /// Rule 4: a block without links joins the one commit of its file.
+    SameFile,
+    /// Rule 4: in a file that goes to several commits, a block without links joins the commit of
+    /// the change nearest to it.
+    Nearest,
+    /// Rule 3: a commit joins the one commit it uses.
+    OneUsed,
+    /// Rule 4: a block without links goes where the files its own changes with went.
+    History,
+    /// Rule 4: a test without links goes with the file it is named after, and the other way round.
+    Named,
+    /// Rule 4: the only changed file of a folder is a commit.
+    LoneFile,
+}
+
+/// Lines between two blocks of one file.
+fn gap(ch: &Changes, a: usize, b: usize) -> usize {
+    let lines = |b: usize| ch.blocks[b].atoms.iter().map(|&x| ch.atoms[x].at);
+    lines(a)
+        .flat_map(|x| lines(b).map(move |y| x.abs_diff(y)))
+        .min()
+        .unwrap_or(usize::MAX)
+}
+
 /// Group the blocks into commits by their links (see the module docs for the rules), and
 /// say why each block is where it is.
-pub fn split(ch: &Changes, edges: &[Edge]) -> Split {
+pub fn split(ch: &Changes, edges: &[Edge], weak: &[Weak]) -> Split {
+    split_without(ch, edges, weak, None)
+}
+
+/// [`split`] with one rule turned off.
+pub(super) fn split_without(ch: &Changes, edges: &[Edge], weak: &[Weak], off: Option<Join>) -> Split {
+    let on = |rule: Join| off != Some(rule);
     let n = ch.blocks.len();
     let is_import = |i: usize| ch.blocks[i].import_for.is_some();
     let mut g = Groups::new(n);
@@ -90,26 +135,24 @@ pub fn split(ch: &Changes, edges: &[Edge]) -> Split {
     let size = sizes(&mut g, n);
     let alone_at_start: Vec<bool> = (0..n).map(|i| size[&g.find(i)] == 1).collect();
     for e in &uses {
-        if alone_at_start[e.to] {
+        if on(Join::Helpers) && alone_at_start[e.to] {
             g.union(e.from, e.to);
         }
     }
 
-    // 3. A block still alone joins the one larger commit it uses.
-    let size = sizes(&mut g, n);
-    for u in 0..n {
-        if size[&g.find(u)] != 1 {
-            continue;
+    // 3. A commit that uses one other commit joins it.
+    if on(Join::OneUsed) {
+        let mut targets: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+        for e in &uses {
+            let (user, def) = (g.find(e.from), g.find(e.to));
+            if user != def {
+                targets.entry(user).or_default().insert(def);
+            }
         }
-        let own = g.find(u);
-        let targets: BTreeSet<usize> = uses
-            .iter()
-            .filter(|e| e.from == u)
-            .map(|e| g.find(e.to))
-            .filter(|&c| c != own)
-            .collect();
-        if let [one] = targets.iter().copied().collect::<Vec<_>>()[..] {
-            g.union(u, one);
+        for (user, defs) in targets {
+            if let [one] = defs.iter().copied().collect::<Vec<_>>()[..] {
+                g.union(user, one);
+            }
         }
     }
 
@@ -118,9 +161,9 @@ pub fn split(ch: &Changes, edges: &[Edge]) -> Split {
     let size = sizes(&mut g, n);
     let single = |g: &mut Groups, i: usize| size[&g.find(i)] == 1;
     let codeish = |i: usize| matches!(ch.blocks[i].kind, Kind::Code | Kind::Test | Kind::Config);
-    let mut by_file: Vec<(usize, usize)> = Vec::new();
+    let mut by_file: Vec<(usize, usize, Joined)> = Vec::new();
     for i in 0..n {
-        if linked[i] || !single(&mut g, i) || !codeish(i) {
+        if !on(Join::SameFile) || linked[i] || !single(&mut g, i) || !codeish(i) {
             continue;
         }
         let mut homes: BTreeSet<usize> = BTreeSet::new();
@@ -134,12 +177,49 @@ pub fn split(ch: &Changes, edges: &[Edge]) -> Split {
             }
         }
         if let [home] = homes.iter().copied().collect::<Vec<_>>()[..] {
-            by_file.push((i, home));
+            by_file.push((i, home, Joined::ByFile));
+        } else if on(Join::Nearest)
+            && let Some(home) = (0..n)
+                .filter(|&j| {
+                    j != i
+                        && ch.blocks[j].file == ch.blocks[i].file
+                        && !is_import(j)
+                        && (linked[j] || !single(&mut g, j))
+                })
+                .min_by_key(|&j| gap(ch, i, j))
+        {
+            by_file.push((i, home, Joined::Near));
         }
     }
-    for (i, home) in by_file {
+    for (i, home, how) in by_file {
         g.union(i, home);
-        joined[i] = Joined::ByFile;
+        joined[i] = how;
+    }
+    // Each block still alone goes with a block of the file its own has the strongest weak link to.
+    let size = sizes(&mut g, n);
+    let single = |g: &mut Groups, i: usize| size[&g.find(i)] == 1;
+    let mut by_weak: Vec<(usize, usize, usize)> = Vec::new();
+    for i in 0..n {
+        if linked[i] || is_import(i) || !single(&mut g, i) {
+            continue;
+        }
+        let best = weak.iter().enumerate().find_map(|(w, link)| {
+            let allowed = on(if link.hint == Hint::Named { Join::Named } else { Join::History });
+            if !allowed || link.from != ch.blocks[i].file {
+                return None;
+            }
+            let there = (0..n).filter(|&j| ch.blocks[j].file == link.to && !is_import(j));
+            // The largest commit the other file is in.
+            let to = there.max_by_key(|&j| (size[&g.find(j)], std::cmp::Reverse(j)))?;
+            Some((i, to, w))
+        });
+        by_weak.extend(best);
+    }
+    for (i, to, w) in by_weak {
+        g.union(i, to);
+        linked[i] = true;
+        linked[to] = true;
+        joined[i] = Joined::Weak(w);
     }
     let size = sizes(&mut g, n);
     let single = |g: &mut Groups, i: usize| size[&g.find(i)] == 1;
@@ -149,7 +229,7 @@ pub fn split(ch: &Changes, edges: &[Edge]) -> Split {
     }
     for (fi, f) in ch.files.iter().enumerate() {
         let of_file: Vec<usize> = (0..n).filter(|&i| ch.blocks[i].file == fi).collect();
-        if of_file.is_empty() || per_dir[dir_of(&f.path)] != 1 {
+        if !on(Join::LoneFile) || of_file.is_empty() || per_dir[dir_of(&f.path)] != 1 {
             continue;
         }
         if of_file.iter().all(|&i| !linked[i] && single(&mut g, i)) {
@@ -199,7 +279,7 @@ pub fn split(ch: &Changes, edges: &[Edge]) -> Split {
                 .filter_map(|j| place[j])
                 .collect();
             match homes.iter().copied().collect::<Vec<_>>()[..] {
-                [one] => {
+                [one] if on(Join::SameFile) => {
                     joined[i] = Joined::ByFile;
                     Some(one)
                 }
@@ -212,7 +292,7 @@ pub fn split(ch: &Changes, edges: &[Edge]) -> Split {
             sets[c].sort_unstable();
         }
     }
-    let reasons = reasons(ch, edges, &place, &joined);
+    let reasons = reasons(ch, edges, weak, &place, &joined);
     Split {
         commits: sets,
         place,
@@ -276,7 +356,7 @@ pub fn commit_needs(split: &Split, edges: &[Edge]) -> Vec<BTreeSet<usize>> {
 /// The name an edge is about: the used or called symbol, else the target block's symbol.
 fn what(e: &Edge, ch: &Changes) -> String {
     match &e.why {
-        Why::Uses(n) | Why::Calls(n) | Why::Tests(n) => n.clone(),
+        Why::Uses(n) | Why::Calls(n) | Why::Tests(n) | Why::Runs(n) | Why::Follows(n) | Why::Drops(n) | Why::Styles(n) | Why::Key(n) => n.clone(),
         _ => ch.blocks[e.to].symbol.clone(),
     }
 }
@@ -285,6 +365,7 @@ fn what(e: &Edge, ch: &Changes) -> String {
 fn reasons(
     ch: &Changes,
     edges: &[Edge],
+    weak: &[Weak],
     place: &[Option<usize>],
     joined: &[Joined],
 ) -> Vec<String> {
@@ -320,6 +401,18 @@ fn reasons(
                 Joined::Lone => return "Only change in its folder.".into(),
                 Joined::ByFile => {
                     return "No link found; every other change in this file is in this commit.".into();
+                }
+                Joined::Near => {
+                    return "No link found; the change nearest to it in this file is in this commit.".into();
+                }
+                Joined::Weak(w) => {
+                    let other = file_name(&ch.files[weak[w].to].path);
+                    return match weak[w].hint {
+                        Hint::Named => format!("No link found; its name matches {other}."),
+                        Hint::Before(both, all) => format!(
+                            "No link found; {both} of the last {all} commits that changed this file changed {other} too."
+                        ),
+                    };
                 }
                 Joined::Link => {}
             }
@@ -368,9 +461,21 @@ fn reasons(
                 (Why::Calls(n), false) => format!("Changes {n}, called in {op}."),
                 (Why::Tests(n), true) => format!("Tests {n}."),
                 (Why::Tests(_), false) => format!("Tested in {op}."),
+                (Why::Runs(n), true) => format!("Runs {n} in {op}, by its coverage."),
+                (Why::Runs(n), false) => format!("Changes {n}, which {op} runs."),
+                (Why::Follows(n), true) => format!("Uses {n}, which changes in {op}."),
+                (Why::Follows(n), false) => format!("Changes {n}, used in {op}."),
+                (Why::Drops(n), true) => format!("Removes {n}, no longer used in {op}."),
+                (Why::Drops(n), false) => format!("No longer uses {n}, removed from {op}."),
+                (Why::Styles(n), true) => format!("Has the class {n}, styled in {op}."),
+                (Why::Styles(n), false) => format!("Styles {n}, used in {op}."),
+                (Why::Key(n), true) => format!("Reads {n} from {op}."),
+                (Why::Key(n), false) => format!("Holds {n}, read in {op}."),
                 (Why::ImportsFor, true) => format!("Imports for {}.", blocks[other].symbol),
                 (Why::ImportsFor, false) => "Its imports come with it.".into(),
                 (Why::Rename(r, a), _) => format!("Same rename: {r} to {a}."),
+                (Why::Path(n), true) => format!("Imports {n} from its new place."),
+                (Why::Path(n), false) => format!("Moves {n}, imported in {op}."),
                 (Why::Moved, true) => format!("Moved to {op}."),
                 (Why::Moved, false) => format!("Moved from {op}."),
                 (Why::Lockfile, _) => "Manifest and lock file change together.".into(),
@@ -407,7 +512,7 @@ pub fn name_uses(ch: &Changes) -> Vec<BTreeMap<String, Vec<usize>>> {
                     .copied()
                     .filter(|&j| {
                         let d = &ch.blocks[j];
-                        j != i && crate::services::changes::reading::reaches(&b.path, &d.path, d.touched.public.contains(n))
+                        j != i && refers(ch, b, d, n, d.touched.public.contains(n))
                     })
                     .collect();
                 if !by.is_empty() {

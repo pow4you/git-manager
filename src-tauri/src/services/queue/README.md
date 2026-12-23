@@ -8,4 +8,6 @@ Work that runs later: pushes and commits queued for a set time, and drip-feed pu
 
 The app keeps one `Queue` in `AppServices`. The headless `--run-queue` mode uses the same `app.db`; each change is one transaction, so an item never runs twice. Tests give it a database of their own and no Windows scheduled task.
 
+A queued commit is a reviewed plan: the commit engine writes its commits when it is queued, a ref under `refs/git-manager/queue/` keeps them, and the engine's executor puts them on their branches when it is due.
+
 Status: done. Its commands are in `commands/queue.rs`, the frontend's side is `src/viewmodels/queue.ts`.

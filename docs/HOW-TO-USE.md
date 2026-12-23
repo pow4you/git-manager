@@ -111,7 +111,7 @@ When some matches are older than the loaded history, the bar shows "N older": cl
 3. **Hunk checkbox.** Stages or unstages the whole hunk.
 4. **Line checkbox.** Click a line, or drag over several, to stage only those lines.
 5. **Summary and Suggest.** The summary is optional everywhere: without one, Commit, Later and the review write it from the changes. A description you typed stays below it. Suggest reads the staged diff and writes a summary and a description ("Add highlightMatch to search.ts"). It only fills fields that are empty or still hold its last suggestion.
-6. **Commit** commits what is staged, as you selected it, as one commit with `git commit` (hooks included). Only its branch is picked: when it belongs on another branch (a child it builds on, or a new branch off a protected or busy branch), the button names it, and that branch is checked out afterwards. **Later...** commits what is staged now at a time you choose (see [Queue](#scheduling-pushes)).
+6. **Commit** commits what is staged, as you selected it, as one commit with `git commit` (hooks included). Only its branch is picked: when it belongs on another branch (a child it builds on, or a new branch off a protected or busy branch), the button names it, and that branch is checked out afterwards. **Later** commits what is staged now at a time you choose (see [Queue](#scheduling-pushes)).
 
 ## Reviewing the commits
 
@@ -130,6 +130,7 @@ Below the lanes:
 - **Everything on main** turns branching off for this commit.
 - **Stagger dates** spreads the author and commit dates over a window of dates, weekdays and hours, as Spread commit dates does, never before the current commit or in the future. Each commit shows its date.
 - A block that uses a name its commit will not have (added later, left uncommitted, or on another branch) is marked, and Confirm waits until it is moved; **Reorder commits** fixes the order, **Confirm anyway** writes it as it is.
+- **Later** queues the commits and branches as they are on the sheet for a time you choose (see [Queue](#scheduling-pushes)). When some of them leave your files for another branch, do not edit those files or stage anything until then; otherwise the item stops with the reason and nothing is changed.
 
 While a commit is split during Reshape, every commit stays on the branch being reshaped.
 
@@ -144,6 +145,7 @@ While a commit is split during Reshape, every commit stays on the branch being r
 5. **Move to branch...** takes the commit off the current branch and puts it on another. Only for commits of the current branch that the default branch does not have yet.
 6. **Copy to branch...** cherry-picks it onto another branch, in memory when that branch is not checked out.
 7. **Copy SHA**: the short or the full id.
+8. **Run a command here** tests or builds the commit in a folder of its own, so your files stay as they are. Type the command as in a terminal, with the installation the first time (`npm ci && npm test`); the folder keeps what is installed. With `{test}` in the command it runs once for each test file (`node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=lcov.info {test}`), and the review then keeps a changed test with the code it runs.
 
 The groups always come in the same order: reset and check out; reshape (reorder, reword, squash, drop) and revert; branches; delete; copy; links (copy or open the commit on GitHub); folding. In the menu, Up and Down move between items, Left and Right between chips, Right opens a submenu and Left closes it, Enter runs, Escape closes.
 
@@ -238,7 +240,7 @@ The usual way to get build files onto a release is a workflow in the repository 
 
 Attach files... in a draft's menu (or Files in New release) sends files from this computer:
 
-1. **Files** picked with Add files...; × takes one off the list.
+1. **Files** picked with Add files... or dropped on the window; × takes one off the list.
 2. **Older than the tag**: the file was last changed before the tag's commit, so it may be an old build.
 3. **SHA256SUMS** adds a checksum file listing the files, so people can check their download.
 4. **Warnings** when the checked-out commit is not the tag's or there are uncommitted changes: files built here may not match the tag.
@@ -247,6 +249,8 @@ Attach files... in a draft's menu (or Files in New release) sends files from thi
 ![Publishing a draft](images/publish-release.png)
 
 Publish... in a draft's menu asks first and lists the files it has (1). It warns (2) while its tag's build still runs, when that build failed, or when it has no files. Some repositories make published releases immutable, so check the files before publishing.
+
+"Edit title and notes" in the menu of any release changes what it says. On a published release everyone sees the change once you save.
 
 GitLab has no drafts: a release is public as soon as it is made. Its files are picked in New release; they go to the project's package registry first, then the release is made with links to them, so it is never public without its files. To add files to a GitLab release later, use GitLab.
 

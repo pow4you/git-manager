@@ -52,6 +52,7 @@ import {
 } from "@lucide/vue";
 
 export const ICONS = {
+  runCommand: SquareTerminal,
   checkout: LogIn,
   pull: ArrowDownToLine,
   updateFrom: RefreshCw,
@@ -104,4 +105,5 @@ export const ICONS = {
   release: PackageOpen,
   download: Download,
   attach: FilePlus2,
+  editNotes: PencilLine,
 };

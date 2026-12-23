@@ -14,6 +14,7 @@ GitHub and GitLab: what the app reads from the host behind a remote, and asks of
 | `requests.rs` | Pull and merge requests. |
 | `pipelines.rs` | Pipelines and workflows. |
 | `releases.rs` | Releases and their files. |
-| `authors.rs` | Logins for commit authors, for the pictures in the graph, kept in `cache.db`. |
+| `authors.rs` | Accounts (host and login) of commit authors, for the pictures in the graph, kept in `cache.db`. |
+| `owners.rs` | CODEOWNERS: who to ask for a review of the changed files. |
 
 Status: done. Its commands are in `commands/forge.rs`, the frontend's side is `src/viewmodels/forge.ts`.

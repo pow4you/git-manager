@@ -9,7 +9,7 @@
   "pushTitle": "Shows what goes out, then runs git push --set-upstream {remote} {branch}",
   "pushNew": "new",
   "publish": "Publish",
-  "publishTitle": "Create this repository on GitHub and push the current branch",
+  "publishTitle": "Create this repository on GitHub or GitLab and push the current branch",
   "undo": "Undo",
   "undoTitle": "Undo {what}: put the changed branches back. Right-click for the timeline.",
   "redo": "Redo",

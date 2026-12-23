@@ -6,6 +6,7 @@ import { historyApi } from "./gateway/history";
 import { changesApi } from "./gateway/changes";
 import { rewriteApi } from "./gateway/rewrite";
 import { undoApi } from "./gateway/undo";
+import { runsApi } from "./gateway/runs";
 import { syncApi } from "./gateway/sync";
 import { tagsApi } from "./gateway/tags";
 import { remotesApi } from "./gateway/remotes";
@@ -21,6 +22,7 @@ export * from "./gateway/history";
 export * from "./gateway/changes";
 export * from "./gateway/rewrite";
 export * from "./gateway/undo";
+export * from "./gateway/runs";
 export * from "./gateway/sync";
 export * from "./gateway/tags";
 export * from "./gateway/remotes";
@@ -39,6 +41,7 @@ export const api = {
   ...changesApi,
   ...rewriteApi,
   ...undoApi,
+  ...runsApi,
   ...syncApi,
   ...tagsApi,
   ...remotesApi,

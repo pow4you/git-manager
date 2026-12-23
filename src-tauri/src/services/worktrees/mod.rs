@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::kind_in_progress;
+use crate::services::runs;
 use crate::services::branches::names;
 use crate::services::undo::timeline::keep_left_behind;
 
@@ -130,6 +131,8 @@ pub fn list(ctx: &RepoCtx) -> Result<Vec<Worktree>, String> {
     let out = ctx.run(&["worktree", "list", "--porcelain"])?;
     let here = toplevel(ctx);
     let mut list = parse(&out);
+    // Where commands run on commits is the app's own business.
+    list.retain(|w| !runs::is_managed(ctx, &w.path));
     for w in &mut list {
         let folder = Path::new(&w.path);
         w.current = same_folder(folder, &here);
@@ -153,7 +156,7 @@ pub fn linked(ctx: &RepoCtx) -> Vec<Worktree> {
     let out = ctx.try_run(&["worktree", "list", "--porcelain"]);
     let mut list = parse(&out.unwrap_or_default()).into_iter();
     match list.next() {
-        Some(main) if same_folder(Path::new(&main.path), ctx.path()) => list.collect(),
+        Some(main) if same_folder(Path::new(&main.path), ctx.path()) => list.filter(|w| !runs::is_managed(ctx, &w.path)).collect(),
         _ => Vec::new(),
     }
 }

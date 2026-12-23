@@ -191,6 +191,12 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
       run: () => useWorktreesVM().create(row.hash, `${short} ${row.subject}`),
     },
     {
+      icon: ICONS.runCommand,
+      label: t("menus.commit.runCommand"),
+      hint: t("menus.commit.runCommandHint"),
+      run: () => dialogs.open("runCommand", { hash: row.hash, label: short }),
+    },
+    {
       icon: ICONS.move,
       label: t("menus.commit.moveToBranch"),
       hint: t("menus.commit.moveHint"),

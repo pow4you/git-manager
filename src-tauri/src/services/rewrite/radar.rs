@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::current_branch;
-use crate::services::rewrite::resplit::merge_trees;
+use crate::services::rewrite::in_memory::merge_trees;
 
 /// At most this many branches are compared, the ones with the newest commits.
 const MAX_BRANCHES: usize = 60;

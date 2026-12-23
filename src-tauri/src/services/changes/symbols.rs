@@ -87,16 +87,19 @@ fn bundled(name: &str) -> Option<Language> {
 struct Grammars {
     /// The language pack, which finds downloaded grammars and downloads new ones.
     pack: pack::Pack,
+    /// Only the built-in grammars are used and none is downloaded (see [`only_built_in`]).
+    built_in: std::sync::atomic::AtomicBool,
     /// Grammars whose download was started in this run.
     asked: Mutex<HashSet<String>>,
     /// Node kinds as static names (see [`intern`]).
     names: Mutex<HashSet<&'static str>>,
-    /// Compiled tags queries by language; None for one without.
+    /// Compiled queries by kind and language; None for one without.
     queries: Mutex<HashMap<String, Option<Arc<Query>>>>,
 }
 
 static GRAMMARS: LazyLock<Grammars> = LazyLock::new(|| Grammars {
     pack: pack::Pack::new(),
+    built_in: Default::default(),
     asked: Mutex::default(),
     names: Mutex::default(),
     queries: Mutex::default(),
@@ -109,7 +112,7 @@ fn tree_language(name: &str) -> Option<Language> {
     if let Some(l) = bundled(name) {
         return Some(l);
     }
-    if cfg!(test) {
+    if cfg!(test) || GRAMMARS.built_in.load(std::sync::atomic::Ordering::Relaxed) {
         return None;
     }
     match GRAMMARS.pack.language_cache_only(name) {
@@ -121,6 +124,12 @@ fn tree_language(name: &str) -> Option<Language> {
             None
         }
     }
+}
+
+/// Read with the built-in grammars only from now on and download none, so that a measurement gives
+/// the same result on every computer (`--split-eval`).
+pub(crate) fn only_built_in() {
+    GRAMMARS.built_in.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Download a grammar in the background, once per run.
@@ -362,13 +371,25 @@ fn outer_declarations(node: Node, src: &[u8], found: &[(Pos, Pos)], out: &mut Ve
     }
 }
 
-/// The tags query of a language with the queries it builds on, compiled once per language.
+/// The tags query of a language with the queries it builds on.
 fn tags_query(name: &str, grammar: &Language) -> Option<Arc<Query>> {
+    query("tags", pack::get_tags_query, name, grammar)
+}
+
+/// A query of a language with the queries it builds on, compiled once per language. `of` gives the
+/// language pack's queries of this kind.
+fn query(
+    kind: &str,
+    of: fn(&str) -> Option<&'static str>,
+    name: &str,
+    grammar: &Language,
+) -> Option<Arc<Query>> {
     let cache = &GRAMMARS.queries;
-    if let Some(q) = cache.lock().ok()?.get(name) {
+    let key = format!("{kind} {name}");
+    if let Some(q) = cache.lock().ok()?.get(&key) {
         return q.clone();
     }
-    let own = pack::get_tags_query(name);
+    let own = of(name);
     let compiled = own.and_then(|own| {
         let mut parents: Vec<&str> = Vec::new();
         for line in own.lines() {
@@ -379,7 +400,7 @@ fn tags_query(name: &str, grammar: &Language) -> Option<Arc<Query>> {
         parents.extend(INHERITS.iter().filter(|(l, _)| *l == name).map(|(_, p)| *p));
         let mut full = String::new();
         for p in &parents {
-            if let Some(q) = pack::get_tags_query(p) {
+            if let Some(q) = of(p) {
                 full.push_str(q);
                 full.push('\n');
             }
@@ -391,7 +412,7 @@ fn tags_query(name: &str, grammar: &Language) -> Option<Arc<Query>> {
             .map(Arc::new)
     });
     if let Ok(mut c) = cache.lock() {
-        c.insert(name.to_string(), compiled.clone());
+        c.insert(key, compiled.clone());
     }
     compiled
 }
@@ -1062,6 +1083,127 @@ fn tree_refs(node: Node, src: &[u8], off: usize, out: &mut [Vec<String>]) {
     for child in node.children(&mut cursor) {
         tree_refs(child, src, off, out);
     }
+}
+
+/// Where a local variable or parameter is named, in a syntax tree: the first bytes of names that a
+/// scope inside the file binds, by the language's locals query (`locals.scm`).
+fn bound_names(name: &str, grammar: &Language, root: Node, src: &[u8]) -> HashSet<usize> {
+    let Some(q) = query("locals", pack::get_locals_query, name, grammar) else {
+        return HashSet::new();
+    };
+    let captures = q.capture_names();
+    let mut scopes: Vec<(usize, usize)> = Vec::new();
+    let mut defined: Vec<(usize, &str)> = Vec::new();
+    let mut named: Vec<(usize, &str)> = Vec::new();
+    let mut cursor = QueryCursor::new();
+    let mut matches = cursor.matches(&q, root, src);
+    while let Some(m) = matches.next() {
+        for c in m.captures() {
+            let what = captures[c.index as usize].trim_start_matches("local.");
+            let text = || c.node.utf8_text(src).unwrap_or_default();
+            if what.starts_with("scope") {
+                // The whole file is no scope of its own: other files may see what is in it.
+                if c.node.parent().is_some() {
+                    scopes.push((c.node.start_byte(), c.node.end_byte()));
+                }
+            } else if what.starts_with("definition") {
+                defined.push((c.node.start_byte(), text()));
+            } else if what.starts_with("reference") {
+                named.push((c.node.start_byte(), text()));
+            }
+        }
+    }
+    // The innermost scope around each definition binds its name.
+    let mut bound: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
+    for &(at, text) in &defined {
+        let around = scopes.iter().filter(|(s, e)| *s <= at && at < *e);
+        if let Some(&scope) = around.min_by_key(|(s, e)| e - s) {
+            bound.entry(text).or_default().push(scope);
+        }
+    }
+    named
+        .into_iter()
+        .chain(defined)
+        .filter(|(at, text)| bound.get(text).is_some_and(|l| l.iter().any(|(s, e)| s <= at && at < e)))
+        .map(|(at, _)| at)
+        .collect()
+}
+
+/// Add the names on each line that are not bound inside the file into `out`, by row (shifted by
+/// `off`).
+fn free_refs(node: Node, src: &[u8], bound: &HashSet<usize>, off: usize, out: &mut [HashSet<String>]) {
+    if node.child_count() == 0 {
+        if node.kind().contains("identifier")
+            && !bound.contains(&node.start_byte())
+            && let Ok(name) = node.utf8_text(src)
+            && let Some(line) = out.get_mut(node.start_position().row + off)
+        {
+            line.insert(name.to_string());
+        }
+        return;
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        free_refs(child, src, bound, off, out);
+    }
+}
+
+/// The names on each line (index 0 is line 1) that may come from another file: all but local
+/// variables and parameters. None when the language has no rules for scopes.
+pub fn free_names(path: &str, text: &str) -> Option<Vec<HashSet<String>>> {
+    let n = text.lines().count().max(1);
+    let mut out: Vec<HashSet<String>> = vec![HashSet::new(); n];
+    let mut known = false;
+    let mut read = |file: &str, body: &str, off: usize| {
+        let Some((name, grammar)) = language(file).and_then(|l| tree_language(l).map(|g| (l, g))) else {
+            return;
+        };
+        if query("locals", pack::get_locals_query, name, &grammar).is_none() {
+            return;
+        }
+        if let Some(tree) = parse_tree(&grammar, body) {
+            let (root, src) = (tree.root_node(), body.as_bytes());
+            free_refs(root, src, &bound_names(name, &grammar, root, src), off, &mut out);
+            known = true;
+        }
+    };
+    if !is_vue(path) {
+        read(path, text, 0);
+        return known.then_some(out);
+    }
+    for b in vue_blocks(text).iter().filter(|b| b.tag == "script") {
+        read(&block_file(b), b.body, b.off as usize);
+    }
+    if !known {
+        return None;
+    }
+    // Anything in the template may be a component or a name of the script.
+    for b in vue_blocks(text).iter().filter(|b| b.tag != "script") {
+        for (i, line) in text.lines().enumerate().take(b.end as usize).skip(b.start as usize - 1) {
+            let mut found = BTreeSet::new();
+            crate::services::changes::reading::identifiers(line, &mut found);
+            out[i].extend(found);
+        }
+    }
+    Some(out)
+}
+
+/// What a file imports, read from its syntax tree; empty for a language without one here.
+pub fn imports(path: &str, text: &str) -> Vec<super::imports::Import> {
+    let mut out = Vec::new();
+    let mut read = |file: &str, body: &str| {
+        if let Some(tree) = language(file).and_then(tree_language).and_then(|g| parse_tree(&g, body)) {
+            super::imports::of_tree(tree.root_node(), body.as_bytes(), &mut out);
+        }
+    };
+    if is_vue(path) {
+        for b in vue_blocks(text).iter().filter(|b| b.tag == "script") {
+            read(&block_file(b), b.body);
+        }
+    } else {
+        read(path, text);
+    }
+    out
 }
 
 /// Add the names in a list of tokens into `out`, by row (shifted by `off`).

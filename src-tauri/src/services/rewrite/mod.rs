@@ -3,6 +3,7 @@
 
 pub mod commits;
 pub mod detached;
+pub mod in_memory;
 pub mod merge;
 pub mod patches;
 pub mod precheck;

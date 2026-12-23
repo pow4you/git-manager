@@ -11,7 +11,8 @@ import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { dialogContext } from "../shared/dialogContext";
 
 /**
- * Publish: the account, owner, name, description and visibility of the new GitHub repository;
+ * Publish: the account, owner, name, description and visibility of the new repository on
+ * GitHub or GitLab;
  * then a confirmation that repeats what will be created, visibility first, before anything is sent.
  */
 function create(request: DialogRequest<"publish">) {
@@ -21,11 +22,13 @@ function create(request: DialogRequest<"publish">) {
   const close = () => dialogs.close(request);
 
   const profiles = ref<Profile[]>([]);
-  // Publishing creates the repository on github.com, so only github.com accounts are offered.
-  const accounts = computed(() => [
-    ...new Set(profiles.value.filter((p) => (p.host || "github.com") === "github.com").map((p) => p.login).filter(Boolean)),
-  ]);
-  const account = ref("");
+  /** The signed-in accounts, one entry per host and login; `key` is what the select holds. */
+  const accounts = computed(() => {
+    const all = profiles.value.filter((p) => p.login).map((p) => ({ login: p.login, host: p.host || "github.com" }));
+    return [...new Map(all.map((a) => [`${a.host}/${a.login}`, { ...a, key: `${a.host}/${a.login}` }])).values()];
+  });
+  const key = ref("");
+  const account = computed(() => accounts.value.find((a) => a.key === key.value) ?? null);
   const info = ref<PublishInfo | null>(null);
   const owner = ref("");
   const name = ref("");
@@ -42,18 +45,20 @@ function create(request: DialogRequest<"publish">) {
     } catch (e) {
       error.value = errorText(e);
     }
-    const login = forge.identity?.login.value ?? null;
-    account.value = login && accounts.value.includes(login) ? login : (accounts.value[0] ?? "");
-    if (!account.value) error.value = t("dialogs.publish.noAccount");
+    const who = forge.identity;
+    const own = accounts.value.find((a) => a.login === who?.login.value && a.host === who.host);
+    key.value = (own ?? accounts.value[0])?.key ?? "";
+    if (!key.value) error.value = t("dialogs.publish.noAccount");
   });
 
-  watch(account, async (login) => {
-    if (!login) return;
+  watch(key, async () => {
+    const who = account.value;
+    if (!who) return;
     loading.value = true;
     error.value = null;
     try {
-      info.value = await repos.publishInfo(login);
-      owner.value = login;
+      info.value = await repos.publishInfo(who.host, who.login);
+      owner.value = who.login;
       if (!name.value) name.value = info.value.name;
     } catch (e) {
       error.value = errorText(e);
@@ -70,9 +75,15 @@ function create(request: DialogRequest<"publish">) {
   });
   const ready = computed(() => !!info.value && !!name.value.trim() && !nameProblem.value && !loading.value);
   const full = computed(() => `${owner.value}/${name.value.trim()}`);
+  /** The API call that makes the repository, for the command line. */
+  const apiCall = computed(() => {
+    if (info.value?.kind === "gitlab") return "POST /projects";
+    return `POST ${owner.value === account.value?.login ? "/user/repos" : `/orgs/${owner.value}/repos`}`;
+  });
 
   async function submit() {
-    if (!ready.value || busy.value) return;
+    const who = account.value;
+    if (!who || !ready.value || busy.value) return;
     if (!confirming.value) {
       confirming.value = true;
       return;
@@ -80,7 +91,10 @@ function create(request: DialogRequest<"publish">) {
     busy.value = true;
     error.value = null;
     try {
-      await repos.publishRepo(account.value, owner.value, name.value, description.value, isPrivate.value, close);
+      await repos.publishRepo(
+        { ...who, owner: owner.value, name: name.value, description: description.value, private: isPrivate.value },
+        close,
+      );
     } catch (e) {
       error.value = errorText(e);
       confirming.value = false;
@@ -91,7 +105,9 @@ function create(request: DialogRequest<"publish">) {
 
   return reactive({
     accounts,
+    key,
     account,
+    apiCall,
     info,
     owner,
     name,

@@ -1,0 +1,20 @@
+{
+  "title": "Run a command on {commit}",
+  "explained": "Checks the commit out in a folder of its own and runs the command there. Your files and your branch stay as they are.",
+  "command": "Command",
+  "placeholder": "npm ci && npm test",
+  "testHint": "With {test} in it, the command runs once for each test file. When it writes an lcov.info, suggested commits keep each test with the code it runs.",
+  "output": "Output",
+  "running": "Running",
+  "onTest": "Running test file {test} of {tests}",
+  "passed": "Passed in {seconds} s",
+  "failed": "Failed after {seconds} s with exit code {code}",
+  "ended": "Ended from outside after {seconds} s",
+  "stopped": "Stopped.",
+  "failedTests": "Failed: {files}",
+  "covered": "Read the coverage of {n} test files. | Read the coverage of {n} test file. | Read the coverage of {n} test files.",
+  "note": "The folder keeps what is installed and built in it for the next run.",
+  "delete": "Delete folder",
+  "deleteTitle": "Delete the folder commands run in, with everything installed and built there",
+  "run": "Run"
+}

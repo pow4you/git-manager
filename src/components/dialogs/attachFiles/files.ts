@@ -15,9 +15,10 @@ export const STOPPED = "Stopped.";
 /**
  * Files picked on this computer for the release of `tag`: checked against the tag (HEAD, changed
  * tracked files, files older than its commit), the names they would replace, and their upload
- * with progress. Used by Attach files and by the New release dialog; call it in a dialog's setup.
+ * with progress. Used by Attach files and by the New release dialog (`dialog` is its request);
+ * call it in a dialog's setup.
  */
-export function createFilesForm(tag: Ref<string>, existing: () => string[]) {
+export function createFilesForm(dialog: { id: number }, tag: Ref<string>, existing: () => string[]) {
   const forge = useForgeVM();
   const paths = ref<string[]>([]);
   const check = ref<AttachCheck | null>(null);
@@ -44,9 +45,19 @@ export function createFilesForm(tag: Ref<string>, existing: () => string[]) {
     }
   });
 
+  function addPaths(list: string[]) {
+    paths.value = [...new Set([...paths.value, ...list])];
+  }
+
   async function add() {
-    const list = await forge.pickReleaseFiles();
-    paths.value = [...paths.value, ...list.filter((p) => !paths.value.includes(p))];
+    addPaths(await forge.pickReleaseFiles());
+  }
+
+  /** Adds files dropped on the window while the calling component shows, unless `disabled`.
+   * Answers whether some are over it now. */
+  function takeDrops(disabled: () => boolean) {
+    onBeforeUnmount(forge.takeDroppedFiles(dialog.id, (list) => !disabled() && addPaths(list)));
+    return computed(() => forge.filesOver(dialog.id) && !disabled());
   }
 
   function remove(path: string) {
@@ -97,7 +108,7 @@ export function createFilesForm(tag: Ref<string>, existing: () => string[]) {
     forge.cancelReleaseUpload();
   }
 
-  return reactive({ paths, check, checking, checksums, progress, problem, names, replaces, twice, warnings, ready, add, remove, track, upload, stop });
+  return reactive({ paths, check, checking, checksums, progress, problem, names, replaces, twice, warnings, ready, add, takeDrops, remove, track, upload, stop });
 }
 
 export type FilesForm = ReturnType<typeof createFilesForm>;

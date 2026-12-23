@@ -52,6 +52,8 @@ export interface Settings {
   repoIde: Record<string, IdeChoice>;
   /** Default branch, naming and layout per repository, keyed by its path. */
   repoBranching: Record<string, RepoBranching>;
+  /** The command last run on a commit, keyed by the repository's path. */
+  repoCommand: Record<string, string>;
   /** Authors' GitHub pictures in the graph; initials only when off. */
   authorPictures: boolean;
   /** Stashes as rows of their own in the graph. */

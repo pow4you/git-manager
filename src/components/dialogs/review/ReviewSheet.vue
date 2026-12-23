@@ -2,9 +2,10 @@
 // Box: the review sheet: what it shows and how to use it; the board (the changes left uncommitted,
 // pinned at the left, then a lane per branch); merging the new branches back and what happens to
 // your files; the window the commit dates are spread over and the dates that gives; and Confirm
-// (Confirm anyway while some blocks will not build). The note says which blocks will not build,
+// (Confirm anyway while some blocks will not build) or Later, which queues the board for a set
+// time. The note says which blocks will not build,
 // how many changes stay uncommitted, and what comes afterwards.
-import { ArrowUpDownIcon, GitCommitHorizontalIcon, LayersIcon, TriangleAlertIcon } from "@lucide/vue";
+import { ArrowUpDownIcon, ClockIcon, GitCommitHorizontalIcon, LayersIcon, TriangleAlertIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
@@ -90,6 +91,15 @@ const note = computed(() => {
         {{ t("dialogs.review.reorder") }}
       </Button>
       <CancelButton :busy="r.busy" @click="r.close" />
+      <Button
+        v-if="r.branch && !r.splitting"
+        :disabled="!r.canWrite || r.warnings > 0"
+        :title="r.warnings ? r.confirmTitle : t('dialogs.review.queueTitle')"
+        @click="r.later"
+      >
+        <ClockIcon :size="14" aria-hidden="true" />
+        {{ t("changes.commit.later") }}
+      </Button>
       <Button v-if="r.warnings" :disabled="!r.canWrite" :title="t('dialogs.review.confirmAnywayTitle')" @click="r.confirm">
         <TriangleAlertIcon :size="14" aria-hidden="true" />
         {{ t("dialogs.review.confirmAnyway") }}

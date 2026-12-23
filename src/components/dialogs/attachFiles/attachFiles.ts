@@ -12,7 +12,7 @@ function create(request: DialogRequest<"attachFiles">) {
   const dialogs = useDialogsStore();
   const forge = useForgeVM();
   const release = request.release;
-  const files = provideFilesForm(createFilesForm(ref(release.tag), () => release.files.map((f) => f.name)));
+  const files = provideFilesForm(createFilesForm(request, ref(release.tag), () => release.files.map((f) => f.name)));
   const task = dialogTask();
   const close = () => dialogs.close(request);
   const canAttach = computed(() => files.ready && !task.busy.value);

@@ -34,4 +34,5 @@ Most groups are functions that take a `&RepoCtx`. State goes in one of two place
 | `forge/` | done: host rules, tokens and HTTP connections in `core/shared.rs` |
 | `remotes/` | done |
 | `repositories/` | done: the list is `Repositories` in `AppServices` |
+| `runs/` | done: what runs now in `core/shared.rs`, coverage in `cache.db` |
 | `app/` | done: `Application` in `AppServices` has the settings and the config folder |

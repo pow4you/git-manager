@@ -1,14 +1,17 @@
-//! The GitHub provider (github.com and GitHub Enterprise, REST v3): pull requests and their
-//! reviews, checks (check runs and commit statuses), Actions runs, releases, creating a pull
+//! The GitHub provider (github.com and GitHub Enterprise, REST v3 and one GraphQL query): pull
+//! requests and their reviews, checks (check runs and commit statuses), Actions runs, releases, creating a pull
 //! request, the signed-in account, and its repositories.
+
+use std::collections::HashMap;
 
 use serde_json::Value;
 
 use super::http::Client;
 use super::pipelines::Pipeline;
-use super::releases::{NewRelease, Release, ReleaseFile};
+use super::releases::{EditRelease, NewRelease, Release, ReleaseFile, ReleaseText};
 use super::{
-    Checks, ForgeRepo, NewAccount, NewRequest, Outcome, PullRequest, RemoteRepo, Tally, gitlab,
+    Checks, CreatedRepo, ForgeRepo, NewAccount, NewRepository, NewRequest, Outcome, Overview,
+    PullRequest, RemoteRepo, Tally, gitlab, requests,
 };
 
 /// `/repos/owner/name`.
@@ -33,6 +36,140 @@ pub(crate) fn protects(client: &Client, fr: &ForgeRepo, branch: &str) -> Result<
 pub(crate) fn repo_size(client: &Client, fr: &ForgeRepo) -> Result<Option<u64>, String> {
     let info = client.get(&base(fr))?;
     Ok(info["size"].as_u64().map(|kib| kib * 1024))
+}
+
+/// The query behind [`overview`]; `{commits}` is where the commits asked for go, one alias each.
+const OVERVIEW: &str = "
+query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    defaultBranchRef { name }
+    pullRequests(states: OPEN, first: 100, orderBy: { field: CREATED_AT, direction: DESC }) {
+      nodes {
+        number title url isDraft headRefName headRefOid baseRefName isCrossRepository
+        author { __typename login }
+        reviewRequests(first: 1) { totalCount }
+        latestOpinionatedReviews(first: 50) { nodes { state } }
+        commits(last: 1) { nodes { commit { ...Checks } } }
+      }
+    }
+    {commits}
+  }
+}
+fragment Checks on Commit {
+  oid
+  statusCheckRollup {
+    contexts(first: 100) {
+      nodes {
+        __typename
+        ... on CheckRun { status conclusion url }
+        ... on StatusContext { state targetUrl }
+      }
+    }
+  }
+}";
+
+/// The default branch, every open pull request with its reviews and checks, and the checks of
+/// `shas`, in one GraphQL query.
+pub(crate) fn overview(client: &Client, fr: &ForgeRepo, shas: &[String]) -> Result<Overview, String> {
+    let commits: String = shas
+        .iter()
+        .filter(|sha| sha.bytes().all(|b| b.is_ascii_hexdigit()))
+        .enumerate()
+        .map(|(i, sha)| format!("c{i}: object(oid: \"{sha}\") {{ ...Checks }}\n"))
+        .collect();
+    let query = OVERVIEW.replace("{commits}", &commits);
+    let data = client.graphql(&query, serde_json::json!({ "owner": fr.owner, "name": fr.name }))?;
+    parse_overview(&data["repository"]).ok_or_else(|| "GitHub did not describe the repository.".into())
+}
+
+/// The `repository` part of the [`OVERVIEW`] answer.
+pub fn parse_overview(repo: &Value) -> Option<Overview> {
+    let nodes = repo["pullRequests"]["nodes"].as_array()?;
+    let heads = nodes.iter().map(|p| &p["commits"]["nodes"][0]["commit"]);
+    let asked = repo.as_object()?.values().filter(|v| v["oid"].is_string());
+    Some(Overview {
+        default_branch: repo["defaultBranchRef"]["name"].as_str().map(str::to_string),
+        prs: nodes.iter().map(parse_node).collect(),
+        checks: heads
+            .chain(asked)
+            .filter_map(|c| Some((c["oid"].as_str()?.to_string(), rollup(c))))
+            .collect::<HashMap<_, _>>(),
+    })
+}
+
+/// A pull request from the GraphQL answer.
+fn parse_node(v: &Value) -> PullRequest {
+    let text = |k: &str| v[k].as_str().unwrap_or("").to_string();
+    let reviewed = |state: &str| {
+        let list = v["latestOpinionatedReviews"]["nodes"].as_array();
+        list.is_some_and(|a| a.iter().any(|r| r["state"] == state))
+    };
+    let listed = if v["reviewRequests"]["totalCount"].as_u64().unwrap_or(0) > 0 {
+        "waiting"
+    } else {
+        "none"
+    };
+    let verdict = if reviewed("CHANGES_REQUESTED") {
+        "changes"
+    } else if reviewed("APPROVED") {
+        "approved"
+    } else {
+        "none"
+    };
+    let author = v["author"]["login"].as_str().unwrap_or("");
+    PullRequest {
+        number: v["number"].as_u64().unwrap_or(0),
+        title: text("title"),
+        url: text("url"),
+        head: text("headRefName"),
+        head_sha: text("headRefOid"),
+        base: text("baseRefName"),
+        draft: v["isDraft"].as_bool().unwrap_or(false),
+        // REST names an app `dependabot[bot]`, GraphQL `dependabot`.
+        author: match v["author"]["__typename"].as_str() {
+            Some("Bot") => format!("{author}[bot]"),
+            _ => author.to_string(),
+        },
+        fork: v["isCrossRepository"].as_bool().unwrap_or(false),
+        review: requests::combine(listed, verdict),
+    }
+}
+
+/// The checks of a commit from the GraphQL answer; none without a rollup.
+fn rollup(commit: &Value) -> Checks {
+    let mut t = Tally::default();
+    let nodes = commit["statusCheckRollup"]["contexts"]["nodes"].as_array();
+    for c in nodes.into_iter().flatten() {
+        if c["__typename"] == "CheckRun" {
+            t.add(run_outcome(&c["status"], &c["conclusion"]), c["url"].as_str());
+        } else {
+            t.add(status_outcome(&c["state"]), c["targetUrl"].as_str());
+        }
+    }
+    t.finish()
+}
+
+/// How a check run stands, from its status and conclusion (REST writes them in lower case,
+/// GraphQL in upper case).
+fn run_outcome(status: &Value, conclusion: &Value) -> Outcome {
+    let is = |v: &Value, word: &str| v.as_str().is_some_and(|s| s.eq_ignore_ascii_case(word));
+    if !is(status, "completed") {
+        Outcome::Pending
+    } else if ["success", "neutral", "skipped"].iter().any(|w| is(conclusion, w)) {
+        Outcome::Passed
+    } else {
+        Outcome::Failed
+    }
+}
+
+/// How a commit status stands (upper or lower case, as with [`run_outcome`]). `expected` is one
+/// a branch rule waits for.
+fn status_outcome(state: &Value) -> Outcome {
+    match state.as_str().unwrap_or("").to_ascii_lowercase().as_str() {
+        "success" => Outcome::Passed,
+        "pending" | "expected" => Outcome::Pending,
+        _ => Outcome::Failed,
+    }
 }
 
 /// Every open pull request, also those from forks.
@@ -71,6 +208,23 @@ pub fn verdict(reviews: &Value) -> Option<String> {
     } else {
         None
     }
+}
+
+/// Ask people and teams (`organization/team`) to review a pull request.
+pub(crate) fn ask_reviewers(client: &Client, fr: &ForgeRepo, number: u64, names: &[String]) -> Result<(), String> {
+    let (teams, people): (Vec<&str>, Vec<&str>) = names.iter().map(String::as_str).partition(|n| n.contains('/'));
+    let slugs: Vec<&str> = teams.iter().filter_map(|t| t.rsplit('/').next()).collect();
+    client
+        .post(
+            &format!("{}/pulls/{number}/requested_reviewers", base(fr)),
+            &serde_json::json!({ "reviewers": people, "team_reviewers": slugs }),
+        )
+        .map(|_| ())
+}
+
+/// A page of commits from `sha` back, each with the account of its author.
+pub(crate) fn commit_page(client: &Client, fr: &ForgeRepo, sha: &str) -> Result<Value, String> {
+    client.get(&format!("{}/commits?sha={sha}&per_page=100", base(fr)))
 }
 
 /// Recent Actions runs on a branch.
@@ -228,6 +382,21 @@ pub(crate) fn publish_release(client: &Client, fr: &ForgeRepo, id: u64) -> Resul
     Ok(parse_release(&v))
 }
 
+/// A release's title and notes as they are now.
+pub(crate) fn release_text(client: &Client, fr: &ForgeRepo, id: u64) -> Result<ReleaseText, String> {
+    let v = client.get(&format!("{}/releases/{id}", base(fr)))?;
+    Ok(ReleaseText::new(parse_release(&v), v["body"].as_str()))
+}
+
+/// Change a release's title, notes and pre-release mark; a draft stays one.
+pub(crate) fn edit_release(client: &Client, fr: &ForgeRepo, e: &EditRelease, name: &str) -> Result<Release, String> {
+    let v = client.patch(
+        &format!("{}/releases/{}", base(fr), e.id),
+        &serde_json::json!({ "name": name, "body": e.notes, "prerelease": e.prerelease }),
+    )?;
+    Ok(parse_release(&v))
+}
+
 /// Delete a release that is still a draft; a published one is refused here.
 pub(crate) fn delete_draft(client: &Client, fr: &ForgeRepo, id: u64) -> Result<(), String> {
     let path = format!("{}/releases/{id}", base(fr));
@@ -342,24 +511,10 @@ pub fn parse_prs(list: &Value, owner: &str, name: &str) -> Vec<PullRequest> {
 pub fn summarize(check_runs: &Value, statuses: &Value) -> Checks {
     let mut t = Tally::default();
     for run in check_runs["check_runs"].as_array().into_iter().flatten() {
-        let url = run["html_url"].as_str();
-        let outcome = if run["status"].as_str() != Some("completed") {
-            Outcome::Pending
-        } else {
-            match run["conclusion"].as_str().unwrap_or("") {
-                "success" | "neutral" | "skipped" => Outcome::Passed,
-                _ => Outcome::Failed,
-            }
-        };
-        t.add(outcome, url);
+        t.add(run_outcome(&run["status"], &run["conclusion"]), run["html_url"].as_str());
     }
     for s in statuses["statuses"].as_array().into_iter().flatten() {
-        let outcome = match s["state"].as_str().unwrap_or("") {
-            "success" => Outcome::Passed,
-            "pending" => Outcome::Pending,
-            _ => Outcome::Failed,
-        };
-        t.add(outcome, s["target_url"].as_str());
+        t.add(status_outcome(&s["state"]), s["target_url"].as_str());
     }
     t.finish()
 }
@@ -443,6 +598,31 @@ pub fn parse_repos(host: &str, list: &Value, account: &str) -> Vec<RemoteRepo> {
         .unwrap_or_default()
 }
 
+/// The organizations of the signed-in account.
+pub(crate) fn organizations(client: &Client) -> Result<Vec<String>, String> {
+    let v = client.get("/user/orgs?per_page=100")?;
+    let list = v.as_array().into_iter().flatten();
+    Ok(list.filter_map(|o| o["login"].as_str().map(str::to_string)).collect())
+}
+
+/// Make an empty repository, for the account itself or in one of its organizations.
+pub(crate) fn create_repository(client: &Client, r: &NewRepository) -> Result<CreatedRepo, String> {
+    let path = if r.owner == r.login {
+        "/user/repos".to_string()
+    } else {
+        format!("/orgs/{}/repos", r.owner)
+    };
+    let v = client.post(
+        &path,
+        &serde_json::json!({ "name": r.name, "description": r.description, "private": r.private }),
+    )?;
+    let url = v["clone_url"].as_str().ok_or("GitHub did not return the new repository's URL.")?;
+    Ok(CreatedRepo {
+        clone_url: url.to_string(),
+        web_url: v["html_url"].as_str().unwrap_or(url).to_string(),
+    })
+}
+
 /// A GitHub Enterprise user's picture URL (github.com uses its avatar host directly).
 pub(crate) fn avatar_url(client: &Client, login: &str) -> Option<String> {
     client.get(&format!("/users/{login}")).ok()?["avatar_url"]
@@ -479,6 +659,50 @@ mod tests {
         assert_eq!(c.url.as_deref(), Some("https://s/2"));
 
         assert_eq!(summarize(&json!({}), &json!({})).state, "none");
+    }
+
+    #[test]
+    fn one_query_gives_requests_reviews_and_checks() {
+        let run = |conclusion: &str| {
+            json!({ "__typename": "CheckRun", "status": "COMPLETED", "conclusion": conclusion, "url": "https://x/run" })
+        };
+        let commit = |oid: &str, contexts: Value| {
+            json!({ "oid": oid, "statusCheckRollup": { "contexts": { "nodes": contexts } } })
+        };
+        let o = parse_overview(&json!({
+            "defaultBranchRef": { "name": "trunk" },
+            "pullRequests": { "nodes": [
+                { "number": 7, "title": "Search", "url": "u7", "isDraft": true, "headRefName": "search",
+                  "headRefOid": "aaa", "baseRefName": "trunk", "isCrossRepository": false,
+                  "author": { "__typename": "User", "login": "lea" },
+                  "reviewRequests": { "totalCount": 0 },
+                  "latestOpinionatedReviews": { "nodes": [{ "state": "APPROVED" }, { "state": "DISMISSED" }] },
+                  "commits": { "nodes": [{ "commit": commit("aaa", json!([run("SUCCESS"), run("TIMED_OUT")])) }] } },
+                { "number": 9, "title": "Bump", "url": "u9", "isDraft": false, "headRefName": "bump",
+                  "headRefOid": "bbb", "baseRefName": "trunk", "isCrossRepository": true,
+                  "author": { "__typename": "Bot", "login": "dependabot" },
+                  "reviewRequests": { "totalCount": 2 },
+                  "latestOpinionatedReviews": { "nodes": [] },
+                  "commits": { "nodes": [{ "commit": { "oid": "bbb", "statusCheckRollup": null } }] } },
+                { "number": 10, "headRefOid": "ddd", "author": null },
+            ] },
+            "c0": commit("ccc", json!([{ "__typename": "StatusContext", "state": "EXPECTED", "targetUrl": null }])),
+            "c1": null,
+        }))
+        .unwrap();
+        assert_eq!(o.default_branch.as_deref(), Some("trunk"));
+        let search = &o.prs[0];
+        assert_eq!((search.number, search.head.as_str(), search.base.as_str()), (7, "search", "trunk"));
+        assert_eq!((search.draft, search.fork, search.review.as_str()), (true, false, "approved"));
+        let bump = &o.prs[1];
+        assert_eq!((bump.author.as_str(), bump.fork, bump.review.as_str()), ("dependabot[bot]", true, "waiting"));
+        // An account that was deleted, and a commit GitHub no longer has.
+        assert_eq!((o.prs[2].author.as_str(), o.checks.len()), ("", 3));
+        let state = |sha: &str| (o.checks[sha].state.as_str(), o.checks[sha].passed, o.checks[sha].failed);
+        assert_eq!(state("aaa"), ("failure", 1, 1));
+        assert_eq!(state("bbb"), ("none", 0, 0));
+        assert_eq!(state("ccc"), ("pending", 0, 0));
+        assert!(parse_overview(&Value::Null).is_none());
     }
 
     #[test]

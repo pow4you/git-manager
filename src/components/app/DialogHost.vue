@@ -16,6 +16,7 @@ import CompleteCloneDialog from "@/components/dialogs/completeClone/CompleteClon
 import ConfirmDialog from "@/components/dialogs/confirm/ConfirmDialog.vue";
 import CreatePrDialog from "@/components/dialogs/createPr/CreatePrDialog.vue";
 import DiscardDialog from "@/components/dialogs/discard/DiscardDialog.vue";
+import EditReleaseDialog from "@/components/dialogs/editRelease/EditReleaseDialog.vue";
 import FeedbackDialog from "@/components/dialogs/feedback/FeedbackDialog.vue";
 import HealthDialog from "@/components/dialogs/health/HealthDialog.vue";
 import MergeDialog from "@/components/dialogs/merge/MergeDialog.vue";
@@ -31,6 +32,7 @@ import ReleaseDialog from "@/components/dialogs/release/ReleaseDialog.vue";
 import ReshapeDialog from "@/components/dialogs/reshape/ReshapeDialog.vue";
 import ResplitDialog from "@/components/dialogs/resplit/ResplitDialog.vue";
 import ReviewSheet from "@/components/dialogs/review/ReviewSheet.vue";
+import RunCommandDialog from "@/components/dialogs/runCommand/RunCommandDialog.vue";
 import RunPipelineDialog from "@/components/dialogs/runPipeline/RunPipelineDialog.vue";
 import ScheduleDialog from "@/components/dialogs/schedule/ScheduleDialog.vue";
 import SetupDialog from "@/components/dialogs/setup/SetupDialog.vue";
@@ -47,6 +49,7 @@ const repos = useRepositoriesVM();
 
 const components: Record<DialogKind, Component> = {
   attachFiles: AttachFilesDialog,
+  editRelease: EditReleaseDialog,
   branch: BranchDialog,
   cleanup: CleanupDialog,
   clone: CloneDialog,
@@ -71,6 +74,7 @@ const components: Record<DialogKind, Component> = {
   reshape: ReshapeDialog,
   resplit: ResplitDialog,
   review: ReviewSheet,
+  runCommand: RunCommandDialog,
   runPipeline: RunPipelineDialog,
   schedule: ScheduleDialog,
   setup: SetupDialog,

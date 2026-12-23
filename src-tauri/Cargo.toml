@@ -44,6 +44,8 @@ tree-sitter-json = "0.24.8"
 tree-sitter-language-pack = "2.2"
 # Pygments' 600 lexers compiled to Rust, for files without a grammar yet.
 rubricator = { version = "0.7", features = ["all"] }
+# CODEOWNERS patterns, which are .gitignore ones (services/forge/owners.rs).
+ignore = "0.4"
 notify-rust = "4.19.0"
 notify = "9"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
@@ -66,3 +68,13 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# scripts/split-eval: quick to build again after a change to a rule, fast enough to read hundreds
+# of commits in about a minute.
+[profile.eval]
+inherits = "dev"
+opt-level = 1
+debug = false
+
+[profile.eval.package."*"]
+opt-level = 2

@@ -316,9 +316,8 @@ pub fn apply_hunks(old: &str, hunks: &[&Hunk]) -> String {
     s
 }
 
-/// Read a patch made with `-U0` against `old_rev` (a commit or tree, `None` for the index's
-/// base when there is no commit yet). New texts are rebuilt from the old ones and the hunks.
-pub fn read_patch(ctx: &RepoCtx, patch: &str, old_rev: &str) -> Result<Vec<FileChange>, String> {
+/// The files and hunks of a patch, without their texts.
+pub(crate) fn patch_files(patch: &str) -> Vec<FileChange> {
     let mut files: Vec<FileChange> = Vec::new();
     for chunk in chunks(patch) {
         let Some((path, old_path, status)) = chunk_paths(chunk) else {
@@ -336,6 +335,13 @@ pub fn read_patch(ctx: &RepoCtx, patch: &str, old_rev: &str) -> Result<Vec<FileC
             new_text: String::new(),
         });
     }
+    files
+}
+
+/// Read a patch made with `-U0` against `old_rev` (a commit or tree, `None` for the index's
+/// base when there is no commit yet). New texts are rebuilt from the old ones and the hunks.
+pub fn read_patch(ctx: &RepoCtx, patch: &str, old_rev: &str) -> Result<Vec<FileChange>, String> {
+    let mut files = patch_files(patch);
     let wanted: Vec<usize> = files
         .iter()
         .enumerate()

@@ -3,6 +3,7 @@
 // this, never the store.
 import { defineStore } from "pinia";
 import { computed } from "vue";
+import type { ReviewedPlan } from "@/gateway/changes";
 import type { DripSource, QueueItem, QueueOutcome, QueueState } from "@/gateway/queue";
 import { queueApi, queueEvents } from "@/gateway/queue";
 import { t } from "@/i18n";
@@ -114,9 +115,9 @@ export const useQueueVM = defineStore("queueVM", () => {
     queue.state = await queueApi.queueDrip(repoPath(), branch, dues);
   }
 
-  /** Commits what is staged now at `at`, with `message`. */
-  async function scheduleCommit(message: string, at: number) {
-    queue.state = await queueApi.queueCommit(repoPath(), message, at);
+  /** Puts the plan's commits on their branches at `at`. */
+  async function scheduleCommit(plan: ReviewedPlan, at: number) {
+    queue.state = await queueApi.queueCommit(repoPath(), plan, at);
   }
 
   return {

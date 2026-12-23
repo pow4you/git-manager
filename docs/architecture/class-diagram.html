@@ -1117,7 +1117,7 @@ class cloning {
 class authors {
   <<module>>
   file cache/author-logins
-  +logins(cache_dir, repo, rows) Map
+  +logins(cache_dir, repo, rows) Map~email, Author~
 }
 class profiles {
   <<module>>
@@ -1691,7 +1691,7 @@ const COMMANDS = {
  "Worktrees":"list_worktrees worktree_changes worktree_default_path add_worktree remove_worktree prune_worktrees",
  "Commit engine":"suggest_message commit_plan commit_plan_message commit_plan_stage commit_plan_apply suggest_branches",
  "Queue":"queue_list queue_push drip_source queue_drip queue_commit queue_cancel queue_run_now queue_clear_finished",
- "Forge":"forge_status cached_forge_status forge_sign_in forge_sign_in_again push_receipt branch_protected push_branch pr_draft create_pr fetch_request_head check_out_fork_request run_pipeline_again pipeline_choices create_workflow run_pipeline release_draft create_release publish_release delete_release_draft attach_release_files check_release_files cancel_release_upload delete_release_file author_logins forge_avatar add_forge_account",
+ "Forge":"forge_status cached_forge_status forge_sign_in forge_sign_in_again push_receipt branch_protected push_branch pr_draft create_pr ask_reviewers fetch_request_head check_out_fork_request run_pipeline_again pipeline_choices create_workflow run_pipeline release_draft create_release release_text edit_release publish_release delete_release_draft attach_release_files check_release_files cancel_release_upload delete_release_file author_logins forge_avatar add_forge_account",
  "New, clone, publish":"gitignore_templates create_repo remote_repos clone_repo cancel_clone remote_heads clone_folders set_clone_folders clone_state clone_size complete_clone publish_info publish_repo",
  "Profiles":"list_profiles save_profile delete_profile repo_identity use_profile",
  "Settings and platform":"get_settings save_settings set_title_bar_color detect_ides resolve_ide open_in_ide test_ide about_info update_status install_tool git_log git_call_history open_log_folder log_frontend take_crash_reports report_context send_feedback"

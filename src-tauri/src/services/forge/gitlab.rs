@@ -9,8 +9,11 @@ use serde_json::Value;
 
 use super::http::Client;
 use super::pipelines::Pipeline;
-use super::releases::{NewRelease, Release, ReleaseFile};
-use super::{Checks, ForgeRepo, NewAccount, NewRequest, Outcome, PullRequest, RemoteRepo, Tally};
+use super::releases::{EditRelease, NewRelease, Release, ReleaseFile, ReleaseText};
+use super::{
+    Checks, CreatedRepo, ForgeRepo, NewAccount, NewRepository, NewRequest, Outcome, PullRequest,
+    RemoteRepo, Tally,
+};
 
 /// `/projects/<encoded path>`.
 fn base(fr: &ForgeRepo) -> String {
@@ -66,6 +69,70 @@ pub(crate) fn review_state(
     let v = client.get(&format!("{}/merge_requests/{iid}/approvals", base(fr)))?;
     let approved = v["approved_by"].as_array().is_some_and(|a| !a.is_empty());
     Ok(approved.then(|| "approved".into()))
+}
+
+/// Ask people to review a merge request. Says who GitLab did not take: without a paid plan it
+/// keeps one reviewer.
+pub(crate) fn ask_reviewers(client: &Client, fr: &ForgeRepo, iid: u64, names: &[String]) -> Result<(), String> {
+    let mut ids = Vec::new();
+    for name in names {
+        let found = client.get(&format!("/users?username={}", encode(name)))?;
+        let id = found[0]["id"].as_u64().ok_or(format!("GitLab has no user {name}."))?;
+        ids.push(id);
+    }
+    let v = client.put(
+        &format!("{}/merge_requests/{iid}", base(fr)),
+        &serde_json::json!({ "reviewer_ids": ids }),
+    )?;
+    let taken = |name: &str| {
+        let list = v["reviewers"].as_array().into_iter().flatten();
+        list.filter_map(|r| r["username"].as_str()).any(|u| u.eq_ignore_ascii_case(name))
+    };
+    let left: Vec<&str> = names.iter().map(String::as_str).filter(|n| !taken(n)).collect();
+    if left.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("GitLab did not take {} as reviewer.", left.join(", ")))
+    }
+}
+
+/// Commits asked about in one query: gitlab.com refuses one with more than about 12.
+const AUTHORS_PER_QUERY: usize = 10;
+
+/// Who wrote the commits of `rows` (`[hash, email]`): each address with the username GitLab links
+/// it to, None when it knows none. Commits the project does not have are left out.
+pub(crate) fn authors(
+    client: &Client,
+    fr: &ForgeRepo,
+    rows: &[&[String; 2]],
+) -> Result<Vec<(String, Option<String>)>, String> {
+    let mut out = Vec::new();
+    for some in rows.chunks(AUTHORS_PER_QUERY) {
+        // The newest commit in the tree of a commit is that commit.
+        let asked: String = some
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r[0].bytes().all(|b| b.is_ascii_hexdigit()))
+            .map(|(i, r)| format!("c{i}: tree(ref: \"{}\") {{ lastCommit {{ author {{ username }} }} }}\n", r[0]))
+            .collect();
+        let query = format!("query($path: ID!) {{ project(fullPath: $path) {{ repository {{ {asked} }} }} }}");
+        let path = format!("{}/{}", fr.owner, fr.name);
+        let data = client.graphql(&query, serde_json::json!({ "path": path }))?;
+        out.extend(parse_authors(&data["project"]["repository"], some));
+    }
+    Ok(out)
+}
+
+/// The `repository` part of the [`authors`] answer for `rows`, one alias (`c0`, `c1`) each.
+pub fn parse_authors(repo: &Value, rows: &[&[String; 2]]) -> Vec<(String, Option<String>)> {
+    rows.iter()
+        .enumerate()
+        .filter_map(|(i, r)| {
+            let commit = &repo[format!("c{i}")]["lastCommit"];
+            let login = commit["author"]["username"].as_str().map(str::to_lowercase);
+            commit.is_object().then(|| (r[1].to_lowercase(), login))
+        })
+        .collect()
 }
 
 /// Recent pipelines on a branch.
@@ -263,6 +330,23 @@ pub(crate) fn create_release(
     Ok(parse_release(&v))
 }
 
+/// `/projects/<path>/releases/<tag>`.
+fn release_path(fr: &ForgeRepo, tag: &str) -> String {
+    format!("{}/releases/{}", base(fr), encode(tag))
+}
+
+/// A release's title and notes as they are now.
+pub(crate) fn release_text(client: &Client, fr: &ForgeRepo, tag: &str) -> Result<ReleaseText, String> {
+    let v = client.get(&release_path(fr, tag))?;
+    Ok(ReleaseText::new(parse_release(&v), v["description"].as_str()))
+}
+
+/// Change a release's title and notes.
+pub(crate) fn edit_release(client: &Client, fr: &ForgeRepo, e: &EditRelease, name: &str) -> Result<Release, String> {
+    let body = serde_json::json!({ "name": name, "description": e.notes });
+    Ok(parse_release(&client.put(&release_path(fr, &e.tag), &body)?))
+}
+
 /// The pipeline jobs and external statuses of one commit, as checks.
 pub(crate) fn checks(client: &Client, fr: &ForgeRepo, sha: &str) -> Result<Checks, String> {
     let list = client.get(&format!(
@@ -437,6 +521,35 @@ pub fn parse_repos(host: &str, list: &Value, account: &str) -> Vec<RemoteRepo> {
         .unwrap_or_default()
 }
 
+/// The full paths of the groups the account may make projects in (Developer role and up; a group
+/// can ask for more, which GitLab then says).
+pub(crate) fn groups(client: &Client) -> Result<Vec<String>, String> {
+    let v = client.get("/groups?min_access_level=30&order_by=path&per_page=100")?;
+    let list = v.as_array().into_iter().flatten();
+    Ok(list.filter_map(|g| g["full_path"].as_str().map(str::to_string)).collect())
+}
+
+/// Make an empty project, for the account itself or in one of its groups.
+pub(crate) fn create_repository(client: &Client, r: &NewRepository) -> Result<CreatedRepo, String> {
+    let mut body = serde_json::json!({
+        "name": r.name,
+        "path": r.name,
+        "description": r.description,
+        "visibility": if r.private { "private" } else { "public" },
+    });
+    if r.owner != r.login {
+        let group = client.get(&format!("/namespaces/{}", encode(r.owner)))?;
+        let id = group["id"].as_u64().ok_or(format!("GitLab did not say which group {} is.", r.owner))?;
+        body["namespace_id"] = id.into();
+    }
+    let v = client.post("/projects", &body)?;
+    let url = v["http_url_to_repo"].as_str().ok_or("GitLab did not return the new project's URL.")?;
+    Ok(CreatedRepo {
+        clone_url: url.to_string(),
+        web_url: v["web_url"].as_str().unwrap_or(url).to_string(),
+    })
+}
+
 /// A user's picture URL, from `/users?username=`; relative URLs get the host.
 pub(crate) fn avatar_url(client: &Client, login: &str) -> Option<String> {
     let v = client
@@ -470,6 +583,20 @@ mod tests {
         assert_eq!(names, ["app.tar.gz", "docs"]);
         assert_eq!(r.files[0].url, "https://x/-/releases/v1.2/downloads/app.tar.gz");
         assert_eq!((r.files[1].url.as_str(), r.files[1].size), ("https://docs.example", None));
+    }
+
+    #[test]
+    fn authors_come_with_their_commits() {
+        let rows = [["aa", "Kim@x.org"], ["bb", "bo@x.org"], ["cc", "gone@x.org"]].map(|r| r.map(String::from));
+        let repo = json!({
+            "c0": { "lastCommit": { "author": { "username": "Kim" } } },
+            "c1": { "lastCommit": { "author": null } },
+            "c2": { "lastCommit": null },
+        });
+        assert_eq!(
+            parse_authors(&repo, &rows.iter().collect::<Vec<_>>()),
+            [("kim@x.org".to_string(), Some("kim".to_string())), ("bo@x.org".to_string(), None)]
+        );
     }
 
     #[test]

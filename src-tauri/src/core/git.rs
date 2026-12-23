@@ -357,7 +357,7 @@ pub const CANCELLED: &str = "Stopped.";
 /// Stop git and the helpers it started (`git-remote-https`, `index-pack`), which hold its
 /// stderr open and would keep the progress reader waiting: the process group on Unix, the
 /// process tree on Windows.
-fn kill_tree(child: &mut std::process::Child) {
+pub(crate) fn kill_tree(child: &mut std::process::Child) {
     let pid = child.id().to_string();
     #[cfg(unix)]
     let _ = Command::new("kill").args(["-KILL", "--", &format!("-{pid}")]).status();
