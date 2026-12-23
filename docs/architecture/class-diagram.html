@@ -261,6 +261,13 @@ class reshape {
   +continue_op(repo) OperationState
   +abort_op(repo) OperationState
 }
+class recordings {
+  <<module>>
+  +resolved(repo) Vec~Resolved~
+  +undo(repo, path) OperationState
+  +list(repo) Vec~Recording~
+  +forget(repo, ids)
+}
 class OperationState {
   <<struct>>
   +kind : String
@@ -371,6 +378,7 @@ reshape ..> git
 reshape ..> undo : track
 reshape *-- Pending
 reshape ..> OperationState
+reshape ..> recordings
 reshape ..> Plan
 reshape ..> Step
 undo ..> reshape : state_dir, now, ensure_idle
@@ -860,6 +868,20 @@ class messages {
   <<module>>
   +message(changes, blocks) Suggestion
 }
+class absorb {
+  <<module>>
+  +plan(repo, allow) AbsorbPlan
+  +check(repo, head, groups, allow) Check
+  +apply(repo, head, groups, allow) String
+}
+class AbsorbPlan {
+  <<struct>>
+  +head : String
+  +commits : Vec~Target~
+  +units : Vec~Unit~
+  +targets : Vec~String~
+  +stopped : Option~Stopped~
+}
 class execute {
   <<module>>
   +apply(repo, commits, lanes, merge_back)
@@ -932,6 +954,9 @@ units ..> Changes
 Changes "1" *-- "many" Block
 Changes "1" *-- "many" Atom
 evidence ..> Edge
+absorb ..> AbsorbPlan
+absorb ..> evidence
+absorb ..> execute
 split ..> evidence
 placement ..> Lane
 placement ..> nesting
@@ -1684,12 +1709,12 @@ const COMMANDS = {
  "History and search":"load_graph commit_detail commit_file_diff search_commits graph_search list_files",
  "Commits":"commit_context move_commit copy_commit revert_commit check_commit_targets check_revert reset_to checkout_commit",
  "Changes":"working_status file_diff apply_lines stage_files unstage_files commit_receipt discard_preview discard_changes commit remove_lock",
- "Rewrite":"reshape_load reshape_apply check_reshape reshape_receipt patch_changes operation_state operation_continue operation_abort resplit_load resplit_preview resplit_create merge_preview merge_branch conflict_radar redate_load redate_apply",
+ "Rewrite":"reshape_load reshape_apply check_reshape reshape_receipt patch_changes operation_state operation_continue operation_abort undo_recorded list_recordings forget_recordings resplit_load resplit_preview resplit_create merge_preview merge_branch conflict_radar redate_load redate_apply",
  "Undo and archive":"undo_last redo_last archive_list archive_restore archive_forget",
  "Sync and stash":"fetch_all background_fetch watch_repo unwatch_repo pull_check pull pull_branch update_check divergence_story rebase_receipt check_rebase update_from stash_list stash_save stash_apply stash_drop stash_restore",
  "Tags":"remote_tags refresh_remote_tags tag_name_problem create_tag delete_tag push_tag push_all_tags delete_remote_tag",
  "Worktrees":"list_worktrees worktree_changes worktree_default_path add_worktree remove_worktree prune_worktrees",
- "Commit engine":"suggest_message commit_plan commit_plan_message commit_plan_stage commit_plan_apply suggest_branches",
+ "Commit engine":"suggest_message commit_plan commit_plan_message commit_plan_stage commit_plan_apply absorb_plan absorb_check absorb_apply suggest_branches",
  "Queue":"queue_list queue_push drip_source queue_drip queue_commit queue_cancel queue_run_now queue_clear_finished",
  "Forge":"forge_status cached_forge_status forge_sign_in forge_sign_in_again push_receipt branch_protected push_branch pr_draft create_pr ask_reviewers fetch_request_head check_out_fork_request run_pipeline_again pipeline_choices create_workflow run_pipeline release_draft create_release release_text edit_release publish_release delete_release_draft attach_release_files check_release_files cancel_release_upload delete_release_file author_logins forge_avatar add_forge_account",
  "New, clone, publish":"gitignore_templates create_repo remote_repos clone_repo cancel_clone remote_heads clone_folders set_clone_folders clone_state clone_size complete_clone publish_info publish_repo",
