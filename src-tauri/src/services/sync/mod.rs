@@ -21,7 +21,7 @@ use crate::services::rewrite::precheck::{self, StepConflict};
 use crate::services::rewrite::reshape::{finish_step, track_onto};
 use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
 use crate::services::rewrite::in_memory::merge_trees;
-use crate::services::undo::{self, RefChange};
+use crate::services::undo::{self, RefChange, timeline};
 
 /// How the checked-out branch relates to another branch (its upstream, or the default branch).
 #[derive(Serialize, Debug)]
@@ -378,7 +378,7 @@ pub fn stash_save(ctx: &RepoCtx, message: &str, untracked: bool) -> Result<Stash
     if !message.is_empty() {
         args.extend(["-m", message]);
     }
-    ctx.run(&args)?;
+    timeline::operation(ctx, "Stash changes", || ctx.run(&args))?;
     stash_list(ctx)?
         .into_iter()
         .next()
@@ -402,7 +402,8 @@ pub fn stash_apply(ctx: &RepoCtx, hash: &str, pop: bool) -> Result<String, Strin
     if pop {
         crate::services::undo::archive::keep_stash(ctx, &s.hash)?;
     }
-    let applied = ctx.run(&["stash", verb, &s.name]);
+    let label = format!("{} the stash \"{}\"", if pop { "Pop" } else { "Apply" }, s.message);
+    let applied = timeline::operation(ctx, &label, || ctx.run(&["stash", verb, &s.name]));
     if pop && applied.is_err() {
         crate::services::undo::archive::unkeep_stash(ctx, &s.hash);
     }
@@ -453,6 +454,7 @@ pub fn stash_restore(
         None => message.to_string(),
     };
     ctx.run(&["stash", "store", "-m", &subject, hash])?;
+    crate::services::undo::forget_discard(ctx, hash);
     Ok(format!("Restored the stash \"{message}\"."))
 }
 

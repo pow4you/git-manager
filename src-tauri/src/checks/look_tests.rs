@@ -175,11 +175,13 @@ fn reading_never_sets_off_a_look() {
             quiet(&events);
         }
         args["repo"] = json!(repo);
-        let refs = r.git(&["for-each-ref"]);
+        // The timeline notes the uncommitted changes meanwhile, under refs of its own.
+        let list = || r.git(&["for-each-ref", "--exclude=refs/git-manager/timeline"]);
+        let refs = list();
         if let Err(e) = invoke(&app, cmd, args) {
             panic!("{cmd}: {e}");
         }
-        assert_eq!(r.git(&["for-each-ref"]), refs, "{cmd} moved a ref");
+        assert_eq!(list(), refs, "{cmd} moved a ref");
     }
     let told = events.recv_timeout(QUIET);
     assert!(told.is_err(), "a read set off a look: {told:?}");
@@ -242,6 +244,13 @@ fn what_happens_during_a_look_is_told_once_after_it() {
     let first = look::now(&ctx);
     let told = events.recv_timeout(Duration::from_secs(20)).unwrap();
     assert_eq!(told.looked, first);
+    // The timeline notes where the repository starts, in the write lane.
+    let end = std::time::Instant::now() + Duration::from_secs(20);
+    let noted = || r.dir.join(".git/git-manager/timeline.json").exists() && ctx.try_write_lane().is_some();
+    while !noted() {
+        assert!(std::time::Instant::now() < end, "the first look is noted");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 
     // Git hangs while the first look asks it, and five actions end meanwhile.
     git.stuck.store(true, Ordering::Relaxed);

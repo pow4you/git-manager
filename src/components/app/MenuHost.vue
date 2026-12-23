@@ -13,6 +13,7 @@ const menu = useMenuStore();
     :y="menu.current.y"
     :title="menu.current.title"
     :items="menu.current.items"
+    :narrow="menu.current.narrow"
     @close="menu.close"
   />
 </template>

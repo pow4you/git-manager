@@ -17,6 +17,7 @@ import {
   GitCommitHorizontal,
   GitGraph,
   HeartPulse,
+  History,
   MessageCircleMore,
   PanelRight,
   Radar,
@@ -163,6 +164,7 @@ export function appActions(): AppAction[] {
     });
   out.push(
     { id: "cleanup", icon: BrushCleaning, label: t("menus.app.cleanup"), run: () => dialogs.open("cleanup") },
+    { id: "timeline", icon: History, label: t("menus.app.timeline"), run: () => dialogs.open("timeline") },
     { id: "health", icon: HeartPulse, label: t("menus.app.health"), run: () => dialogs.open("health") },
     {
       id: "openInIde",

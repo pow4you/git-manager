@@ -10,6 +10,8 @@ export interface OpenMenu {
   y: number;
   title: string;
   items: MenuEntry[];
+  /** As narrow as its labels allow, for a menu of a few short ones. */
+  narrow?: boolean;
 }
 
 /** The one context menu that can be open, wherever it was opened from. */
@@ -21,9 +23,9 @@ export const useMenuStore = defineStore("menu", () => {
   /** Counts menu requests, so a slow one does not open after a newer one. */
   const token = newest();
 
-  function open(x: number, y: number, title: string, items: MenuEntry[]) {
+  function open(x: number, y: number, title: string, items: MenuEntry[], narrow = false) {
     token.drop();
-    current.value = { x, y, title, items };
+    current.value = { x, y, title, items, narrow };
   }
 
   /** Opens a menu whose items have to be loaded first; nothing opens if another was asked for meanwhile. */

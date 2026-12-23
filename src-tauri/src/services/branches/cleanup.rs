@@ -138,7 +138,8 @@ fn delete_one(ctx: &RepoCtx, info: &BranchInfo, t: &Target) -> Result<String, St
                 return Err("Not merged into the default branch or its parent branch; not deleting".into());
             }
             let _lane = ctx.write_lane();
-            ctx.run(&["branch", "-D", &t.branch])?;
+            let label = format!("Delete branch {}", t.branch);
+            crate::services::undo::timeline::operation(ctx, &label, || ctx.run(&["branch", "-D", &t.branch]))?;
             let _ = crate::services::undo::archive::keep_branch(ctx, &t.branch, &t.hash, None);
             Ok(format!(
                 "Deleted {} (was {})",

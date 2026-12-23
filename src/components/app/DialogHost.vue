@@ -39,6 +39,7 @@ import SetupDialog from "@/components/dialogs/setup/SetupDialog.vue";
 import StashDialog from "@/components/dialogs/stash/StashDialog.vue";
 import SyncDialog from "@/components/dialogs/sync/SyncDialog.vue";
 import TagDialog from "@/components/dialogs/tag/TagDialog.vue";
+import TimelineDialog from "@/components/dialogs/timeline/TimelineDialog.vue";
 import WorktreeDialog from "@/components/dialogs/worktree/WorktreeDialog.vue";
 import { useBranchesVM } from "@/viewmodels/branches";
 
@@ -80,6 +81,7 @@ const components: Record<DialogKind, Component> = {
   stash: StashDialog,
   sync: SyncDialog,
   tag: TagDialog,
+  timeline: TimelineDialog,
   worktree: WorktreeDialog,
 };
 

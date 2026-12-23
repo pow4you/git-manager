@@ -6,6 +6,9 @@
 //! questions it saves. Loose refs count by name, size and time of writing, so a repository with
 //! thousands of them needs a directory listing and not thousands of reads.
 //!
+//! The timeline's own refs are left out: nothing the window saves depends on them, and noting a
+//! change must not look like the next one.
+//!
 //! What it does not see: files that a config file includes, and the system-wide config. For
 //! those the fingerprint also changes once a day.
 
@@ -81,6 +84,9 @@ fn listing(dir: &Path, h: &mut DefaultHasher) {
     for e in entries {
         let name = e.file_name();
         if e.file_type().is_ok_and(|t| t.is_dir()) {
+            if name == "timeline" && dir.ends_with("refs/git-manager") {
+                continue;
+            }
             (&name, "folder").hash(h);
             listing(&e.path(), h);
             "end".hash(h);

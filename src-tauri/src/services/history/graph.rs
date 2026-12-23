@@ -7,6 +7,7 @@
 
 mod saved_walk;
 pub mod scope;
+pub mod then;
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};

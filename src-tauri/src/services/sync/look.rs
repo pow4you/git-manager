@@ -28,6 +28,7 @@ use crate::services::branches::BRANCHES;
 use crate::services::changes::STATUS;
 use crate::services::history::graph::GRAPH;
 use crate::services::rewrite::reshape::OPERATION;
+use crate::services::undo::timeline::recorder as timeline;
 
 /// The version of the true answer, by domain (see [`crate::core::saved`]). 0 when git could not
 /// say or the answer was not saved: asking for it tells.
@@ -95,6 +96,8 @@ struct Due {
     refs: bool,
     /// Files, the index or an operation in progress.
     files: bool,
+    /// Because of something the app did.
+    app: bool,
 }
 
 /// Follow what the app does to the open repository, and call `tell` after every look.
@@ -129,6 +132,7 @@ fn touched(ctx: &RepoCtx, what: Touched) {
             everything: what == Touched::Changed,
             refs: what == Touched::Synced,
             files: false,
+            app: true,
         },
     );
 }
@@ -142,6 +146,7 @@ fn outside(ctx: &RepoCtx, change: &Change) {
             everything: false,
             refs: change.refs,
             files: change.refs || change.worktree,
+            app: false,
         },
     );
 }
@@ -184,6 +189,7 @@ fn ask(ctx: &RepoCtx, due: Due) -> u64 {
     state.due.everything |= due.everything;
     state.due.refs |= due.refs;
     state.due.files |= due.files;
+    state.due.app |= due.app;
     state.asked += 1;
     if !state.running {
         state.running = true;
@@ -212,6 +218,7 @@ impl Look {
     /// Look until nothing is asked for any more, then tell the window.
     fn run(&self, ctx: &RepoCtx) {
         let mut news = Versions::new();
+        let mut app = false;
         let look = loop {
             let (number, due, last) = {
                 let mut state = lock(&self.state);
@@ -226,6 +233,7 @@ impl Look {
                 (false, false) => Versions::new(),
             };
             news.extend(&found);
+            app |= due.app;
             let mut state = lock(&self.state);
             if everything {
                 state.refs = refs;
@@ -251,6 +259,7 @@ impl Look {
                 },
             });
         }
+        timeline::looked(ctx, app);
     }
 }
 
