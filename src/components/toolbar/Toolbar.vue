@@ -19,7 +19,7 @@ import { useAppVM } from "@/viewmodels/app";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
-import { openRepoOpenInMenu } from "@/menus";
+import { openRepoOpenInMenu, openUndoMenu } from "@/menus";
 
 const dialogs = useDialogsStore();
 const forge = useForgeVM();
@@ -106,6 +106,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       :disabled="rewrite.busy"
       :title="t('toolbar.undoTitle', { what: undoVM.undoWhat })"
       @click="undoVM.undo"
+      @contextmenu.prevent.stop="openUndoMenu($event.clientX, $event.clientY)"
     />
     <ToolbarButton
       v-if="undoVM.redoWhat"
@@ -115,6 +116,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       :disabled="rewrite.busy"
       :title="t('toolbar.redoTitle', { what: undoVM.redoWhat })"
       @click="undoVM.redo"
+      @contextmenu.prevent.stop="openUndoMenu($event.clientX, $event.clientY)"
     />
     <ToolbarButton
       :icon="ShuffleIcon"
