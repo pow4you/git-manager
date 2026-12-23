@@ -66,6 +66,12 @@
     "newWorktree": "New worktree",
     "newWorktreeHint": "Check {branch} out in another folder",
     "newWorktreeTakenHint": "{branch} is checked out already; the folder gets a new branch from it",
+    "syncStack": "Sync its stack",
+    "syncStackHint": "Rebase this branch and the ones it stacks with onto the updated default branch",
+    "checkStack": "Check its stack",
+    "checkStackHint": "Run your test command on every commit of the stack",
+    "stackRequests": "Stacked {request}s",
+    "stackRequestsHint": "One {request} per branch, each into the branch below",
     "radarHint": "Compare this branch with others that change the same files; nothing is merged"
   },
   "commit": {
@@ -129,7 +135,9 @@
     "newWorktree": "New worktree here",
     "newWorktreeHint": "Check this commit out in another folder",
     "runCommand": "Run a command here",
-    "runCommandHint": "Test or build this commit in a folder of its own"
+    "runCommandHint": "Test or build this commit in a folder of its own",
+    "bisect": "Find the first bad commit since",
+    "bisectHint": "Use this commit as the good one and search from here to the checked-out branch"
   },
   "drop": {
     "moveTo": "Move to {target}",
@@ -195,7 +203,11 @@
     "closeGitLog": "Close the git log",
     "gitLogHint": "The git commands this app ran, with their output",
     "discard": "Discard all changes",
-    "radar": "Predict conflicts with other branches"
+    "radar": "Predict conflicts with other branches",
+    "syncStack": "Sync the stack of this branch",
+    "checkStack": "Check the stack of this branch",
+    "bisect": "Find the first bad commit",
+    "noStack": "Check out a branch of a stack first"
   },
   "common": {
     "short": "Short",

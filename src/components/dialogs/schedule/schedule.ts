@@ -51,6 +51,10 @@ function create(request: DialogRequest<"schedule">) {
   const unit = ref<"minutes" | "hours">("hours");
   const dailyAt = ref("10:00");
   const skipWeekends = ref(true);
+  /** Commits that failed their check stop the drip-feed, unless this is ticked. */
+  const failing = computed(() => source.value?.failing ?? []);
+  const failed = (hash: string) => failing.value.some((c) => c.hash === hash);
+  const allowFailing = ref(false);
 
   onMounted(async () => {
     if (mode !== "drip") return;
@@ -90,7 +94,7 @@ function create(request: DialogRequest<"schedule">) {
       !busy.value &&
       startSecs.value !== null &&
       !tooEarly.value &&
-      (mode !== "drip" || dues.value.length > 0) &&
+      (mode !== "drip" || (dues.value.length > 0 && (!failing.value.length || allowFailing.value))) &&
       (mode !== "commit" || commits.length > 0),
   );
 
@@ -103,7 +107,7 @@ function create(request: DialogRequest<"schedule">) {
         await queueVM.schedulePush(branch, at);
         text = t("dialogs.schedule.queuedPush", { branch, when: formatWhen(at) });
       } else if (mode === "drip") {
-        await queueVM.scheduleDrip(branch, dues.value);
+        await queueVM.scheduleDrip(branch, dues.value, allowFailing.value);
         text = t("dialogs.schedule.queuedDrip", { branch, when: formatWhen(dues.value[0]) }, dues.value.length);
       } else {
         if (request.mode === "commit") {
@@ -138,6 +142,9 @@ function create(request: DialogRequest<"schedule">) {
     unit,
     dailyAt,
     skipWeekends,
+    failing,
+    failed,
+    allowFailing,
     dues,
     canQueue,
     close,

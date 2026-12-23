@@ -7,7 +7,9 @@ import type { DialogKind } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import AttachFilesDialog from "@/components/dialogs/attachFiles/AttachFilesDialog.vue";
+import BisectDialog from "@/components/dialogs/bisect/BisectDialog.vue";
 import BranchDialog from "@/components/dialogs/branch/BranchDialog.vue";
+import CheckStackDialog from "@/components/dialogs/checkStack/CheckStackDialog.vue";
 import CleanupDialog from "@/components/dialogs/cleanup/CleanupDialog.vue";
 import CloneDialog from "@/components/dialogs/clone/CloneDialog.vue";
 import CommitCheckDialog from "@/components/dialogs/commitCheck/CommitCheckDialog.vue";
@@ -36,8 +38,10 @@ import RunCommandDialog from "@/components/dialogs/runCommand/RunCommandDialog.v
 import RunPipelineDialog from "@/components/dialogs/runPipeline/RunPipelineDialog.vue";
 import ScheduleDialog from "@/components/dialogs/schedule/ScheduleDialog.vue";
 import SetupDialog from "@/components/dialogs/setup/SetupDialog.vue";
+import StackRequestsDialog from "@/components/dialogs/stackRequests/StackRequestsDialog.vue";
 import StashDialog from "@/components/dialogs/stash/StashDialog.vue";
 import SyncDialog from "@/components/dialogs/sync/SyncDialog.vue";
+import SyncStackDialog from "@/components/dialogs/syncStack/SyncStackDialog.vue";
 import TagDialog from "@/components/dialogs/tag/TagDialog.vue";
 import TimelineDialog from "@/components/dialogs/timeline/TimelineDialog.vue";
 import WorktreeDialog from "@/components/dialogs/worktree/WorktreeDialog.vue";
@@ -50,7 +54,9 @@ const repos = useRepositoriesVM();
 const components: Record<DialogKind, Component> = {
   attachFiles: AttachFilesDialog,
   editRelease: EditReleaseDialog,
+  bisect: BisectDialog,
   branch: BranchDialog,
+  checkStack: CheckStackDialog,
   cleanup: CleanupDialog,
   clone: CloneDialog,
   completeClone: CompleteCloneDialog,
@@ -78,8 +84,10 @@ const components: Record<DialogKind, Component> = {
   runPipeline: RunPipelineDialog,
   schedule: ScheduleDialog,
   setup: SetupDialog,
+  stackRequests: StackRequestsDialog,
   stash: StashDialog,
   sync: SyncDialog,
+  syncStack: SyncStackDialog,
   tag: TagDialog,
   timeline: TimelineDialog,
   worktree: WorktreeDialog,

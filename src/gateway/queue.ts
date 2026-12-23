@@ -43,13 +43,17 @@ export interface DripSource {
   branch: string;
   remote: string;
   commits: { hash: string; subject: string; time: number }[];
+  /** Those that failed their check; a merge can bring in one that is not in `commits`. */
+  failing: { hash: string; subject: string; time: number }[];
 }
 
 export const queueApi = {
   queueList: () => invoke<QueueState>("queue_list"),
   queuePush: (repo: string, branch: string, due: number) => invoke<QueueState>("queue_push", { repo, branch, due }),
   dripSource: (repo: string, branch: string) => invoke<DripSource>("drip_source", { repo, branch }),
-  queueDrip: (repo: string, branch: string, dues: number[]) => invoke<QueueState>("queue_drip", { repo, branch, dues }),
+  /** `allowFailing`: push also past a commit that failed its check. */
+  queueDrip: (repo: string, branch: string, dues: number[], allowFailing: boolean) =>
+    invoke<QueueState>("queue_drip", { repo, branch, dues, allowFailing }),
   /** Writes the plan's commits now and puts them on their branches at `due`. */
   queueCommit: (repo: string, plan: ReviewedPlan, due: number) => invoke<QueueState>("queue_commit", { repo, ...plan, due }),
   queueCancel: (id: string, rest: boolean) => invoke<QueueState>("queue_cancel", { id, rest }),

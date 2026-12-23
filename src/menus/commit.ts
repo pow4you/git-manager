@@ -197,6 +197,12 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
       run: () => dialogs.open("runCommand", { hash: row.hash, label: short }),
     },
     {
+      icon: ICONS.bisect,
+      label: t("menus.commit.bisect"),
+      hint: t("menus.commit.bisectHint"),
+      run: () => dialogs.open("bisect", { good: short }),
+    },
+    {
       icon: ICONS.move,
       label: t("menus.commit.moveToBranch"),
       hint: t("menus.commit.moveHint"),

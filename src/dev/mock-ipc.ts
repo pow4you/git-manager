@@ -67,6 +67,28 @@ function mixedCommits(): Row[] {
 /** Their subjects as a list, newest first, as a request's text and release notes have it. */
 const mixedList = () => mixedCommits().reverse().map((c) => `- ${c.subject}`).join("\n");
 
+/** What commands said about commits in the demo, by hash. */
+const commandChecks: Record<string, unknown> = {};
+
+/** Bisects the mainline from the first commit to the newest: halves what is left. */
+function mockBisect(marks: { good: string[]; bad: string; skipped: string[] }) {
+  const line: Row[] = [];
+  const byHash = new Map(fixture.graph.rows.map((r) => [r.hash, r]));
+  for (let row = byHash.get(fixture.branches.headHash as string); row; row = byHash.get(row.parents[0])) line.unshift(row);
+  const at = (name: string) => line.findIndex((r) => r.hash.startsWith(name));
+  const good = Math.max(0, ...marks.good.map(at));
+  const bad = marks.bad === "HEAD" ? line.length - 1 : at(marks.bad);
+  if (bad <= good) throw "The good commit is not before the bad one.";
+  const left = line.slice(good + 1, bad);
+  const open = left.filter((r) => !marks.skipped.includes(r.hash));
+  const named = (r: Row | undefined) => (r ? { hash: r.hash, subject: r.subject } : null);
+  return {
+    good: marks.good.map((g) => line[at(g)]?.hash ?? line[0].hash), bad: line[bad].hash, skipped: marks.skipped,
+    next: named(open[Math.floor(open.length / 2)]), left: left.length + 1, steps: Math.ceil(Math.log2(left.length + 1)),
+    found: left.length ? null : named(line[bad]), suspects: open.length || !left.length ? [] : [...left, line[bad]].map(named),
+  };
+}
+
 // The fixture was recorded before line counts existed; derive them here so the trees show counts.
 type Section = { hunks: { lines: { kind: string }[] }[]; binary: boolean };
 function countSection(sec: Section | undefined) {
@@ -304,6 +326,21 @@ export function installMockIpc() {
     ? { remote: "origin", shallowSince: "2025-03-02", filter: "blob:none", singleBranch: "main", folders: ["docs", "src"] }
     : { remote: "origin", shallowSince: null, filter: null, singleBranch: null, folders: null };
   let mockCancel = false;
+  /** Runs a pretend command on a commit; one with "fail" fails on the second commit of the demo's stack. */
+  async function mockCheck(hash: string, command: string, fails: boolean) {
+    await emit("commit-check", { type: "started", hash });
+    let output = "";
+    for (const line of [`> ${command}`, " RUN  v4.0.0", " ✓ case 1", " ✓ case 2", fails ? " ✗ case 3: expected 2, got 1" : " 3 passed"]) {
+      if (mockCancel) throw "Stopped.";
+      output += `${line}\n`;
+      await emit("commit-check", { type: "printed", hash, text: `${line}\n` });
+      await sleep(150);
+    }
+    const check = { hash, state: fails ? "failed" : "passed", command, code: fails ? 1 : 0, seconds: 0.8, at: Math.floor(Date.now() / 1000), output, cached: false };
+    commandChecks[hash] = check;
+    await emit("commit-check", { type: "done", check });
+    return check;
+  }
   // `?gitlab` in the address shows the demo repository as a GitLab project.
   const gitlab = new URLSearchParams(location.search).has("gitlab");
   const forgeHost = gitlab ? "gitlab.com" : "github.com";
@@ -679,6 +716,78 @@ export function installMockIpc() {
           }
         return { passed: !fails, code: fails ? 1 : 0, seconds: files.length * 1.4, output, failed: fails && files[0] ? files : [], covered: files[0] ? files.length : 0 };
       }
+      case "check_commits": {
+        console.info(cmd, a);
+        mockCancel = false;
+        const command = String(a.command);
+        const done = [];
+        for (const [i, hash] of (a.commits as string[]).entries()) done.push(await mockCheck(hash, command, i === 1 && command.includes("fail")));
+        return done;
+      }
+      case "bisect_step":
+        return mockBisect(a.marks as Parameters<typeof mockBisect>[0]);
+      case "bisect_run": {
+        console.info(cmd, a);
+        mockCancel = false;
+        let step = mockBisect(a.marks as Parameters<typeof mockBisect>[0]);
+        while (step.next) {
+          const { hash } = step.next;
+          const { state } = await mockCheck(hash, String(a.command), hash === fixture.branches.headHash || step.left < 5);
+          step = mockBisect(state === "failed" ? { ...step, bad: hash } : { ...step, good: [...step.good, hash] });
+        }
+        return step;
+      }
+      case "bisect_files":
+        return "C:/demo/runs/work";
+      case "stack_fits": {
+        const fit = (branch: string, state: string, more = {}) => ({ branch, base: "main", state, subject: "", files: [], below: null, ...more });
+        return [
+          fit("mixed", "conflicts", { subject: "Helper plus footer fix", files: ["src/footer.css", "src/helper.ts"] }),
+          fit("feat/search", "landed"),
+          fit("feat/ui/underline", "clean"),
+          fit("feat/ui/flag", "waits", { below: "mixed" }),
+        ];
+      }
+      case "stack_commits":
+        return mixedCommits().map((c, i) => ({ hash: c.hash, subject: c.subject, branch: i ? "mixed" : "search-box" }));
+      case "stack_checks": {
+        const some = mixedCommits().some((c) => commandChecks[c.hash]);
+        return { checks: { ...commandChecks }, untested: some ? mixedCommits().map((c) => c.hash).filter((h) => !commandChecks[h]) : [] };
+      }
+      case "sync_stack_preview": {
+        await sleep(400);
+        const plan = (branch: string, onto: string, what: string, more = {}) => ({
+          branch, onto, plan: what, receipt: null, subject: "", because: [], below: null, checkedOut: false, push: null, request: null, requestBase: null, ...more,
+        });
+        const commits = mixedCommits().map((c) => ({ hash: c.hash, subject: c.subject, fate: "rewritten" }));
+        const receipt = { branch: "mixed", onto: fixture.branches.headHash, ontoSubject: "Add project search", kept: 0, commits, pushed: 3, leftBehind: ["v0.2.0"] };
+        return {
+          base: "main", onto: "origin/main", pulled: 2, baseDiverged: false, basis: "demo", offline: null,
+          branches: [
+            plan("search-box", "main", "landed"),
+            plan("mixed", "main", "rebased", { receipt, checkedOut: true, push: "origin/mixed", request: 12, requestBase: "main" }),
+            plan("footer-links", "mixed", "conflicts", { subject: "Move the footer links", because: ["src/footer.css", "src/links.ts"] }),
+            plan("footer-icons", "footer-links", "waits", { below: "footer-links" }),
+          ],
+        };
+      }
+      case "sync_stack":
+        console.info(cmd, a);
+        await sleep(500);
+        return { message: "Synced the stack: rebased mixed, archived search-box.", problems: [] };
+      case "stack_requests":
+        await sleep(300);
+        return {
+          kind: "github", problem: null,
+          requests: [
+            { branch: "search-box", base: "main", number: 11, url: "https://github.com/demo/work/pull/11", baseNow: null, title: "Search box using helper", body: "", commits: 1, push: false },
+            { branch: "mixed", base: "search-box", number: null, url: null, baseNow: null, title: "Underline tweak", body: mixedList(), commits: 2, push: true },
+          ],
+        };
+      case "open_stack_requests":
+        console.info(cmd, a);
+        await sleep(500);
+        return { message: "Opened #12 into search-box.", problems: [] };
       case "stop_run":
         mockCancel = true;
         return null;
@@ -1106,6 +1215,7 @@ export function installMockIpc() {
           branch: a.branch,
           remote: "origin",
           commits: mixedCommits().map((c) => ({ hash: c.hash, subject: c.subject, time: c.time })),
+          failing: mixedCommits().filter((c) => (commandChecks[c.hash] as { state?: string })?.state === "failed").map((c) => ({ hash: c.hash, subject: c.subject, time: c.time })),
         };
       case "queue_drip": {
         const dues = a.dues as number[];

@@ -15,6 +15,7 @@ import ChecksDot from "../branch/ChecksDot.vue";
 import HiddenTag from "../branch/HiddenTag.vue";
 import PrBadge from "../branch/PrBadge.vue";
 import PromoteButton from "../branch/PromoteButton.vue";
+import StackMark from "../branch/StackMark.vue";
 import StatusTag from "../branch/StatusTag.vue";
 import WorktreeTag from "../branch/WorktreeTag.vue";
 import UpstreamCount from "@/components/ui/UpstreamCount.vue";
@@ -111,6 +112,7 @@ const title = computed(() => {
     <ChecksDot :branch="b" />
     <UpstreamCount v-if="b.ahead" direction="ahead" :count="b.ahead" />
     <UpstreamCount v-if="b.behind" direction="behind" :count="b.behind" />
+    <StackMark :branch="b" />
     <WorktreeTag :branch="b" />
     <StatusTag :branch="b" />
   </SidebarRow>

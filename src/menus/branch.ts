@@ -15,6 +15,7 @@ import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 import { useHistoryVM } from "@/viewmodels/history";
 import { useBranchesVM } from "@/viewmodels/branches";
+import { useStacksVM } from "@/viewmodels/stacks";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 import { useAppVM } from "@/viewmodels/app";
@@ -158,6 +159,21 @@ export function branchItems(b: Branch): MenuEntry[] {
         command: t("menus.branch.updateFromCmd", { base }),
         run: () => void useSyncVM().updateFrom(base),
       });
+    if (useStacksVM().inStack(name))
+      sync.push(
+        {
+          icon: ICONS.syncStack,
+          label: t("menus.branch.syncStack"),
+          hint: t("menus.branch.syncStackHint"),
+          run: () => dialogs.open("syncStack", { branch: name }),
+        },
+        {
+          icon: ICONS.checkStack,
+          label: t("menus.branch.checkStack"),
+          hint: t("menus.branch.checkStackHint"),
+          run: () => dialogs.open("checkStack", { branch: name }),
+        },
+      );
     if (gh && unpushed)
       sync.push({
         icon: ICONS.push,
@@ -262,6 +278,15 @@ export function branchItems(b: Branch): MenuEntry[] {
             ? `POST /projects/${encodeURIComponent(`${gh.owner}/${gh.name}`)}/merge_requests`
             : `POST /repos/${gh.owner}/${gh.name}/pulls`,
         run: () => dialogs.open("createPr", { branch: name }),
+      });
+
+    const carries = Object.values(info.parents ?? {}).includes(name);
+    if (gh && useStacksVM().inStack(name) && (carries || (parent && useStacksVM().inStack(parent))))
+      onForge.push({
+        icon: ICONS.pullRequest,
+        label: t("menus.branch.stackRequests", { ...forge.words }),
+        hint: t("menus.branch.stackRequestsHint", { ...forge.words }),
+        run: () => dialogs.open("stackRequests", { branch: name }),
       });
 
     del.push(

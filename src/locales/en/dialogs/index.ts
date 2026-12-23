@@ -1,6 +1,8 @@
 // Messages of the dialogs, one file per dialog.
 import attachFiles from "./attachFiles.json";
+import bisect from "./bisect.json";
 import branch from "./branch.json";
+import checkStack from "./checkStack.json";
 import cleanup from "./cleanup.json";
 import clone from "./clone.json";
 import completeClone from "./completeClone.json";
@@ -32,10 +34,12 @@ import schedule from "./schedule.json";
 import setup from "./setup.json";
 import shared from "./shared.json";
 import spread from "./spread.json";
+import stackRequests from "./stackRequests.json";
 import stash from "./stash.json";
 import sync from "./sync.json";
+import syncStack from "./syncStack.json";
 import tag from "./tag.json";
 import timeline from "./timeline.json";
 import worktree from "./worktree.json";
 
-export default { attachFiles, branch, cleanup, clone, completeClone, commitCheck, commitTarget, createPr, discard, editRelease, feedback, health, merge, newRepo, newWorkflow, outgoing, parent, patches, publish, push, radar, receipt, redate, release, reshape, resplit, review, runCommand, runPipeline, schedule, setup, shared, spread, stash, sync, tag, timeline, worktree };
+export default { attachFiles, bisect, branch, checkStack, cleanup, clone, completeClone, commitCheck, commitTarget, createPr, discard, editRelease, feedback, health, merge, newRepo, newWorkflow, outgoing, parent, patches, publish, push, radar, receipt, redate, release, reshape, resplit, review, runCommand, runPipeline, schedule, setup, shared, spread, stackRequests, stash, sync, syncStack, tag, timeline, worktree };
