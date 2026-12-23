@@ -30,11 +30,38 @@ struct Seen {
     changed: Option<Instant>,
     /// When the last snapshot was made.
     made: Option<Instant>,
+    /// The window hears next of something the app did.
+    app: bool,
 }
 
 impl Recorder {
     fn all(&self) -> MutexGuard<'_, HashMap<PathBuf, Seen>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The window is about to hear of a look, and [`looked`] follows: it may ask about what moved before
+/// that is noted.
+pub fn looking(ctx: &RepoCtx, app: bool) {
+    ctx.shared::<Recorder>().all().entry(ctx.path().to_path_buf()).or_default().app = app;
+}
+
+/// Note the refs that moved since the last point now, for an answer that depends on it. Nothing
+/// happens while an operation runs.
+pub fn catch_up(ctx: &RepoCtx) {
+    let refs = fingerprint(ctx);
+    let (known, app) = {
+        let recorder = ctx.shared::<Recorder>();
+        let mut all = recorder.all();
+        let seen = all.entry(ctx.path().to_path_buf()).or_default();
+        (seen.refs, seen.app)
+    };
+    if refs.is_none() || refs == known {
+        return;
+    }
+    if let Some(_lane) = ctx.try_write_lane() {
+        report(record(ctx, Why::Seen { app }));
+        ctx.shared::<Recorder>().all().entry(ctx.path().to_path_buf()).or_default().refs = refs;
     }
 }
 

@@ -249,6 +249,7 @@ impl Look {
         if news.is_empty() {
             return;
         }
+        timeline::looking(ctx, app);
         let tell = lock(&ctx.shared::<Looks>().tell).clone();
         if let Some(tell) = tell {
             tell(StateChanged {

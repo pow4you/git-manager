@@ -12,3 +12,4 @@ pub mod receipt;
 pub mod redate;
 pub mod reshape;
 pub mod resplit;
+pub mod restore_version;

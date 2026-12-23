@@ -4,7 +4,7 @@ The app's two SQLite databases.
 
 | Database | Where | What is in it |
 |---|---|---|
-| `app.db` | config folder | What you made: settings, repositories, profiles, the queue. |
+| `app.db` | config folder | What you made: settings, repositories, profiles, the queue, the versions of your changes. |
 | `cache.db` | cache folder | Copies of what git, GitHub, GitLab and the remotes said. Deleting it only makes the next start slower. |
 
 | File | What it does |

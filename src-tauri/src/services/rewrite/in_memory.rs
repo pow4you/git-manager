@@ -97,6 +97,11 @@ pub(crate) fn reparent(ctx: &RepoCtx, hash: &str, parent: Option<&str>, dates: D
     c.write(ctx, &c.tree, parent.as_slice(), dates)
 }
 
+/// `hash` with other files and another parent.
+pub(crate) fn on_tree(ctx: &RepoCtx, hash: &str, tree: &str, parent: &str) -> Result<String, String> {
+    CommitData::read(ctx, hash)?.write(ctx, tree, &[parent], Dates::Copied)
+}
+
 /// Merge `theirs` into `ours` in memory (with `base` as merge base if given). Returns the
 /// resulting tree, or the conflicting files.
 pub(crate) fn merge_trees(

@@ -30,7 +30,7 @@ const BUSY: Duration = Duration::from_secs(5);
 const READERS: usize = 4;
 
 /// The tables of `app.db`, one file per version.
-const APP: &[&str] = &[include_str!("app/001_first.sql")];
+const APP: &[&str] = &[include_str!("app/001_first.sql"), include_str!("app/002_changes.sql")];
 /// The tables of `cache.db`, one file per version.
 const CACHE: &[&str] = &[
     include_str!("cache/001_first.sql"),
@@ -124,6 +124,11 @@ impl Db {
     /// `app.db` in the config dir `dir`.
     pub fn app(dir: &Path) -> Self {
         Self::new(Some(dir.join("app.db")), APP, false)
+    }
+
+    /// The tables of `app.db` in memory, for a context on its own.
+    pub fn app_in_memory() -> Self {
+        Self::new(None, APP, false)
     }
 
     /// `cache.db` in the cache dir `dir`; without one, a cache that lasts as long as the app

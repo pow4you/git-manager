@@ -119,6 +119,23 @@ fn range_diff(ctx: &RepoCtx, old: &str, new: &str, branch: &str, args: &[&str]) 
     Ok(parse(&ctx.run(&all)?, branch))
 }
 
+/// The one commit `hash` as a range.
+fn alone(hash: &str) -> String {
+    format!("{hash}^..{hash}")
+}
+
+/// Whether git takes the patches of two commits for versions of each other.
+pub(crate) fn are_alike(ctx: &RepoCtx, old: &str, new: &str) -> bool {
+    range_diff(ctx, &alone(old), &alone(new), "", &[])
+        .is_ok_and(|p| p.iter().any(|p| matches!(p.change, Change::Same | Change::Changed)))
+}
+
+/// The difference between the patches and messages of two commits, in the form of
+/// [`PatchPair::diff`]; empty when there is none.
+pub(crate) fn between(ctx: &RepoCtx, old: &str, new: &str) -> Result<String, String> {
+    Ok(range_diff(ctx, &alone(old), &alone(new), "", &[PAIR_ANYWAY])?.pop().map(|p| p.diff).unwrap_or_default())
+}
+
 /// The pairs settled so far; each commit is in one at most.
 #[derive(Default)]
 struct Pairs {
@@ -223,8 +240,7 @@ pub fn changes(ctx: &RepoCtx) -> Result<PatchChanges, String> {
             Some(p) => Some((*p).clone()),
             None => {
                 let on = news.iter().find(|p| p.new.as_ref() == Some(&n)).and_then(|p| p.branch.clone());
-                let (a, b) = (format!("{o}^..{o}"), format!("{n}^..{n}"));
-                range_diff(ctx, &a, &b, &on.unwrap_or_default(), &[PAIR_ANYWAY])?.pop()
+                range_diff(ctx, &alone(&o), &alone(&n), &on.unwrap_or_default(), &[PAIR_ANYWAY])?.pop()
             }
         };
         if let Some(p) = pair {

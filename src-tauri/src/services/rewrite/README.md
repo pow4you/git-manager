@@ -14,6 +14,7 @@ Changing commits that already exist.
 | `radar.rs` | Which other branches would conflict with the checked-out one. |
 | `receipt.rs` | What a rebase or reshape would rewrite, and what keeps the old commits. |
 | `patches.rs` | Old and new commits compared after a rewrite (`git range-diff`). |
+| `restore_version.rs` | Bringing an older version of a change back, all of it or some files. |
 | `detached.rs` | Keeping work done on a detached HEAD. |
 
 Status: done. Its commands are in `commands/rewrite.rs`, the frontend's side is `src/viewmodels/rewrite.ts`.

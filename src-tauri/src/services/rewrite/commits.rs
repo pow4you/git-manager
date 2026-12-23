@@ -8,6 +8,7 @@ use serde::Serialize;
 use crate::core::git;
 use crate::core::repo_ctx::RepoCtx;
 use crate::services::branches::{self, names};
+use crate::services::history::versions;
 use crate::services::rewrite::reshape::{OperationState, finish_step, state, track};
 use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
 use crate::services::rewrite::in_memory::{Dates, pick};
@@ -245,8 +246,9 @@ pub fn move_commit(ctx: &RepoCtx, hash: &str, target: &str) -> Result<String, St
 }
 
 /// Copies the commit onto `target`: in memory for another branch, with `git cherry-pick` (which
-/// may stop for conflicts) when `target` is checked out.
-pub fn copy_commit(ctx: &RepoCtx, hash: &str, target: &str) -> Result<OperationState, String> {
+/// may stop for conflicts) when `target` is checked out. The copy is a change of its own, or with
+/// `same_change` a version of the same one.
+pub fn copy_commit(ctx: &RepoCtx, hash: &str, target: &str, same_change: bool) -> Result<OperationState, String> {
     let _lane = ctx.write_lane();
     ensure_idle(ctx)?;
     let hash = commit_id(ctx, hash)?;
@@ -258,6 +260,7 @@ pub fn copy_commit(ctx: &RepoCtx, hash: &str, target: &str) -> Result<OperationS
         return Err(format!("{target} already has this commit."));
     }
     let label = format!("Copy \"{}\" to {target}", ctx.subject(&hash));
+    versions::follow::copying(ctx, vec![hash.clone()], same_change);
     if current_branch(ctx).ok().as_deref() == Some(target) {
         track(ctx, &label, target, &target_tip)?;
         let result = ctx.run_env(&["cherry-pick", &hash], &[("GIT_EDITOR", "true")]);
