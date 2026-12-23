@@ -30,4 +30,4 @@ export function undoItems(): MenuEntry[] {
   ];
 }
 
-export const openUndoMenu = (x: number, y: number) => useMenuStore().open(x, y, t("menus.app.timeline"), undoItems());
+export const openUndoMenu = (x: number, y: number) => useMenuStore().open(x, y, t("menus.app.timeline"), undoItems(), true);

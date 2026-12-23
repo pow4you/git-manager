@@ -21,7 +21,7 @@ import { t } from "@/i18n";
 import { useEscapeLayer } from "@/layers";
 import MenuList from "./menu/MenuList.vue";
 
-const props = defineProps<{ x: number; y: number; title?: string; items: MenuEntry[] }>();
+const props = defineProps<{ x: number; y: number; title?: string; items: MenuEntry[]; narrow?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 /** The pointer, as the point the menu opens from. */
@@ -62,7 +62,8 @@ onBeforeUnmount(() => {
 <template>
   <DropdownMenuRoot :open="true" :modal="false" @update:open="(open) => !open && close()">
     <DropdownMenuContent
-      class="context-menu z-40 flex flex-col min-w-[15rem] max-w-[min(26rem,96vw)] p-5 bg-bg text-fg border border-border rounded-8 shadow-pop outline-none animate-drop origin-(--reka-dropdown-menu-content-transform-origin)"
+      class="context-menu z-40 flex flex-col max-w-[min(26rem,96vw)] p-5 bg-bg text-fg border border-border rounded-8 shadow-pop outline-none animate-drop origin-(--reka-dropdown-menu-content-transform-origin)"
+      :class="narrow ? 'min-w-[9rem]' : 'min-w-[15rem]'"
       :reference="pointer"
       side="bottom"
       align="start"
