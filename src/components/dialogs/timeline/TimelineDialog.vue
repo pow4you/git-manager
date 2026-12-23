@@ -16,7 +16,7 @@ const d = provideTimeline(props.request);
 </script>
 
 <template>
-  <DialogShell :title="t('dialogs.timeline.title')" :error="d.error" :width="50" @close="d.close">
+  <DialogShell :title="t('dialogs.timeline.title')" :error="d.error" :width="68" @close="d.close">
     <div class="flex gap-5 mb-8" role="tablist">
       <Button
         v-for="k in (['moments', 'back'] as const)"
@@ -31,7 +31,7 @@ const d = provideTimeline(props.request);
         {{ t(`dialogs.timeline.tabs.${k}`) }}
       </Button>
     </div>
-    <div v-if="d.tab === 'moments'" class="grid grid-cols-[17rem_1fr] gap-13 h-[60vh]">
+    <div v-if="d.tab === 'moments'" class="grid grid-cols-[21rem_1fr] gap-13 h-[60vh]">
       <PointList />
       <PointDetails />
     </div>
