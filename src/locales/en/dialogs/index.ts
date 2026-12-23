@@ -25,6 +25,7 @@ import redate from "./redate.json";
 import release from "./release.json";
 import reshape from "./reshape.json";
 import resplit from "./resplit.json";
+import runCommand from "./runCommand.json";
 import runPipeline from "./runPipeline.json";
 import review from "./review.json";
 import schedule from "./schedule.json";
@@ -36,4 +37,4 @@ import sync from "./sync.json";
 import tag from "./tag.json";
 import worktree from "./worktree.json";
 
-export default { attachFiles, branch, cleanup, clone, completeClone, commitCheck, commitTarget, createPr, discard, editRelease, feedback, health, merge, newRepo, newWorkflow, outgoing, parent, patches, publish, push, radar, receipt, redate, release, reshape, resplit, review, runPipeline, schedule, setup, shared, spread, stash, sync, tag, worktree };
+export default { attachFiles, branch, cleanup, clone, completeClone, commitCheck, commitTarget, createPr, discard, editRelease, feedback, health, merge, newRepo, newWorkflow, outgoing, parent, patches, publish, push, radar, receipt, redate, release, reshape, resplit, review, runCommand, runPipeline, schedule, setup, shared, spread, stash, sync, tag, worktree };

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Box: schedule a push, a drip-feed of commits, or a commit: what will be queued (for a commit,
-// its message too), when it runs (when the drip-feed starts), and for a drip-feed how far apart
+// Box: schedule a push, a drip-feed of commits, or commits: what will be queued (for commits,
+// their messages, and their branches when there are several), when it runs (when the drip-feed starts), and for a drip-feed how far apart
 // (a fixed interval in minutes or hours, or one commit a day, weekends skipped or not) with each
 // unpushed commit and the time it is pushed; and Queue.
 import { ClockIcon } from "@lucide/vue";
@@ -36,10 +36,14 @@ const CELL = "py-5 px-8 border-b border-border";
         <template #branch>{{ s.branch }}</template>
       </i18n-t>
       <template v-else>
-        <p class="m-0 text-muted">{{ t("dialogs.schedule.commitExplained", { branch: s.branch }) }}</p>
-        <blockquote class="m-0 py-5 px-8 whitespace-pre-wrap border-l-[0.1875rem] border-border bg-bg-subtle max-h-[7.5rem] overflow-auto">{{
-          s.message
-        }}</blockquote>
+        <p class="m-0 text-muted">{{ t("dialogs.schedule.commitExplained") }}</p>
+        <p v-if="s.leaving.length" class="m-0 text-muted">{{ t("dialogs.schedule.leaveExplained", { branch: s.leaving.join(", ") }) }}</p>
+        <div class="flex flex-col gap-5 max-h-[12.5rem] overflow-auto">
+          <blockquote v-for="(c, i) in s.commits" :key="i" class="m-0 py-5 px-8 border-l-[0.1875rem] border-border bg-bg-subtle">
+            <div v-if="s.onBranches.length > 1" class="text-12 text-muted">{{ c.branch }}</div>
+            <div class="whitespace-pre-wrap">{{ c.message.trim() || t("dialogs.schedule.noSummary") }}</div>
+          </blockquote>
+        </div>
       </template>
       <ScheduleRow label>
         <span class="min-w-[2.5rem]">{{ s.mode === "drip" ? t("dialogs.schedule.start") : t("dialogs.schedule.at") }}</span>

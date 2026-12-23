@@ -5,6 +5,7 @@ use tauri::{AppHandle, Emitter, Runtime, State};
 
 use crate::blocking;
 use crate::services::AppServices;
+use crate::services::changes::engine::{LaneChoice, PlannedCommit};
 use crate::services::queue::{self, DripSource, Outcome, QueueState};
 
 /// The queue and the state of its scheduled task.
@@ -60,18 +61,20 @@ pub async fn queue_drip(
     .await
 }
 
-/// Queue a commit of what is staged now, on the checked-out branch, at `due`.
+/// Queue a reviewed plan, whose commits go on their branches at `due`.
 #[tauri::command]
 pub async fn queue_commit(
     services: State<'_, AppServices>,
     repo: String,
-    message: String,
+    commits: Vec<PlannedCommit>,
+    lanes: Vec<LaneChoice>,
+    merge_back: bool,
     due: i64,
 ) -> Result<QueueState, String> {
     let (queue, ctx) = (services.queue()?, services.repo(repo));
     blocking(move || {
         queue
-            .add_commit(&ctx, &message, due)
+            .add_plan(&ctx, &commits, &lanes, merge_back, due)
             .and_then(|_| queue.state())
     })
     .await
@@ -186,9 +189,9 @@ mod tests {
             invoke(
                 &app,
                 "queue_commit",
-                json!({ "repo": repo, "message": "Later", "due": 0 })
+                json!({ "repo": repo, "commits": [], "lanes": [], "mergeBack": false, "due": 0 })
             ),
-            Err(json!("Nothing is staged."))
+            Err(json!("Put some changes into a commit first."))
         );
         drop(app);
         let _ = std::fs::remove_dir_all(&root);

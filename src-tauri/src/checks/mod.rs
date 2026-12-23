@@ -1,7 +1,9 @@
 //! Checks that guard the whole backend: the layer rules, the tests against throwaway
-//! repositories, and `--bench`, which times opening a repository. See `README.md`.
+//! repositories, `--bench`, which times opening a repository, and `--split-eval`, which scores the
+//! split of uncommitted changes. See `README.md`.
 
 pub mod bench;
+pub mod split_eval;
 
 #[cfg(test)]
 mod fixture_tests;

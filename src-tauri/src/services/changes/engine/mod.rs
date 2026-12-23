@@ -11,21 +11,26 @@ mod messages;
 mod placement;
 mod renames;
 mod split;
+mod together;
+pub(crate) mod trial;
 mod units;
 
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
-pub use execute::{LaneChoice, PlannedCommit};
+pub use execute::{Drafted, LaneChoice, PlannedCommit, apply_drafted};
+pub(crate) use execute::{Landing, TakeBack, land};
 pub use messages::Suggestion;
 pub use placement::{BranchSuggestion, Lane, telling};
 pub use units::Kind;
+pub(crate) use units::hash_id as id_of;
 
 use crate::core::repo_ctx::RepoCtx;
 use crate::services::changes::{DiffLine, Hunk};
 use crate::services::changes::reading::{self, EMPTY_TREE, FileChange, Status};
 use crate::services::history::missing;
+use crate::services::runs::coverage;
 use units::Changes;
 
 /// A changed line of a block. `id` is empty for lines of whole-file blocks, which cannot be
@@ -233,6 +238,8 @@ fn read(ctx: &RepoCtx, everything: bool) -> Result<(String, Changes), String> {
     let mut ch = units::read(ctx, files);
     ch.staged = staged;
     ch.renames = renames;
+    let tests: Vec<&str> = ch.files.iter().map(|f| f.path.as_str()).filter(|p| reading::is_test(p)).collect();
+    ch.covered = coverage::known(ctx, &tests);
     Ok((head, ch))
 }
 
@@ -338,7 +345,7 @@ pub fn propose(ctx: &RepoCtx, opts: &Options) -> Result<Plan, String> {
             reasons: vec!["Staged.".to_string(); n],
         }
     } else {
-        split::split(&ch, &edges)
+        split::split(&ch, &edges, &together::weak(&ch, &together::load(ctx, &head)))
     };
     let mut messages: Vec<Suggestion> = split.commits.iter().map(|set| messages::message(ctx, &ch, set)).collect();
     // The typed message goes to the commit with the most changed lines.
@@ -453,7 +460,7 @@ pub fn suggest_stage(ctx: &RepoCtx) -> Result<(), String> {
         return Err("There is nothing to stage.".into());
     }
     let edges = evidence::edges(&ch);
-    let split = split::split(&ch, &edges);
+    let split = split::split(&ch, &edges, &together::weak(&ch, &together::load(ctx, &head)));
     let first: Vec<usize> = match split.commits.first() {
         Some(set) => set.clone(),
         None => vec![0],
@@ -472,6 +479,19 @@ pub fn apply(
     let _lane = ctx.write_lane();
     let (_, ch) = load(ctx)?;
     execute::apply(ctx, &ch, commits, lanes, merge_back)
+}
+
+/// Write the reviewed plan's commits for the queue, to place them at `due` with [`apply_drafted`].
+/// No branch moves.
+pub fn draft(
+    ctx: &RepoCtx,
+    commits: &[PlannedCommit],
+    lanes: &[LaneChoice],
+    merge_back: bool,
+    due: i64,
+) -> Result<Drafted, String> {
+    let (_, ch) = load(ctx)?;
+    execute::draft_for(ctx, &ch, commits, lanes, merge_back, due)
 }
 
 /// Branches for existing commits (oldest first), by evidence: for the resplit board and the

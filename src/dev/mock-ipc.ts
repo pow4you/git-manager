@@ -420,7 +420,7 @@ export function installMockIpc() {
   const qItem = (id: string, label: string, due: number, state: string, extra: Record<string, unknown> = {}) => ({
     id, repo: "C:/demo/work", label, due, created: t0 - 3 * hour, state, message: null as string | null,
     started: null, finished: null as number | null, group: null as string | null, step: null as number | null, steps: null as number | null,
-    action: { type: "Push", branch: "sliding-underline", remote: "origin", expect: "abc", commit: null },
+    action: { type: "push", branch: "sliding-underline", remote: "origin", expect: "abc", commit: null },
     ...extra,
   });
   let queueItems = [
@@ -431,7 +431,7 @@ export function installMockIpc() {
     }),
     qItem("q4", "Commit on main: Tidy the footer links", t0 - 5 * hour, "done", {
       finished: t0 - 5 * hour, message: "Committed 72ae107 on main.",
-      action: { type: "Commit", branch: "main", message: "Tidy the footer links", tree: "t", parent: "p" },
+      action: { type: "commit", branch: "main", message: "Tidy the footer links", tree: "t", parent: "p" },
     }),
     qItem("q5", "Push 1 of 3 of sliding-underline to origin: bb75c52 Underline markup", t0 - 2 * hour, "done", {
       finished: t0 - 2 * hour, message: "Pushed bb75c52 to origin/sliding-underline.", group: "g1", step: 1, steps: 3,
@@ -451,6 +451,7 @@ export function installMockIpc() {
     ide: null as null | { id: string; name: string; path: string | null; command: string | null },
     repoIde: {} as Record<string, { id: string; name: string; path: string | null; command: string | null }>,
     repoBranching: {} as Settings["repoBranching"],
+    repoCommand: {} as Settings["repoCommand"],
     authorPictures: true,
     graphStashes: true,
     logLevel: "" as Settings["logLevel"],
@@ -661,6 +662,27 @@ export function installMockIpc() {
           { path: `${parent}/hotfix-old`, name: "hotfix-old", branch: null, head: head.hash, main: false, current: false, bare: false, locked: null, missing: true, changes: null },
         ];
       }
+      case "run_on_commit": {
+        console.info(cmd, a);
+        mockCancel = false;
+        const command = String(a.command);
+        const fails = command.includes("fail");
+        const files = command.includes("{test}") ? ["src/toolbar.test.ts", "src/underline.test.ts", "src/menu.test.ts"] : [""];
+        let output = "";
+        for (const [i, file] of files.entries())
+          for (const line of [`> ${command.replace("{test}", file)}`, "", " RUN  v4.0.0", ...Array.from({ length: 8 }, (_, n) => ` ✓ case ${n + 1}`), fails ? " ✗ case 9: expected 2, got 1" : " 8 passed"]) {
+            if (mockCancel) throw "Stopped.";
+            output += `${line}\n`;
+            await emit("run-progress", { text: `${line}\n`, test: file ? i + 1 : 0, tests: file ? files.length : 0 });
+            await sleep(120);
+          }
+        return { passed: !fails, code: fails ? 1 : 0, seconds: files.length * 1.4, output, failed: fails && files[0] ? files : [], covered: files[0] ? files.length : 0 };
+      }
+      case "stop_run":
+        mockCancel = true;
+        return null;
+      case "delete_run_folder":
+        return "Deleted the folder commands run in.";
       case "worktree_changes":
         return [" M src/App.vue", "?? notes.txt"];
       case "worktree_default_path":
@@ -1038,13 +1060,17 @@ export function installMockIpc() {
         );
         return queueState();
       }
-      case "queue_commit":
-        queueItems.push(
-          qItem(`q${Date.now()}`, `Commit on main: ${(a.message as string).split("\n")[0]}`, a.due as number, "pending", {
-            action: { type: "Commit", branch: "main", message: a.message, tree: "t", parent: "p" },
-          }),
-        );
+      case "queue_commit": {
+        console.info(cmd, a);
+        const commits = a.commits as { message: string; lane: number }[];
+        const lanes = a.lanes as { branch: string }[];
+        const on = [...new Set(commits.map((c) => lanes[c.lane].branch))].sort((x) => (x === "main" ? -1 : 1)).join(", ");
+        const more = commits.length > 1 ? ` and ${commits.length - 1} more` : "";
+        const drafted = { branch: "main", commits: commits.map((c, i) => ({ hash: `${i}`, lane: c.lane })), lanes };
+        const label = `Commit on ${on}: ${commits[0].message.split("\n")[0]}${more}`;
+        queueItems.push(qItem(`q${Date.now()}`, label, a.due as number, "pending", { action: { type: "plan", drafted } }));
         return queueState();
+      }
       case "queue_cancel": {
         const it = queueItems.find((i) => i.id === a.id);
         queueItems = queueItems.filter(

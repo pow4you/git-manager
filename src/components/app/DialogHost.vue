@@ -32,6 +32,7 @@ import ReleaseDialog from "@/components/dialogs/release/ReleaseDialog.vue";
 import ReshapeDialog from "@/components/dialogs/reshape/ReshapeDialog.vue";
 import ResplitDialog from "@/components/dialogs/resplit/ResplitDialog.vue";
 import ReviewSheet from "@/components/dialogs/review/ReviewSheet.vue";
+import RunCommandDialog from "@/components/dialogs/runCommand/RunCommandDialog.vue";
 import RunPipelineDialog from "@/components/dialogs/runPipeline/RunPipelineDialog.vue";
 import ScheduleDialog from "@/components/dialogs/schedule/ScheduleDialog.vue";
 import SetupDialog from "@/components/dialogs/setup/SetupDialog.vue";
@@ -72,6 +73,7 @@ const components: Record<DialogKind, Component> = {
   reshape: ReshapeDialog,
   resplit: ResplitDialog,
   review: ReviewSheet,
+  runCommand: RunCommandDialog,
   runPipeline: RunPipelineDialog,
   schedule: ScheduleDialog,
   setup: SetupDialog,

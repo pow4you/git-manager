@@ -127,7 +127,9 @@
     "createTag": "Create tag here",
     "createTagHint": "Name this commit, for example as a release",
     "newWorktree": "New worktree here",
-    "newWorktreeHint": "Check this commit out in another folder"
+    "newWorktreeHint": "Check this commit out in another folder",
+    "runCommand": "Run a command here",
+    "runCommandHint": "Test or build this commit in a folder of its own"
   },
   "drop": {
     "moveTo": "Move to {target}",

@@ -13,7 +13,8 @@
 //! credentials before anything is logged.
 //!
 //! Started with `--bench <repo>...`, it times the reads it makes when a repository opens and
-//! prints them (see [`bench`]).
+//! prints them (see [`bench`]); with `--split-eval <repo>...` it scores the commit split against
+//! real history (see [`split_eval`]).
 //!
 //! Started with `--run-queue` (by Windows Task Scheduler), the binary runs due queue items
 //! headless and exits without opening a window; see [`queue::headless`].
@@ -31,7 +32,7 @@ mod services;
 
 use tauri::{AppHandle, Emitter, Manager};
 
-use checks::bench;
+use checks::{bench, split_eval};
 use crate::core::{logging, redact};
 use services::app::feedback;
 use services::{AppServices, queue};
@@ -83,6 +84,11 @@ pub fn run() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--bench") {
         bench::run(&args);
+        return;
+    }
+    // `--split-eval <repo>...`: score the commit split against real history, no window.
+    if args.iter().any(|a| a == "--split-eval") {
+        split_eval::run(&args);
         return;
     }
     // Started by Windows Task Scheduler while the app is closed: run the queue, no window.
@@ -247,6 +253,9 @@ pub fn run() {
         commands::rewrite::resplit_create,
         commands::rewrite::merge_preview,
         commands::rewrite::merge_branch,
+        commands::runs::run_on_commit,
+        commands::runs::stop_run,
+        commands::runs::delete_run_folder,
         commands::sync::fetch_all,
         commands::sync::background_fetch,
         commands::sync::watch_repo,

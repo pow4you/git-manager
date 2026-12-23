@@ -11,7 +11,7 @@ use serde::Serialize;
 use crate::core::repo_ctx::RepoCtx;
 use crate::services::rewrite::reshape::{OperationState, finish_step, state, track};
 use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
-use crate::services::rewrite::resplit::{commit_tree, merge_trees};
+use crate::services::rewrite::in_memory::{commit_tree, merge_trees};
 use crate::services::undo::{self, RefChange};
 
 /// What merging one branch into another would do, for the Merge dialog.
@@ -143,7 +143,6 @@ pub fn merge(
         &tree,
         &[&before, &source_tip],
         &format!("{message}\n"),
-        None,
     )?;
     undo::move_refs(ctx, &label, vec![RefChange::branch(target, Some(before), Some(new))])?;
     state(ctx)

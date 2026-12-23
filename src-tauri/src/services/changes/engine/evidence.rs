@@ -12,6 +12,7 @@ use rayon::prelude::*;
 
 use crate::core::repo_ctx::RepoCtx;
 use super::units::{Block, Changes, Kind, is_lockfile, is_manifest, last_part, locks};
+use crate::services::changes::imports;
 use crate::services::changes::reading::{self, FileChange, Status, Touched};
 use crate::services::changes::symbols;
 
@@ -25,10 +26,22 @@ pub enum Why {
     Calls(String),
     /// `from` is a test calling a symbol `to` adds or changes.
     Tests(String),
+    /// `from` is a test that ran a definition `to` changes, by its coverage.
+    Runs(String),
+    /// `from` uses a name whose definition `to` changes.
+    Follows(String),
+    /// `from` removes a definition and `to` removes a use of it.
+    Drops(String),
+    /// `from` is markup with a class that a style rule in `to` is for.
+    Styles(String),
+    /// `from` names a key of a data file, which `to` adds or changes (`t('dialogs.review.title')`).
+    Key(String),
     /// `from` holds imports that `to` uses.
     ImportsFor,
     /// Both blocks make the same rename (old name, new name).
     Rename(String, String),
+    /// `from` imports a file from where `to` moved it (the file's new name).
+    Path(String),
     /// Lines removed in `from` reappear in `to`.
     Moved,
     /// `from` changes dependencies in a manifest and `to` is its lock file.
@@ -42,7 +55,15 @@ impl Why {
     pub(super) fn directed(&self) -> bool {
         matches!(
             self,
-            Why::Uses(_) | Why::Calls(_) | Why::Tests(_) | Why::ImportsFor
+            Why::Uses(_)
+                | Why::Calls(_)
+                | Why::Tests(_)
+                | Why::Runs(_)
+                | Why::Follows(_)
+                | Why::Drops(_)
+                | Why::Styles(_)
+                | Why::Key(_)
+                | Why::ImportsFor
         )
     }
 }
@@ -63,6 +84,163 @@ pub struct Edge {
 fn significant(text: &str) -> Option<&str> {
     let t = text.trim();
     (t.len() >= 8 && t.chars().any(|c| c.is_alphanumeric())).then_some(t)
+}
+
+/// Words that may be classes in some text: letters, digits, `-` and `_`, four or more.
+fn class_words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric() && c != '-' && c != '_').filter(|w| w.len() >= 4)
+}
+
+/// Links from markup to the style rules for its classes: in the same file, or in a style sheet.
+fn styled(ch: &Changes) -> Vec<Edge> {
+    let sheet = |p: &str| [".css", ".scss", ".less"].iter().any(|e| p.ends_with(e));
+    // The classes each style rule is for, from its selector.
+    let mut rules: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (i, b) in ch.blocks.iter().enumerate() {
+        let selectors = b.touched.added.iter().chain(&b.touched.changed).chain(&b.touched.removed);
+        for (_, n) in selectors.filter(|(k, _)| *k == "rule") {
+            for part in n.split('.').skip(1) {
+                if let Some(class) = class_words(part).next().filter(|c| part.starts_with(*c)) {
+                    let list = rules.entry(class).or_default();
+                    if list.last() != Some(&i) {
+                        list.push(i);
+                    }
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for (u, b) in ch.blocks.iter().enumerate() {
+        if rules.is_empty() || sheet(&b.path) || is_aside(b.kind) {
+            continue;
+        }
+        for a in b.atoms.iter().map(|&a| &ch.atoms[a]).filter(|a| a.text.contains("class")) {
+            for w in class_words(&a.text) {
+                for &d in rules.get(w).into_iter().flatten() {
+                    let def = &ch.blocks[d];
+                    if d != u && (def.file == b.file || sheet(&def.path)) && seen.insert((u, d)) {
+                        out.push(Edge {
+                            from: u,
+                            to: d,
+                            why: Why::Styles(w.to_string()),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The paths of the changed files.
+fn paths(ch: &Changes) -> Vec<&str> {
+    ch.files.iter().map(|f| f.path.as_str()).collect()
+}
+
+/// A test that ran more changed blocks than this says little about any of them.
+const MAX_COVERED: usize = 3;
+
+/// Links from a test to the changed code it runs, for tests that no name links to any code.
+fn covered(ch: &Changes, found: &[Edge]) -> Vec<Edge> {
+    let mut out = Vec::new();
+    for (path, ran) in &ch.covered {
+        let mine: Vec<usize> = (0..ch.blocks.len())
+            .filter(|&i| ch.blocks[i].path == *path && ch.blocks[i].kind == Kind::Test)
+            .filter(|&i| ch.blocks[i].import_for.is_none())
+            .filter(|&i| !found.iter().any(|e| e.from == i && ch.blocks[e.to].kind != Kind::Test))
+            .collect();
+        let code: Vec<(usize, &str)> = ch
+            .blocks
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.kind == Kind::Code)
+            .filter_map(|(i, b)| {
+                let names = ran.get(&b.path)?;
+                let changed = b.touched.changed.iter().find(|(_, n)| names.contains(n))?;
+                Some((i, last_part(&changed.1)))
+            })
+            .collect();
+        if code.len() > MAX_COVERED {
+            continue;
+        }
+        for &from in &mine {
+            for &(to, name) in &code {
+                out.push(Edge { from, to, why: Why::Runs(name.to_string()) });
+            }
+        }
+    }
+    out.sort_by_key(|e| (e.from, e.to));
+    out
+}
+
+/// Links from code to the keys of data files it names with a dotted path: the key itself and what
+/// is around it, a key or the file's name.
+fn keyed(ch: &Changes) -> Vec<Edge> {
+    // The last two parts of each key's path, with the file's name in front.
+    let mut keys: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
+    for (i, b) in ch.blocks.iter().enumerate().filter(|(_, b)| b.kind == Kind::Config) {
+        for (_, name) in b.touched.added.iter().chain(&b.touched.changed).chain(&b.touched.removed) {
+            let mut parts = name.rsplit('.');
+            if let Some(key) = parts.next().filter(|k| k.len() >= 3) {
+                keys.entry((parts.next().unwrap_or(symbols::stem(&b.path)), key)).or_default().push(i);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for (u, b) in ch.blocks.iter().enumerate() {
+        if keys.is_empty() || !matches!(b.kind, Kind::Code | Kind::Test) {
+            continue;
+        }
+        for a in b.atoms.iter().map(|&a| &ch.atoms[a]) {
+            for quoted in a.text.split(['\'', '"', '`']).skip(1).step_by(2).filter(|q| q.contains('.')) {
+                let mut parts = quoted.split('.').peekable();
+                while let (Some(around), Some(&key)) = (parts.next(), parts.peek()) {
+                    for &d in keys.get(&(around, key)).into_iter().flatten() {
+                        if seen.insert((u, d)) {
+                            out.push(Edge { from: u, to: d, why: Why::Key(key.to_string()) });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Links from the imports that follow a renamed file to the file's new and old side.
+fn renamed(ch: &Changes) -> Vec<Edge> {
+    let mut out = Vec::new();
+    for r in &ch.renames {
+        let block = |file: usize| ch.blocks.iter().position(|b| b.file == file);
+        let (Some(from), Some(to)) = (block(r.from), block(r.to)) else { continue };
+        out.push(Edge { from, to, why: Why::Moved });
+        let (old, new) = (&ch.files[r.from].path, &ch.files[r.to].path);
+        for (i, b) in ch.blocks.iter().enumerate() {
+            if i == from || i == to || b.atoms.is_empty() {
+                continue;
+            }
+            let side = |removal: bool, file: &str| {
+                let lines: Vec<&str> =
+                    b.atoms.iter().map(|&a| &ch.atoms[a]).filter(|a| a.removal == removal).map(|a| a.text.as_str()).collect();
+                imports::any_from(&b.path, &lines.join("\n"), file)
+            };
+            if side(true, old) && side(false, new) {
+                out.push(Edge { from: i, to, why: Why::Path(reading::file_name(new).to_string()) });
+            }
+        }
+    }
+    out
+}
+
+/// Whether `name` in block `user` can be the one block `def` defines: by language and visibility,
+/// by scope (a local variable is not), and by where the file imports the name from.
+pub(super) fn refers(ch: &Changes, user: &Block, def: &Block, name: &str, public: bool) -> bool {
+    reading::reaches(&user.path, &def.path, public)
+        && (user.file == def.file
+            || (!user.local.contains(name)
+                && imports::allow(&paths(ch), &ch.imports, user.file, def.file, name)))
 }
 
 /// The strong links between blocks.
@@ -89,7 +267,7 @@ pub fn edges(ch: &Changes) -> Vec<Edge> {
             for &d in definers.get(name.as_str()).into_iter().flatten() {
                 let def = &blocks[d];
                 if d == u
-                    || !reading::reaches(&b.path, &def.path, def.touched.public.contains(name))
+                    || !refers(ch, b, def, name, def.touched.public.contains(name))
                     || !seen.insert((u, d))
                 {
                     continue;
@@ -112,7 +290,7 @@ pub fn edges(ch: &Changes) -> Vec<Edge> {
             }
             // Call sites of a symbol whose signature changed.
             let reach =
-                |n: &str| reading::reaches(&b.path, &other.path, other.touched.public.contains(n));
+                |n: &str| refers(ch, b, other, n, other.touched.public.contains(n));
             if let Some(n) = other
                 .signature
                 .iter()
@@ -139,10 +317,42 @@ pub fn edges(ch: &Changes) -> Vec<Edge> {
                         to: d,
                         why: Why::Tests(n.to_string()),
                     });
+                    continue;
                 }
+            }
+            // A new use of a definition that changed.
+            let changed = other.touched.changed.iter().map(|(_, n)| last_part(n));
+            if let Some(n) = changed
+                .into_iter()
+                .find(|n| b.plus.contains(*n) && !b.minus.contains(*n) && reach(n))
+            {
+                seen.insert((u, d));
+                out.push(Edge {
+                    from: u,
+                    to: d,
+                    why: Why::Follows(n.to_string()),
+                });
+                continue;
+            }
+            // A use removed along with the definition.
+            let removed = other.touched.removed.iter().map(|(_, n)| n);
+            if let Some(n) = removed.into_iter().find(|full| {
+                let n = last_part(full);
+                let public = || ch.parsed[other.file].old.iter().any(|s| s.name == **full && s.public);
+                b.minus.contains(n) && !b.plus.contains(n) && refers(ch, b, other, n, public())
+            }) {
+                seen.insert((u, d));
+                out.push(Edge {
+                    from: d,
+                    to: u,
+                    why: Why::Drops(last_part(n).to_string()),
+                });
             }
         }
     }
+    out.extend(covered(ch, &out));
+    out.extend(styled(ch));
+    out.extend(keyed(ch));
     for (i, b) in blocks.iter().enumerate() {
         for &t in b.import_for.iter().flatten() {
             out.push(Edge {
@@ -168,6 +378,7 @@ pub fn edges(ch: &Changes) -> Vec<Edge> {
             });
         }
     }
+    out.extend(renamed(ch));
     // Moves: removed lines that reappear elsewhere.
     for (i, a) in blocks.iter().enumerate() {
         if a.kind == Kind::Format {

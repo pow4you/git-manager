@@ -76,6 +76,7 @@
   "confirmAnywayTitle": "Write the commits, though some will not build on their own",
   "confirmAnyway": "Confirm anyway",
   "fixWarnings": "Some blocks use something their commit lacks: move them, or Reorder commits.",
+  "queueTitle": "Write these commits and branches at a later time",
   "writeAll": "Write every commit and branch at once",
   "committing": "Committing",
   "commits": "{n} commit | {n} commits",

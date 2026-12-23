@@ -3209,18 +3209,22 @@ fn drip_feed_pushes_one_commit_at_a_time_and_stops_when_the_branch_moves() {
     assert!(!queue.has_pending());
 }
 
+/// What Later sends: what is staged as one commit on the checked-out branch.
+fn queue_staged(queue: &Queue, f: &Fixture, message: &str, due: i64) -> Result<queue::Item, String> {
+    let options = Options { message: message.into(), no_branching: true, one_commit: true, ..Default::default() };
+    let p = commit_plan::propose(&f.ctx(), &options)?;
+    let commit = PlannedCommit { message: message.into(), units: p.commits[0].units.clone(), ..Default::default() };
+    queue.add_plan(&f.ctx(), &[commit], &[lane("timed", "current", None)], false, due)
+}
+
 #[test]
 fn scheduled_commit_uses_what_was_staged_and_refuses_a_moved_branch() {
     let (f, dir, [_, _, c3]) = timed_repo();
-    let (queue, ctx) = (Queue::new(Db::app(&dir), Contexts::default()), f.ctx());
-    assert!(
-        queue.add_commit(&ctx, "Later", now())
-            .unwrap_err()
-            .contains("Nothing is staged")
-    );
+    let queue = Queue::new(Db::app(&dir), Contexts::default());
     write(&f, "t1.txt", "staged\n");
+    assert!(queue_staged(&queue, &f, "Later", now()).unwrap_err().contains("Nothing is staged"));
     sh(&f.work, &["add", "t1.txt"]);
-    let item = queue.add_commit(&ctx, "Commit later\n\nWith a body.", now() - 5).unwrap();
+    let item = queue_staged(&queue, &f, "Commit later\n\nWith a body.", now() - 5).unwrap();
     assert_eq!(item.label, "Commit on timed: Commit later");
     // Edits made after scheduling are not part of it.
     write(&f, "t1.txt", "changed afterwards\n");
@@ -3236,7 +3240,7 @@ fn scheduled_commit_uses_what_was_staged_and_refuses_a_moved_branch() {
     assert_eq!(sh(&f.work, &["for-each-ref", "refs/git-manager/queue"]), "");
 
     sh(&f.work, &["add", "t1.txt"]);
-    queue.add_commit(&ctx, "Second", now() - 5).unwrap();
+    queue_staged(&queue, &f, "Second", now() - 5).unwrap();
     sh(&f.work, &["commit", "-q", "-m", "Made by hand"]);
     let out = queue.run_due(now());
     assert!(!out[0].ok);
@@ -3252,6 +3256,103 @@ fn scheduled_commit_uses_what_was_staged_and_refuses_a_moved_branch() {
         .unwrap();
     queue.cancel(&failed.id, false).unwrap();
     assert_eq!(sh(&f.work, &["for-each-ref", "refs/git-manager/queue"]), "");
+}
+
+#[test]
+fn a_queued_plan_of_unstaged_changes_leaves_newer_work_alone_and_is_undone_in_one_step() {
+    let f = helper_user_notes();
+    let queue = Queue::new(Db::app(&f.root.join("config")), Contexts::default());
+    let base = rev_of(&f, "HEAD");
+    let p = plan_here(&f);
+    let (mut commits, _) = reviewed(&p);
+    let t0 = head_time(&f);
+    for (i, c) in commits.iter_mut().enumerate() {
+        c.time = Some(t0 + i as i64);
+    }
+    let item = queue.add_plan(&f.ctx(), &commits, &[lane("main", "current", None)], false, now() - 5).unwrap();
+    assert_eq!(item.label, format!("Commit on main: {} and 1 more", p.commits[0].summary));
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    // Meanwhile something else is staged, and a planned file is edited.
+    write(&f, "other.txt", "other\n");
+    sh(&f.work, &["add", "other.txt"]);
+    write(&f, "notes.txt", "newer notes\n");
+    let out = queue.run_due(now());
+    assert_eq!((out[0].ok, out[0].message.as_str()), (true, "Created 2 commits on main."), "{out:?}");
+    assert_eq!(sh(&f.work, &["rev-list", "--count", &format!("{base}..main")]), "2");
+    assert_eq!(sh(&f.work, &["log", "-1", "--format=%at %ct"]), format!("{0} {0}", t0 + 1));
+    let status = sh(&f.work, &["status", "--porcelain"]);
+    assert_eq!(status.lines().map(str::trim).collect::<Vec<_>>(), ["M notes.txt", "A  other.txt"]);
+    undo::undo_last(&f.ctx()).unwrap();
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    assert_eq!(std::fs::read_to_string(f.work.join("notes.txt")).unwrap(), "newer notes\n");
+}
+
+#[test]
+fn a_queued_plan_puts_commits_on_branches_unless_their_files_were_edited() {
+    let f = helper_user_notes();
+    let queue = Queue::new(Db::app(&f.root.join("config")), Contexts::default());
+    let base = rev_of(&f, "HEAD");
+    let notes = std::fs::read_to_string(f.work.join("notes.txt")).unwrap();
+    let p = plan_here(&f);
+    let (mut commits, _) = reviewed(&p);
+    commits[commit_of(&p, "notes.txt")].lane = 1;
+    let lanes = [lane("main", "current", None), lane("notes", "new", Some("main"))];
+    let item = queue.add_plan(&f.ctx(), &commits, &lanes, false, now() - 5).unwrap();
+    assert!(item.label.starts_with("Commit on main, notes: "), "{}", item.label);
+    write(&f, "notes.txt", "edited\n");
+    let out = queue.run_due(now());
+    assert_eq!(out[0].message, "notes.txt was edited since these commits were planned. Plan them again.");
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    assert_eq!(sh(&f.work, &["branch", "--list", "notes"]), "");
+    // As planned again: Retry works.
+    write(&f, "notes.txt", &notes);
+    let out = queue.run_now(&item.id).unwrap();
+    assert!(out[0].ok, "{out:?}");
+    assert!(!f.work.join("notes.txt").exists());
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+    assert_eq!(sh(&f.work, &["show", "notes:notes.txt"]), notes.trim());
+    undo::undo_last(&f.ctx()).unwrap();
+    assert_eq!(rev_of(&f, "HEAD"), base);
+    assert!(f.work.join("notes.txt").exists() && f.work.join("src/app.ts").exists());
+
+    // What cannot be placed is refused when it is queued, not when it is due.
+    sh(&f.work, &["branch", "taken"]);
+    let lanes = [lane("main", "current", None), lane("taken", "new", Some("main"))];
+    let err = queue.add_plan(&f.ctx(), &commits, &lanes, false, now() + 500).unwrap_err();
+    assert_eq!(err, "A branch named taken already exists.");
+    assert!(!queue.has_pending());
+}
+
+#[test]
+fn a_commit_queued_before_plans_were_queued_still_runs() {
+    let (f, dir, [_, _, c3]) = timed_repo();
+    write(&f, "t1.txt", "staged\n");
+    sh(&f.work, &["add", "."]);
+    let tree = sh(&f.work, &["write-tree"]);
+    std::fs::create_dir_all(&dir).unwrap();
+    let old = serde_json::json!({ "items": [{
+        "id": "old", "repo": f.work.to_string_lossy(), "label": "Commit on timed: Old", "due": 1, "created": 1,
+        "action": { "type": "commit", "branch": "timed", "message": "Old", "tree": tree, "parent": c3 },
+        "state": "pending", "message": null, "started": null, "finished": null, "group": null, "step": null, "steps": null
+    }]});
+    std::fs::write(dir.join("queue.json"), old.to_string()).unwrap();
+    let queue = Queue::new(Db::app(&dir), Contexts::default());
+    let out = queue.run_due(now());
+    assert_eq!((out[0].ok, out[0].message.as_str()), (true, "Created 1 commit on timed."), "{out:?}");
+    assert_eq!(sh(&f.work, &["log", "-1", "--format=%s %P"]), format!("Old {c3}"));
+    assert_eq!(sh(&f.work, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn undo_brings_the_changes_back_when_all_of_them_went_to_two_branches() {
+    let f = helper_user_notes();
+    let p = plan(&f);
+    let (commits, lanes) = reviewed(&p);
+    commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap();
+    assert!(!f.work.join("notes.txt").exists() && !f.work.join("src/app.ts").exists());
+    undo::undo_last(&f.ctx()).unwrap();
+    assert_eq!(sh(&f.work, &["branch", "--list", &p.lanes[1].branch, &p.lanes[2].branch]), "");
+    assert!(f.work.join("notes.txt").exists() && f.work.join("src/app.ts").exists());
 }
 
 #[test]
@@ -3917,6 +4018,180 @@ fn names_in_strings_comments_and_private_scripts_link_nothing() {
     sh(&f.work, &["commit", "-q", "-m", "Show the loaded data"]);
     let b = rev_of(&f, "HEAD");
     assert_eq!(commit_plan::suggest_branches(&f.ctx(), &[a, b]).unwrap().len(), 2);
+}
+
+/// A repository with `before` committed on a branch and `after` written over it, uncommitted; an
+/// empty text deletes the file.
+fn changed(before: &[(&str, &str)], after: &[(&str, &str)]) -> Fixture {
+    let f = plain_repo();
+    identity(&f);
+    sh(&f.work, &["checkout", "-q", "-b", "work"]);
+    for (p, t) in before {
+        write(&f, p, t);
+    }
+    sh(&f.work, &["add", "."]);
+    sh(&f.work, &["commit", "-q", "-m", "before"]);
+    for (p, t) in after {
+        if t.is_empty() {
+            std::fs::remove_file(f.work.join(p)).unwrap();
+        } else {
+            write(&f, p, t);
+        }
+    }
+    f
+}
+
+#[test]
+fn a_definition_goes_with_the_uses_that_are_removed_or_new() {
+    // `old` is removed with its use; `load` changes and gets a new use.
+    let f = changed(
+        &[
+            ("src/api.ts", "export function old() {\n  return 1;\n}\n\nexport function load() {\n  return 1;\n}\n"),
+            ("src/view/a.ts", "import { old } from '../api';\nexport function a() {\n  return [old()];\n}\n"),
+            ("src/page/b.ts", "import { load } from '../api';\nexport function b() {\n  return [];\n}\nload();\n"),
+        ],
+        &[
+            ("src/api.ts", "export function load() {\n  return 2;\n}\n"),
+            ("src/view/a.ts", "export function a() {\n  return [];\n}\n"),
+            ("src/page/b.ts", "import { load } from '../api';\nexport function b() {\n  return [load()];\n}\nload();\n"),
+        ],
+    );
+    let p = plan_here(&f);
+    assert_eq!(
+        commit_members(&p),
+        [
+            vec!["src/api.ts old", "src/view/a.ts a", "src/view/a.ts imports"],
+            vec!["src/api.ts load", "src/page/b.ts b"],
+        ]
+    );
+    assert_eq!(reason_of(&p, "src/api.ts", "old"), "Removes old, no longer used in a.ts.");
+    assert_eq!(reason_of(&p, "src/page/b.ts", "b"), "Uses load, which changes in api.ts.");
+}
+
+#[test]
+fn local_names_and_names_imported_from_elsewhere_link_nothing() {
+    let f = changed(
+        &[
+            ("src/tip.ts", "export const wait = 1;\n"),
+            ("src/line/code.ts", "export function code() {\n  return 1;\n}\n"),
+            ("src/other/list.ts", "export const list = 1;\n"),
+            ("src/view/view.ts", "import { show } from './show';\nexport function view() {\n  return 1;\n}\nshow();\n"),
+        ],
+        &[
+            ("src/tip.ts", "export const wait = 1;\nexport function text() {\n  return 2;\n}\n"),
+            // `text` is a parameter here.
+            ("src/line/code.ts", "export function code(text: string) {\n  return text.trim();\n}\n"),
+            ("src/other/list.ts", "export const list = 1;\nexport function draw() {\n  return 2;\n}\n"),
+            // This `draw` comes from a package.
+            (
+                "src/view/view.ts",
+                "import { draw } from 'canvas';\nimport { show } from './show';\nexport function view() {\n  return draw();\n}\nshow();\n",
+            ),
+        ],
+    );
+    let p = plan_here(&f);
+    assert!(p.units.iter().all(|u| u.uses.is_empty()), "{:?}", p.units);
+    let files: Vec<std::collections::HashSet<String>> = commit_members(&p)
+        .iter()
+        .map(|c| c.iter().map(|u| u.split(' ').next().unwrap().to_string()).collect())
+        .collect();
+    assert_eq!(files.len(), 4, "{files:?}");
+    assert!(files.iter().all(|c| c.len() == 1), "{files:?}");
+}
+
+#[test]
+fn styles_go_with_their_markup_and_texts_with_the_code_that_reads_them() {
+    let f = changed(
+        &[
+            ("src/Row.vue", "<template>\n  <p>a</p>\n</template>\n\n<style scoped>\n.other-row {\n  color: red;\n}\n</style>\n"),
+            ("src/locales/review.json", "{\n  \"title\": \"Review\"\n}\n"),
+            ("src/dialogs/sheet.ts", "export function heading(t: (k: string) => string) {\n  return '';\n}\n"),
+        ],
+        &[
+            (
+                "src/Row.vue",
+                "<template>\n  <p class=\"wide-row\">a</p>\n</template>\n\n<style scoped>\n.other-row {\n  color: red;\n}\n.wide-row {\n  width: 100%;\n}\n</style>\n",
+            ),
+            ("src/locales/review.json", "{\n  \"title\": \"Review\",\n  \"later\": \"Later\"\n}\n"),
+            ("src/dialogs/sheet.ts", "export function heading(t: (k: string) => string) {\n  return t('dialogs.review.later');\n}\n"),
+        ],
+    );
+    let p = plan_here(&f);
+    let members = commit_members(&p);
+    assert_eq!(members.len(), 2, "{members:?}");
+    assert_eq!(reason_of(&p, "src/Row.vue", ".wide-row"), "Styles wide-row, used in Row.vue.");
+    assert_eq!(reason_of(&p, "src/Row.vue", "template"), "Has the class wide-row, styled in Row.vue.");
+    assert_eq!(reason_of(&p, "src/dialogs/sheet.ts", "heading"), "Reads later from review.json.");
+}
+
+#[test]
+fn a_renamed_file_goes_with_the_imports_that_follow_it() {
+    let body = "export function slug(s: string) {\n  const lower = s.toLowerCase();\n  return lower.trim();\n}\n";
+    let f = changed(
+        &[
+            ("src/lib/old.ts", body),
+            ("src/view/a.ts", "import { slug } from '../lib/old';\nexport const a = slug('A');\n"),
+        ],
+        &[
+            ("src/lib/old.ts", ""),
+            ("src/lib/text.ts", body),
+            ("src/view/a.ts", "import { slug } from '../lib/text';\nexport const a = slug('A');\n"),
+        ],
+    );
+    let p = plan_here(&f);
+    assert_eq!(
+        commit_members(&p),
+        [vec!["src/lib/old.ts deleted file", "src/lib/text.ts new file", "src/view/a.ts imports"]]
+    );
+    assert_eq!(reason_of(&p, "src/view/a.ts", "imports"), "Imports text.ts from its new place.");
+}
+
+#[test]
+fn a_block_without_links_goes_where_weak_ones_point() {
+    let two = |a: &str, b: &str| {
+        format!("export function first() {{\n  return {a};\n}}\n\nexport const near = {b};\n\n\n\n\n\n\nexport function last() {{\n  return {a};\n}}\n")
+    };
+    let f = changed(
+        &[
+            ("src/both.ts", &two("1", "1")),
+            ("src/x/one.ts", "export const one = 1;\n"),
+            ("src/y/two.ts", "export const two = 1;\n"),
+            ("conf/limits.yaml", "max: 1\n"),
+            ("conf/other.yaml", "max: 1\n"),
+        ],
+        &[],
+    );
+    // limits.yaml changed with one.ts three times before.
+    for n in 2..5 {
+        write(&f, "conf/limits.yaml", &format!("max: {n}\n"));
+        write(&f, "src/x/one.ts", &format!("export const one = {n};\n"));
+        sh(&f.work, &["commit", "-qam", "limits"]);
+    }
+    write(&f, "src/both.ts", &two("2", "2"));
+    write(&f, "src/x/one.ts", "import { first } from '../both';\nexport const one = first();\n");
+    write(&f, "src/y/two.ts", "import { last } from '../both';\nexport const two = last();\n");
+    write(&f, "conf/limits.yaml", "max: 9\n");
+    write(&f, "conf/other.yaml", "max: 9\n");
+    let p = plan_here(&f);
+    let of = |path: &str, symbol: &str| {
+        let id = &p.units.iter().find(|u| u.path == path && u.symbol == symbol).unwrap().id;
+        p.commits.iter().position(|c| c.units.contains(id))
+    };
+    let first = of("src/both.ts", "first");
+    assert!(first.is_some() && first != of("src/both.ts", "last"));
+    assert_eq!(of("src/both.ts", "near"), first);
+    assert_eq!(
+        reason_of(&p, "src/both.ts", "near"),
+        "No link found; the change nearest to it in this file is in this commit."
+    );
+    let limits = p.units.iter().find(|u| u.path == "conf/limits.yaml").unwrap();
+    assert_eq!(
+        limits.reason,
+        "No link found; 4 of the last 4 commits that changed this file changed one.ts too."
+    );
+    assert_eq!(of("conf/limits.yaml", &limits.symbol), of("src/x/one.ts", "one"));
+    // Nothing points anywhere for this one.
+    assert!(left_out(&p).iter().any(|u| u.starts_with("conf/other.yaml")));
 }
 
 #[test]
@@ -4799,4 +5074,103 @@ fn a_resplit_is_compared_with_every_new_branch() {
         got,
         [("one", Change::Same, Some("feat/a")), ("two", Change::Gone, None), ("three", Change::Same, Some("feat/b"))]
     );
+}
+
+// ---- running a command on a commit (M47) ----
+
+use crate::services::runs;
+
+/// Run a command on `commit`, without looking at its progress.
+fn run_on(f: &Fixture, commit: &str, command: &str) -> Result<runs::Outcome, String> {
+    runs::run(&f.ctx(), commit, command, &mut |_| {})
+}
+
+#[test]
+fn a_command_runs_on_a_commit_and_the_work_tree_stays_as_it_is() {
+    let f = plain_repo();
+    write(&f, ".gitignore", "built.txt\n");
+    sh(&f.work, &["add", "-A"]);
+    sh(&f.work, &["commit", "-qm", "ignore"]);
+    write(&f, "later.txt", "x\n");
+    sh(&f.work, &["add", "-A"]);
+    sh(&f.work, &["commit", "-qm", "later"]);
+    write(&f, "f.txt", "changed\n");
+    let before = sh(&f.work, &["status", "--porcelain=v2", "--branch"]);
+
+    let show = "git ls-files --others --cached && echo made> built.txt && echo left> stray.txt";
+    let out = run_on(&f, "HEAD~1", show).unwrap();
+    assert!(out.passed && out.code == Some(0), "{out:?}");
+    assert!(out.output.contains("f.txt") && !out.output.contains("later.txt"), "{out:?}");
+    // The folder stays with what git ignores; files left behind go.
+    let out = run_on(&f, "HEAD", show).unwrap();
+    assert!(out.output.contains("later.txt") && out.output.contains("built.txt"), "{out:?}");
+    assert!(!out.output.contains("stray.txt"), "{out:?}");
+
+    let out = run_on(&f, "HEAD", "echo wrong>&2 && exit 3").unwrap();
+    assert_eq!((out.passed, out.code), (false, Some(3)));
+    assert!(out.output.contains("wrong"), "{out:?}");
+    assert!(run_on(&f, "nothing", "echo").unwrap_err().contains("is not a commit"));
+
+    assert_eq!(sh(&f.work, &["status", "--porcelain=v2", "--branch"]), before);
+    assert_eq!(worktrees::list(&f.ctx()).unwrap().len(), 1, "the managed folder is not listed");
+    runs::delete_folder(&f.ctx()).unwrap();
+    assert_eq!(sh(&f.work, &["worktree", "list"]).lines().count(), 1);
+}
+
+#[test]
+fn a_running_command_stops_with_what_it_started() {
+    let f = plain_repo();
+    let endless = if cfg!(windows) { "echo on && ping -n 60 127.0.0.1" } else { "echo on; sleep 60; true" };
+    let started = std::time::Instant::now();
+    let mut refused = None;
+    let out = runs::run(&f.ctx(), "HEAD", endless, &mut |_| {
+        // One at a time.
+        refused.get_or_insert_with(|| run_on(&f, "HEAD", "echo").unwrap_err());
+        runs::stop(&f.ctx()).unwrap();
+    });
+    assert_eq!(out, Err("Stopped.".to_string()));
+    assert!(refused.unwrap().contains("already running"));
+    assert!(started.elapsed().as_secs() < 30, "it waited for the command");
+    assert!(run_on(&f, "HEAD", "echo again").unwrap().passed);
+    runs::delete_folder(&f.ctx()).unwrap();
+}
+
+#[test]
+fn a_test_goes_with_the_code_its_coverage_says_it_runs() {
+    let code = |name: &str, n: u32| format!("export function {name}() {{\n  return {n};\n}}\n");
+    // The test reaches the code through a page address, so no name links them.
+    let page = |n: u32| format!("test('page', async () => {{\n  expect(await open('/two')).toBe({n});\n}});\n");
+    let ran = "SF:src/one.ts\nFN:1,one\nFNDA:0,one\nend_of_record\nSF:src/two.ts\nFN:1,two\nFNDA:1,two\nend_of_record\n";
+    let f = changed(
+        &[
+            ("src/one.ts", &code("one", 1)),
+            ("src/two.ts", &code("two", 1)),
+            ("e2e/page.spec.ts", &page(1)),
+            ("cover/page.spec.ts.info", ran),
+        ],
+        &[],
+    );
+    write(&f, "src/one.ts", &code("one", 2));
+    write(&f, "src/two.ts", &code("two", 2));
+    write(&f, "e2e/page.spec.ts", &page(2));
+    // The files in one commit with the test.
+    let beside = |p: &Plan| {
+        let of = |id: &String| p.units.iter().find(|u| u.id == *id).unwrap().path.clone();
+        let files = p.commits.iter().map(|c| c.units.iter().map(of).collect::<Vec<_>>());
+        files.into_iter().find(|c| c.iter().any(|p| p == "e2e/page.spec.ts")).unwrap_or_default()
+    };
+    assert!(!beside(&plan_here(&f)).contains(&"src/two.ts".to_string()));
+
+    let copy = if cfg!(windows) {
+        "if not exist coverage mkdir coverage & for %f in ({test}) do copy cover\\%~nxf.info coverage\\lcov.info"
+    } else {
+        "mkdir -p coverage && cp cover/$(basename {test}).info coverage/lcov.info"
+    };
+    let out = run_on(&f, "HEAD", copy).unwrap();
+    assert_eq!((out.passed, out.covered, out.failed.len()), (true, 1, 0), "{out:?}");
+    let p = plan_here(&f);
+    let mut files = beside(&p);
+    files.sort();
+    assert_eq!(files, ["e2e/page.spec.ts", "src/two.ts"], "{:#?}", p.commits);
+    runs::delete_folder(&f.ctx()).unwrap();
 }

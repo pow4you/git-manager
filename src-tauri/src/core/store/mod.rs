@@ -35,6 +35,7 @@ const APP: &[&str] = &[include_str!("app/001_first.sql")];
 const CACHE: &[&str] = &[
     include_str!("cache/001_first.sql"),
     include_str!("cache/002_saved_answers.sql"),
+    include_str!("cache/003_coverage.sql"),
 ];
 
 /// Why a read or change failed, as text the frontend can show. Lets a change use `?` on SQLite's
@@ -129,6 +130,11 @@ impl Db {
     /// runs.
     pub fn cache(dir: Option<&Path>) -> Self {
         Self::new(dir.map(|d| d.join("cache.db")), CACHE, true)
+    }
+
+    /// The folder it is in; none for one in memory.
+    pub fn folder(&self) -> Option<PathBuf> {
+        self.0.file.as_ref()?.parent().map(Path::to_path_buf)
     }
 
     /// Close its files, so that a test can remove their folder. The next use opens them again.

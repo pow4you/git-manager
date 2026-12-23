@@ -1,5 +1,5 @@
 import { computed, reactive, ref, watch } from "vue";
-import type { Block, BlockLine, CommitPlan, LaneChoice, PlannedCommit } from "@/api";
+import type { Block, BlockLine, CommitPlan, LaneChoice, PlannedCommit, ReviewedPlan } from "@/api";
 import { freeName } from "@/branchNames";
 import { startDrag, type DropDetail } from "@/drag";
 import { t } from "@/i18n";
@@ -597,22 +597,38 @@ function create(request: DialogRequest<"review">) {
   /** Confirm anyway can write it despite warnings. */
   const canWrite = computed(() => !busy.value && filled.value.length > 0 && !staggerError.value && !checkingNames.value && !nameProblems.value.size);
 
+  /** The board as the executor takes it: only lanes that get commits, the checked-out branch first. */
+  function reviewed(): ReviewedPlan {
+    const sent = [laneById.value.get(HERE)!, ...otherLanes.value];
+    const index = new Map(sent.map((l, i) => [l.id, i]));
+    const commits = filled.value.map((g): PlannedCommit => {
+      const time = timeOf(g);
+      return {
+        message: messageText(g),
+        units: idsOf(g),
+        lane: index.get(g.lane) ?? 0,
+        ...(time ? { time, offset: offsetAt(time) } : {}),
+      };
+    });
+    return {
+      commits,
+      lanes: sent.map((l): LaneChoice => ({ branch: l.branch.trim(), kind: l.kind, start: l.start, parent: l.parent })),
+      mergeBack: mergeBack.value && newLanes.value.length > 0,
+    };
+  }
+
+  /** Asks when, and queues the board instead of writing it now. */
+  function later() {
+    const queued = () => {
+      kept.used();
+      close();
+    };
+    dialogs.open("schedule", { mode: "commit", branch: branch ?? "", plan: reviewed(), queued });
+  }
+
   async function confirm() {
     await run(async () => {
-      // Only the lanes that get commits go to the executor, the checked-out branch first.
-      const sent = [laneById.value.get(HERE)!, ...otherLanes.value];
-      const index = new Map(sent.map((l, i) => [l.id, i]));
-      const laneChoices: LaneChoice[] = sent.map((l) => ({ branch: l.branch.trim(), kind: l.kind, start: l.start, parent: l.parent }));
-      const commits = filled.value.map((g): PlannedCommit => {
-        const time = timeOf(g);
-        return {
-          message: messageText(g),
-          units: idsOf(g),
-          lane: index.get(g.lane) ?? 0,
-          ...(time ? { time, offset: offsetAt(time) } : {}),
-        };
-      });
-      const message = await useChangesVM().plan.apply(repoPath, commits, laneChoices, mergeBack.value);
+      const message = await useChangesVM().plan.apply(repoPath, reviewed());
       kept.used();
       close();
       await useRewriteVM().committed(message);
@@ -674,6 +690,7 @@ function create(request: DialogRequest<"review">) {
     confirmTitle,
     canWrite,
     confirm,
+    later,
     restored: kept.restored,
     startOver,
     close,
