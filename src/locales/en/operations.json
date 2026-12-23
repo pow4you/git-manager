@@ -9,6 +9,7 @@
   "quoted": "\"{text}\"",
   "bar": {
     "conflicts": "{what} paused: {n} file has conflicts. Resolve in {ide}, tick in Changes, then Continue. | {what} paused: {n} files have conflicts. Resolve in {ide}, tick in Changes, then Continue.",
+    "recorded": "{what} paused: {n} file was resolved as before. Check it, tick it in Changes, then Continue. | {what} paused: {n} files were resolved as before. Check them, tick them in Changes, then Continue.",
     "split": "Splitting {what}. Stage and commit part by part, then Continue.",
     "splitLeft": "Splitting {what}. Stage and commit part by part ({n} file left), then Continue. | Splitting {what}. Stage and commit part by part ({n} files left), then Continue.",
     "inProgress": "{what} in progress."
@@ -17,6 +18,11 @@
     "conflicts": "{what} paused",
     "split": "Splitting {what}",
     "inProgress": "{what} in progress"
+  },
+  "recorded": {
+    "title": "Bring the conflict back?",
+    "message": "{file} was changed after it was resolved. Those changes go too.",
+    "confirm": "Bring it back"
   },
   "headLabel": {
     "rebasing": "{branch} (rebasing)",

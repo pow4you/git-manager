@@ -13,6 +13,7 @@ Changing commits that already exist.
 | `precheck.rs` | Conflict check before acting, in memory. |
 | `radar.rs` | Which other branches would conflict with the checked-out one. |
 | `receipt.rs` | What a rebase or reshape would rewrite, and what keeps the old commits. |
+| `recordings.rs` | Conflicts resolved from a recording (`git rerere`, on for every git command of the app): which files of a step, undoing one, listing and deleting recordings. |
 | `patches.rs` | Old and new commits compared after a rewrite (`git range-diff`). |
 | `restore_version.rs` | Bringing an older version of a change back, all of it or some files. |
 | `detached.rs` | Keeping work done on a detached HEAD. |

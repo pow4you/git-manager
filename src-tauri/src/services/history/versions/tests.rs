@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::commands::testing::TestRepo;
+use crate::services::changes::engine::absorb;
 use crate::services::rewrite::commits::{copy_commit, move_commit};
 use crate::services::rewrite::redate;
 use crate::services::rewrite::reshape::{self, Step};
@@ -343,4 +344,29 @@ fn worktrees_share_the_ids_and_ordinary_commits_need_no_rows() {
     r.git(&["worktree", "add", "-q", &folder.to_string_lossy(), "HEAD", "-b", "linked"]);
     let there = r.ctx.at(&folder);
     assert_eq!(change_of(&there, &r.rev("HEAD")).unwrap().id, id);
+}
+
+#[test]
+fn an_absorb_makes_the_next_version_of_every_commit_it_rewrites() {
+    let r = Repo::new("absorb");
+    for name in ["a", "b", "c"] {
+        r.r.commit(&format!("{name}.txt"), &format!("{name}\n"), name);
+    }
+    let whats = ["work~2", "work~1", "work"];
+    let (hashes, ids) = (whats.map(|w| r.rev(w)), whats.map(|w| r.id(w)));
+    r.r.write("b.txt", "b, fixed\n");
+    r.git(&["add", "b.txt"]);
+    let p = absorb::plan(&r.ctx, absorb::Allow::default()).unwrap();
+    let into_b = absorb::Group { commit: hashes[1].clone(), units: p.units.iter().map(|u| u.id.clone()).collect() };
+    absorb::apply(&r.ctx, &p.head, &[into_b], absorb::Allow::default()).unwrap();
+    assert_eq!(r.git(&["show", "work~1:b.txt"]), "b, fixed");
+    assert_eq!(whats.map(|w| r.id(w)), ids);
+    assert_eq!(whats.map(|w| r.history(w).versions.len()), [1, 2, 2]);
+    assert!(whats.iter().all(|w| r.links(w).is_empty()), "rewritten, not copied");
+    // Only the commit that took the fix has another patch.
+    assert_eq!(["work~1", "work"].map(|w| r.history(w).versions[0].patch_changed), [true, false]);
+
+    undo_last(&r.ctx).unwrap();
+    assert_eq!(whats.map(|w| r.rev(w)), hashes);
+    assert_eq!(whats.map(|w| r.id(w)), ids);
 }

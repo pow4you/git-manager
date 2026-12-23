@@ -197,7 +197,10 @@
     "closeGitLog": "Close the git log",
     "gitLogHint": "The git commands this app ran, with their output",
     "discard": "Discard all changes",
-    "radar": "Predict conflicts with other branches"
+    "radar": "Predict conflicts with other branches",
+    "absorb": "Absorb staged changes into earlier commits",
+    "absorbNothing": "Stage the changes to absorb first",
+    "recordings": "Recorded conflict resolutions"
   },
   "common": {
     "short": "Short",

@@ -169,6 +169,17 @@ pub fn rebase(ctx: &RepoCtx, other: &str) -> Result<Receipt, String> {
     receipt(ctx, branch, onto, 0, commits)
 }
 
+/// The receipt for commits of the checked-out branch that are written again where they are: hash,
+/// parents and subject of each, oldest first.
+pub fn rewriting(ctx: &RepoCtx, branch: &str, commits: Vec<(String, Vec<String>, String)>) -> Result<Receipt, String> {
+    let commits: Vec<Commit> = commits
+        .into_iter()
+        .map(|(hash, parents, subject)| Commit { hash, parents, subject, present: false })
+        .collect();
+    let onto = commits.first().and_then(|c| c.parents.first()).cloned().unwrap_or_default();
+    receipt(ctx, branch.to_string(), onto, 0, commits.iter().map(|c| (c, Fate::Rewritten)).collect())
+}
+
 /// How many of the first steps leave their commit as it is: git fast-forwards over them.
 fn unchanged_steps(steps: &[Step], original: &[Commit]) -> usize {
     let same = steps

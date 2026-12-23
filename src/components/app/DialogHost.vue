@@ -6,6 +6,7 @@ import { watch } from "vue";
 import type { DialogKind } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
+import AbsorbDialog from "@/components/dialogs/absorb/AbsorbDialog.vue";
 import AttachFilesDialog from "@/components/dialogs/attachFiles/AttachFilesDialog.vue";
 import BranchDialog from "@/components/dialogs/branch/BranchDialog.vue";
 import ChangeHistoryDialog from "@/components/dialogs/changeHistory/ChangeHistoryDialog.vue";
@@ -28,6 +29,7 @@ import PatchesDialog from "@/components/dialogs/patches/PatchesDialog.vue";
 import PublishDialog from "@/components/dialogs/publish/PublishDialog.vue";
 import PushDialog from "@/components/dialogs/push/PushDialog.vue";
 import RadarDialog from "@/components/dialogs/radar/RadarDialog.vue";
+import RecordingsDialog from "@/components/dialogs/recordings/RecordingsDialog.vue";
 import RedateDialog from "@/components/dialogs/redate/RedateDialog.vue";
 import ReleaseDialog from "@/components/dialogs/release/ReleaseDialog.vue";
 import ReshapeDialog from "@/components/dialogs/reshape/ReshapeDialog.vue";
@@ -49,6 +51,7 @@ const branches = useBranchesVM();
 const repos = useRepositoriesVM();
 
 const components: Record<DialogKind, Component> = {
+  absorb: AbsorbDialog,
   attachFiles: AttachFilesDialog,
   editRelease: EditReleaseDialog,
   branch: BranchDialog,
@@ -71,6 +74,7 @@ const components: Record<DialogKind, Component> = {
   publish: PublishDialog,
   push: PushDialog,
   radar: RadarDialog,
+  recordings: RecordingsDialog,
   redate: RedateDialog,
   release: ReleaseDialog,
   reshape: ReshapeDialog,

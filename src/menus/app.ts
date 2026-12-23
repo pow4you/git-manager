@@ -11,6 +11,8 @@ import {
   Crosshair,
   FileDiff,
   FileStack,
+  ListRestart,
+  Magnet,
   Focus,
   GitBranch,
   GitBranchPlus,
@@ -129,6 +131,14 @@ export function appActions(): AppAction[] {
       disabled: useBranchesVM().branchInfo?.head ? false : t("menus.detached"),
       run: () => dialogs.open("radar"),
     },
+    {
+      id: "absorb",
+      icon: Magnet,
+      label: t("menus.app.absorb"),
+      disabled: useChangesVM().absorb.can ? false : blocked || t("menus.app.absorbNothing"),
+      run: () => useChangesVM().absorb.open(),
+    },
+    { id: "recordings", icon: ListRestart, label: t("menus.app.recordings"), command: "git rerere", run: () => useRewriteVM().recordings.open() },
     {
       id: "reshape",
       icon: Shuffle,

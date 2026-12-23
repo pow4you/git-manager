@@ -181,6 +181,12 @@ pub fn intend_mixed(ctx: &RepoCtx, label: &str, changes: &[RefChange]) -> Result
     intend_entry(ctx, label, changes.to_vec(), How { mixed: true, ..How::default() })
 }
 
+/// [`intend`] for an operation that moves the checked-out branch like `reset --soft`: the index and
+/// the work tree stay as they are, also when it is undone.
+pub fn intend_soft(ctx: &RepoCtx, label: &str, changes: &[RefChange]) -> Result<Intent, String> {
+    intend_entry(ctx, label, changes.to_vec(), How { soft: true, ..How::default() })
+}
+
 /// [`intend`] for an operation that takes some committed changes out of the work tree: undoing it
 /// brings the checked-out branch (in `changes` also when it stays where it is) back through `via`,
 /// which holds every change, and then to where it was, so all of the changes are uncommitted again.
@@ -245,6 +251,10 @@ struct How {
     /// still holds the reset commits as changes) is left alone.
     #[serde(default)]
     mixed: bool,
+    /// Like a `reset --soft` of the checked-out branch: undone the same way, so what is staged
+    /// stays staged.
+    #[serde(default)]
+    soft: bool,
     /// For a mixed entry: a commit holding every change, which the checked-out branch goes
     /// through (`reset --keep`) before going back, so changes the operation took out of the work
     /// tree come back as uncommitted changes.
@@ -259,6 +269,15 @@ struct How {
 }
 
 impl How {
+    /// How `git reset` moves the checked-out branch for it, either way.
+    fn reset(&self) -> &'static str {
+        match (self.soft, self.mixed) {
+            (true, _) => "--soft",
+            (_, true) => "--mixed",
+            _ => "--keep",
+        }
+    }
+
     /// The operation did something besides moving refs.
     fn is_more_than_refs(&self) -> bool {
         self.discarded.is_some() || self.restored.is_some()
@@ -650,8 +669,7 @@ fn take_back(ctx: &RepoCtx, entry: &Entry) -> Result<Vec<String>, String> {
         if let Some(v) = &entry.how.via {
             ctx.run(&["reset", "--keep", "-q", v])?;
         }
-        let mode = if entry.how.mixed { "--mixed" } else { "--keep" };
-        ctx.run(&["reset", mode, "-q", before])?;
+        ctx.run(&["reset", entry.how.reset(), "-q", before])?;
     }
     let back: Vec<RefChange> = entry
         .refs
@@ -806,12 +824,10 @@ pub fn redo_last(ctx: &RepoCtx) -> Result<String, String> {
     // The checked-out branch first, as Undo does: `reset --keep` refuses rather than overwrite.
     if let Some(c) = entry.refs.iter().find(|c| head.as_deref() == Some(c.name.as_str()))
         && let Some(after) = &c.after
+        && let Err(e) = ctx.run(&["reset", entry.how.reset(), "-q", after])
     {
-        let mode = if entry.how.mixed { "--mixed" } else { "--keep" };
-        if let Err(e) = ctx.run(&["reset", mode, "-q", after]) {
-            let _ = intent.done();
-            return Err(e);
-        }
+        let _ = intent.done();
+        return Err(e);
     }
     let again: Vec<RefChange> =
         entry.refs.iter().filter(|c| head.as_deref() != Some(c.name.as_str())).cloned().collect();
