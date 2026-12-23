@@ -101,7 +101,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M45 | Forge and release leftovers | proposed | |
 | M46 | Commit engine leftovers | proposed | M40 |
 | M47 | The analysis cycle: static and dynamic | proposed | M46 |
-| M48 | Recovery timeline | done on branch M48, not merged | M41 |
+| M48 | Recovery timeline | done | M41 |
 | M49 | History surgery: absorb, recorded resolutions | proposed | M47 |
 | M50 | Change IDs | proposed | M48 |
 | M51 | Stacks: sync, checks, bisect | proposed | M42, M47 |
