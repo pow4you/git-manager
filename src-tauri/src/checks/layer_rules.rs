@@ -80,6 +80,10 @@ const JSON_ALLOWED: &[(&str, &str)] = &[
         "the operation log lives beside undo.json in the git dir",
     ),
     (
+        "services/rewrite/recordings.rs",
+        "which file each of git's recordings is about, beside them in the git dir",
+    ),
+    (
         "core/repo_state.rs",
         "read_json and write_json for the git dir's state folder; their callers are counted",
     ),

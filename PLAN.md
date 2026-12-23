@@ -102,7 +102,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M46 | Commit engine leftovers | proposed | M40 |
 | M47 | The analysis cycle: static and dynamic | proposed | M46 |
 | M48 | Recovery timeline | done | M41 |
-| M49 | History surgery: absorb, recorded resolutions | proposed | M47 |
+| M49 | History surgery: absorb, recorded resolutions | done | M47 |
 | M50 | Change IDs | proposed | M48 |
 | M51 | Stacks: sync, checks, bisect | proposed | M42, M47 |
 | M52 | Accessibility | proposed | |
@@ -1185,6 +1185,17 @@ From M30, under the Phase 8 rules for rewriting.
 2. Recorded conflict resolutions (`git rerere`) turned on inside the app and shown (complaint 10): a badge on a step resolved from a recording, with its date; each resolution can be undone on its own; old recordings can be listed and deleted.
 
 Patch diffs, the third part of M30, moved to M42.
+
+Built 2026-12-23 (`services/changes/engine/absorb.rs`, `services/rewrite/recordings.rs`, the Absorb and Recorded conflict resolutions dialogs):
+
+- Where a block goes: from the newest commit down, to the latest one it cannot be moved past, because it wrote the lines the block changes or touches, or because the block needs it (`evidence::edges`). A block nothing holds goes where a commit or another block needs it, where the same definition was changed, or where a weak link (`together::weak`) points. Imports and added helpers go along with the change that uses them. The rest stays staged. Every block says why.
+- The walk covers the commits only this branch has, at most 50 along first parents. It stops at the first pushed commit, merge or commit by another author (an email other than `user.email`); each has its own checkbox. A merge itself never takes changes. A few commits behind the stop are still read, to say where a block belongs.
+- Applying: the branch is written up again in memory and must end with the same files as a commit on top, else nothing moves. It lands through `execute::land`, and the index and files are not touched. Undo and Redo move the branch alone (`reset --soft`), so what was staged is staged again.
+- Only whole blocks can be moved in the dialog, not single lines. Lines that a formatter moved are not followed.
+- Recordings: every git command of the app runs with `rerere.enabled=true` and `rerere.autoUpdate=false`; no config is written. A file resolved from a recording stays in conflict until it is ticked. Git then has an `rr-cache` folder in the repository, which makes git in a terminal use the recordings there too, unless the user's config says no.
+- Git does not say which files it resolved from a recording, nor which file a recording is about. The first is worked out by making the step's conflict again in memory and comparing it; the second is noted in `git-manager/recordings.json` in the git folder. Recordings made in a terminal show as "Unknown file".
+- Undo on a file brings its conflict back and deletes that recording. The badge is there while the step is in progress; once Continue has gone past it, only Undo of the whole operation takes it back.
+- Tested on throwaway repositories (`checks/surgery_tests.rs`) and, with made-up answers, in the browser in light and dark. Not tried: the desktop app itself, a real project's history, and how long a plan takes on a large repository.
 
 ### M50: change IDs
 

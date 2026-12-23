@@ -59,6 +59,10 @@ export interface DialogPayloads {
   commitCheck: { check: CommitCheck };
   /** Where the checked-out branch would conflict with others. */
   radar: {};
+  /** What is staged, into the earlier commits it belongs to. */
+  absorb: {};
+  /** The recorded conflict resolutions. */
+  recordings: {};
   /** `paths`: the files; none means every change. */
   discard: { paths: string[] };
   /** What changed in the patches of the newest operation that rewrote commits. */

@@ -386,6 +386,7 @@ pub fn head_rev(ctx: &RepoCtx) -> String {
 // Mapping hunks to definitions
 
 /// Symbols of both sides of a file, parsed once.
+#[derive(Clone)]
 pub struct Parsed {
     /// Definitions before the change.
     pub(crate) old: Vec<Symbol>,

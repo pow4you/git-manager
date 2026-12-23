@@ -1,0 +1,31 @@
+{
+  "title": "Absorb staged changes",
+  "intro": "Each change goes into the earlier commit it belongs to. Drag a change to move it.",
+  "loading": "Looking for the commits these changes belong to",
+  "staysStaged": "Stays staged",
+  "nothingLeft": "Everything goes into a commit.",
+  "into": "Absorb into \"{subject}\"",
+  "leaveStaged": "Leave staged",
+  "moveTo": "Move to",
+  "byYou": "Moved here by you.",
+  "lines": "Show the lines",
+  "moreLines": "{n} more line | {n} more lines",
+  "merge": "merge",
+  "stops": {
+    "pushed": "Stops here: already pushed",
+    "merge": "Stops here: a merge",
+    "author": "Stops here: by {author}"
+  },
+  "allow": {
+    "pushed": "Rewrite pushed commits too",
+    "merges": "Go past merges",
+    "authors": "Rewrite commits by others too"
+  },
+  "nothing": "No change goes into a commit yet.",
+  "checking": "Checking",
+  "conflict": "\"{subject}\" would conflict in this file. Move the change to a later commit. | \"{subject}\" would conflict in these files. Move the changes to later commits.",
+  "sameFiles": "The branch ends with the same files as a commit on top.",
+  "note": "One Undo brings back the commits and what is staged.",
+  "apply": "Absorb {n} change | Absorb {n} changes",
+  "applyNone": "Absorb"
+}
