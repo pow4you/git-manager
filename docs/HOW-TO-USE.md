@@ -214,6 +214,17 @@ Settings, Branches. Everything here is per repository; layouts are off until you
 
 In an Environments layout, Promote merges the integration branch into testing and testing into production, each with a merge commit. New feature branches start from the current period branch, or from the integration branch.
 
+## Working with a stack of branches
+
+A stack is a branch with other branches on top: make one with **New child branch**, or **Put under a parent branch**.
+
+1. **The mark at a branch** says how it would come out of a rebase onto the default branch, as of the last fetch: an arrow when it updates cleanly, a warning with the files when it would conflict, a pause when a branch below it conflicts. Click it to sync.
+2. **Sync its stack** shows what happens to each branch before anything moves. Landed branches go to the Archive unless you untick them. A branch that conflicts stays as it is, with the branches on top of it: rebase it by hand, then sync again.
+3. **Check its stack** runs your test or build command on every commit. The marks in the graph show how it went. Commits that ran before are not run again; exit code 125 skips a commit.
+4. **Stacked pull requests** opens one request per branch, each into the branch below.
+
+**Find the first bad commit since** in the commit menu starts a search from a commit that still worked. Let a command decide, or mark each commit yourself: **Open its files** puts it in a folder of its own to try it. You can close the dialog in between; the marks are kept until the app closes.
+
 ## Scheduling pushes
 
 ![Drip-feed push](images/drip-feed.png)
