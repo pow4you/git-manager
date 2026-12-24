@@ -1,4 +1,4 @@
-# Builds the installers for a release and puts them on its draft.
+# Tests the app, builds the installers for a release and puts them on its draft, with their checksums.
 #
 # Runs when a version tag is pushed. Git Manager's own New release saves the draft first and pushes
 # the tag after, so the draft is there; a tag pushed any other way gets a new draft. Publishing
@@ -58,9 +58,18 @@ jobs:
           fi
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
+  test:
+    name: Test
+    needs: draft
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+    with:
+      ref: refs/tags/${{ inputs.tag || github.ref_name }}
+
   build:
     name: Build for ${{ matrix.name }}
-    needs: draft
+    needs: [draft, test]
     runs-on: ${{ matrix.runner }}
     strategy:
       # One system failing leaves the others' installers on the draft.
@@ -107,3 +116,29 @@ jobs:
           args: --target ${{ matrix.target }}
           # For Tauri's updater plugin, which the app does not use.
           uploadUpdaterJson: false
+
+  checksums:
+    name: Add SHA256SUMS
+    # Only once every system's installers are there.
+    needs: [draft, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: List every file's checksum on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ needs.draft.outputs.id }}
+        run: |
+          mkdir files
+          assets() { gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$RELEASE/assets?per_page=100" --jq "$1"; }
+          assets '.[] | select(.name != "SHA256SUMS") | "\(.id) \(.name)"' > list
+          while read -r id name; do
+            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "files/$name"
+          done < list
+          (cd files && sha256sum -- *) > SHA256SUMS
+          cat SHA256SUMS
+          # From an earlier build of this tag.
+          for old in $(assets '.[] | select(.name == "SHA256SUMS") | .id'); do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$old"
+          done
+          gh api -X POST -H 'Content-Type: text/plain' --input SHA256SUMS \
+            "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE/assets?name=SHA256SUMS" --jq .name
