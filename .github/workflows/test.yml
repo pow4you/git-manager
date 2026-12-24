@@ -1,0 +1,77 @@
+# Runs every test on Windows, macOS and Linux: for a pull request, for what lands on main, and
+# before a release is built (release.yml calls it with the tag).
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: What to test
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      # Checks the types too.
+      - run: pnpm build
+
+  backend:
+    name: Backend on ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      # Each system says for itself what fails there.
+      fail-fast: false
+      matrix:
+        # The runners the installers are built on.
+        include:
+          - { name: Windows, runner: windows-latest }
+          - { name: macOS, runner: macos-latest }
+          - { name: Linux, runner: ubuntu-22.04 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install what Tauri needs on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # Tauri wants the built frontend to be there; the tests do not look at it.
+      - name: Stand in for the frontend
+        shell: bash
+        run: mkdir -p dist && echo '<!doctype html>' > dist/index.html
+
+      - run: cargo test --locked
+        working-directory: src-tauri

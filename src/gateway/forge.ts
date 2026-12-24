@@ -246,6 +246,15 @@ export interface Finding {
   excerpt: string;
 }
 
+/** The lines around a finding, with the value in the clear. */
+export interface SecretLines {
+  above: string[];
+  before: string;
+  value: string;
+  after: string;
+  below: string[];
+}
+
 /** What a push would do, before it does (M42). */
 export interface PushReceipt {
   branch: string;
@@ -282,6 +291,9 @@ export const forgeApi = {
   forgeSignIn: (repo: string) => invoke<null>("forge_sign_in", { repo }),
   /** What pushing a branch would do; `force`: replacing its upstream. */
   pushReceipt: (repo: string, branch: string, force: boolean) => invoke<PushReceipt>("push_receipt", { repo, branch, force }),
+  /** Shows a finding of the receipt, unmasked. */
+  secretLines: (repo: string, f: Finding) =>
+    invoke<SecretLines>("secret_lines", { repo, commit: f.commit, path: f.path, line: f.line, id: f.id }),
   /** Whether the forge protects the branch it goes to; null when it cannot say. */
   branchProtected: (repo: string, branch: string, force: boolean) => invoke<boolean | null>("branch_protected", { repo, branch, force }),
   /** With `lease` it replaces the remote branch, only if that is still at this commit. */

@@ -1,6 +1,6 @@
 //! A local scan of added lines for credentials with a known shape (M42's push receipt). Nothing
-//! is uploaded, and a found value never leaves this module whole: a [`Finding`] carries only its
-//! first characters and a fingerprint to dismiss it by.
+//! is uploaded. A [`Finding`] carries only a value's first characters and a fingerprint to dismiss it
+//! by; the whole value is shown only when the person asks to see that one ([`Scanner::find`]).
 //!
 //! It looks for tokens with a prefix of their own, private key headers and passwords in URLs.
 //! Values without such a mark (a plain password, a random string) are not found.
@@ -74,6 +74,16 @@ impl Scanner {
                 excerpt: excerpt(kind, value),
             })
             .collect()
+    }
+
+    /// Where in `text`, a line of `path`, the finding with this id is.
+    pub fn find(&self, text: &str, path: &str, id: &str) -> Option<std::ops::Range<usize>> {
+        self.0
+            .iter()
+            .flat_map(|(kind, shape)| shape.find_iter(text).map(move |m| (*kind, m)))
+            .find(|(kind, m)| fingerprint(kind, path, m.as_str()) == id)
+            // That rule ends with the first character of the host, which is no part of the credential.
+            .map(|(kind, m)| m.start()..m.end() - usize::from(kind == "password in a URL"))
     }
 }
 
