@@ -48,6 +48,47 @@ const LEFT: &[(&str, usize)] = &[
     // Modules that make a context with `RepoCtx::open` instead of getting the app's
     // (`services.repo(..)`, `ctx.at(..)`): it would share no state with the others.
     ("contexts_of_their_own", 0),
+    // Decisions made on git's human-readable words. Git translates them into the user's language
+    // and rewords them between versions: use exit codes, ids, `--porcelain`, `--format` or `-z`.
+    // Where git has nothing else, match the English (`core/git.rs` asks for it) and give the
+    // reason in `WORDING_ALLOWED`.
+    ("git_wording", 0),
+];
+
+/// Text with words in it that code may look for, as (path under `src/` or `*`, text, why).
+const WORDING_ALLOWED: &[(&str, &str, &str)] = &[
+    // Formats git never translates.
+    ("*", "diff --git ", "patch format"),
+    ("*", "Binary files ", "patch format"),
+    ("*", "new file mode", "patch format"),
+    ("*", "deleted file mode", "patch format"),
+    ("services/changes/reading.rs", "diff --git a/", "patch format"),
+    ("services/changes/reading.rs", "rename from ", "patch format"),
+    ("services/changes/reading.rs", "rename to ", "patch format"),
+    ("services/history/find.rs", "checkout: moving from ", "written to the reflog, always in English"),
+    ("services/history/find.rs", "Branch: renamed ", "written to the reflog, always in English"),
+    ("*", "WIP on ", "a stash's message, always in English"),
+    ("services/undo/lost.rs", "index on ", "a stash's message, always in English"),
+    ("services/undo/lost.rs", "untracked files on ", "a stash's message, always in English"),
+    // Git says these only in words.
+    ("core/git.rs", "LAZY_FETCH_OFF", "the exit code is the same as for any other failure"),
+    ("core/git.rs", "BEFORE", "names the lock file; the exit code says nothing about locks"),
+    ("core/git.rs", "': File exists", "names the lock file; the exit code says nothing about locks"),
+    ("services/forge/outgoing.rs", "stale info", "why a push was refused, in words also with --porcelain"),
+    ("services/repositories/mod.rs", "dubious ownership", "the exit code is 128, as for everything"),
+    ("services/repositories/mod.rs", "not a git repository", "the exit code is 128, as for everything"),
+    ("services/repositories/mod.rs", "git config --global --add safe.directory", "a command git names"),
+    // Not git's words.
+    ("core/git.rs", "Could not run git:", "the app's own error"),
+    ("core/git.rs", "NOT_DOWNLOADED", "the app's own error"),
+    ("services/app/updates.rs", "No available upgrade", "winget's; its exit code would be better"),
+    ("services/app/updates.rs", "No newer package", "winget's; its exit code would be better"),
+    ("services/app/updates.rs", "log is available", "winget's; only picks the line to show"),
+    ("services/app/updates.rs", "exit code", "winget's; only picks the line to show"),
+    ("services/changes/engine/units.rs", "pub use ", "source code"),
+    ("services/changes/engine/units.rs", "extern crate ", "source code"),
+    ("services/changes/engine/units.rs", "import type ", "source code"),
+    ("services/changes/symbols.rs", "export default", "source code"),
 ];
 
 /// Statics that stay, as `path:NAME` (the path under `src/`).
@@ -347,6 +388,41 @@ fn git_calls_without_ctx(files: &[Source]) -> Vec<String> {
         .collect()
 }
 
+/// The text code looks for in other text, as (path, text): literals of two words or more, and
+/// constants looked for in an error. A `match` on git's words is not seen.
+fn wording(files: &[Source]) -> Vec<(String, String)> {
+    const LOOKS: &str = "(?:contains|starts_with|ends_with|strip_prefix|strip_suffix|find|rfind|split_once|matches)";
+    let words = Regex::new(&format!(
+        r#"\.{LOOKS}\(\s*"([^"\\]*[A-Za-z]{{2,}}:? [A-Za-z-]{{2,}}[^"\\]*)""#
+    ))
+    .unwrap();
+    let constants = Regex::new(&format!(
+        r"\b(?:e|err|error|stderr)(?:\.\w+\(\))*\s*\.{LOOKS}\(\s*([A-Z][A-Z_]+)\s*\)"
+    ))
+    .unwrap();
+    files
+        .iter()
+        .filter(|f| !f.path.starts_with("checks/"))
+        .flat_map(|f| {
+            words
+                .captures_iter(&f.code)
+                .chain(constants.captures_iter(&f.code))
+                .map(|c| (f.path.clone(), c[1].to_string()))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+fn git_wording(files: &[Source]) -> Vec<String> {
+    wording(files)
+        .into_iter()
+        .filter(|(path, text)| {
+            !WORDING_ALLOWED.iter().any(|(p, t, _)| (*p == "*" || p == path) && t == text)
+        })
+        .map(|(path, text)| format!("{path}: {text:?}"))
+        .collect()
+}
+
 /// Compares what a rule found with its number in [`LEFT`].
 fn check(rule: &str, found: Vec<String>) {
     let left = LEFT
@@ -410,6 +486,27 @@ fn rule_contexts_of_their_own() {
 }
 
 #[test]
+fn rule_git_wording() {
+    let files = sources();
+    let found = git_wording(&files);
+    assert!(
+        found.is_empty(),
+        "Do not decide on git's words: they depend on the user's language. Use exit codes, ids, \
+         --porcelain, --format or -z. If git has nothing else, add the text and the reason to \
+         WORDING_ALLOWED in src-tauri/src/checks/layer_rules.rs:\n  {}",
+        found.join("\n  ")
+    );
+    check("git_wording", found);
+    let used = wording(&files);
+    for (path, text, _) in WORDING_ALLOWED {
+        assert!(
+            used.iter().any(|(p, t)| (*path == "*" || p == path) && t == text),
+            "{path} does not look for {text:?} any more: take it out of WORDING_ALLOWED"
+        );
+    }
+}
+
+#[test]
 fn finds_the_source_files() {
     let files = sources();
     assert!(files.len() > 50, "only {} files", files.len());
@@ -451,6 +548,15 @@ fn reads_the_rules_on_samples() {
         git_outside_runner(&src("core/git.rs", r#"Command::new("git")"#)).len(),
         0
     );
+    // How the lost stashes were found until 2026-12-24, and not in German.
+    assert_eq!(
+        git_wording(&src("x.rs", r#"l.strip_prefix("dangling commit ")"#)),
+        vec![r#"x.rs: "dangling commit ""#]
+    );
+    assert_eq!(git_wording(&src("x.rs", "err.to_lowercase().contains(REFUSED)")).len(), 1);
+    assert_eq!(git_wording(&src("x.rs", r#"err.contains("not a git repository")"#)).len(), 1);
+    assert_eq!(git_wording(&src("x.rs", r#"l.strip_prefix("refs/heads/")"#)).len(), 0);
+    assert_eq!(git_wording(&src("x.rs", r#"l.starts_with("diff --git ")"#)).len(), 0);
     assert_eq!(
         reshape_helpers(&src(
             "x.rs",

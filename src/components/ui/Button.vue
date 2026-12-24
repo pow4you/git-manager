@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Element: the app's one button; what it says comes in the slot.
-//   variant  default: raised, with a clear edge · primary: the next step · danger · quiet: no fill
-//            or edge until hovered, for buttons in rows · tab: one of a row of choices · link
+//   variant  default: raised, with a clear edge · primary: the next step · ok: the way back
+//            in, green · danger · quiet: no fill or edge until hovered, for buttons in rows · tab: one of a row of choices · link
 //   icon     square, for an icon alone (give it a title)
 //   pressed  a toggle that is on, or a dropdown that is open
 //   active   the chosen tab
@@ -13,7 +13,7 @@ import { cn } from "@/cn";
 
 defineOptions({ inheritAttrs: false });
 const props = withDefaults(
-  defineProps<{ variant?: "default" | "primary" | "danger" | "quiet" | "tab" | "link"; icon?: boolean; pressed?: boolean; active?: boolean }>(),
+  defineProps<{ variant?: "default" | "primary" | "ok" | "danger" | "quiet" | "tab" | "link"; icon?: boolean; pressed?: boolean; active?: boolean }>(),
   { variant: "default" },
 );
 const attrs = useAttrs();
@@ -26,6 +26,7 @@ const LOOK = {
   quiet: "bg-transparent border-transparent text-fg hover:enabled:bg-quiet-hover",
   tab: "bg-transparent border-transparent text-fg hover:enabled:bg-tab-hover",
   primary: "bg-accent border-accent text-accent-contrast shadow-primary hover:enabled:brightness-108",
+  ok: "bg-ok border-ok text-accent-contrast hover:enabled:brightness-108",
   danger: "bg-danger border-danger text-accent-contrast hover:enabled:brightness-108",
   link: "p-0 border-0 bg-transparent text-accent",
 };

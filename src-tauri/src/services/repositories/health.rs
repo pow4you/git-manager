@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -194,6 +194,25 @@ fn lists(listed: &str, repo: &Path) -> bool {
     listed.lines().any(|l| !l.trim().is_empty() && same(Path::new(l.trim())) == repo)
 }
 
+/// How long [`maintain`] waits for a maintenance git started itself.
+const BACKGROUND_WAIT: Duration = Duration::from_secs(60);
+
+/// Wait until no other maintenance runs here. Git starts one in the background after a commit or a
+/// fetch, and while it runs `git maintenance run` does nothing and still exits with 0.
+fn wait_for_background(ctx: &RepoCtx, at_most: Duration) -> Result<(), String> {
+    let args = ["rev-parse", "--path-format=absolute", "--git-path", "objects/maintenance.lock"];
+    let lock = ctx.run(&args)?;
+    let lock = Path::new(lock.trim());
+    let start = Instant::now();
+    while lock.exists() {
+        if start.elapsed() >= at_most {
+            return Err("Git is already tidying up this repository in the background. Try again when it is done.".into());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
+}
+
 /// Tidy up now, and time the app's most frequent reads before and after.
 pub fn maintain(ctx: &RepoCtx) -> Result<Maintained, String> {
     let before = timings(ctx);
@@ -202,6 +221,7 @@ pub fn maintain(ctx: &RepoCtx) -> Result<Maintained, String> {
     args.extend(tasks.iter().map(String::as_str));
     // It moves no ref, but writes them all to one file: nothing else should be writing refs.
     let lane = ctx.write_lane();
+    wait_for_background(ctx, BACKGROUND_WAIT)?;
     ctx.run(&args)?;
     drop(lane);
     Ok(Maintained {
@@ -270,6 +290,24 @@ mod tests {
         );
         let many = (0..20).map(|n| (format!("f{n}"), n));
         assert_eq!(largest(many).len(), LISTED);
+    }
+
+    #[test]
+    fn waits_for_the_maintenance_git_started() {
+        let r = crate::commands::testing::TestRepo::new("health-wait");
+        let ctx = RepoCtx::open(r.path());
+        let lock = r.dir.join(".git/objects/maintenance.lock");
+        std::fs::write(&lock, "").unwrap();
+        let short = Duration::from_millis(100);
+        assert!(wait_for_background(&ctx, short).unwrap_err().contains("already tidying up"));
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(Duration::from_millis(200));
+                std::fs::remove_file(&lock).unwrap();
+            });
+            wait_for_background(&ctx, Duration::from_secs(10)).unwrap();
+        });
+        assert!(!lock.exists());
     }
 
     #[test]

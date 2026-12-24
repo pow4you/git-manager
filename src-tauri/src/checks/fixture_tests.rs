@@ -4741,6 +4741,9 @@ fn a_staged_new_file_commits_on_the_checked_out_branch() {
     // A hook that refuses the commit leaves the staging as it was.
     let hook = f.work.join(".git/hooks/pre-commit");
     std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+    // Git skips a hook that is not executable.
+    #[cfg(unix)]
+    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     let err = commit_plan::apply(&f.ctx(), &commits, &lanes, false).unwrap_err();
     assert!(err.starts_with("The commit failed; what was staged is as before."), "{err}");
     assert_eq!(sh(&f.work, &["diff", "--cached", "--name-only"]), "f.txt\npage.html");

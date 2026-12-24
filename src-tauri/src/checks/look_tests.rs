@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -280,7 +280,13 @@ fn when_git_cannot_say_the_window_is_told_to_ask() {
     let r = TestRepo::new("look-gone");
     let ctx = RepoCtx::open(&r.dir);
     assert!(look::now(&ctx).versions.values().all(|v| *v > 0));
-    std::fs::remove_dir_all(r.dir.join(".git")).unwrap();
+    // The look still writes its timeline there for a moment after it has answered.
+    let git_dir = r.dir.join(".git");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while let Err(e) = std::fs::remove_dir_all(&git_dir) {
+        assert!(Instant::now() < deadline, "{e}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
     let versions = look::settled(&ctx).versions;
     assert_eq!(versions["status"], 0, "{versions:?}");
     assert_eq!(versions["branches"], 0, "{versions:?}");

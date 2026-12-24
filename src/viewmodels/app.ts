@@ -9,7 +9,7 @@ import { defineStore, storeToRefs } from "pinia";
 import { computed, reactive, watch } from "vue";
 import type { RecentError, ReportKind } from "@/feedback";
 import { errorText } from "@/format";
-import type { BranchLayout, GitCall, IdeChoice, LayoutKind, Period, RepoBranching, Settings, Tool } from "@/gateway/app";
+import type { BranchLayout, GitCall, HostKind, IdeChoice, LayoutKind, Period, RepoBranching, Settings, Tool } from "@/gateway/app";
 import { appApi } from "@/gateway/app";
 import { platformApi } from "@/gateway/platform";
 import { t } from "@/i18n";
@@ -137,6 +137,10 @@ export const useAppVM = defineStore("appVM", () => {
       notices.fail(e);
     }
   }
+
+  /** Remembers what runs on a server that was signed in to (Settings, General, Hosts). */
+  const saveHost = (host: string, kind: HostKind) =>
+    saveSettings({ ...settings.values, forgeHosts: { ...settings.values.forgeHosts, [host]: kind } });
 
   /** Ctrl+= and Ctrl+- (dir), or back to 100 % (0): shown at once, then saved. */
   function zoom(dir: -1 | 0 | 1) {
@@ -680,6 +684,7 @@ export const useAppVM = defineStore("appVM", () => {
     openFolder,
     openRepoInIde,
     copyText,
+    saveHost,
     openPage,
     pickFolder,
     values,

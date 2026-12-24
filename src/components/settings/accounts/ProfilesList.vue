@@ -1,38 +1,32 @@
 <script setup lang="ts">
-// Box: the profiles, then adding one: Add GitHub account (signing in), or Add profile without
-// signing in while no profile is open.
-import { PlusIcon, UserPlusIcon } from "@lucide/vue";
-import { t } from "@/i18n";
-import { useAccountsVM } from "@/viewmodels/accounts";
-import Button from "@/components/ui/Button.vue";
-import SubTitle from "../fields/SubTitle.vue";
-import AddAccountForm from "./AddAccountForm.vue";
+// Box: a list of profiles, each a card; what to say when there are none comes in the slot. A deleted
+// one slides out to the right, and everything below springs up into its place.
+import { ref } from "vue";
+import type { Profile } from "@/gateway/accounts";
+import { springUp } from "@/springUp";
 import ProfileItem from "./ProfileItem.vue";
 
-const profiles = useAccountsVM();
+defineProps<{ profiles: Profile[] }>();
+/** While a card slides out, so it does not make the page scroll sideways. */
+const leaving = ref(0);
+
+function leave(el: Element) {
+  leaving.value++;
+  void springUp(el.closest<HTMLElement>(".settings") ?? document.body);
+}
 </script>
 
 <template>
-  <section>
-    <SubTitle>{{ t("settings.accounts.profiles") }}</SubTitle>
-    <ul class="list-none mt-0 mx-0 mb-8 p-0 border border-border rounded-8">
-      <ProfileItem v-for="p in profiles.profiles" :key="p.id" :profile="p" />
-      <li v-if="!profiles.profiles.length" class="p-8 text-muted">{{ t("settings.accounts.none") }}</li>
-    </ul>
-    <div v-if="!profiles.showSignIn" class="flex gap-5">
-      <Button
-        :disabled="profiles.busy || profiles.signingIn"
-        :title="t('settings.accounts.addAccountTitle')"
-        @click="profiles.showSignIn = true"
-      >
-        <UserPlusIcon :size="14" aria-hidden="true" />
-        {{ t("settings.accounts.addAccount") }}
-      </Button>
-      <Button v-if="!profiles.editing" :disabled="profiles.busy || profiles.signingIn" @click="profiles.startNew">
-        <PlusIcon :size="14" aria-hidden="true" />
-        {{ t("settings.accounts.addProfile") }}
-      </Button>
-    </div>
-    <AddAccountForm v-else />
-  </section>
+  <TransitionGroup
+    tag="ul"
+    class="relative list-none flex flex-col gap-5 mt-0 mx-0 mb-8 p-0"
+    :class="leaving && 'overflow-x-clip'"
+    leave-active-class="absolute inset-x-0 pointer-events-none transition duration-333"
+    leave-to-class="translate-x-[8rem] opacity-0"
+    @before-leave="leave"
+    @after-leave="leaving--"
+  >
+    <ProfileItem v-for="p in profiles" :key="p.id" :profile="p" />
+    <li v-if="!profiles.length" key="none" class="p-8 text-muted border border-border rounded-8 animate-fade"><slot /></li>
+  </TransitionGroup>
 </template>

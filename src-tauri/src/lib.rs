@@ -108,6 +108,13 @@ pub fn run() {
     }
     let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
         commands::accounts::add_forge_account,
+        commands::accounts::login_platforms,
+        commands::accounts::start_login,
+        commands::accounts::finish_login,
+        commands::accounts::cancel_login,
+        commands::accounts::token_login,
+        commands::accounts::sign_out,
+        commands::accounts::signed_in_profiles,
         commands::accounts::list_profiles,
         commands::accounts::save_profile,
         commands::accounts::delete_profile,

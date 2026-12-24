@@ -8,7 +8,7 @@
 //! The host type comes from a rule: github.com and gitlab.com are built in, other hosts (GitHub
 //! Enterprise, self-hosted GitLab) are named in Settings. Names are never guessed.
 //!
-//! Auth (see `auth.rs`): the token comes from Git Credential Manager through `git credential
+//! Auth (see `auth.rs`): the token comes from git's credential helper through `git credential
 //! fill`, for the login the repo is pinned to, and is kept in memory only.
 
 pub mod auth;
@@ -118,7 +118,7 @@ impl Host {
 
 /// Host rules from Settings (host to kind), on top of the built-in ones.
 #[derive(Default)]
-struct HostRules(Mutex<BTreeMap<String, Kind>>);
+struct HostRules(Mutex<BTreeMap<String, Kind>>, Mutex<HashSet<String>>);
 
 /// Take the host rules from Settings (`forgeHosts`); unknown kinds are skipped.
 pub fn install_rules(ctx: &RepoCtx, rules: &BTreeMap<String, String>) {
@@ -126,7 +126,20 @@ pub fn install_rules(ctx: &RepoCtx, rules: &BTreeMap<String, String>) {
         .iter()
         .filter_map(|(h, k)| Some((h.trim().to_lowercase(), Kind::parse(k)?)))
         .collect();
-    *ctx.shared::<HostRules>().0.lock().unwrap_or_else(|e| e.into_inner()) = map;
+    let gitea = rules
+        .iter()
+        .filter(|(_, k)| k.trim().eq_ignore_ascii_case("gitea"))
+        .map(|(h, _)| h.trim().to_lowercase())
+        .collect();
+    let known = ctx.shared::<HostRules>();
+    *known.0.lock().unwrap_or_else(|e| e.into_inner()) = map;
+    *known.1.lock().unwrap_or_else(|e| e.into_inner()) = gitea;
+}
+
+/// Whether Settings says `host` runs Gitea or Forgejo: the app signs in there, no more.
+pub fn is_gitea(ctx: &RepoCtx, host: &str) -> bool {
+    let known = ctx.shared::<HostRules>();
+    known.1.lock().unwrap_or_else(|e| e.into_inner()).contains(&host.to_lowercase())
 }
 
 /// What runs on `host`: a Settings rule, else github.com and gitlab.com; None for any other.

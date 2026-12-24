@@ -93,11 +93,19 @@ fn reach<'a>(tip: &'a Commit, all: &HashMap<&str, &'a Commit>) -> Vec<&'a Commit
     out
 }
 
+/// The object id in a line of `git fsck`, whose words and their order depend on git's language:
+/// `dangling commit <id>` is `commit <id> unreferenziert` in German. What kind of object it is,
+/// [`kinds_of`] asks git.
+fn id_in(line: &str) -> Option<&str> {
+    line.split_whitespace()
+        .find(|w| matches!(w.len(), 40 | 64) && w.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 fn lost_commits(ctx: &RepoCtx, deep: bool) -> Result<Vec<Commit>, String> {
     let mut from = timeline::commits(ctx);
     if deep {
         let found = ctx.run(&["fsck", "--connectivity-only", "--no-progress", "--dangling"])?;
-        from.extend(found.lines().filter_map(|l| l.strip_prefix("dangling commit ")).map(str::to_string));
+        from.extend(found.lines().filter_map(id_in).map(str::to_string));
     }
     let mut input = String::new();
     for (hash, kind) in kinds_of(ctx, from)? {
@@ -191,6 +199,16 @@ mod tests {
         std::fs::write(std::path::Path::new(&r.path()).join("b.txt"), "more\n").unwrap();
         r.git(&["commit", "-q", "-a", "--amend", "--no-edit"]);
         assert_eq!(found(&r, false), [("commit".into(), "one".into(), 1, true)]);
+    }
+
+    #[test]
+    fn reads_fsck_in_any_language() {
+        let id = "032b1d3055efe995d477a5fc180d2a332c63f3e9";
+        assert_eq!(id_in(&format!("dangling commit {id}")), Some(id));
+        assert_eq!(id_in(&format!("commit {id} unreferenziert")), Some(id));
+        let sha256 = "a".repeat(64);
+        assert_eq!(id_in(&format!("dangling commit {sha256}")), Some(&sha256[..]));
+        assert_eq!(id_in("notice: HEAD points to an unborn branch (main)"), None);
     }
 
     #[test]

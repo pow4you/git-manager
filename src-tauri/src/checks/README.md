@@ -4,7 +4,7 @@ Guards for the whole backend. All but `bench.rs` and `split_eval.rs` run with `c
 
 | File | What it checks |
 |---|---|
-| `layer_rules.rs` | The rework's rules (commands thin, services on `RepoCtx`, no statics, no JSON files or databases outside the store). A count per rule that may only go down. |
+| `layer_rules.rs` | The rework's rules (commands thin, services on `RepoCtx`, no statics, no JSON files or databases outside the store, no decisions on git's wording). A count per rule that may only go down. |
 | `fixture_tests.rs` | Whole operations against throwaway repositories. |
 | `opening_tests.rs` | A repository opens with what the last run saved, before git has answered. |
 | `look_tests.rs` | After a change the window is told once what is different, and reading alone never sets that off. |

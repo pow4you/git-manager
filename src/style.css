@@ -179,7 +179,7 @@
    - Colours have names: bg, bg-subtle, bg-hover, bg-selected, border, fg (text), muted, accent,
      danger, ok, warn, lane-0 to lane-8, and the rest below. text-fg, bg-bg-hover, border-border.
    - Durations: duration-111, -333, -666, -1333 and nothing else; animate-fade, -pop, -drop,
-     -fade-up, and -shake for something that just failed. */
+     -fade-up, -shake for something that just failed and -confirm for something that worked. */
 @theme inline reference {
   --color-transparent: transparent;
   --color-current: currentColor;
@@ -290,6 +290,7 @@
   --animate-arrive: gm-drop var(--dur) var(--ease-out);
   --animate-fade-up: gm-fade-up var(--dur) var(--ease-out);
   --animate-spin: gm-spin var(--dur-loop) linear infinite;
+  --animate-confirm: gm-confirm var(--dur) var(--ease-out);
   --animate-shake: gm-shake var(--dur) var(--ease-out);
 }
 
@@ -413,6 +414,13 @@ select:focus-visible {
   from {
     opacity: 0;
     transform: translateY(0.25rem);
+  }
+}
+
+/* A short "yes": it worked. */
+@keyframes gm-confirm {
+  40% {
+    transform: scale(1.12);
   }
 }
 

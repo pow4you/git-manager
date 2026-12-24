@@ -35,7 +35,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 ## Decisions
 
 - Stack: Tauri 2 with a Vue 3 + TypeScript UI, and a Rust backend that calls the git CLI (details under "Stack" in the appendix).
-- GitHub auth (GitLab the same way from M25): HTTPS through Git Credential Manager. Each repo is pinned to an account with `credential.https://github.com.username`; the API token is read with `git credential fill` and kept in memory only. No keychain storage, no OAuth app (decided 2026-12-09).
+- GitHub auth (GitLab the same way from M25): HTTPS through Git Credential Manager. Each repo is pinned to an account with `credential.https://github.com.username`; the API token is read with `git credential fill` and kept in memory only. No keychain storage, no OAuth app (decided 2026-12-09). Changed 2026-12-24: the app signs in in the browser as an OAuth app of its own (GitHub, GitLab, Codeberg, Gitea) and hands the token to git's credential helper; Git Credential Manager is optional. See `docs/browser-login.md`.
 - Diffs are shown read-only in the app; editing and conflict resolution happen in your IDE (WebStorm by default, selectable globally and per repo from M6).
 - Every operation that moves or deletes refs goes through the undo log (one click back, as long as nothing was committed on top since).
 - Undo is local only (decided 2026-12-13): it puts back the local refs the last operation changed and never touches the remote. A queued push can be cancelled before it runs; once a push has gone out, undoing locally leaves the branch diverged from its upstream, and the next push is refused rather than forced. The fix for something already pushed is a new commit or a revert.

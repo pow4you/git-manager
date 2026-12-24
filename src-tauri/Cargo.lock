@@ -1397,6 +1397,7 @@ name = "git-manager"
 version = "0.0.51"
 dependencies = [
  "base64 0.22.1",
+ "getrandom 0.3.4",
  "ignore",
  "log",
  "notify",

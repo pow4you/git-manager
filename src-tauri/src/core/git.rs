@@ -3,6 +3,11 @@
 //! [`GitCli`] runs it. Each of its methods builds the same base command (`GitCli::command`): `git -C <repo>` with fixed
 //! `-c` options that keep output stable to parse, and terminal prompts turned off.
 //!
+//! Git translates its messages into the user's language, so read ids, exit codes and
+//! `--porcelain` output where git has them. The few things it only says in words (the clone's
+//! progress, why a push or a lock was refused) are matched in English, which `GitCli::command`
+//! asks for.
+//!
 //! Every invocation is observed (`GitCli::observe`): it is logged with its duration and exit
 //! code, its output goes to the `trace` level, and it is kept in a short in-memory history
 //! ([`GitRunner::history`]) for the Git log panel. Arguments and output are masked with
@@ -20,7 +25,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use crate::core::redact;
-use crate::core::repo_ctx::GitRunner;
+use crate::core::repo_ctx::{GitRunner, RepoCtx};
 
 /// How many finished git invocations [`GitRunner::history`] keeps.
 pub const HISTORY_LEN: usize = 1000;
@@ -121,6 +126,28 @@ pub fn kind(args: &[&str]) -> Kind {
 /// Whether this [`Kind::Beside`] call may move refs: a fetch or a push.
 pub fn moves_refs(args: &[&str]) -> bool {
     matches!(subcommand(args), "fetch" | "push")
+}
+
+/// Whether this call signs in to a remote.
+pub fn talks_to_remote(args: &[&str]) -> bool {
+    matches!(subcommand(args), "fetch" | "push" | "ls-remote" | "clone")
+}
+
+type Before = fn(&RepoCtx, &[&str]);
+
+#[derive(Default)]
+struct BeforeNetwork(Mutex<Option<Before>>);
+
+/// Call `before` ahead of every call that talks to a remote, from here on.
+pub fn before_network(ctx: &RepoCtx, before: Before) {
+    *ctx.shared::<BeforeNetwork>().0.lock().unwrap_or_else(|e| e.into_inner()) = Some(before);
+}
+
+pub(super) fn tell_before_network(ctx: &RepoCtx, args: &[&str]) {
+    let before = *ctx.shared::<BeforeNetwork>().0.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(before) = before {
+        before(ctx, args);
+    }
 }
 
 /// Whether `git config` with these arguments only reads: asked to, or given only a name.
@@ -510,6 +537,9 @@ impl GitCli {
             .args(args)
             // Never block on a terminal prompt; credential helpers with a GUI still work.
             .env("GIT_TERMINAL_PROMPT", "0")
+            // Messages in English on every system: some are matched below and in services/. Not
+            // `LC_ALL=C`, which would also take UTF-8 away from the hooks git runs.
+            .env("LANGUAGE", "en")
             // Reads such as `git status` skip the optional index refresh, so they never take
             // `index.lock` from under the IDE or a terminal, and never wake the file watcher.
             .env("GIT_OPTIONAL_LOCKS", "0");
@@ -875,6 +905,14 @@ mod tests {
         assert!(!only_reads(&["commit", "-F", "-"]));
         assert!(only_reads(&["stash", "list"]));
         assert!(only_reads(&["-c", "core.abbrev=40", "range-diff", "a..b", "a..c"]));
+    }
+
+    #[test]
+    fn git_speaks_english_and_keeps_the_encoding() {
+        let cmd = GitCli::default().command(&std::env::temp_dir(), &["status"]);
+        let set = |name: &str| cmd.get_envs().find(|(k, _)| *k == name).map(|(_, v)| v);
+        assert_eq!(set("LANGUAGE"), Some(Some("en".as_ref())));
+        assert_eq!(set("LC_ALL"), None, "hooks keep the user's UTF-8");
     }
 
     #[test]

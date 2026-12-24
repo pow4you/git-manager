@@ -256,9 +256,12 @@ impl RepoCtx {
                 log::warn!("git {shown} ran outside the write lane");
                 call()
             }
-            git::Kind::Beside if git::moves_refs(args) => {
+            git::Kind::Beside if git::talks_to_remote(args) => {
+                git::tell_before_network(self, args);
                 let done = call();
-                touched::tell(self, Touched::Synced);
+                if git::moves_refs(args) {
+                    touched::tell(self, Touched::Synced);
+                }
                 done
             }
             _ => call(),
@@ -572,9 +575,11 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         sh(&dir, &["init", "-q", "-b", "main"]);
         let ctx = RepoCtx::open(&dir);
-        assert_eq!(ctx.state_dir().unwrap(), dir.join(".git/git-manager"));
+        // The temp folder may be a link, as on macOS; git gives the real path.
+        let real = |p: PathBuf| p.canonicalize().unwrap();
         assert!(ctx.state_dir().unwrap().is_dir());
-        assert_eq!(ctx.git_dir().unwrap(), dir.join(".git"));
+        assert_eq!(real(ctx.state_dir().unwrap()), real(dir.join(".git/git-manager")));
+        assert_eq!(real(ctx.git_dir().unwrap()), real(dir.join(".git")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

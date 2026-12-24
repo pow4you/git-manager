@@ -9,6 +9,10 @@
 //! [`Accounts`] is the saved profiles. What reads or writes a repository's
 //! config takes its `&RepoCtx`. Signing in to a new account is in [`sign_in`].
 
+pub mod keep;
+pub mod oauth;
+pub mod platforms;
+pub mod problem;
 pub mod sign_in;
 
 use rusqlite::{Connection, Transaction};
@@ -118,9 +122,9 @@ fn validate(ctx: &RepoCtx, p: &Profile) -> Result<(), String> {
         return Err(format!("\"{login}\" is not a login."));
     }
     let host = p.host.trim();
-    if !login.is_empty() && forge::kind_of(ctx, host).is_none() {
+    if !login.is_empty() && platforms::software(ctx, host).is_none() {
         return Err(format!(
-            "{host} is not a known host. Add it under Settings, General, Hosts as GitHub or GitLab."
+            "{host} is not a known host. Add it under Settings, General, Hosts."
         ));
     }
     Ok(())
@@ -150,6 +154,13 @@ impl Accounts {
     /// The saved profiles; empty when none were saved yet.
     pub fn list(&self) -> Result<Vec<Profile>, String> {
         self.db()?.read(load)
+    }
+
+    /// The ids of the profiles whose account is signed in.
+    pub fn signed_in(&self, ctx: &RepoCtx) -> Result<Vec<String>, String> {
+        let mut list = self.list()?;
+        list.retain(|p| !p.login.is_empty() && keep::signed_in(ctx, &p.host, &p.login));
+        Ok(list.into_iter().map(|p| p.id).collect())
     }
 
     /// Change the list and write it; returns the new list.
@@ -240,9 +251,20 @@ fn setting(ctx: &RepoCtx, key: &str) -> Setting {
     }
 }
 
+/// The host whose account a repository uses: its forge's, or the platform its main remote is on,
+/// else github.com.
+fn host_of(ctx: &RepoCtx) -> String {
+    let main = crate::services::remotes::main(ctx)
+        .and_then(|r| ctx.try_run(&["remote", "get-url", &r]))
+        .and_then(|url| forge::parse_url(&url))
+        .map(|(host, _)| host)
+        .filter(|h| platforms::software(ctx, h).is_some());
+    main.unwrap_or_else(|| forge::account_host(ctx).name)
+}
+
 /// The repository's identity and the profile it matches, if any.
 pub fn identity(ctx: &RepoCtx, profiles: &[Profile]) -> Identity {
-    let host = forge::account_host(ctx).name;
+    let host = host_of(ctx);
     let mut id = Identity {
         name: setting(ctx, "user.name"),
         email: setting(ctx, "user.email"),
@@ -271,7 +293,7 @@ pub fn apply(ctx: &RepoCtx, p: &Profile) -> Result<(), String> {
     ctx.run(&["config", "--local", "user.name", &p.name])?;
     ctx.run(&["config", "--local", "user.email", &p.email])?;
     if p.login.is_empty() {
-        let key = credential_key(&forge::account_host(ctx).name);
+        let key = credential_key(&host_of(ctx));
         // Exit code 5 means the key was not set; nothing to remove.
         let _ = ctx.run(&["config", "--local", "--unset", &key]);
     } else {

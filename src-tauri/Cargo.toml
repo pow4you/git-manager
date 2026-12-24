@@ -30,6 +30,8 @@ ureq = { version = "2", features = ["json"] }
 tauri-plugin-opener = "2"
 base64 = "0.22"
 sha2 = "0.11"
+# Random values for signing in in the browser (services/accounts/oauth.rs).
+getrandom = "0.3"
 # The shapes of known credentials (services/forge/secrets.rs), and the layer rules test.
 regex = "1"
 tree-sitter = "0.27.2"

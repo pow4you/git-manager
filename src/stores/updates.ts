@@ -49,8 +49,9 @@ export const useUpdatesStore = defineStore("updates", () => {
   });
   /** Offers not answered with "Not now" yet. Missing git is always offered. */
   const pending = computed(() => offers.value.filter((o) => o.key === "missing:git" || !dismissed.value.includes(o.key)));
-  /** What is brought up without being asked: missing tools and a new Git Manager, not newer tools. */
-  const unasked = computed(() => pending.value.filter((o) => o.kind !== "tool"));
+  /** What is brought up without being asked: missing git and a new Git Manager. Not newer
+   * tools, nor Git Credential Manager: signing in works without it. */
+  const unasked = computed(() => pending.value.filter((o) => o.kind !== "tool" && o.tool?.id !== "gcm"));
 
   return { status, checking, installing, message, failed, dismissed, tools, git, noGit, offers, pending, unasked };
 });

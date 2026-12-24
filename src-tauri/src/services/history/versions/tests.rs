@@ -279,7 +279,10 @@ fn a_dropped_commit_and_a_new_one_are_not_the_same_change() {
     r.r.commit("b.txt", "b\n", "b");
     let dropped = r.id("HEAD");
     r.git(&["reset", "-q", "--hard", "main"]);
-    r.r.commit("c.txt", "c\n", "c");
+    // Written at another time: the same author and second is what tells a reworded commit.
+    r.r.write("c.txt", "c\n");
+    r.git(&["add", "c.txt"]);
+    r.git(&["commit", "-q", "--date=2026-01-02T03:04:05Z", "-m", "c"]);
     let c = change_of(&r.ctx, &r.rev("HEAD")).unwrap();
     assert_ne!(c.id, dropped);
     assert_eq!((c.versions, c.linked), (1, false));

@@ -106,6 +106,18 @@ export const shownError = (err: string) =>
     .filter((l) => !l.startsWith(LOCKED))
     .join("\n");
 
+/** Why a sign-in failed (`accounts::problem`): `cancelled` is no error. */
+export const LOGIN_PROBLEMS = ["no-way", "expired", "declined", "offline", "bad-token", "not-kept", "cancelled", "other"] as const;
+export type LoginCode = (typeof LOGIN_PROBLEMS)[number];
+
+/** The code and details of a sign-in's error; anything unknown is `other`, with its whole text. */
+export function loginProblem(e: unknown): { code: LoginCode; details: string } {
+  const text = errorText(e);
+  const [, found, details] = text.match(/^login-([a-z-]+): ([\s\S]*)$/) ?? [];
+  const code = LOGIN_PROBLEMS.find((c) => c === found);
+  return code ? { code, details } : { code: "other", details: text };
+}
+
 export function errorText(e: unknown): string {
   return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);
 }

@@ -24,7 +24,8 @@ fn someone_pushes(r: &TestRepo, file: &str, message: &str) {
     }
     std::fs::write(other.join(file), message).unwrap();
     sh(&other, &["add", "."]);
-    sh(&other, &["commit", "-q", "-m", message]);
+    // At another time than the same work here: within one second it would be the same commit.
+    sh(&other, &["commit", "-q", "--date=2026-01-02T03:04:05Z", "-m", message]);
     sh(&other, &["push", "-q", "origin", "HEAD:main"]);
 }
 
