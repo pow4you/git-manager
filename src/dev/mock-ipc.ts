@@ -1594,6 +1594,16 @@ export function installMockIpc() {
           scanned: main ? 1 : 3,
         };
       }
+      case "secret_lines":
+        return a.id === "f1"
+          ? {
+              above: ["set -euo pipefail", "", "# Uploads the build"],
+              before: 'curl --fail -H "Authorization: Bearer ',
+              value: "ghp_a1" + "B2c3D4e5F6".repeat(3),
+              after: '" "$URL"',
+              below: ["", 'echo "done"'],
+            }
+          : { above: ["# Local only", "PORT=5432"], before: "DATABASE_URL=", value: "postgres://app:" + "hunter22@", after: "db.internal/app", below: ["DEBUG=1"] };
       case "branch_protected":
         await sleep(600);
         return a.branch === "main";

@@ -6,7 +6,7 @@ use crate::services::AppServices;
 use crate::blocking;
 use crate::services::forge;
 use crate::services::forge::authors;
-use crate::services::forge::outgoing::{self, PushReceipt};
+use crate::services::forge::outgoing::{self, PushReceipt, SecretLines};
 use crate::services::repositories::hub;
 
 /// An account's profile picture on `host` (empty: github.com) as a data URL, cached for a
@@ -84,6 +84,20 @@ pub async fn push_receipt(
 ) -> Result<PushReceipt, String> {
     let ctx = services.repo(repo);
     blocking(move || outgoing::receipt(&ctx, &branch, force)).await
+}
+
+/// The lines around something in the receipt that looks like a credential, in the clear.
+#[tauri::command]
+pub async fn secret_lines(
+    services: State<'_, AppServices>,
+    repo: String,
+    commit: String,
+    path: String,
+    line: usize,
+    id: String,
+) -> Result<SecretLines, String> {
+    let ctx = services.repo(repo);
+    blocking(move || outgoing::secret_lines(&ctx, &commit, &path, line, &id)).await
 }
 
 /// Whether the forge protects the branch this one is pushed to; none when it cannot say.
@@ -354,6 +368,7 @@ mod tests {
             forge_sign_in,
             forge_sign_in_again,
             push_receipt,
+            secret_lines,
             branch_protected,
             push_branch,
             pr_draft,
@@ -452,6 +467,33 @@ mod tests {
             r.git(&["rev-parse", "--abbrev-ref", "feat@{u}"]),
             "origin/feat"
         );
+    }
+
+    #[test]
+    fn a_found_credential_is_shown_with_the_lines_around_it() {
+        let r = TestRepo::new("forge-secret").with_origin();
+        r.git(&["switch", "-q", "-c", "feat"]);
+        let value = format!("https://lea:{}@example.org", "hunter22");
+        let long = "ü".repeat(400);
+        let text = format!("1\n2\n3\n4\n{long} \"{value}\"; // x\n6\n");
+        std::fs::write(r.dir.join("my file.txt"), text).unwrap();
+        r.git(&["add", "."]);
+        r.git(&["commit", "-qm", "secret"]);
+        let asked = json!({ "repo": r.path(), "branch": "feat", "force": false });
+        let receipt = invoke(&app(), "push_receipt", asked).unwrap();
+        let f = &receipt["findings"][0];
+        let show = |line: &serde_json::Value| {
+            let args = json!({ "repo": r.path(), "commit": f["commit"], "path": f["path"], "line": line, "id": f["id"] });
+            invoke(&app(), "secret_lines", args)
+        };
+        let shown = show(&f["line"]).unwrap();
+        assert_eq!(shown["value"], json!(value.strip_suffix("example.org")));
+        assert_eq!(shown["after"], json!("example.org\"; // x"));
+        assert_eq!(shown["before"], json!(format!("{} \"", "ü".repeat(298))));
+        assert_eq!((&shown["above"], &shown["below"]), (&json!(["2", "3", "4"]), &json!(["6"])));
+        for elsewhere in [0, 1, 99] {
+            assert!(show(&json!(elsewhere)).is_err());
+        }
     }
 
     #[test]

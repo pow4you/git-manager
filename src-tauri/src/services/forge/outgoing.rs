@@ -26,6 +26,9 @@ use crate::services::undo::archive;
 pub const LARGE: u64 = 1024 * 1024;
 /// Commits whose lines are scanned, newest first.
 const MAX_SCANNED: usize = 500;
+/// Lines shown on each side of a finding, and how much of a long line.
+const AROUND: usize = 3;
+const MAX_WIDTH: usize = 300;
 /// Commits, files and findings listed.
 const MAX_LISTED: usize = 100;
 
@@ -92,6 +95,22 @@ pub struct PushReceipt {
     pub new_commits: usize,
     /// See [`Self::new_commits`].
     pub scanned: usize,
+}
+
+/// The lines around a finding, with the value in the clear.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SecretLines {
+    /// Up to [`AROUND`] lines above it.
+    pub above: Vec<String>,
+    /// What its line has before the value.
+    pub before: String,
+    /// The value.
+    pub value: String,
+    /// What its line has after the value.
+    pub after: String,
+    /// Up to [`AROUND`] lines below it.
+    pub below: Vec<String>,
 }
 
 /// Where a push goes.
@@ -321,6 +340,28 @@ pub fn receipt(ctx: &RepoCtx, branch: &str, force: bool) -> Result<PushReceipt, 
         branch: branch.to_string(),
         remote: to.remote,
         remote_branch: to.branch,
+    })
+}
+
+/// Show the finding `id`, on line `line` (from 1) of `path` in `commit`.
+pub fn secret_lines(ctx: &RepoCtx, commit: &str, path: &str, line: usize, id: &str) -> Result<SecretLines, String> {
+    let commit = ctx.rev(&format!("{commit}^{{commit}}")).ok_or("That commit is no longer there.")?;
+    let text = ctx.run(&["cat-file", "blob", &format!("{commit}:{path}")])?;
+    let lines: Vec<&str> = text.lines().collect();
+    let at = line.checked_sub(1).filter(|at| *at < lines.len());
+    let (at, found) = at
+        .and_then(|at| Some((at, Scanner::new().find(lines[at], path, id)?)))
+        .ok_or_else(|| format!("Line {line} of {path} no longer holds it."))?;
+    let start = |l: &str| l.chars().take(MAX_WIDTH).collect::<String>();
+    let all = |lines: &[&str]| lines.iter().map(|l| start(l)).collect();
+    let before = &lines[at][..found.start];
+    let cut = before.char_indices().rev().nth(MAX_WIDTH - 1).map_or(0, |(i, _)| i);
+    Ok(SecretLines {
+        above: all(&lines[at.saturating_sub(AROUND)..at]),
+        before: before[cut..].into(),
+        value: lines[at][found.clone()].into(),
+        after: start(&lines[at][found.end..]),
+        below: all(&lines[at + 1..lines.len().min(at + 1 + AROUND)]),
     })
 }
 
