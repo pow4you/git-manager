@@ -127,7 +127,10 @@ fn folder(ctx: &RepoCtx, key: &str, place: usize) -> PathBuf {
 /// Whether a worktree is one of the managed folders, which the lists of worktrees leave out.
 pub fn is_managed(ctx: &RepoCtx, worktree: &str) -> bool {
     let base = ctx.cache().folder().unwrap_or_else(|| std::env::temp_dir().join("git-manager"));
-    repo_key(Path::new(worktree)).starts_with(&format!("{}/", repo_key(&base.join(FOLDER))))
+    let folder = base.join(FOLDER);
+    let within = |dir: &Path| repo_key(Path::new(worktree)).starts_with(&format!("{}/", repo_key(dir)));
+    // Git lists the real path, also when the cache folder is reached through a link.
+    within(&folder) || folder.canonicalize().is_ok_and(|real| within(&real))
 }
 
 /// Check `commit` out in the managed folder, making it when it is not there. Files git ignores

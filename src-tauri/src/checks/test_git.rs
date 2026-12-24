@@ -21,6 +21,8 @@ pub fn sh(dir: &Path, args: &[&str]) -> String {
 pub fn sh_env(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> String {
     let out = Command::new("git")
         .current_dir(dir)
+        // Git would tidy up in the background after a commit, while the test goes on.
+        .args(["-c", "maintenance.auto=false"])
         .args(args)
         .envs(env.iter().copied())
         .env("GIT_AUTHOR_NAME", "Test")

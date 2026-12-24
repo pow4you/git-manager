@@ -17,4 +17,13 @@ Frontend ══ IPC ══ commands/ → services/ → core/ ══ git
 
 `lib.rs` starts the app: it registers the services and the commands.
 
+## Never rely on git's wording
+
+Git translates its messages into the user's language and rewords them between versions, so the code
+never decides anything on them. Use exit codes, ids, `--porcelain`, `--format` or `-z`.
+
+A few things git says only in words, such as why a push was refused. `core/git.rs` asks git for
+English, so those are matched in English, and each is listed with its reason in `WORDING_ALLOWED`
+in `checks/layer_rules.rs`. `cargo test` fails on any that is not.
+
 Each folder has its own README.

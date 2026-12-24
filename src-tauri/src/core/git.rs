@@ -3,6 +3,11 @@
 //! [`GitCli`] runs it. Each of its methods builds the same base command (`GitCli::command`): `git -C <repo>` with fixed
 //! `-c` options that keep output stable to parse, and terminal prompts turned off.
 //!
+//! Git translates its messages into the user's language, so read ids, exit codes and
+//! `--porcelain` output where git has them. The few things it only says in words (the clone's
+//! progress, why a push or a lock was refused) are matched in English, which `GitCli::command`
+//! asks for.
+//!
 //! Every invocation is observed (`GitCli::observe`): it is logged with its duration and exit
 //! code, its output goes to the `trace` level, and it is kept in a short in-memory history
 //! ([`GitRunner::history`]) for the Git log panel. Arguments and output are masked with
@@ -510,6 +515,9 @@ impl GitCli {
             .args(args)
             // Never block on a terminal prompt; credential helpers with a GUI still work.
             .env("GIT_TERMINAL_PROMPT", "0")
+            // Messages in English on every system: some are matched below and in services/. Not
+            // `LC_ALL=C`, which would also take UTF-8 away from the hooks git runs.
+            .env("LANGUAGE", "en")
             // Reads such as `git status` skip the optional index refresh, so they never take
             // `index.lock` from under the IDE or a terminal, and never wake the file watcher.
             .env("GIT_OPTIONAL_LOCKS", "0");
@@ -875,6 +883,14 @@ mod tests {
         assert!(!only_reads(&["commit", "-F", "-"]));
         assert!(only_reads(&["stash", "list"]));
         assert!(only_reads(&["-c", "core.abbrev=40", "range-diff", "a..b", "a..c"]));
+    }
+
+    #[test]
+    fn git_speaks_english_and_keeps_the_encoding() {
+        let cmd = GitCli::default().command(&std::env::temp_dir(), &["status"]);
+        let set = |name: &str| cmd.get_envs().find(|(k, _)| *k == name).map(|(_, v)| v);
+        assert_eq!(set("LANGUAGE"), Some(Some("en".as_ref())));
+        assert_eq!(set("LC_ALL"), None, "hooks keep the user's UTF-8");
     }
 
     #[test]
