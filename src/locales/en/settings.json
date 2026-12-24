@@ -56,7 +56,7 @@
     "refreshOnFocus": "Reload branches, history and changes on window focus",
     "githubOnFocus": "Also reload pull or merge requests and checks (at most every 2 minutes)",
     "hosts": "Hosts",
-    "hostsHint": "github.com and gitlab.com are known. Add GitHub Enterprise or self-hosted GitLab hosts here.",
+    "hostsHint": "github.com and gitlab.com are known. Add GitHub Enterprise, GitLab, Gitea or Forgejo servers here. On Gitea and Forgejo the app signs in, but shows no pull requests.",
     "hostName": "Host, e.g. code.example.org",
     "addHost": "Add host",
     "removeHost": "Remove {host}",
@@ -161,7 +161,7 @@
     "tested": "Opened {repo} in {ide}."
   },
   "accounts": {
-    "intro": "A profile sets the commit name and email for a repository and the GitHub or GitLab account used to push. It is saved in the repo's git config.",
+    "intro": "Sign in to push, pull and see pull requests, and choose the name and email on your commits.",
     "uses": "{repo} uses",
     "name": "Name",
     "email": "Email",
@@ -171,29 +171,18 @@
     "scopeLocal": "this repo",
     "scopeGlobal": "all repos (global)",
     "signInAgain": "Sign in again",
-    "signInAgainTitle": "Drop this account's stored sign-in and sign in again (git credential reject, then fill)",
-    "profiles": "Profiles",
+    "signInAgainTitle": "Replace this account's stored sign-in with a new one",
     "github": "{host}: {login}",
-    "noGithub": "No GitHub or GitLab account",
     "inUse": "in use",
     "useFor": "Use for {repo}",
     "useTitle": "git config --local user.name / user.email / credential.https://<host>.username",
     "edit": "Edit",
     "delete": "Delete",
-    "none": "No profiles yet.",
-    "addAccount": "Add GitHub or GitLab account",
-    "addAccountTitle": "Sign in to a GitHub or GitLab account and make a profile for it",
-    "addProfile": "Add profile without signing in",
-    "addTitle": "Add GitHub or GitLab account",
-    "addIntro": "Git Credential Manager signs you in and keeps the token; this app stores none. Enter the login, or leave it empty to choose there. For GitLab, enter gitlab.com or your host (self-hosted ones go under General, Hosts first).",
     "loginField": "Login",
-    "hostField": "Host",
-    "optional": "Optional",
-    "waiting": "Waiting for the sign-in in Git Credential Manager",
     "cancel": "Cancel",
     "signIn": "Sign in",
     "editTitle": "Edit profile",
-    "newTitle": "New profile",
+    "newTitle": "New commit identity",
     "labelField": "Label",
     "labelPlaceholder": "Work",
     "nameField": "Name for commits",
@@ -204,7 +193,74 @@
     "usedWithLogin": "{repo} now commits as {name} <{email}> and uses the account {login} on {host}.",
     "signedInAgain": "Signed in again as {login}.",
     "alreadyUsed": "Signed in as {login}. The profile \"{label}\" already uses this account.",
-    "signedIn": "Signed in as {login}. Check the new profile below and save it. The suggested email is the account's noreply address, keeping yours out of commits."
+    "signedIn": "Signed in as {login}. Save to finish.",
+    "connect": "Connect an account",
+    "connectIntro": "Choose where your code lives. Your browser opens to sign you in.",
+    "connectToken": "Choose where your code lives, then create an access token there and paste it here.",
+    "tokenOnly": "Browser sign-in is not set up in this version yet; use an access token",
+    "other": "Use another server or an access token",
+    "otherIntro": "For your own GitHub Enterprise, GitLab, Gitea or Forgejo server, or when the browser is no option.",
+    "serverField": "Server",
+    "serverPlaceholder": "git.example.org",
+    "runsField": "It runs",
+    "giteaLabel": "Gitea or Forgejo",
+    "tokenField": "Access token",
+    "tokenPlaceholder": "Paste it here",
+    "tokenOptional": "Leave empty to use Git Credential Manager",
+    "makeToken": "Create a token",
+    "waitCode": "Enter this code on {platform}",
+    "waitBrowser": "Finish signing in on {platform} in your browser",
+    "waitHint": "This page goes on by itself when you are done.",
+    "copyCode": "Copy code",
+    "code": "Code",
+    "openAgain": "Open browser again",
+    "connected": "Connected accounts",
+    "connectedIntro": "Accounts the app can push and pull with.",
+    "noneConnected": "No account connected yet.",
+    "identity": "Commit identity",
+    "identityIntro": "The name and email shown on your commits.",
+    "addIdentity": "Add an identity without an account",
+    "signOut": "Sign out",
+    "signOutTitle": "Forget this account's sign-in, also for git in a terminal. The profile stays.",
+    "signedOut": "Signed out of {login} on {host}.",
+    "accountDetails": "Account",
+    "hostField": "Server",
+    "newFromAccount": "Almost done: check your commit identity",
+    "problems": {
+      "no-way": {
+        "title": "Git Manager can't sign in to {host} by itself yet",
+        "text": "Create an access token on {host} and paste it here, or install Git Credential Manager."
+      },
+      "expired": {
+        "title": "The sign-in ran out of time",
+        "text": "Start again and finish it in your browser within a few minutes."
+      },
+      "declined": {
+        "title": "The sign-in was declined on {host}",
+        "text": "Try again and choose Authorize to let Git Manager in."
+      },
+      "offline": {
+        "title": "Can't reach {host}",
+        "text": "Check your internet connection or VPN, then try again."
+      },
+      "bad-token": {
+        "title": "{host} did not accept the access token",
+        "text": "Check that you copied all of it and that it has not expired, or create a new one."
+      },
+      "not-kept": {
+        "title": "Git has nowhere to keep your sign-in",
+        "text": "Set up a credential helper for git, then sign in again."
+      },
+      "other": {
+        "title": "The sign-in to {host} did not work",
+        "text": "Try again. If it keeps failing, use an access token."
+      }
+    },
+    "tryAgain": "Try again",
+    "useToken": "Use an access token",
+    "installHelper": "Install Git Credential Manager",
+    "helperHelp": "How to set one up",
+    "details": "Details"
   },
   "about": {
     "version": "Version",

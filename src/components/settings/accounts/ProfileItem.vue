@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Box: one profile: avatar; its label, commit name and email, and its account and host; in use
 // (or Use for this repository, which makes the repository commit as it and push with its
-// account), Edit (opens it in the form below) and Delete.
-import { CheckIcon, PencilLineIcon, Trash2Icon } from "@lucide/vue";
+// account), Sign out, Edit (opens it in the form below) and Delete.
+import { CheckIcon, LogOutIcon, PencilLineIcon, Trash2Icon } from "@lucide/vue";
 import { computed } from "vue";
 import type { Profile } from "@/gateway/accounts";
 import { t } from "@/i18n";
@@ -24,8 +24,8 @@ const WHO = "text-12 text-muted truncate";
     <div class="flex flex-col flex-1 min-w-0">
       <strong>{{ profile.label }}</strong>
       <span :class="WHO">{{ profile.name }} &lt;{{ profile.email }}&gt;</span>
-      <span :class="WHO">{{
-        profile.login ? t("settings.accounts.github", { login: profile.login, host: profile.host }) : t("settings.accounts.noGithub")
+      <span v-if="profile.login" :class="WHO">{{
+        t("settings.accounts.github", { login: profile.login, host: profile.host })
       }}</span>
     </div>
     <span v-if="inUse" class="inline-flex items-center px-5 rounded-[calc(var(--h-pill)/2)] text-10 leading-pill whitespace-nowrap align-middle bg-badge-local text-badge-local-text">{{ t("settings.accounts.inUse") }}</span>
@@ -39,6 +39,7 @@ const WHO = "text-12 text-muted truncate";
       <CheckIcon :size="14" aria-hidden="true" />
       {{ t("settings.accounts.useFor", { repo: form.repoName }) }}
     </Button>
+    <Button v-if="profile.login" :disabled="profiles.busy || profiles.signingIn" :title="t('settings.accounts.signOutTitle')" @click="profiles.signOut(profile)"><LogOutIcon :size="14" aria-hidden="true" />{{ t("settings.accounts.signOut") }}</Button>
     <Button :disabled="profiles.busy" @click="profiles.edit(profile)"><PencilLineIcon :size="14" aria-hidden="true" />{{ t("settings.accounts.edit") }}</Button>
     <Button :disabled="profiles.busy" @click="profiles.remove(profile)"><Trash2Icon :size="14" aria-hidden="true" />{{ t("settings.accounts.delete") }}</Button>
   </li>

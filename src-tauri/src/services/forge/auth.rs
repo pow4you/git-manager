@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use crate::core::repo_ctx::RepoCtx;
+use crate::services::accounts::keep;
 use super::{Host, account_host};
 
 /// The git config key that names the account for https remotes on `host` (GCM reads it).
@@ -86,6 +87,11 @@ pub(crate) fn fill(
     Ok((named, token))
 }
 
+/// Whether Git Credential Manager is here to show a sign-in window.
+pub(crate) fn credential_manager(ctx: &RepoCtx) -> bool {
+    ctx.run(&["credential-manager", "--version"]).is_ok()
+}
+
 /// Tell the credential manager the token works, as git does after a successful push; GCM
 /// stores a token from a new sign-in only then.
 pub(crate) fn approve(ctx: &RepoCtx, host: &Host, login: &str, token: &str) {
@@ -109,6 +115,20 @@ pub(crate) fn remember(ctx: &RepoCtx, host: &Host, login: &str, token: &str) {
         .lock()
         .unwrap()
         .insert(key(&host.name, login), token.to_string());
+}
+
+/// An account has this token, and the credential manager has it already (see `accounts::keep`).
+pub(crate) fn signed_in(ctx: &RepoCtx, host: &str, login: &str, token: &str) {
+    let (k, known) = (key(host, login), ctx.shared::<SignIns>());
+    known.approved.lock().unwrap().insert(k.clone());
+    known.tokens.lock().unwrap().insert(k, token.to_string());
+}
+
+/// An account has no token any more.
+pub(crate) fn signed_out(ctx: &RepoCtx, host: &str, login: &str) {
+    let (k, known) = (key(host, login), ctx.shared::<SignIns>());
+    known.approved.lock().unwrap().remove(&k);
+    known.tokens.lock().unwrap().remove(&k);
 }
 
 /// The token of an account when it is already known this session.
@@ -135,6 +155,7 @@ pub(crate) fn any_cached(ctx: &RepoCtx, host: &Host) -> Option<(String, String)>
 /// its sign-in only for an [interactive](RepoCtx::interactive) context; elsewhere a missing sign-in is a [`NOT_SIGNED_IN`]
 /// error.
 pub(crate) fn token(ctx: &RepoCtx, host: &Host, login: &str) -> Result<String, String> {
+    keep::fresh(ctx, &host.name, login);
     if let Some(t) = cached(ctx, host, login) {
         return Ok(t);
     }
@@ -150,11 +171,11 @@ pub(crate) fn token(ctx: &RepoCtx, host: &Host, login: &str) -> Result<String, S
             remember(ctx, host, login, &token);
             Ok(token)
         }
-        Err(e) if window => Err(e),
+        Err(e) if window && credential_manager(ctx) => Err(e),
         Err(e) => {
             log::info!("no stored sign-in for {login} on {}: {e}", host.name);
             Err(format!(
-                "{NOT_SIGNED_IN}: Not signed in to {} as {login}.",
+                "{NOT_SIGNED_IN}: Not signed in to {} as {login}. Sign in under Settings, Accounts.",
                 host.kind.label()
             ))
         }

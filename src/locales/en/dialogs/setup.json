@@ -2,7 +2,7 @@
   "title": "Set up Git Manager",
   "updatesTitle": "New versions available",
   "missingGit": "Git is not installed. Git Manager needs it for everything.",
-  "missingGcm": "Git Credential Manager is not installed; GitHub and GitLab sign-in needs it.",
+  "missingGcm": "Git Credential Manager is not installed. You only need it to sign in to servers of your own without an access token.",
   "appNewer": "Git Manager {latest} is available (you have {version}).",
   "install": "Install",
   "installing": "Installing",

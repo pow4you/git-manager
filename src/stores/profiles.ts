@@ -1,10 +1,12 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import type { Profile } from "@/gateway/accounts";
+import type { Platform, Profile } from "@/gateway/accounts";
+import type { HostKind } from "@/gateway/app";
+import type { LoginCode } from "@/format";
 
 /**
- * Settings, Accounts: the profiles (commit name, email and GitHub or GitLab account), the one being
- * edited, and the Add account form. Plain state; the accounts view-model (`@/viewmodels/accounts`)
+ * Settings, Accounts: the profiles (commit name, email and account), the one being
+ * edited, and the sign-in under way. Plain state; the accounts view-model (`@/viewmodels/accounts`)
  * fills it.
  */
 export const useProfilesStore = defineStore("profiles", () => {
@@ -17,14 +19,22 @@ export const useProfilesStore = defineStore("profiles", () => {
   const error = ref<string | null>(null);
   const info = ref<string | null>(null);
 
-  // Add GitHub or GitLab account
+  // Connect an account
+  const platforms = ref<Platform[]>([]);
   const signingIn = ref(false);
-  const showSignIn = ref(false);
-  const loginHint = ref("");
-  /** The host to sign in on; github.com when empty. */
-  const hostHint = ref("github.com");
+  /** The sign-in the browser is open for. */
+  const pending = ref<{ id: number; host: string; label: string; url: string; code: string | null } | null>(null);
+  /** Why the last sign-in failed, and where. */
+  const problem = ref<{ code: Exclude<LoginCode, "cancelled">; details: string; host: string } | null>(null);
+  /** "Use another server": open or not, and its fields. */
+  const otherOpen = ref(false);
+  const otherHost = ref("");
+  const otherKind = ref<HostKind>("gitea");
+  const token = ref("");
+  /** The profile being made is of an account just signed in to. */
+  const fromSignIn = ref(false);
   /** Email addresses offered for the profile being made from a new account. */
   const emailChoices = ref<string[]>([]);
 
-  return { profiles, editing, original, dirty, busy, error, info, signingIn, showSignIn, loginHint, hostHint, emailChoices };
+  return { profiles, editing, original, dirty, busy, error, info, platforms, signingIn, pending, problem, otherOpen, otherHost, otherKind, token, fromSignIn, emailChoices };
 });

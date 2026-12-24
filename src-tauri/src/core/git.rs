@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use crate::core::redact;
-use crate::core::repo_ctx::GitRunner;
+use crate::core::repo_ctx::{GitRunner, RepoCtx};
 
 /// How many finished git invocations [`GitRunner::history`] keeps.
 pub const HISTORY_LEN: usize = 1000;
@@ -126,6 +126,28 @@ pub fn kind(args: &[&str]) -> Kind {
 /// Whether this [`Kind::Beside`] call may move refs: a fetch or a push.
 pub fn moves_refs(args: &[&str]) -> bool {
     matches!(subcommand(args), "fetch" | "push")
+}
+
+/// Whether this call signs in to a remote.
+pub fn talks_to_remote(args: &[&str]) -> bool {
+    matches!(subcommand(args), "fetch" | "push" | "ls-remote" | "clone")
+}
+
+type Before = fn(&RepoCtx, &[&str]);
+
+#[derive(Default)]
+struct BeforeNetwork(Mutex<Option<Before>>);
+
+/// Call `before` ahead of every call that talks to a remote, from here on.
+pub fn before_network(ctx: &RepoCtx, before: Before) {
+    *ctx.shared::<BeforeNetwork>().0.lock().unwrap_or_else(|e| e.into_inner()) = Some(before);
+}
+
+pub(super) fn tell_before_network(ctx: &RepoCtx, args: &[&str]) {
+    let before = *ctx.shared::<BeforeNetwork>().0.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(before) = before {
+        before(ctx, args);
+    }
 }
 
 /// Whether `git config` with these arguments only reads: asked to, or given only a name.

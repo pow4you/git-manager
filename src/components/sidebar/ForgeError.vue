@@ -6,10 +6,12 @@
 import { computed, ref } from "vue";
 import { errorText, notSignedIn, relativeTime, shownError } from "@/format";
 import { t } from "@/i18n";
+import { useUiStore } from "@/stores/ui";
 import { useForgeVM } from "@/viewmodels/forge";
 import Button from "@/components/ui/Button.vue";
 
 const forge = useForgeVM();
+const ui = useUiStore();
 
 const age = computed(() => {
   const st = forge.status;
@@ -25,7 +27,9 @@ async function signIn() {
   try {
     await forge.signIn();
   } catch (e) {
-    signInError.value = errorText(e);
+    // Nothing here can sign in on its own: the Accounts page can.
+    if (notSignedIn(errorText(e))) ui.openSettings("accounts");
+    else signInError.value = errorText(e);
   } finally {
     signingIn.value = false;
   }

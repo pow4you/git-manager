@@ -256,9 +256,12 @@ impl RepoCtx {
                 log::warn!("git {shown} ran outside the write lane");
                 call()
             }
-            git::Kind::Beside if git::moves_refs(args) => {
+            git::Kind::Beside if git::talks_to_remote(args) => {
+                git::tell_before_network(self, args);
                 let done = call();
-                touched::tell(self, Touched::Synced);
+                if git::moves_refs(args) {
+                    touched::tell(self, Touched::Synced);
+                }
                 done
             }
             _ => call(),

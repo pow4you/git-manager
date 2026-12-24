@@ -2,6 +2,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ForgeKind } from "./forge";
 
+/** What runs on a host. The app only signs in to Gitea and Forgejo; it reads no requests there. */
+export type HostKind = ForgeKind | "gitea";
+
 /** One git command the app ran, as the backend logged it (masked). */
 export interface GitCall {
   /** Milliseconds since the Unix epoch. */
@@ -61,7 +64,7 @@ export interface Settings {
   /** How much goes into the log files; empty means the build's default. */
   logLevel: LogLevel;
   /** Hosts other than github.com and gitlab.com, and what runs there. */
-  forgeHosts: Record<string, ForgeKind>;
+  forgeHosts: Record<string, HostKind>;
   /** Offer to report crashes and uncaught errors; nothing is sent without the user seeing it. */
   offerReports: boolean;
   /** Look for newer versions of Git Manager and git now and then. */

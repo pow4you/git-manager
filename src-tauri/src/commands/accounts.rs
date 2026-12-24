@@ -5,7 +5,8 @@ use tauri::State;
 
 use crate::blocking;
 use crate::services::AppServices;
-use crate::services::accounts::{Identity, Profile, sign_in};
+use crate::services::accounts::platforms::{self, Offered};
+use crate::services::accounts::{Identity, Profile, keep, oauth, sign_in};
 use crate::services::forge::NewAccount;
 
 /// Sign in to an account on `host` (empty: github.com) through Git Credential Manager and
@@ -18,6 +19,55 @@ pub async fn add_forge_account(
 ) -> Result<NewAccount, String> {
     let ctx = services.anywhere();
     blocking(move || sign_in::add_account(&ctx, host.as_deref().unwrap_or(""), &login)).await
+}
+
+/// The platforms with a button on the Accounts page.
+#[tauri::command]
+pub fn login_platforms() -> Vec<Offered> {
+    platforms::offered()
+}
+
+/// Begin signing in on `host` in the browser: the page to open, and the code to enter there.
+#[tauri::command]
+pub async fn start_login(services: State<'_, AppServices>, host: String) -> Result<oauth::Started, String> {
+    let ctx = services.anywhere();
+    blocking(move || Ok(oauth::start(&ctx, &host)?)).await
+}
+
+/// Wait until the sign-in `id` is done in the browser and return the account.
+#[tauri::command]
+pub async fn finish_login(services: State<'_, AppServices>, id: u64) -> Result<NewAccount, String> {
+    let ctx = services.anywhere();
+    blocking(move || Ok(oauth::finish(&ctx, id)?)).await
+}
+
+/// Stop waiting for the sign-in `id`.
+#[tauri::command]
+pub fn cancel_login(services: State<'_, AppServices>, id: u64) {
+    oauth::cancel(&services.anywhere(), id);
+}
+
+/// Sign in with an access token on `host`, which runs `software` (github, gitlab or gitea).
+#[tauri::command]
+pub async fn token_login(
+    services: State<'_, AppServices>,
+    host: String,
+    software: String,
+    token: String,
+) -> Result<NewAccount, String> {
+    let ctx = services.anywhere();
+    blocking(move || Ok(sign_in::with_token(&ctx, &host, &software, &token)?)).await
+}
+
+/// Forget the sign-in of an account, also in git's credential helper.
+#[tauri::command]
+pub async fn sign_out(services: State<'_, AppServices>, host: String, login: String) -> Result<(), String> {
+    let ctx = services.anywhere();
+    blocking(move || {
+        keep::sign_out(&ctx, &host, &login);
+        Ok(())
+    })
+    .await
 }
 
 /// The saved profiles (name, email and a GitHub or GitLab login).
