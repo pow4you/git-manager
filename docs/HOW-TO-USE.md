@@ -33,7 +33,7 @@ The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); t
 6. **A commit.** Click to see its details, right-click for the [commit menu](#acting-on-a-commit).
 7. **Commit detail.** Author, date, parent and the changed files. Click a file to show its diff under the graph; Up and Down move between files, Escape closes it. "Open in WebStorm" (or your IDE) is on every file.
 8. **Toolbar.** Sync (fetch every remote, reload, update pull requests and checks); Pull and Push with the number of commits; Undo after an undoable operation; Reshape the current branch; open the repository in your IDE. You rarely need Sync: the app watches the repository for changes from your IDE or a terminal, checks the remotes for new commits when you come back to the window and every minute, and fetches every remote every 10 minutes (Settings, General).
-9. **Settings.** Theme, IDE, accounts and the branch rules per repository.
+9. **Settings.** Theme, graph lanes (also colour-blind safe), text size, row height, IDE, accounts and the branch rules per repository.
 
 ## Reading the graph
 
@@ -45,7 +45,7 @@ The graph follows Fork: thin lines that turn at right angles with a rounded corn
 2. **Remote at the same commit.** When the remote branch is where the local one is, it is not a second label but a small mark in front (GitHub's logo for the GitHub remote).
 3. **Remote-only branch.** A branch that exists only on the remote is a bubble with the mark inside; double-click it to check it out as a local branch.
 4. **Stash.** Each stash is a row above the commit it was made on, with a box and a dotted line down to that commit, and the branch it was made on. Select it to see its files and diff, right-click for Apply, Pop, Delete and Copy. Clicking a stash in the sidebar selects its row.
-5. **Folded merge.** The chevron on a merge folds away the commits that came in through it; the row then shows how many (+2), and the branch labels from inside move onto it, greyed. With a merge selected, ← folds it and → unfolds it. Fold all merges and Unfold all merges are in the commit menu. Folded merges are kept per repository.
+5. **Folded merge.** The chevron on a merge folds away the commits that came in through it; the row then shows how many (+2), and the branch labels from inside move onto it, greyed. With a merge selected, ← folds it and → unfolds it. Shift+← and Shift+→ go to the commits of the lane next to it. Fold all merges and Unfold all merges are in the commit menu. Folded merges are kept per repository.
 6. **Longer message.** ↩ after the subject means the message has more lines; they show in the commit detail.
 7. **Another worktree.** A worktree of this repository with uncommitted changes is a dashed row above the commit it has checked out: its folder name and how many changes. Select it to see the files, double-click it to open it in this window.
 8. **Columns.** Author (with the GitHub picture), short commit id, and date and time in your system's format (hover it for how long ago). Drag a column title's left edge to make it wider or narrower; the widths are kept.

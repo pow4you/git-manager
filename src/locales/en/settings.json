@@ -39,8 +39,26 @@
       "violet": "Violet"
     },
     "paletteHint": "Each palette has a light and dark version; the theme picks which.",
+    "laneColors": "Graph lanes",
+    "laneChoices": {
+      "metro": "Metro colours",
+      "safe": "Colour-blind safe, with shapes"
+    },
+    "textSize": "Text size",
+    "textSizes": {
+      "normal": "Normal",
+      "large": "Large",
+      "larger": "Larger"
+    },
+    "textSizeHint": "Only the text; zoom makes everything larger.",
+    "density": "Rows",
+    "densities": {
+      "compact": "Compact",
+      "normal": "Normal",
+      "comfortable": "Comfortable"
+    },
     "zoom": "Zoom",
-    "zoomHint": "The whole window, like a browser's page zoom. Ctrl+= and Ctrl+- step it; Ctrl+Shift+0 resets.",
+    "zoomHint": "The whole window, like a browser's page zoom. Ctrl+= and Ctrl+- step it; Ctrl+Shift+0 resets. Ctrl is Cmd on a Mac.",
     "stale": "Stale remote branches",
     "staleBefore": "no commits for",
     "staleAfter": "days",

@@ -41,6 +41,16 @@ fn classic() -> String {
     "classic".into()
 }
 
+/// Default for [`Settings::lane_colors`].
+fn metro() -> String {
+    "metro".into()
+}
+
+/// Default for [`Settings::text_size`] and [`Settings::density`].
+fn normal() -> String {
+    "normal".into()
+}
+
 /// The palettes the frontend has (src/palettes.css).
 const PALETTES: [&str; 5] = ["classic", "graphite", "paper", "harbor", "violet"];
 
@@ -72,6 +82,16 @@ pub struct Settings {
     /// The colour palette: `classic`, `graphite`, `paper`, `harbor` or `violet`.
     #[serde(default = "classic")]
     pub palette: String,
+    /// The graph's lanes: `metro`, or `safe` for colours that stay apart for colour-blind people,
+    /// with a shape per lane.
+    #[serde(default = "metro")]
+    pub lane_colors: String,
+    /// `normal`, `large` or `larger`: the text only, where zoom scales the whole window.
+    #[serde(default = "normal")]
+    pub text_size: String,
+    /// The height of rows: `compact`, `normal` or `comfortable`.
+    #[serde(default = "normal")]
+    pub density: String,
     /// Global IDE; `None` means WebStorm if installed, else the first IDE found.
     #[serde(default)]
     pub ide: Option<IdeChoice>,
@@ -134,6 +154,9 @@ impl Default for Settings {
             archive_days: default_archive_days(),
             theme: system(),
             palette: classic(),
+            lane_colors: metro(),
+            text_size: normal(),
+            density: normal(),
             ide: None,
             repo_ide: BTreeMap::new(),
             repo_branching: BTreeMap::new(),
@@ -204,6 +227,15 @@ pub fn save(db: &Db, s: &Settings) -> Result<Settings, String> {
     }
     if !PALETTES.contains(&s.palette.as_str()) {
         return Err(format!("Unknown palette \"{}\".", s.palette));
+    }
+    if !["metro", "safe"].contains(&s.lane_colors.as_str()) {
+        return Err(format!("Unknown lane colours \"{}\".", s.lane_colors));
+    }
+    if !["normal", "large", "larger"].contains(&s.text_size.as_str()) {
+        return Err(format!("Unknown text size \"{}\".", s.text_size));
+    }
+    if !["compact", "normal", "comfortable"].contains(&s.density.as_str()) {
+        return Err(format!("Unknown density \"{}\".", s.density));
     }
     if !s.log_level.is_empty() && crate::core::logging::parse_level(&s.log_level).is_none() {
         return Err(format!("Unknown log level \"{}\".", s.log_level));
@@ -344,6 +376,22 @@ mod tests {
             ..s.clone()
         };
         assert!(save(&db, &neon).is_err());
+        for wrong in [
+            Settings {
+                lane_colors: "grey".into(),
+                ..s.clone()
+            },
+            Settings {
+                text_size: "huge".into(),
+                ..s.clone()
+            },
+            Settings {
+                density: "loose".into(),
+                ..s.clone()
+            },
+        ] {
+            assert!(save(&db, &wrong).is_err());
+        }
         let loud = Settings {
             log_level: "loud".into(),
             ..s.clone()

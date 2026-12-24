@@ -25,7 +25,24 @@
     "diverged": "went two ways"
   },
   "previewHint": "Click a file to preview it",
+  "row": {
+    "folded": "merge, folded, hides {n} commit | merge, folded, hides {n} commits",
+    "merge": "merge",
+    "head": "checked-out branch {name}",
+    "local": "branch {name}",
+    "remote": "remote branch {name}",
+    "both": "{name}, also on {remote}",
+    "tag": "tag {name}",
+    "stash": "stash {name}",
+    "worktree": "worktree {name}, {n} changed file | worktree {name}, {n} changed files",
+    "work": "Uncommitted changes, {n} file | Uncommitted changes, {n} files",
+    "unpushed": "not pushed yet",
+    "by": "by {name}",
+    "commit": "commit {sha}",
+    "lane": "lane {n}"
+  },
   "graph": {
+    "label": "Commits. Up and Down move between commits, Shift with Left or Right between lanes, Left and Right fold and unfold a merge.",
     "empty": "No commits yet.",
     "truncated": "Showing the {n} most recent commits. Click to load more.",
     "loadingOlder": "Loading older commits",

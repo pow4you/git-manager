@@ -1,13 +1,16 @@
 <script setup lang="ts">
 // Box: the commit graph. Only the rows in view (plus some) are drawn; Up and Down move the
-// selection. Scrolls when the history store asks (reveal a commit, back to the top).
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+// selection, Shift+Left and Shift+Right take it to the lane next to it, Left and Right fold and
+// unfold a merge. A screen reader hears it as a list, one label per commit. Scrolls when the history store asks (reveal a commit, back to the top).
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { t } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
 import { widthStyle } from "@/stores/graphColumns";
+import { rowId } from "@/graphLabel";
+import { laneStep } from "@/laneSteps";
 import GraphHeader from "./GraphHeader.vue";
 import GraphRow from "./GraphRow.vue";
-import { ROW } from "./geometry";
+import { rowPx } from "./geometry";
 import { useHistoryVM } from "@/viewmodels/history";
 
 const OVERSCAN = 10;
@@ -29,10 +32,10 @@ const gutter = ref(0);
 const boxStyle = computed(() => ({ ...widthStyle(columns.current()), "--scrollbar": `${gutter.value}px` }));
 
 const visible = computed(() => {
-  const start = Math.max(0, Math.floor(scrollTop.value / ROW) - OVERSCAN);
+  const start = Math.max(0, Math.floor(scrollTop.value / rowPx.value) - OVERSCAN);
   const end = Math.min(
     rows.value.length,
-    Math.ceil((scrollTop.value + viewHeight.value) / ROW) + OVERSCAN,
+    Math.ceil((scrollTop.value + viewHeight.value) / rowPx.value) + OVERSCAN,
   );
   return rows.value
     .slice(start, end)
@@ -67,10 +70,10 @@ onBeforeUnmount(() => observer?.disconnect());
 function scrollToIndex(index: number) {
   const el = scroller.value;
   if (!el || index < 0) return;
-  const top = index * ROW;
+  const top = index * rowPx.value;
   if (top < el.scrollTop) el.scrollTop = top;
-  else if (top + ROW > el.scrollTop + el.clientHeight)
-    el.scrollTop = top - el.clientHeight + ROW * 3;
+  else if (top + rowPx.value > el.scrollTop + el.clientHeight)
+    el.scrollTop = top - el.clientHeight + rowPx.value * 3;
 }
 
 watch(
@@ -85,7 +88,34 @@ watch(
   },
 );
 
+// A denser list or larger text moves every row: keep the one at the top where it was.
+watch(rowPx, (now, before) => {
+  const el = scroller.value;
+  if (!el) return;
+  const top = (el.scrollTop / before) * now;
+  void nextTick(() => (el.scrollTop = top));
+});
+
+/** The selected row's element, for the screen reader; only when it is drawn. */
+const active = computed(() => {
+  const row = visible.value.find((x) => x.row.hash === history.selected)?.row;
+  return row && rowId(row.hash);
+});
+
+function goTo(index: number) {
+  const row = rows.value[index];
+  if (!row) return;
+  void history.select(row.hash);
+  scrollToIndex(index);
+}
+
 function onKey(e: KeyboardEvent) {
+  if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+    e.preventDefault();
+    const from = rows.value.findIndex((r) => r.hash === history.selected);
+    goTo(from < 0 ? 0 : laneStep(rows.value, from, e.key === "ArrowLeft" ? -1 : 1));
+    return;
+  }
   // On a selected merge, ← folds it and → unfolds it (Fork).
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
     const row = rows.value.find((r) => r.hash === history.selected);
@@ -104,11 +134,7 @@ function onKey(e: KeyboardEvent) {
     rows.value.length - 1,
     Math.max(0, current + (e.key === "ArrowDown" ? 1 : -1)),
   );
-  const row = rows.value[next];
-  if (row) {
-    void history.select(row.hash);
-    scrollToIndex(next);
-  }
+  goTo(next);
 }
 </script>
 
@@ -117,8 +143,11 @@ function onKey(e: KeyboardEvent) {
     <GraphHeader />
     <div
       ref="scroller"
-      class="graph relative flex-1 min-h-0 overflow-auto outline-none"
+      class="graph relative flex-1 min-h-0 overflow-auto outline-none focus-visible:outline-solid focus-visible:outline-accent focus-visible:-outline-offset-1"
       tabindex="0"
+      role="listbox"
+      :aria-label="t('history.graph.label')"
+      :aria-activedescendant="active"
       @scroll="onScroll"
       @keydown="onKey"
     >
@@ -128,19 +157,23 @@ function onKey(e: KeyboardEvent) {
       <!-- Rows are placed by translateY; only those in view exist. -->
       <div
         class="relative"
-        :style="{ height: rows.length * ROW + (truncated ? ROW : 0) + 'px' }"
+        role="presentation"
+        :style="{ height: rows.length * rowPx + (truncated ? rowPx : 0) + 'px' }"
       >
         <GraphRow
           v-for="{ row, index } in visible"
           :key="row.hash"
           class="absolute inset-x-0 h-row"
           :row="row"
-          :style="{ transform: `translateY(${index * ROW}px)` }"
+          :aria-posinset="index + 1"
+          :aria-setsize="truncated ? -1 : rows.length"
+          :style="{ transform: `translateY(${index * rowPx}px)` }"
         />
         <div
           v-if="truncated"
+          role="presentation"
           class="absolute inset-x-0 h-row flex items-center pl-13 italic text-muted cursor-default hover:bg-bg-hover"
-          :style="{ transform: `translateY(${rows.length * ROW}px)` }"
+          :style="{ transform: `translateY(${rows.length * rowPx}px)` }"
           @click="history.loadMoreHistory()"
         >
           {{ history.loadingOlder ? t("history.graph.loadingOlder") : t("history.graph.truncated", { n: rows.length }) }}

@@ -47,7 +47,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
          one tool. Each is a segment (ToolbarButton draws the hairline). Push fills its whole
          segment with the accent when there is something to push. -->
     <div
-      class="flex items-stretch h-tool overflow-hidden rounded-8 bg-(--toolbar-control) shadow-[0_0_0_0.0625rem_color-mix(in_srgb,var(--text)_6%,transparent),0_0.0625rem_0.125rem_color-mix(in_srgb,var(--text)_12%,transparent)]"
+      class="flex flex-none items-stretch h-tool overflow-hidden rounded-8 bg-(--toolbar-control) shadow-[0_0_0_0.0625rem_color-mix(in_srgb,var(--text)_6%,transparent),0_0.0625rem_0.125rem_color-mix(in_srgb,var(--text)_12%,transparent)]"
     >
       <!-- Fetches every remote, reloads, and updates pull requests and checks. The app also
            syncs on its own (useAutoSync); this is for "now, please". -->

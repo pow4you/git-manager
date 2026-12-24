@@ -71,15 +71,19 @@
   --dur-loop: 1333ms; /* one turn of a spinner */
   /* ----- Proportions: everything is 13 px times a power of φ, or a Fibonacci number ----- */
   --phi: 1.618;
+  /* Settings › General: text size scales the type and what holds a line of it; density sets the row.
+     Both are also in src/display.ts, for the graph, which places its rows in pixels. */
+  --text-scale: 1;
+  --row-base: 1.6875rem;
   /* Type: steps of √φ from the 13 px body. --fs-sm (12 px) is the one size off the scale, kept for
      code and dense secondary text. */
-  --fs-xs: 0.625rem; /* 10: section labels, pills, ref bubbles */
-  --fs-sm: 0.75rem; /* 12: monospace, dense secondary text */
-  --fs: 0.8125rem; /* 13: body, rows, buttons */
-  --fs-md: 1rem; /* 16 = 13·√φ: pane headers, repository and branch */
-  --fs-lg: 1.3125rem; /* 21 = 13·φ: dialog and detail titles */
-  --fs-xl: 1.625rem; /* 26 = 13·φ^1.5: empty states, welcome */
-  --fs-2xl: 2.125rem; /* 34 = 13·φ² */
+  --fs-xs: calc(0.625rem * var(--text-scale)); /* 10: section labels, pills, ref bubbles */
+  --fs-sm: calc(0.75rem * var(--text-scale)); /* 12: monospace, dense secondary text */
+  --fs: calc(0.8125rem * var(--text-scale)); /* 13: body, rows, buttons */
+  --fs-md: calc(1rem * var(--text-scale)); /* 16 = 13·√φ: pane headers, repository and branch */
+  --fs-lg: calc(1.3125rem * var(--text-scale)); /* 21 = 13·φ: dialog and detail titles */
+  --fs-xl: calc(1.625rem * var(--text-scale)); /* 26 = 13·φ^1.5: empty states, welcome */
+  --fs-2xl: calc(2.125rem * var(--text-scale)); /* 34 = 13·φ² */
   /* Spacing: Fibonacci. */
   --s2: 0.125rem;
   --s3: 0.1875rem;
@@ -90,9 +94,9 @@
   --s34: 2.125rem;
   --s55: 3.4375rem;
   /* Heights. */
-  --h-pill: 1rem; /* 16: badges, ref bubbles, icons */
-  --h-line: 1.3125rem; /* 21 = 13·φ: a line of text, a diff line, column headers */
-  --row-height: 1.6875rem; /* 27 ≈ 13·φ^1.5: graph, branch and file rows */
+  --h-pill: calc(1rem * var(--text-scale)); /* 16: badges, ref bubbles, icons */
+  --h-line: calc(1.3125rem * var(--text-scale)); /* 21 = 13·φ: a line of text, a diff line, column headers */
+  --row-height: calc(var(--row-base) * var(--text-scale)); /* 27 ≈ 13·φ^1.5: graph, branch and file rows */
   --fold: 0.875rem; /* 14: a fold chevron and a folder icon; a tree level is this plus a --s5 gap */
   --h-control: 2.125rem; /* 34 = 13·φ²: buttons, inputs, section heads */
   --h-bar: 2.75rem; /* 44 ≈ 13·φ^2.5: the toolbar */
@@ -104,7 +108,7 @@
      goes below 233 px (Fibonacci), or nested branch names are cut to a few letters; from about
      1600 px wide the pure ratio takes over. The sidebar and the repo selector above it share this
      width, so their edges line up. */
-  --sidebar-width: max(14.5625rem, calc(100vw / 6.854));
+  --sidebar-width: max(calc(14.5625rem * var(--text-scale)), calc(100vw / 6.854));
   --detail-width: max(16.25rem, calc(100vw / 4.236));
   /* Geist and Geist Mono ship with the app (@fontsource-variable, imported in main.ts). */
   --font: "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -162,6 +166,51 @@
   --toolbar-border: #263142;
   --sidebar-scheme: dark;
   --toolbar-scheme: dark;
+}
+
+/* ----- Settings › General: text size, density and lane colours ----- */
+
+:root[data-text="large"] {
+  --text-scale: 1.125;
+}
+
+:root[data-text="larger"] {
+  --text-scale: 1.25;
+}
+
+:root[data-density="compact"] {
+  --row-base: 1.4375rem; /* 23 */
+}
+
+:root[data-density="comfortable"] {
+  --row-base: 2.0625rem; /* 33 */
+}
+
+/* Lanes for colour-blind people: the hues of Okabe and Ito in shades and an order picked so that
+   lanes next to each other, and any two, stay apart with red, green or blue blindness, and stand out
+   from the background (src/laneColors.test.ts measures it). Each lane has a shape too. */
+:root[data-lanes="safe"] {
+  --lane-0: #346c8c;
+  --lane-1: #602a00;
+  --lane-2: #00966d;
+  --lane-3: #003f62;
+  --lane-4: #7f5700;
+  --lane-5: #c974a3;
+  --lane-6: #525252;
+  --lane-7: #1f2328;
+  --lane-8: #9c942b;
+}
+
+:root[data-lanes="safe"][data-theme="dark"] {
+  --lane-0: #52abdd;
+  --lane-1: #e4d93f;
+  --lane-2: #888888;
+  --lane-3: #99d8c7;
+  --lane-4: #b55000;
+  --lane-5: #0072b2;
+  --lane-6: #da9700;
+  --lane-7: #e6edf3;
+  --lane-8: #8f5575;
 }
 
 /* ----- Tailwind classes: the vocabulary for styling an element where it is (M36) -----

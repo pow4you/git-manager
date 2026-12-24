@@ -41,6 +41,12 @@ export type ThemePref = "system" | "light" | "dark";
 /** The colour palette (src/palettes.css); "classic" is the one the app started with. */
 export type PalettePref = "classic" | "graphite" | "paper" | "harbor" | "violet";
 
+/** The graph's lanes: "safe" keeps them apart for colour-blind people, by colour and by shape. */
+export type LaneColors = "metro" | "safe";
+export type TextSize = "normal" | "large" | "larger";
+/** How high rows are. */
+export type Density = "compact" | "normal" | "comfortable";
+
 export interface Settings {
   staleDays: number;
   refreshOnFocus: boolean;
@@ -51,6 +57,9 @@ export interface Settings {
   archiveDays: number;
   theme: ThemePref;
   palette: PalettePref;
+  laneColors: LaneColors;
+  textSize: TextSize;
+  density: Density;
   ide: IdeChoice | null;
   repoIde: Record<string, IdeChoice>;
   /** Default branch, naming and layout per repository, keyed by its path. */

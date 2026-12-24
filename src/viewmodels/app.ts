@@ -40,6 +40,7 @@ import type { Drafts } from "@/stores/settingsForm";
 import type { Offer } from "@/stores/updates";
 import { useUpdatesStore } from "@/stores/updates";
 import { useUiStore } from "@/stores/ui";
+import { showDisplay } from "@/display";
 import { followTheme, setPalette, setTheme } from "@/theme";
 import { ZOOM_KEY, stepZoom, validZoom, zoomCodec } from "@/zoom";
 import { useAccountsVM } from "./accounts";
@@ -166,6 +167,11 @@ export const useAppVM = defineStore("appVM", () => {
   // The page follows the theme and palette; the native window follows the page.
   watch(() => settings.values.theme, setTheme);
   watch(() => settings.values.palette, setPalette);
+  watch(
+    () => [settings.values.laneColors, settings.values.textSize, settings.values.density] as const,
+    ([laneColors, textSize, density]) => showDisplay({ laneColors, textSize, density }),
+    { immediate: true },
+  );
   followTheme(({ pref, background, text }) => {
     // Outside Tauri, or on a system without these, the window keeps its own colors.
     appApi.setTitleBarColor(background, text).catch(() => undefined);

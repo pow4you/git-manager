@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import type { Settings } from "@/gateway/app";
+import { storedDisplay } from "@/display";
 import { t } from "@/i18n";
 import { readStored } from "@/persisted";
 import { PALETTE_KEY, THEME_KEY, paletteCodec, themeCodec } from "@/theme";
@@ -19,6 +20,7 @@ export const useSettingsStore = defineStore("settings", () => {
     archiveDays: 30,
     theme: readStored(THEME_KEY, "system", themeCodec),
     palette: readStored(PALETTE_KEY, "classic", paletteCodec),
+    ...storedDisplay(),
     ide: null,
     repoIde: {},
     repoBranching: {},

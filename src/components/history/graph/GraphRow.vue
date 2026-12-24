@@ -22,6 +22,7 @@ import { useForgeVM } from "@/viewmodels/forge";
 import CommitMarks from "./CommitMarks.vue";
 import GraphLanes from "./GraphLanes.vue";
 import { bubbles } from "@/graphRefs";
+import { rowId, rowLabel } from "@/graphLabel";
 import { laneColor } from "./geometry";
 import RefBubble from "./RefBubble.vue";
 import RowText from "./RowText.vue";
@@ -76,6 +77,12 @@ const textClass = computed(() => [
   isWorkTree.value && !selected.value && "text-muted",
 ]);
 
+/** What a screen reader says for the row. */
+const label = computed(() => {
+  if (isWorkTree.value) return rowLabel(props.row, { workTree: true, changes: sync.files.length });
+  return rowLabel(props.row, { unpushed: history.scope.isUnpushed(props.row.hash) });
+});
+
 function toggleFold() {
   history.setFolded([props.row.hash], props.row.folded === null);
 }
@@ -94,6 +101,10 @@ function drag(e: PointerEvent) {
       selected ? 'selected bg-bg-selected shadow-[var(--selected-mark)]' : 'hover:bg-bg-hover',
       { worktree: isWorkTree, 'unmatched *:opacity-35': dimmed, stash: !!row.stash, match: matched },
     ]"
+    :id="rowId(row.hash)"
+    role="option"
+    :aria-selected="selected"
+    :aria-label="label"
     :data-accept="reorderable ? 'chain' : undefined"
     :data-drop-id="row.hash"
     :data-hint-commit="t('history.graph.reorderHint')"
