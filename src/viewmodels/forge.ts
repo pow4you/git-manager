@@ -10,6 +10,7 @@ import type {
   AttachFiles,
   Checks,
   EditRelease,
+  Finding,
   NewRelease,
   Pipeline,
   PrDraft,
@@ -285,6 +286,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
 
   /** The push dialogs: what goes out, and whether the forge protects the branch it goes to. */
   const pushReceipt = (branch: string, force: boolean) => forgeApi.pushReceipt(path(), branch, force);
+  const secretLines = (f: Finding) => forgeApi.secretLines(path(), f);
   const branchProtected = (branch: string, force: boolean) => forgeApi.branchProtected(path(), branch, force);
 
   /** The push dialog's answer: pushes, then reloads pull requests and checks. */
@@ -624,6 +626,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
     pushBranch,
     push,
     pushReceipt,
+    secretLines,
     branchProtected,
     pushNow,
     createPr,
