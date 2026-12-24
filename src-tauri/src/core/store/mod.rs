@@ -328,9 +328,14 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// How the caches name a repository: its folder with `/` between names, in lower case where the
-/// file system ignores case.
+/// file system ignores case. Windows writes the real path of a folder (`canonicalize`) with `\\?\`
+/// in front, which git does not; both are the same folder.
 pub fn repo_key(repo: &Path) -> String {
     let path = repo.to_string_lossy().replace('\\', "/");
+    let path = match path.strip_prefix("//?/UNC/") {
+        Some(share) => format!("//{share}"),
+        None => path.strip_prefix("//?/").unwrap_or(&path).to_string(),
+    };
     let path = path.trim_end_matches('/');
     if cfg!(any(windows, target_os = "macos")) {
         path.to_lowercase()
