@@ -7,10 +7,11 @@ no secret: if a platform shows you one, do not put it anywhere.
 Put each ID in `PLATFORMS` in `src-tauri/src/services/accounts/platforms.rs` (`client_id: ""`) and
 build. Codeberg and Gitea are separate registrations.
 
-## GitHub
+## GitHub (done 2026-12-24)
 
 1. Open <https://github.com/settings/applications/new>.
-2. Name: `Git Manager`. Homepage: the repository's page. Callback URL: `http://127.0.0.1/`.
+2. Name: `Git Manager`. Homepage: the repository's page. Redirect URI: `http://127.0.0.1/`
+   (signing in with a code does not use it), without wildcard matching.
 3. Tick **Enable Device Flow** (without it, signing in fails).
 4. Register, and copy the **Client ID**.
 

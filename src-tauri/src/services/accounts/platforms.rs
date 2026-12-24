@@ -57,7 +57,7 @@ pub struct Platform {
 }
 
 const PLATFORMS: [Platform; 4] = [
-    Platform { id: "github", label: "GitHub", host: "github.com", software: Software::Github, client_id: "" },
+    Platform { id: "github", label: "GitHub", host: "github.com", software: Software::Github, client_id: "Ov23lijEhyYoITfvGabI" },
     Platform { id: "gitlab", label: "GitLab", host: "gitlab.com", software: Software::Gitlab, client_id: "" },
     Platform { id: "codeberg", label: "Codeberg", host: "codeberg.org", software: Software::Gitea, client_id: "" },
     Platform { id: "gitea", label: "Gitea", host: "gitea.com", software: Software::Gitea, client_id: "" },
