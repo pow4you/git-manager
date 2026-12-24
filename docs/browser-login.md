@@ -25,7 +25,10 @@ Organizations can block apps they have not approved; their owners approve it on 
 4. Scopes: `api` and `write_repository`, nothing else. Leave the device authorization grant off.
 5. Save, and copy the **Application ID**.
 
-## Codeberg and Gitea
+## Codeberg and Gitea (after 1.0.0)
+
+Until they are registered they stand with the access-token logins on the Accounts page, and move up by
+themselves once they have a client ID.
 
 1. Open <https://codeberg.org/user/settings/applications> (or <https://gitea.com/user/settings/applications>).
 2. Under OAuth2 applications: name `Git Manager`, redirect URI `http://127.0.0.1/`.

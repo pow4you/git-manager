@@ -860,8 +860,8 @@ export function installMockIpc() {
           { id: "gitlab", label: "GitLab", host: "gitlab.com", ready },
           { id: "bitbucket", label: "Bitbucket", host: "bitbucket.org", ready: false },
           { id: "azure", label: "Azure DevOps", host: "dev.azure.com", ready: false },
-          { id: "codeberg", label: "Codeberg", host: "codeberg.org", ready },
-          { id: "gitea", label: "Gitea", host: "gitea.com", ready },
+          { id: "codeberg", label: "Codeberg", host: "codeberg.org", ready: false },
+          { id: "gitea", label: "Gitea", host: "gitea.com", ready: false },
         ];
       }
       case "start_login":

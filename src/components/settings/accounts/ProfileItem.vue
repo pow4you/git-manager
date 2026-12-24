@@ -37,32 +37,37 @@ const WHO = "text-12 text-muted truncate";
 </script>
 
 <template>
-  <li data-springs class="flex items-center gap-5 p-8 bg-bg border border-border rounded-8" :class="{ 'bg-bg-subtle': inUse, 'animate-arrive': profiles.landed === profile.id }">
-    <AvatarImg :login="profile.login || null" :host="profile.host" :label="profile.label" :size="1.75" />
-    <div class="flex flex-col flex-1 min-w-0">
-      <strong>{{ profile.label }}</strong>
-      <span :class="WHO">{{ profile.name }} &lt;{{ profile.email }}&gt;</span>
-      <span v-if="profile.login" :class="WHO">{{
-        t("settings.accounts.github", { login: profile.login, host: profile.host })
-      }}</span>
+  <li data-springs class="flex flex-wrap items-center gap-5 p-8 bg-bg border border-border rounded-8" :class="{ 'bg-bg-subtle': inUse, 'animate-arrive': profiles.landed === profile.id }">
+    <div class="flex items-center gap-5 flex-[1_1_14rem] min-w-0">
+      <AvatarImg :login="profile.login || null" :host="profile.host" :label="profile.label" :size="1.75" />
+      <div class="flex flex-col flex-1 min-w-0">
+        <strong>{{ profile.label }}</strong>
+        <span :class="WHO">{{ profile.name }} &lt;{{ profile.email }}&gt;</span>
+        <span v-if="profile.login" :class="WHO">{{
+          t("settings.accounts.github", { login: profile.login, host: profile.host })
+        }}</span>
+      </div>
     </div>
-    <span v-if="inUse" class="inline-flex items-center px-5 rounded-[calc(var(--h-pill)/2)] text-10 leading-pill whitespace-nowrap align-middle bg-badge-local text-badge-local-text">{{ t("settings.accounts.inUse") }}</span>
-    <Button
-      v-else-if="form.repoName"
-      variant="primary"
-      :disabled="profiles.busy"
-      :title="t('settings.accounts.useTitle')"
-      @click="profiles.use(profile)"
-    >
-      <CheckIcon :size="14" aria-hidden="true" />
-      {{ t("settings.accounts.useFor", { repo: form.repoName }) }}
-    </Button>
-    <Button v-if="profile.login" :variant="signedIn ? 'default' : 'ok'" :class="signedIn && LEAVE" :disabled="busy" :title="signedIn ? t('settings.accounts.signOutTitle') : undefined" @click="signInOrOut">
-      <component :is="signedIn ? LogOutIcon : LogInIcon" :size="14" aria-hidden="true" />{{ t(signedIn ? "settings.accounts.signOut" : "settings.accounts.signIn") }}
-    </Button>
-    <Button :disabled="busy" @click="profiles.edit(profile)"><PencilLineIcon :size="14" aria-hidden="true" />{{ t("settings.accounts.edit") }}</Button>
-    <Button :variant="signedIn ? 'default' : 'danger'" :class="signedIn && 'text-danger'" :disabled="busy" :title="profile.login ? t('settings.accounts.deleteTitle') : undefined" @click="remove">
-      <Trash2Icon :size="14" aria-hidden="true" />{{ t("settings.accounts.delete") }}
-    </Button>
+    <!-- Below the name when the window is narrow. -->
+    <div class="flex flex-wrap items-center justify-end gap-5 ml-auto">
+      <span v-if="inUse" class="inline-flex items-center px-5 rounded-[calc(var(--h-pill)/2)] text-10 leading-pill whitespace-nowrap align-middle bg-badge-local text-badge-local-text">{{ t("settings.accounts.inUse") }}</span>
+      <Button
+        v-else-if="form.repoName"
+        variant="primary"
+        :disabled="profiles.busy"
+        :title="t('settings.accounts.useTitle')"
+        @click="profiles.use(profile)"
+      >
+        <CheckIcon :size="14" aria-hidden="true" />
+        {{ t("settings.accounts.useFor", { repo: form.repoName }) }}
+      </Button>
+      <Button v-if="profile.login" :variant="signedIn ? 'default' : 'ok'" :class="signedIn && LEAVE" :disabled="busy" :title="signedIn ? t('settings.accounts.signOutTitle') : undefined" @click="signInOrOut">
+        <component :is="signedIn ? LogOutIcon : LogInIcon" :size="14" aria-hidden="true" />{{ t(signedIn ? "settings.accounts.signOut" : "settings.accounts.signIn") }}
+      </Button>
+      <Button :disabled="busy" @click="profiles.edit(profile)"><PencilLineIcon :size="14" aria-hidden="true" />{{ t("settings.accounts.edit") }}</Button>
+      <Button :variant="signedIn ? 'default' : 'danger'" :class="signedIn && 'text-danger'" :disabled="busy" :title="profile.login ? t('settings.accounts.deleteTitle') : undefined" @click="remove">
+        <Trash2Icon :size="14" aria-hidden="true" />{{ t("settings.accounts.delete") }}
+      </Button>
+    </div>
   </li>
 </template>
