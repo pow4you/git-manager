@@ -11,6 +11,8 @@ import type { LoginCode } from "@/format";
  */
 export const useProfilesStore = defineStore("profiles", () => {
   const profiles = ref<Profile[]>([]);
+  /** The ids of the profiles whose account is signed in; null until that is known. */
+  const signedIn = ref<string[] | null>(null);
   const editing = ref<Profile | null>(null);
   /** The profile as it was when editing started; edits differ from it until saved or cancelled. */
   const original = ref("");
@@ -35,10 +37,12 @@ export const useProfilesStore = defineStore("profiles", () => {
   const otherHost = ref("");
   const otherKind = ref<HostKind>("gitea");
   const token = ref("");
+  /** Azure DevOps: the organization the token is for. */
+  const organization = ref("");
   /** The profile being made is of an account just signed in to. */
   const fromSignIn = ref(false);
   /** Email addresses offered for the profile being made from a new account. */
   const emailChoices = ref<string[]>([]);
 
-  return { profiles, editing, original, dirty, busy, error, info, platforms, signingIn, pending, arrived, landed, problem, otherOpen, otherHost, otherKind, token, fromSignIn, emailChoices };
+  return { profiles, signedIn, editing, original, dirty, busy, error, info, platforms, signingIn, pending, arrived, landed, problem, otherOpen, otherHost, otherKind, token, organization, fromSignIn, emailChoices };
 });

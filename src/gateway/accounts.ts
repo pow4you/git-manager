@@ -1,4 +1,5 @@
 // Gateway: Profiles and forge accounts.
+import type { HostKind } from "./app";
 import { invoke } from "@tauri-apps/api/core";
 
 export interface Profile {
@@ -25,9 +26,12 @@ export interface Identity {
   profile: string | null;
 }
 
+/** What runs on a server. Bitbucket and Azure DevOps are only on their own hosts. */
+export type Software = HostKind | "bitbucket" | "azure";
+
 /** A platform with a button on the Accounts page. */
 export interface Platform {
-  id: "github" | "gitlab" | "codeberg" | "gitea";
+  id: "github" | "gitlab" | "bitbucket" | "azure" | "codeberg" | "gitea";
   label: string;
   host: string;
   /** Signing in in the browser works in this build; else an access token does. */
@@ -56,8 +60,12 @@ export const accountsApi = {
   startLogin: (host: string) => invoke<StartedLogin>("start_login", { host }),
   finishLogin: (id: number) => invoke<NewAccount>("finish_login", { id }),
   cancelLogin: (id: number) => invoke<void>("cancel_login", { id }),
-  tokenLogin: (host: string, software: string, token: string) => invoke<NewAccount>("token_login", { host, software, token }),
+  /** `organization` is for Azure DevOps, where a token is made for one. */
+  tokenLogin: (host: string, software: Software, token: string, organization: string) =>
+    invoke<NewAccount>("token_login", { host, software, token, organization }),
   signOut: (host: string, login: string) => invoke<void>("sign_out", { host, login }),
+  /** The ids of the profiles whose account is signed in. */
+  signedIn: () => invoke<string[]>("signed_in_profiles"),
   listProfiles: () => invoke<Profile[]>("list_profiles"),
   saveProfile: (profile: Profile) => invoke<Profile[]>("save_profile", { profile }),
   deleteProfile: (id: string) => invoke<Profile[]>("delete_profile", { id }),

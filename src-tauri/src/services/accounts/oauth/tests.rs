@@ -253,7 +253,7 @@ fn without_a_network_the_old_sign_in_stays() {
         // SAFETY: the stub holds the turn.
         unsafe { std::env::set_var("GIT_MANAGER_CODEBERG_LOGIN", "http://127.0.0.1:9") };
         keep::fresh(&ctx, "codeberg.org", "lea");
-        let token = with_token(&ctx, "codeberg.org", "", "tok");
+        let token = with_token(&ctx, "codeberg.org", "", "tok", "");
         assert!(matches!(token, Err(Problem::Offline(_))), "{token:?}");
     }
     assert!(kept(&file).contains("https://lea:one@codeberg.org\n"));
@@ -266,19 +266,19 @@ fn an_access_token_signs_in_unless_the_platform_refuses_it() {
         _ => (404, json!({})),
     }));
     let (_r, ctx, file) = repo("login-token");
-    let account = with_token(&ctx, " https://Codeberg.org/ ", "", " tok ").unwrap();
+    let account = with_token(&ctx, " https://Codeberg.org/ ", "", " tok ", "").unwrap();
     assert_eq!((account.host.as_str(), account.name.as_str()), ("codeberg.org", "lea"));
     assert_eq!(kept(&file), "https://lea:tok@codeberg.org\n");
-    assert_eq!(with_token(&ctx, "codeberg.org", "", "two words").unwrap_err(), Problem::BadToken);
-    assert!(matches!(with_token(&ctx, "x.org/a?b", "gitea", "t"), Err(Problem::Other(_))));
-    assert!(matches!(with_token(&ctx, "x.example.invalid", "", "t"), Err(Problem::NoWay(_))));
+    assert_eq!(with_token(&ctx, "codeberg.org", "", "two words", "").unwrap_err(), Problem::BadToken);
+    assert!(matches!(with_token(&ctx, "x.org/a?b", "gitea", "t", ""), Err(Problem::Other(_))));
+    assert!(matches!(with_token(&ctx, "x.example.invalid", "", "t", ""), Err(Problem::NoWay(_))));
 }
 
 #[test]
 fn a_refused_token_and_a_missing_helper_are_told_apart() {
     let _stub = Stub::new("codeberg", Box::new(|_, _| (401, json!({ "message": "no" }))));
     let (r, ctx, _) = repo("login-refused");
-    assert_eq!(with_token(&ctx, "codeberg.org", "", "tok").unwrap_err(), Problem::BadToken);
+    assert_eq!(with_token(&ctx, "codeberg.org", "", "tok", "").unwrap_err(), Problem::BadToken);
     sh(&r.dir, &["config", "--unset-all", "credential.helper"]);
     sh(&r.dir, &["config", "credential.helper", ""]);
     let grant = Grant { token: "t".into(), refresh: None, expires_in: None };
@@ -292,4 +292,63 @@ fn a_platform_without_a_client_id_and_errors_as_text() {
     assert_eq!(start(&ctx, "example.invalid").unwrap_err(), Problem::NoWay("example.invalid".into()));
     assert_eq!(String::from(Problem::Expired), "login-expired: ");
     assert_eq!(String::from(Problem::Offline("why".into())), "login-offline: why");
+}
+
+#[test]
+fn a_bitbucket_token_gives_the_user_name_and_the_confirmed_addresses() {
+    let _stub = Stub::new("bitbucket", Box::new(|path, _| match path {
+        "/user" => (200, json!({ "username": "lea", "display_name": "Lea", "account_id": "1:2" })),
+        "/user/emails" => (200, json!({ "values": [
+            { "email": "old@example.invalid", "is_primary": false, "is_confirmed": true },
+            { "email": "new@example.invalid", "is_primary": false, "is_confirmed": false },
+            { "email": "lea@example.invalid", "is_primary": true, "is_confirmed": true },
+        ] })),
+        _ => (404, json!({})),
+    }));
+    let (_r, ctx, file) = repo("login-bitbucket");
+    let account = with_token(&ctx, "bitbucket.org", "", "tok", "").unwrap();
+    assert_eq!((account.login.as_str(), account.name.as_str()), ("lea", "Lea"));
+    assert_eq!(account.emails, ["lea@example.invalid", "old@example.invalid"]);
+    assert_eq!(kept(&file), "https://lea:tok@bitbucket.org\n");
+}
+
+#[test]
+fn an_azure_token_is_for_an_organization_and_not_for_nobody() {
+    let _stub = Stub::new("azure", Box::new(|path, _| match path {
+        "/fabrikam/_apis/connectionData" => (200, json!({ "authenticatedUser": {
+            "descriptor": "Microsoft.IdentityModel.Claims.ClaimsIdentity;x",
+            "providerDisplayName": "Lea",
+            "properties": { "Account": { "$value": "lea@example.invalid" } },
+        } })),
+        "/public/_apis/connectionData" => (200, json!({ "authenticatedUser": {
+            "descriptor": "System:PublicAccess;aaaaaaaa", "providerDisplayName": "Anonymous",
+        } })),
+        "/closed/_apis/connectionData" => (401, json!({})),
+        "/down/_apis/connectionData" => (503, json!({})),
+        _ => (404, json!({})),
+    }));
+    let (_r, ctx, file) = repo("login-azure");
+    let sign_in = |organization: &str| with_token(&ctx, "dev.azure.com", "", "tok", organization);
+    let account = sign_in(" fabrikam ").unwrap();
+    assert_eq!((account.login.as_str(), account.name.as_str()), ("fabrikam", "Lea"));
+    assert_eq!(account.emails, ["lea@example.invalid"]);
+    assert_eq!(kept(&file), "https://fabrikam:tok@dev.azure.com\n");
+    assert_eq!(sign_in("public").unwrap_err(), Problem::BadToken);
+    assert_eq!(sign_in("closed").unwrap_err(), Problem::BadToken);
+    assert!(matches!(sign_in("missing"), Err(Problem::Other(why)) if why.contains("missing")));
+    assert!(matches!(sign_in("down"), Err(Problem::Other(why)) if why.contains("503")));
+    assert!(matches!(sign_in("a/b"), Err(Problem::Other(_))));
+}
+
+#[test]
+fn an_account_is_signed_in_until_it_is_signed_out() {
+    let stub = codeberg(60);
+    let (_r, ctx, file) = repo("login-state");
+    assert!(!keep::signed_in(&ctx, "codeberg.org", "lea"));
+    in_the_browser(&ctx, &stub).unwrap();
+    assert!(keep::signed_in(&ctx, "codeberg.org", "lea"));
+    assert!(!keep::signed_in(&ctx, "codeberg.org", "someone"));
+    keep::sign_out(&ctx, "codeberg.org", "lea");
+    assert!(!keep::signed_in(&ctx, "codeberg.org", "lea"));
+    assert!(!kept(&file).contains("lea"));
 }

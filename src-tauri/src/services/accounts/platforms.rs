@@ -1,7 +1,7 @@
 //! The platforms the app signs in to in the browser, and the public client IDs it does that with.
 //!
 //! A client ID says which app is asking; it is no secret. An empty one means the app is not
-//! registered there yet: the page then offers an access token instead. How to register is in
+//! registered there: the page then offers an access token instead. How to register is in
 //! `docs/browser-login.md`.
 
 use serde::Serialize;
@@ -17,15 +17,21 @@ pub enum Software {
     Gitlab,
     /// Gitea and Forgejo.
     Gitea,
+    /// Bitbucket Cloud: bitbucket.org only.
+    Bitbucket,
+    /// Azure DevOps: dev.azure.com only.
+    Azure,
 }
 
 impl Software {
-    /// Reads `github`, `gitlab` or `gitea`.
+    /// Reads `github`, `gitlab`, `gitea`, `bitbucket` or `azure`.
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_lowercase().as_str() {
             "github" => Some(Self::Github),
             "gitlab" => Some(Self::Gitlab),
             "gitea" => Some(Self::Gitea),
+            "bitbucket" => Some(Self::Bitbucket),
+            "azure" => Some(Self::Azure),
             _ => None,
         }
     }
@@ -35,13 +41,13 @@ impl Software {
         match self {
             Self::Github => Some(Kind::Github),
             Self::Gitlab => Some(Kind::Gitlab),
-            Self::Gitea => None,
+            Self::Gitea | Self::Bitbucket | Self::Azure => None,
         }
     }
 
     /// Whether its sign-ins run out after an hour or two and have to be renewed.
     pub fn renews(self) -> bool {
-        self != Self::Github
+        matches!(self, Self::Gitlab | Self::Gitea)
     }
 }
 
@@ -56,9 +62,13 @@ pub struct Platform {
     client_id: &'static str,
 }
 
-const PLATFORMS: [Platform; 4] = [
+const PLATFORMS: [Platform; 6] = [
     Platform { id: "github", label: "GitHub", host: "github.com", software: Software::Github, client_id: "Ov23lijEhyYoITfvGabI" },
-    Platform { id: "gitlab", label: "GitLab", host: "gitlab.com", software: Software::Gitlab, client_id: "" },
+    Platform { id: "gitlab", label: "GitLab", host: "gitlab.com", software: Software::Gitlab, client_id: "f894495341388f4638e3cd6fa36b46a9105a3f1d25fc40e35b7215db75aa9c94" },
+    // These two sign in with an access token only: Bitbucket wants a secret that an app cannot keep,
+    // and Azure DevOps shuts out personal accounts and, mostly, other organizations' users.
+    Platform { id: "bitbucket", label: "Bitbucket", host: "bitbucket.org", software: Software::Bitbucket, client_id: "" },
+    Platform { id: "azure", label: "Azure DevOps", host: "dev.azure.com", software: Software::Azure, client_id: "" },
     Platform { id: "codeberg", label: "Codeberg", host: "codeberg.org", software: Software::Gitea, client_id: "" },
     Platform { id: "gitea", label: "Gitea", host: "gitea.com", software: Software::Gitea, client_id: "" },
 ];
@@ -106,12 +116,13 @@ pub fn software(ctx: &RepoCtx, host: &str) -> Option<Software> {
 
 /// The API of `host`.
 pub fn api(host: &str, software: Software) -> String {
-    match software.kind() {
-        Some(kind) => Host { name: host.into(), kind }.api_base(),
-        None => {
-            let web = of(host).map_or_else(|| format!("https://{host}"), |p| p.web());
-            format!("{web}/api/v1")
-        }
+    let api = of(host).and_then(|p| p.set("API"));
+    let web = || of(host).map_or_else(|| format!("https://{host}"), |p| p.web());
+    match (software, software.kind()) {
+        (_, Some(kind)) => Host { name: host.into(), kind }.api_base(),
+        (Software::Bitbucket, _) => api.unwrap_or_else(|| "https://api.bitbucket.org/2.0".into()),
+        (Software::Azure, _) => api.unwrap_or_else(|| format!("https://{host}")),
+        _ => format!("{}/api/v1", web()),
     }
 }
 

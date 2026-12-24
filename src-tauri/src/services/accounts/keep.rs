@@ -43,7 +43,7 @@ fn refresh_host(host: &str) -> String {
 fn stored(ctx: &RepoCtx, host: &str, login: &str) -> Option<String> {
     let input = auth::request(host, login);
     let out = ctx
-        .run_with_input_env(&["credential", "fill"], input.as_bytes(), &[("GCM_INTERACTIVE", "never")])
+        .run_with_input_env(&["credential", "fill"], input.as_bytes(), &[("GCM_INTERACTIVE", "never"), ("GIT_ASKPASS", "")])
         .ok()?;
     auth::field(&out, "password").map(str::to_string)
 }
@@ -87,6 +87,12 @@ fn write(ctx: &RepoCtx, host: &str, login: &str, grant: &Grant) -> Result<Option
     store(ctx, host, login, &grant.token, until)?;
     auth::signed_in(ctx, host, login, &grant.token);
     Ok(renewal)
+}
+
+/// Whether the helper has a sign-in for this account, or what renews one.
+pub fn signed_in(ctx: &RepoCtx, host: &str, login: &str) -> bool {
+    let renews = platforms::of(host).is_some_and(|p| p.software.renews());
+    stored(ctx, host, login).is_some() || (renews && stored(ctx, &refresh_host(host), login).is_some())
 }
 
 /// Sign out: the helper drops the account, and so does the app.

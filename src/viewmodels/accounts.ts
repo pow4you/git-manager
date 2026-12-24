@@ -3,10 +3,9 @@
 // writes what comes back into the profiles store. Views read this, never the store.
 import { defineStore, storeToRefs } from "pinia";
 import { computed } from "vue";
-import type { Identity, NewAccount, Profile } from "@/gateway/accounts";
+import type { Identity, NewAccount, Profile, Software } from "@/gateway/accounts";
 import { accountsApi } from "@/gateway/accounts";
 import { errorText, loginProblem } from "@/format";
-import type { HostKind } from "@/gateway/app";
 import { t } from "@/i18n";
 import { useForgeStore } from "@/stores/forge";
 import { useProfilesStore } from "@/stores/profiles";
@@ -25,7 +24,7 @@ export const useAccountsVM = defineStore("accountsVM", () => {
   // ---- state for views -----------------------------------------------------------------------
 
   // Writable: the Accounts forms bind to these with v-model.
-  const { editing, otherOpen, otherHost, otherKind, token } = storeToRefs(store);
+  const { editing, otherOpen, otherHost, otherKind, token, organization } = storeToRefs(store);
   const profiles = computed(() => store.profiles);
   const dirty = computed(() => store.dirty);
   const busy = computed(() => store.busy);
@@ -47,7 +46,7 @@ export const useAccountsVM = defineStore("accountsVM", () => {
   const emailChoices = computed(() => store.emailChoices);
 
   /** Hosts an account can be on: GitHub, GitLab, and the self-hosted ones in Settings. */
-  const hosts = computed(() => ["github.com", "gitlab.com", "codeberg.org", "gitea.com", ...Object.keys(settings.values.forgeHosts)]);
+  const hosts = computed(() => ["github.com", "gitlab.com", "bitbucket.org", "dev.azure.com", "codeberg.org", "gitea.com", ...Object.keys(settings.values.forgeHosts)]);
   /** The first profile with an account: the toolbar shows it when no repository is open. */
   const firstAccount = computed(() => store.profiles.find((p) => p.login) ?? null);
 
@@ -55,6 +54,9 @@ export const useAccountsVM = defineStore("accountsVM", () => {
   function inUse(p: Profile) {
     return forge.identity?.profile === p.id;
   }
+
+  /** Whether this profile's account is signed in; assumed until it is known. */
+  const isSignedIn = (p: Profile) => store.signedIn?.includes(p.id) ?? true;
 
   // ---- reading -------------------------------------------------------------------------------
 
@@ -70,8 +72,18 @@ export const useAccountsVM = defineStore("accountsVM", () => {
     store.emailChoices = [];
     try {
       [store.platforms, store.profiles] = await Promise.all([accountsApi.platforms(), accountsApi.listProfiles()]);
+      void loadSignedIn();
     } catch (e) {
       store.error = errorText(e);
+    }
+  }
+
+  /** Asks which accounts are signed in; the cards show it. */
+  async function loadSignedIn() {
+    try {
+      store.signedIn = await accountsApi.signedIn();
+    } catch {
+      store.signedIn = null;
     }
   }
 
@@ -154,11 +166,15 @@ export const useAccountsVM = defineStore("accountsVM", () => {
     run(async () => {
       store.profiles = await accountsApi.saveProfile(store.editing!);
       edit(null);
+      void loadSignedIn();
       await reloadIdentity();
     });
 
+  /** Deletes a profile, and its sign-in unless another profile uses the same account. */
   const remove = (p: Profile) =>
     run(async () => {
+      const shared = store.profiles.some((o) => o.id !== p.id && o.login === p.login && o.host === p.host);
+      if (p.login && !shared) await accountsApi.signOut(p.host, p.login);
       store.profiles = await accountsApi.deleteProfile(p.id);
       await reloadIdentity();
     });
@@ -176,6 +192,7 @@ export const useAccountsVM = defineStore("accountsVM", () => {
   const signOut = (p: Profile) =>
     run(async () => {
       await accountsApi.signOut(p.host, p.login);
+      await loadSignedIn();
       store.info = t("settings.accounts.signedOut", { login: p.login, host: p.host });
       await reloadIdentity();
     });
@@ -192,6 +209,7 @@ export const useAccountsVM = defineStore("accountsVM", () => {
   /** Shows the account that arrived; `endArrival` shows its card. */
   function celebrate(profile: Profile, added: boolean) {
     store.arrived = { profile, added };
+    void loadSignedIn();
     reloadIdentity().catch((e) => (store.error = errorText(e)));
   }
 
@@ -214,6 +232,7 @@ export const useAccountsVM = defineStore("accountsVM", () => {
       const a = await signIn();
       store.otherOpen = false;
       store.token = "";
+      store.organization = "";
       const existing = profileOf(a);
       if (existing) return celebrate(existing, false);
       edit(null);
@@ -244,6 +263,7 @@ export const useAccountsVM = defineStore("accountsVM", () => {
   /** Opens the form for another server or an access token, filled in for `host`. */
   function openOther(host = "") {
     store.problem = null;
+    if (host !== store.otherHost) store.token = "";
     store.otherHost = host;
     store.otherOpen = true;
   }
@@ -266,6 +286,14 @@ export const useAccountsVM = defineStore("accountsVM", () => {
     });
   }
 
+  /** Signs in to a profile's account again. */
+  function signInAs(p: Profile) {
+    const rule = settings.values.forgeHosts[p.host];
+    if (rule) store.otherKind = rule;
+    if (kindOf(p.host) === "azure") store.organization = p.login;
+    return signInOn(p.host);
+  }
+
   function cancelSignIn() {
     if (store.pending?.url) void accountsApi.cancelLogin(store.pending.id);
     // Not begun yet: `signInOn` stops it as soon as it has.
@@ -273,8 +301,8 @@ export const useAccountsVM = defineStore("accountsVM", () => {
   }
 
   /** What runs on the server typed in: known, or as chosen. */
-  const kindOf = (host: string): HostKind => {
-    const known = { github: "github", gitlab: "gitlab", codeberg: "gitea", gitea: "gitea" } as const;
+  const kindOf = (host: string): Software => {
+    const known = { github: "github", gitlab: "gitlab", bitbucket: "bitbucket", azure: "azure", codeberg: "gitea", gitea: "gitea" } as const;
     const platform = platformOn(host);
     return platform ? known[platform.id] : store.otherKind;
   };
@@ -284,13 +312,13 @@ export const useAccountsVM = defineStore("accountsVM", () => {
     const host = store.otherHost.trim().replace(/^https:\/\//i, "").replace(/\/+$/, "").toLowerCase();
     const kind = kindOf(host);
     await connect(host, async () => {
-      const viaHelper = !store.token.trim() && helper.value && kind !== "gitea";
+      const viaHelper = !store.token.trim() && helper.value && (kind === "github" || kind === "gitlab");
       const rule = async () => {
-        if (!platformOn(host)) await useAppVM().saveHost(host, kind);
+        if (!platformOn(host)) await useAppVM().saveHost(host, store.otherKind);
       };
       // The helper is asked by the backend, which has to know what runs there first.
       if (viaHelper) await rule();
-      const a = viaHelper ? await accountsApi.addForgeAccount(host, "") : await accountsApi.tokenLogin(host, kind, store.token);
+      const a = viaHelper ? await accountsApi.addForgeAccount(host, "") : await accountsApi.tokenLogin(host, kind, store.token, store.organization.trim());
       if (!viaHelper) await rule();
       return a;
     });
@@ -304,10 +332,14 @@ export const useAccountsVM = defineStore("accountsVM", () => {
       github: `https://${host}/settings/tokens/new?description=Git%20Manager&scopes=repo,workflow,read:org,user:email`,
       gitlab: `https://${host}/-/user_settings/personal_access_tokens?name=Git%20Manager&scopes=api,write_repository`,
       gitea: `https://${host}/user/settings/applications`,
+      bitbucket: "https://id.atlassian.com/manage-profile/security/api-tokens",
+      azure: /^[\w.-]+$/.test(store.organization.trim()) ? `https://${host}/${store.organization.trim()}/_usersSettings/tokens` : null,
     }[kindOf(host)];
   });
   /** The server typed in is a platform the app knows, so what runs there need not be asked. */
   const otherKnown = computed(() => !!platformOn(store.otherHost));
+  /** What runs there, as far as is known now. */
+  const otherRuns = computed(() => kindOf(store.otherHost));
 
   /** Signs in again as the open repository's account. */
   async function signIn() {
@@ -344,6 +376,8 @@ export const useAccountsVM = defineStore("accountsVM", () => {
     otherHost,
     otherKind,
     otherKnown,
+    otherRuns,
+    organization,
     token,
     tokenPage,
     helper,
@@ -351,6 +385,7 @@ export const useAccountsVM = defineStore("accountsVM", () => {
     hosts,
     firstAccount,
     inUse,
+    isSignedIn,
     start,
     load,
     loadOnce,
@@ -363,6 +398,7 @@ export const useAccountsVM = defineStore("accountsVM", () => {
     use,
     signIn,
     signInOn,
+    signInAs,
     signInOther,
     cancelSignIn,
     endArrival,

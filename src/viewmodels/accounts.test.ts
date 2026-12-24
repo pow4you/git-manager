@@ -16,19 +16,29 @@ const calls: string[] = [];
 let ready = true;
 let emails = ["lea@example.invalid"];
 let fails: string | null = null;
-let profiles: { id: string }[] = [];
+let profiles: { id: string; login?: string; host?: string }[] = [];
+let signedIn: string[] = [];
 const account = (host: string) => ({ host, login: "lea", name: "Lea", noreply: "", emails });
 const answer = (host: string) => (fails ? Promise.reject(fails) : Promise.resolve(account(host)));
 
 vi.mock("@/gateway/accounts", () => ({
   accountsApi: {
-    platforms: async () => [{ id: "codeberg", label: "Codeberg", host: "codeberg.org", ready }],
+    platforms: async () => [
+      { id: "codeberg", label: "Codeberg", host: "codeberg.org", ready },
+      { id: "azure", label: "Azure DevOps", host: "dev.azure.com", ready: false },
+    ],
     listProfiles: async () => profiles,
+    signedIn: async () => signedIn,
+    signOut: async (host: string, login: string) => {
+      calls.push(`out ${host} ${login}`);
+      signedIn = [];
+    },
+    deleteProfile: async (id: string) => (calls.push(`delete ${id}`), (profiles = profiles.filter((p) => p.id !== id))),
     saveProfile: async (p: object) => (profiles = [...profiles, { ...p, id: "p1" }]),
     startLogin: async (host: string) => (calls.push(`start ${host}`), { id: 4, url: "https://codeberg.org/x", code: null }),
     finishLogin: (id: number) => (calls.push(`finish ${id}`), answer("codeberg.org")),
     cancelLogin: async (id: number) => void calls.push(`cancel ${id}`),
-    tokenLogin: (host: string, kind: string) => (calls.push(`token ${host} ${kind}`), answer(host)),
+    tokenLogin: (host: string, kind: string, _token: string, organization: string) => (calls.push(`token ${host} ${kind} ${organization}`.trim()), answer(host)),
     addForgeAccount: (host: string) => (calls.push(`helper ${host}`), answer(host)),
   },
 }));
@@ -106,6 +116,33 @@ it("offers an access token where the browser cannot sign in", async () => {
   expect(calls).toEqual([]);
   expect([vm.otherOpen, vm.otherHost]).toEqual([true, "codeberg.org"]);
   expect(vm.tokenPage).toBe("https://codeberg.org/user/settings/applications");
+});
+
+it("signs out, shows it, and deletes the sign-in with the last profile that uses it", async () => {
+  const card = (id: string) => ({ id, label: id, name: "Lea", email: "lea@example.invalid", login: "lea", host: "codeberg.org" });
+  profiles = [card("p1"), card("p2")];
+  signedIn = ["p1", "p2"];
+  const vm = useAccountsVM();
+  await vm.start();
+  await vm.signOut(card("p1"));
+  expect(vm.isSignedIn(card("p1"))).toBe(false);
+  calls.length = 0;
+  await vm.remove(card("p1"));
+  await vm.remove(card("p2"));
+  expect(calls).toEqual(["delete p1", "out codeberg.org lea", "delete p2"]);
+});
+
+it("asks for the organization a token is for on Azure DevOps", async () => {
+  const vm = useAccountsVM();
+  await vm.start();
+  await vm.signInOn("dev.azure.com");
+  expect([vm.otherRuns, vm.tokenPage]).toEqual(["azure", null]);
+  vm.organization = "fabrikam";
+  expect(vm.tokenPage).toBe("https://dev.azure.com/fabrikam/_usersSettings/tokens");
+  vm.token = "tok";
+  await vm.signInOther();
+  expect(calls).toEqual(["token dev.azure.com azure fabrikam"]);
+  expect([vm.token, vm.organization]).toEqual(["", ""]);
 });
 
 it("says why a sign-in failed, but not when the user stopped it", async () => {

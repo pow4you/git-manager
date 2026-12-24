@@ -156,6 +156,13 @@ impl Accounts {
         self.db()?.read(load)
     }
 
+    /// The ids of the profiles whose account is signed in.
+    pub fn signed_in(&self, ctx: &RepoCtx) -> Result<Vec<String>, String> {
+        let mut list = self.list()?;
+        list.retain(|p| !p.login.is_empty() && keep::signed_in(ctx, &p.host, &p.login));
+        Ok(list.into_iter().map(|p| p.id).collect())
+    }
+
     /// Change the list and write it; returns the new list.
     fn change(
         &self,

@@ -47,16 +47,18 @@ pub fn cancel_login(services: State<'_, AppServices>, id: u64) {
     oauth::cancel(&services.anywhere(), id);
 }
 
-/// Sign in with an access token on `host`, which runs `software` (github, gitlab or gitea).
+/// Sign in with an access token on `host`, which runs `software` (github, gitlab, gitea,
+/// bitbucket or azure); on Azure DevOps for one `organization`.
 #[tauri::command]
 pub async fn token_login(
     services: State<'_, AppServices>,
     host: String,
     software: String,
     token: String,
+    organization: String,
 ) -> Result<NewAccount, String> {
     let ctx = services.anywhere();
-    blocking(move || Ok(sign_in::with_token(&ctx, &host, &software, &token)?)).await
+    blocking(move || Ok(sign_in::with_token(&ctx, &host, &software, &token, &organization)?)).await
 }
 
 /// Forget the sign-in of an account, also in git's credential helper.
@@ -68,6 +70,13 @@ pub async fn sign_out(services: State<'_, AppServices>, host: String, login: Str
         Ok(())
     })
     .await
+}
+
+/// The ids of the profiles whose account is signed in.
+#[tauri::command]
+pub async fn signed_in_profiles(services: State<'_, AppServices>) -> Result<Vec<String>, String> {
+    let (ctx, accounts) = (services.anywhere(), services.accounts()?);
+    blocking(move || accounts.signed_in(&ctx)).await
 }
 
 /// The saved profiles (name, email and a GitHub or GitLab login).

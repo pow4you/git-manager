@@ -4,7 +4,7 @@
 // mark with a chime, holds, and shrinks away while the account's details come in one quarter after
 // the other; then its card takes over. Escape cancels the sign-in, or skips the rest of this.
 import { CopyIcon, SquareArrowOutUpRightIcon, XIcon } from "@lucide/vue";
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { chime } from "@/chime";
 import { t } from "@/i18n";
 import { useEscapeLayer } from "@/layers";
@@ -45,6 +45,9 @@ function seen() {
   });
 }
 
+const box = ref<HTMLElement>();
+onMounted(() => box.value?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+
 let gone = false;
 watch(
   () => accounts.arrived,
@@ -79,7 +82,7 @@ const QUARTER = "flex items-center gap-8 min-w-0 animate-fade-up [animation-fill
 
 <template>
   <!-- The rows above and below the ring are equally high, so it stays in the middle, where the details come in. -->
-  <div class="relative grid grid-rows-[1fr_auto_1fr] justify-items-center gap-13 min-h-[12rem] p-21 border border-border rounded-8 overflow-hidden">
+  <div ref="box" class="relative grid grid-rows-[1fr_auto_1fr] justify-items-center gap-13 min-h-[12rem] p-21 border border-border rounded-8 overflow-hidden">
     <div class="flex flex-col items-center justify-end gap-8" :class="{ invisible: phase !== 'waiting' }">
       <template v-if="waited">
         <strong role="status" class="text-16">{{ waitsFor }}</strong>

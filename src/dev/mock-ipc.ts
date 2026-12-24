@@ -371,6 +371,7 @@ export function installMockIpc() {
   let inUse = "p1";
   let loginHost = "github.com";
   let loginCancelled = false;
+  const signedOut = new Set<string>();
   // A second repository without any remote, to show Publish.
   const scratch = { path: "C:/demo/scratch", name: "scratch (mock)" };
   let repoList = [repo, scratch];
@@ -857,6 +858,8 @@ export function installMockIpc() {
         return [
           { id: "github", label: "GitHub", host: "github.com", ready },
           { id: "gitlab", label: "GitLab", host: "gitlab.com", ready },
+          { id: "bitbucket", label: "Bitbucket", host: "bitbucket.org", ready: false },
+          { id: "azure", label: "Azure DevOps", host: "dev.azure.com", ready: false },
           { id: "codeberg", label: "Codeberg", host: "codeberg.org", ready },
           { id: "gitea", label: "Gitea", host: "gitea.com", ready },
         ];
@@ -874,10 +877,15 @@ export function installMockIpc() {
         const problem = loginCancelled ? "cancelled" : new URLSearchParams(location.search).get("login");
         if (problem && problem !== "token") throw `login-${problem}: What the platform said.`;
         const host = (a.host as string) || loginHost;
+        signedOut.delete(`${host}/demo-new`);
         return { host, login: "demo-new", name: "Demo New", noreply: `demo-new@users.noreply.${host}`, emails: ["demo.new@example.invalid"] };
       }
       case "sign_out":
+        await sleep(150);
+        signedOut.add(`${a.host}/${a.login}`);
         return null;
+      case "signed_in_profiles":
+        return profiles.filter((p) => p.login && !signedOut.has(`${p.host}/${p.login}`)).map((p) => p.id);
       case "add_forge_account":
         await sleep(900);
         return {

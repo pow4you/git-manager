@@ -114,6 +114,7 @@ pub fn run() {
         commands::accounts::cancel_login,
         commands::accounts::token_login,
         commands::accounts::sign_out,
+        commands::accounts::signed_in_profiles,
         commands::accounts::list_profiles,
         commands::accounts::save_profile,
         commands::accounts::delete_profile,

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Box: Use another server or an access token, closed until asked for: the server, what runs there
-// unless the app knows, and the token with a link to the page that makes one.
+// unless the app knows, and the token with how to make one and a link to the page that does.
 import { ChevronRightIcon, LogInIcon, SquareArrowOutUpRightIcon } from "@lucide/vue";
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { readyChime } from "@/chime";
 import type { HostKind } from "@/gateway/app";
 import { t } from "@/i18n";
@@ -18,7 +18,16 @@ import EditCard from "./EditCard.vue";
 const accounts = useAccountsVM();
 const app = useAppVM();
 const helperCan = computed(() => accounts.helper && (accounts.otherKnown ? /^git(hub|lab)\.com$/.test(accounts.otherHost) : accounts.otherKind !== "gitea"));
-const canSignIn = computed(() => !!accounts.otherHost.trim() && (!!accounts.token.trim() || helperCan.value));
+const azure = computed(() => accounts.otherRuns === "azure");
+const canSignIn = computed(() => !!accounts.otherHost.trim() && (!azure.value || !!accounts.organization.trim()) && (!!accounts.token.trim() || helperCan.value));
+
+/** Opened from a card further down, it may be out of sight. */
+const box = ref<HTMLElement>();
+watch(
+  () => [accounts.otherOpen, accounts.otherHost.length && accounts.otherKnown] as const,
+  ([open]) => open && box.value?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+  { flush: "post" },
+);
 
 function signIn() {
   readyChime();
@@ -27,7 +36,7 @@ function signIn() {
 </script>
 
 <template>
-  <div class="mt-8">
+  <div ref="box" class="mt-8">
     <Button
       variant="quiet"
       class="px-5"
@@ -39,7 +48,7 @@ function signIn() {
       {{ t("settings.accounts.other") }}
     </Button>
     <EditCard v-if="accounts.otherOpen" class="mt-5" @submit.prevent="signIn">
-      <p class="mt-5 mx-0 mb-5 text-muted">{{ t("settings.accounts.otherIntro") }}</p>
+      <p class="mt-5 mx-0 mb-5 text-muted">{{ t(accounts.otherKnown ? `settings.accounts.steps.${accounts.otherRuns}` : "settings.accounts.otherIntro") }}</p>
       <CardField
         v-model="accounts.otherHost"
         :label="t('settings.accounts.serverField')"
@@ -60,6 +69,15 @@ function signIn() {
           <SelectOption value="github">GitHub Enterprise</SelectOption>
         </SettingSelect>
       </div>
+      <CardField
+        v-if="azure"
+        v-model="accounts.organization"
+        :label="t('settings.accounts.organization')"
+        :placeholder="t('settings.accounts.organizationPlaceholder')"
+        spellcheck="false"
+        autocapitalize="off"
+        :disabled="accounts.signingIn"
+      />
       <CardField
         v-model="accounts.token"
         type="password"

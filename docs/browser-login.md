@@ -1,7 +1,7 @@
 # Browser login: registering Git Manager
 
 Each platform has to know the app once. Until then its button offers an access token instead. All
-four are free, take about two minutes each, and give a **client ID**, which is public. The app needs
+of these are free, take about two minutes each, and give a **client ID**, which is public. The app needs
 no secret: if a platform shows you one, do not put it anywhere.
 
 Put each ID in `PLATFORMS` in `src-tauri/src/services/accounts/platforms.rs` (`client_id: ""`) and
@@ -17,12 +17,12 @@ build. Codeberg and Gitea are separate registrations.
 
 Organizations can block apps they have not approved; their owners approve it on GitHub.
 
-## GitLab
+## GitLab (done 2026-12-24)
 
 1. Open <https://gitlab.com/-/user_settings/applications> and add a new application.
 2. Name: `Git Manager`. Redirect URI: `http://127.0.0.1/`.
 3. Untick **Confidential**.
-4. Scopes: `api` and `write_repository`.
+4. Scopes: `api` and `write_repository`, nothing else. Leave the device authorization grant off.
 5. Save, and copy the **Application ID**.
 
 ## Codeberg and Gitea
@@ -31,6 +31,16 @@ Organizations can block apps they have not approved; their owners approve it on 
 2. Under OAuth2 applications: name `Git Manager`, redirect URI `http://127.0.0.1/`.
 3. Untick **Confidential client**.
 4. Create it, and copy the **Client ID**.
+
+## Bitbucket and Azure DevOps: access tokens only
+
+Nothing to register. Both could sign in in the browser, but not well (checked 2026-12-24):
+
+- **Bitbucket** asks for the app's secret, which anyone could read out of the app.
+- **Azure DevOps** goes through Microsoft Entra, which does not let personal Microsoft accounts in, and
+  may stop people outside our own organization until Microsoft has verified us as a company.
+
+An Azure DevOps account in the app is one organization, because access tokens there are made for one.
 
 ## Trying an ID without building
 

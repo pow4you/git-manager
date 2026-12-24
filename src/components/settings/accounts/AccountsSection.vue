@@ -34,12 +34,12 @@ const justSignedIn = computed(() => !!accounts.editing && !accounts.editing.id &
       <AccountsHeading :title="t('settings.accounts.connected')" :text="t('settings.accounts.connectedIntro')" />
       <ProfilesList :profiles="accounts.connected">{{ t("settings.accounts.noneConnected") }}</ProfilesList>
     </section>
-    <section>
+    <section data-springs>
       <AccountsHeading :title="t('settings.accounts.identity')" :text="t('settings.accounts.identityIntro')" />
       <CurrentIdentity />
       <ProfilesList v-if="accounts.identities.length" :profiles="accounts.identities" />
       <ProfileForm v-if="!justSignedIn && accounts.editing" />
-      <Button v-else-if="!justSignedIn" :disabled="accounts.busy || accounts.signingIn" @click="accounts.startNew">
+      <Button v-else-if="!justSignedIn" data-springs :disabled="accounts.busy || accounts.signingIn" @click="accounts.startNew">
         <PlusIcon :size="14" aria-hidden="true" />
         {{ t("settings.accounts.addIdentity") }}
       </Button>
