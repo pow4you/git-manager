@@ -34,10 +34,15 @@ export const useAccountsVM = defineStore("accountsVM", () => {
   const signingIn = computed(() => store.signingIn);
   const platforms = computed(() => store.platforms);
   const pending = computed(() => store.pending);
+  const arrived = computed(() => store.arrived?.profile ?? null);
+  const landed = computed(() => store.landed);
   const problem = computed(() => store.problem);
   const fromSignIn = computed(() => store.fromSignIn);
-  /** The profiles that sign in, and the ones that are only a name and an email. */
-  const connected = computed(() => store.profiles.filter((p) => p.login));
+  /** The profiles that sign in (a new one once it was celebrated), and the ones that are only a name and an email. */
+  const connected = computed(() => {
+    const hidden = store.arrived?.added ? store.arrived.profile.id : null;
+    return store.profiles.filter((p) => p.login && p.id !== hidden);
+  });
   const identities = computed(() => store.profiles.filter((p) => !p.login));
   const emailChoices = computed(() => store.emailChoices);
 
@@ -181,28 +186,51 @@ export const useAccountsVM = defineStore("accountsVM", () => {
   const helper = computed(() => useUpdatesStore().tools.some((tl) => tl.id === "gcm" && !!tl.version));
   const platformOn = (host: string) => store.platforms.find((p) => p.host === host.trim().toLowerCase());
 
-  /** Runs a sign-in; its account becomes a new profile, or is found among the ones there are. */
+  const profileOf = (a: NewAccount) =>
+    store.profiles.find((p) => p.login.toLowerCase() === a.login.toLowerCase() && p.host.toLowerCase() === a.host.toLowerCase());
+
+  /** Shows the account that arrived; `endArrival` shows its card. */
+  function celebrate(profile: Profile, added: boolean) {
+    store.arrived = { profile, added };
+    reloadIdentity().catch((e) => (store.error = errorText(e)));
+  }
+
+  function endArrival() {
+    store.landed = store.arrived?.profile.id ?? null;
+    store.arrived = null;
+  }
+
+  /**
+   * Runs a sign-in. Its account is found among the profiles, or saved as a new one; only when that
+   * cannot be done without asking (no email address came with it) does the form open.
+   */
   async function connect(host: string, signIn: () => Promise<NewAccount>) {
     store.signingIn = true;
     store.problem = null;
     store.error = null;
     store.info = null;
+    store.landed = null;
     try {
       const a = await signIn();
       store.otherOpen = false;
       store.token = "";
-      const existing = store.profiles.find(
-        (p) => p.login.toLowerCase() === a.login.toLowerCase() && p.host.toLowerCase() === a.host.toLowerCase(),
-      );
-      if (existing) {
-        store.info = t("settings.accounts.alreadyUsed", { login: a.login, label: existing.label });
-        await reloadIdentity();
-        return;
-      }
+      const existing = profileOf(a);
+      if (existing) return celebrate(existing, false);
       edit(null);
-      store.editing = { id: "", label: a.login, name: a.name, email: a.noreply, login: a.login, host: a.host };
-      store.fromSignIn = true;
       store.emailChoices = [a.noreply, ...a.emails].filter(Boolean);
+      const profile = { id: "", label: a.login, name: a.name || a.login, email: store.emailChoices[0] ?? "", login: a.login, host: a.host };
+      if (profile.email) {
+        try {
+          store.profiles = await accountsApi.saveProfile(profile);
+          const saved = profileOf(a);
+          if (saved) celebrate(saved, true);
+          return;
+        } catch (e) {
+          store.error = errorText(e);
+        }
+      }
+      store.editing = profile;
+      store.fromSignIn = true;
       store.info = t("settings.accounts.signedIn", { login: a.login });
     } catch (e) {
       const { code, details } = loginProblem(e);
@@ -226,7 +254,12 @@ export const useAccountsVM = defineStore("accountsVM", () => {
     if (!platform?.ready) return openOther(host);
     store.otherOpen = false;
     await connect(host, async () => {
+      store.pending = { id: 0, url: "", code: null, host, label: platform.label };
       const begun = await accountsApi.startLogin(host);
+      if (!store.pending) {
+        void accountsApi.cancelLogin(begun.id);
+        throw "login-cancelled: ";
+      }
       store.pending = { ...begun, host, label: platform.label };
       void useAppVM().openPage(begun.url);
       return accountsApi.finishLogin(begun.id);
@@ -234,7 +267,9 @@ export const useAccountsVM = defineStore("accountsVM", () => {
   }
 
   function cancelSignIn() {
-    if (store.pending) void accountsApi.cancelLogin(store.pending.id);
+    if (store.pending?.url) void accountsApi.cancelLogin(store.pending.id);
+    // Not begun yet: `signInOn` stops it as soon as it has.
+    else store.pending = null;
   }
 
   /** What runs on the server typed in: known, or as chosen. */
@@ -299,6 +334,8 @@ export const useAccountsVM = defineStore("accountsVM", () => {
     signingIn,
     platforms,
     pending,
+    arrived,
+    landed,
     problem,
     fromSignIn,
     connected,
@@ -328,6 +365,7 @@ export const useAccountsVM = defineStore("accountsVM", () => {
     signInOn,
     signInOther,
     cancelSignIn,
+    endArrival,
     openOther,
     signOut,
     saveIfDirty,

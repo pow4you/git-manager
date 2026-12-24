@@ -19,7 +19,7 @@ const WHO = "text-12 text-muted truncate";
 </script>
 
 <template>
-  <li class="flex items-center gap-5 p-8 border-border [&+&]:border-t" :class="{ 'bg-bg-subtle': inUse }">
+  <li class="flex items-center gap-5 p-8 border-border [&+&]:border-t" :class="{ 'bg-bg-subtle': inUse, 'animate-arrive': profiles.landed === profile.id }">
     <AvatarImg :login="profile.login || null" :host="profile.host" :label="profile.label" :size="1.75" />
     <div class="flex flex-col flex-1 min-w-0">
       <strong>{{ profile.label }}</strong>

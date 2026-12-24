@@ -22,8 +22,12 @@ export const useProfilesStore = defineStore("profiles", () => {
   // Connect an account
   const platforms = ref<Platform[]>([]);
   const signingIn = ref(false);
-  /** The sign-in the browser is open for. */
+  /** The sign-in under way; without a `url` the platform has not answered yet. */
   const pending = ref<{ id: number; host: string; label: string; url: string; code: string | null } | null>(null);
+  /** The account a sign-in just brought, while the page celebrates it; `added` when it is new. */
+  const arrived = ref<{ profile: Profile; added: boolean } | null>(null);
+  /** The profile whose card appears after that. */
+  const landed = ref<string | null>(null);
   /** Why the last sign-in failed, and where. */
   const problem = ref<{ code: Exclude<LoginCode, "cancelled">; details: string; host: string } | null>(null);
   /** "Use another server": open or not, and its fields. */
@@ -36,5 +40,5 @@ export const useProfilesStore = defineStore("profiles", () => {
   /** Email addresses offered for the profile being made from a new account. */
   const emailChoices = ref<string[]>([]);
 
-  return { profiles, editing, original, dirty, busy, error, info, platforms, signingIn, pending, problem, otherOpen, otherHost, otherKind, token, fromSignIn, emailChoices };
+  return { profiles, editing, original, dirty, busy, error, info, platforms, signingIn, pending, arrived, landed, problem, otherOpen, otherHost, otherKind, token, fromSignIn, emailChoices };
 });

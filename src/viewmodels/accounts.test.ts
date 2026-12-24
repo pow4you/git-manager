@@ -14,9 +14,10 @@ vi.mock("@/theme", async () => {
 
 const calls: string[] = [];
 let ready = true;
+let emails = ["lea@example.invalid"];
 let fails: string | null = null;
 let profiles: { id: string }[] = [];
-const account = (host: string) => ({ host, login: "lea", name: "Lea", noreply: "", emails: ["lea@example.invalid"] });
+const account = (host: string) => ({ host, login: "lea", name: "Lea", noreply: "", emails });
 const answer = (host: string) => (fails ? Promise.reject(fails) : Promise.resolve(account(host)));
 
 vi.mock("@/gateway/accounts", () => ({
@@ -45,22 +46,56 @@ beforeEach(() => {
   setActivePinia(createPinia());
   calls.length = 0;
   ready = true;
+  emails = ["lea@example.invalid"];
   fails = null;
   profiles = [];
 });
 
-it("signs in in the browser and saves the profile without a repository open", async () => {
+it("signs in in the browser and saves the account by itself, without a repository open", async () => {
   const vm = useAccountsVM();
   await vm.start();
   await vm.signInOn("codeberg.org");
   expect(calls).toEqual(["start codeberg.org", "open https://codeberg.org/x", "finish 4"]);
   expect(vm.pending).toBeNull();
-  expect(vm.editing).toMatchObject({ login: "lea", host: "codeberg.org" });
+  expect(vm.arrived).toMatchObject({ login: "lea", host: "codeberg.org", email: "lea@example.invalid" });
+  expect([vm.editing, vm.connected]).toEqual([null, []]);
+  vm.endArrival();
+  expect(vm.arrived).toBeNull();
+  expect(vm.landed).toBe("p1");
+  expect(vm.connected).toHaveLength(1);
+});
+
+it("cancels a sign-in the platform has not answered yet", async () => {
+  const vm = useAccountsVM();
+  await vm.start();
+  const signIn = vm.signInOn("codeberg.org");
+  expect(vm.pending).toMatchObject({ url: "" });
+  vm.cancelSignIn();
+  await signIn;
+  expect(calls).toEqual(["start codeberg.org", "cancel 4"]);
+  expect([vm.problem, vm.arrived, vm.signingIn]).toEqual([null, null, false]);
+});
+
+it("greets an account it knows without adding it again", async () => {
+  const vm = useAccountsVM();
+  await vm.start();
+  await vm.signInOn("codeberg.org");
+  vm.endArrival();
+  await vm.signInOn("codeberg.org");
+  expect(vm.arrived).toMatchObject({ id: "p1" });
+  expect(vm.connected).toHaveLength(1);
+});
+
+it("asks for the details when no email address comes with the account", async () => {
+  const vm = useAccountsVM();
+  await vm.start();
+  emails = [];
+  await vm.signInOn("codeberg.org");
+  expect(vm.arrived).toBeNull();
   expect(vm.fromSignIn).toBe(true);
-  expect(vm.emailChoices).toEqual(["lea@example.invalid"]);
+  vm.editing!.email = "lea@example.invalid";
   expect(await vm.save()).toBe(true);
   expect(vm.connected).toHaveLength(1);
-  expect(vm.editing).toBeNull();
 });
 
 it("offers an access token where the browser cannot sign in", async () => {

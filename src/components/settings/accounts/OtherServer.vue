@@ -3,6 +3,7 @@
 // unless the app knows, and the token with a link to the page that makes one.
 import { ChevronRightIcon, LogInIcon, SquareArrowOutUpRightIcon } from "@lucide/vue";
 import { computed } from "vue";
+import { readyChime } from "@/chime";
 import type { HostKind } from "@/gateway/app";
 import { t } from "@/i18n";
 import { useAccountsVM } from "@/viewmodels/accounts";
@@ -18,6 +19,11 @@ const accounts = useAccountsVM();
 const app = useAppVM();
 const helperCan = computed(() => accounts.helper && (accounts.otherKnown ? /^git(hub|lab)\.com$/.test(accounts.otherHost) : accounts.otherKind !== "gitea"));
 const canSignIn = computed(() => !!accounts.otherHost.trim() && (!!accounts.token.trim() || helperCan.value));
+
+function signIn() {
+  readyChime();
+  void accounts.signInOther();
+}
 </script>
 
 <template>
@@ -32,7 +38,7 @@ const canSignIn = computed(() => !!accounts.otherHost.trim() && (!!accounts.toke
       <ChevronRightIcon :size="14" class="transition-transform" :class="{ 'rotate-90': accounts.otherOpen }" aria-hidden="true" />
       {{ t("settings.accounts.other") }}
     </Button>
-    <EditCard v-if="accounts.otherOpen" class="mt-5" @submit.prevent="accounts.signInOther">
+    <EditCard v-if="accounts.otherOpen" class="mt-5" @submit.prevent="signIn">
       <p class="mt-5 mx-0 mb-5 text-muted">{{ t("settings.accounts.otherIntro") }}</p>
       <CardField
         v-model="accounts.otherHost"
