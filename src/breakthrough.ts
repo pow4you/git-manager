@@ -1,5 +1,6 @@
 // A section of a progress bar finishes: the line breaks through the barrier at its end, bubbles
-// stream back to the left, and the freed line shoots on into the next section.
+// burst back to the left, and the freed line runs on into the next section. Quick and small, because
+// it is seen many times a day.
 
 /** The line hits the barrier first: as long as a finished section takes to fill up. */
 const HIT = 111;
@@ -16,48 +17,48 @@ function piece(box: HTMLElement, style: Partial<CSSStyleDeclaration>, frames: Ke
   flight.onfinish = flight.oncancel = () => el.remove();
 }
 
-/** The barrier itself: it bulges the way the line pushes, and bursts. */
-function barrier(section: HTMLElement, strength: number) {
+/** The barrier itself: a thin line that gives way. */
+function barrier(section: HTMLElement) {
   piece(
     section,
-    { right: "-3px", top: "50%", width: "3px", height: `${13 + 8 * strength}px`, borderRadius: "3px", background: COLOR },
+    { right: "-3px", top: "50%", width: "2px", height: "10px", borderRadius: "2px", background: COLOR },
     [
-      { transform: "translate(0, -50%) scaleY(0.4)", opacity: 0 },
-      { transform: "translate(2px, -50%) scaleY(1)", opacity: 1, offset: 0.3 },
-      { transform: "translate(5px, -50%) scale(2, 0.2)", opacity: 0 },
+      { transform: "translate(0, -50%)", opacity: 0.7 },
+      { transform: "translate(2px, -50%) scaleY(0.3)", opacity: 0 },
     ],
-    { duration: 333, easing: "ease-out" },
+    { duration: 111, easing: "ease-out" },
   );
 }
 
-/** Bubbles drift back over the line, bobbing up and down, and pop. */
+/** Bubbles burst back to the left all at once: an even fan, every second one flying less far. */
 function bubbles(section: HTMLElement, strength: number) {
-  const count = Math.round(8 + 8 * strength);
+  const count = 7 + 2 * Math.round(2 * strength);
+  const far = 16 + 14 * strength;
   for (let i = 0; i < count; i++) {
-    const size = 3 + Math.random() * (3 + 2 * strength);
-    const far = (21 + 55 * strength) * (0.35 + Math.random() * 0.9);
-    // Half of them above the line, half below.
-    const side = (i % 2 ? 1 : -1) * (3 + Math.random() * (5 + 5 * strength));
+    // From up, over left, to down.
+    const angle = ((i + 0.5) / count) * Math.PI + Math.PI / 2;
+    const reach = i % 2 ? far * 0.65 : far;
+    const size = i % 2 ? 3 : 4;
+    const [x, y] = [Math.cos(angle) * reach, Math.sin(angle) * reach * 0.6];
     piece(
       section,
       { right: "0", top: `calc(50% - ${size / 2}px)`, width: `${size}px`, height: `${size}px`, borderRadius: "50%", background: COLOR },
       [
-        { transform: "translate(0, 0) scale(0.4)", opacity: 1 },
-        { transform: `translate(${-far * 0.55}px, ${side}px) scale(1)`, opacity: 0.9, offset: 0.35 },
-        { transform: `translate(${-far * 0.85}px, ${side * 0.6}px) scale(0.9)`, opacity: 0.7, offset: 0.75 },
-        { transform: `translate(${-far}px, ${side * 1.2}px) scale(1.4)`, opacity: 0 },
+        { transform: "translate(0, 0) scale(1)", opacity: 1 },
+        { transform: `translate(${x * 0.9}px, ${y * 0.9}px) scale(1)`, opacity: 0.9, offset: 0.6 },
+        { transform: `translate(${x}px, ${y}px) scale(0.2)`, opacity: 0 },
       ],
-      { duration: 666, delay: Math.random() * HIT, easing: OUT },
+      { duration: 333, easing: OUT },
     );
   }
 }
 
 /**
- * The boost: a streak shoots into the next section and fades, further every time. It is light only,
- * the line below still shows what is really done.
+ * The boost: a soft streak runs into the next section and fades, a little further every time. It is
+ * light only, the line below still shows what is really done.
  */
 function boost(next: HTMLElement, strength: number) {
-  const reach = 0.45 + 0.45 * strength;
+  const reach = 0.3 + 0.3 * strength;
   piece(
     next,
     {
@@ -67,11 +68,10 @@ function boost(next: HTMLElement, strength: number) {
       background: `linear-gradient(to right, transparent, ${COLOR})`,
     },
     [
-      { transform: "scale(0, 1)", opacity: 1 },
-      { transform: `scale(${reach * 0.85}, 1.6)`, opacity: 1, offset: 0.35 },
-      { transform: `scale(${reach}, 1)`, opacity: 0 },
+      { transform: "scaleX(0)", opacity: 0.6 },
+      { transform: `scaleX(${reach})`, opacity: 0 },
     ],
-    { duration: 666, easing: OUT },
+    { duration: 333, easing: OUT },
   );
 }
 
@@ -79,7 +79,7 @@ function boost(next: HTMLElement, strength: number) {
 export function breakThrough(section: HTMLElement, next: HTMLElement | undefined, strength: number) {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   setTimeout(() => {
-    barrier(section, strength);
+    barrier(section);
     bubbles(section, strength);
     if (next) boost(next, strength);
   }, HIT);

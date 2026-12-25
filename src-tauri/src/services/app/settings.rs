@@ -107,7 +107,7 @@ pub struct Settings {
     /// others follow the system's accessibility settings.
     #[serde(default)]
     pub own_display: Vec<String>,
-    /// The sign-in's chime and the beeps of a progress bar.
+    /// The sign-in's chime and the keys of a progress bar.
     #[serde(default = "yes")]
     pub sounds: bool,
     /// The height of rows: `compact`, `normal` or `comfortable`.

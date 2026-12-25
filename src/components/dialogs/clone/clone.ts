@@ -6,6 +6,7 @@ import { errorText } from "@/format";
 import { cloneUrlFor } from "@/cloneUrl";
 import { cloneCommand, everything, formatSize, isEverything, toOptions } from "@/cloneOptions";
 import { t } from "@/i18n";
+import { STOPPED } from "@/progress";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
@@ -24,7 +25,6 @@ const folderFor = (u: string) =>
 const isFullPath = (p: string) => /^([a-zA-Z]:[\\/]|[\\/])/.test(p);
 
 /** The error of a clone stopped with the Stop button (`git::CANCELLED`). */
-const STOPPED = "Stopped.";
 
 /**
  * Clone: from the signed-in accounts' repository lists or from a pasted URL, into a folder, with

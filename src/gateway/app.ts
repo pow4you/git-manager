@@ -68,7 +68,7 @@ export interface Settings {
   textScale: number;
   /** Which of those four were picked by hand; the others follow the system. */
   ownDisplay: DisplayChoice[];
-  /** The sign-in's chime and the beeps of a progress bar. */
+  /** The sign-in's chime and the keys of a progress bar. */
   sounds: boolean;
   density: Density;
   ide: IdeChoice | null;

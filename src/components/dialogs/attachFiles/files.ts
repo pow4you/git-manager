@@ -10,7 +10,6 @@ import { newest } from "@/newest";
 /** The checksum file the app can add (the backend's `CHECKSUMS`). */
 export const CHECKSUMS = "SHA256SUMS";
 /** The error an upload ends with when Stop is pressed. */
-export const STOPPED = "Stopped.";
 
 /**
  * Files picked on this computer for the release of `tag`: checked against the tag (HEAD, changed

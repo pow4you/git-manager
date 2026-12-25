@@ -1317,7 +1317,7 @@ Checked by signing in, fetching, pushing and signing out with a real account on 
 
 Built 2026-12-25, for push, pull, Sync, publish, clone, uploads, commit plans, Reshape, Resplit, stacks, test runs and opening a repository. As built:
 - One bar in sections (`components/progress/SectionBar.vue`), as wide as each part usually takes long, but softened (`time ** 0.4`, with a least width), so short parts still count. The app learns the times.
-- A finished section breaks a barrier: bubbles in one colour drift back, a streak of light shoots into the next section, and a soft beep sounds, higher and brighter each time (`src/chime.ts`). A supersaw streak is kept for later in `src/supersaw.ts`. Off with reduced motion; sound has a switch in Settings, Accessibility.
+- A finished section breaks a barrier: bubbles in one colour drift back, a soft streak of light runs into the next section, and soft electric piano keys build up one chord, tuned pure (`src/chime.ts`). When it fails, the bar turns red and shakes, and two dull keys go down; stopping it yourself does none of that. A supersaw streak is kept for later in `src/supersaw.ts`. Off with reduced motion; sound has a switch in Settings, Accessibility.
 - The drip-feed has no bar: it runs in the background for days, nobody waits for it.
 
 Added 2026-12-19. Progress shows only where a wait is long enough to notice and the app knows how far along it is. Clone, completing a partial clone and release uploads have real bars already; this extends them and makes every bar one component.

@@ -56,7 +56,7 @@
     "shapesHint": "Each line gets dots of its own shape, so you never need the colour to tell them apart.",
     "sound": "Sound",
     "sounds": "Play sounds",
-    "soundsHint": "A beep for each finished part of a progress bar, higher and brighter every time, and the chime when a sign-in worked."
+    "soundsHint": "When a progress bar moves on, fails or finishes, and when you are signed in."
   },
   "general": {
     "theme": "Theme",

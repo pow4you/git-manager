@@ -1,5 +1,5 @@
 // The app's sounds, made here, so there is no file to load: two soft rising notes for a sign-in that
-// worked, and for a progress bar a beep that climbs and gets brighter with every section.
+// worked, and for a progress bar soft electric piano keys that build up one chord.
 
 let audio: AudioContext | null = null;
 let on = true;
@@ -26,8 +26,6 @@ interface Note {
   /** In Hz. */
   pitch: number;
   volume: number;
-  /** Seconds until it is at its loudest. */
-  attack?: number;
 }
 
 function play(notes: Note[]) {
@@ -39,7 +37,7 @@ function play(notes: Note[]) {
     tone.type = "sine";
     tone.frequency.value = note.pitch;
     volume.gain.setValueAtTime(0, start);
-    volume.gain.linearRampToValueAtTime(note.volume, start + (note.attack ?? 0.015));
+    volume.gain.linearRampToValueAtTime(note.volume, start + 0.015);
     volume.gain.exponentialRampToValueAtTime(0.0001, start + note.rings);
     tone.connect(volume).connect(audio.destination);
     tone.start(start);
@@ -61,36 +59,93 @@ export function chime() {
 
 /** The line hits the barrier a moment after a section is done (src/breakthrough.ts). */
 const HIT = 0.11;
-/** Pitch of the first and the last beep, in Hz: two octaves, however many sections there are. */
-const LOW = 220;
-const HIGH = 880;
-/** The tones above the beep's own, at full brightness: what makes it bright. */
-const OVERTONES = [0.5, 0.32, 0.2, 0.12, 0.08];
-
 /**
- * The beep for section `index` of `count`: one soft tone. From one to the next its pitch is
- * multiplied by the same amount (exponential) and its overtones grow by the same amount (linear).
+ * The chord the bar opens up, as multiples of A3: A E A C# E, or more of it when there are more
+ * sections. One chord, so it never turns into a tune, and pure ratios instead of a piano's tuning:
+ * the keys ring into each other, and overtones that nearly meet would beat and sound out of tune.
  */
-export function beep(index: number, count: number, at = 0): Note[] {
-  const way = count > 1 ? index / (count - 1) : 1;
-  const pitch = LOW * (HIGH / LOW) ** way;
-  const rings = index >= count - 1 ? 0.8 : 0.35;
-  const volume = 0.12;
-  return [
-    { at, rings, pitch, volume, attack: 0.02 },
-    ...OVERTONES.map((share, i) => ({ at, rings: rings / (1 + 0.4 * (i + 1)), pitch: pitch * (i + 2), volume: volume * share * way, attack: 0.02 })),
-  ].filter((note) => note.volume > 0);
+const A3 = 220;
+const CHORD = [1, 3 / 2, 2, 5 / 2, 3];
+const LONG_CHORD = [1, 5 / 4, 3 / 2, 2, 5 / 2, 3, 4];
+
+export interface Key {
+  pitch: number;
+  volume: number;
+  /** In seconds. */
+  rings: number;
+  /** How much the hammer is heard: 0 is a plain tone. */
+  bright: number;
 }
 
-/** Beeps are at least this far apart, so the last is heard on its own after a quick section. */
+/** What is played for section `index` of `count`: a key further up; the last rings longer. */
+export function keyOf(index: number, count: number): Key {
+  const chord = count > CHORD.length ? LONG_CHORD : CHORD;
+  const way = count > 1 ? index / (count - 1) : 1;
+  const pitch = A3 * chord[Math.round(way * (chord.length - 1))];
+  if (index < count - 1) return { pitch, volume: 0.11, rings: 0.4, bright: 0.45 + 0.4 * way };
+  return { pitch, volume: 0.11, rings: 1.1, bright: 0.7 };
+}
+
+/** An electric piano key: one tone shakes the pitch of another, a lot at first and then less. */
+function press(audio: AudioContext, start: number, key: Key, out: AudioNode) {
+  const end = start + key.rings;
+  const tone = audio.createOscillator();
+  const hammer = audio.createOscillator();
+  tone.frequency.value = hammer.frequency.value = key.pitch;
+  const shake = audio.createGain();
+  shake.gain.setValueAtTime(key.pitch * key.bright, start);
+  shake.gain.exponentialRampToValueAtTime(key.pitch * 0.02, start + key.rings / 2);
+  hammer.connect(shake).connect(tone.frequency);
+  const volume = audio.createGain();
+  volume.gain.setValueAtTime(0, start);
+  volume.gain.linearRampToValueAtTime(key.volume, start + 0.006);
+  volume.gain.exponentialRampToValueAtTime(0.0001, end);
+  tone.connect(volume).connect(out);
+  for (const t of [tone, hammer]) {
+    t.start(start);
+    t.stop(end);
+  }
+}
+
+/** A soft echo: each repeat is quieter and duller. What goes in is heard as it is, too. */
+const ECHO = { time: 0.15, repeats: 0.25, volume: 0.22, dull: 1200 };
+let echo: AudioNode | null = null;
+function withEcho(audio: AudioContext): AudioNode {
+  if (echo) return echo;
+  const into = audio.createGain();
+  const loop = audio.createDelay(1);
+  loop.delayTime.value = ECHO.time;
+  const dull = audio.createBiquadFilter();
+  dull.type = "lowpass";
+  dull.frequency.value = ECHO.dull;
+  const again = audio.createGain();
+  again.gain.value = ECHO.repeats;
+  const heard = audio.createGain();
+  heard.gain.value = ECHO.volume;
+  into.connect(audio.destination);
+  into.connect(loop).connect(dull);
+  dull.connect(again).connect(loop);
+  dull.connect(heard).connect(audio.destination);
+  return (echo = into);
+}
+
+/** Keys are at least this far apart, so the last is heard on its own after a quick section. */
 const APART = 0.14;
 let nextFree = 0;
+/** It failed: two dull keys, the second lower. Not harsh, the red and the shake say it too. */
+export function ringDown() {
+  if (!on || audio?.state !== "running") return;
+  const start = Math.max(audio.currentTime, nextFree);
+  press(audio, start, { pitch: A3, volume: 0.12, rings: 0.25, bright: 0.9 }, audio.destination);
+  press(audio, start + 0.13, { pitch: (A3 * 3) / 4, volume: 0.14, rings: 0.45, bright: 0.9 }, audio.destination);
+}
+
 /** Section `index` of `count` is done. */
 export function ringUp(index: number, count: number) {
-  if (!audio) return;
+  if (!on || audio?.state !== "running") return;
   const at = Math.max(HIT, nextFree - audio.currentTime);
   // Sections that finish together ring once; the end always does.
   if (at > HIT && index < count - 1) return;
   nextFree = audio.currentTime + at + APART;
-  play(beep(index, count, at));
+  press(audio, audio.currentTime + at, keyOf(index, count), withEcho(audio));
 }

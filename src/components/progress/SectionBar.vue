@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Element: a progress bar in sections, each as wide as it usually takes long. The one under way
 // fills as far as is known, or breathes when nobody knows; one that finishes breaks through to
-// the next with bubbles and a boost. Hover names a section. At the end the whole bar turns green.
+// the next with bubbles and a boost. Hover names a section. At the end the whole bar turns green, or red when it
+// failed: strong where it did, lighter for the parts before.
 import { onMounted, useTemplateRef, watch } from "vue";
 import { breakThrough } from "@/breakthrough";
 import type { Progress, Section } from "@/progress";
@@ -31,6 +32,7 @@ const unknown = (s: Section) => s.state === "now" && s.percent === null;
 const filled = (s: Section) => (s.state === "waiting" ? 0 : s.state === "now" ? (s.percent ?? 100) : 100);
 function look(s: Section) {
   if (s.state === "failed") return "bg-danger";
+  if (props.progress.over === "failed") return "bg-danger opacity-50";
   const color = props.progress.over === "done" ? "bg-ok" : "bg-accent";
   if (s.state === "skipped") return `${color} opacity-50`;
   return unknown(s) ? `${color} opacity-50 animate-breathe motion-reduce:animate-none` : color;

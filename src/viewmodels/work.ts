@@ -1,4 +1,4 @@
-// View-model: the work the user waits for and how far along it is, for the bar under the toolbar or
+// View-model: the work the user waits for and how far along it is, for the card at the window's bottom or
 // in the dialog that started it. Whoever starts something that may take long wraps it in `during`;
 // the backend's `work-progress` events move it along.
 import { defineStore } from "pinia";
@@ -7,11 +7,11 @@ import { workEvents } from "@/gateway/work";
 import type { WorkTold } from "@/gateway/work";
 import { t } from "@/i18n";
 import type { PartName, Progress, Section, WorkKind } from "@/progress";
-import { startProgress } from "@/progress";
+import { startProgress, STOPPED } from "@/progress";
 import { useWorkStore } from "@/stores/work";
 
-/** How long a bar stays once it is over: the bubbles fly, or the red part is seen. */
-const STAYS = { done: 888, failed: 1333 };
+/** How long a bar stays once it is over: the bubbles fly, or it is seen and heard that it failed. */
+const STAYS = { done: 666, failed: 1333, stopped: 333 };
 
 export const useWorkVM = defineStore("workVM", () => {
   const work = useWorkStore();
@@ -38,6 +38,11 @@ export const useWorkVM = defineStore("workVM", () => {
     leave(p);
   }
 
+  function stop(p: Progress) {
+    p.stop();
+    leave(p);
+  }
+
   /** Runs `action` with a bar, if it takes long enough for one; begun already, or one of this kind. */
   async function during<T>(what: WorkKind | Progress, action: (p: Progress) => Promise<T>): Promise<T> {
     const p = typeof what === "string" ? begin(what) : what;
@@ -46,7 +51,8 @@ export const useWorkVM = defineStore("workVM", () => {
       end(p);
       return result;
     } catch (e) {
-      fail(p);
+      if (String(e) === STOPPED) stop(p);
+      else fail(p);
       throw e;
     }
   }

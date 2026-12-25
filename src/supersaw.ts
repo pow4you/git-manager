@@ -1,5 +1,5 @@
 // A sound kept for later, not used now: a streak that counts up, a supersaw over a quiet drum. To try
-// it on the progress bar, call `playStreakHit` in `ringUp` (src/chime.ts) in place of the beep.
+// it on the progress bar, call `playStreakHit` in `ringUp` (src/chime.ts) in place of the keys.
 
 /** Tuned by ear (2026-12-25). Times in seconds, detune in cents, volumes 0 to 1. */
 const EDGE = { attack: 0.035, decay: 0.33, ending: 0.5, detune: 2, open: 0.47, drums: 0.16, level: 0.5 };

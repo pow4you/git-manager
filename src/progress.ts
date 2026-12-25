@@ -3,7 +3,7 @@
 // usually takes long, softened, so a short one still counts. Nothing shows before `NOTICED`, and a
 // section only fills as far as git or the app really knows.
 import { reactive } from "vue";
-import { ringUp } from "./chime";
+import { ringDown, ringUp } from "./chime";
 import { readStored, writeStored } from "./persisted";
 
 /** The parts of each kind of work, with how long they take in ms until this computer has shown it. */
@@ -97,6 +97,9 @@ function stepsOf(steps: Step[]): Section[] {
   return groups;
 }
 
+/** What the backend says when the user stopped something. */
+export const STOPPED = "Stopped.";
+
 /** Work under way. The bar reads `sections`, `shown`, `over`; whoever does the work calls the rest. */
 export function startProgress(kind: WorkKind) {
   const quiet = QUIET.includes(kind);
@@ -109,7 +112,7 @@ export function startProgress(kind: WorkKind) {
     sections: partsOf(kind),
     /** It takes long enough for a bar. */
     shown: false,
-    over: null as null | "done" | "failed",
+    over: null as null | "done" | "failed" | "stopped",
     /** More about where it is, such as how much of a file is sent. */
     detail: "",
     current,
@@ -118,6 +121,7 @@ export function startProgress(kind: WorkKind) {
     step,
     finish,
     fail,
+    stop,
     within,
   });
   p.sections[0].state = "now";
@@ -205,6 +209,14 @@ export function startProgress(kind: WorkKind) {
     const s = current();
     if (s) s.state = "failed";
     p.over = "failed";
+    if (p.shown && !quiet) ringDown();
+  }
+
+  /** The user stopped it: it ends where it is, and nothing went wrong. */
+  function stop() {
+    if (p.over) return;
+    clearTimeout(timer);
+    p.over = "stopped";
   }
 
   return p;

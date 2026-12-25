@@ -23,7 +23,7 @@ import Panes from "@/components/app/Panes.vue";
 import SettingsView from "@/components/settings/SettingsView.vue";
 import Welcome from "@/components/app/Welcome.vue";
 import Banners from "@/components/banners/Banners.vue";
-import ToolbarProgress from "@/components/progress/ToolbarProgress.vue";
+import WindowProgress from "@/components/progress/WindowProgress.vue";
 import DragGhost from "@/components/app/DragGhost.vue";
 import Toolbar from "@/components/toolbar/Toolbar.vue";
 import SearchPalette from "@/components/search/SearchPalette.vue";
@@ -80,12 +80,12 @@ onBeforeUnmount(() => {
 <template>
   <div class="flex flex-col h-full">
     <Toolbar />
-    <ToolbarProgress />
     <Banners />
     <Panes v-if="repos.current" />
     <!-- Without a repository Settings still opens, full width, so a first start can set up. -->
     <SettingsView v-else-if="ui.view === 'settings'" class="flex-1 animate-fade-up" />
     <Welcome v-else />
+    <WindowProgress />
     <DragGhost />
     <FolderDropOverlay />
     <ZoomIndicator />

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { beep } from "./chime";
+import { keyOf } from "./chime";
 import { NOTICED, startProgress, widths } from "./progress";
 import { streakHit } from "./supersaw";
 
@@ -93,16 +93,26 @@ describe("progress", () => {
   });
 });
 
-it.each([2, 5, 8])("beeps higher by the same factor and brighter by the same amount, over %i sections", (count) => {
-  const beeps = Array.from({ length: count }, (_, i) => beep(i, count));
-  const pitches = beeps.map((b) => b[0].pitch);
-  const bright = beeps.map((b) => b.slice(1).reduce((sum, n) => sum + n.volume, 0));
-  expect(pitches[count - 1] / pitches[0]).toBeCloseTo(4);
-  expect(bright[0]).toBe(0);
-  for (let i = 1; i < count; i++) {
-    expect(pitches[i] / pitches[i - 1]).toBeCloseTo(pitches[1] / pitches[0]);
-    expect(bright[i] - bright[i - 1]).toBeCloseTo(bright[1] - bright[0]);
-  }
+it("is not marked as failed when the user stopped it", () => {
+  const p = startProgress("push");
+  p.part("send", 30);
+  p.stop();
+  p.fail();
+  expect(states(p)).toBe("done now waiting");
+  expect(p.over).toBe("stopped");
+});
+
+it.each([2, 3, 4, 5, 8, 12])("plays up one chord over %i sections, never down, and the last rings longest", (count) => {
+  const keys = Array.from({ length: count }, (_, i) => keyOf(i, count));
+  expect(keys[0].pitch).toBe(220);
+  keys.slice(1).forEach((k, i) => expect(k.pitch).toBeGreaterThanOrEqual(keys[i].pitch));
+  expect(keys[count - 1].rings).toBeGreaterThan(keys[0].rings);
+});
+
+it("is tuned so that overtones meet exactly and nothing beats", () => {
+  const pitches = [5, 12].flatMap((count) => Array.from({ length: count }, (_, i) => keyOf(i, count).pitch));
+  const overtones = pitches.flatMap((p) => [1, 2, 3, 4, 5, 6].map((n) => p * n));
+  for (const a of overtones) for (const b of overtones) if (a !== b) expect(Math.abs(a - b)).toBeGreaterThan(20);
 });
 
 // Not used now, but kept in working order.

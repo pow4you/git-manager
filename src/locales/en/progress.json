@@ -2,7 +2,7 @@
   "at": "{what}: {where}",
   "percent": "{name} {percent}%",
   "done": "{what}: done",
-  "failed": "{name}: failed",
+  "failed": "{name} failed",
   "skipped": "{name}: not needed",
   "step": "{n} of {of}",
   "stepRange": "{from} to {to} of {of}",

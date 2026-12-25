@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Box: how far along the work of a busy dialog is: the bar, and in words where it is. The bar under
-// the toolbar stays away meanwhile.
+// Box: how far along the work of a busy dialog is: the bar, and in words where it is. The card at
+// the window's bottom stays away meanwhile.
 import { computed, onBeforeUnmount, shallowRef, watch } from "vue";
 import type { Progress } from "@/progress";
 import { useWorkVM } from "@/viewmodels/work";
@@ -20,14 +20,15 @@ watch(
   { immediate: true },
 );
 const progress = computed(() => (mine.value?.shown ? mine.value : null));
+const failed = computed(() => progress.value?.over === "failed");
 watch(mine, (p) => (work.inDialog = !!p), { immediate: true });
 onBeforeUnmount(() => (work.inDialog = false));
 </script>
 
 <template>
-  <div v-if="progress" class="flex flex-col gap-5 px-21 pb-13 animate-fade">
+  <div v-if="progress" class="flex flex-col gap-5 px-21 pb-13" :class="failed ? 'animate-shake motion-reduce:animate-none' : 'animate-fade'">
     <SectionBar :progress="progress" class="h-8" />
-    <span class="flex justify-between gap-13 text-12 text-muted">
+    <span class="flex justify-between gap-13 text-12" :class="failed ? 'text-danger' : 'text-muted'">
       <span class="truncate">{{ work.textOf(progress) }}</span>
       <span v-if="progress.detail" class="flex-none tabular-nums">{{ progress.detail }}</span>
     </span>
