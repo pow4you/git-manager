@@ -9,7 +9,7 @@ A desktop Git client for branch and history work: a readable commit graph, caref
 
 Git Manager keeps the calm, plain-language feel of a simple Git GUI, but goes further where history gets messy. It can split a pile of changes into commits and branches, move commits between branches, rebuild a branch as child branches, schedule pushes, and undo ref-changing operations. Diffs are shown read-only in the app; editing and conflict resolution are handed to your IDE.
 
-![Git Manager showing the commit graph, branch sidebar and commit detail](docs/images/overview.png)
+![Git Manager showing the commit graph, branch sidebar and commit detail](docs/images/readme-overview.png)
 
 ## Highlights
 
@@ -33,11 +33,11 @@ Git Manager keeps the calm, plain-language feel of a simple Git GUI, but goes fu
 
 | Changes and line staging | Reviewing a suggested split |
 | --- | --- |
-| ![Changes view with file tree and staged lines](docs/images/changes.png) | ![Review board with commits grouped into branch lanes](docs/images/review.png) |
+| ![Changes view with file tree and staged lines](docs/images/readme-changes.png) | ![Review board with commits grouped into branch lanes](docs/images/readme-review.png) |
 
 | Resplit board | Branch picker |
 | --- | --- |
-| ![Resplit board with commits arranged into new branches](docs/images/resplit.png) | ![Branch picker with fuzzy search](docs/images/branch-picker.png) |
+| ![Resplit board with commits arranged into new branches](docs/images/readme-resplit.png) | ![Branch picker with fuzzy search](docs/images/readme-branch-picker.png) |
 
 For a guided tour with numbered callouts, see [How to use Git Manager](docs/HOW-TO-USE.md).
 

@@ -1,6 +1,6 @@
 // Screenshots for docs/HOW-TO-USE.md, taken from the browser UI with the mock backend
 // (src/dev/mock-ipc.ts), so they show demo data only. Numbered callouts are drawn into the page
-// from the real element positions before each capture.
+// from the real element positions before each capture. The README has some of them without callouts.
 //
 // Usage: start the dev server (`pnpm dev`, port 1420), then `node scripts/doc-screenshots.mjs`.
 // Uses the installed Microsoft Edge (or EDGE=<path to a Chromium browser>) through the DevTools
@@ -214,16 +214,24 @@ async function choose(spec, value) {
   await sleep(500);
 }
 
+/** Also in the README, without callouts, as `readme-<name>.png`. */
+const README = ["overview", "changes", "review", "resplit", "branch-picker"];
+
+async function capture(name) {
+  const { data } = await send("Page.captureScreenshot", { format: "png" });
+  writeFileSync(join(OUT, `${name}.png`), Buffer.from(data, "base64"));
+  console.log(`docs/images/${name}.png`);
+}
+
 async function shoot(name, items) {
   // Park the pointer in a corner so no hover state shows.
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: WIDTH - 2, y: HEIGHT - 2 });
   await sleep(200);
+  if (README.includes(name)) await capture(`readme-${name}`);
   await js(`__doc.annotate(${JSON.stringify(items)})`);
   await sleep(150);
-  const { data } = await send("Page.captureScreenshot", { format: "png" });
-  writeFileSync(join(OUT, `${name}.png`), Buffer.from(data, "base64"));
+  await capture(name);
   await js(`document.getElementById("__doc_overlay")?.remove()`);
-  console.log(`docs/images/${name}.png`);
 }
 
 // ----- Scenes -----
@@ -417,7 +425,7 @@ const scenes = {
     await shoot("search", [
       { n: 1, target: ".palette input", at: "tl" },
       { n: 2, target: { sel: ".palette section", nth: 1 }, at: "left" },
-      { n: 3, target: { sel: ".palette [role=option] .hit", nth: 1 }, at: "tr", pad: 3 },
+      { n: 3, target: { sel: ".palette [role=option] .hit", nth: 0 }, at: "tr", pad: 3 },
       { n: 4, target: { sel: ".palette section", nth: 3 }, at: "left" },
       { n: 5, target: { sel: ".palette [role=option] .detail", nth: 3 }, at: "tr", pad: 3 },
       { n: 6, target: { sel: ".palette section", nth: 4 }, at: "left" },
@@ -433,7 +441,7 @@ const scenes = {
     await shoot("graph-search", [
       { n: 1, target: ".bar[role=search] input", at: "tl" },
       { n: 2, target: ".bar[role=search] .count", at: "bl", pad: 1 },
-      { n: 3, target: [{ sel: ".bar[role=search] .icon-button", nth: 0 }, { sel: ".bar[role=search] .icon-button", nth: 1 }], at: "b", pad: 1 },
+      { n: 3, target: [{ sel: ".bar[role=search] .icon-button", nth: 1 }, { sel: ".bar[role=search] .icon-button", nth: 2 }], at: "b", pad: 1 },
       { n: 4, target: ".bar[role=search] .diffs", at: "br", pad: 2 },
       { n: 5, target: ".graph .row.selected", at: "l" },
       { n: 6, target: { sel: ".graph .row.unmatched", nth: 6 }, at: "l" },
