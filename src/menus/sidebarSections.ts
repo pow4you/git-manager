@@ -1,5 +1,5 @@
 // The sidebar's own menu (its "..." button, or right-click on a section header): which sections
-// show, giving them their natural heights back, and the repository's health.
+// show, arranging them by the room there is, and the repository's health.
 import { t } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
@@ -61,9 +61,9 @@ export function sectionsItems(clicked?: SectionId): MenuEntry[] {
   );
   items.push({
     icon: ICONS.resetHeights,
-    label: t("menus.sections.resetHeights"),
-    disabled: sections.hasHeights ? false : t("menus.sections.noHeights"),
-    run: () => sections.resetHeights(),
+    label: t("menus.sections.arrange"),
+    disabled: sections.arranged ? t("menus.sections.isArranged") : false,
+    run: () => sections.arrange(),
   });
   items.push("separator", { icon: ICONS.health, label: t("menus.app.health"), run: () => useDialogsStore().open("health") });
   return tidy(items);

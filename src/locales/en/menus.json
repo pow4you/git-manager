@@ -277,8 +277,8 @@
     "maximizeHint": "Double-click a section's header does the same",
     "hide": "Hide {section}",
     "showHint": "Show or hide this section",
-    "resetHeights": "Restore section heights",
-    "noHeights": "No section was resized",
+    "arrange": "Arrange automatically",
+    "isArranged": "Sections already open and fold by the room there is",
     "shown": "Sections"
   },
   "graph": {
