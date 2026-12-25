@@ -13,6 +13,7 @@ import DialogInput from "../shared/DialogInput.vue";
 import DialogTextarea from "../shared/DialogTextarea.vue";
 import KeptNote from "../shared/KeptNote.vue";
 import { useEditRelease } from "./editRelease";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"editRelease"> }>();
 const e = useEditRelease(props.request);
@@ -20,7 +21,7 @@ const e = useEditRelease(props.request);
 
 <template>
   <DialogShell :title="t('dialogs.editRelease.title', { name: e.release.name })" :busy="e.busy" :error="e.error" :width="37.5" @close="e.close">
-    <p v-if="e.loading" class="m-0 text-muted">{{ t("dialogs.editRelease.loading") }}</p>
+    <Skeleton v-if="e.loading" :label="t('dialogs.editRelease.loading')" shape="fields" :n="2" />
     <template v-else-if="e.now">
       <p class="mt-0 mb-13 text-muted">{{ t(e.release.draft ? "dialogs.editRelease.draft" : "dialogs.editRelease.published") }}</p>
       <KeptNote v-if="e.restored" :busy="e.busy" @reset="e.startOver" />

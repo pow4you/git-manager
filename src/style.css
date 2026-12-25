@@ -504,6 +504,7 @@
 
   --radius-8: var(--radius);
   --radius-13: var(--radius-lg);
+  --color-skeleton: color-mix(in srgb, var(--text-muted) 24%, transparent);
   --shadow-btn: var(--btn-shadow);
   --shadow-pop: var(--shadow-pop);
   --shadow-dialog: var(--shadow-dialog);
@@ -518,9 +519,10 @@
   --animate-arrive: gm-drop var(--dur) var(--ease-out);
   --animate-fade-up: gm-fade-up var(--dur) var(--ease-out);
   --animate-breathe: gm-breathe var(--dur-loop) ease-in-out infinite alternate;
+  --animate-skeleton: gm-fade var(--dur-fast) ease-out var(--dur-fast) backwards, gm-skeleton var(--dur-loop) ease-in-out var(--dur) infinite alternate;
   --animate-spin: gm-spin var(--dur-loop) linear infinite;
   --animate-confirm: gm-confirm var(--dur) var(--ease-out);
-  --animate-shake: gm-shake var(--dur) var(--ease-out);
+  --animate-shake: gm-shake var(--dur);
 }
 
 /* ----- Base: what has no element of its own to carry it -----
@@ -619,6 +621,10 @@ select:focus-visible {
   outline-offset: 0.0625rem;
 }
 
+[aria-invalid="true"]:focus-visible {
+  outline-color: var(--danger);
+}
+
 @keyframes gm-fade {
   from {
     opacity: 0;
@@ -655,13 +661,37 @@ select:focus-visible {
 
 /* A short "no": what was asked for failed. */
 @keyframes gm-shake {
-  15%,
-  55% {
-    transform: translateX(-0.5rem);
+  0% {
+    transform: translateX(0rem);
+    animation-timing-function: ease-out;
   }
-  35%,
+  8% {
+    transform: translateX(-0.5rem);
+    animation-timing-function: ease-in-out;
+  }
+  25% {
+    transform: translateX(0.34rem);
+    animation-timing-function: ease-in-out;
+  }
+  42% {
+    transform: translateX(-0.23rem);
+    animation-timing-function: ease-in-out;
+  }
+  58% {
+    transform: translateX(0.15rem);
+    animation-timing-function: ease-in-out;
+  }
   75% {
-    transform: translateX(0.5rem);
+    transform: translateX(-0.1rem);
+    animation-timing-function: ease-in-out;
+  }
+  92% {
+    transform: translateX(0.05rem);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: translateX(0rem);
+    animation-timing-function: ease-in-out;
   }
 }
 
@@ -671,6 +701,13 @@ select:focus-visible {
   }
   to {
     opacity: 0.6;
+  }
+}
+
+/* Gray boxes in place of what is loading. */
+@keyframes gm-skeleton {
+  to {
+    opacity: 0.5;
   }
 }
 

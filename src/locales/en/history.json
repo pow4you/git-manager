@@ -45,6 +45,7 @@
     "label": "Commits. Up and Down move between commits, Shift with Left or Right between lanes, Left and Right fold and unfold a merge.",
     "empty": "No commits yet.",
     "truncated": "Showing the {n} most recent commits. Click to load more.",
+    "loading": "Loading the history",
     "loadingOlder": "Loading older commits",
     "refTitle": "{name}: double-click to check out, right-click for actions, drag onto a branch to merge",
     "reorderHint": "Reorder here in Reshape",

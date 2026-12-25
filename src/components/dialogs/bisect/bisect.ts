@@ -11,6 +11,7 @@ import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useRunsVM } from "@/viewmodels/runs";
 import { useStacksVM } from "@/viewmodels/stacks";
 import { dialogTask } from "../shared/dialogContext";
+import { formCheck } from "../shared/formCheck";
 
 const SHOWN = 60_000;
 
@@ -69,7 +70,7 @@ export function useBisect(request: DialogRequest<"bisect">) {
 
   /** Starts the search the chosen way. */
   async function begin() {
-    if (!canBegin.value) return;
+    if (!canBegin.value || !form.passes()) return;
     if (by.value === "hand") {
       earlier.value = [];
       await ask(start());
@@ -120,7 +121,12 @@ export function useBisect(request: DialogRequest<"bisect">) {
       if (step.value?.next) await useAppVM().openFolder(await runs.bisectFiles(repo, step.value.next.hash));
     });
 
-  const canBegin = computed(() => !busy.value && !!good.value.trim() && !!bad.value.trim() && (by.value === "hand" || !!command.value.trim()));
+  const canBegin = computed(() => !busy.value);
+  const form = formCheck((asked) => ({
+    good: asked && !good.value.trim() && t("common.needed"),
+    bad: asked && !bad.value.trim() && t("common.needed"),
+    command: asked && by.value === "command" && !command.value.trim() && t("common.needed"),
+  }));
   const status = computed(() => {
     const last = tried.value[tried.value.length - 1];
     return last ? t("dialogs.bisect.tried", { sha: shortSha(last.hash), state: t(`dialogs.checkStack.${last.state}`) }, tried.value.length) : t("dialogs.runCommand.running");
@@ -134,5 +140,6 @@ export function useBisect(request: DialogRequest<"bisect">) {
     if (running.value) stop();
   });
 
-  return reactive({ good, bad, by, command, step, earlier, output, running, stopped, busy, error, canBegin, status, begin, mark, back, startOver, openFiles, stop, close });
+  return reactive({
+    wrong: form.wrong, good, bad, by, command, step, earlier, output, running, stopped, busy, error, canBegin, status, begin, mark, back, startOver, openFiles, stop, close });
 }

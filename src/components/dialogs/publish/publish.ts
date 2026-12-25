@@ -9,6 +9,7 @@ import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { dialogContext } from "../shared/dialogContext";
+import { formCheck } from "../shared/formCheck";
 
 /**
  * Publish: the account, owner, name, description and visibility of the new repository on
@@ -73,7 +74,8 @@ function create(request: DialogRequest<"publish">) {
     if (!n) return null;
     return /^[A-Za-z0-9._-]+$/.test(n) ? null : t("dialogs.publish.badName");
   });
-  const ready = computed(() => !!info.value && !!name.value.trim() && !nameProblem.value && !loading.value);
+  const ready = computed(() => !!info.value && !loading.value);
+  const form = formCheck((asked) => ({ name: nameProblem.value || (asked && !name.value.trim() && t("common.needed")) }));
   const full = computed(() => `${owner.value}/${name.value.trim()}`);
   /** The API call that makes the repository, for the command line. */
   const apiCall = computed(() => {
@@ -83,7 +85,7 @@ function create(request: DialogRequest<"publish">) {
 
   async function submit() {
     const who = account.value;
-    if (!who || !ready.value || busy.value) return;
+    if (!who || !ready.value || busy.value || !form.passes()) return;
     if (!confirming.value) {
       confirming.value = true;
       return;
@@ -116,7 +118,7 @@ function create(request: DialogRequest<"publish">) {
     confirming,
     busy,
     error,
-    nameProblem,
+    wrong: form.wrong,
     ready,
     full,
     close,

@@ -1,4 +1,5 @@
 {
+  "pickOne": "Pick a repository first.",
   "title": "Clone a repository",
   "fromGithub": "From your accounts",
   "noAccount": "Add an account in Settings > Accounts to list its repositories",

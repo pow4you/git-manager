@@ -22,7 +22,8 @@
     "resplit": "Making the branches",
     "commit": "Committing",
     "upload": "Uploading",
-    "tests": "Running the command"
+    "tests": "Running the command",
+    "clean": "Cleaning"
   },
   "parts": {
     "connect": "Connecting",

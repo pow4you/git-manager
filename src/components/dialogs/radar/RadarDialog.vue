@@ -12,6 +12,7 @@ import { useRewriteVM } from "@/viewmodels/rewrite";
 import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import CommandLine from "../shared/CommandLine.vue";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"radar"> }>();
 const found = ref<Radar | null>(null);
@@ -28,7 +29,7 @@ const close = () => useDialogsStore().close(props.request);
 
 <template>
   <DialogShell :title="t('dialogs.radar.title')" :error="error" :width="40" @close="close">
-    <p v-if="!found && !error" class="text-muted">{{ t("dialogs.radar.comparing") }}</p>
+    <Skeleton v-if="!found && !error" :label="t('dialogs.radar.comparing')" shape="list" :n="4" />
     <template v-else-if="found">
       <p>
         {{ t(found.overlaps.length ? "dialogs.radar.summary" : "dialogs.radar.none", { branch: found.branch, compared: found.compared }, found.overlaps.length) }}

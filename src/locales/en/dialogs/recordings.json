@@ -1,4 +1,5 @@
 {
+  "loading": "Loading",
   "title": "Recorded conflict resolutions",
   "intro": "When the same conflict comes up again, it is resolved the same way. You still check each file and tick it.",
   "none": "Nothing is recorded yet. Resolving a conflict records it.",

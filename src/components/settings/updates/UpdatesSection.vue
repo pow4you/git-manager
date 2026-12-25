@@ -2,8 +2,9 @@
 // Box: Updates: Git Manager's version and the newest release, the tools it runs (git, Git
 // Credential Manager) with Install or Update, and how often and what to look for.
 import { DownloadIcon, RefreshCwIcon, SquareArrowOutUpRightIcon } from "@lucide/vue";
-import { onMounted } from "vue";
+import { onMounted, watch } from "vue";
 import type { Settings, Tool } from "@/api";
+import { knock } from "@/chime";
 import { t } from "@/i18n";
 import Button from "@/components/ui/Button.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
@@ -20,6 +21,11 @@ const settings = useAppVM();
 const updates = useAppVM().updates;
 const openUrl = settings.openPage;
 onMounted(() => void updates.check());
+// The failed tool's line shakes; this is its sound.
+watch(
+  () => updates.failed,
+  (now) => now && knock(),
+);
 
 const CHANNELS: Settings["releaseChannel"][] = ["", "pre", "stable"];
 

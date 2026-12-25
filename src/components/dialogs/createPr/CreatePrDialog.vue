@@ -20,6 +20,7 @@ import HeadSelect from "../shared/HeadSelect.vue";
 import OutgoingNotes from "../shared/OutgoingNotes.vue";
 import KeptNote from "../shared/KeptNote.vue";
 import { provideCreatePr } from "./createPr";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"createPr"> }>();
 const pr = provideCreatePr(props.request);
@@ -45,7 +46,7 @@ const forge = useForgeVM();
         <template #repo><span class="font-mono text-12">{{ pr.repoName }}</span></template>
       </i18n-t>
     </template>
-    <p v-if="pr.loading" class="my-[1em] text-muted">{{ t("dialogs.createPr.checking") }}</p>
+    <Skeleton v-if="pr.loading" class="my-8" :label="t('dialogs.createPr.checking')" shape="fields" :n="3" />
     <template v-else-if="pr.draft">
       <p v-if="pr.draft.commits === 0" class="my-[1em] text-danger">
         {{ t("dialogs.createPr.noCommits", { base: pr.base, branch: pr.branch }) }}
@@ -61,7 +62,7 @@ const forge = useForgeVM();
     </template>
     <template v-if="!pr.loading && pr.draft">
       <KeptNote v-if="pr.restored" :busy="pr.busy" @reset="pr.startOver" />
-      <DialogField class="mt-8 mb-0" :label="t('dialogs.createPr.titleField')">
+      <DialogField class="mt-8 mb-0" :label="t('dialogs.createPr.titleField')" :problem="pr.wrong.title">
         <DialogInput v-model="pr.title" :disabled="pr.busy" @input="pr.touched = true" />
       </DialogField>
       <DialogField class="mt-8 mb-0" :label="t('dialogs.createPr.description')">

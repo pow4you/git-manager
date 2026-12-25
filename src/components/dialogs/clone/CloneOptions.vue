@@ -16,6 +16,7 @@ import DialogSelect from "../shared/DialogSelect.vue";
 import InlineInput from "../shared/InlineInput.vue";
 import { useClone } from "./clone";
 import OptionRow from "./OptionRow.vue";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const c = useClone();
 </script>
@@ -58,7 +59,7 @@ const c = useClone();
         <ChoiceLabel><input v-model="c.choices.branches" type="radio" name="branches" value="one" :disabled="c.busy" />{{ t("dialogs.clone.options.oneBranch") }}</ChoiceLabel>
         <template v-if="c.choices.branches === 'one'">
           <span v-if="!c.source" class="text-muted">{{ t("dialogs.clone.options.pickSourceFirst") }}</span>
-          <span v-else-if="c.headsLoading" class="text-muted">{{ t("dialogs.clone.options.loadingBranches") }}</span>
+          <Skeleton v-else-if="c.headsLoading" class="w-[12rem]" :label="t('dialogs.clone.options.loadingBranches')" :n="1" />
           <DialogSelect v-else-if="c.heads?.branches.length" v-model="c.choices.branch" :disabled="c.busy">
             <SelectOption v-for="b in c.heads.branches" :key="b" :value="b">
               {{ b === c.heads.default ? t("dialogs.clone.options.defaultBranch", { branch: b }) : b }}

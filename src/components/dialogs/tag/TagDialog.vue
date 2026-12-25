@@ -14,7 +14,6 @@ import DialogCheck from "../shared/DialogCheck.vue";
 import DialogField from "../shared/DialogField.vue";
 import DialogInput from "../shared/DialogInput.vue";
 import DialogTextarea from "../shared/DialogTextarea.vue";
-import FieldHint from "../shared/FieldHint.vue";
 import KeptNote from "../shared/KeptNote.vue";
 import { provideTag } from "./tag";
 
@@ -28,9 +27,8 @@ const message = computed({ get: () => tag.message, set: (v: string) => tag.editM
     <form id="tag-form" @submit.prevent="tag.submit">
       <p class="text-muted">{{ t("dialogs.tag.explained", { commit: tag.label }) }}</p>
       <KeptNote v-if="tag.restored" class="mb-8" :busy="tag.busy" @reset="tag.startOver" />
-      <DialogField :label="t('dialogs.tag.name')">
+      <DialogField :label="t('dialogs.tag.name')" :problem="tag.wrong.name">
         <DialogInput v-model="tag.name" autoselect spellcheck="false" :placeholder="t('dialogs.tag.namePlaceholder')" :disabled="tag.busy" />
-        <FieldHint v-if="tag.nameProblem" problem>{{ tag.nameProblem }}</FieldHint>
       </DialogField>
       <div class="flex flex-col gap-5 mb-8">
         <DialogCheck v-model="tag.annotated" :disabled="tag.busy">{{ t("dialogs.tag.annotated") }}</DialogCheck>
@@ -43,7 +41,7 @@ const message = computed({ get: () => tag.message, set: (v: string) => tag.editM
     </form>
     <template #footer>
       <CancelButton :busy="tag.busy" @click="tag.close" />
-      <Button variant="primary" type="submit" form="tag-form" :disabled="tag.busy || tag.blocked"><TagIcon :size="14" aria-hidden="true" />{{ t("dialogs.tag.submit") }}</Button>
+      <Button variant="primary" type="submit" form="tag-form" :disabled="tag.busy"><TagIcon :size="14" aria-hidden="true" />{{ t("dialogs.tag.submit") }}</Button>
     </template>
   </DialogShell>
 </template>

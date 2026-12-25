@@ -14,12 +14,17 @@ import SettingSelect from "../fields/SettingSelect.vue";
 import CardActions from "./CardActions.vue";
 import CardField from "./CardField.vue";
 import EditCard from "./EditCard.vue";
+import { formCheck } from "@/components/dialogs/shared/formCheck";
 
 const accounts = useAccountsVM();
 const app = useAppVM();
 const helperCan = computed(() => accounts.helper && (accounts.otherKnown ? /^git(hub|lab)\.com$/.test(accounts.otherHost) : accounts.otherKind !== "gitea"));
 const azure = computed(() => accounts.otherRuns === "azure");
-const canSignIn = computed(() => !!accounts.otherHost.trim() && (!azure.value || !!accounts.organization.trim()) && (!!accounts.token.trim() || helperCan.value));
+const { wrong, passes } = formCheck((asked) => ({
+  host: asked && !accounts.otherHost.trim() && t("common.needed"),
+  organization: asked && azure.value && !accounts.organization.trim() && t("common.needed"),
+  token: asked && !accounts.token.trim() && !helperCan.value && t("common.needed"),
+}));
 
 /** Opened from a card further down, it may be out of sight. */
 const box = ref<HTMLElement>();
@@ -30,6 +35,7 @@ watch(
 );
 
 function signIn() {
+  if (!passes()) return;
   readyChime();
   void accounts.signInOther();
 }
@@ -47,11 +53,12 @@ function signIn() {
       <ChevronRightIcon :size="14" class="transition-transform" :class="{ 'rotate-90': accounts.otherOpen }" aria-hidden="true" />
       {{ t("settings.accounts.other") }}
     </Button>
-    <EditCard v-if="accounts.otherOpen" class="mt-5" @submit.prevent="signIn">
+    <EditCard v-if="accounts.otherOpen" class="mt-5" novalidate @submit.prevent="signIn">
       <p class="mt-5 mx-0 mb-5 text-muted">{{ t(accounts.otherKnown ? `settings.accounts.steps.${accounts.otherRuns}` : "settings.accounts.otherIntro") }}</p>
       <CardField
         v-model="accounts.otherHost"
         :label="t('settings.accounts.serverField')"
+        :problem="wrong.host"
         :placeholder="t('settings.accounts.serverPlaceholder')"
         list="account-hosts"
         spellcheck="false"
@@ -73,6 +80,7 @@ function signIn() {
         v-if="azure"
         v-model="accounts.organization"
         :label="t('settings.accounts.organization')"
+        :problem="wrong.organization"
         :placeholder="t('settings.accounts.organizationPlaceholder')"
         spellcheck="false"
         autocapitalize="off"
@@ -83,6 +91,7 @@ function signIn() {
         type="password"
         autocomplete="off"
         :label="t('settings.accounts.tokenField')"
+        :problem="wrong.token"
         :placeholder="helperCan ? t('settings.accounts.tokenOptional') : t('settings.accounts.tokenPlaceholder')"
         :disabled="accounts.signingIn"
       />
@@ -90,7 +99,7 @@ function signIn() {
         <Button type="button" :disabled="!accounts.tokenPage" @click="app.openPage(accounts.tokenPage!)">
           <SquareArrowOutUpRightIcon :size="14" aria-hidden="true" />{{ t("settings.accounts.makeToken") }}
         </Button>
-        <Button type="submit" variant="primary" :disabled="accounts.signingIn || !canSignIn">
+        <Button type="submit" variant="primary" :disabled="accounts.signingIn">
           <LogInIcon :size="14" aria-hidden="true" />{{ t("settings.accounts.signIn") }}
         </Button>
       </CardActions>

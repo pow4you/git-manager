@@ -62,7 +62,7 @@ const c = provideClone(props.request);
       </div>
       <ForgePicker v-if="c.tab === 'github'" />
       <template v-else>
-        <DialogField :label="t('dialogs.clone.repoUrl')">
+        <DialogField :label="t('dialogs.clone.repoUrl')" :problem="c.wrong.source">
           <DialogInput v-model="c.url" placeholder="https://github.com/owner/name" spellcheck="false" :disabled="c.busy" />
           <FieldHint v-if="c.cloneUrl !== c.url.trim()" class="[overflow-wrap:anywhere]">
             {{ t("dialogs.clone.resolved", { url: c.cloneUrl }) }}
@@ -80,9 +80,9 @@ const c = provideClone(props.request);
         :label="t('dialogs.clone.cloneInto')"
         :picker-title="t('dialogs.clone.pickerTitle')"
         :disabled="c.busy"
-        :problem="c.parentProblem"
+        :problem="c.wrong.parent"
       />
-      <DialogField :label="t('dialogs.clone.folderName')">
+      <DialogField :label="t('dialogs.clone.folderName')" :problem="c.wrong.folder">
         <DialogInput v-model="c.folder" spellcheck="false" :disabled="c.busy" />
         <FieldHint v-if="c.folder.trim()" class="font-mono [overflow-wrap:anywhere]">{{ c.target }}</FieldHint>
       </DialogField>
@@ -94,7 +94,7 @@ const c = provideClone(props.request);
     <template #footer>
       <StopButton v-if="c.busy" @click="c.stop" />
       <CancelButton v-else-if="c.step === 'source'" @click="c.close" />
-      <Button v-if="c.step === 'source'" variant="primary" type="submit" form="clone-form" :disabled="c.busy || !c.source || !c.folder.trim()">
+      <Button v-if="c.step === 'source'" variant="primary" type="submit" form="clone-form" :disabled="c.busy">
         <CloudDownloadIcon :size="14" aria-hidden="true" />
         {{ c.busy ? t("dialogs.clone.cloning") : t("dialogs.clone.clone") }}
       </Button>

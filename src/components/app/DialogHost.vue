@@ -2,7 +2,8 @@
 // Renders the open dialogs, newest on top. Each dialog gets its request and reads the rest from
 // the stores; it closes itself through the dialogs store.
 import type { Component } from "vue";
-import { watch } from "vue";
+import { computed, watch } from "vue";
+import { dialogLeave } from "@/dialogMotion";
 import type { DialogKind } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
@@ -102,6 +103,7 @@ const components: Record<DialogKind, Component> = {
 /** Dialogs that also work without an open repository; the others wait for its branches. */
 const standalone = new Set<DialogKind>(["newRepo", "clone", "confirm", "feedback", "setup"]);
 const ready = (kind: DialogKind) => standalone.has(kind) || (!!repos.current && !!branches.branchInfo);
+const shown = computed(() => dialogs.stack.filter((r) => ready(r.kind)));
 
 // Dialogs belong to the repository they were opened in. Questions are answered "no".
 watch(
@@ -114,7 +116,8 @@ watch(
 </script>
 
 <template>
-  <template v-for="r in dialogs.stack" :key="r.id">
-    <component :is="components[r.kind]" v-if="ready(r.kind)" :request="r" />
-  </template>
+  <!-- A closed dialog stays in view while it fades out. -->
+  <TransitionGroup :css="false" @leave="dialogLeave">
+    <component :is="components[r.kind]" v-for="r in shown" :key="r.id" :request="r" />
+  </TransitionGroup>
 </template>

@@ -1,5 +1,6 @@
 // The app's sounds, made here, so there is no file to load: two soft rising notes for a sign-in that
-// worked, and for a progress bar soft electric piano keys that build up one chord.
+// worked, and for a progress bar soft electric piano keys that build up one chord, and a
+// low knock for what shakes.
 
 let audio: AudioContext | null = null;
 let on = true;
@@ -132,12 +133,28 @@ function withEcho(audio: AudioContext): AudioNode {
 /** Keys are at least this far apart, so the last is heard on its own after a quick section. */
 const APART = 0.14;
 let nextFree = 0;
+/** Until when a "no" is still heard; another one meanwhile would only be a mess. */
+let noUntil = 0;
 /** It failed: two dull keys, the second lower. Not harsh, the red and the shake say it too. */
 export function ringDown() {
   if (!on || audio?.state !== "running") return;
   const start = Math.max(audio.currentTime, nextFree);
+  noUntil = start + 0.6;
   press(audio, start, { pitch: A3, volume: 0.12, rings: 0.25, bright: 0.9 }, audio.destination);
   press(audio, start + 0.13, { pitch: (A3 * 3) / 4, volume: 0.14, rings: 0.45, bright: 0.9 }, audio.destination);
+}
+
+/**
+ * What goes with a shake (src/dialogMotion.ts): a knock on a locked door, the same low key twice, the
+ * second softer, as the spring swings. Several fields that shake together knock once, and a failed bar
+ * has its own sound already.
+ */
+export function knock() {
+  if (!on || audio?.state !== "running" || audio.currentTime < noUntil) return;
+  const start = audio.currentTime;
+  noUntil = start + 0.3;
+  for (const [at, volume] of [[0, 0.14], [0.1, 0.09]])
+    press(audio, start + at, { pitch: (A3 * 3) / 4, volume, rings: 0.14, bright: 0.9 }, audio.destination);
 }
 
 /** Section `index` of `count` is done. */

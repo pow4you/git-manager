@@ -13,6 +13,7 @@ import CommitList from "../shared/CommitList.vue";
 import OutgoingNotes from "../shared/OutgoingNotes.vue";
 import WarningNote from "../shared/WarningNote.vue";
 import { providePush } from "./push";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"push"> }>();
 const p = providePush(props.request);
@@ -20,7 +21,7 @@ const p = providePush(props.request);
 
 <template>
   <DialogShell :title="p.title" :error="p.outgoing.error" :width="37.5" @close="p.close">
-    <p v-if="p.outgoing.loading" class="text-muted">{{ t("dialogs.push.reading") }}</p>
+    <Skeleton v-if="p.outgoing.loading" :label="t('dialogs.push.reading')" shape="list" :n="4" />
     <template v-else-if="p.receipt">
       <dl class="grid grid-cols-[auto_1fr] gap-y-3 gap-x-13 mt-0 mx-0 mb-13">
         <dt class="text-muted">{{ t("dialogs.push.to") }}</dt>

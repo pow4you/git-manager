@@ -12,10 +12,13 @@ import GraphHeader from "./GraphHeader.vue";
 import GraphRow from "./GraphRow.vue";
 import { rowPx } from "./geometry";
 import { useHistoryVM } from "@/viewmodels/history";
+import Skeleton from "@/components/ui/Skeleton.vue";
+import { useSyncVM } from "@/viewmodels/sync";
 
 const OVERSCAN = 10;
 
 const history = useHistoryVM();
+const sync = useSyncVM();
 const forge = useForgeVM();
 const columns = useHistoryVM().columns;
 
@@ -151,7 +154,8 @@ function onKey(e: KeyboardEvent) {
       @scroll="onScroll"
       @keydown="onKey"
     >
-      <div v-if="rows.length === 0" class="p-21 text-muted">
+      <Skeleton v-if="!history.graph && sync.loading" class="py-8 px-13" :label="t('history.graph.loading')" shape="list" :n="12" />
+      <div v-else-if="rows.length === 0" class="p-21 text-muted">
         {{ t("history.graph.empty") }}
       </div>
       <!-- Rows are placed by translateY; only those in view exist. -->

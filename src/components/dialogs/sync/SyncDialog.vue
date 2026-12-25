@@ -18,6 +18,7 @@ import RebaseReceipt from "../shared/RebaseReceipt.vue";
 import { provideSync } from "./sync";
 import SyncSides from "./SyncSides.vue";
 import { useAppVM } from "@/viewmodels/app";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"sync"> }>();
 const s = provideSync(props.request);
@@ -32,7 +33,8 @@ const COMMAND = "mt-8 font-mono text-12 text-muted [overflow-wrap:anywhere]";
         <SelectOption v-for="b in s.bases" :key="b" :value="b">{{ b }}</SelectOption>
       </DialogSelect>
     </DialogField>
-    <p>{{ s.loading ? t("dialogs.sync.comparing") : s.summary }}</p>
+    <Skeleton v-if="s.loading" :label="t('dialogs.sync.comparing')" :n="4" />
+    <p v-else>{{ s.summary }}</p>
     <SyncSides v-if="!s.loading && s.d.ahead && s.d.behind" />
     <dl v-if="!s.loading && s.d.behind" class="grid grid-cols-[auto_1fr] gap-y-8 gap-x-13 mt-8 mx-0 mb-0">
       <template v-if="!s.rebaseOnly">
@@ -57,9 +59,7 @@ const COMMAND = "mt-8 font-mono text-12 text-muted [overflow-wrap:anywhere]";
         }}
         <RebaseReceipt v-if="s.receipt" class="mt-5" :receipt="s.receipt" bare />
         <p v-if="s.receiptError" class="m-0 text-danger">{{ s.receiptError }}</p>
-        <p v-else-if="s.d.ahead && (!s.receipt || s.checking)" class="m-0 text-12 text-muted">
-          {{ t(s.receipt ? "dialogs.sync.checking" : "dialogs.sync.reading") }}
-        </p>
+        <Skeleton v-else-if="s.d.ahead && (!s.receipt || s.checking)" :label="t(s.receipt ? 'dialogs.sync.checking' : 'dialogs.sync.reading')" :n="2" />
         <ConflictFiles
           v-if="s.stop"
           class="mb-0"

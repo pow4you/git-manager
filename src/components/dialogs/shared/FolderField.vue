@@ -7,9 +7,8 @@ import { useAppVM } from "@/viewmodels/app";
 import Button from "@/components/ui/Button.vue";
 import DialogField from "./DialogField.vue";
 import DialogInput from "./DialogInput.vue";
-import FieldHint from "./FieldHint.vue";
 
-const props = defineProps<{ label: string; disabled?: boolean; pickerTitle?: string; problem?: string | null }>();
+const props = defineProps<{ label: string; disabled?: boolean; pickerTitle?: string; problem?: string | null | false }>();
 const model = defineModel<string>({ required: true });
 
 async function browse() {
@@ -19,17 +18,15 @@ async function browse() {
 </script>
 
 <template>
-  <DialogField :label="label">
+  <DialogField :label="label" :problem="problem">
     <span class="flex gap-5">
       <DialogInput
         v-model="model"
         class="flex-1 min-w-0"
         spellcheck="false"
         :disabled="disabled"
-        :problem="!!problem"
       />
       <Button type="button" :disabled="disabled" @click="browse"><FolderOpenIcon :size="14" aria-hidden="true" />{{ t("common.browse") }}</Button>
     </span>
-    <FieldHint v-if="problem" problem role="alert">{{ problem }}</FieldHint>
   </DialogField>
 </template>

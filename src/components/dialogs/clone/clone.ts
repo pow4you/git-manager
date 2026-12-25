@@ -11,6 +11,7 @@ import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { dialogContext } from "../shared/dialogContext";
+import { formCheck } from "../shared/formCheck";
 
 /** Folder name for a URL: the last path segment without .git. */
 const folderFor = (u: string) =>
@@ -162,6 +163,12 @@ function create(request: DialogRequest<"clone">) {
   const sep = computed(() => (parent.value.includes("\\") ? "\\" : "/"));
   const target = computed(() => `${parent.value.replace(/[\\/]+$/, "")}${sep.value}${folder.value.trim()}`);
 
+  const form = formCheck((asked) => ({
+    source: asked && !source.value && t(tab.value === "github" ? "dialogs.clone.pickOne" : "common.needed"),
+    parent: parentProblem.value,
+    folder: asked && !!source.value && !folder.value.trim() && t("common.needed"),
+  }));
+
   /** Whether the folder to clone into is usable; asks for one when there is none. */
   async function checkParent() {
     if (!parent.value.trim()) {
@@ -181,8 +188,8 @@ function create(request: DialogRequest<"clone">) {
 
   async function submit() {
     const s = source.value;
-    if (busy.value || !s) return;
-    if (!(await checkParent())) return;
+    if (busy.value || !form.passes() || !s) return;
+    if (!(await checkParent())) return void form.passes();
     busy.value = true;
     error.value = null;
     try {
@@ -244,7 +251,7 @@ function create(request: DialogRequest<"clone">) {
   return reactive({
     tab,
     parent,
-    parentProblem,
+    wrong: form.wrong,
     folder,
     url,
     cloneUrl,

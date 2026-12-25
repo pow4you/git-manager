@@ -15,6 +15,7 @@ import DialogInput from "../shared/DialogInput.vue";
 import DialogTextarea from "../shared/DialogTextarea.vue";
 import WarningNote from "../shared/WarningNote.vue";
 import { useStackRequests } from "./stackRequests";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"stackRequests"> }>();
 const s = useStackRequests(props.request);
@@ -24,7 +25,7 @@ const forge = useForgeVM();
 <template>
   <DialogShell :title="t('dialogs.stackRequests.title', { branch: request.branch, ...forge.words })" :busy="s.opening" :error="s.error" :width="42.5" @close="s.close">
     <template #head><p class="text-muted">{{ t("dialogs.stackRequests.explained", { ...forge.words }) }}</p></template>
-    <p v-if="s.loading" class="text-muted">{{ t("dialogs.stackRequests.asking", { ...forge.words }) }}</p>
+    <Skeleton v-if="s.loading" :label="t('dialogs.stackRequests.asking', { ...forge.words })" shape="list" :n="4" />
     <template v-else-if="s.found">
       <WarningNote v-if="s.found.problem">{{ s.found.problem }}</WarningNote>
       <ol class="list-none m-0 mb-8 p-0 border border-border rounded-8">
@@ -38,7 +39,7 @@ const forge = useForgeVM();
             {{ r.title }}
           </p>
           <template v-else-if="s.texts[r.branch]">
-            <DialogField class="mt-3 mb-5" :label="t('dialogs.createPr.titleField')">
+            <DialogField class="mt-3 mb-5" :label="t('dialogs.createPr.titleField')" :problem="s.wrong[r.branch]">
               <DialogInput v-model="s.texts[r.branch].title" :disabled="s.busy" />
             </DialogField>
             <DialogField class="mb-3" :label="t('dialogs.createPr.description')">

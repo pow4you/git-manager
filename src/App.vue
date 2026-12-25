@@ -14,6 +14,7 @@ import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useUiStore } from "./stores/ui";
 
 
+import { dialogLeave } from "./dialogMotion";
 import { appShortcuts } from "./menus/app";
 import { useShortcuts } from "./shortcuts";
 import DialogHost from "@/components/app/DialogHost.vue";
@@ -91,7 +92,7 @@ onBeforeUnmount(() => {
     <DragGhost />
     <FolderDropOverlay />
     <ZoomIndicator />
-    <SearchPalette v-if="search.open" />
+    <Transition :css="false" @leave="dialogLeave"><SearchPalette v-if="search.open" /></Transition>
     <MenuHost />
     <DialogHost />
   </div>

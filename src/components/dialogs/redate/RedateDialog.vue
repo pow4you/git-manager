@@ -13,6 +13,7 @@ import CancelButton from "../shared/CancelButton.vue";
 import SpreadFields from "../shared/SpreadFields.vue";
 import RedateRow from "./RedateRow.vue";
 import { provideRedate } from "./redate";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"redate"> }>();
 const r = provideRedate(props.request);
@@ -21,12 +22,12 @@ const PROBLEM = "mt-8 mx-21 mb-0 text-danger";
 </script>
 
 <template>
-  <DialogFrame :label="t('dialogs.redate.aria')" :busy="r.busy" :width="51.25" :vw="96" :vh="90" @close="r.close">
+  <DialogFrame :label="t('dialogs.redate.aria')" :busy="r.busy" :error="r.error" :width="51.25" :vw="96" :vh="90" @close="r.close">
     <DialogHeader class="pb-8" :title="t('dialogs.redate.title', { branch: r.branch })">
       <p class="text-muted">{{ t(r.source?.checkedOut ? "dialogs.redate.explainedCheckedOut" : "dialogs.redate.explained") }}</p>
     </DialogHeader>
     <SpreadFields v-model="r.win" class="pt-5 px-21 pb-8" :disabled="r.busy" />
-    <div v-if="r.loading" class="py-13 px-21 text-muted">{{ t("dialogs.redate.reading") }}</div>
+    <Skeleton v-if="r.loading" class="px-21" :label="t('dialogs.redate.reading')" shape="list" :n="5" />
     <div v-else-if="r.source?.commits.length" class="flex-1 min-h-0 overflow-auto my-0 mx-21 border border-border rounded-8">
       <table class="w-full border-collapse text-12">
         <thead>

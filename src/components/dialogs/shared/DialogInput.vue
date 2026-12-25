@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // Element: a text field of a dialog. `autofocus` focuses it when the dialog opens; `autoselect`
 // also selects its text then, and again whenever the text is set from outside (a suggestion).
-// `problem` draws its edge red.
-import { nextTick, onMounted, ref, watch } from "vue";
+// Its edge is red while its field has a problem.
+import { inject, nextTick, onMounted, ref, watch } from "vue";
+import { FIELD_WRONG } from "./formCheck";
 
 const value = defineModel<string>({ required: true });
-const props = defineProps<{ autofocus?: boolean; autoselect?: boolean; problem?: boolean }>();
+const props = defineProps<{ autofocus?: boolean; autoselect?: boolean }>();
+const problem = inject(FIELD_WRONG, null);
 const el = ref<HTMLInputElement | null>(null);
 
 onMounted(() => {

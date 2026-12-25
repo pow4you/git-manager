@@ -18,6 +18,7 @@ import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import CommandLine from "../shared/CommandLine.vue";
 import WarningNote from "../shared/WarningNote.vue";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"discard"> }>();
 const found = ref<DiscardPreview | null>(null);
@@ -44,7 +45,7 @@ const LIST = "list-none m-0 mb-13 py-3 px-8 max-h-[11rem] overflow-auto border b
 
 <template>
   <DialogShell :title="t('dialogs.discard.title')" :error="error" :width="35" @close="close">
-    <p v-if="!found && !error" class="text-muted">{{ t("dialogs.discard.reading") }}</p>
+    <Skeleton v-if="!found && !error" :label="t('dialogs.discard.reading')" shape="list" :n="4" />
     <template v-else-if="found">
       <p v-if="!paths.length">{{ t("dialogs.discard.nothing") }}</p>
       <template v-if="found.tracked.length">

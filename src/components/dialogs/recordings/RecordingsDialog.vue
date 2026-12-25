@@ -16,6 +16,7 @@ import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import FoldChevron from "@/components/ui/tree/FoldChevron.vue";
 import { dialogTask } from "../shared/dialogContext";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"recordings"> }>();
 const repo = useRepositoriesVM().current?.path ?? "";
@@ -54,7 +55,8 @@ const close = () => useDialogsStore().close(props.request);
 <template>
   <DialogShell :title="t('dialogs.recordings.title')" :error="error" :busy="busy" :width="47.5" @close="close">
     <p class="text-muted">{{ t("dialogs.recordings.intro") }}</p>
-    <p v-if="found && !found.length">{{ t("dialogs.recordings.none") }}</p>
+    <Skeleton v-if="!found && !error" :label="t('dialogs.recordings.loading')" shape="list" :n="3" />
+    <p v-else-if="found && !found.length">{{ t("dialogs.recordings.none") }}</p>
     <ol v-else-if="found" class="list-none m-0 p-0 border border-border rounded-8 overflow-hidden">
       <li v-for="r in found" :key="r.id" class="[&+&]:border-t border-border">
         <div class="flex items-center gap-8 pr-8">

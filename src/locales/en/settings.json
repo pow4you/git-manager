@@ -55,7 +55,7 @@
     "shapes": "Shapes in the graph",
     "shapesHint": "Each line gets its own shape, so colour is never needed.",
     "sounds": "Play sounds",
-    "soundsHint": "When a progress bar moves on, fails or finishes, and when you are signed in.",
+    "soundsHint": "When a progress bar moves on, fails or finishes, when something shakes, and when you are signed in.",
     "intro": "As your system has it, until you change something here.",
     "fromSystem": "From your system",
     "more": "Shapes and sounds"
@@ -209,6 +209,7 @@
     "withToken": "With an access token",
     "other": "Use another server or an access token",
     "otherIntro": "For your own GitHub Enterprise, GitLab, Gitea or Forgejo server, or when the browser is no option.",
+    "badEmail": "That is not an email address.",
     "serverField": "Server",
     "serverPlaceholder": "git.example.org",
     "runsField": "It runs",

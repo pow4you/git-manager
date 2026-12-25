@@ -8,6 +8,7 @@ import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
+import { formCheck } from "../shared/formCheck";
 
 /** New repository: where, its name, .gitignore, README and profile, and creating it. */
 function create(request: DialogRequest<"newRepo">) {
@@ -48,11 +49,14 @@ function create(request: DialogRequest<"newRepo">) {
     return null;
   });
   const chosen = computed(() => profiles.value.find((p) => p.id === profile.value) ?? null);
-  const canSubmit = computed(() => !busy.value && !!name.value.trim() && !nameProblem.value);
+  const form = formCheck((asked) => ({
+    parent: asked && !parent.value.trim() && t("common.needed"),
+    name: nameProblem.value || (asked && !name.value.trim() && t("common.needed")),
+  }));
 
   const close = () => dialogs.close(request);
   async function submit() {
-    if (!canSubmit.value) return;
+    if (busy.value || !form.passes()) return;
     await run(async () => {
       await repos.createRepo(parent.value, name.value, gitignore.value || null, readme.value, profile.value || null, close);
     });
@@ -70,9 +74,8 @@ function create(request: DialogRequest<"newRepo">) {
     templates,
     templateError,
     target,
-    nameProblem,
+    wrong: form.wrong,
     chosen,
-    canSubmit,
     close,
     submit,
   });

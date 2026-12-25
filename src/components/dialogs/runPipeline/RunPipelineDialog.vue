@@ -15,6 +15,7 @@ import DialogField from "../shared/DialogField.vue";
 import DialogSelect from "../shared/DialogSelect.vue";
 import FieldHint from "../shared/FieldHint.vue";
 import { provideRunPipeline } from "./runPipeline";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"runPipeline"> }>();
 const p = provideRunPipeline(props.request);
@@ -25,18 +26,21 @@ const forge = useForgeVM();
   <DialogShell :title="t('dialogs.runPipeline.title')" :busy="p.busy" :error="p.error" @close="p.close">
     <form id="run-pipeline-form" @submit.prevent="p.submit">
       <p class="text-muted">{{ t("dialogs.runPipeline.explained", { forge: forge.words.forge }) }}</p>
-      <DialogField v-if="!p.gitlab" :label="t('dialogs.runPipeline.workflow')">
-        <DialogSelect v-if="p.choices?.workflows.length" v-model="p.workflow">
-          <SelectOption v-for="w in p.choices.workflows" :key="w.file" :value="w.file">{{ w.name }}</SelectOption>
-        </DialogSelect>
-        <FieldHint v-if="p.noWorkflows" problem>{{ t("dialogs.runPipeline.noWorkflows") }}</FieldHint>
-      </DialogField>
-      <DialogField :label="t('dialogs.runPipeline.branch')">
-        <DialogSelect v-if="p.choices?.branches.length" v-model="p.branch">
-          <SelectOption v-for="b in p.choices.branches" :key="b" :value="b">{{ b }}</SelectOption>
-        </DialogSelect>
-        <FieldHint v-if="p.noBranches" problem>{{ t("dialogs.runPipeline.noBranches") }}</FieldHint>
-      </DialogField>
+      <Skeleton v-if="!p.choices && !p.error" :label="t('dialogs.runPipeline.loading')" shape="fields" :n="p.gitlab ? 1 : 2" class="mb-13" />
+      <template v-else>
+        <DialogField v-if="!p.gitlab" :label="t('dialogs.runPipeline.workflow')">
+          <DialogSelect v-if="p.choices?.workflows.length" v-model="p.workflow">
+            <SelectOption v-for="w in p.choices.workflows" :key="w.file" :value="w.file">{{ w.name }}</SelectOption>
+          </DialogSelect>
+          <FieldHint v-if="p.noWorkflows" problem>{{ t("dialogs.runPipeline.noWorkflows") }}</FieldHint>
+        </DialogField>
+        <DialogField :label="t('dialogs.runPipeline.branch')">
+          <DialogSelect v-if="p.choices?.branches.length" v-model="p.branch">
+            <SelectOption v-for="b in p.choices.branches" :key="b" :value="b">{{ b }}</SelectOption>
+          </DialogSelect>
+          <FieldHint v-if="p.noBranches" problem>{{ t("dialogs.runPipeline.noBranches") }}</FieldHint>
+        </DialogField>
+      </template>
       <CommandLine>{{ p.command }}</CommandLine>
     </form>
     <template #footer>

@@ -42,10 +42,10 @@ const f = provideFeedback(props.request);
         </Button>
       </div>
       <KeptNote v-if="f.restored" class="mb-8" :busy="f.busy" @reset="f.startOver" />
-      <DialogField :label="t('dialogs.feedback.titleLabel')">
+      <DialogField :label="t('dialogs.feedback.titleLabel')" :problem="f.wrong.title">
         <DialogInput v-model="f.title" autoselect :placeholder="t(`dialogs.feedback.titlePlaceholder.${f.kind as ReportKind}`)" :disabled="f.busy" />
       </DialogField>
-      <DialogField :label="t('dialogs.feedback.description')">
+      <DialogField :label="t('dialogs.feedback.description')" :problem="f.wrong.description">
         <DialogTextarea v-model="f.description" rows="5" :placeholder="t(`dialogs.feedback.descriptionPlaceholder.${f.kind as ReportKind}`)" :disabled="f.busy" />
       </DialogField>
       <div class="flex flex-col gap-5 mb-8">
@@ -66,7 +66,6 @@ const f = provideFeedback(props.request);
 
 {{ f.body }}</pre>
       </details>
-      <FieldHint v-if="f.tooLong" problem class="block mb-8">{{ t("dialogs.feedback.tooLong") }}</FieldHint>
       <DialogField :label="t('dialogs.feedback.sendAs')" class="mb-0">
         <DialogSelect v-model="f.sendAs" :disabled="f.busy">
           <SelectOption v-for="a in f.accounts" :key="a" :value="a">{{ a }}</SelectOption>

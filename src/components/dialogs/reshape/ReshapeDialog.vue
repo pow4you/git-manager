@@ -19,6 +19,7 @@ import RebaseReceipt from "../shared/RebaseReceipt.vue";
 import { provideReshape } from "./reshape";
 import StepItem from "./StepItem.vue";
 import { useAppVM } from "@/viewmodels/app";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"reshape"> }>();
 const r = provideReshape(props.request);
@@ -26,7 +27,7 @@ const settings = useAppVM();
 </script>
 
 <template>
-  <DialogFrame :label="t('dialogs.reshape.aria')" :busy="r.busy" :width="47.5" @close="r.close">
+  <DialogFrame :label="t('dialogs.reshape.aria')" :busy="r.busy" :error="r.error" :width="47.5" @close="r.close">
     <DialogHeader class="pb-8" :title="r.plan ? t('dialogs.reshape.title', { branch: r.plan.branch }) : t('dialogs.reshape.aria')">
       <i18n-t v-if="r.plan" keypath="dialogs.reshape.onTop" tag="p" class="text-muted">
         <template #base><span class="font-mono text-12">{{ shortSha(r.plan.base) }}</span></template>
@@ -34,7 +35,7 @@ const settings = useAppVM();
       </i18n-t>
     </DialogHeader>
     <div class="flex-1 overflow-auto pt-5 px-21 pb-13">
-      <div v-if="r.loading" class="text-muted">{{ t("dialogs.reshape.loading") }}</div>
+      <Skeleton v-if="r.loading" :label="t('dialogs.reshape.loading')" shape="list" :n="5" />
       <KeptNote v-if="!r.loading && r.restored" class="mb-8" :busy="r.busy" @reset="r.startOver" />
       <ol v-if="!r.loading" class="list-none m-0 p-0 border border-border rounded-8">
         <StepItem v-for="(row, i) in r.rows" :key="row.hash" :row="row" :index="i" />

@@ -20,6 +20,7 @@ import DialogCheck from "../shared/DialogCheck.vue";
 import WarningNote from "../shared/WarningNote.vue";
 import OutgoingNotes from "../shared/OutgoingNotes.vue";
 import ScheduleRow from "./ScheduleRow.vue";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"schedule"> }>();
 const s = provideSchedule(props.request);
@@ -30,7 +31,7 @@ const CELL = "py-5 px-8 border-b border-border";
 </script>
 
 <template>
-  <DialogFrame :label="s.title" :busy="s.busy" :width="s.mode === 'drip' ? 40 : 30" :vh="90" @close="s.close">
+  <DialogFrame :label="s.title" :busy="s.busy" :error="s.error" :width="s.mode === 'drip' ? 40 : 30" :vh="90" @close="s.close">
     <form class="flex flex-col gap-8 min-h-0 pt-21 px-21 pb-13" @submit.prevent="s.queue">
       <DialogTitle as="h2" class="m-0 text-16">{{ s.title }}</DialogTitle>
       <p v-if="s.mode === 'push'" class="m-0 text-muted">{{ t("dialogs.schedule.pushExplained", { branch: s.branch }) }}</p>
@@ -48,11 +49,11 @@ const CELL = "py-5 px-8 border-b border-border";
           </blockquote>
         </div>
       </template>
-      <ScheduleRow label>
+      <ScheduleRow label :problem="s.wrong.start">
         <span class="min-w-[2.5rem]">{{ s.mode === "drip" ? t("dialogs.schedule.start") : t("dialogs.schedule.at") }}</span>
-        <input v-model="s.start" type="datetime-local" :class="INPUT" :disabled="s.busy" required />
+        <input v-model="s.start" type="datetime-local" :class="[INPUT, s.wrong.start && '!border-danger']" :aria-invalid="!!s.wrong.start || undefined" :disabled="s.busy" />
       </ScheduleRow>
-      <p v-if="s.tooEarly" class="m-0 text-danger whitespace-pre-wrap">{{ t("dialogs.schedule.tooEarly") }}</p>
+      <p v-if="s.wrong.start" role="alert" class="m-0 text-danger">{{ s.wrong.start }}</p>
       <template v-if="s.mode === 'drip'">
         <ScheduleRow>
           <ChoiceLabel><input v-model="s.spacing" type="radio" value="interval" :class="INPUT" /> {{ t("dialogs.schedule.every") }}</ChoiceLabel>
@@ -69,7 +70,7 @@ const CELL = "py-5 px-8 border-b border-border";
             <input v-model="s.skipWeekends" type="checkbox" :class="INPUT" :disabled="s.spacing !== 'daily'" /> {{ t("dialogs.schedule.skipWeekends") }}
           </ChoiceLabel>
         </ScheduleRow>
-        <p v-if="s.loading" class="m-0 text-muted">{{ t("dialogs.schedule.reading") }}</p>
+        <Skeleton v-if="s.loading" :label="t('dialogs.schedule.reading')" shape="list" :n="4" />
         <div v-else-if="s.source?.commits.length" class="min-h-0 overflow-auto max-h-[17.5rem] border border-border rounded-8">
           <table class="w-full border-collapse text-12">
             <thead>

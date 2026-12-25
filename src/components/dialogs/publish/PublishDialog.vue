@@ -16,7 +16,6 @@ import DialogCheck from "../shared/DialogCheck.vue";
 import DialogField from "../shared/DialogField.vue";
 import DialogInput from "../shared/DialogInput.vue";
 import DialogSelect from "../shared/DialogSelect.vue";
-import FieldHint from "../shared/FieldHint.vue";
 import WarningNote from "../shared/WarningNote.vue";
 import { providePublish } from "./publish";
 
@@ -43,9 +42,8 @@ const p = providePublish(props.request);
             </SelectOption>
           </DialogSelect>
         </DialogField>
-        <DialogField :label="t('dialogs.publish.name')">
+        <DialogField :label="t('dialogs.publish.name')" :problem="p.wrong.name">
           <DialogInput v-model="p.name" spellcheck="false" :disabled="p.busy || !p.info" />
-          <FieldHint v-if="p.nameProblem" problem>{{ p.nameProblem }}</FieldHint>
         </DialogField>
         <DialogField :label="t('dialogs.publish.description')">
           <DialogInput v-model="p.description" :disabled="p.busy || !p.info" />

@@ -17,6 +17,7 @@ import { useBranchesVM } from "@/viewmodels/branches";
 import { errorText, formatWhen } from "@/format";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
+import { formCheck } from "../shared/formCheck";
 
 /** Some or all lines of one block, in one commit. Whole blocks have no line ids. */
 export interface Card {
@@ -589,13 +590,16 @@ function create(request: DialogRequest<"review">) {
 
   /** Why Confirm cannot be pressed, or what it does. */
   const confirmTitle = computed(() => {
-    const [badName] = nameProblems.value.values();
-    if (badName) return badName;
     if (warnings.value) return t("dialogs.review.fixWarnings");
     return t("dialogs.review.writeAll");
   });
   /** Confirm anyway can write it despite warnings. */
-  const canWrite = computed(() => !busy.value && filled.value.length > 0 && !staggerError.value && !checkingNames.value && !nameProblems.value.size);
+  const canWrite = computed(() => !busy.value && filled.value.length > 0 && !checkingNames.value);
+  /** The dates, and each lane's name by its number. */
+  const form = formCheck((): Record<string, string | null> => ({
+    stagger: staggerError.value,
+    ...Object.fromEntries(nameProblems.value),
+  }));
 
   /** The board as the executor takes it: only lanes that get commits, the checked-out branch first. */
   function reviewed(): ReviewedPlan {
@@ -619,6 +623,7 @@ function create(request: DialogRequest<"review">) {
 
   /** Asks when, and queues the board instead of writing it now. */
   function later() {
+    if (!form.passes()) return;
     const queued = () => {
       kept.used();
       close();
@@ -627,6 +632,7 @@ function create(request: DialogRequest<"review">) {
   }
 
   async function confirm() {
+    if (!form.passes()) return;
     await run(async () => {
       const message = await useChangesVM().plan.apply(repoPath, reviewed());
       kept.used();

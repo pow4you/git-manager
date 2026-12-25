@@ -12,6 +12,7 @@ import SideBySide from "./SideBySide.vue";
 import VersionDetails from "./VersionDetails.vue";
 import VersionList from "./VersionList.vue";
 import { provideChangeHistory } from "./changeHistory";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"changeHistory"> }>();
 const d = provideChangeHistory(props.request);
@@ -34,8 +35,8 @@ const forge = useForgeVM();
         </span>
       </div>
     </template>
-    <p v-if="!d.found" class="text-muted">{{ d.error ? "" : t("dialogs.changeHistory.loading") }}</p>
-    <template v-else>
+    <Skeleton v-if="!d.found && !d.error" :label="t('dialogs.changeHistory.loading')" shape="list" :n="6" />
+    <template v-else-if="d.found">
       <div v-if="d.ends.length > 1" class="flex items-center gap-8 mb-8">
         <span class="flex-1 text-warn">{{ t("dialogs.changeHistory.diverged", d.ends.length) }}</span>
         <Button type="button" :pressed="d.sideBySide" :aria-pressed="d.sideBySide" @click="d.sideBySide = !d.sideBySide">{{ t("dialogs.changeHistory.sideBySide") }}</Button>

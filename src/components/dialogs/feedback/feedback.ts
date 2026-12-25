@@ -12,6 +12,7 @@ import { typedText } from "../shared/typedText";
 import { newest } from "@/newest";
 import { useAccountsVM } from "@/viewmodels/accounts";
 import { useAppVM } from "@/viewmodels/app";
+import { formCheck } from "../shared/formCheck";
 
 /** How many log lines "Include the log" adds. */
 export const LOG_LINES = 100;
@@ -93,11 +94,16 @@ function create(request: DialogRequest<"feedback">) {
   );
   const fullTitle = computed(() => reportTitle(kind.value, title.value));
   const tooLong = computed(() => body.value.length > BODY_MAX);
-  const blocked = computed(() => !title.value.trim() || tooLong.value || (includeLog.value && !context.value?.log && !error.value));
+  /** The log is still being read. */
+  const blocked = computed(() => includeLog.value && !context.value?.log && !error.value);
+  const form = formCheck((asked) => ({
+    title: asked && !title.value.trim() && t("common.needed"),
+    description: tooLong.value && t("dialogs.feedback.tooLong"),
+  }));
 
   const close = () => dialogs.close(request);
   async function submit() {
-    if (busy.value || blocked.value) return;
+    if (busy.value || blocked.value || !form.passes()) return;
     await run(async () => {
       if (sendAs.value) {
         const sent = await feedback.send(sendAs.value, fullTitle.value, body.value);
@@ -133,7 +139,7 @@ function create(request: DialogRequest<"feedback">) {
     sendAs,
     body,
     fullTitle,
-    tooLong,
+    wrong: form.wrong,
     blocked,
     close,
     submit,

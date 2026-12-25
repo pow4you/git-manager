@@ -6,6 +6,7 @@ import { useAppVM } from "@/viewmodels/app";
 import SectionTitle from "../fields/SectionTitle.vue";
 import SettingRow from "../fields/SettingRow.vue";
 import SettingsGroup from "../fields/SettingsGroup.vue";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const form = useAppVM().form;
 onMounted(form.loadAbout);
@@ -19,7 +20,8 @@ const places = computed(() => [
 <template>
   <section>
     <SectionTitle>{{ t("settings.sections.about") }}</SectionTitle>
-    <template v-if="form.about">
+    <Skeleton v-if="!form.about" class="py-13" :label="t('diff.loading')" shape="facts" :n="5" />
+    <template v-else>
       <SettingsGroup :title="t('settings.about.versions')">
         <SettingRow :label="t('settings.about.version')" div><span class="select-text">{{ form.about.version }}</span></SettingRow>
         <SettingRow :label="t('settings.about.git')" div><span class="select-text">{{ form.about.gitVersion }}</span></SettingRow>

@@ -14,6 +14,7 @@ import CommitList from "../shared/CommitList.vue";
 import DialogCheck from "../shared/DialogCheck.vue";
 import WarningNote from "../shared/WarningNote.vue";
 import { useSyncStack } from "./syncStack";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"syncStack"> }>();
 const s = useSyncStack(props.request);
@@ -24,7 +25,7 @@ const TONES: Record<string, string> = { conflicts: "text-danger", rebased: "text
 
 <template>
   <DialogShell :title="t('dialogs.syncStack.title', { branch: request.branch })" :busy="s.syncing" :error="s.error" :width="42.5" @close="s.close">
-    <p v-if="s.loading" class="text-muted">{{ t("dialogs.syncStack.looking") }}</p>
+    <Skeleton v-if="s.loading" :label="t('dialogs.syncStack.looking')" shape="list" :n="4" />
     <template v-else-if="s.preview">
       <WarningNote v-if="s.preview.offline">{{ t("dialogs.syncStack.offline", { remote: s.preview.onto }) }}</WarningNote>
       <WarningNote v-if="s.preview.baseDiverged">{{ t("dialogs.syncStack.diverged", { base: s.preview.base, onto: s.preview.onto }) }}</WarningNote>

@@ -1,4 +1,5 @@
 {
+  "loading": "Loading workflows and branches",
   "title": "Run pipeline",
   "explained": "{forge} runs it on the branch as pushed, without your local commits.",
   "workflow": "Workflow",

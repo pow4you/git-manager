@@ -11,6 +11,7 @@ import Button from "@/components/ui/Button.vue";
 import DiffBar from "./bar/DiffBar.vue";
 import DiffSection from "./DiffSection.vue";
 import { useAppVM } from "@/viewmodels/app";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ file?: FileStatus | null; commit?: CommitFileRef | null; closable?: boolean }>();
 const diff = provideDiff(() => props);
@@ -22,6 +23,7 @@ const settings = useAppVM();
     <DiffBar />
     <div class="flex-1 overflow-auto pb-13" :class="diff.busy && 'opacity-70 cursor-progress'">
       <p v-if="diff.conflicted" class="m-13">{{ t("diff.conflictNotice", { ide: settings.ideName }) }}</p>
+      <Skeleton v-if="diff.waiting" class="p-13" :label="t('diff.loading')" :n="9" />
       <p v-if="diff.emptyMessage" class="m-13 text-muted">
         {{ diff.emptyMessage }}
         <Button

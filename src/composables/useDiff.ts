@@ -224,10 +224,11 @@ function createDiff(source: () => DiffSource) {
     return list;
   });
 
+  /** Nothing to show yet. */
+  const waiting = computed(() => !diff.value && loading.value);
   const emptyMessage = computed(() => {
     const d = diff.value;
-    if (!d && loading.value) return t("diff.loading");
-    if (!d) return notDownloaded.value ? t("diff.empty.notDownloaded") : "";
+    if (!d) return notDownloaded.value && !loading.value ? t("diff.empty.notDownloaded") : "";
     if (readonly.value) {
       if (d.unstaged.binary) return t("diff.empty.binaryCommit");
       if (notText.value) return t("diff.empty.notUtf8Commit");
@@ -363,6 +364,7 @@ function createDiff(source: () => DiffSource) {
     tokens,
     words,
     sections,
+    waiting,
     emptyMessage,
     notDownloaded,
     downloadContents,

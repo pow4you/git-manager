@@ -19,6 +19,7 @@ import HeadSelect from "../shared/HeadSelect.vue";
 import KeptNote from "../shared/KeptNote.vue";
 import { provideMerge } from "./merge";
 import { useAppVM } from "@/viewmodels/app";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"merge"> }>();
 const m = provideMerge(props.request);
@@ -51,7 +52,7 @@ const conflictMessage = computed(() => {
         </template>
       </i18n-t>
     </template>
-    <p v-if="m.loading" class="my-[1em] text-muted">{{ t("dialogs.merge.checking") }}</p>
+    <Skeleton v-if="m.loading" class="my-8" :label="t('dialogs.merge.checking')" shape="list" :n="4" />
     <template v-else-if="m.preview">
       <p v-if="m.preview.alreadyMerged" class="my-[1em]">{{ t("dialogs.merge.alreadyMerged", { target: m.target, source: m.source }) }}</p>
       <p v-else class="my-[1em]">
