@@ -4,7 +4,7 @@ use tauri::{AppHandle, Runtime, State};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::services::AppServices;
-use crate::services::app::{AboutInfo, feedback, ide, open, settings, titlebar, updates};
+use crate::services::app::{AboutInfo, feedback, ide, open, settings, system, titlebar, updates};
 use crate::blocking;
 use crate::core::{git, logging, redact};
 
@@ -125,6 +125,12 @@ pub fn git_log(services: State<'_, AppServices>) -> Vec<git::GitCall> {
 #[tauri::command]
 pub fn git_call_history(services: State<'_, AppServices>) -> Vec<git::GitCall> {
     services.anywhere().git().history()
+}
+
+/// The system's accessibility settings that the web view does not tell.
+#[tauri::command]
+pub async fn system_display() -> Result<system::SystemDisplay, String> {
+    blocking(|| Ok(system::display())).await
 }
 
 /// Open the folder with the log files in the file manager.

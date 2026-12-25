@@ -6,6 +6,7 @@ pub mod feedback;
 pub mod ide;
 pub mod open;
 pub mod settings;
+pub mod system;
 pub mod titlebar;
 pub mod updates;
 

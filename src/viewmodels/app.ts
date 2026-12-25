@@ -6,10 +6,10 @@
 // Besides its own commands it has four parts, each read as `useAppVM().form`, `.updates`,
 // `.gitLog` and `.feedback`, so the views that use one part keep their names.
 import { defineStore, storeToRefs } from "pinia";
-import { computed, reactive, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import type { RecentError, ReportKind } from "@/feedback";
 import { errorText } from "@/format";
-import type { BranchLayout, GitCall, HostKind, IdeChoice, LayoutKind, Period, RepoBranching, Settings, Tool } from "@/gateway/app";
+import type { BranchLayout, DisplayChoice, GitCall, HostKind, IdeChoice, LayoutKind, Period, RepoBranching, Settings, SystemDisplay, Tool } from "@/gateway/app";
 import { appApi } from "@/gateway/app";
 import { platformApi } from "@/gateway/platform";
 import { t } from "@/i18n";
@@ -40,7 +40,7 @@ import type { Drafts } from "@/stores/settingsForm";
 import type { Offer } from "@/stores/updates";
 import { useUpdatesStore } from "@/stores/updates";
 import { useUiStore } from "@/stores/ui";
-import { showDisplay } from "@/display";
+import { followsSystem, showDisplay, shownDisplay, storedDisplay, USUAL } from "@/display";
 import { setSounds } from "@/chime";
 import { followTheme, setPalette, setTheme } from "@/theme";
 import { ZOOM_KEY, stepZoom, validZoom, zoomCodec } from "@/zoom";
@@ -128,7 +128,37 @@ export const useAppVM = defineStore("appVM", () => {
 
   /** Throws, so the caller can report it together with the repository list. */
   async function loadSettings() {
-    settings.values = await appApi.getSettings();
+    const [saved] = await Promise.all([appApi.getSettings(), readSystem()]);
+    settings.values = saved;
+    loaded.value = true;
+  }
+
+  /** The page's look follows the settings once they are there; until then it is as it was last. */
+  const loaded = ref(false);
+  const prefersContrast = window.matchMedia?.("(prefers-contrast: more), (forced-colors: active)");
+  /** Reads the system's accessibility settings; the web view tells about contrast by itself. */
+  async function readSystem() {
+    const none: SystemDisplay = { colorVision: null, laneShapes: null, highContrast: null, textScale: null };
+    const system = await appApi.systemDisplay().catch(() => none);
+    settings.system = { ...system, highContrast: system.highContrast || !!prefersContrast?.matches };
+  }
+  prefersContrast?.addEventListener("change", () => void readSystem());
+  // They are changed in another window, so look again on the way back.
+  window.addEventListener("focus", () => loaded.value && void readSystem());
+
+  /** Colours, shapes, contrast and text size as shown: picked here, or the system's. */
+  const look = computed(() => (loaded.value ? shownDisplay(settings.values, settings.system) : storedDisplay()));
+  const fromSystem = (choice: DisplayChoice) => followsSystem(choice, settings.values.ownDisplay, settings.system);
+  const pickedHere = (choice: DisplayChoice) => settings.values.ownDisplay.includes(choice);
+
+  /** Picks some of the look by hand; it no longer follows the system. */
+  function pickLook(patch: Partial<Pick<Settings, DisplayChoice>>) {
+    update({ ...patch, ownDisplay: [...new Set([...settings.values.ownDisplay, ...(Object.keys(patch) as DisplayChoice[])])] });
+  }
+
+  /** Lets go of what was picked by hand: as the system has it, or the usual. */
+  function resetLook(choice: DisplayChoice) {
+    update({ [choice]: USUAL[choice], ownDisplay: settings.values.ownDisplay.filter((c) => c !== choice) });
   }
 
   async function saveSettings(next: Settings) {
@@ -168,14 +198,7 @@ export const useAppVM = defineStore("appVM", () => {
   // The page follows the theme and palette; the native window follows the page.
   watch(() => settings.values.theme, setTheme);
   watch(() => settings.values.palette, setPalette);
-  watch(
-    () => {
-      const { colorVision, laneShapes, highContrast, textScale, density } = settings.values;
-      return { colorVision, laneShapes, highContrast, textScale, density };
-    },
-    showDisplay,
-    { immediate: true },
-  );
+  watch(look, showDisplay, { immediate: true });
   watch(() => settings.values.sounds, setSounds, { immediate: true });
   followTheme(({ pref, background, text }) => {
     // Outside Tauri, or on a system without these, the window keeps its own colors.
@@ -703,6 +726,11 @@ export const useAppVM = defineStore("appVM", () => {
     ideName,
     zoomed,
     loadSettings,
+    look,
+    fromSystem,
+    pickedHere,
+    pickLook,
+    resetLook,
     saveSettings,
     zoom,
     loadIdeName,

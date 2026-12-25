@@ -103,6 +103,10 @@ pub struct Settings {
     /// In percent: the text only, where zoom scales the whole window.
     #[serde(default = "full")]
     pub text_scale: u32,
+    /// Which of `colorVision`, `laneShapes`, `highContrast` and `textScale` were picked by hand; the
+    /// others follow the system's accessibility settings.
+    #[serde(default)]
+    pub own_display: Vec<String>,
     /// The sign-in's chime.
     #[serde(default = "yes")]
     pub sounds: bool,
@@ -175,6 +179,7 @@ impl Default for Settings {
             lane_shapes: false,
             high_contrast: false,
             text_scale: full(),
+            own_display: Vec::new(),
             sounds: true,
             density: normal(),
             ide: None,
@@ -225,9 +230,21 @@ fn carry_over(all: &mut Map<String, Value>) {
     let scale = match all.remove("textSize").as_ref().and_then(Value::as_str) {
         Some("large") => 113,
         Some("larger") => 125,
-        _ => return,
+        _ => 0,
     };
-    all.entry("textScale").or_insert(scale.into());
+    if scale > 0 {
+        all.entry("textScale").or_insert(scale.into());
+    }
+    // From before these followed the system: what is not the usual was picked by hand.
+    if !all.contains_key("ownDisplay") {
+        let usual = [("colorVision", "usual".into()), ("laneShapes", false.into()), ("highContrast", false.into()), ("textScale", 100.into())];
+        let own: Vec<Value> = usual
+            .iter()
+            .filter(|(name, value): &&(&str, Value)| all.get(*name).is_some_and(|v| v != value))
+            .map(|(name, _)| (*name).into())
+            .collect();
+        all.insert("ownDisplay".into(), own.into());
+    }
 }
 
 /// Read `settings.json`, from before the store. One that is not valid counts as none.
@@ -386,6 +403,7 @@ mod tests {
         carry_over(&mut all);
         let s: Settings = serde_json::from_value(Value::Object(all)).unwrap();
         assert_eq!((s.color_vision.as_str(), s.lane_shapes, s.text_scale), ("universal", true, 125));
+        assert_eq!(s.own_display, ["colorVision", "laneShapes", "textScale"]);
 
         // A newer choice wins.
         let mut all = Map::new();
