@@ -20,7 +20,7 @@ const picker = repos.picker;
       <ToolbarButton class="w-[calc(var(--sidebar-width)_-_var(--s13)_-_var(--s8))]" :open="picker.open" @contextmenu.prevent.stop="openCurrentRepoMenu($event.clientX, $event.clientY)">
         <!-- The label goes first when the toolbar runs out of room. -->
         <template #lead>
-          <span class="flex-none text-10 font-normal text-muted @max-[60rem]/toolbar:hidden">{{ t("toolbar.repo.label") }}</span>
+          <span class="flex-none text-10 font-normal text-muted @max-[74em]/toolbar:hidden">{{ t("toolbar.repo.label") }}</span>
         </template>
         <span class="min-w-0 truncate font-semibold">{{ repos.current?.name ?? t("toolbar.repo.none") }}</span>
         <template #trail>

@@ -76,7 +76,7 @@ Up and Down move, Enter switches to the branch (a remote branch becomes a local 
 
 ![Search everything](images/search.png)
 
-Press Ctrl+P.
+Click **Search** in the toolbar, or press Ctrl+P (Command+P on a Mac).
 
 1. **One field** for everything in the repository.
 2. **Results in groups:** actions, branches, tags, stashes, commits, files, repositories and Settings sections. Each group shows its best 5; "N more" shows the rest.
@@ -85,7 +85,7 @@ Press Ctrl+P.
 5. **SHA, author and age** of each commit.
 6. **Files** in the checked-out commit.
 
-What you picked before ranks first, and with nothing typed the palette shows your recent picks, then every action. Picking does what you would expect: an action runs, a branch is switched to, a tag is checked out after asking, a stash opens its menu, a commit is selected in History, a file opens in your IDE, a repository opens, a Settings section opens.
+With nothing typed you see everything the app can do, under headings: your recent picks, then Everyday, Commits, Stack, Create, the checked-out branch, Repository, View, App and Settings. An action that cannot run right now is grey and says why. Actions are also found by other words people use for them: "squash" finds Reshape, "restore" finds Bring back deleted work. What you picked before ranks first. Picking does what you would expect: an action runs, a branch is switched to, a tag is checked out after asking, a stash opens its menu, a commit is selected in History, a file opens in your IDE, a repository opens, a Settings section opens.
 
 ## Searching the graph
 

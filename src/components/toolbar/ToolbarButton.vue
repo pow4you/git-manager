@@ -40,10 +40,10 @@ const QUIET_HOVER = "hover:enabled:bg-[color-mix(in_srgb,var(--text)_8%,transpar
 const SEGMENT = "h-full px-[0.625rem] border-0 rounded-none";
 const SEGMENT_QUIET = "[&+&]:shadow-[inset_0.0625rem_0_0_color-mix(in_srgb,var(--text)_10%,transparent)] hover:enabled:bg-[color-mix(in_srgb,var(--text)_6%,transparent)]";
 /** Narrow: a little less padding, except in a split control, which keeps its own. */
-const NARROW = "@max-[80rem]/toolbar:min-w-tool @max-[80rem]/toolbar:px-5";
-const NARROW_LATE = "@max-[60rem]/toolbar:min-w-tool @max-[60rem]/toolbar:px-5";
-const NARROW_SEGMENT = "@max-[80rem]/toolbar:min-w-tool";
-const NARROW_LATE_SEGMENT = "@max-[60rem]/toolbar:min-w-tool";
+const NARROW = "@max-[98em]/toolbar:min-w-tool @max-[98em]/toolbar:px-5";
+const NARROW_LATE = "@max-[74em]/toolbar:min-w-tool @max-[74em]/toolbar:px-5";
+const NARROW_SEGMENT = "@max-[98em]/toolbar:min-w-tool";
+const NARROW_LATE_SEGMENT = "@max-[74em]/toolbar:min-w-tool";
 
 /** How far the label holds: a short label keeps the button until the late step. */
 const collapseAt = () => (props.short ? "late" : props.collapse);
@@ -79,10 +79,10 @@ function classes() {
     <span
       v-if="!iconOnly && (label || $slots.default)"
       class="inline-flex items-baseline gap-5 min-w-0"
-      :class="[(collapse === true || short) && '@max-[80rem]/toolbar:hidden', collapse === 'late' && !short && '@max-[60rem]/toolbar:hidden']"
+      :class="[(collapse === true || short) && '@max-[98em]/toolbar:hidden', collapse === 'late' && !short && '@max-[74em]/toolbar:hidden']"
       ><slot>{{ label }}</slot></span
     >
-    <span v-if="short && !iconOnly" class="hidden @max-[80rem]/toolbar:inline @max-[60rem]/toolbar:hidden" aria-hidden="true">{{ short }}</span>
+    <span v-if="short && !iconOnly" class="hidden @max-[98em]/toolbar:inline @max-[74em]/toolbar:hidden" aria-hidden="true">{{ short }}</span>
     <slot name="trail" />
   </Button>
 </template>

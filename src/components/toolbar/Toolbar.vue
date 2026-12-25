@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Box: the bar at the top: which repository and branch, then the actions on them, the account
+// Box: the bar at the top: which repository and branch, the search field, then the actions on them, the account
 // and Settings. Every control in here is a ToolbarButton. Without a repository the whole bar is
 // there with the repository's actions greyed out, so the account and Settings can be set up first.
 import { ArrowUpFromLineIcon, CloudUploadIcon, RefreshCwIcon, Redo2Icon, SettingsIcon, ShuffleIcon, SquareArrowOutUpRightIcon, Undo2Icon } from "@lucide/vue";
@@ -12,6 +12,7 @@ import { useUndoVM } from "@/viewmodels/undo";
 import BranchSwitcher from "./branch/BranchSwitcher.vue";
 import AccountButton from "./buttons/AccountButton.vue";
 import PullButton from "./buttons/PullButton.vue";
+import SearchBar from "./buttons/SearchBar.vue";
 import ToolbarCount from "./buttons/ToolbarCount.vue";
 import RepoSwitcher from "./repo/RepoSwitcher.vue";
 import ToolbarButton from "./ToolbarButton.vue";
@@ -52,7 +53,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
   <header data-surface="toolbar" class="@container/toolbar flex flex-none items-center gap-5 h-bar px-13 border-b border-border">
     <RepoSwitcher />
     <BranchSwitcher v-if="repos.current" />
-    <div class="flex-1" />
+    <SearchBar />
     <!-- Sync, Pull, Push (and Publish) as one white control split by hairlines: several actions,
          one tool. Each is a segment (ToolbarButton draws the hairline). Push fills its whole
          segment with the accent when there is something to push. -->

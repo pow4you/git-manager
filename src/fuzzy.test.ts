@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fuzzyFind, parts } from "./fuzzy";
+import { fuzzyFind, parts, wordFind } from "./fuzzy";
 
 // Branch names from this repository (2026-12-12).
 const BRANCHES = [
@@ -84,5 +84,21 @@ describe("parts", () => {
     const p = parts("feat/src", m.positions);
     expect(p.map((x) => x.text).join("")).toBe("feat/src");
     expect(p.filter((x) => x.hit).map((x) => x.text).join("")).toBe("fsrc");
+  });
+});
+
+describe("wordFind", () => {
+  const items = [{ words: "squash fixup reorder" }, { words: "dark night mode" }, {}];
+  const find = (q: string) => wordFind(q, items, (i) => i.words);
+
+  it("finds an item by the start of its other words, in any order", () => {
+    expect(find("squ")).toEqual([items[0]]);
+    expect(find("mode NIGHT")).toEqual([items[1]]);
+  });
+
+  it("needs every word, and two letters", () => {
+    expect(find("squash dark")).toEqual([]);
+    expect(find("s")).toEqual([]);
+    expect(find("")).toEqual([]);
   });
 });

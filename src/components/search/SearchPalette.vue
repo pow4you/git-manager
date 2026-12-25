@@ -63,7 +63,7 @@ function hover(key: string) {
       <FilterInput
         autofocus
         :model-value="search.query"
-        class="mb-5"
+        class="flex-none mb-5"
         :placeholder="t('search.placeholder')"
         @update:model-value="search.setQuery"
         @keydown="onKey"
@@ -71,7 +71,7 @@ function hover(key: string) {
       <div ref="list" class="min-h-0 overflow-auto" role="listbox">
         <ResultGroup
           v-for="g in search.groups"
-          :key="g.kind"
+          :key="g.kind + (g.title ?? '')"
           :group="g"
           :active="search.active"
           @pick="pick"

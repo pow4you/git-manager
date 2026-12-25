@@ -18,5 +18,15 @@
     "file": "Files",
     "repo": "Repositories",
     "setting": "Settings"
+  },
+  "topics": {
+    "everyday": "Everyday",
+    "branch": "This branch: {branch}",
+    "commits": "Commits",
+    "stack": "Stack",
+    "create": "Create",
+    "repository": "Repository",
+    "view": "View",
+    "app": "App"
   }
 }

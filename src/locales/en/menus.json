@@ -211,7 +211,27 @@
     "fetchEvery": "Fetch automatically",
     "minutes": "Every {n} minutes",
     "never": "Never",
-    "accounts": "Manage accounts"
+    "accounts": "Manage accounts",
+    "suggestStage": "Suggest what to stage",
+    "split": "Split the changes into commits",
+    "later": "Commit later",
+    "stageFirst": "Stage changes first",
+    "commitMenu": "More for commit {sha}",
+    "commitMenuNone": "More for the selected commit",
+    "selectCommit": "Select a commit in History first",
+    "runCommand": "Run a command on the newest commit",
+    "noCommits": "There are no commits yet",
+    "comeBack": "Bring back deleted work",
+    "sections": "Choose sidebar sections",
+    "runPipeline": "Run a pipeline",
+    "addExisting": "Add an existing repository",
+    "clone": "Clone a repository",
+    "newRepo": "New repository",
+    "themes": {
+      "system": "Use the system's theme",
+      "light": "Use the light theme",
+      "dark": "Use the dark theme"
+    }
   },
   "common": {
     "local": "Local",
@@ -319,5 +339,32 @@
   "repo": {
     "open": "Open",
     "remove": "Remove from the list"
+  },
+  "words": {
+    "sync": "fetch refresh update",
+    "pull": "update download",
+    "commit": "save",
+    "split": "divide separate organise",
+    "later": "schedule timer queue",
+    "stash": "shelve park save",
+    "discard": "revert reset throw away",
+    "undo": "revert back",
+    "reshape": "squash fixup reword reorder drop edit rebase interactive history",
+    "absorb": "fixup amend autosquash",
+    "commitMenu": "cherry-pick revert reset amend reword squash drop move copy",
+    "bisect": "broken bug regression search",
+    "runCommand": "test script exec",
+    "radar": "merge conflict",
+    "recordings": "rerere merge",
+    "syncStack": "restack rebase",
+    "newWorktree": "folder checkout",
+    "runPipeline": "ci workflow action build",
+    "timeline": "reflog history",
+    "comeBack": "restore recover lost undelete reflog archive",
+    "cleanup": "prune delete merged branches gone",
+    "health": "maintenance size gc slow",
+    "sections": "hide show panels",
+    "gitLog": "commands output console",
+    "theme-dark": "night mode"
   }
 }

@@ -38,6 +38,16 @@ export function fuzzyFind<T>(query: string, items: readonly T[], opts: FindOptio
   return limit ? out.slice(0, limit) : out;
 }
 
+/** The items that go by other words: every word of `query` starts one of theirs. Two letters at least. */
+export function wordFind<T>(query: string, items: readonly T[], words: (item: T) => string | undefined): T[] {
+  const asked = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (query.trim().length < 2) return [];
+  return items.filter((item) => {
+    const own = words(item)?.toLowerCase().split(/\s+/);
+    return !!own && asked.every((a) => own.some((w) => w.startsWith(a)));
+  });
+}
+
 export interface Part {
   text: string;
   /** A run of matched letters. */

@@ -26,7 +26,7 @@ const picker = useBranchesVM().picker;
       >
         <!-- The label goes first when the toolbar runs out of room. -->
         <template #lead>
-          <span class="flex-none text-10 font-normal text-muted @max-[60rem]/toolbar:hidden">{{ t("toolbar.branch.label") }}</span>
+          <span class="flex-none text-10 font-normal text-muted @max-[74em]/toolbar:hidden">{{ t("toolbar.branch.label") }}</span>
         </template>
         <span class="min-w-0 truncate font-semibold">{{ branches.headLabel }}</span>
         <template #trail><ChevronDownIcon class="flex-none opacity-70" :size="14" :stroke-width="2" aria-hidden="true" /></template>

@@ -1,4 +1,6 @@
 {
+  "search": "Search",
+  "searchTitle": "Search everything ({shortcut}): actions, branches, commits and files",
   "sync": "Sync",
   "syncing": "Syncing",
   "syncTitle": "Fetch every remote (git fetch --all --prune) and reload branches, history, changes, requests and checks. Also runs on its own: see Settings, General.",

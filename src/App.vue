@@ -12,10 +12,8 @@ import { useWorkVM } from "./viewmodels/work";
 import { readyChime } from "./chime";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useUiStore } from "./stores/ui";
-
-
-import { dialogLeave } from "./dialogMotion";
 import { appShortcuts } from "./menus/app";
+import { growFromBar, shrinkToBar } from "./searchMotion";
 import { useShortcuts } from "./shortcuts";
 import DialogHost from "@/components/app/DialogHost.vue";
 import FolderDropOverlay from "@/components/app/FolderDropOverlay.vue";
@@ -92,7 +90,7 @@ onBeforeUnmount(() => {
     <DragGhost />
     <FolderDropOverlay />
     <ZoomIndicator />
-    <Transition :css="false" @leave="dialogLeave"><SearchPalette v-if="search.open" /></Transition>
+    <Transition :css="false" @enter="growFromBar" @leave="shrinkToBar"><SearchPalette v-if="search.open" /></Transition>
     <MenuHost />
     <DialogHost />
   </div>

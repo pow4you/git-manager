@@ -5,10 +5,11 @@ import type { Ref } from "vue";
 import { onBeforeUnmount, onMounted } from "vue";
 import { knock } from "./chime";
 
-const LEAVE_MS = 111;
-const RESIZE = { duration: 333, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
+export const LEAVE_MS = 111;
+/** Growing: quick at first, then settling. */
+export const OPEN = { duration: 333, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
 
-const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * The leave hook of the Transition around a dialog: its backdrop fades out and the dialog sinks a
@@ -66,7 +67,7 @@ export function useSmoothHeight(el: Ref<HTMLElement | null | undefined>) {
     observer?.unobserve(box);
     // No scroll bar in between: the body is cut off only until there is room for it.
     box.dataset.resizing = "";
-    running = box.animate([{ height: `${from}px` }, { height: `${now}px` }], RESIZE);
+    running = box.animate([{ height: `${from}px` }, { height: `${now}px` }], OPEN);
     running.onfinish = running.oncancel = () => {
       running = null;
       delete box.dataset.resizing;

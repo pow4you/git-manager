@@ -51,7 +51,7 @@ const title = computed(() => {
     <template #lead>
       <AvatarImg :login="who.login" :host="who.host" :label="who.name" :size="1.125" />
     </template>
-    {{ who.name }}<span v-if="who.login" class="text-10 font-normal text-muted @max-[80rem]/toolbar:hidden">@{{ who.login }}</span>
+    {{ who.name }}<span v-if="who.login" class="text-10 font-normal text-muted @max-[98em]/toolbar:hidden">@{{ who.login }}</span>
   </ToolbarButton>
   <ToolbarButton
     v-else

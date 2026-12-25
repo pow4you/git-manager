@@ -46,7 +46,7 @@ const ICONS = {
 
 <template>
   <section class="[&+&]:mt-5">
-    <h4 class="mt-5 mx-8 mb-2 text-10 font-semibold uppercase tracking-[0.04em] text-muted">{{ t(TITLES[group.kind]) }}</h4>
+    <h4 class="mt-5 mx-8 mb-2 text-10 font-semibold uppercase tracking-[0.04em] text-muted">{{ group.title ?? t(TITLES[group.kind]) }}</h4>
     <div
       v-for="r in group.results"
       :key="r.result.key"
