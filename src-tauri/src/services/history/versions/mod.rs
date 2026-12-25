@@ -267,13 +267,10 @@ fn messages(ctx: &RepoCtx, hashes: &HashSet<String>) -> Result<HashMap<String, (
         return Ok(HashMap::new());
     }
     let input: String = hashes.iter().map(|h| format!("{h}\n")).collect();
-    let args = ["log", "--no-walk=unsorted", "--stdin", "--format=%H%x1f%ct%x1f%B%x1e"];
+    let args = ["log", "--no-walk=unsorted", "--stdin", "--format=%H%x00%ct%x00%B%x00"];
     let out = ctx.run_with_input(&args, input.as_bytes())?;
-    Ok(crate::core::git::records(&out, '\x1e')
-        .filter_map(|r| {
-            let mut f = r.trim_start().splitn(3, '\x1f');
-            Some((f.next()?.to_string(), (f.next()?.parse().ok()?, f.next()?.trim_end().to_string())))
-        })
+    Ok(crate::core::git::records::<3>(&out)
+        .filter_map(|[hash, time, text]| Some((hash.to_string(), (time.parse().ok()?, text.trim_end().to_string()))))
         .collect())
 }
 

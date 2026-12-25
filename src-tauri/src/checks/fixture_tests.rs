@@ -936,7 +936,7 @@ fn st(hash: &str, action: &str, message: Option<&str>) -> Step {
 fn reshape_reorders_rewords_drops_and_undoes() {
     let (f, [c1, c2, c3]) = mixed_repo();
     let tip = sh(&f.work, &["rev-parse", "HEAD"]);
-    let plan = reshape::load_plan(&f.ctx(), None).unwrap();
+    let plan = reshape::load_plan(&f.ctx(), None, 0).unwrap();
     assert_eq!(plan.branch, "mixed");
     assert_eq!(
         plan.commits
@@ -971,7 +971,7 @@ fn reshape_reorders_rewords_drops_and_undoes() {
 #[test]
 fn reshape_squashes_with_combined_message() {
     let (f, [c1, c2, c3]) = mixed_repo();
-    let plan = reshape::load_plan(&f.ctx(), None).unwrap();
+    let plan = reshape::load_plan(&f.ctx(), None, 0).unwrap();
     let steps = [
         st(&c1, "pick", Some("Search with helper\n\nCombined.")),
         st(&c2, "squash", None),
@@ -993,7 +993,7 @@ fn reshape_squashes_with_combined_message() {
 fn reshape_splits_a_commit_in_parts() {
     let (f, [c1, c2, c3]) = mixed_repo();
     let tip = sh(&f.work, &["rev-parse", "HEAD"]);
-    let plan = reshape::load_plan(&f.ctx(), None).unwrap();
+    let plan = reshape::load_plan(&f.ctx(), None, 0).unwrap();
     let steps = [
         st(&c1, "pick", None),
         st(&c2, "split", None),
@@ -1037,7 +1037,7 @@ fn conflicting_reorder_can_be_aborted() {
     std::fs::write(f.work.join("f.txt"), "two\n").unwrap();
     sh(&f.work, &["commit", "-q", "-am", "second edit"]);
     let tip = sh(&f.work, &["rev-parse", "HEAD"]);
-    let plan = reshape::load_plan(&f.ctx(), None).unwrap();
+    let plan = reshape::load_plan(&f.ctx(), None, 0).unwrap();
     let [a, b] = [&plan.commits[0].hash, &plan.commits[1].hash];
     let s = reshape::apply(
         &f.ctx(),
@@ -1060,20 +1060,9 @@ fn conflicting_reorder_can_be_aborted() {
 #[test]
 fn reshape_refuses_unsafe_situations() {
     let (f, [c1, c2, c3]) = mixed_repo();
-    // On main without a base.
-    sh(&f.work, &["checkout", "-q", "main"]);
-    sh(
-        &f.work,
-        &["remote", "add", "origin", "https://example.invalid/x.git"],
-    );
-    assert!(
-        reshape::load_plan(&f.ctx(), None)
-            .unwrap_err()
-            .contains("You are on main")
-    );
     sh(&f.work, &["checkout", "-q", "mixed"]);
     // Dirty work tree.
-    let plan = reshape::load_plan(&f.ctx(), None).unwrap();
+    let plan = reshape::load_plan(&f.ctx(), None, 0).unwrap();
     std::fs::write(f.work.join("footer.txt"), "dirty\n").unwrap();
     let steps = [
         st(&c2, "pick", None),
@@ -1092,29 +1081,61 @@ fn reshape_refuses_unsafe_situations() {
             .unwrap_err()
             .contains("changed")
     );
-    // Reshape from here: base is the parent of the selected commit.
-    let from_c2 = reshape::load_plan(&f.ctx(), Some(&format!("{c2}^"))).unwrap();
+    // Reshape from here: the selected commit is the oldest one.
+    let from_c2 = reshape::load_plan(&f.ctx(), Some(&c2), 0).unwrap();
     assert_eq!(from_c2.commits.len(), 2);
-    // Merges in range.
-    sh(&f.work, &["checkout", "-q", "-b", "side", "main"]);
-    commit(&f.work, "side.txt", "side");
-    sh(&f.work, &["checkout", "-q", "mixed"]);
-    sh(
-        &f.work,
-        &["merge", "-q", "--no-ff", "-m", "merge side", "side"],
-    );
-    assert!(
-        reshape::load_plan(&f.ctx(), None)
-            .unwrap_err()
-            .contains("merge commits")
-    );
+}
+
+#[test]
+fn reshape_shows_what_it_can_and_says_where_it_stops() {
+    let (f, [c1, c2, c3]) = mixed_repo();
+    let load = |from: Option<&str>, earlier| reshape::load_plan(&f.ctx(), from, earlier).unwrap();
+    let subjects = |p: &reshape::Plan| p.commits.iter().map(|c| c.subject.clone()).collect::<Vec<_>>();
+    let names = |p: &reshape::Plan| p.branches.iter().map(|b| (b.name.clone(), b.merged)).collect::<Vec<_>>();
+
+    // A branch shows its own commits; earlier ones come on request, but never the first one.
+    let own = load(None, 0);
+    assert_eq!((own.commits.len(), own.stops, own.missing), (3, None, None));
+    assert!(own.pushed.is_empty());
+    let more = load(Some(&c1), 1);
+    assert_eq!((more.commits.len(), more.commits[0].subject.as_str()), (4, "more base"));
+    let all = load(None, 50);
+    assert_eq!(all.stops, Some("first"));
+    assert_eq!(load(Some(&all.base), 0).missing, Some("first"));
+
+    // The default branch shows its last commits, with none of its own.
+    sh(&f.work, &["checkout", "-q", "main"]);
+    let main = load(None, 0);
+    assert_eq!(subjects(&main).last().unwrap(), "more base");
+    // A commit of another branch is not here, but that branch has it.
+    let other = load(Some(&c2), 0);
+    assert_eq!((other.commits.len(), other.missing), (0, Some("otherBranch")));
+    assert_eq!(names(&other), [("mixed".to_string(), false)]);
+
+    // A pull request merged into main: nothing after the merge, and the branch is offered.
+    sh(&f.work, &["merge", "-q", "--no-ff", "-m", "Merge mixed", "mixed"]);
+    let merged = load(None, 0);
+    assert_eq!((merged.commits.len(), merged.stops, merged.missing), (0, Some("merge"), None));
+    assert_eq!(merged.base_subject, "Merge mixed");
+    let before = load(Some(&c3), 0);
+    assert_eq!((before.commits.len(), before.missing), (0, Some("merge")));
+    assert_eq!(names(&before), [("mixed".to_string(), true)]);
+
+    // With a commit on top, that one can be changed, and only that one.
+    commit(&f.work, "later.txt", "Later");
+    let later = load(Some(&c2), 5);
+    assert_eq!((subjects(&later), later.missing), (vec!["Later".to_string()], Some("merge")));
+    let steps = [st(&later.commits[0].hash, "reword", Some("Later on"))];
+    reshape::apply(&f.ctx(), "main", &later.base, &steps, "Reshape main").unwrap();
+    assert_eq!(sh(&f.work, &["log", "-1", "--format=%s"]), "Later on");
+    assert_eq!(sh(&f.work, &["log", "-1", "--format=%s", "HEAD^"]), "Merge mixed");
 }
 
 #[test]
 fn abort_during_split_restores_the_branch() {
     let (f, [c1, c2, c3]) = mixed_repo();
     let tip = sh(&f.work, &["rev-parse", "HEAD"]);
-    let plan = reshape::load_plan(&f.ctx(), None).unwrap();
+    let plan = reshape::load_plan(&f.ctx(), None, 0).unwrap();
     let steps = [
         st(&c1, "pick", None),
         st(&c2, "split", None),
@@ -4759,7 +4780,7 @@ fn a_staged_new_file_commits_on_the_checked_out_branch() {
 fn aborting_a_split_removes_its_untracked_files_only_when_unchanged() {
     let (f, [c1, c2, c3]) = mixed_repo();
     let tip = rev_of(&f, "HEAD");
-    let plan = reshape::load_plan(&f.ctx(), None).unwrap();
+    let plan = reshape::load_plan(&f.ctx(), None, 0).unwrap();
     let steps = [st(&c1, "pick", None), st(&c2, "split", None), st(&c3, "pick", None)];
     reshape::apply(&f.ctx(), "mixed", &plan.base, &steps, "Split").unwrap();
     assert!(sh(&f.work, &["status", "--porcelain"]).contains("?? helper.ts"));

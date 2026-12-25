@@ -123,7 +123,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
         hint: t("menus.commit.rewordHint"),
         command: `git rebase -i ${short}^ (reword)`,
         disabled: reshape,
-        run: () => useRewriteVM().reshape(`${row.hash}^`, { hash: row.hash, action: "reword" }),
+        run: () => useRewriteVM().reshape(row.hash, { hash: row.hash, action: "reword" }),
       },
       {
         icon: ICONS.squash,
@@ -131,7 +131,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
         hint: t("menus.commit.squashHint"),
         command: `git rebase -i ${short}~2 (fixup)`,
         disabled: rewrite || (ctx.root || ctx.merge ? t("menus.commit.needsPrevious") : false),
-        run: () => useRewriteVM().reshape(`${row.hash}~2`, { hash: row.hash, action: "squash" }),
+        run: () => useRewriteVM().reshape(`${row.hash}^`, { hash: row.hash, action: "squash" }),
       },
       {
         icon: ICONS.reshape,
@@ -139,7 +139,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
         hint: t("menus.commit.reshapeHint"),
         command: `git rebase -i ${short}^`,
         disabled: reshape,
-        run: () => useRewriteVM().reshape(`${row.hash}^`),
+        run: () => useRewriteVM().reshape(row.hash),
       },
       "separator",
       {
@@ -149,7 +149,7 @@ export function commitItems(row: Row, ctx: CommitContext, message: string): Menu
         command: `git rebase -i ${short}^ (drop)`,
         danger: true,
         disabled: reshape,
-        run: () => useRewriteVM().reshape(`${row.hash}^`, { hash: row.hash, action: "drop" }),
+        run: () => useRewriteVM().reshape(row.hash, { hash: row.hash, action: "drop" }),
       },
     ]),
     {

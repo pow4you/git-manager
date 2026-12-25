@@ -42,6 +42,16 @@ pub struct PlanCommit {
     pub time: i64,
 }
 
+/// Another branch to reshape on.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Elsewhere {
+    /// The local branch.
+    pub name: String,
+    /// Whether the checked-out branch has all of it already.
+    pub merged: bool,
+}
+
 /// What the Reshape board shows: the branch's commits since a base.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -52,8 +62,17 @@ pub struct Plan {
     pub base: String,
     /// The subject of the base commit.
     pub base_subject: String,
-    /// Oldest first, like a rebase todo.
+    /// Oldest first, like a rebase todo. Empty when nothing after the base can be changed.
     pub commits: Vec<PlanCommit>,
+    /// The hashes of those that are on a remote.
+    pub pushed: Vec<String>,
+    /// Why there are no earlier commits to show: the base is a `merge` or the `first` commit.
+    pub stops: Option<&'static str>,
+    /// Why the commit asked for is not here: it is before a `merge`, the `first` one, or on an
+    /// `otherBranch`.
+    pub missing: Option<&'static str>,
+    /// Where to go instead, when it is not here or there is nothing to change.
+    pub branches: Vec<Elsewhere>,
 }
 
 /// What to do with one commit, as the Reshape board left it.
@@ -187,95 +206,158 @@ pub(crate) fn track_onto(
     )
 }
 
-/// The Reshape board for the checked-out branch: its commits since `base` (else since it
-/// forked from the default branch).
-pub fn load_plan(ctx: &RepoCtx, base: Option<&str>) -> Result<Plan, String> {
+/// How many commits the board shows of a default branch with nothing new on it.
+const RECENT: usize = 5;
+/// The most branches offered instead.
+const BRANCHES: usize = 5;
+
+/// The commit that commits up to `tip` can be reshaped on, at most: the nearest merge, else the
+/// first commit. After it history is one line.
+fn floor(ctx: &RepoCtx, tip: &str) -> Result<String, String> {
+    let merge = ctx.run(&["rev-list", "--first-parent", "--min-parents=2", "-n", "1", tip])?;
+    if !merge.trim().is_empty() {
+        return Ok(merge.trim().to_string());
+    }
+    let first = ctx.run(&["rev-list", "--first-parent", "--max-parents=0", tip])?;
+    Ok(first.lines().last().unwrap_or(tip).trim().to_string())
+}
+
+/// The commit `n` before `at`, not going past `floor`.
+fn before(ctx: &RepoCtx, at: &str, n: usize, floor: &str) -> Result<String, String> {
+    let line = ctx.run(&["rev-list", "--first-parent", "-n", &(n + 1).to_string(), at, "--not", floor])?;
+    // Without the floor itself: fewer than asked for means it was reached.
+    Ok(line.lines().nth(n).unwrap_or(floor).to_string())
+}
+
+/// Where the branch's own commits start: where it left the default branch, or what is not on the
+/// upstream of the default branch yet, else its last few.
+fn own_base(ctx: &RepoCtx, branch: &str, floor: &str) -> Result<String, String> {
+    let info = branches::list(ctx)?;
+    let on_default = info.default_branch.as_deref() == Some(branch);
+    let target = if on_default {
+        Some("@{upstream}".to_string())
+    } else {
+        (info.default_remote_branch.map(|b| format!("refs/remotes/{b}")))
+            .or(info.default_branch.map(|b| format!("refs/heads/{b}")))
+    };
+    let left = target
+        .and_then(|t| ctx.try_run(&["merge-base", "HEAD", &t]))
+        .map(|b| b.trim().to_string());
+    match left {
+        Some(b) if !on_default || ctx.rev("HEAD").as_deref() != Some(b.as_str()) => {
+            Ok(if ctx.is_ancestor(floor, &b)? { b } else { floor.to_string() })
+        }
+        _ => before(ctx, "HEAD", RECENT, floor),
+    }
+}
+
+/// Other local branches to reshape on: those that can change `from`, else those with commits that
+/// are not on this one. Not one that is checked out in another worktree.
+fn elsewhere(ctx: &RepoCtx, branch: &str, from: Option<&str>) -> Result<Vec<Elsewhere>, String> {
+    let (which, of) = from.map_or(("--no-merged", "HEAD"), |f| ("--contains", f));
+    let list = ctx.run(&[
+        "for-each-ref",
+        "--sort=-committerdate",
+        "--format=%(refname:lstrip=2)%1f%(worktreepath)",
+        which,
+        of,
+        "refs/heads",
+    ])?;
+    let mut found = Vec::new();
+    for name in list.lines().filter_map(|l| l.strip_suffix('\x1f')).filter(|n| *n != branch) {
+        let tip = format!("refs/heads/{name}");
+        let floor = floor(ctx, &tip)?;
+        let from = from.map(str::to_string).or_else(|| ctx.rev(&tip)).unwrap_or_default();
+        if from != floor && ctx.is_ancestor(&floor, &from)? {
+            let merged = ctx.is_ancestor(&tip, "HEAD")?;
+            found.push(Elsewhere { name: name.to_string(), merged });
+        }
+        if found.len() == BRANCHES {
+            break;
+        }
+    }
+    Ok(found)
+}
+
+/// The Reshape board for the checked-out branch: its commits since `from`, that one included (else
+/// its own), and `earlier` more before them. It goes back to the nearest merge at most; when that
+/// leaves out `from`, it says why and which branches can change it.
+pub fn load_plan(ctx: &RepoCtx, from: Option<&str>, earlier: usize) -> Result<Plan, String> {
     ensure_idle(ctx)?;
     let branch = current_branch(ctx)?;
-    let base = match base {
-        Some(b) => b.to_string(),
-        None => {
-            let info = branches::list(ctx)?;
-            if info.default_branch.as_deref() == Some(branch.as_str()) {
-                return Err(format!(
-                    "You are on {branch}. Select the oldest commit to change in History and use \"Reshape from here\"."
-                ));
-            }
-            let target = info
-                .default_remote_branch
-                .map(|b| format!("refs/remotes/{b}"))
-                .or(info.default_branch.map(|b| format!("refs/heads/{b}")))
-                .ok_or(
-                    "No default branch to compare with. Use \"Reshape from here\" on a commit.",
-                )?;
-            ctx.run(&["merge-base", "HEAD", &target])
-                .map_err(|_| format!("{branch} has no common history with {target}"))?
-                .trim()
-                .to_string()
+    let head = ctx.rev("HEAD").ok_or("There are no commits yet.")?;
+    let floor = floor(ctx, "HEAD")?;
+    let floor_is_merge = ctx.rev(&format!("{floor}^2")).is_some();
+    let from = match from {
+        Some(f) => Some(ctx.commit_of(f).ok_or_else(|| format!("{f} is not a commit."))?),
+        None => None,
+    };
+    let mut missing = None;
+    let start = match &from {
+        None => own_base(ctx, &branch, &floor)?,
+        Some(f) if !ctx.is_ancestor(f, "HEAD")? => {
+            missing = Some("otherBranch");
+            head
+        }
+        Some(f) if *f != floor && ctx.is_ancestor(&floor, f)? => before(ctx, f, 1, &floor)?,
+        Some(_) => {
+            missing = Some(if floor_is_merge { "merge" } else { "first" });
+            floor.clone()
         }
     };
-    let base = ctx.rev(&format!("{base}^{{commit}}"))
-        .ok_or("That is the first commit of the repository; it cannot be reshaped.")?;
-    if !ctx.is_ancestor(&base, "HEAD").unwrap_or(false) {
-        return Err(format!("The selected commit is not part of {branch}."));
-    }
+    let base = if earlier > 0 { before(ctx, &start, earlier, &floor)? } else { start };
     let range = format!("{base}..HEAD");
-    if !ctx.run(&["rev-list", "--merges", &range])?
-        .trim()
-        .is_empty()
-    {
-        return Err(
-            "These commits include merge commits. Reshaping across merges is not supported.".into(),
-        );
-    }
+    let local = ctx.run(&["rev-list", &range, "--not", "--remotes"])?;
+    let local: HashSet<&str> = local.lines().collect();
     let out = ctx.run(
         &[
             "log",
             "--reverse",
-            "--format=%H%x1f%an%x1f%at%x1f%B%x1e",
+            "--format=%H%x00%an%x00%at%x00%B%x00",
             &range,
         ],
     )?;
-    let commits: Vec<PlanCommit> = git::records(&out, '\x1e')
-        .filter_map(|rec| {
-            let f: Vec<&str> = rec.splitn(4, '\x1f').collect();
-            (f.len() == 4).then(|| {
-                let message = f[3].trim_end().to_string();
-                PlanCommit {
-                    hash: f[0].to_string(),
-                    subject: message.lines().next().unwrap_or("").to_string(),
-                    message,
-                    author: f[1].to_string(),
-                    time: f[2].parse().unwrap_or(0),
-                }
-            })
+    let commits: Vec<PlanCommit> = git::records::<4>(&out)
+        .map(|f| {
+            let message = f[3].trim_end().to_string();
+            PlanCommit {
+                hash: f[0].to_string(),
+                subject: message.lines().next().unwrap_or("").to_string(),
+                message,
+                author: f[1].to_string(),
+                time: f[2].parse().unwrap_or(0),
+            }
         })
         .collect();
-    if commits.is_empty() {
-        return Err(format!("{branch} has no commits of its own to reshape."));
-    }
     let base_subject = ctx.run(&["log", "-1", "--format=%s", &base])?
         .trim()
         .to_string();
+    let branches = if missing.is_some() || commits.is_empty() {
+        elsewhere(ctx, &branch, from.as_deref())?
+    } else {
+        Vec::new()
+    };
     Ok(Plan {
         branch,
+        stops: (base == floor).then_some(if floor_is_merge { "merge" } else { "first" }),
         base,
         base_subject,
+        pushed: commits.iter().map(|c| c.hash.clone()).filter(|h| !local.contains(h.as_str())).collect(),
         commits,
+        missing,
+        branches,
     })
 }
 
-/// A path for a shell command in `GIT_SEQUENCE_EDITOR`, with forward slashes, in single
-/// quotes; refuses paths that contain a quote.
+/// A path as one word for the shell git runs `GIT_SEQUENCE_EDITOR` and `exec` lines with: in single
+/// quotes, where nothing but a single quote means anything. A todo line cannot hold a line break.
 fn quote(path: &Path) -> Result<String, String> {
-    let s = path.to_string_lossy().replace('\\', "/");
-    if s.contains('\'') {
-        return Err(
-            "Reshape does not support a quote character in the repository path."
-                .into(),
-        );
+    let s = path.to_string_lossy();
+    if s.contains(['\n', '\r']) {
+        return Err("Reshape does not work in a folder with a line break in its name.".into());
     }
-    Ok(format!("'{s}'"))
+    let s = if cfg!(windows) { s.replace('\\', "/") } else { s.into_owned() };
+    Ok(format!("'{}'", s.replace('\'', r"'\''")))
 }
 
 /// Turn the steps into a rebase todo; message files are written into `dir`.
@@ -290,7 +372,7 @@ pub fn build_todo(steps: &[Step], dir: &Path) -> Result<String, String> {
             let path = dir.join(format!("msg-{files}.txt"));
             fs::write(&path, m).map_err(|e| e.to_string())?;
             lines.push(format!(
-                "exec git commit --amend --allow-empty --quiet --cleanup=strip -F {}",
+                "exec git commit --amend --allow-empty --quiet --cleanup=whitespace -F {}",
                 quote(&path)?
             ));
         }
@@ -569,6 +651,7 @@ pub fn state(ctx: &RepoCtx) -> Result<OperationState, String> {
 pub fn continue_op(ctx: &RepoCtx) -> Result<OperationState, String> {
     let _lane = ctx.write_lane();
     let kind = kind_in_progress(ctx)?;
+    let (message, noted) = own_message(&fs::read_to_string(git_path(ctx, "MERGE_MSG")?).unwrap_or_default());
     let args: &[&str] = match kind {
         "rebase" => {
             if let Some(p) = load_pending(ctx).filter(|p| p.split.is_some()) {
@@ -580,11 +663,13 @@ pub fn continue_op(ctx: &RepoCtx) -> Result<OperationState, String> {
                     ));
                 }
             }
-            &["rebase", "--continue"]
+            if noted { &["rebase", "--continue"] } else { &["-c", STRIP, "rebase", "--continue"] }
         }
-        "merge" => &["commit", "--no-edit"],
-        "cherry-pick" => &["cherry-pick", "--continue"],
-        "revert" => &["revert", "--continue"],
+        "merge" => AS_IT_IS,
+        // Git would take the lines with `#` out, and stop when nothing is left.
+        "cherry-pick" if message.lines().any(|l| l.starts_with('#')) => AS_IT_IS,
+        "cherry-pick" => &["-c", STRIP, "cherry-pick", "--continue"],
+        "revert" => &["-c", STRIP, "revert", "--continue"],
         _ => return state(ctx),
     };
     if !conflicted(ctx).is_empty() {
@@ -594,8 +679,24 @@ pub fn continue_op(ctx: &RepoCtx) -> Result<OperationState, String> {
         p.split = None;
         save_pending(ctx, &p)?;
     }
-    let result = ctx.run_env(args, &[("GIT_EDITOR", "true")]);
+    let env = [("GIT_EDITOR", "true")];
+    let result = if args == AS_IT_IS { ctx.run_with_input_env(args, message.as_bytes(), &env) } else { ctx.run_env(args, &env) };
     finish_step(ctx, result)
+}
+
+/// Commits with the message from stdin, every line of it.
+const AS_IT_IS: &[&str] = &["commit", "--cleanup=whitespace", "-F", "-"];
+/// For what was started by another program: its notes are comments in the message.
+const STRIP: &str = "commit.cleanup=strip";
+
+/// The message git keeps for a stopped operation without its notes about conflicts, and whether
+/// those are under a scissors line, as in everything started here.
+fn own_message(kept: &str) -> (String, bool) {
+    const SCISSORS: &str = "# ------------------------ >8 ------------------------";
+    let lines: Vec<&str> = kept.lines().collect();
+    let cut = lines.iter().position(|l| *l == SCISSORS);
+    let end = cut.or_else(|| lines.iter().rposition(|l| *l == "# Conflicts:")).unwrap_or(lines.len());
+    (lines[..end].join("\n"), cut.is_some())
 }
 
 /// Before aborting a rebase: untracked files that the branch's original tip has (a split commit's

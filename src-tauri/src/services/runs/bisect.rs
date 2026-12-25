@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::checks::{self, CommitCheck, Tell};
-use super::{NO_COMMAND, Session};
+use super::{Session, guard};
 use crate::core::git::CANCELLED;
 use crate::core::repo_ctx::RepoCtx;
 
@@ -115,10 +115,7 @@ pub fn step(ctx: &RepoCtx, marks: &Marks) -> Result<Step, String> {
 /// skips the commit, any other is bad (as for `git bisect run`). Both ends are checked first, since
 /// a wrong mark there leads to a wrong answer. Results are kept as for any check.
 pub fn run(ctx: &RepoCtx, marks: &Marks, command: &str, tell: Tell) -> Result<Step, String> {
-    let command = command.trim();
-    if command.is_empty() {
-        return Err(NO_COMMAND.into());
-    }
+    let command = guard::allowed(command)?;
     let mut at = step(ctx, marks)?;
     let session = Session::open(ctx)?;
     let check = |hash: &str| -> Result<CommitCheck, String> {

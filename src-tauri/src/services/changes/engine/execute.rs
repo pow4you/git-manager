@@ -26,6 +26,7 @@ use super::{message_of, messages};
 use crate::core::repo_state::{current_branch, ensure_idle};
 use crate::core::telling::{Step, Told};
 use crate::services::rewrite::in_memory::{Dates, commit_tree, copy_onto, merge_onto, reparent};
+use crate::services::changes::literal;
 use crate::services::changes::reading::{EMPTY_TREE, Status};
 use crate::services::undo::{self, RefChange, Rewrite};
 use crate::services::queue;
@@ -407,8 +408,8 @@ fn drafts(
             stage(ctx, ch, sel, &done, &env)?;
             done.extend(sel.atoms.iter().copied());
             let tree = ctx.run_env(&["write-tree"], &env)?.trim().to_string();
-            // What `git commit --cleanup=strip` does to the message.
-            let message = ctx.run_with_input(&["stripspace", "--strip-comments"], c.message.trim().as_bytes())?;
+            // What `git commit --cleanup=whitespace` does to the message.
+            let message = ctx.run_with_input(&["stripspace"], c.message.trim().as_bytes())?;
             let mut args = vec!["commit-tree", tree.as_str()];
             if let Some(p) = &parent {
                 args.extend(["-p", p.as_str()]);
@@ -555,7 +556,7 @@ fn commit_here(
                 Some(d) => vec![("GIT_AUTHOR_DATE", d), ("GIT_COMMITTER_DATE", d)],
                 None => Vec::new(),
             };
-            ctx.run_with_input_env(&["commit", "-q", "--cleanup=strip", "-F", "-"], c.message.trim().as_bytes(), &env)
+            ctx.run_with_input_env(&["commit", "-q", "--cleanup=whitespace", "-F", "-"], c.message.trim().as_bytes(), &env)
         })();
         match result {
             Ok(_) => {
@@ -1055,7 +1056,8 @@ fn follow_index(ctx: &RepoCtx, from: &str, to: &str) -> Result<(), String> {
 /// put back from the last draft (every committed change).
 fn switch_with(ctx: &RepoCtx, d: &Drafted, target: &str) -> Result<(), String> {
     let (added, other): (Vec<&Touched>, Vec<&Touched>) = d.files.iter().partition(|f| f.added);
-    let every: Vec<&str> = other.iter().chain(&added).map(|f| f.path.as_str()).collect();
+    let every: Vec<String> = other.iter().chain(&added).map(|f| literal(&f.path)).collect();
+    let every: Vec<&str> = every.iter().map(String::as_str).collect();
     if d.staged {
         // Unstaged edits in these files are not part of the plan and would be lost.
         let mut args = vec!["-c", "core.quotepath=off", "diff", "--name-only", "--no-renames", "--"];
@@ -1072,11 +1074,12 @@ fn switch_with(ctx: &RepoCtx, d: &Drafted, target: &str) -> Result<(), String> {
     let result = (|| {
         if !other.is_empty() {
             let mut args = vec!["restore", "--source=HEAD", "--staged", "--worktree", "--"];
-            args.extend(other.iter().map(|f| f.path.as_str()));
+            // `every` starts with these.
+            args.extend(&every[..other.len()]);
             ctx.run(&args)?;
         }
         for f in &added {
-            ctx.run(&["rm", "--cached", "-q", "--ignore-unmatch", "--", &f.path])?;
+            ctx.run(&["rm", "--cached", "-q", "--ignore-unmatch", "--", &literal(&f.path)])?;
             let _ = std::fs::remove_file(ctx.path().join(&f.path));
         }
         ctx.run(&["switch", "-q", target]).map(|_| ())

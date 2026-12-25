@@ -32,7 +32,7 @@ const a = provideAbsorb(props.request);
       <ol class="!flex-initial min-h-[10rem] list-none m-0 p-0 border border-border rounded-8 overflow-y-auto">
         <AbsorbPlace />
         <AbsorbPlace v-for="c in a.commits" :key="c.hash" :commit="c" />
-        <li v-if="a.plan.stopped" class="stopped flex items-baseline gap-8 min-w-0 py-5 px-8 border-t border-dashed border-border text-12 text-muted">
+        <li v-if="a.plan.stopped" class="stopped flex items-baseline gap-8 min-w-0 py-5 px-8 border-0 border-t border-dashed border-border text-12 text-muted">
           <span class="font-mono">{{ shortSha(a.plan.stopped.at.hash) }}</span>
           <span class="flex-1 min-w-0 truncate" :title="a.plan.stopped.at.subject">{{ a.plan.stopped.at.subject }}</span>
           <span>{{ t(`dialogs.absorb.stops.${a.plan.stopped.why}`, { author: a.plan.stopped.at.author }) }}</span>

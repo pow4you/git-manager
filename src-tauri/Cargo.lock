@@ -1414,6 +1414,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
+ "toml",
  "tree-sitter",
  "tree-sitter-css",
  "tree-sitter-javascript",

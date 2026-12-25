@@ -9,16 +9,17 @@ use super::waited_for;
 use crate::services::rewrite::radar::Radar;
 use crate::services::rewrite::{commits, merge, patches, precheck, radar, receipt, recordings, redate, reshape, resplit, restore_version};
 
-/// The commits of the checked-out branch since `base`, for the Reshape (interactive rebase)
-/// board.
+/// The commits of the checked-out branch for the Reshape (interactive rebase) board: since the
+/// commit `from`, else its own, and `earlier` more before them.
 #[tauri::command]
 pub async fn reshape_load(
     services: State<'_, AppServices>,
     repo: String,
-    base: Option<String>,
+    from: Option<String>,
+    earlier: Option<usize>,
 ) -> Result<reshape::Plan, String> {
     let ctx = services.repo(repo);
-    blocking(move || reshape::load_plan(&ctx, base.as_deref())).await
+    blocking(move || reshape::load_plan(&ctx, from.as_deref(), earlier.unwrap_or(0))).await
 }
 
 /// Rewrite the branch as the Reshape board says: reorder, squash, reword or drop commits.
@@ -534,7 +535,8 @@ mod tests {
             log.lines().map(String::from).collect()
         };
 
-        let plan = invoke(&app, "reshape_load", json!({ "repo": repo, "base": base })).unwrap();
+        let plan = invoke(&app, "reshape_load", json!({ "repo": repo, "from": hashes()[0] })).unwrap();
+        assert_eq!(plan["base"], json!(base));
         assert_eq!(plan["commits"].as_array().unwrap().len(), 2, "{plan}");
         let steps: Vec<Value> = hashes()
             .iter()

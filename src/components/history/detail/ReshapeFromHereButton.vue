@@ -18,7 +18,7 @@ const disabled = computed(
 </script>
 
 <template>
-  <Button :disabled="disabled" :title="t('history.detail.reshapeTitle')" @click="rewrite.reshape(`${commit.hash}^`)">
+  <Button :disabled="disabled" :title="t('history.detail.reshapeTitle')" @click="rewrite.reshape(commit.hash)">
     <ShuffleIcon :size="14" aria-hidden="true" />
     {{ t("history.detail.reshapeFromHere") }}
   </Button>

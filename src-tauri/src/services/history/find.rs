@@ -126,13 +126,13 @@ pub struct CommitHit {
 }
 
 /// The `git log` format [`parse_hits`] reads.
-const HIT_FORMAT: &str = "--format=%H%x1f%s%x1f%an%x1f%ct";
+const HIT_FORMAT: &str = "--format=%H%x00%s%x00%an%x00%ct";
 
 /// Parse `git log` output in [`HIT_FORMAT`].
 fn parse_hits(out: &str) -> Vec<CommitHit> {
     out.lines()
         .filter_map(|line| {
-            let f: Vec<&str> = line.split('\x1f').collect();
+            let f: Vec<&str> = line.split('\0').collect();
             (f.len() >= 4).then(|| CommitHit {
                 hash: f[0].to_string(),
                 subject: f[1].to_string(),
@@ -227,7 +227,8 @@ pub fn graph_search(
 ) -> GraphSearch {
     let mut paths = Vec::new();
     let mut words = Vec::new();
-    for word in query.split_whitespace() {
+    // Only at plain spaces: any other kind is something to look for.
+    for word in query.split(' ').filter(|w| !w.is_empty()) {
         match word.strip_prefix("path:") {
             Some(p) if !p.is_empty() => paths.push(p.to_string()),
             Some(_) => {}

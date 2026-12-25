@@ -113,16 +113,12 @@ pub fn load(ctx: &RepoCtx, branch: &str, base: Option<&str>) -> Result<Source, S
         &[
             "log",
             "--reverse",
-            "--format=%H%x1f%P%x1f%an%x1f%at%x1f%B%x1e",
+            "--format=%H%x00%P%x00%an%x00%at%x00%B%x00",
             &format!("{fork}..{tip}"),
         ],
     )?;
     let mut commits = Vec::new();
-    for rec in git::records(&out, '\x1e') {
-        let f: Vec<&str> = rec.splitn(5, '\x1f').collect();
-        if f.len() < 5 {
-            continue;
-        }
+    for f in git::records::<5>(&out) {
         if f[1].split_whitespace().count() > 1 {
             return Err(format!(
                 "{branch} contains merge commits since it left {base_ref}; resplit only works on a straight line of commits."

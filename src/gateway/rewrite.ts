@@ -16,7 +16,16 @@ export interface Plan {
   branch: string;
   base: string;
   baseSubject: string;
+  /** Oldest first. */
   commits: PlanCommit[];
+  /** The hashes of those that are on a remote. */
+  pushed: string[];
+  /** Why there are no earlier commits to show. */
+  stops: "merge" | "first" | null;
+  /** Why the commit asked for is not here. */
+  missing: "merge" | "first" | "otherBranch" | null;
+  /** Where to go instead, when it is not here or there is nothing to change. */
+  branches: { name: string; merged: boolean }[];
 }
 
 export type StepAction = "pick" | "reword" | "squash" | "split" | "drop";
@@ -223,7 +232,8 @@ export interface CommitContext {
 }
 
 export const rewriteApi = {
-  reshapeLoad: (repo: string, base: string | null) => invoke<Plan>("reshape_load", { repo, base }),
+  /** Since the commit `from` (null: the branch's own), and `earlier` more before them. */
+  reshapeLoad: (repo: string, from: string | null, earlier = 0) => invoke<Plan>("reshape_load", { repo, from, earlier }),
   reshapeApply: (repo: string, branch: string, base: string, steps: Step[], label: string) =>
     invoke<OperationState>("reshape_apply", { repo, branch, base, steps, label }),
   operationState: (repo: string, since?: Since) => invoke<Answer<OperationState>>("operation_state", { repo, since }),

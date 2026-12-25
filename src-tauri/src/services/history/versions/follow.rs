@@ -18,7 +18,6 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use super::table::{Did, Link};
 use super::{Known, table};
-use crate::core::git;
 use crate::core::lanes::git_dirs;
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::now;
@@ -241,11 +240,11 @@ fn read(ctx: &RepoCtx, hashes: &[String]) -> Result<Vec<Commit>, String> {
     if hashes.is_empty() {
         return Ok(Vec::new());
     }
-    let args = ["log", "--no-walk=unsorted", "--stdin", "--format=%H%x1f%P%x1f%ae %at%x1f%s%x1e"];
+    let args = ["log", "--no-walk=unsorted", "--stdin", "--format=%H%x00%P%x00%ae %at%x00%s"];
     let out = ctx.run_with_input(&args, (hashes.join("\n") + "\n").as_bytes())?;
-    Ok(git::records(&out, '\x1e')
+    Ok(out.lines()
         .filter_map(|r| {
-            let mut f = r.trim_start().splitn(4, '\x1f');
+            let mut f = r.splitn(4, '\0');
             let (hash, parents) = (f.next()?.to_string(), f.next()?);
             let parent = (!parents.is_empty() && !parents.contains(' ')).then(|| parents.to_string());
             Some(Commit { hash, parent, author: f.next()?.to_string(), subject: f.next()?.to_string() })

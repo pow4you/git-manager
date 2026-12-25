@@ -7,6 +7,7 @@ import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { typedText } from "../shared/typedText";
 import { newest } from "@/newest";
 import { errorText } from "@/format";
+import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
@@ -19,17 +20,25 @@ export interface ReshapeRow extends PlanCommit {
   touched: boolean;
 }
 
-export const ACTIONS: StepAction[] = ["pick", "reword", "squash", "split", "drop"];
+/** How many more commits Show earlier commits brings. */
+const EARLIER = 5;
+
+/** What stays of a board that was closed: its oldest commit and its rows. */
+interface Left {
+  from: string;
+  rows: Pick<ReshapeRow, "hash" | "action" | "draft" | "touched">[];
+}
 
 /**
- * Reshape a branch: an interactive rebase as a list of its commits, oldest first, each kept,
- * reworded, squashed into the previous one, split or dropped, in any order. `preset` comes from
+ * Reshape a branch: an interactive rebase as a list of its commits, each kept, reworded, squashed
+ * into the previous one, split or dropped, in any order. `rows` are oldest first, like the rebase;
+ * the board shows them the other way round, like History. `preset` comes from
  * the commit menu's shortcuts (Reword, Squash into previous, Drop) or from dragging a commit in
  * the graph (a new order, oldest first).
  */
 function create(request: DialogRequest<"reshape">) {
   const repoPath = useRepositoriesVM().current?.path ?? "";
-  const { base, preset } = request;
+  const { from, preset } = request;
   const dialogs = useDialogsStore();
   const close = () => dialogs.close(request);
 
@@ -46,38 +55,48 @@ function create(request: DialogRequest<"reshape">) {
 
   // A message belongs to its place on the board (a squash, a new order), so the board is kept
   // with it. Another shortcut opens another board.
-  const kept = typedText<Pick<ReshapeRow, "hash" | "action" | "draft" | "touched">[]>(
+  const kept = typedText<Left>(
     "reshape",
     repoPath,
     useBranchesVM().branchInfo?.head ?? null,
-    base,
+    from,
     preset && JSON.stringify(preset),
   );
   kept.follow(() =>
-    rows.value.some((r) => r.touched && r.draft.trim() !== r.message.trim())
-      ? rows.value.map(({ hash, action, draft, touched }) => ({ hash, action, draft, touched }))
+    rows.value.some(isEdited)
+      ? {
+          from: plan.value?.commits[0]?.hash ?? "",
+          rows: rows.value.map(({ hash, action, draft, touched }) => ({ hash, action, draft, touched })),
+        }
       : null,
   );
 
+  const asRow = (c: PlanCommit): ReshapeRow => ({
+    ...c,
+    action: (c.hash === preset?.hash && preset.action) || "pick",
+    draft: c.message,
+    touched: false,
+  });
+
   /** The commits as they are, with what the shortcut asked for. */
   function fresh(p: Plan): ReshapeRow[] {
-    const list = p.commits.map((c): ReshapeRow => ({
-      ...c,
-      action: (c.hash === preset?.hash && preset.action) || "pick",
-      draft: c.message,
-      touched: false,
-    }));
+    const list = p.commits.map(asRow);
     const order = preset?.order;
     if (!order) return list;
     const at = (h: string) => (order.includes(h) ? order.indexOf(h) : order.length);
     return list.sort((a, b) => at(a.hash) - at(b.hash));
   }
 
-  /** The board as it was left; null when the branch has other commits now. */
-  function asLeft(p: Plan): ReshapeRow[] | null {
-    const byHash = new Map(p.commits.map((c) => [c.hash, c]));
-    if (kept.saved?.length !== byHash.size || !kept.saved.every((r) => byHash.has(r.hash))) return null;
-    return kept.saved.map((r) => ({ ...byHash.get(r.hash)!, ...r }));
+  /** The board as it was left, with the earlier commits it showed; null when the branch has other
+   * commits now. */
+  async function asLeft(p: Plan): Promise<{ plan: Plan; rows: ReshapeRow[] } | null> {
+    const saved = kept.saved;
+    if (!saved?.rows) return null;
+    const same = saved.from === p.commits[0]?.hash ? p : await useRewriteVM().loadReshape(repoPath, saved.from).catch(() => null);
+    if (!same) return null;
+    const byHash = new Map(same.commits.map((c) => [c.hash, c]));
+    if (saved.rows.length !== byHash.size || !saved.rows.every((r) => byHash.has(r.hash))) return null;
+    return { plan: same, rows: saved.rows.map((r) => ({ ...byHash.get(r.hash)!, ...r })) };
   }
 
   function startOver() {
@@ -87,17 +106,48 @@ function create(request: DialogRequest<"reshape">) {
 
   onMounted(async () => {
     try {
-      const p = await useRewriteVM().loadReshape(repoPath, base);
-      plan.value = p;
-      const left = asLeft(p);
+      const p = await useRewriteVM().loadReshape(repoPath, from);
+      const left = await asLeft(p);
+      plan.value = left?.plan ?? p;
       kept.restored.value = !!left;
-      rows.value = left ?? fresh(p);
+      rows.value = left?.rows ?? fresh(p);
     } catch (e) {
       error.value = errorText(e);
     } finally {
       loading.value = false;
     }
   });
+
+  const fetching = ref(false);
+  /** Adds the commits before the board's oldest one; what was done to the others stays. */
+  async function showEarlier() {
+    const p = plan.value;
+    if (!p || fetching.value) return;
+    fetching.value = true;
+    error.value = null;
+    try {
+      const more = await useRewriteVM().loadReshape(repoPath, p.commits[0]?.hash ?? from, EARLIER);
+      const known = new Set(p.commits.map((c) => c.hash));
+      rows.value = [...more.commits.filter((c) => !known.has(c.hash)).map(asRow), ...rows.value];
+      plan.value = { ...more, missing: p.missing, branches: p.branches };
+    } catch (e) {
+      error.value = errorText(e);
+    } finally {
+      fetching.value = false;
+    }
+  }
+
+  /** Switches to another branch and opens the board there. */
+  function goTo(branch: string) {
+    close();
+    void useRewriteVM().reshapeOn(branch, from);
+  }
+
+  /** The commit of "Reshape from here", when it is on the board; null for the branch, or for one
+   * thing done to a commit (a preset). */
+  const start = computed(() => (preset ? null : (rows.value.find((r) => r.hash === from) ?? null)));
+
+  const isPushed = (r: ReshapeRow) => !!plan.value?.pushed.includes(r.hash);
 
   /** Index of the commit each row would be squashed into, or null. */
   function leaderOf(i: number): number | null {
@@ -120,6 +170,12 @@ function create(request: DialogRequest<"reshape">) {
       out.push(rows.value[j]);
     }
     return out;
+  }
+
+  /** The commit that row i goes into, or would. */
+  function into(i: number): ReshapeRow | null {
+    const lead = leaderOf(i);
+    return lead === null ? null : rows.value[lead];
   }
 
   const problems = computed(() => {
@@ -153,13 +209,18 @@ function create(request: DialogRequest<"reshape">) {
   );
 
   const reordered = computed(() => rows.value.some((r, i) => r.hash !== plan.value?.commits[i]?.hash));
-  const isEdited = (r: ReshapeRow) => r.touched && r.draft.trim() !== r.message.trim();
+  /** Its message was changed and is open: closed again (the pencil pressed twice), it does not count. */
+  function isEdited(r: ReshapeRow): boolean {
+    return r.touched && r.draft.trim() !== r.message.trim() && showsMessage(rows.value.indexOf(r));
+  }
   const edited = computed(() => rows.value.some(isEdited));
-  const changed = computed(() => reordered.value || rows.value.some((r) => r.action !== "pick") || edited.value);
+  /** What happens to a commit: opened to reword and left as it was, nothing. */
+  const actionOf = (r: ReshapeRow): StepAction => (r.action === "reword" && !isEdited(r) ? "pick" : r.action);
+  const changed = computed(() => reordered.value || rows.value.some((r) => actionOf(r) !== "pick") || edited.value);
 
   const summary = computed(() => {
     const parts: string[] = [];
-    const count = (a: StepAction) => rows.value.filter((r) => r.action === a).length;
+    const count = (a: StepAction) => rows.value.filter((r) => actionOf(r) === a).length;
     if (reordered.value) parts.push(t("dialogs.reshape.summary.reordered"));
     if (count("reword")) parts.push(t("dialogs.reshape.summary.reworded", { n: count("reword") }));
     if (count("squash")) parts.push(t("dialogs.reshape.summary.squashed", { n: count("squash") }));
@@ -186,10 +247,10 @@ function create(request: DialogRequest<"reshape">) {
   function steps(): Step[] {
     return rows.value.map((r, i) => {
       let message: string | null = null;
-      if ((r.action === "pick" || r.action === "reword") && (showsMessage(i) || r.touched)) {
+      if (showsMessage(i)) {
         if (r.draft.trim() !== r.message.trim() || squashedInto(i).length) message = r.draft;
       }
-      return { hash: r.hash, action: r.action, message };
+      return { hash: r.hash, action: actionOf(r), message };
     });
   }
 
@@ -205,7 +266,7 @@ function create(request: DialogRequest<"reshape">) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   watch(
     // An edited message rewrites its commit too.
-    () => [plan.value?.base, rows.value.map((r) => r.action + r.hash + (isEdited(r) ? "*" : "")).join()],
+    () => [plan.value?.base, rows.value.map((r) => actionOf(r) + r.hash + (isEdited(r) ? "*" : "")).join()],
     () => {
       clearTimeout(timer);
       const base = plan.value?.base;
@@ -234,10 +295,13 @@ function create(request: DialogRequest<"reshape">) {
 
   const canApply = computed(() => !busy.value && !checking.value && !!plan.value && changed.value && problems.value.length === 0);
 
-  async function apply() {
+  /** Uncommitted changes would stop it: they are asked about here, once there is something to apply. */
+  const apply = () => useSyncVM().withCleanTree(t("operations.what.reshaping"), applyNow);
+
+  async function applyNow() {
     const p = plan.value;
-    if (!p) return;
-    await run(async () => {
+    if (!p) return false;
+    return run(async () => {
       const { branch, base: onto } = p;
       const state = await useRewriteVM().applyReshape(repoPath, branch, onto, steps(), t("dialogs.reshape.undoLabel", { branch }));
       kept.used();
@@ -257,6 +321,12 @@ function create(request: DialogRequest<"reshape">) {
     summary,
     canApply,
     showsMessage,
+    fetching,
+    showEarlier,
+    goTo,
+    isPushed,
+    start,
+    into,
     move,
     moveHash,
     apply,

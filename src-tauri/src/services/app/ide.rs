@@ -524,14 +524,9 @@ pub fn project_of(path: &Path) -> &Path {
 /// Start an IDE without a console window, its output discarded.
 fn spawn(program: &str, args: &[String]) -> Result<std::process::Child, String> {
     log::info!("starting {program} {}", crate::core::redact::secrets(&args.join(" ")));
-    let lower = program.to_lowercase();
-    let mut cmd = if cfg!(windows) && (lower.ends_with(".cmd") || lower.ends_with(".bat")) {
-        let mut c = Command::new("cmd");
-        c.arg("/C").arg(program);
-        c
-    } else {
-        Command::new(program)
-    };
+    // Also a `.cmd` or `.bat` launcher: the standard library then quotes each argument for cmd, so
+    // that `&` or `%` in a file's name stays part of the name. Through `cmd /C` it would not be.
+    let mut cmd = Command::new(program);
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -719,6 +714,25 @@ mod tests {
         assert_eq!(project_of(&repo.join("src").join("a.ts")), repo);
         assert_eq!(project_of(&linked.join("a.ts")), linked);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Launchers such as VS Code's are batch files, which cmd reads.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_name_is_no_command_for_a_batch_launcher() {
+        let dir = std::env::temp_dir().join(format!("gm-ide-cmd-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (launcher, made) = (dir.join("code.cmd"), dir.join("PWNED"));
+        std::fs::write(&launcher, "@exit /b 0\r\n").unwrap();
+        for name in ["a&type nul>PWNED", "a\"&type nul>PWNED", "a|type nul>PWNED", "%CD%&type nul>PWNED"] {
+            let arg = name.replace("PWNED", &made.to_string_lossy());
+            // Refusing to start is fine too.
+            if let Ok(mut child) = spawn(&launcher.to_string_lossy(), &[arg]) {
+                child.wait().unwrap();
+            }
+            assert!(!made.exists(), "{name}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -8,6 +8,7 @@ import { useDialogsStore } from "@/stores/dialogs";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useRunsVM } from "@/viewmodels/runs";
 import { useStacksVM } from "@/viewmodels/stacks";
+import { commandGuard } from "../shared/commandGuard";
 import { dialogTask } from "../shared/dialogContext";
 import { formCheck } from "../shared/formCheck";
 
@@ -56,8 +57,9 @@ export function useCheckStack(request: DialogRequest<"checkStack">) {
     const count = (state: string) => commits.value.filter((c) => stateOf(c.hash) === state).length;
     return t("dialogs.checkStack.summary", { passed: count("passed"), failed: count("failed"), untested: commits.value.length - count("passed") - count("failed") });
   });
+  const guard = commandGuard(repo, command, () => request.branch, task);
   const canRun = computed(() => !busy.value && commits.value.length > 0);
-  const form = formCheck((asked) => ({ command: asked && !command.value.trim() && t("common.needed") }));
+  const form = formCheck((asked) => ({ command: guard.refused.value || (asked && !command.value.trim() && t("common.needed")) }));
 
   function heard(e: CheckEvent) {
     if (e.type === "started") {
@@ -72,7 +74,8 @@ export function useCheckStack(request: DialogRequest<"checkStack">) {
   }
 
   async function run() {
-    if (!canRun.value || !form.passes()) return;
+    await guard.look();
+    if (!canRun.value || !form.passes() || !(await guard.agreed())) return;
     running.value = true;
     stopped.value = false;
     picked.value = null;
@@ -104,5 +107,5 @@ export function useCheckStack(request: DialogRequest<"checkStack">) {
     if (running.value) stop();
   });
 
-  return reactive({ wrong: form.wrong, command, atOnce, again, commits, loading, running, stopped, busy, error, looking, lookingAt, text, summary, canRun, stateOf, run, stop, pick, close });
+  return reactive({ wrong: form.wrong, guard: guard.shown, command, atOnce, again, commits, loading, running, stopped, busy, error, looking, lookingAt, text, summary, canRun, stateOf, run, stop, pick, close });
 }

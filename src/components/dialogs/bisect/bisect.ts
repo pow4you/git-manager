@@ -10,6 +10,7 @@ import { useHistoryVM } from "@/viewmodels/history";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useRunsVM } from "@/viewmodels/runs";
 import { useStacksVM } from "@/viewmodels/stacks";
+import { commandGuard } from "../shared/commandGuard";
 import { dialogTask } from "../shared/dialogContext";
 import { formCheck } from "../shared/formCheck";
 
@@ -70,12 +71,14 @@ export function useBisect(request: DialogRequest<"bisect">) {
 
   /** Starts the search the chosen way. */
   async function begin() {
+    await guard.look();
     if (!canBegin.value || !form.passes()) return;
     if (by.value === "hand") {
       earlier.value = [];
       await ask(start());
       return;
     }
+    if (!(await guard.agreed())) return;
     running.value = true;
     stopped.value = false;
     tried.value = [];
@@ -121,11 +124,12 @@ export function useBisect(request: DialogRequest<"bisect">) {
       if (step.value?.next) await useAppVM().openFolder(await runs.bisectFiles(repo, step.value.next.hash));
     });
 
+  const guard = commandGuard(repo, command, () => bad.value.trim() || "HEAD", task);
   const canBegin = computed(() => !busy.value);
   const form = formCheck((asked) => ({
     good: asked && !good.value.trim() && t("common.needed"),
     bad: asked && !bad.value.trim() && t("common.needed"),
-    command: asked && by.value === "command" && !command.value.trim() && t("common.needed"),
+    command: by.value === "command" && (guard.refused.value || (asked && !command.value.trim() && t("common.needed"))),
   }));
   const status = computed(() => {
     const last = tried.value[tried.value.length - 1];
@@ -141,5 +145,5 @@ export function useBisect(request: DialogRequest<"bisect">) {
   });
 
   return reactive({
-    wrong: form.wrong, good, bad, by, command, step, earlier, output, running, stopped, busy, error, canBegin, status, begin, mark, back, startOver, openFiles, stop, close });
+    wrong: form.wrong, guard: guard.shown, good, bad, by, command, step, earlier, output, running, stopped, busy, error, canBegin, status, begin, mark, back, startOver, openFiles, stop, close });
 }

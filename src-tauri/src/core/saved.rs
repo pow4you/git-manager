@@ -222,10 +222,8 @@ impl<T: Serialize + DeserializeOwned + Send + 'static> Read<T> {
                 return Ok(0);
             }
             if before.is_none() {
-                for table in ["saved_answer", "graph_walk"] {
-                    let sql = format!("DELETE FROM {table} WHERE at < ?1");
-                    tx.execute(&sql, [at - KEPT_FOR])?;
-                }
+                tx.execute("DELETE FROM saved_answer WHERE at < ?1", [at - KEPT_FOR])?;
+                tx.execute("DELETE FROM graph_walk WHERE at < ?1", [at - KEPT_FOR])?;
             }
             tx.execute(
                 "INSERT OR REPLACE INTO saved_answer (repo, domain, version, basis, answer, at)

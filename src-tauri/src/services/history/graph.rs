@@ -510,7 +510,7 @@ fn fold(commits: &[Commit], folded: &HashSet<String>) -> HashMap<usize, Vec<usiz
 fn stash_commits(out: &str) -> Vec<(Commit, String)> {
     out.lines()
         .filter_map(|line| {
-            let f: Vec<&str> = line.split('\x1f').collect();
+            let f: Vec<&str> = line.split('\0').collect();
             if f.len() < 5 {
                 return None;
             }
@@ -593,8 +593,8 @@ fn insert_above(
     waiting
 }
 
-/// The `git log` format of a walk: one record per commit, fields split by `\x1f`.
-const LOG_FORMAT: &str = "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1f%b%x1e";
+/// The `git log` format of a walk (see [`git::records`]).
+const LOG_FORMAT: &str = "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00%b%x00";
 
 /// One repository's history walk, kept between requests (M24 step 2): the next page asks git
 /// only for the commits after the loaded ones, and a refresh that moved no ref asks git for no
@@ -848,7 +848,7 @@ fn snapshot(ctx: &RepoCtx, same: Option<Snapshot>) -> Snapshot {
         let dirty = s.spawn(|| is_dirty(ctx));
         let stashes = s.spawn(|| {
             ctx.try_run(
-                &["stash", "list", "--format=%H%x1f%P%x1f%ct%x1f%gd%x1f%gs"],
+                &["stash", "list", "--format=%H%x00%P%x00%ct%x00%gd%x00%gs"],
             )
             .unwrap_or_default()
         });
@@ -961,19 +961,16 @@ fn fetch(ctx: &RepoCtx, walk: &mut Walk, count: usize) -> Result<(), String> {
     input.push('\n');
     let out = ctx.run_with_input(&args, input.as_bytes())?;
     let before = walk.commits.len();
-    walk.commits.extend(git::records(&out, '\x1e').filter_map(|rec| {
-        let f: Vec<&str> = rec.splitn(7, '\x1f').collect();
-        (f.len() == 7).then(|| Commit {
-            hash: f[0].to_string(),
-            parents: f[1].split_whitespace().map(str::to_string).collect(),
-            author: f[2].to_string(),
-            email: f[3].to_string(),
-            time: f[4].parse().unwrap_or(0),
-            subject: f[5].trim_end().to_string(),
-            has_body: !f[6].trim().is_empty(),
-            stash: None,
-            worktree: None,
-        })
+    walk.commits.extend(git::records::<7>(&out).map(|f| Commit {
+        hash: f[0].to_string(),
+        parents: f[1].split_whitespace().map(str::to_string).collect(),
+        author: f[2].to_string(),
+        email: f[3].to_string(),
+        time: f[4].parse().unwrap_or(0),
+        subject: f[5].trim_end().to_string(),
+        has_body: !f[6].trim().is_empty(),
+        stash: None,
+        worktree: None,
     }));
     if walk.commits.len() - before < count {
         walk.done = true;
@@ -1423,11 +1420,11 @@ pub fn detail(ctx: &RepoCtx, hash: &str) -> Result<CommitDetail, String> {
         &[
             "show",
             "-s",
-            "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ct%x1f%B",
+            "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%cn%x00%ct%x00%B",
             hash,
         ],
     )?;
-    let f: Vec<&str> = out.splitn(8, '\x1f').collect();
+    let f: Vec<&str> = out.splitn(8, '\0').collect();
     if f.len() < 8 {
         return Err(format!("Unexpected output for commit {hash}"));
     }

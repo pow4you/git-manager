@@ -158,14 +158,14 @@ fn own_commits(ctx: &RepoCtx, branch: &str) -> Result<Vec<Commit>, String> {
             .collect()
     };
     let count = MAX_COMMITS.to_string();
-    let format = "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1e";
+    let format = "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s";
     let mut args = vec!["log", "--first-parent", format, "-n", &count, "HEAD"];
     args.extend(not.iter().map(String::as_str));
     args.push("--");
     let out = ctx.run(&args)?;
-    Ok(git::records(&out, '\x1e')
+    Ok(out.lines()
         .filter_map(|r| {
-            let f: Vec<&str> = r.splitn(6, '\x1f').collect();
+            let f: Vec<&str> = r.splitn(6, '\0').collect();
             let [hash, parents, author, email, time, subject] = f[..] else { return None };
             let parents: Vec<String> = parents.split_whitespace().map(str::to_string).collect();
             Some(Commit {

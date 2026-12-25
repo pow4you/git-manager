@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use rusqlite::{OptionalExtension, Row};
 use serde::Serialize;
 
-use super::{MOST_AT_ONCE, NO_COMMAND, Session, execute, run_in};
+use super::{MOST_AT_ONCE, Session, execute, guard, run_in};
 use crate::core::git::CANCELLED;
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::now;
@@ -144,7 +144,12 @@ impl Fingerprint {
     }
 }
 
-const COLUMNS: &str = "commit_hash, passed, command, code, seconds, at";
+/// Whole statements, so that nothing is ever put into one but through a `?`. The first six columns
+/// are the ones [`from_row`] reads.
+const ONE: &str = "SELECT commit_hash, passed, command, code, seconds, at, output FROM commit_check
+    WHERE repo = ?1 AND commit_hash = ?2 AND command = ?3 AND locks = ?4 AND tools = ?5";
+const ALL: &str = "SELECT commit_hash, passed, command, code, seconds, at, tools FROM commit_check
+    WHERE repo = ?1 ORDER BY at, rowid";
 
 fn from_row(r: &Row) -> rusqlite::Result<CommitCheck> {
     Ok(CommitCheck {
@@ -163,11 +168,7 @@ fn from_row(r: &Row) -> rusqlite::Result<CommitCheck> {
 fn kept(ctx: &RepoCtx, repo: &str, commit: &str, command: &str, now: &Fingerprint) -> Option<CommitCheck> {
     ctx.cache()
         .read(|c| {
-            let sql = format!(
-                "SELECT {COLUMNS}, output FROM commit_check
-                 WHERE repo = ?1 AND commit_hash = ?2 AND command = ?3 AND locks = ?4 AND tools = ?5"
-            );
-            let found = c.query_row(&sql, (repo, commit, command, &now.locks, &now.tools), |r| {
+            let found = c.query_row(ONE, (repo, commit, command, &now.locks, &now.tools), |r| {
                 Ok(CommitCheck { output: r.get(6)?, ..from_row(r)? })
             });
             Ok(found.optional()?)
@@ -206,7 +207,7 @@ fn newest(ctx: &RepoCtx) -> HashMap<String, (CommitCheck, String)> {
     ctx.cache()
         .read(|c| {
             // Later rows replace earlier ones of the same commit.
-            let mut q = c.prepare(&format!("SELECT {COLUMNS}, tools FROM commit_check WHERE repo = ?1 ORDER BY at, rowid"))?;
+            let mut q = c.prepare(ALL)?;
             let rows = q.query_map([&repo], |r| Ok((from_row(r)?, r.get(6)?)))?;
             let mut out = HashMap::new();
             for row in rows {
@@ -284,10 +285,7 @@ pub fn check(
     at_once: usize,
     tell: Tell,
 ) -> Result<Vec<CommitCheck>, String> {
-    let command = command.trim();
-    if command.is_empty() {
-        return Err(NO_COMMAND.into());
-    }
+    let command = guard::allowed(command)?;
     let session = Session::open(ctx)?;
     let next = AtomicUsize::new(0);
     let work = |place: usize| {

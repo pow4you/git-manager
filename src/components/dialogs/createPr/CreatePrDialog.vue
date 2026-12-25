@@ -43,7 +43,7 @@ const forge = useForgeVM();
             <SelectOption v-for="b in pr.bases" :key="b" :value="b">{{ b }}</SelectOption>
           </HeadSelect>
         </template>
-        <template #repo><span class="font-mono text-12">{{ pr.repoName }}</span></template>
+        <template #repo><span class="font-mono text-12 [overflow-wrap:anywhere]">{{ pr.repoName }}</span></template>
       </i18n-t>
     </template>
     <Skeleton v-if="pr.loading" class="my-8" :label="t('dialogs.createPr.checking')" shape="fields" :n="3" />
@@ -56,7 +56,7 @@ const forge = useForgeVM();
         <i18n-t v-if="!pr.draft.onRemote" keypath="dialogs.createPr.notOnRemote" tag="span">
           <template #branch>{{ pr.branch }}</template>
           <template #remote>{{ pr.draft.remote }}</template>
-          <template #command><span class="font-mono text-12">git push --set-upstream {{ pr.draft.remote }} {{ pr.branch }}</span></template>
+          <template #command><span class="font-mono text-12 [overflow-wrap:anywhere]">git push --set-upstream {{ pr.draft.remote }} {{ pr.branch }}</span></template>
         </i18n-t>
       </p>
     </template>

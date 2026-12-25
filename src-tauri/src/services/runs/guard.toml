@@ -1,0 +1,253 @@
+# What the command guard (guard.rs) knows. Built into the app, so a repository cannot change it.
+# After a change here: cargo test guard
+
+# Only read, so they run right away. Everything that is in no list asks first.
+readers = [
+  "ls", "dir", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "rg", "echo", "printf", "pwd", "true", "false",
+  "test", "[", "diff", "cmp", "stat", "du", "df", "which", "where", "whoami", "uname", "cut", "tr", "basename",
+  "dirname", "realpath", "readlink", "sleep", "exit", "cd", "type", "findstr", ":",
+]
+git_readers = [
+  "status", "log", "diff", "show", "rev-parse", "rev-list", "ls-files", "ls-tree", "cat-file", "blame", "describe",
+  "shortlog", "merge-base", "name-rev", "for-each-ref", "show-ref",
+]
+# With an option that starts like this a reader can start a program, write a file or set a variable.
+# Git also takes long options cut short.
+reader_unless = ["--pre", "--hostname-bin", "--ou", "--ext", "--textc", "--config-env", "--exec-path"]
+
+# Run the text they are given; what is in it is looked at too.
+shells = ["sh", "bash", "zsh", "dash", "ksh", "fish", "cmd", "powershell", "pwsh", "eval", "iex", "source", "."]
+interpreters = ["python", "python3", "node", "deno", "bun", "perl", "ruby", "php", "osascript"]
+# Run the command that follows them.
+wrappers = [
+  "env", "nice", "nohup", "command", "builtin", "exec", "xargs", "timeout", "gtimeout", "stdbuf", "caffeinate", "setsid",
+  "busybox", "npx", "pnpx", "bunx", "call", "start", "parallel", "watch", "find",
+]
+downloaders = ["curl", "wget", "iwr", "irm", "invoke-webrequest", "invoke-restmethod"]
+
+# Code for an interpreter that deletes whole folders.
+deleting_code = ["rmtree", "rmSync", "rmdirSync", "rm_rf", "fs.rm", "rimraf", "remove_dir_all"]
+# Files with keys and passwords, by a part of their path.
+secrets = ["/.ssh/", "/.aws/", "/.gnupg/", "/.netrc", "/.git-credentials", "/etc/shadow", "id_rsa", "id_ed25519"]
+not_secret = [".pub", "known_hosts", "/.ssh/config"]
+# Whole disks: a command that names one is refused.
+disks = ["/dev/disk", "/dev/rdisk", "/dev/sd", "/dev/hd", "/dev/nvme", "/dev/vd", "/dev/mmcblk", '\\.\']
+# Places outside of the command's folder that it may write to.
+free_to_write = ["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty", "/dev/fd/", "/tmp/", "/private/tmp/", "/var/tmp/"]
+
+# Refused commands. `programs` is needed (`*` at the end: any ending), and `why`, which goes on from
+# "Git Manager does not run <program>: it …". A rule counts when one of these fits, or has none:
+#   short    one of these letters in a short option (-rf)
+#   starts   an argument starts like this, in any case
+#   ends     an argument ends like this
+#   has      an argument is this
+#   first    the first argument is this
+#   last     the last of two or more arguments is this
+# These have to fit as well:
+#   git      the git command is one of these; the conditions are about what follows it
+#   outside  an argument is outside of the command's folder
+#   unless   no argument starts like this
+# `everywhere`: also as text for another program (docker run x rm -rf y).
+
+[[refuse]]
+programs = ["rm", "grm"]
+short = "rR"
+starts = ["--r"]
+everywhere = true
+why = "deletes whole folders, and they do not go to the trash"
+
+[[refuse]]
+programs = ["remove-item", "ri"]
+starts = ["-r"]
+everywhere = true
+why = "deletes whole folders, and they do not go to the trash"
+
+[[refuse]]
+programs = ["rd", "rmdir", "del", "erase"]
+starts = ["/s"]
+why = "deletes whole folders, and they do not go to the trash"
+
+[[refuse]]
+programs = ["rimraf", "del-cli", "srm"]
+why = "deletes whole folders, and they do not go to the trash"
+
+[[refuse]]
+programs = ["find"]
+has = ["-delete", "rm", "/bin/rm", "unlink"]
+why = "deletes every file it finds"
+
+[[refuse]]
+programs = ["rm", "grm", "unlink", "mv", "tee", "truncate", "ln"]
+outside = true
+why = "changes files outside of its folder"
+
+[[refuse]]
+programs = ["chmod", "chown", "chgrp"]
+short = "R"
+starts = ["--recursive"]
+outside = true
+why = "changes who may use files outside of its folder"
+
+[[refuse]]
+programs = ["rsync"]
+starts = ["--del"]
+outside = true
+why = "deletes files outside of its folder"
+
+[[refuse]]
+programs = ["shred"]
+why = "destroys files so that nothing can bring them back"
+
+[[refuse]]
+programs = ["dd"]
+starts = ["of="]
+everywhere = true
+why = "overwrites what it is pointed at, also a whole disk"
+
+[[refuse]]
+programs = ["mkfs*", "newfs*"]
+everywhere = true
+why = "can erase a disk"
+
+[[refuse]]
+programs = ["diskpart", "fdisk", "sfdisk", "gdisk", "parted", "wipefs", "format-volume", "clear-disk"]
+why = "can erase a disk"
+
+[[refuse]]
+programs = ["format"]
+ends = [":"]
+why = "can erase a disk"
+
+[[refuse]]
+programs = ["diskutil"]
+unless = ["list", "info"]
+why = "can erase a disk"
+
+[[refuse]]
+programs = ["shutdown", "reboot", "halt", "poweroff", "stop-computer", "restart-computer"]
+why = "turns the computer off"
+
+[[refuse]]
+programs = ["kill"]
+last = ["-1"]
+why = "ends every program that runs"
+
+[[refuse]]
+programs = ["sudo", "doas", "su", "runas", "pkexec"]
+why = "runs with administrator rights, on the whole computer"
+
+[[refuse]]
+programs = ["crontab"]
+short = "r"
+why = "deletes all your planned commands"
+
+[[refuse]]
+programs = ["defaults"]
+first = ["delete", "write"]
+why = "changes the settings of your apps"
+
+[[refuse]]
+programs = ["reg"]
+first = ["add", "delete", "import"]
+why = "changes the settings of Windows"
+
+[[refuse]]
+programs = ["security"]
+first = ["dump-keychain", "find-generic-password", "find-internet-password", "delete-keychain", "export"]
+why = "reads or deletes your passwords"
+
+[[refuse]]
+programs = ["docker", "podman"]
+has = ["prune"]
+why = "deletes containers, images or data of all your projects"
+
+[[refuse]]
+programs = ["npm", "pnpm", "yarn", "bun", "cargo"]
+first = ["publish", "unpublish", "yank"]
+unless = ["--dry-run"]
+why = "publishes for everyone, and that cannot be taken back"
+
+# The folder commands run in is a worktree of the user's repository: branches, tags, stashes and
+# remotes are the real ones.
+
+[[refuse]]
+programs = ["git"]
+git = ["clean"]
+short = "f"
+starts = ["--f"]
+why = "deletes files git does not have"
+
+[[refuse]]
+programs = ["git"]
+git = ["reset"]
+starts = ["--har"]
+why = "throws changes away"
+
+[[refuse]]
+programs = ["git"]
+git = ["push"]
+short = "fd"
+starts = ["--f", "--d", "--mi", "--pru", "+", ":"]
+why = "overwrites or deletes branches on the remote"
+
+[[refuse]]
+programs = ["git"]
+git = ["branch"]
+short = "dDfM"
+starts = ["--d", "--f"]
+why = "deletes or overwrites a branch of your repository"
+
+[[refuse]]
+programs = ["git"]
+git = ["tag"]
+short = "df"
+starts = ["--d", "--f"]
+why = "deletes or overwrites a tag of your repository"
+
+[[refuse]]
+programs = ["git"]
+git = ["stash"]
+first = ["drop", "clear"]
+why = "deletes stashes of your repository"
+
+[[refuse]]
+programs = ["git"]
+git = ["reflog"]
+first = ["expire", "delete"]
+why = "deletes what Undo needs"
+
+[[refuse]]
+programs = ["git"]
+git = ["gc"]
+starts = ["--pru"]
+why = "deletes what Undo needs"
+
+[[refuse]]
+programs = ["git"]
+git = ["prune"]
+why = "deletes what Undo needs"
+
+[[refuse]]
+programs = ["git"]
+git = ["worktree"]
+first = ["remove"]
+why = "deletes a worktree of your repository"
+
+[[refuse]]
+programs = ["git"]
+git = ["update-ref"]
+short = "d"
+starts = ["--stdin"]
+why = "deletes a branch of your repository"
+
+[[refuse]]
+programs = ["git"]
+git = ["filter-branch", "filter-repo"]
+why = "rewrites the whole history of your repository"
+
+[[refuse]]
+programs = ["git"]
+git = ["config"]
+starts = ["--gl", "--sy"]
+unless = ["--get", "--list"]
+why = "changes git's settings for all your repositories"

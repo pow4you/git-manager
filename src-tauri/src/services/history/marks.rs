@@ -117,7 +117,7 @@ pub(crate) fn same_changes(
     // `=` for a commit whose patch is on both sides. Needs the files' contents, which a partial
     // clone may lack: then only the people and dates are compared.
     let log = |mark: &str| {
-        let format = "--format=%m%x1f%H%x1f%ae%x1f%at%x1f%s";
+        let format = "--format=%m%x00%H%x00%ae%x00%at%x00%s";
         ctx.try_run(&["log", "--no-merges", mark, format, &range, "--"])
     };
     let Some(log) = log("--cherry-mark").or_else(|| log("--left-right")) else {
@@ -126,7 +126,7 @@ pub(crate) fn same_changes(
     let commits: Vec<(&str, &str, &str)> = log
         .lines()
         .filter_map(|l| {
-            let mut f = l.splitn(3, '\x1f');
+            let mut f = l.splitn(3, '\0');
             Some((f.next()?, f.next()?, f.next()?))
         })
         .collect();

@@ -256,7 +256,7 @@ fn there_already(ctx: &RepoCtx, stacks: &[&Stack], fits: &[Vec<Fit>]) -> Result<
     let who = |out: String| -> HashMap<String, String> {
         out.lines().filter_map(|l| l.split_once(' ')).map(|(h, w)| (h.to_string(), w.to_string())).collect()
     };
-    const WHO: &str = "--format=%H %ae%x1f%at%x1f%s";
+    const WHO: &str = "--format=%H %ae%x00%at%x00%s";
     let made = who(ctx.run_with_input(&["log", "--no-walk=unsorted", "--stdin", WHO], input.as_bytes())?);
     let has = |known: &Known, hash: &str| {
         [ids.get(hash), made.get(hash)].into_iter().flatten().any(|x| known.0.contains(x))

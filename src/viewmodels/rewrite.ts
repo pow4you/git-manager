@@ -232,8 +232,15 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
 
   // ── Commits ──
 
-  function reshape(base: string | null, preset: ReshapePreset | null = null) {
-    useSyncVM().withCleanTree(t("operations.what.reshaping"), () => dialogs.open("reshape", { base, preset }));
+  /** `from`: the oldest commit to change; null for the branch's own commits. */
+  function reshape(from: string | null, preset: ReshapePreset | null = null) {
+    dialogs.open("reshape", { from, preset });
+  }
+
+  /** Switches to a branch and opens Reshape there. */
+  async function reshapeOn(branch: string, from: string | null) {
+    await useBranchesVM().switchTo(branch);
+    if (repo.branchInfo?.head === branch) reshape(from);
   }
 
   /** A commit dragged onto another in the graph takes its place; Reshape opens with that order. */
@@ -246,7 +253,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     order.splice(from, 1);
     order.splice(to, 0, dragged);
     const oldest = Math.max(from, to);
-    reshape(`${own[oldest]}^`, { order: order.slice(0, oldest + 1).reverse() });
+    reshape(own[oldest], { order: order.slice(0, oldest + 1).reverse() });
   }
 
   async function revert(row: Row) {
@@ -363,6 +370,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     showPatches,
     moveStrayCommits,
     reshape,
+    reshapeOn,
     reorder,
     revert,
     resetTo,

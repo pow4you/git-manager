@@ -5,11 +5,12 @@
 //! fails on.
 //!
 //! A command with `{test}` in it runs once for every test file, and what each one ran is kept as
-//! evidence for the commit split (see [`coverage`]).
+//! evidence for the commit split (see [`coverage`]). [`guard`] looks at every command first.
 
 pub mod bisect;
 pub mod checks;
 pub mod coverage;
+pub mod guard;
 mod lcov;
 
 use std::collections::HashMap;
@@ -296,11 +297,9 @@ pub fn run(
     command: &str,
     on_progress: &mut dyn FnMut(Progress),
 ) -> Result<Outcome, String> {
-    if command.trim().is_empty() {
-        return Err(NO_COMMAND.into());
-    }
+    let command = guard::allowed(command)?;
     let hash = ctx.commit_of(commit).ok_or_else(|| format!("{commit} is not a commit."))?;
-    run_in(ctx, &Session::open(ctx)?, 0, &hash, command.trim(), on_progress)
+    run_in(ctx, &Session::open(ctx)?, 0, &hash, command, on_progress)
 }
 
 const NO_COMMAND: &str = "Type the command to run.";

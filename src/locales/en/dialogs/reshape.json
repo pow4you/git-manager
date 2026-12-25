@@ -1,17 +1,15 @@
 {
   "aria": "Reshape branch",
-  "title": "Reshape {branch}",
-  "onTop": "Oldest first, on {base} {subject}. Drag rows to reorder.",
+  "title": "Reshape branch {branch}",
+  "titleFrom": "Reshape {branch} from commit {sha}",
+  "startedHere": "from here",
   "loading": "Loading commits",
   "actions": {
-    "pick": "Keep",
     "reword": "Reword",
-    "squash": "Squash into previous",
-    "split": "Split",
+    "squash": "Squash into the commit below",
+    "split": "Split into several commits",
     "drop": "Drop"
   },
-  "dragTitle": "Drag to reorder",
-  "moveTo": "Move to position {n}",
   "moveUp": "Move up",
   "moveDown": "Move down",
   "newMessage": "New message",
@@ -34,5 +32,30 @@
   "apply": "Apply",
   "undoLabel": "Reshape {branch}",
   "stops": "\"{subject}\" will stop on a conflict in {n} file: resolve it in {ide}, then Continue. Later steps are not checked. | \"{subject}\" will stop on conflicts in {n} files: resolve them in {ide}, then Continue. Later steps are not checked.",
-  "stopsHere": "Stops here: conflict in {n} file | Stops here: conflicts in {n} files"
+  "stopsHere": "Stops here: conflict in {n} file | Stops here: conflicts in {n} files",
+  "intro": "Newest first, like History. Click a message to reword it, drag a commit to move it.",
+  "moveHere": "Move here",
+  "pushed": "Already pushed",
+  "goesInto": "Goes into \"{subject}\"",
+  "earlier": "Show earlier commits",
+  "stopsAt": {
+    "merge": "A merge: reshape goes no further back",
+    "first": "The first commit stays as it is"
+  },
+  "missing": {
+    "merge": "That commit is older than the merge {sha} \"{subject}\". On {branch}, only commits after the merge can be reshaped.",
+    "first": "The first commit of a repository cannot be reshaped.",
+    "otherBranch": "That commit is not on {branch}, the branch you are on."
+  },
+  "nothing": {
+    "merge": "The newest commit on {branch} is a merge, {sha} \"{subject}\". There is nothing after it to reshape yet.",
+    "own": "{branch} has no commits of its own yet.",
+    "next": "Commit something on {branch}, or switch to a branch with commits of its own."
+  },
+  "elsewhere": {
+    "has": "It can be reshaped here:",
+    "other": "These branches have commits to reshape:",
+    "go": "Switch to {branch}",
+    "merged": "Already merged into {branch}, so this makes a second version of its commits."
+  }
 }

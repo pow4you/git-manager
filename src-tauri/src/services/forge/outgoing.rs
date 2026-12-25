@@ -212,11 +212,11 @@ pub(crate) fn push_rebased(ctx: &RepoCtx, branches: &[Rebased]) -> Result<(), St
 /// The commits of `range` (revision arguments), newest first, and how many there are.
 fn commits(ctx: &RepoCtx, range: &[&str]) -> Result<(Vec<OutCommit>, usize), String> {
     let max = format!("--max-count={MAX_LISTED}");
-    let out = ctx.run(&[&["log", max.as_str(), "--format=%H%x1f%an%x1f%s"], range].concat())?;
+    let out = ctx.run(&[&["log", max.as_str(), "--format=%H%x00%an%x00%s"], range].concat())?;
     let list = out
         .lines()
         .filter_map(|l| {
-            let mut f = l.splitn(3, '\x1f');
+            let mut f = l.splitn(3, '\0');
             let (hash, author, subject) = (f.next()?, f.next()?, f.next()?);
             Some(OutCommit { hash: hash.into(), subject: subject.into(), author: author.into() })
         })

@@ -1,4 +1,5 @@
 import { defineStore } from "pinia";
+import type { Component } from "vue";
 import { computed, ref } from "vue";
 import type { CommitPlan, Divergence, Release, ReviewedPlan, StepAction } from "@/api";
 import type { CommitCheck } from "@/commitCheck";
@@ -26,13 +27,14 @@ export interface ConfirmOptions {
   note?: string;
   /** A second way forward, a button between Cancel and confirm (see `choose`). */
   other?: string;
+  otherIcon?: Component;
 }
 
 /** What each dialog opens with. The dialog reads everything else from the stores. */
 export interface DialogPayloads {
   cleanup: {};
-  /** `base` null: since the branch left the default branch; a revision: from there. */
-  reshape: { base: string | null; preset: ReshapePreset | null };
+  /** `from`: the oldest commit to change; null for the branch's own commits. */
+  reshape: { from: string | null; preset: ReshapePreset | null };
   /** The board opens unsorted; `sorted`: with the suggested branches, asked for by what opened it. */
   resplit: { branch: string; base?: string | null; moveOff?: boolean; intoChildren?: boolean; sorted?: boolean };
   review: { plan: CommitPlan };
