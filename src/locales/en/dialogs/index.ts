@@ -1,5 +1,6 @@
 // Messages of the dialogs, one file per dialog.
 import absorb from "./absorb.json";
+import addRepo from "./addRepo.json";
 import attachFiles from "./attachFiles.json";
 import bisect from "./bisect.json";
 import branch from "./branch.json";
@@ -45,4 +46,4 @@ import tag from "./tag.json";
 import timeline from "./timeline.json";
 import worktree from "./worktree.json";
 
-export default { absorb, attachFiles, bisect, branch, changeHistory, checkStack, cleanup, clone, commitCheck, commitTarget, completeClone, createPr, discard, editRelease, feedback, health, merge, newRepo, newWorkflow, outgoing, parent, patches, publish, push, radar, receipt, recordings, redate, release, reshape, resplit, review, runCommand, runPipeline, schedule, setup, shared, spread, stackRequests, stash, sync, syncStack, tag, timeline, worktree };
+export default { absorb, addRepo, attachFiles, bisect, branch, changeHistory, checkStack, cleanup, clone, commitCheck, commitTarget, completeClone, createPr, discard, editRelease, feedback, health, merge, newRepo, newWorkflow, outgoing, parent, patches, publish, push, radar, receipt, recordings, redate, release, reshape, resplit, review, runCommand, runPipeline, schedule, setup, shared, spread, stackRequests, stash, sync, syncStack, tag, timeline, worktree };

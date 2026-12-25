@@ -121,6 +121,9 @@ impl Repositories {
     /// Add a folder. Any folder inside a work tree resolves to the work tree's top level.
     pub fn add(&self, folder: impl AsRef<Path>) -> Result<AddedRepo, String> {
         let folder = folder.as_ref();
+        if !folder.is_absolute() {
+            return Err(format!("\"{}\" is not a full path.", folder.display()));
+        }
         let top = self
             .contexts
             .get(folder)
@@ -230,6 +233,27 @@ impl Repositories {
     }
 }
 
+/// The folder a path typed or pasted by hand means: without the spaces and quotes around it, and
+/// with `~` as the home folder. A path that is there as it stands is left alone.
+pub fn typed_folder(typed: &Path) -> PathBuf {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+    typed_in(typed, home.as_deref().map(Path::new))
+}
+
+fn typed_in(typed: &Path, home: Option<&Path>) -> PathBuf {
+    let Some(text) = typed.to_str().filter(|_| !(typed.is_absolute() && typed.exists())) else {
+        return typed.to_path_buf();
+    };
+    let text = text.trim();
+    let quoted = |q: char| text.strip_prefix(q)?.strip_suffix(q);
+    let text = quoted('"').or_else(|| quoted('\'')).unwrap_or(text);
+    match (text.strip_prefix('~'), home) {
+        (Some(""), Some(home)) => home.to_path_buf(),
+        (Some(rest), Some(home)) if rest.starts_with(['/', '\\']) => home.join(&rest[1..]),
+        _ => PathBuf::from(text),
+    }
+}
+
 /// What a new repository commits with: name, email, login and the login's host.
 fn identity(p: &Profile) -> (&str, &str, &str, &str) {
     (&p.name, &p.email, &p.login, &p.host)
@@ -277,6 +301,18 @@ fn not_added(folder: &str, err: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_typed_path_means_a_folder() {
+        let folder = |typed: &str| typed_in(Path::new(typed), Some(Path::new("/home/lea")));
+        for typed in ["~/code/app", " /home/lea/code/app\n", "\"/home/lea/code/app\"", "'~/code/app'"] {
+            assert_eq!(folder(typed), Path::new("/home/lea/code/app"), "{typed}");
+        }
+        assert_eq!(folder("~"), Path::new("/home/lea"));
+        // Another user's home, and a quote that is part of the name, stay as typed.
+        assert_eq!(folder("~kim/app"), Path::new("~kim/app"));
+        assert_eq!(folder("/srv/kim's"), Path::new("/srv/kim's"));
+    }
 
     #[test]
     fn says_why_a_folder_was_not_added() {

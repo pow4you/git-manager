@@ -98,13 +98,9 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     let added: RepoEntry | null = null;
     for (const folder of folders) {
       try {
-        repos.list = await repositoriesApi.addRepo(folder);
-        // The folder may be inside the repo; the longest matching repo path is the one added.
-        const picked = folder.replace(/\\/g, "/").toLowerCase();
-        added =
-          repos.list
-            .filter((r) => picked.startsWith(r.path.toLowerCase()))
-            .sort((a, b) => b.path.length - a.path.length)[0] ?? added;
+        const result = await repositoriesApi.addRepo(folder);
+        repos.list = result.repos;
+        added = result.entry;
       } catch (e) {
         problems.push(errorText(e));
       }
@@ -120,10 +116,12 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     else notices.clearError();
   }
 
-  /** "Add existing": pick a folder and open it. */
-  async function addExisting() {
-    const folder = await platformApi.pickFolder(t("repos.addDialogTitle"));
-    if (folder) await addAndOpen([folder]);
+  /** Adds the repository at a typed path; `afterAdd` (closing the dialog) runs before it opens. Throws. */
+  async function addExisting(folder: string, afterAdd: () => void) {
+    const { repos: all, entry } = await repositoriesApi.addRepo(folder);
+    repos.list = all;
+    afterAdd();
+    await open(entry);
   }
 
   const drops = useFileDropStore();

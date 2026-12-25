@@ -301,7 +301,7 @@ export function appActions(): AppAction[] {
   if (repo && forge.canPublish)
     out.push({ id: "publish", icon: ArrowUpFromLine, label: t("toolbar.publish"), command: t("toolbar.publishTitle"), disabled: blocked, run: () => dialogs.open("publish") });
   out.push(
-    { id: "addExisting", icon: FolderOpen, label: t("menus.app.addExisting"), run: () => void useRepositoriesVM().addExisting() },
+    { id: "addExisting", icon: FolderOpen, label: t("menus.app.addExisting"), run: () => dialogs.open("addRepo") },
     { id: "clone", icon: CloudDownload, label: t("menus.app.clone"), command: "git clone", run: () => dialogs.open("clone") },
     { id: "newRepo", icon: FolderPlus, label: t("menus.app.newRepo"), command: "git init", run: () => dialogs.open("newRepo") },
     ...THEMES.filter((theme) => theme !== settings.values.theme).map((theme) => ({

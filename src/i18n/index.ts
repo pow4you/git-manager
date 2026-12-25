@@ -3,7 +3,7 @@ import en from "../locales/en";
 
 export type MessageSchema = typeof en;
 
-/** Every message key, as a dot path: "repos.addDialogTitle". */
+/** Every message key, as a dot path: "dialogs.addRepo.title". */
 type Leaves<T, P extends string = ""> = {
   [K in keyof T & string]: T[K] extends string ? `${P}${K}` : Leaves<T[K], `${P}${K}.`>;
 }[keyof T & string];

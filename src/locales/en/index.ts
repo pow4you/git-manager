@@ -16,7 +16,6 @@ import operations from "./operations.json";
 import problems from "./problems.json";
 import progress from "./progress.json";
 import queue from "./queue.json";
-import repos from "./repos.json";
 import search from "./search.json";
 import settings from "./settings.json";
 import sidebar from "./sidebar.json";
@@ -25,4 +24,4 @@ import time from "./time.json";
 import toolbar from "./toolbar.json";
 import worktrees from "./worktrees.json";
 
-export default { app, banners, changes, common, diff, dialogs, files, forge, gitLog, history, media, menus, operations, problems, progress, queue, repos, search, settings, sidebar, tags, time, toolbar, worktrees };
+export default { app, banners, changes, common, diff, dialogs, files, forge, gitLog, history, media, menus, operations, problems, progress, queue, search, settings, sidebar, tags, time, toolbar, worktrees };

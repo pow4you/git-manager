@@ -185,7 +185,7 @@ export interface Publish {
 
 export const repositoriesApi = {
   listRepos: () => invoke<RepoEntry[]>("list_repos"),
-  addRepo: (path: string) => invoke<RepoEntry[]>("add_repo", { path }),
+  addRepo: (path: string) => invoke<AddedRepo>("add_repo", { path }),
   removeRepo: (path: string) => invoke<RepoEntry[]>("remove_repo", { path }),
   /** With `pictures`, the forge may be asked for contributors' logins. */
   repoDetails: (repo: string, pictures: boolean) => invoke<RepoDetails>("repo_details", { repo, pictures }),

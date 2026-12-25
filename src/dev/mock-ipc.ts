@@ -678,8 +678,13 @@ export function installMockIpc() {
       // `?fresh`: a first start, with no repositories and no accounts.
       case "list_repos":
         return new URLSearchParams(location.search).has("fresh") ? [] : repoList;
-      case "add_repo":
-        return repoList;
+      case "add_repo": {
+        const path = String(a.path).trim();
+        if (/missing/.test(path)) throw `${path} does not exist.`;
+        const entry = repoList.find((r) => r.path === path) ?? { path, name: path.split(/[\\/]/).pop() ?? path };
+        if (!repoList.includes(entry)) repoList = [...repoList, entry];
+        return { repos: repoList, entry };
+      }
       case "remove_repo":
         repoList = repoList.filter((r) => r.path !== a.path);
         return repoList;

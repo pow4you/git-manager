@@ -8,6 +8,7 @@ import type { DialogKind } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import AbsorbDialog from "@/components/dialogs/absorb/AbsorbDialog.vue";
+import AddRepoDialog from "@/components/dialogs/addRepo/AddRepoDialog.vue";
 import AttachFilesDialog from "@/components/dialogs/attachFiles/AttachFilesDialog.vue";
 import BisectDialog from "@/components/dialogs/bisect/BisectDialog.vue";
 import BranchDialog from "@/components/dialogs/branch/BranchDialog.vue";
@@ -57,6 +58,7 @@ const repos = useRepositoriesVM();
 
 const components: Record<DialogKind, Component> = {
   absorb: AbsorbDialog,
+  addRepo: AddRepoDialog,
   attachFiles: AttachFilesDialog,
   editRelease: EditReleaseDialog,
   bisect: BisectDialog,
@@ -101,7 +103,7 @@ const components: Record<DialogKind, Component> = {
 };
 
 /** Dialogs that also work without an open repository; the others wait for its branches. */
-const standalone = new Set<DialogKind>(["newRepo", "clone", "confirm", "feedback", "setup"]);
+const standalone = new Set<DialogKind>(["addRepo", "newRepo", "clone", "confirm", "feedback", "setup"]);
 const ready = (kind: DialogKind) => standalone.has(kind) || (!!repos.current && !!branches.branchInfo);
 const shown = computed(() => dialogs.stack.filter((r) => ready(r.kind)));
 
