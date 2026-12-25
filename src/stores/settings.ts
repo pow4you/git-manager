@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import type { Settings } from "@/gateway/app";
+import type { Settings, SystemDisplay } from "@/gateway/app";
 import { storedDisplay } from "@/display";
 import { t } from "@/i18n";
 import { readStored } from "@/persisted";
@@ -21,6 +21,7 @@ export const useSettingsStore = defineStore("settings", () => {
     theme: readStored(THEME_KEY, "system", themeCodec),
     palette: readStored(PALETTE_KEY, "classic", paletteCodec),
     ...storedDisplay(),
+    ownDisplay: [],
     ide: null,
     repoIde: {},
     repoBranching: {},
@@ -36,11 +37,13 @@ export const useSettingsStore = defineStore("settings", () => {
     sounds: true,
     zoom: readStored(ZOOM_KEY, 1, zoomCodec),
   });
+  /** The system's accessibility settings; null until they are read. */
+  const system = ref<SystemDisplay | null>(null);
   const staleDays = computed(() => values.value.staleDays);
   /** Label for every "Open in ..." button. */
   const ideName = ref(t("settings.ideFallback"));
   /** Counts zoom presses, so the zoom indicator shows (even at either end, where nothing changes). */
   const zoomed = ref(0);
 
-  return { values, staleDays, ideName, zoomed };
+  return { values, system, staleDays, ideName, zoomed };
 });

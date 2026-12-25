@@ -1,5 +1,5 @@
 import { computed, reactive } from "vue";
-import type { ColorVision, Density, Settings } from "./gateway/app";
+import type { ColorVision, Density, DisplayChoice, Settings, SystemDisplay } from "./gateway/app";
 import { json, number, oneOf, readStored, writeStored } from "./persisted";
 
 // How the app shows text, rows, colours and the graph's dots (Settings › Accessibility, and the rows
@@ -26,6 +26,20 @@ export const ROW_REM: Record<Density, number> = { compact: 1.4375, normal: 1.687
 
 const visionCodec = oneOf(COLOR_VISIONS);
 const densityCodec = oneOf(DENSITIES);
+
+/** What counts when neither the user nor the system chose. */
+export const USUAL: Pick<Settings, DisplayChoice> = { colorVision: "usual", laneShapes: false, highContrast: false, textScale: TEXT_SIZE.usual };
+
+/** Whether `choice` is as the system has it: it says something about it, and nothing was picked here. */
+export const followsSystem = (choice: DisplayChoice, own: readonly DisplayChoice[], system: SystemDisplay | null) =>
+  !own.includes(choice) && system?.[choice] != null;
+
+/** What is shown: what was picked here, else what the system says, else the usual. */
+export function shownDisplay(saved: Settings, system: SystemDisplay | null): Display {
+  const pick = <K extends DisplayChoice>(choice: K): Settings[K] =>
+    saved.ownDisplay.includes(choice) ? saved[choice] : ((system?.[choice] ?? USUAL[choice]) as Settings[K]);
+  return { colorVision: pick("colorVision"), laneShapes: pick("laneShapes"), highContrast: pick("highContrast"), textScale: pick("textScale"), density: saved.density };
+}
 
 /** The last choice, before the settings have loaded. */
 export const storedDisplay = (): Display => ({

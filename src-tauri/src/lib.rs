@@ -122,6 +122,7 @@ pub fn run() {
         commands::accounts::use_profile,
         commands::app::git_log,
         commands::app::open_log_folder,
+        commands::app::system_display,
         commands::app::get_settings,
         commands::app::save_settings,
         commands::app::set_title_bar_color,

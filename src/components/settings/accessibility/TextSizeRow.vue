@@ -1,28 +1,28 @@
 <script setup lang="ts">
-// Element: the text size in percent, and Reset. Typed sizes count on Enter or when the field loses
-// focus, so the text does not jump while typing; the arrows count at once.
-import { RotateCcwIcon } from "@lucide/vue";
+// Element: the text size in percent. Typed sizes count on Enter or when the field loses focus, so the
+// text does not jump while typing; the arrows count at once. Slots as in SwitchRow.
 import { t } from "@/i18n";
-import Button from "@/components/ui/Button.vue";
 import { TEXT_SIZE, textSizeFrom } from "@/display";
 
 const size = defineModel<number>({ required: true });
 
 function take(e: Event) {
   const field = e.target as HTMLInputElement;
-  size.value = textSizeFrom(field.value) ?? size.value;
+  const typed = textSizeFrom(field.value) ?? size.value;
+  if (typed !== size.value) size.value = typed;
   // What was typed may not be what can be set.
-  field.value = String(size.value);
+  field.value = String(typed);
 }
 </script>
 
 <template>
   <div class="flex items-center justify-between gap-21 py-8">
     <label for="text-size" class="flex flex-col gap-2">
-      <span class="font-medium">{{ t("settings.accessibility.textSize") }}</span>
+      <span class="flex flex-wrap items-center gap-x-8 font-medium">{{ t("settings.accessibility.textSize") }}<slot name="badge" /></span>
       <span class="text-muted">{{ t("settings.accessibility.textSizeHint", { least: TEXT_SIZE.least, most: TEXT_SIZE.most }) }}</span>
     </label>
     <span class="flex flex-none items-center gap-8">
+      <slot />
       <input
         id="text-size"
         type="number"
@@ -34,9 +34,6 @@ function take(e: Event) {
         @change="take"
       />
       <span aria-hidden="true">%</span>
-      <Button :disabled="size === TEXT_SIZE.usual" :title="t('settings.accessibility.resetTitle', { usual: TEXT_SIZE.usual })" @click="size = TEXT_SIZE.usual">
-        <RotateCcwIcon :size="14" aria-hidden="true" />{{ t("settings.accessibility.reset") }}
-      </Button>
     </span>
   </div>
 </template>

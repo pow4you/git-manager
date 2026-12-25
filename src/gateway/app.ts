@@ -43,6 +43,10 @@ export type PalettePref = "classic" | "graphite" | "paper" | "harbor" | "violet"
 
 /** Colours picked for how someone sees them: "universal" for everyone, then without red, green, blue or any. */
 export type ColorVision = "usual" | "universal" | "protan" | "deutan" | "tritan" | "mono";
+/** What can follow the system's accessibility settings. */
+export type DisplayChoice = "colorVision" | "laneShapes" | "highContrast" | "textScale";
+/** What the system says about them; null where it has nothing to say. */
+export type SystemDisplay = { [K in DisplayChoice]: Settings[K] | null };
 /** How high rows are. */
 export type Density = "compact" | "normal" | "comfortable";
 
@@ -62,6 +66,8 @@ export interface Settings {
   highContrast: boolean;
   /** In percent; the text only, where zoom scales the whole window. */
   textScale: number;
+  /** Which of those four were picked by hand; the others follow the system. */
+  ownDisplay: DisplayChoice[];
   /** The sign-in's chime and the beeps of a progress bar. */
   sounds: boolean;
   density: Density;
@@ -197,6 +203,7 @@ export const appApi = {
   detectIdes: (rescan = false) => invoke<Ide[]>("detect_ides", { rescan }),
   resolveIde: (repo: string) => invoke<ResolvedIde>("resolve_ide", { repo }),
   testIde: (repo: string, choice: IdeChoice) => invoke<null>("test_ide", { repo, choice }),
+  systemDisplay: () => invoke<SystemDisplay>("system_display"),
   aboutInfo: () => invoke<AboutInfo>("about_info"),
   /** The tools and, `online`, newer versions; `force` asks GitHub again. */
   updateStatus: (online: boolean, force = false) => invoke<UpdateStatus>("update_status", { online, force }),

@@ -535,6 +535,7 @@ export function installMockIpc() {
     laneShapes: false,
     highContrast: false,
     textScale: 100,
+    ownDisplay: [] as Settings["ownDisplay"],
     sounds: true,
     density: "normal" as Settings["density"],
     ide: null as null | { id: string; name: string; path: string | null; command: string | null },
@@ -2043,6 +2044,11 @@ export function installMockIpc() {
         await new Promise((r) => setTimeout(r, 1500));
         if (new URLSearchParams(location.search).has("installfail")) throw "winget: Installer failed with exit code: 1";
         return "Git is installed.";
+      // `?system`: the system asks for shapes, larger text and colours without green.
+      case "system_display":
+        return new URLSearchParams(location.search).has("system")
+          ? { laneShapes: true, textScale: 123, colorVision: "deutan", highContrast: null }
+          : { laneShapes: false, textScale: 100, colorVision: null, highContrast: null };
       case "about_info":
         return { version: "0.1.0", gitVersion: "2.45.1.windows.1", configDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager", logDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager/logs" };
       case "log_frontend":
