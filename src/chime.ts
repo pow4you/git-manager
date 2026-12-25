@@ -1,6 +1,12 @@
 // The sound of a sign-in that worked: two soft rising notes, made here, so there is no file to load.
 
 let audio: AudioContext | null = null;
+let on = true;
+
+/** Settings › Accessibility: sounds on or off. */
+export function setSounds(want: boolean) {
+  on = want;
+}
 
 /** Call this in a click: a page may only make sound after one. */
 export function readyChime() {
@@ -19,7 +25,7 @@ const NOTES = [
 ];
 
 export function chime() {
-  if (audio?.state !== "running") return;
+  if (!on || audio?.state !== "running") return;
   for (const note of NOTES) {
     const start = audio.currentTime + note.at;
     const tone = audio.createOscillator();

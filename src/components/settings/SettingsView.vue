@@ -7,6 +7,7 @@ import type { SettingsSection } from "@/stores/ui";
 import { useUiStore } from "@/stores/ui";
 import Button from "@/components/ui/Button.vue";
 import AboutSection from "./about/AboutSection.vue";
+import AccessibilitySection from "./accessibility/AccessibilitySection.vue";
 import AccountsSection from "./accounts/AccountsSection.vue";
 import BranchesSection from "./branches/BranchesSection.vue";
 import GeneralSection from "./general/GeneralSection.vue";
@@ -18,7 +19,7 @@ import { useAppVM } from "@/viewmodels/app";
 
 const form = useAppVM().form;
 const ui = useUiStore();
-const SECTIONS: SettingsSection[] = ["general", "branches", "ide", "accounts", "updates", "shortcuts", "about"];
+const SECTIONS: SettingsSection[] = ["general", "accessibility", "branches", "ide", "accounts", "updates", "shortcuts", "about"];
 
 onMounted(form.start);
 </script>
@@ -47,6 +48,7 @@ onMounted(form.start);
         {{ form.message.text }}
       </p>
       <GeneralSection v-show="ui.settingsSection === 'general'" />
+      <AccessibilitySection v-show="ui.settingsSection === 'accessibility'" />
       <BranchesSection v-show="ui.settingsSection === 'branches'" />
       <IdeSection v-show="ui.settingsSection === 'ide'" />
       <AccountsSection v-show="ui.settingsSection === 'accounts'" />

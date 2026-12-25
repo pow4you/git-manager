@@ -20,16 +20,6 @@
   --badge-head-text: #ffffff;
   --badge-tag: #fff8c5;
   --badge-tag-text: #7d4e00;
-  /* Graph lanes: the Vienna metro line colours from Wiener Linien's network map */
-  --lane-0: #cf0c1a; /* U1 */
-  --lane-1: #a1669e; /* U2 */
-  --lane-2: #e37e14; /* U3 */
-  --lane-3: #0e8e43; /* U4 */
-  --lane-4: #448a92; /* U5 */
-  --lane-5: #976938; /* U6 */
-  --lane-6: #dd99b0; /* S */
-  --lane-7: #c0d58a; /* S45 */
-  --lane-8: #009fe3; /* S blue */
   --status-modified: #9a6700;
   --star: #e0a100; /* a favourite */
   --status-renamed: #8250df;
@@ -71,8 +61,8 @@
   --dur-loop: 1333ms; /* one turn of a spinner */
   /* ----- Proportions: everything is 13 px times a power of φ, or a Fibonacci number ----- */
   --phi: 1.618;
-  /* Settings › General: text size scales the type and what holds a line of it; density sets the row.
-     Both are also in src/display.ts, for the graph, which places its rows in pixels. */
+  /* Settings: the text size (Accessibility) scales the type and what holds a line of it, set by
+     src/display.ts; density (General) sets the row. Both are also there, for the graph, which places its rows in pixels. */
   --text-scale: 1;
   --row-base: 1.6875rem;
   /* Type: steps of √φ from the 13 px body. --fs-sm (12 px) is the one size off the scale, kept for
@@ -143,15 +133,6 @@
   --badge-head-text: #ffffff;
   --badge-tag: #3a2e05;
   --badge-tag-text: #e3b341;
-  --lane-0: #f2303c; /* U1 */
-  --lane-1: #b98ab6; /* U2 */
-  --lane-2: #ee9335; /* U3 */
-  --lane-3: #2bb673; /* U4 */
-  --lane-4: #5baab3; /* U5 */
-  --lane-5: #bd874e; /* U6 */
-  --lane-6: #dd99b0; /* S */
-  --lane-7: #c0d58a; /* S45 */
-  --lane-8: #26b6f5; /* S blue */
   --status-modified: #d29922;
   --status-renamed: #a371f7;
   --diff-add: rgb(46 160 67 / 0.15);
@@ -168,15 +149,7 @@
   --toolbar-scheme: dark;
 }
 
-/* ----- Settings › General: text size, density and lane colours ----- */
-
-:root[data-text="large"] {
-  --text-scale: 1.125;
-}
-
-:root[data-text="larger"] {
-  --text-scale: 1.25;
-}
+/* ----- Settings › General: density ----- */
 
 :root[data-density="compact"] {
   --row-base: 1.4375rem; /* 23 */
@@ -186,10 +159,39 @@
   --row-base: 2.0625rem; /* 33 */
 }
 
-/* Lanes for colour-blind people: the hues of Okabe and Ito in shades and an order picked so that
-   lanes next to each other, and any two, stay apart with red, green or blue blindness, and stand out
-   from the background (src/laneColors.test.ts measures it). Each lane has a shape too. */
-:root[data-lanes="safe"] {
+/* ----- Settings › Accessibility: colours and contrast -----
+   The graph's lanes, the usual ones and a set for each way of seeing colours. data-vision is on
+   <html>; on an element inside (a sample in Settings) it gives that element another set. The sets
+   were searched for by computer: lanes next to each other, and any two, stay apart for the eyes the
+   set is for, and stand out from the background (src/laneColors.test.ts measures it). */
+:root,
+[data-vision="usual"] {
+  /* Graph lanes: the Vienna metro line colours from Wiener Linien's network map */
+  --lane-0: #cf0c1a; /* U1 */
+  --lane-1: #a1669e; /* U2 */
+  --lane-2: #e37e14; /* U3 */
+  --lane-3: #0e8e43; /* U4 */
+  --lane-4: #448a92; /* U5 */
+  --lane-5: #976938; /* U6 */
+  --lane-6: #dd99b0; /* S */
+  --lane-7: #c0d58a; /* S45 */
+  --lane-8: #009fe3; /* S blue */
+}
+
+:root[data-theme="dark"],
+:root[data-theme="dark"] [data-vision="usual"] {
+  --lane-0: #f2303c; /* U1 */
+  --lane-1: #b98ab6; /* U2 */
+  --lane-2: #ee9335; /* U3 */
+  --lane-3: #2bb673; /* U4 */
+  --lane-4: #5baab3; /* U5 */
+  --lane-5: #bd874e; /* U6 */
+  --lane-6: #dd99b0; /* S */
+  --lane-7: #c0d58a; /* S45 */
+  --lane-8: #26b6f5; /* S blue */
+}
+
+[data-vision="universal"] {
   --lane-0: #346c8c;
   --lane-1: #602a00;
   --lane-2: #00966d;
@@ -201,7 +203,8 @@
   --lane-8: #9c942b;
 }
 
-:root[data-lanes="safe"][data-theme="dark"] {
+:root[data-theme="dark"][data-vision="universal"],
+:root[data-theme="dark"] [data-vision="universal"] {
   --lane-0: #52abdd;
   --lane-1: #e4d93f;
   --lane-2: #888888;
@@ -211,6 +214,182 @@
   --lane-6: #da9700;
   --lane-7: #e6edf3;
   --lane-8: #8f5575;
+}
+
+[data-vision="protan"] {
+  --lane-0: #b94a00;
+  --lane-1: #7963f5;
+  --lane-2: #004444;
+  --lane-3: #6697ab;
+  --lane-4: #0e036c;
+  --lane-5: #426882;
+  --lane-6: #49000f;
+  --lane-7: #a98c35;
+  --lane-8: #6b22b5;
+}
+
+:root[data-theme="dark"][data-vision="protan"],
+:root[data-theme="dark"] [data-vision="protan"] {
+  --lane-0: #8deb4c;
+  --lane-1: #9d84a9;
+  --lane-2: #83f6e1;
+  --lane-3: #8a8329;
+  --lane-4: #c8aefa;
+  --lane-5: #d02010;
+  --lane-6: #526ffb;
+  --lane-7: #f9a782;
+  --lane-8: #be258d;
+}
+
+[data-vision="deutan"] {
+  --lane-0: #1e2500;
+  --lane-1: #587c5f;
+  --lane-2: #201253;
+  --lane-3: #2d9dc1;
+  --lane-4: #8a0700;
+  --lane-5: #526ffb;
+  --lane-6: #274c65;
+  --lane-7: #f44a37;
+  --lane-8: #242bb6;
+}
+
+:root[data-theme="dark"][data-vision="deutan"],
+:root[data-theme="dark"] [data-vision="deutan"] {
+  --lane-0: #cdf118;
+  --lane-1: #c5718c;
+  --lane-2: #6b53e4;
+  --lane-3: #c3eac9;
+  --lane-4: #5c6c14;
+  --lane-5: #d9a8ef;
+  --lane-6: #426882;
+  --lane-7: #6ec91e;
+  --lane-8: #53a0ff;
+}
+
+[data-vision="tritan"] {
+  --lane-0: #ed458a;
+  --lane-1: #394fd8;
+  --lane-2: #681c13;
+  --lane-3: #af8471;
+  --lane-4: #004444;
+  --lane-5: #ad057e;
+  --lane-6: #4897cb;
+  --lane-7: #340744;
+  --lane-8: #775e3b;
+}
+
+:root[data-theme="dark"][data-vision="tritan"],
+:root[data-theme="dark"] [data-vision="tritan"] {
+  --lane-0: #71623a;
+  --lane-1: #e6b816;
+  --lane-2: #2579ab;
+  --lane-3: #f35cbc;
+  --lane-4: #53a0ff;
+  --lane-5: #be258d;
+  --lane-6: #69e4e4;
+  --lane-7: #99933a;
+  --lane-8: #cdf118;
+}
+
+[data-vision="mono"] {
+  --lane-0: #000000;
+  --lane-1: #363636;
+  --lane-2: #919191;
+  --lane-3: #222222;
+  --lane-4: #797979;
+  --lane-5: #0f0f0f;
+  --lane-6: #626262;
+  --lane-7: #020202;
+  --lane-8: #4b4b4b;
+}
+
+:root[data-theme="dark"][data-vision="mono"],
+:root[data-theme="dark"] [data-vision="mono"] {
+  --lane-0: #eaeaea;
+  --lane-1: #aeaeae;
+  --lane-2: #767676;
+  --lane-3: #ffffff;
+  --lane-4: #888888;
+  --lane-5: #c2c2c2;
+  --lane-6: #646464;
+  --lane-7: #d6d6d6;
+  --lane-8: #9b9b9b;
+}
+
+/* High contrast: text at 7:1 or more, lines you can see. The selectors say :root twice to come before
+   the palettes. */
+:root:root[data-contrast="high"][data-theme] {
+  --text: #000000;
+  --text-muted: #343a42;
+  --border: #6c7580;
+  --accent: #0a3f94;
+  --accent-contrast: #ffffff;
+  --danger: #8f0f18;
+  --ok: #0a5a22;
+  --warn: #6b4b00;
+  --star: #8a6100;
+  --status-modified: #6b4b00;
+  --status-renamed: #5a2ca8;
+  --sidebar-muted: color-mix(in srgb, var(--sidebar-text) 85%, var(--surface-sidebar));
+  --sidebar-border: color-mix(in srgb, var(--sidebar-text) 55%, var(--surface-sidebar));
+  --toolbar-muted: color-mix(in srgb, var(--toolbar-text) 85%, var(--surface-toolbar));
+  --toolbar-border: color-mix(in srgb, var(--toolbar-text) 55%, var(--surface-toolbar));
+}
+
+:root:root[data-contrast="high"][data-theme="dark"] {
+  --text: #ffffff;
+  --text-muted: #cfd6de;
+  --border: #7d8794;
+  --accent: #a5cdff;
+  --accent-contrast: #000000;
+  --danger: #ffb0ab;
+  --ok: #8ee6a0;
+  --warn: #f5cd6e;
+  --star: #f5cd6e;
+  --status-modified: #f5cd6e;
+  --status-renamed: #d9c2ff;
+}
+
+/* Good and bad, added and removed: blue and orange instead of green and red for eyes that mix those
+   up, light and dark for eyes that see no colours. Blue blindness leaves green and red alone. */
+:root:root[data-vision="universal"][data-theme],
+:root:root[data-vision="protan"][data-theme],
+:root:root[data-vision="deutan"][data-theme] {
+  --ok: #0a5fc2;
+  --danger: #a84000;
+  --diff-add: #dcebff;
+  --diff-del: #ffe8d4;
+  --diff-add-word: #9cc8ff;
+  --diff-del-word: #ffbf8a;
+}
+
+:root:root[data-vision="universal"][data-theme="dark"],
+:root:root[data-vision="protan"][data-theme="dark"],
+:root:root[data-vision="deutan"][data-theme="dark"] {
+  --ok: #6db3ff;
+  --danger: #ff9a57;
+  --diff-add: rgb(90 169 255 / 0.17);
+  --diff-del: rgb(255 146 72 / 0.17);
+  --diff-add-word: rgb(90 169 255 / 0.48);
+  --diff-del-word: rgb(255 146 72 / 0.48);
+}
+
+:root:root[data-vision="mono"][data-theme] {
+  --ok: #666666;
+  --danger: #000000;
+  --diff-add: #f0f0f0;
+  --diff-del: #d6d6d6;
+  --diff-add-word: #cccccc;
+  --diff-del-word: #a6a6a6;
+}
+
+:root:root[data-vision="mono"][data-theme="dark"] {
+  --ok: #a0a0a0;
+  --danger: #ffffff;
+  --diff-add: rgb(255 255 255 / 0.06);
+  --diff-del: rgb(255 255 255 / 0.2);
+  --diff-add-word: rgb(255 255 255 / 0.2);
+  --diff-del-word: rgb(255 255 255 / 0.42);
 }
 
 /* ----- Tailwind classes: the vocabulary for styling an element where it is (M36) -----

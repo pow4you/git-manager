@@ -1,42 +1,55 @@
 import { computed, reactive } from "vue";
-import type { Density, LaneColors, Settings, TextSize } from "./gateway/app";
-import { oneOf, readStored, writeStored } from "./persisted";
+import type { ColorVision, Density, Settings } from "./gateway/app";
+import { json, number, oneOf, readStored, writeStored } from "./persisted";
 
-// How the app shows text, rows and the graph's lanes (Settings › General): `data-text`,
-// `data-density` and `data-lanes` on <html>, which src/style.css reads. index.html sets them before
-// the first paint from the last choice; the app view-model calls `showDisplay` when it changes.
+// How the app shows text, rows, colours and the graph's dots (Settings › Accessibility, and the rows
+// in General): `data-vision`, `data-contrast` and `data-density` on <html>, which src/style.css
+// reads, and --text-scale there. index.html sets them before the first paint from the last choice;
+// the app view-model calls `showDisplay` when it changes.
 
-type Display = Pick<Settings, "laneColors" | "textSize" | "density">;
+type Display = Pick<Settings, "colorVision" | "laneShapes" | "highContrast" | "textScale" | "density">;
 
-export const LANE_COLORS: readonly LaneColors[] = ["metro", "safe"];
-export const TEXT_SIZES: readonly TextSize[] = ["normal", "large", "larger"];
+/** The usual colours, the set for everyone, then one for each way of seeing colours. */
+export const COLOR_VISIONS: readonly ColorVision[] = ["usual", "universal", "protan", "deutan", "tritan", "mono"];
 export const DENSITIES: readonly Density[] = ["compact", "normal", "comfortable"];
 
-/** --text-scale and --row-base in src/style.css, for the graph, which places its rows in pixels. */
-export const TEXT_SCALE: Record<TextSize, number> = { normal: 1, large: 1.125, larger: 1.25 };
+/** Text size in percent: what can be set, and what Reset goes back to. */
+export const TEXT_SIZE = { least: 80, most: 200, step: 5, usual: 100 };
+/** A size someone typed, made one that can be set; null when it is no number. */
+export function textSizeFrom(typed: string): number | null {
+  const n = Math.round(Number(typed));
+  return typed.trim() && Number.isFinite(n) ? Math.min(TEXT_SIZE.most, Math.max(TEXT_SIZE.least, n)) : null;
+}
+
+/** --row-base in src/style.css, for the graph, which places its rows in pixels. */
 export const ROW_REM: Record<Density, number> = { compact: 1.4375, normal: 1.6875, comfortable: 2.0625 };
 
-const laneCodec = oneOf(LANE_COLORS);
-const textCodec = oneOf(TEXT_SIZES);
+const visionCodec = oneOf(COLOR_VISIONS);
 const densityCodec = oneOf(DENSITIES);
 
 /** The last choice, before the settings have loaded. */
 export const storedDisplay = (): Display => ({
-  laneColors: readStored("lane-colors", "metro", laneCodec),
-  textSize: readStored("text-size", "normal", textCodec),
+  colorVision: readStored("color-vision", "usual", visionCodec),
+  laneShapes: readStored("lane-shapes", false, json<boolean>()),
+  highContrast: readStored("high-contrast", false, json<boolean>()),
+  textScale: readStored("text-scale", TEXT_SIZE.usual, number),
   density: readStored("density", "normal", densityCodec),
 });
 
 /** What the page shows now. */
-export const display = reactive<Display>({ laneColors: "metro", textSize: "normal", density: "normal" });
+export const display = reactive<Display>({ colorVision: "usual", laneShapes: false, highContrast: false, textScale: TEXT_SIZE.usual, density: "normal" });
 
 /** A row's height in rem. */
-export const rowRem = computed(() => ROW_REM[display.density] * TEXT_SCALE[display.textSize]);
+export const rowRem = computed(() => (ROW_REM[display.density] * display.textScale) / 100);
 
 export function showDisplay(next: Display) {
   Object.assign(display, next);
-  writeStored("lane-colors", next.laneColors, laneCodec);
-  writeStored("text-size", next.textSize, textCodec);
+  writeStored("color-vision", next.colorVision, visionCodec);
+  writeStored("lane-shapes", next.laneShapes, json<boolean>());
+  writeStored("high-contrast", next.highContrast, json<boolean>());
+  writeStored("text-scale", next.textScale, number);
   writeStored("density", next.density, densityCodec);
-  Object.assign(document.documentElement.dataset, { lanes: next.laneColors, text: next.textSize, density: next.density });
+  const page = document.documentElement;
+  Object.assign(page.dataset, { vision: next.colorVision, contrast: next.highContrast ? "high" : "usual", density: next.density });
+  page.style.setProperty("--text-scale", String(next.textScale / 100));
 }

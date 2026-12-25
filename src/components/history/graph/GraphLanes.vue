@@ -34,7 +34,7 @@ const lines = computed(() => {
 });
 const x = computed(() => laneX(props.row.col));
 const color = computed(() => laneColor(props.row.col));
-const shaped = computed(() => display.laneColors === "safe");
+const shaped = computed(() => display.laneShapes);
 const at = computed(() => `translate(${x.value} ${rowPx.value / 2})`);
 </script>
 

@@ -33,6 +33,7 @@ export const useSettingsStore = defineStore("settings", () => {
     checkUpdates: true,
     askAtStartup: true,
     releaseChannel: "",
+    sounds: true,
     zoom: readStored(ZOOM_KEY, 1, zoomCodec),
   });
   const staleDays = computed(() => values.value.staleDays);
