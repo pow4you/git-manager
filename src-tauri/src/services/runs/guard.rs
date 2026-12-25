@@ -49,6 +49,9 @@ struct Config {
     disks: Vec<String>,
     free_to_write: Vec<String>,
     refuse: Vec<Rule>,
+    /// Commands run in `cmd`.
+    #[serde(skip)]
+    windows: bool,
 }
 
 /// A refused command.
@@ -80,8 +83,9 @@ struct Rule {
 }
 
 impl Config {
-    fn read() -> Self {
-        toml::from_str(include_str!("guard.toml")).expect("guard.toml is built in, and a test reads it")
+    fn read(windows: bool) -> Self {
+        let config: Self = toml::from_str(include_str!("guard.toml")).expect("guard.toml is built in, and a test reads it");
+        Self { windows, ..config }
     }
 }
 
@@ -189,8 +193,8 @@ impl Reader {
 }
 
 /// `ansi`: the shell knows `$'…'` (bash does, dash does not).
-fn parts(command: &str, ansi: bool) -> Vec<Part> {
-    let windows = cfg!(windows);
+/// `windows`: the rules of `cmd`, where `'`, a backtick and a backslash are plain characters.
+fn parts(command: &str, windows: bool, ansi: bool) -> Vec<Part> {
     let mut r =
         Reader { parts: Vec::new(), part: Part::default(), word: None, redirect: Redirect::None, around: Vec::new(), glued: false };
     let mut quote = Quote::None;
@@ -497,19 +501,31 @@ fn is_bomb(command: &str) -> bool {
 /// [`judge`] for a text in a command; `loose`: it may be no command, so only the rules that count
 /// everywhere do.
 fn judge_at(config: &Config, command: &str, away: bool, loose: bool, deep: usize) -> Judgement {
-    let mut found = judge_as(config, command, parts(command, false), away, loose, deep);
+    if config.windows {
+        // `cmd` starts it, but what it starts can be Git's own shell with its own quotes.
+        let bash = judge_in(config, command, false, away, loose, deep);
+        if bash.verdict == Verdict::Refused {
+            return bash;
+        }
+    }
+    judge_in(config, command, config.windows, away, loose, deep)
+}
+
+/// [`judge_at`] with the rules of one system.
+fn judge_in(config: &Config, command: &str, windows: bool, away: bool, loose: bool, deep: usize) -> Judgement {
+    let mut found = judge_as(config, command, parts(command, windows, false), away, loose, deep);
     // Where shells differ, or a text goes on for lines (`<<`), each way to read it has to be fine.
     let mut more = Vec::new();
     let odd = |c: char| c != '\n' && c != '\t' && c != ' ' && (c.is_control() || c.is_whitespace());
     let spaced = command.replace(odd, " ");
     if spaced != command {
-        more.push((spaced.as_str(), parts(&spaced, false)));
+        more.push((spaced.as_str(), parts(&spaced, windows, false)));
     }
     if command.contains("$'") {
-        more.push((command, parts(command, true)));
+        more.push((command, parts(command, windows, true)));
     }
     if command.contains("<<") && command.contains('\n') {
-        more.extend(command.lines().map(|l| (l, parts(l, false))));
+        more.extend(command.lines().map(|l| (l, parts(l, windows, false))));
     }
     for (text, parts) in more {
         if found.verdict == Verdict::Refused {
@@ -524,7 +540,7 @@ fn judge_at(config: &Config, command: &str, away: bool, loose: bool, deep: usize
     found
 }
 
-/// [`judge_at`] for one way to read the command.
+/// [`judge_in`] for one way to read the command.
 fn judge_as(config: &Config, command: &str, parts: Vec<Part>, mut away: bool, loose: bool, deep: usize) -> Judgement {
     if !loose {
         if is_bomb(command) {
@@ -585,7 +601,7 @@ fn judge_as(config: &Config, command: &str, parts: Vec<Part>, mut away: bool, lo
 
 /// What to do with `command`.
 pub fn judge(command: &str) -> Judgement {
-    judge_at(&Config::read(), command, false, false, 0)
+    judge_at(&Config::read(cfg!(windows)), command, false, false, 0)
 }
 
 /// The command without spaces around it; an error when there is none or it is refused.
@@ -605,8 +621,13 @@ mod tests {
     use super::*;
 
     fn all(commands: &[&str], verdict: Verdict) {
-        let wrong: Vec<_> = commands.iter().filter(|c| judge(c).verdict != verdict).collect();
-        assert!(wrong.is_empty(), "not {verdict:?}: {wrong:#?}");
+        // Both on every system, so that nothing waits for a Windows computer to fail.
+        for windows in [false, true] {
+            let config = Config::read(windows);
+            let wrong: Vec<_> =
+                commands.iter().filter(|c| judge_at(&config, c, false, false, 0).verdict != verdict).collect();
+            assert!(wrong.is_empty(), "windows {windows}, not {verdict:?}: {wrong:#?}");
+        }
     }
 
     #[test]
@@ -629,11 +650,9 @@ mod tests {
             ],
             Verdict::Refused,
         );
-        #[cfg(unix)]
         all(&["r\\m -rf x", "'rm' -rf x", "r''m \"-rf\" x", "rm \\\n -rf x"], Verdict::Refused);
     }
 
-    #[cfg(unix)]
     #[test]
     fn what_hides_its_harm_is_refused_too() {
         all(
@@ -712,7 +731,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn more_harm_is_refused() {
         all(
@@ -808,7 +826,6 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
-    #[cfg(unix)]
     #[test]
     fn text_the_shell_reads_in_another_way_does_not_slip_through() {
         all(
@@ -828,7 +845,9 @@ mod tests {
             ],
             Verdict::Asks,
         );
-        all(&["ls # rm -rf x", "(ls)# rm -rf x"], Verdict::Reads);
+        all(&["ls # rm -rf x"], Verdict::Reads);
+        // `cmd` has no comments, so there it asks.
+        assert_eq!(judge_at(&Config::read(false), "(ls)# rm -rf x", false, false, 0).verdict, Verdict::Reads);
     }
 
     #[test]
