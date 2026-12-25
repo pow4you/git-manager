@@ -207,7 +207,8 @@ fn parts(command: &str, ansi: bool) -> Vec<Part> {
         }
         match c {
             '\\' if !windows => match chars.next() {
-                Some('\n') | None => {}
+                Some('\n') => r.glued = glued,
+                None => {}
                 Some(next) => {
                     if quote == Quote::Double && !"$`\"\\".contains(next) {
                         r.put('\\');
@@ -280,7 +281,8 @@ fn parts(command: &str, ansi: bool) -> Vec<Part> {
                 r.end_part(!or);
             }
             ';' | '&' | '\n' => r.end_part(false),
-            c if c.is_whitespace() => r.end_word(),
+            // Other kinds of space are part of a word, for shells.
+            ' ' | '\t' => r.end_word(),
             c => r.put(c),
         }
     }
@@ -392,8 +394,9 @@ fn only_reads(config: &Config, word: &str, args: &[String]) -> bool {
         return false;
     }
     if name == "git" {
-        let set = args.iter().any(|a| a == "-c");
-        return !set && git_command(args).is_some_and(|(c, _)| listed(&config.git_readers, c));
+        // Another repository can bring settings that start programs.
+        let elsewhere = args.iter().any(|a| a.starts_with("-c") || a.starts_with("-C")) || starts(args, &["--git-d".into(), "--work".into()]);
+        return !elsewhere && git_command(args).is_some_and(|(c, _)| listed(&config.git_readers, c));
     }
     listed(&config.readers, &name) || matches!(args, [one] if one == "--version")
 }
@@ -497,6 +500,11 @@ fn judge_at(config: &Config, command: &str, away: bool, loose: bool, deep: usize
     let mut found = judge_as(config, command, parts(command, false), away, loose, deep);
     // Where shells differ, or a text goes on for lines (`<<`), each way to read it has to be fine.
     let mut more = Vec::new();
+    let odd = |c: char| c != '\n' && c != '\t' && c != ' ' && (c.is_control() || c.is_whitespace());
+    let spaced = command.replace(odd, " ");
+    if spaced != command {
+        more.push((spaced.as_str(), parts(&spaced, false)));
+    }
     if command.contains("$'") {
         more.push((command, parts(command, true)));
     }
@@ -528,6 +536,7 @@ fn judge_as(config: &Config, command: &str, parts: Vec<Part>, mut away: bool, lo
     }
     // What a `$(…)` prints can be a program or an option, and nobody knows it before.
     let mut verdict = if parts.iter().any(|p| p.feeds.is_some()) { Verdict::Asks } else { Verdict::Reads };
+    let mut moved = false;
     for part in &parts {
         let secret = |w: &String| config.secrets.iter().any(|s| w.contains(s.as_str())) && !config.not_secret.iter().any(|n| w.ends_with(n.as_str()));
         if !loose {
@@ -561,12 +570,13 @@ fn judge_as(config: &Config, command: &str, parts: Vec<Part>, mut away: bool, lo
             }
         }
         if name_of(word) == "cd" {
+            moved = true;
             // Without a folder it goes home.
             away = args.first().is_none_or(|a| is_outside(config, a));
         }
         let quiet = |w: &String| matches!(w.to_lowercase().as_str(), "/dev/null" | "nul" | "&1" | "&2" | "&-");
         let sets = part.words.iter().take_while(|w| *w != word).any(|w| is_assignment(w));
-        if sets || !part.writes.iter().all(quiet) || !only_reads(config, word, args) {
+        if sets || moved && name_of(word) == "git" || !part.writes.iter().all(quiet) || !only_reads(config, word, args) {
             verdict = Verdict::Asks;
         }
     }
@@ -804,7 +814,8 @@ mod tests {
         all(
             &[
                 "echo $(true)#; rm -rf x", "echo `true`#; rm -rf x", "echo $'a\\'b'; rm -rf x #'", "echo $'a\\'; rm -rf x #'",
-                "$'rm' -rf x", "$\"rm\" -rf x", "cat <<E\n'\nE\nrm -rf x #'",
+                "$'rm' -rf x", "$\"rm\" -rf x", "echo x \r#; rm -rf x", "echo x \u{a0}#; rm -rf x",
+                "echo $(true)\\\n#; rm -rf x", "rm\u{a0}-rf x", "cat <<E\n'\nE\nrm -rf x #'",
             ],
             Verdict::Refused,
         );
@@ -812,7 +823,8 @@ mod tests {
             &[
                 "$(echo eval) echo '; x'", "$(echo x)", "`echo x`", "$(echo rm) cat x", "rg $(echo --pre=x) y", "ls $'\\t'",
                 "/bin/../tmp/ls", "/usr/bin/../../x/cat a", "rg --hostname-bin=x y", "rg --pre x y", "printf -v PATH x",
-                "printf -vPATH x", "git diff --outpu=x", "git diff --ext-d", "cat <<E\nx\nE",
+                "printf -vPATH x", "git diff --outpu=x", "git diff --ext-d", "ls \u{7}",
+                "git -C x status", "git --git-dir=x log", "cd x && git status", "cat <<E\nx\nE",
             ],
             Verdict::Asks,
         );
@@ -823,7 +835,7 @@ mod tests {
     fn what_only_reads_runs_right_away() {
         all(
             &[
-                "ls -la", "cat a | grep b | wc -l", "git log -1 --format=%s", "git -C x status", "git --no-pager diff HEAD~1",
+                "ls -la", "cat a | grep b | wc -l", "git log -1 --format=%s", "git --no-pager diff HEAD~1",
                 "node --version", "echo hi 2>&1", "ls x 2>/dev/null", "ls &>/dev/null", "exit 1", "test -f x && echo yes",
                 "grep -r 'rm -rf' .", "echo 'rm -rf x'", "/bin/ls", "git merge-base --is-ancestor HEAD x",
             ],
