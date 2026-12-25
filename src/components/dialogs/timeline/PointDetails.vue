@@ -10,6 +10,7 @@ import Button from "@/components/ui/Button.vue";
 import BranchThenRow from "./BranchThenRow.vue";
 import ThenGraph from "./ThenGraph.vue";
 import { useTimeline } from "./timeline";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const d = useTimeline();
 const different = computed(() => d.then?.branches.filter((b) => b.then !== b.now) ?? []);
@@ -18,8 +19,8 @@ const place = computed(() => d.then && (d.then.head.branch ?? t("dialogs.timelin
 
 <template>
   <div class="flex flex-col min-w-0 min-h-0 gap-8">
-    <p v-if="!d.then" class="text-muted">{{ d.error || !d.chosen ? "" : t("dialogs.timeline.loading") }}</p>
-    <template v-else-if="d.point">
+    <Skeleton v-if="!d.then && d.chosen && !d.error" :label="t('dialogs.timeline.loading')" :n="5" />
+    <template v-else-if="d.then && d.point">
       <header class="flex items-center gap-8">
         <div class="flex-1 min-w-0">
           <h3 class="m-0 text-13 font-semibold truncate" :title="pointTitle(d.point)">{{ pointTitle(d.point) }}</h3>

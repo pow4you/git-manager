@@ -2,7 +2,6 @@
 // Box: the default branch: detected or chosen, and where the detected one came from.
 import { computed } from "vue";
 import { t } from "@/i18n";
-import SettingHint from "../fields/SettingHint.vue";
 import SettingRow from "../fields/SettingRow.vue";
 import SettingSelect from "../fields/SettingSelect.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
@@ -30,7 +29,7 @@ const note = computed(() => {
 </script>
 
 <template>
-  <SettingRow :label="t('settings.branches.defaultBranch')">
+  <SettingRow :label="t('settings.branches.defaultBranch')" :hint="note">
     <SettingSelect
       :model-value="form.branching.defaultBranch"
       @update:model-value="form.saveBranching({ defaultBranch: $event })"
@@ -38,6 +37,5 @@ const note = computed(() => {
       <SelectOption value="">{{ t("settings.branches.detect") }}</SelectOption>
       <SelectOption v-for="b in form.localBranches" :key="b" :value="b">{{ b }}</SelectOption>
     </SettingSelect>
-    <SettingHint>{{ note }}</SettingHint>
   </SettingRow>
 </template>

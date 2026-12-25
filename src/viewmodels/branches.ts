@@ -11,6 +11,7 @@
 // continue" and the reload after it).
 import { defineStore } from "pinia";
 import { computed, watch } from "vue";
+import { remoteOf } from "@/menus/forge";
 import type { Branch, BranchInfo, Target } from "@/gateway/branches";
 import type { OperationState } from "@/gateway/rewrite";
 import type { Since } from "@/gateway/saved";
@@ -216,11 +217,10 @@ export const useBranchesVM = defineStore("branchesVM", () => {
 
   /**
    * Delete a branch's remote branch, or both it and the local one. The remote branch of a local
-   * branch is its upstream; a remote branch is itself.
+   * branch is its upstream, else the one with its name; a remote branch is itself.
    */
   async function deleteRemoteBranch(b: Branch, alsoLocal: boolean) {
-    const remoteName = b.kind === "remote" ? b.name : b.upstream;
-    const remote = repo.branchInfo?.branches.find((x) => x.kind === "remote" && x.name === remoteName);
+    const remote = remoteOf(b, repo.branchInfo);
     if (!remote?.remote) return;
     const local = alsoLocal && b.kind === "local" ? b : null;
     const ok = await dialogs.confirm({

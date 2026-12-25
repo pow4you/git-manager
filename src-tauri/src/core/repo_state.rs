@@ -79,7 +79,7 @@ pub(crate) fn ensure_clean(ctx: &RepoCtx) -> Result<(), String> {
     if out.trim().is_empty() {
         Ok(())
     } else {
-        Err("You have uncommitted changes. Commit them first (or stash them in WebStorm).".into())
+        Err("You have uncommitted changes. Commit or stash them first.".into())
     }
 }
 

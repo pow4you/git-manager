@@ -318,6 +318,32 @@ function byParent(row: Row): Row {
   return fixture.graph.rows.find((r) => r.hash === row.parents[0]) ?? row;
 }
 
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** Parts of work under way as the backend tells them: each takes so long, with percentages or without. */
+async function mockParts(parts: readonly (readonly [string, number, boolean])[]) {
+  for (const [part, ms, known] of parts)
+    for (let percent = 0; percent <= 100; percent += 20) {
+      if (known || !percent) await emit("work-progress", { type: "part", part, percent: known ? percent : null });
+      await sleep(ms / 6);
+    }
+}
+
+/** Work in steps, told by name first or only counted (a rebase). */
+async function mockSteps(steps: { name: string; size: number }[], named = true) {
+  if (named) await emit("work-progress", { type: "steps", steps });
+  for (let done = 0; done < steps.length; done++) {
+    await emit("work-progress", { type: "step", done, of: steps.length });
+    await sleep(300 + 150 * Math.min(steps[done].size, 6));
+  }
+}
+
+/** `?media=http://localhost:8123/`: a folder with a `list.json` of names like `clip.mp4`, and `clip.old.mp4` and `clip.new.mp4` for each. */
+const media = new URLSearchParams(location.search).get("media");
+const mediaFiles = async (): Promise<string[]> => (await fetch(`${media}list.json`)).json();
+const mediaUrl = (path: string, which: string) => `${media}${path.replace(/(\.[^.]+)$/, `.${which}$1`)}`;
+const mediaStatus = (path: string) => ({ path, oldPath: null, index: ".", worktree: "M", untracked: false, conflicted: false, staged: "none", lines: { added: 0, deleted: 0, binary: true, capped: false } });
+
 export function installMockIpc() {
   const repo = { path: fixture.repo, name: "demo (mock)" };
   let op = { ...idle };
@@ -511,6 +537,13 @@ export function installMockIpc() {
     archiveDays: 30,
     theme: "system",
     palette: "classic" as Settings["palette"],
+    colorVision: "usual" as Settings["colorVision"],
+    laneShapes: false,
+    highContrast: false,
+    textScale: 100,
+    ownDisplay: [] as Settings["ownDisplay"],
+    sounds: true,
+    density: "normal" as Settings["density"],
     ide: null as null | { id: string; name: string; path: string | null; command: string | null },
     repoIde: {} as Record<string, { id: string; name: string; path: string | null; command: string | null }>,
     repoBranching: {} as Settings["repoBranching"],
@@ -645,8 +678,13 @@ export function installMockIpc() {
       // `?fresh`: a first start, with no repositories and no accounts.
       case "list_repos":
         return new URLSearchParams(location.search).has("fresh") ? [] : repoList;
-      case "add_repo":
-        return repoList;
+      case "add_repo": {
+        const path = String(a.path).trim();
+        if (/missing/.test(path)) throw `${path} does not exist.`;
+        const entry = repoList.find((r) => r.path === path) ?? { path, name: path.split(/[\\/]/).pop() ?? path };
+        if (!repoList.includes(entry)) repoList = [...repoList, entry];
+        return { repos: repoList, entry };
+      }
       case "remove_repo":
         repoList = repoList.filter((r) => r.path !== a.path);
         return repoList;
@@ -798,6 +836,7 @@ export function installMockIpc() {
       }
       case "sync_stack":
         console.info(cmd, a);
+        await mockParts([["move", 500, false], ...(a.push ? ([["prepare", 200, true], ["send", 1200, true], ["remote", 500, true], ["requests", 700, false]] as const) : [])]);
         await sleep(500);
         return { message: "Synced the stack: rebased mixed, archived search-box.", problems: [] };
       case "stack_requests":
@@ -922,10 +961,10 @@ export function installMockIpc() {
       case "clone_repo": {
         console.info(cmd, a);
         mockCancel = false;
-        for (const [phase, from, span] of [["Counting objects", 0, 5], ["Receiving objects", 10, 75], ["Resolving deltas", 85, 10], ["Updating files", 95, 5]] as const)
+        for (const phase of ["Counting objects", "Receiving objects", "Resolving deltas", "Updating files"])
           for (let pct = 0; pct <= 100; pct += 10) {
             if (mockCancel) throw "Stopped.";
-            await emit("clone-progress", { phase, percent: pct, overall: Math.round(from + (span * pct) / 100) });
+            await emit("clone-progress", { phase, percent: pct });
             await sleep(phase === "Receiving objects" ? 250 : 80);
           }
         const folder = (a.folder as string) || (a.url as string).split("/").pop()!.replace(/\.git$/, "");
@@ -959,7 +998,7 @@ export function installMockIpc() {
         mockCancel = false;
         for (let pct = 0; pct <= 100; pct += 10) {
           if (mockCancel) throw "Stopped.";
-          await emit("clone-progress", { phase: cmd === "set_clone_folders" ? "Updating files" : "Receiving objects", percent: pct, overall: pct });
+          await emit("clone-progress", { phase: cmd === "set_clone_folders" ? "Updating files" : "Receiving objects", percent: pct });
           await sleep(150);
         }
         if (cmd === "set_clone_folders") mockClone.folders = (a.folders as string[] | null) ?? null;
@@ -1127,6 +1166,7 @@ export function installMockIpc() {
       case "restore_branch":
         return `Restored (mock)`;
       case "fetch_all":
+        await mockParts([["connect", 600, false], ["receive", 1500, true], ["resolve", 300, true]]);
         return "";
       case "background_fetch":
         return false;
@@ -1137,8 +1177,21 @@ export function installMockIpc() {
         watched = null;
         return null;
       case "working_status":
-        return statusWithLines();
+        return media ? [...(await mediaFiles()).map(mediaStatus), ...(statusWithLines() as object[])] : statusWithLines();
+      case "file_sides": {
+        const find = async (which: string) => {
+          const res = await fetch(mediaUrl(a.path as string, which));
+          return res.ok ? { blob: which === "old" ? "old" : null, size: (await res.arrayBuffer()).byteLength, lfsMissing: false, tooLarge: false } : null;
+        };
+        return { old: await find("old"), new: await find("new") };
+      }
+      case "file_bytes":
+        return (await fetch(mediaUrl(a.path as string, a.blob ? "old" : "new"))).arrayBuffer();
       case "file_diff": {
+        if (media && (await mediaFiles()).includes(a.path as string)) {
+          const none = { hunks: [], binary: true, moreLines: 0 };
+          return { path: a.path, staged: none, unstaged: none, untracked: false, askFirst: null, lineStaging: false };
+        }
         const d = (fixture.diffs as unknown as Record<string, { staged: object; unstaged: object }>)[a.path as string];
         const whole = { ...d, askFirst: null, staged: { ...d.staged, moreLines: 0 }, unstaged: { ...d.unstaged, moreLines: 0 } };
         if (!bigDemo) return whole;
@@ -1190,6 +1243,7 @@ export function installMockIpc() {
       case "reshape_apply": {
         console.info(cmd, a);
         const steps = a.steps as { hash: string; action: string }[];
+        await mockSteps(steps.map(() => ({ name: "", size: 1 })), false);
         const split = steps.find((s) => s.action === "split");
         const row = split && fixture.graph.rows.find((r) => r.hash === split.hash);
         op = row
@@ -1484,6 +1538,7 @@ export function installMockIpc() {
           throw "The commit failed; what was staged is as before. Git cannot change this repository: a git program that stopped left its lock file behind.\nlocked: C:/demo/.git/index.lock";
         const commits = a.commits as { lane: number }[];
         const lanes = a.lanes as { branch: string; kind: string; parent: string | null }[];
+        await mockSteps((a.commits as { message: string; units: string[] }[]).map((c) => ({ name: c.message.split("\n")[0], size: c.units.length })));
         const n = commits.length;
         const others = [...new Set(commits.filter((c) => c.lane > 0).map((c) => lanes[c.lane].branch))];
         for (const l of lanes) if (l.kind === "new" && l.parent) parents = { ...parents, [l.branch]: l.parent };
@@ -1528,6 +1583,7 @@ export function installMockIpc() {
       }
       case "resplit_create":
         console.info(cmd, a);
+        await mockSteps((a.groups as { name: string; commits: string[] }[]).map((g) => ({ name: g.name, size: g.commits.length })));
         op = { ...idle, undo: `Resplit ${a.branch as string} (mock)`, rewrote: `r${Date.now()}` };
         return `Created ${(a.groups as { name: string }[]).map((g) => g.name).join(", ")} (mock).${
           a.moveOff ? ` Moved the commits off ${a.branch as string}.` : a.mergeInto ? ` Merged them into ${a.mergeInto as string}.` : ""
@@ -1703,6 +1759,8 @@ export function installMockIpc() {
       case "pull":
       case "update_from":
         console.info(cmd, a);
+        if (cmd === "pull") await mockParts([["files", 500, false]]);
+        else await mockSteps(Array.from({ length: 5 }, () => ({ name: "", size: 1 })), false);
         op = { ...idle, undo: cmd, rewrote: a.mode === "rebase" ? `r${Date.now()}` : null };
         return `${cmd} ${a.mode} (mock)`;
       case "stash_list":
@@ -1832,6 +1890,7 @@ export function installMockIpc() {
         return null;
       case "push_branch":
         console.info(cmd, a);
+        await mockParts([["prepare", 300, true], ["send", 1600, true], ["remote", 700, true]]);
         return `Pushed ${a.branch as string} to origin (mock).`;
       case "pr_draft":
         return {
@@ -1981,8 +2040,9 @@ export function installMockIpc() {
       case "open_in_ide":
       case "open_in_terminal":
       case "open_folder":
+      case "open_file":
         console.info(cmd, a);
-        return null;
+        return cmd === "open_file" ? true : null;
       case "remove_lock":
         await new Promise((r) => setTimeout(r, 400));
         lockRemoved = true;
@@ -2009,6 +2069,11 @@ export function installMockIpc() {
         await new Promise((r) => setTimeout(r, 1500));
         if (new URLSearchParams(location.search).has("installfail")) throw "winget: Installer failed with exit code: 1";
         return "Git is installed.";
+      // `?system`: the system asks for shapes, larger text and colours without green.
+      case "system_display":
+        return new URLSearchParams(location.search).has("system")
+          ? { laneShapes: true, textScale: 123, colorVision: "deutan", highContrast: null }
+          : { laneShapes: false, textScale: 100, colorVision: null, highContrast: null };
       case "about_info":
         return { version: "0.1.0", gitVersion: "2.45.1.windows.1", configDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager", logDir: "C:/Users/demo/AppData/Roaming/dev.lea.gitmanager/logs" };
       case "log_frontend":

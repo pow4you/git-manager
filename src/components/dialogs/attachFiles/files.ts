@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import type { Ref } from "vue";
-import type { AttachCheck, Release, UploadProgress } from "@/gateway/forge";
+import type { AttachCheck, Release } from "@/gateway/forge";
 import { errorText } from "@/format";
 import { t } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
@@ -10,7 +10,6 @@ import { newest } from "@/newest";
 /** The checksum file the app can add (the backend's `CHECKSUMS`). */
 export const CHECKSUMS = "SHA256SUMS";
 /** The error an upload ends with when Stop is pressed. */
-export const STOPPED = "Stopped.";
 
 /**
  * Files picked on this computer for the release of `tag`: checked against the tag (HEAD, changed
@@ -24,7 +23,7 @@ export function createFilesForm(dialog: { id: number }, tag: Ref<string>, existi
   const check = ref<AttachCheck | null>(null);
   const checking = ref(false);
   const checksums = ref(false);
-  const progress = ref<UploadProgress | null>(null);
+  const sending = ref(false);
   /** Why the picked files cannot be sent (one is not a file, say). */
   const problem = ref<string | null>(null);
 
@@ -83,17 +82,16 @@ export function createFilesForm(dialog: { id: number }, tag: Ref<string>, existi
   });
   const ready = computed(() => !!check.value && !checking.value && paths.value.length > 0 && !twice.value.length);
 
-  let unlisten: (() => void) | null = null;
-  onBeforeUnmount(() => unlisten?.());
-
   /** Run `send`, a backend call that uploads these files, showing its progress meanwhile. */
   async function track<T>(send: () => Promise<T>): Promise<T> {
-    progress.value = { file: names.value[0] ?? "", index: 0, count: names.value.length, sent: 0, total: 0 };
+    // The checksum file is made while sending, and small.
+    const sizes = new Map(check.value?.files.map((f) => [f.name, f.size]));
+    const steps = names.value.map((name) => ({ name, size: sizes.get(name) ?? 1 }));
+    sending.value = true;
     try {
-      unlisten ??= await forge.onUploadProgress((p) => (progress.value = p));
-      return await send();
+      return await forge.uploading(steps, send);
     } finally {
-      progress.value = null;
+      sending.value = false;
     }
   }
 
@@ -108,7 +106,7 @@ export function createFilesForm(dialog: { id: number }, tag: Ref<string>, existi
     forge.cancelReleaseUpload();
   }
 
-  return reactive({ paths, check, checking, checksums, progress, problem, names, replaces, twice, warnings, ready, add, takeDrops, remove, track, upload, stop });
+  return reactive({ paths, check, checking, checksums, sending, problem, names, replaces, twice, warnings, ready, add, takeDrops, remove, track, upload, stop });
 }
 
 export type FilesForm = ReturnType<typeof createFilesForm>;

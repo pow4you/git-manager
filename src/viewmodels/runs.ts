@@ -8,6 +8,7 @@ import { runsApi, runsEvents } from "@/gateway/runs";
 import { useNoticesStore } from "@/stores/notices";
 import { useRunsStore } from "@/stores/runs";
 import { useAppVM } from "./app";
+import { useWorkVM } from "./work";
 
 export const useRunsVM = defineStore("runsVM", () => {
   /** The command last run in a repository; empty when there was none. */
@@ -21,12 +22,18 @@ export const useRunsVM = defineStore("runsVM", () => {
   /** Runs `command` on `commit`; `onProgress` gets what it prints. Throws "Stopped." after `stop`. */
   async function run(repo: string, commit: string, command: string, onProgress: (p: RunProgress) => void): Promise<RunOutcome> {
     remember(repo, command);
-    const unlisten = await runsEvents.progress(onProgress);
-    try {
-      return await runsApi.runOnCommit(repo, commit, command);
-    } finally {
-      unlisten();
-    }
+    return useWorkVM().during("tests", async (bar) => {
+      const unlisten = await runsEvents.progress((p) => {
+        // With {test} in it the command runs once for each test file.
+        if (p.tests) bar.step(p.test - 1, p.tests);
+        onProgress(p);
+      });
+      try {
+        return await runsApi.runOnCommit(repo, commit, command);
+      } finally {
+        unlisten();
+      }
+    });
   }
 
   const stop = (repo: string) => runsApi.stopRun(repo);
@@ -49,7 +56,15 @@ export const useRunsVM = defineStore("runsVM", () => {
   /** Runs `command` on every commit, `atOnce` next to each other; ones with a result only with `again`. */
   function check(repo: string, commits: string[], command: string, opts: { again: boolean; atOnce: number }, onEvent: (e: CheckEvent) => void): Promise<CommitCheck[]> {
     remember(repo, command);
-    return listening(onEvent, () => runsApi.checkCommits(repo, commits, command, opts.again, opts.atOnce));
+    return useWorkVM().during("tests", (bar) => {
+      bar.steps(commits.map((name) => ({ name: name.slice(0, 7), size: 1 })));
+      let done = 0;
+      const hear = (e: CheckEvent) => {
+        if (e.type === "done") bar.step(++done, commits.length);
+        onEvent(e);
+      };
+      return listening(hear, () => runsApi.checkCommits(repo, commits, command, opts.again, opts.atOnce));
+    });
   }
 
   // ---- bisect --------------------------------------------------------------------------------

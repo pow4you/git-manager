@@ -2,13 +2,14 @@
 
 use std::path::PathBuf;
 
-use tauri::State;
+use tauri::{AppHandle, Runtime, State};
 
 use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
+use super::waited_for;
 use crate::core::repo_state;
-use crate::services::changes::{self, bounded};
+use crate::services::changes::{self, bounded, contents};
 use crate::services::changes::discard::{self, DiscardPreview};
 use crate::services::changes::engine::{self as commit_plan, absorb};
 use crate::services::changes::receipt::{self, CommitReceipt};
@@ -39,6 +40,32 @@ pub async fn file_diff(
 ) -> Result<changes::FileDiff, String> {
     let ctx = services.repo(repo);
     blocking(move || bounded::file_diff(&ctx, &path, untracked, lines, big.unwrap_or(false))).await
+}
+
+/// What there is of a file before and after a change, to show it as a picture, sound, video or
+/// document: of commit `hash`, or of the work tree without one.
+#[tauri::command]
+pub async fn file_sides(
+    services: State<'_, AppServices>,
+    repo: String,
+    hash: Option<String>,
+    path: String,
+    old_path: Option<String>,
+) -> Result<contents::Sides, String> {
+    let ctx = services.repo(repo);
+    blocking(move || contents::sides(&ctx, hash.as_deref(), &path, old_path.as_deref())).await
+}
+
+/// One side's contents, as they are: git's `blob`, or the file on disk without one.
+#[tauri::command]
+pub async fn file_bytes(
+    services: State<'_, AppServices>,
+    repo: String,
+    path: String,
+    blob: Option<String>,
+) -> Result<tauri::ipc::Response, String> {
+    let ctx = services.repo(repo);
+    blocking(move || contents::bytes(&ctx, &path, blob.as_deref()).map(tauri::ipc::Response::new)).await
 }
 
 /// Stage (`section == "unstaged"`) or unstage (`section == "staged"`) the selected lines.
@@ -169,14 +196,15 @@ pub async fn commit_plan_message(
 
 /// Commit the reviewed plan as one undoable step.
 #[tauri::command]
-pub async fn commit_plan_apply(
+pub async fn commit_plan_apply<R: Runtime>(
+    app: AppHandle<R>,
     services: State<'_, AppServices>,
     repo: String,
     commits: Vec<commit_plan::PlannedCommit>,
     lanes: Vec<commit_plan::LaneChoice>,
     merge_back: Option<bool>,
 ) -> Result<String, String> {
-    let ctx = services.repo(repo);
+    let ctx = waited_for(app, &services.repo(repo));
     blocking(move || commit_plan::apply(&ctx, &commits, &lanes, merge_back.unwrap_or(false))).await
 }
 
@@ -254,6 +282,8 @@ mod tests {
         App::new(tauri::generate_handler![
             working_status,
             file_diff,
+            file_sides,
+            file_bytes,
             apply_lines,
             stage_files,
             unstage_files,

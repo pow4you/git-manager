@@ -48,6 +48,9 @@ import { useBranchesVM } from "./branches";
 import { useHistoryVM } from "./history";
 import { useSyncVM } from "./sync";
 import { useRewriteVM } from "./rewrite";
+import { formatSize } from "@/cloneOptions";
+import type { Step } from "@/progress";
+import { useWorkVM } from "./work";
 
 /** While a check runs, ask again after 20 s, doubling up to 2 minutes. */
 const POLL_FIRST = 20_000;
@@ -248,7 +251,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
   /** Select the request's head in History, fetching it first when the graph does not have it. */
   async function show(pr: PullRequest) {
     const history = useHistoryVM();
-    useUiStore().show("history");
+    useUiStore().jump("history");
     const inGraph = (hash: string) => !!hash && !!repo.graph?.rows.some((r) => r.hash === hash);
     if (inGraph(pr.headSha)) return history.selectAndReveal(pr.headSha);
     try {
@@ -276,7 +279,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
 
   /** Pushes a branch to its remote (before opening a request for it). */
   function pushBranch(branch: string): Promise<string> {
-    return forgeApi.pushBranch(path(), branch);
+    return useWorkVM().during("push", () => forgeApi.pushBranch(path(), branch));
   }
 
   /** Push: shows first where the branch goes and what goes out. `force`: replacing its upstream. */
@@ -292,7 +295,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
   /** The push dialog's answer: pushes, then reloads pull requests and checks. */
   function pushNow(branch: string, lease: string | null = null) {
     void useRewriteVM().run(async (r) => {
-      const msg = await forgeApi.pushBranch(r, branch, lease);
+      const msg = await useWorkVM().during("push", () => forgeApi.pushBranch(r, branch, lease));
       void load();
       return msg;
     });
@@ -523,9 +526,21 @@ export const useForgeVM = defineStore("forgeVM", () => {
     void forgeApi.cancelReleaseUpload();
   }
 
-  /** Follows an upload's progress; resolves to the function that stops following. */
-  function onUploadProgress(handler: (p: UploadProgress) => void) {
-    return forgeEvents.upload(handler);
+  /** Runs `send`, which uploads `files`, with a bar that has a section per file. */
+  async function uploading<T>(files: Step[], send: () => Promise<T>): Promise<T> {
+    return useWorkVM().during("upload", async (bar) => {
+      bar.steps(files);
+      const unlisten = await forgeEvents.upload((p: UploadProgress) => {
+        bar.step(p.index, files.length);
+        bar.within(p.total ? Math.round((100 * p.sent) / p.total) : null);
+        bar.detail = t("dialogs.attachFiles.sent", { sent: formatSize(p.sent), total: formatSize(p.total) });
+      });
+      try {
+        return await send();
+      } finally {
+        unlisten();
+      }
+    });
   }
 
   /** Whether a release's files are folded open in the sidebar. */
@@ -651,7 +666,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
     checkReleaseFiles,
     attachReleaseFiles,
     cancelReleaseUpload,
-    onUploadProgress,
+    uploading,
     filesOpen,
     toggleFiles,
     avatar,

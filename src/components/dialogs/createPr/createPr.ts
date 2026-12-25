@@ -10,6 +10,7 @@ import { dialogContext } from "../shared/dialogContext";
 import { useOutgoing } from "../shared/outgoing";
 import { typedText } from "../shared/typedText";
 import { newest } from "@/newest";
+import { formCheck } from "../shared/formCheck";
 
 /** Create pull request: the base, a draft title and description from the commits, pushing the
  * branch first (asked when the remote has it but is behind), and opening it. */
@@ -83,15 +84,16 @@ function create(request: DialogRequest<"createPr">) {
    * it), else when asked. */
   const needsPush = computed(() => !!draft.value && (!draft.value.onRemote || (canSkipPush.value && push.value)));
   const canCreate = computed(
-    () => !busy.value && !loading.value && !!draft.value && draft.value.commits > 0 && !!title.value.trim(),
+    () => !busy.value && !loading.value && !!draft.value && draft.value.commits > 0,
   );
+  const form = formCheck((asked) => ({ title: asked && !title.value.trim() && t("common.needed") }));
 
   // What the push before it would send.
   const outgoing = useOutgoing(branch);
   watch(needsPush, (yes) => yes && !outgoing.receipt && void outgoing.load(), { immediate: true });
 
   async function submit() {
-    if (!draft.value) return;
+    if (!draft.value || !form.passes()) return;
     busy.value = true;
     error.value = null;
     try {
@@ -114,6 +116,7 @@ function create(request: DialogRequest<"createPr">) {
   }
 
   return reactive({
+    wrong: form.wrong,
     outgoing,
     branch,
     bases,

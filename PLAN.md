@@ -1,6 +1,8 @@
 # Git manager: plan
 
-Status (2026-12-23): M39 to M50 are done and merged into main; M51 (stacks) is done on the branch `claude/m51-719f99` (version 0.0.51). M39's testing sheet has been gone through. M52 is next. Newer than that sheet, and not noted as tried in the desktop app: hiding branches and Only this branch (M43), large diffs (M44), files dropped on the release dialogs and a signed-in GitLab account (M45), Commit later with the system's scheduler (M46), "Run a command here" (M47), and stacks, stack checks and bisect (M51), which have not been on a real GitHub or GitLab either. The release workflow (M45) has not run yet; it starts with the next version tag.
+Status (2026-12-25): 1.0.0, the Christmas release, is ready on `feat/visual-fixes` and not merged or published yet. M52, M56 and M57 are built and in it, with the search field in the toolbar, the new logo, text that no longer runs out of its box in small windows or with large text, and previews and diffs for pictures, sounds, videos, PDFs and documents (all drawn by packages: pixelmatch, wavesurfer.js, pdf.js, docx-preview, read-excel-file, markdown-it; PowerPoint is left out, there is no maintained package). Tried in the desktop app on macOS, on a throwaway repository: stack checks, syncing a stack, bisect and undo (M51). Still open: a trial run of the release workflow, a check with a screen reader (M52), and stacks and a signed-in GitLab account on the real services. The release notes are in `docs/releases/1.0.0.md`. M53 to M55 come after it.
+
+Status (2026-12-23): M39 to M50 are done and merged into main; M51 (stacks) is done and merged too (version 0.0.51). M39's testing sheet has been gone through. M52 is next. **1.0.0 is the Christmas release, planned for 2026-12-25**: M52, the push and pull part of M56, trying the features listed here, a trial run of the release workflow, and the README. M53 to M55 come after it. Newer than that sheet, and not noted as tried in the desktop app: hiding branches and Only this branch (M43), large diffs (M44), files dropped on the release dialogs and a signed-in GitLab account (M45), Commit later with the system's scheduler (M46), "Run a command here" (M47), and stacks, stack checks and bisect (M51), which have not been on a real GitHub or GitLab either. The release workflow (M45) has not run yet; it starts with the next version tag.
 
 Status (2026-12-19): everything up to M38 is merged into main: M22 to M27, M35, M36 (frontend rework), M37 (feedback and crash reports) and M38 (setup checks and clone fixes). Every feature still open in those milestones, and every Phase 8 proposal, is cancelled where it stands and moved, re-sorted and fleshed out, into Phase 9 near the end of this file (M39 to M53), together with the strongest ideas from the market analysis "State of the art in Git clients" (2026-12-15). Models wait: first the commit engine's static and dynamic analysis gets better in measured cycles (M47), then models come smallest first: classifiers, fast "system one" models, code completion models, and a full LLM last (M53). The status lines below are history.
 
@@ -107,10 +109,12 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M49 | History surgery: absorb, recorded resolutions | done | M47 |
 | M50 | Change IDs | done | M48 |
 | M51 | Stacks: sync, checks, bisect | done | M42, M47 |
-| M52 | Accessibility | proposed | |
+| M52 | Accessibility | built, screen reader check open | |
 | M53 | Models, smallest first | proposed | M47 |
 | M54 | Pipeline builder (nodes) | proposed | M45, M47 |
-| M55 | Progress you can trust | proposed | |
+| M55 | The missing browser logins | planned, after 1.0.0 | |
+| M56 | Progress you can trust | built, not merged yet | |
+| M57 | One short menu per thing, toolbar menus, pull before switching | built, not merged yet | |
 
 Why this order:
 - Phase 1 makes the app usable every day without WebStorm's git window: seeing changes in full, acting on commits, staying in sync. Phase 2 adds what you need once per repository. Phase 3 speeds up work the app can already do.
@@ -1259,6 +1263,10 @@ Not tried: the desktop app; a real GitHub or GitLab, so also whether GitHub acce
 
 ### M52: accessibility
 
+Extended 2026-12-25: Settings has its own Accessibility section: text size in percent with Reset, high contrast, colours for red, green and blue blindness, for no colours at all and one universal set, shapes in the graph as a switch of their own, and sounds.
+
+Also 2026-12-25: what is not picked there follows the system. Every settings page has the same titled groups and rows, with Appearance and Help and logs as pages of their own. Errors say in one line what is wrong and what to do; a failed action is taken back. Every diff goes through `components/diff/CodeLines.vue` or DiffView, with the same colours, sticky line numbers, syntax colours and marked words.
+
 From R8.
 
 1. A colour-blind-safe lane palette (based on Okabe–Ito) as a choice next to the metro colours, and something besides colour on each lane, such as a marker shape or the branch name where a lane starts.
@@ -1267,6 +1275,8 @@ From R8.
 4. Screen-reader labels on graph rows: commit, branch labels, state.
 
 Checked with a synthetic repository of 24 lanes, as the analysis suggests, and with a screen reader.
+
+Built 2026-12-24, all in Settings › General: **Graph lanes** (Metro, or colour-blind safe: colours measured to stay apart with red, green and blue blindness, and one of five shapes per lane), **Text size** (text only; zoom stays for everything) and **Rows** (compact, normal, comfortable). In the graph ← → still fold and unfold merges, and Shift+← → go to the lane next to it. The graph is a list to a screen reader, with one label per commit. Tests cover the colours, the 24 lanes and the labels. Still to do: hearing it with a real screen reader (VoiceOver, and NVDA or Narrator on Windows).
 
 ### M53: models, smallest first
 
@@ -1292,7 +1302,26 @@ Added 2026-12-19. Today the Pipelines + opens the forge's own editor or makes a 
 
 Open: a canvas library (Vue Flow, say) rather than our own; how much of GitLab's `include:` and `extends:` to show.
 
-### M55: progress you can trust
+### M55: the missing browser logins
+
+Added 2026-12-24. GitHub and GitLab sign in in the browser. The other four work with an access token today and stand in a second row; each one moves to the first row by itself once it has a client ID. Details and registration steps: [docs/browser-login.md](docs/browser-login.md).
+
+1. **Bitbucket** first, as the most used of the four. Its login needs a client secret, which an app on people's computers cannot keep, so this needs a small server that holds the secret and swaps the code for a token.
+2. **Codeberg**: register the app; the login itself is built.
+3. **Gitea**: register the app on gitea.com. A server of your own has its own registration, so the app would ask for that server's client ID.
+4. **Azure DevOps**: through Microsoft Entra, which shuts out personal Microsoft accounts; the access token stays next to it for those.
+5. **AWS CodeCommit**: not in the app yet, and set aside so far. Decide whether it is worth it.
+
+Jira shares its company with Bitbucket, but is an issue tracker and no git login; connecting it would be a feature of its own.
+
+Checked by signing in, fetching, pushing and signing out with a real account on each platform.
+
+### M56: progress you can trust
+
+Built 2026-12-25, for push, pull, Sync, publish, clone, uploads, commit plans, Reshape, Resplit, stacks, test runs and opening a repository. As built:
+- One bar in sections (`components/progress/SectionBar.vue`), as wide as each part usually takes long, but softened (`time ** 0.4`, with a least width), so short parts still count. The app learns the times.
+- A finished section breaks a barrier: bubbles in one colour drift back, a soft streak of light runs into the next section, and soft electric piano keys build up one chord, tuned pure (`src/chime.ts`). When it fails, the bar turns red and shakes, and two dull keys go down; stopping it yourself does none of that. A supersaw streak is kept for later in `src/supersaw.ts`. Off with reduced motion; sound has a switch in Settings, Accessibility.
+- The drip-feed has no bar: it runs in the background for days, nobody waits for it.
 
 Added 2026-12-19. Progress shows only where a wait is long enough to notice and the app knows how far along it is. Clone, completing a partial clone and release uploads have real bars already; this extends them and makes every bar one component.
 

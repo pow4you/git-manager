@@ -30,11 +30,11 @@ const r = provideNewRepo(props.request);
         :label="t('dialogs.newRepo.createIn')"
         :picker-title="t('dialogs.newRepo.pickerTitle')"
         :disabled="r.busy"
+        :problem="r.wrong.parent"
       />
-      <DialogField :label="t('dialogs.newRepo.name')">
+      <DialogField :label="t('dialogs.newRepo.name')" :problem="r.wrong.name">
         <DialogInput v-model="r.name" autofocus spellcheck="false" placeholder="my-project" :disabled="r.busy" />
-        <FieldHint v-if="r.nameProblem" problem>{{ r.nameProblem }}</FieldHint>
-        <FieldHint v-else-if="r.name.trim()" class="font-mono [overflow-wrap:anywhere]">{{ r.target }}</FieldHint>
+        <FieldHint v-if="r.name.trim() && !r.wrong.name" class="font-mono [overflow-wrap:anywhere]">{{ r.target }}</FieldHint>
       </DialogField>
       <DialogField :label="t('dialogs.newRepo.gitignore')">
         <DialogSelect v-model="r.gitignore" :disabled="r.busy || !r.templates.length">
@@ -58,7 +58,7 @@ const r = provideNewRepo(props.request);
     <template #note>{{ t("dialogs.newRepo.note") }}</template>
     <template #footer>
       <CancelButton :busy="r.busy" @click="r.close" />
-      <Button variant="primary" type="submit" form="new-repo-form" :disabled="!r.canSubmit">
+      <Button variant="primary" type="submit" form="new-repo-form" :disabled="r.busy">
         <FolderPlusIcon :size="14" aria-hidden="true" />
         {{ r.busy ? t("dialogs.newRepo.creating") : t("dialogs.newRepo.create") }}
       </Button>

@@ -41,6 +41,24 @@ fn classic() -> String {
     "classic".into()
 }
 
+/// Default for [`Settings::color_vision`].
+fn usual() -> String {
+    "usual".into()
+}
+
+/// The sets of colours the frontend has (src/style.css).
+const COLOR_VISIONS: [&str; 6] = ["usual", "universal", "protan", "deutan", "tritan", "mono"];
+
+/// Default for [`Settings::text_scale`], in percent.
+fn full() -> u32 {
+    100
+}
+
+/// Default for [`Settings::density`].
+fn normal() -> String {
+    "normal".into()
+}
+
 /// The palettes the frontend has (src/palettes.css).
 const PALETTES: [&str; 5] = ["classic", "graphite", "paper", "harbor", "violet"];
 
@@ -72,6 +90,29 @@ pub struct Settings {
     /// The colour palette: `classic`, `graphite`, `paper`, `harbor` or `violet`.
     #[serde(default = "classic")]
     pub palette: String,
+    /// Colours that stay apart for someone's eyes: `usual`, `universal` for everyone, `protan`,
+    /// `deutan` or `tritan` without red, green or blue, `mono` without any.
+    #[serde(default = "usual")]
+    pub color_vision: String,
+    /// A shape per lane for the dots of the graph.
+    #[serde(default)]
+    pub lane_shapes: bool,
+    /// Stronger text and lines.
+    #[serde(default)]
+    pub high_contrast: bool,
+    /// In percent: the text only, where zoom scales the whole window.
+    #[serde(default = "full")]
+    pub text_scale: u32,
+    /// Which of `colorVision`, `laneShapes`, `highContrast` and `textScale` were picked by hand; the
+    /// others follow the system's accessibility settings.
+    #[serde(default)]
+    pub own_display: Vec<String>,
+    /// The sign-in's chime and the keys of a progress bar.
+    #[serde(default = "yes")]
+    pub sounds: bool,
+    /// The height of rows: `compact`, `normal` or `comfortable`.
+    #[serde(default = "normal")]
+    pub density: String,
     /// Global IDE; `None` means WebStorm if installed, else the first IDE found.
     #[serde(default)]
     pub ide: Option<IdeChoice>,
@@ -96,7 +137,7 @@ pub struct Settings {
     #[serde(default)]
     pub log_level: String,
     /// What runs on hosts other than github.com and gitlab.com (GitHub Enterprise, self-hosted
-    /// GitLab): host name to `github` or `gitlab`. Hosts are never guessed.
+    /// GitLab, Gitea or Forgejo): host name to `github`, `gitlab` or `gitea`. Hosts are never guessed.
     #[serde(default)]
     pub forge_hosts: BTreeMap<String, String>,
     /// Offer to report a crash at the next start, and an uncaught error when it happens. A
@@ -134,6 +175,13 @@ impl Default for Settings {
             archive_days: default_archive_days(),
             theme: system(),
             palette: classic(),
+            color_vision: usual(),
+            lane_shapes: false,
+            high_contrast: false,
+            text_scale: full(),
+            own_display: Vec::new(),
+            sounds: true,
+            density: normal(),
             ide: None,
             repo_ide: BTreeMap::new(),
             repo_branching: BTreeMap::new(),
@@ -163,12 +211,40 @@ pub fn load(db: &Db) -> Settings {
             let (name, value) = row?;
             all.insert(name, serde_json::from_str(&value)?);
         }
+        carry_over(&mut all);
         Ok(serde_json::from_value(Value::Object(all))?)
     });
     rows.unwrap_or_else(|e| {
         log::warn!("could not read the settings, using the defaults: {e}");
         Settings::default()
     })
+}
+
+/// Choices saved under the names they had before Settings › Accessibility: the colour-blind-safe
+/// lanes came with shapes, and the text had three sizes.
+fn carry_over(all: &mut Map<String, Value>) {
+    if all.remove("laneColors").is_some_and(|v| v == "safe") {
+        all.entry("colorVision").or_insert("universal".into());
+        all.entry("laneShapes").or_insert(true.into());
+    }
+    let scale = match all.remove("textSize").as_ref().and_then(Value::as_str) {
+        Some("large") => 113,
+        Some("larger") => 125,
+        _ => 0,
+    };
+    if scale > 0 {
+        all.entry("textScale").or_insert(scale.into());
+    }
+    // From before these followed the system: what is not the usual was picked by hand.
+    if !all.contains_key("ownDisplay") {
+        let usual = [("colorVision", "usual".into()), ("laneShapes", false.into()), ("highContrast", false.into()), ("textScale", 100.into())];
+        let own: Vec<Value> = usual
+            .iter()
+            .filter(|(name, value): &&(&str, Value)| all.get(*name).is_some_and(|v| v != value))
+            .map(|(name, _)| (*name).into())
+            .collect();
+        all.insert("ownDisplay".into(), own.into());
+    }
 }
 
 /// Read `settings.json`, from before the store. One that is not valid counts as none.
@@ -205,6 +281,15 @@ pub fn save(db: &Db, s: &Settings) -> Result<Settings, String> {
     if !PALETTES.contains(&s.palette.as_str()) {
         return Err(format!("Unknown palette \"{}\".", s.palette));
     }
+    if !COLOR_VISIONS.contains(&s.color_vision.as_str()) {
+        return Err(format!("Unknown colours \"{}\".", s.color_vision));
+    }
+    if !(80..=200).contains(&s.text_scale) {
+        return Err("Text size must be between 80 and 200 percent.".into());
+    }
+    if !["compact", "normal", "comfortable"].contains(&s.density.as_str()) {
+        return Err(format!("Unknown density \"{}\".", s.density));
+    }
     if !s.log_level.is_empty() && crate::core::logging::parse_level(&s.log_level).is_none() {
         return Err(format!("Unknown log level \"{}\".", s.log_level));
     }
@@ -240,8 +325,8 @@ fn clean_hosts(rules: &BTreeMap<String, String>) -> Result<BTreeMap<String, Stri
             return Err(format!("\"{host}\" is not a host name."));
         }
         let kind = kind.trim().to_lowercase();
-        if kind != "github" && kind != "gitlab" {
-            return Err(format!("Choose GitHub or GitLab for {host}."));
+        if !["github", "gitlab", "gitea"].contains(&kind.as_str()) {
+            return Err(format!("Choose GitHub, GitLab or Gitea for {host}."));
         }
         out.insert(host, kind);
     }
@@ -311,6 +396,33 @@ mod tests {
     }
 
     #[test]
+    fn every_kind_of_server_that_settings_offers_can_be_saved() {
+        let rules = |kind: &str| BTreeMap::from([("https://Git.Example.org/".to_string(), kind.to_string())]);
+        for kind in ["github", "gitlab", "gitea"] {
+            assert_eq!(clean_hosts(&rules(kind)).unwrap(), BTreeMap::from([("git.example.org".into(), kind.into())]));
+        }
+        assert!(clean_hosts(&rules("svn")).is_err());
+    }
+
+    #[test]
+    fn older_colours_and_text_sizes_are_kept() {
+        let mut all = Map::new();
+        all.insert("laneColors".into(), "safe".into());
+        all.insert("textSize".into(), "larger".into());
+        carry_over(&mut all);
+        let s: Settings = serde_json::from_value(Value::Object(all)).unwrap();
+        assert_eq!((s.color_vision.as_str(), s.lane_shapes, s.text_scale), ("universal", true, 125));
+        assert_eq!(s.own_display, ["colorVision", "laneShapes", "textScale"]);
+
+        // A newer choice wins.
+        let mut all = Map::new();
+        all.insert("laneColors".into(), "safe".into());
+        all.insert("colorVision".into(), "mono".into());
+        carry_over(&mut all);
+        assert_eq!(all["colorVision"], "mono");
+    }
+
+    #[test]
     fn defaults_save_and_resolve() {
         let dir = std::env::temp_dir().join(format!("gm-settings-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -344,6 +456,22 @@ mod tests {
             ..s.clone()
         };
         assert!(save(&db, &neon).is_err());
+        for wrong in [
+            Settings {
+                color_vision: "sepia".into(),
+                ..s.clone()
+            },
+            Settings {
+                text_scale: 500,
+                ..s.clone()
+            },
+            Settings {
+                density: "loose".into(),
+                ..s.clone()
+            },
+        ] {
+            assert!(save(&db, &wrong).is_err());
+        }
         let loud = Settings {
             log_level: "loud".into(),
             ..s.clone()

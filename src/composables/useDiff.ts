@@ -11,7 +11,9 @@ import type { Ranges } from "@/inlineDiff";
 import { changedWords } from "@/inlineDiff";
 import { useNoticesStore } from "@/stores/notices";
 import { useReposStore } from "@/stores/repos";
+import { hasLines, mediaKind } from "@/media/kinds";
 import { newest } from "@/newest";
+import { pathIn } from "@/paths";
 import { useHistoryVM } from "@/viewmodels/history";
 import { useChangesVM } from "@/viewmodels/changes";
 import { useSyncVM } from "@/viewmodels/sync";
@@ -224,10 +226,24 @@ function createDiff(source: () => DiffSource) {
     return list;
   });
 
+  // ----- Pictures, sounds, videos, PDFs and documents -----
+
+  /** The file whose preview was asked for with the switch; the next file starts with its lines. */
+  const asked = ref("");
+  const kind = computed(() => (conflicted.value || notDownloaded.value ? null : mediaKind(path.value)));
+  /** A preview on a switch: a document, or a picture that is text. */
+  const canPreview = computed(() => !!kind.value && (kind.value === "document" || hasLines(path.value)));
+  /** Shows how the file looks instead of its lines. */
+  const previewing = computed(() => !!kind.value && (!canPreview.value || asked.value === path.value));
+  function showPreview(on: boolean) {
+    asked.value = on ? path.value : "";
+  }
+
+  /** Nothing to show yet. */
+  const waiting = computed(() => !diff.value && loading.value);
   const emptyMessage = computed(() => {
     const d = diff.value;
-    if (!d && loading.value) return t("diff.loading");
-    if (!d) return notDownloaded.value ? t("diff.empty.notDownloaded") : "";
+    if (!d) return notDownloaded.value && !loading.value ? t("diff.empty.notDownloaded") : "";
     if (readonly.value) {
       if (d.unstaged.binary) return t("diff.empty.binaryCommit");
       if (notText.value) return t("diff.empty.notUtf8Commit");
@@ -345,6 +361,13 @@ function createDiff(source: () => DiffSource) {
     void load();
   }
 
+  /** Not text: it opens in its own application instead of the IDE. */
+  const binary = computed(() => (!!mediaKind(path.value) && !hasLines(path.value)) || !!diff.value?.staged.binary || !!diff.value?.unstaged.binary);
+  function openInApplication() {
+    const repo = useReposStore().current?.path;
+    if (repo && !deleted.value) void useAppVM().openFile(pathIn(repo, path.value));
+  }
+
   /** Opens the file in the IDE, at a line. Not for a deleted file. */
   function open(line?: number) {
     if (!deleted.value) void useAppVM().openRepoInIde(path.value, line);
@@ -355,6 +378,8 @@ function createDiff(source: () => DiffSource) {
     readonly,
     path,
     deleted,
+    binary,
+    openInApplication,
     conflicted,
     firstParent,
     diff,
@@ -363,8 +388,12 @@ function createDiff(source: () => DiffSource) {
     tokens,
     words,
     sections,
+    waiting,
     emptyMessage,
     notDownloaded,
+    canPreview,
+    previewing,
+    showPreview,
     downloadContents,
     showMore,
     readBig,

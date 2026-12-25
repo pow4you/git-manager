@@ -4,7 +4,6 @@
 import type { Drafts } from "@/stores/settingsForm";
 import { useAppVM } from "@/viewmodels/app";
 
-
 const props = defineProps<{ field: keyof Drafts; num?: boolean; mono?: boolean; type?: string }>();
 const form = useAppVM().form;
 
@@ -18,7 +17,7 @@ function input(e: Event) {
 <template>
   <input
     class="py-5 px-8 select-text font-[family-name:inherit] text-[length:inherit] leading-[inherit] text-inherit bg-bg border border-border rounded-8"
-    :class="[props.mono && 'font-mono', props.num && 'w-[4.5rem] my-0 mx-5']"
+    :class="[props.mono && 'font-mono', !props.num && 'w-[16.25rem] max-w-full', props.num && 'w-[4.5rem] text-right']"
     :type="props.num ? 'number' : (props.type ?? 'text')"
     :value="form.drafts[props.field]"
     :spellcheck="props.mono ? 'false' : undefined"

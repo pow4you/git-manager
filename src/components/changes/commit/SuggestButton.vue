@@ -14,6 +14,7 @@ const title = computed(() => {
   if (!changes.summaryFree && !changes.descriptionFree) return t("changes.suggestNotFree");
   return t("changes.suggestTitle");
 });
+const text = computed(() => t(changes.suggesting ? "changes.suggesting" : "changes.suggest"));
 </script>
 
 <template>
@@ -22,8 +23,10 @@ const title = computed(() => {
     class="suggest"
     :disabled="changes.busy || changes.suggesting || blocked"
     :title="title"
+    :aria-label="text"
     @click="changes.suggest"
   >
-    <WandSparklesIcon :size="14" /> {{ changes.suggesting ? t("changes.suggesting") : t("changes.suggest") }}
+    <WandSparklesIcon class="flex-none" :size="14" aria-hidden="true" />
+    <span class="@max-[26em]/commit:hidden">{{ text }}</span>
   </Button>
 </template>

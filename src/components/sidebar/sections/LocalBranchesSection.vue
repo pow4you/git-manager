@@ -17,6 +17,7 @@ import { useBranchesVM } from "@/viewmodels/branches";
 const sidebar = useSidebarStore();
 const branches = useBranchesVM();
 const titled = computed(() => sidebar.localSections.length > 1 || sidebar.localSections[0]?.role !== null);
+const rows = computed(() => sidebar.localSections.reduce((n, s) => n + s.rows.length + (titled.value ? 1 : 0), 0));
 
 /** The sort menu: recently used, recently committed, by name. Favourites stay on top in every order. */
 function openSort(e: MouseEvent) {
@@ -30,6 +31,7 @@ function openSort(e: MouseEvent) {
     id="local"
     :title="t('sidebar.sections.local')"
     :count="sidebar.local.length"
+    :rows="rows"
     data-accept="branch"
     :data-hint-branch="t('sidebar.dropToTop')"
     @gm-drop="dropIntoFolder(($event as CustomEvent<DropDetail>).detail, '')"

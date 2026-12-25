@@ -2,6 +2,7 @@
 // branch picker (the first few) and search everything (all). Each runs through the stores, like
 // menu items.
 import type { Component } from "vue";
+import type { Settings as AppSettings } from "@/api";
 import {
   Archive,
   ArrowDownToLine,
@@ -35,6 +36,20 @@ import {
   Trash2,
   ZoomIn,
   ZoomOut,
+  Clock,
+  CloudDownload,
+  FolderOpen,
+  FolderPlus,
+  History as Back,
+  ListTree,
+  MoreHorizontal,
+  PackageOpen,
+  Play,
+  Split,
+  SquareTerminal,
+  SunMoon,
+  Tag,
+  Wand,
   Redo2,
   Undo2,
 } from "@lucide/vue";
@@ -46,6 +61,7 @@ import { useForgeVM } from "@/viewmodels/forge";
 import { useNoticesStore } from "@/stores/notices";
 import { useUiStore } from "@/stores/ui";
 import { useUndoVM } from "@/viewmodels/undo";
+import { shortSha } from "@/format";
 import { stepZoom, zoomLabel } from "@/zoom";
 import { useAppVM } from "@/viewmodels/app";
 import { useHistoryVM } from "@/viewmodels/history";
@@ -54,13 +70,39 @@ import { useBranchesVM } from "@/viewmodels/branches";
 import { useStacksVM } from "@/viewmodels/stacks";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
+import { useRepositoriesVM } from "@/viewmodels/repositories";
+import { useTagsVM } from "@/viewmodels/tags";
+import { useWorktreesVM } from "@/viewmodels/worktrees";
+import { WORK_TREE } from "@/viewmodels/history";
+import { openRowMenu } from "./commit";
+import { openSectionsMenu } from "./sidebarSections";
 
 /** The actions the branch picker shows on top. */
 export const PICKER_ACTIONS: readonly string[] = ["sync", "pull", "push", "commit", "newBranch"];
 
+/** The headings of the actions in search everything, in order. */
+export const ACTION_TOPICS = ["everyday", "commits", "stack", "create", "repository", "view", "app"] as const;
+export type ActionTopic = (typeof ACTION_TOPICS)[number];
+
+/** Which heading an action is under; one that is not listed is under "app". */
+const TOPICS: Record<Exclude<ActionTopic, "app">, readonly string[]> = {
+  everyday: ["sync", "pull", "push", "commit", "suggestStage", "split", "later", "stash", "discard", "undo", "redo", "patches", "branchPicker"],
+  commits: ["reshape", "absorb", "commitMenu", "bisect", "runCommand", "radar", "recordings"],
+  stack: ["syncStack", "checkStack"],
+  create: ["newBranch", "newTag", "newWorktree", "newRelease", "runPipeline", "newWorkflow"],
+  repository: ["timeline", "comeBack", "cleanup", "health", "openInIde", "openInTerminal", "openFolder", "publish", "addExisting", "clone", "newRepo"],
+  view: ["showChanges", "showHistory", "showQueue", "graphSearch", "onlyThisBranch", "selectHead", "toggleDetail", "sections", "gitLog", "zoomIn", "zoomOut", "zoomReset"],
+};
+
+export const topicOf = (a: AppAction): ActionTopic => ACTION_TOPICS.find((topic) => topic !== "app" && TOPICS[topic].includes(a.id)) ?? "app";
+
+const THEMES: AppSettings["theme"][] = ["system", "light", "dark"];
+
 export interface AppAction {
   id: string;
   label: string;
+  /** Other words people look for it by: "squash" for Reshape. */
+  words?: string;
   /** Its line icon, in the branch picker and in search. */
   icon: Component;
   /** The git command, shown as the tooltip. */
@@ -69,7 +111,8 @@ export interface AppAction {
   shortcut?: string;
   /** Disabled, with the reason as tooltip. */
   disabled?: string | false;
-  run: () => void;
+  /** `at`: where it was picked, for a menu it opens. */
+  run: (at?: { x: number; y: number }) => void;
 }
 
 export function appActions(): AppAction[] {
@@ -196,6 +239,78 @@ export function appActions(): AppAction[] {
       command: "git range-diff",
       run: () => useRewriteVM().showPatches(),
     });
+  const repo = useRepositoriesVM().current;
+  const history = useHistoryVM();
+  const changes = useChangesVM();
+  const hasCommits = !!useBranchesVM().branchInfo?.headHash;
+  const noCommits = hasCommits ? false : t("menus.app.noCommits");
+  const row = history.graph?.rows.find((r) => r.hash === history.selected && r.hash !== WORK_TREE);
+  const headHash = useBranchesVM().branchInfo?.headHash ?? "";
+  if (repo)
+    out.push(
+      {
+        id: "suggestStage",
+        icon: ListTree,
+        label: t("menus.app.suggestStage"),
+        command: t("changes.suggestStageTitle"),
+        disabled: blocked || (changes.plan.canSplit ? false : t("changes.clean")),
+        run: () => (ui.show("changes"), changes.suggestStage()),
+      },
+      {
+        id: "split",
+        icon: Split,
+        label: t("menus.app.split"),
+        disabled: blocked || (changes.plan.canSplit ? false : t("changes.clean")),
+        run: () => void changes.plan.suggestSplit(),
+      },
+      {
+        id: "later",
+        icon: Clock,
+        label: t("menus.app.later"),
+        disabled: blocked || (changes.plan.canCommit ? false : t("menus.app.stageFirst")),
+        run: () => void changes.plan.later(),
+      },
+      {
+        id: "commitMenu",
+        icon: MoreHorizontal,
+        label: row ? t("menus.app.commitMenu", { sha: shortSha(row.hash) }) : t("menus.app.commitMenuNone"),
+        disabled: row ? false : t("menus.app.selectCommit"),
+        run: (at) => row && openRowMenu(row, at?.x ?? 0, at?.y ?? 0),
+      },
+      {
+        id: "runCommand",
+        icon: SquareTerminal,
+        label: t("menus.app.runCommand"),
+        disabled: noCommits,
+        run: () => dialogs.open("runCommand", { hash: headHash, label: shortSha(headHash) }),
+      },
+      { id: "newTag", icon: Tag, label: t("menus.new.tag"), command: "git tag", disabled: noCommits, run: () => useTagsVM().create(headHash, shortSha(headHash)) },
+      { id: "newWorktree", icon: FolderPlus, label: t("menus.new.worktree"), command: "git worktree add", disabled: noCommits, run: () => useWorktreesVM().create(head?.branch ?? headHash) },
+      { id: "comeBack", icon: Back, label: t("menus.app.comeBack"), run: () => dialogs.open("timeline", { tab: "back" }) },
+      { id: "openInTerminal", icon: SquareTerminal, label: t("menus.openIn.terminal"), run: () => void settings.openInTerminal(repo.path) },
+      { id: "openFolder", icon: FolderOpen, label: t("menus.openIn.folder"), run: () => void settings.openFolder(repo.path) },
+      { id: "sections", icon: ListTree, label: t("menus.app.sections"), run: (at) => openSectionsMenu(at?.x ?? 0, at?.y ?? 0) },
+    );
+  if (forge.status?.repo) {
+    out.push(
+      { id: "newRelease", icon: PackageOpen, label: t("menus.new.release"), run: () => forge.newRelease() },
+      { id: "runPipeline", icon: Play, label: t("menus.app.runPipeline"), run: () => forge.openRunPipeline() },
+    );
+    if (forge.status.repo.kind !== "gitlab") out.push({ id: "newWorkflow", icon: Wand, label: t("menus.pipelines.newWorkflow"), run: () => dialogs.open("newWorkflow") });
+  }
+  if (repo && forge.canPublish)
+    out.push({ id: "publish", icon: ArrowUpFromLine, label: t("toolbar.publish"), command: t("toolbar.publishTitle"), disabled: blocked, run: () => dialogs.open("publish") });
+  out.push(
+    { id: "addExisting", icon: FolderOpen, label: t("menus.app.addExisting"), run: () => dialogs.open("addRepo") },
+    { id: "clone", icon: CloudDownload, label: t("menus.app.clone"), command: "git clone", run: () => dialogs.open("clone") },
+    { id: "newRepo", icon: FolderPlus, label: t("menus.app.newRepo"), command: "git init", run: () => dialogs.open("newRepo") },
+    ...THEMES.filter((theme) => theme !== settings.values.theme).map((theme) => ({
+      id: `theme-${theme}`,
+      icon: SunMoon,
+      label: t(`menus.app.themes.${theme}`),
+      run: () => void settings.saveSettings({ ...settings.values, theme }),
+    })),
+  );
   out.push(
     { id: "cleanup", icon: BrushCleaning, label: t("menus.app.cleanup"), run: () => dialogs.open("cleanup") },
     { id: "timeline", icon: History, label: t("menus.app.timeline"), run: () => dialogs.open("timeline") },
@@ -285,10 +400,22 @@ export function appActions(): AppAction[] {
     { id: "settings", icon: Settings, label: t("menus.app.settings"), run: () => ui.openSettings() },
     { id: "feedback", icon: MessageCircleMore, label: t("menus.app.feedback"), run: () => useAppVM().feedback.open() },
   );
-  // Every action with a shortcut shows it.
-  for (const a of out) if (!a.shortcut && isShortcut(a.id)) a.shortcut = shortcutLabel(a.id);
+  // Under each heading in the order it lists them; the rest as they come.
+  const place = new Map(Object.values(TOPICS).flat().map((id, i) => [id, i]));
+  out.sort((a, b) => (place.get(a.id) ?? place.size) - (place.get(b.id) ?? place.size));
+  // Every action with a shortcut shows it, and one that goes by other names is found by them.
+  for (const a of out) {
+    if (!a.shortcut && isShortcut(a.id)) a.shortcut = shortcutLabel(a.id);
+    if (hasWords(a.id)) a.words = t(`menus.words.${a.id}`);
+  }
   return out;
 }
+
+const WORDS = [
+  "sync", "pull", "commit", "split", "later", "stash", "discard", "undo", "reshape", "absorb", "commitMenu", "bisect", "runCommand", "radar",
+  "recordings", "syncStack", "newWorktree", "runPipeline", "timeline", "comeBack", "cleanup", "health", "sections", "gitLog", "theme-dark",
+] as const;
+const hasWords = (id: string): id is (typeof WORDS)[number] => (WORDS as readonly string[]).includes(id);
 
 /** Shortcuts that work without a repository open. */
 const ANYTIME = new Set<ShortcutId>(["zoomIn", "zoomOut", "zoomReset"]);

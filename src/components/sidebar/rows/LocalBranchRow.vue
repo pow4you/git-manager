@@ -70,7 +70,8 @@ const title = computed(() => {
   >
     <template v-if="row.under" #fold><FoldToggle :branch="b.branch" :under="row.under" /></template>
     <HeadDot v-if="b.isHead" />
-    <RowName :class="{ 'font-semibold': b.isHead }">{{ row.label }}</RowName>
+    <!-- The name keeps some room; the "changes" pill gives way first. -->
+    <RowName class="min-w-[2rem]!" :class="{ 'font-semibold': b.isHead }">{{ row.label }}</RowName>
     <StarButton
       :on="branchesVM.isFavourite(b)"
       :title="t(branchesVM.isFavourite(b) ? 'sidebar.star.remove' : 'sidebar.star.add')"
@@ -102,11 +103,15 @@ const title = computed(() => {
     <Button
       v-if="branchesVM.groupCounts[b.branch]"
       variant="quiet"
-      class="groups shrink-0 py-0 px-5 rounded-full align-middle text-10 leading-pill bg-bg border-border text-accent hover:enabled:bg-bg-hover"
+      class="groups min-w-[1.25rem] shrink-[99] py-0 px-5 rounded-full align-middle text-10 leading-pill bg-bg border-border text-accent hover:enabled:bg-bg-hover"
       :title="t('sidebar.groupsTitle', { n: branchesVM.groupCounts[b.branch] })"
       @click.stop="rewrite.resplit(b.branch, { sorted: true })"
     >
-      {{ t("sidebar.groups", { n: branchesVM.groupCounts[b.branch] }) }}
+      <!-- Without room for the word it wraps out of sight and the number stays. -->
+      <span class="flex flex-wrap justify-center gap-x-[0.25em] h-[1lh] min-w-0 overflow-hidden"
+        ><span>{{ branchesVM.groupCounts[b.branch] }}</span
+        ><span>{{ t("sidebar.groups", branchesVM.groupCounts[b.branch]) }}</span></span
+      >
     </Button>
     <PrBadge :branch="b" />
     <ChecksDot :branch="b" />

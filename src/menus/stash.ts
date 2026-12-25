@@ -2,12 +2,11 @@
 import type { Stash } from "@/api";
 import { t } from "@/i18n";
 import { useMenuStore } from "@/stores/menu";
-import { copyShaItem } from "./commit";
+import { copyMenu, copyOne, copySha } from "./copy";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 import { useSyncVM } from "@/viewmodels/sync";
-import { useAppVM } from "@/viewmodels/app";
 
 export function stashItems(s: Stash): MenuEntry[] {
   const blocked = useRewriteVM().opBlocked ? t("menus.stash.blocked") : false;
@@ -29,6 +28,8 @@ export function stashItems(s: Stash): MenuEntry[] {
       run: () => useSyncVM().applyStash(s, true),
     },
     "separator",
+    ...copyMenu(copySha(s.hash), copyOne(t("menus.copy.message"), s.message, ICONS.copyMessage)),
+    "separator",
     {
       icon: ICONS.delete,
       label: t("menus.stash.delete"),
@@ -36,15 +37,6 @@ export function stashItems(s: Stash): MenuEntry[] {
       command: `git stash drop ${s.name}`,
       danger: true,
       run: () => void useSyncVM().dropStash(s),
-    },
-    "separator",
-    copyShaItem(s.hash),
-    {
-      icon: ICONS.copyMessage,
-      label: t("menus.commit.copyMessage"),
-      hint: t("menus.commit.copyMessageHint"),
-      command: s.message,
-      run: () => useAppVM().copyText(s.message, t("menus.commit.message")),
     },
   ];
 }

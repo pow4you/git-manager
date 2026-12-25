@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use crate::checks::test_git::{forge_api, sh, sh_env};
+use crate::checks::test_git::{forge_api, set_author, sh, sh_env};
 use crate::core::repo_ctx::{Contexts, RepoCtx};
 use crate::core::store::Db;
 use crate::services::accounts::{self, Accounts};
@@ -75,6 +75,7 @@ fn fixture() -> Fixture {
             work.to_str().unwrap(),
         ],
     );
+    set_author(&work);
     sh(&work, &["checkout", "-q", "-b", "main"]);
     commit(&work, "a.txt", "initial");
     sh(&work, &["push", "-q", "-u", "origin", "main"]);
@@ -692,6 +693,7 @@ fn plain_repo() -> Fixture {
     let work = root.join("work");
     std::fs::create_dir_all(&work).unwrap();
     sh(&work, &["init", "-q", "-b", "main"]);
+    set_author(&work);
     sh(&work, &["config", "core.autocrlf", "false"]);
     std::fs::write(
         work.join("f.txt"),

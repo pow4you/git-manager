@@ -22,12 +22,11 @@ const text = computed(() => {
 <template>
   <Button
     variant="primary"
-    class="overflow-hidden text-ellipsis whitespace-nowrap"
     type="submit"
     :disabled="!plan.canCommit"
     :title="changes.stagedCount ? t('changes.commit.title') : t('changes.commit.nothingStaged', { button: t('changes.split.all') })"
   >
-    <GitCommitHorizontalIcon :size="14" aria-hidden="true" />
+    <GitCommitHorizontalIcon class="flex-none" :size="14" aria-hidden="true" />
     {{ text }}
   </Button>
 </template>

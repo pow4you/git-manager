@@ -25,10 +25,10 @@ const b = useBisect(props.request);
     <template #head><p class="text-muted">{{ t("dialogs.bisect.explained") }}</p></template>
     <template v-if="!b.step">
       <div class="flex gap-13">
-        <DialogField class="flex-1 min-w-0" :label="t('dialogs.bisect.good')">
+        <DialogField class="flex-1 min-w-0" :label="t('dialogs.bisect.good')" :problem="b.wrong.good">
           <DialogInput v-model="b.good" class="font-mono min-w-0" :autofocus="!b.good" :disabled="b.running" :placeholder="t('dialogs.bisect.placeholder')" />
         </DialogField>
-        <DialogField class="flex-1 min-w-0" :label="t('dialogs.bisect.bad')">
+        <DialogField class="flex-1 min-w-0" :label="t('dialogs.bisect.bad')" :problem="b.wrong.bad">
           <DialogInput v-model="b.bad" class="font-mono min-w-0" :disabled="b.running" />
         </DialogField>
       </div>
@@ -36,7 +36,7 @@ const b = useBisect(props.request);
         <ChoiceLabel><input v-model="b.by" type="radio" value="command" :disabled="b.running" /> {{ t("dialogs.bisect.byCommand") }}</ChoiceLabel>
         <ChoiceLabel><input v-model="b.by" type="radio" value="hand" :disabled="b.running" /> {{ t("dialogs.bisect.byHand") }}</ChoiceLabel>
       </div>
-      <DialogField v-if="b.by === 'command'" :label="t('dialogs.runCommand.command')">
+      <DialogField v-if="b.by === 'command'" :label="t('dialogs.runCommand.command')" :problem="b.wrong.command">
         <DialogInput v-model="b.command" class="font-mono" :disabled="b.running" :placeholder="t('dialogs.runCommand.placeholder')" @keydown.enter="b.begin" />
       </DialogField>
       <RunOutput v-if="b.running || b.output" :text="b.output" />

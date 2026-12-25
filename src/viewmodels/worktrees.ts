@@ -72,8 +72,6 @@ export const useWorktreesVM = defineStore("worktreesVM", () => {
   const shown = computed(() => filterList(sections.filter, worktrees.list, (w) => `${w.name} ${w.branch ?? ""}`));
   /** The sidebar filter has text, so an empty list means no matches. */
   const filtering = computed(() => !!sections.filter.trim());
-  /** Worktrees whose folder is gone; a button in the header forgets them. */
-  const missing = computed(() => worktrees.list.filter((w) => w.missing).length);
   /** A new worktree starts from the checked-out branch (or commit). */
   const start = computed(() => repo.branchInfo?.head ?? repo.branchInfo?.headHash ?? null);
 
@@ -160,10 +158,8 @@ export const useWorktreesVM = defineStore("worktreesVM", () => {
     void useRewriteVM().run((r) => worktreesApi.removeWorktree(r, w.path, force, changes));
   }
 
-  /** Forgets the worktrees whose folder is gone. */
-  function prune() {
-    void useRewriteVM().run((r) => worktreesApi.pruneWorktrees(r));
-  }
+  /** Forgets the worktrees whose folder is gone; what git said. */
+  const prune = () => worktreesApi.pruneWorktrees(repos.current?.path ?? "");
 
   const openInIde = (w: Worktree) => useAppVM().openInIde(w.path);
   const openInTerminal = (w: Worktree) => useAppVM().openInTerminal(w.path);
@@ -214,7 +210,6 @@ export const useWorktreesVM = defineStore("worktreesVM", () => {
     byBranch,
     shown,
     filtering,
-    missing,
     start,
     elsewhere,
     title,

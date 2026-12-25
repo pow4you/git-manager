@@ -17,3 +17,4 @@ export * from "./release";
 export * from "./releaseFile";
 export * from "./sidebarSections";
 export * from "./undo";
+export * from "./toolbar";

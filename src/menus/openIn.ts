@@ -27,7 +27,7 @@ export function openInItems(open: OpenIn, disabled: string | false = false): Men
   ];
 }
 
-export function copyPathItem(path: string): MenuItem {
+function copyPathItem(path: string): MenuItem {
   return {
     icon: ICONS.copyName,
     label: t("menus.openIn.copyPath"),
@@ -48,12 +48,19 @@ export function openRepoOpenInMenu(x: number, y: number) {
   if (repo) useMenuStore().open(x, y, repo.name, pathItems(repo.path));
 }
 
+/** A file's items: a binary one opens in its own application or shows in its folder first, a text file in the IDE. */
+function fileItems(path: string, binary: boolean, disabled: string | false): MenuEntry[] {
+  const [ide, terminal, folder, ...rest] = pathItems(path, disabled);
+  const application: MenuItem = { icon: ICONS.openFile, label: t("menus.openIn.application"), disabled, run: () => void useAppVM().openFile(path) };
+  return binary ? [application, folder, ide, terminal, ...rest] : [ide, application, terminal, folder, ...rest];
+}
+
 /** A file of the open repository: a commit's, or one of the changes, which can be discarded. */
-export function openFileMenu(file: TreeFile, x: number, y: number) {
+export function openFileMenu(file: Pick<TreeFile, "path" | "status" | "lines" | "noOpen" | "check">, x: number, y: number) {
   const repo = useRepositoriesVM().current;
   if (!repo) return;
   const deleted = file.noOpen || file.status === "D" ? t("files.deleted") : false;
-  const items = pathItems(pathIn(repo.path, file.path), deleted);
+  const items = fileItems(pathIn(repo.path, file.path), !!file.lines?.binary, deleted);
   // Only files of the work tree can be staged; a commit's files have nothing to discard.
   if (file.check !== undefined)
     items.push("separator", {

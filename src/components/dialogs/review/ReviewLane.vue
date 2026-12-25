@@ -3,14 +3,18 @@
 // checked-out branch; why its commits go there), then its commits from left to right, and Add
 // commit.
 import { GitBranchIcon, PlusIcon } from "@lucide/vue";
+import { ref } from "vue";
 import { t } from "@/i18n";
 import Button from "@/components/ui/Button.vue";
 import CommitColumn from "./CommitColumn.vue";
 import MiniButton from "./MiniButton.vue";
 import { HERE, type LaneState, useReview } from "./review";
+import { useFieldShake } from "../shared/formCheck";
 
-defineProps<{ lane: LaneState }>();
+const props = defineProps<{ lane: LaneState }>();
 const r = useReview();
+const head = ref<HTMLElement | null>(null);
+useFieldShake(head, () => r.nameProblem(props.lane));
 </script>
 
 <template>
@@ -18,7 +22,7 @@ const r = useReview();
     class="lane flex-none flex flex-col gap-5 min-h-0 p-5 border border-border border-t-[0.1875rem] rounded-8"
     :class="lane.kind === 'new' || lane.kind === 'existing' ? 'border-t-accent' : 'border-t-muted'"
   >
-    <div class="lane-head max-w-[45rem] py-0 px-2">
+    <div ref="head" class="lane-head max-w-[45rem] py-0 px-2">
       <div class="flex items-center gap-5 font-semibold">
         <GitBranchIcon :size="13" />
         <input
@@ -30,6 +34,7 @@ const r = useReview();
           @input="lane.typed = true"
           :disabled="r.busy"
           :aria-label="t('dialogs.review.newBranchName')"
+          :aria-invalid="!!r.nameProblem(lane) || undefined"
         />
         <span v-else class="font-mono text-12">{{ lane.branch || t("dialogs.review.detached") }}</span>
         <span class="font-normal text-12 text-muted">{{ r.laneLine(lane) }}</span>

@@ -45,7 +45,7 @@ const note = computed(() => {
 </script>
 
 <template>
-  <DialogFrame :label="t('dialogs.review.title')" :busy="r.busy" :width="87.5" :height="51.25" :vw="97" :vh="94" @close="r.close">
+  <DialogFrame :label="t('dialogs.review.title')" :busy="r.busy" :error="r.error" :width="87.5" :height="51.25" :vw="97" :vh="94" @close="r.close">
     <DialogHeader class="pb-8" :title="t('dialogs.review.title')"><p class="text-muted">{{ intro }}</p></DialogHeader>
     <div
       class="flex-1 min-h-0 flex gap-8 items-stretch overflow-x-auto pt-8 px-21 pb-13"
@@ -70,7 +70,7 @@ const note = computed(() => {
       </ReviewCheck>
       <span class="text-12 text-muted">{{ r.leaveNote }}</span>
     </OptionsRow>
-    <OptionsRow v-if="r.stagger">
+    <OptionsRow v-if="r.stagger" :problem="r.staggerError">
       <SpreadFields v-model="r.win" :disabled="r.busy" />
       <span class="text-12" :class="r.staggerError ? 'text-danger' : 'text-muted'">{{ r.staggerError ?? r.staggerSummary }}</span>
     </OptionsRow>

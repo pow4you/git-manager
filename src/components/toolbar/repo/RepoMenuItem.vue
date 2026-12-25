@@ -7,6 +7,7 @@ import { computed } from "vue";
 import { relativeTime, formatWhen } from "@/format";
 import { GithubIcon } from "@/githubIcon";
 import { t } from "@/i18n";
+import { openRepoMenu } from "@/menus";
 import type { RepoRow } from "@/viewmodels/repoPicker";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import IconButton from "@/components/ui/IconButton.vue";
@@ -28,6 +29,7 @@ const edited = computed(() => props.row.details?.edited ?? null);
     role="option"
     :aria-selected="active"
     @click="repos.picker.pick(row.repo)"
+    @contextmenu.prevent.stop="openRepoMenu(row.repo, forge?.webUrl ?? null, $event.clientX, $event.clientY)"
   >
     <!-- Faded instead of hidden, so that a click on the star never opens the repository. -->
     <StarButton

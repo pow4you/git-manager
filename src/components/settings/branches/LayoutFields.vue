@@ -9,7 +9,6 @@ import type { Period } from "@/api";
 import { t } from "@/i18n";
 import SelectOption from "@/components/ui/SelectOption.vue";
 import DraftInput from "../fields/DraftInput.vue";
-import SettingHint from "../fields/SettingHint.vue";
 import SettingRow from "../fields/SettingRow.vue";
 import SettingSelect from "../fields/SettingSelect.vue";
 import { useAppVM } from "@/viewmodels/app";
@@ -41,13 +40,12 @@ const env = computed(() => kind.value === "environments");
     <SettingRow :label="t('settings.branches.testing')">
       <DraftInput field="testing" mono :placeholder="env ? 'testing' : t('settings.branches.none')" />
     </SettingRow>
-    <SettingRow :label="t('settings.branches.production')">
+    <SettingRow :label="t('settings.branches.production')" :hint="t('settings.branches.promoteHint')">
       <DraftInput field="production" mono :placeholder="env ? 'deploy/prod' : t('settings.branches.none')" />
-      <SettingHint>{{ t("settings.branches.promoteHint") }}</SettingHint>
     </SettingRow>
   </template>
   <template v-if="kind === 'timeboxed' || kind === 'custom'">
-    <SettingRow :label="t('settings.branches.period')">
+    <SettingRow :label="t('settings.branches.period')" :hint="form.roles?.currentPeriod ? t('settings.branches.thisPeriod', { name: form.roles.currentPeriod }) : undefined">
       <SettingSelect
         :model-value="form.branching.layout.period || (kind === 'timeboxed' ? 'day' : '')"
         @update:model-value="form.setPeriod($event as Period)"
@@ -57,24 +55,17 @@ const env = computed(() => kind.value === "environments");
         <SelectOption value="week">{{ t("settings.branches.week", { name: form.periodExamples.week }) }}</SelectOption>
         <SelectOption value="sprint">{{ t("settings.branches.sprint", { name: form.periodExamples.sprint }) }}</SelectOption>
       </SettingSelect>
-      <SettingHint v-if="form.roles?.currentPeriod">{{
-        t("settings.branches.thisPeriod", { name: form.roles.currentPeriod })
-      }}</SettingHint>
     </SettingRow>
     <template v-if="form.branching.layout.period === 'sprint'">
       <SettingRow :label="t('settings.branches.sprintLength')">
-        <span>
-          <DraftInput field="sprintDays" num min="1" max="90" placeholder="14" />
-          {{ t("settings.branches.sprintDays") }}
-        </span>
+        <DraftInput field="sprintDays" num min="1" max="90" placeholder="14" />{{ t("settings.branches.sprintDays") }}
       </SettingRow>
       <SettingRow :label="t('settings.branches.sprintStart')">
         <DraftInput field="sprintStart" type="date" />
       </SettingRow>
     </template>
   </template>
-  <SettingRow :label="t('settings.branches.protected')" div>
+  <SettingRow :label="t('settings.branches.protected')" :hint="t('settings.branches.protectedHint')" div>
     <span class="font-mono text-12">{{ form.protectedList || t("settings.branches.none") }}</span>
-    <SettingHint>{{ t("settings.branches.protectedHint") }}</SettingHint>
   </SettingRow>
 </template>

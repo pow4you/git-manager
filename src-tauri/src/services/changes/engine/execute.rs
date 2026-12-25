@@ -24,6 +24,7 @@ use crate::core::repo_ctx::RepoCtx;
 use super::units::{self, Changes};
 use super::{message_of, messages};
 use crate::core::repo_state::{current_branch, ensure_idle};
+use crate::core::telling::{Step, Told};
 use crate::services::rewrite::in_memory::{Dates, commit_tree, copy_onto, merge_onto, reparent};
 use crate::services::changes::reading::{EMPTY_TREE, Status};
 use crate::services::undo::{self, RefChange, Rewrite};
@@ -401,6 +402,7 @@ fn drafts(
         let mut parent = (head != EMPTY_TREE).then(|| head.to_string());
         let mut done: HashSet<usize> = HashSet::new();
         let mut out = Vec::new();
+        tell_commits(ctx, commits, sels);
         for (c, sel) in commits.iter().zip(sels) {
             stage(ctx, ch, sel, &done, &env)?;
             done.extend(sel.atoms.iter().copied());
@@ -420,6 +422,7 @@ fn drafts(
             let commit = ctx.run_with_input_env(&args, message.as_bytes(), &date_env)?.trim().to_string();
             parent = Some(commit.clone());
             out.push(commit);
+            ctx.tell(Told::Step { done: out.len(), of: commits.len() });
         }
         Ok(out)
     })();
@@ -469,6 +472,16 @@ fn checked(
     }
     let sels = select(ch, &commits)?;
     Ok((commits.into_iter().map(|c| with_summary(ctx, ch, c)).collect(), sels))
+}
+
+/// What someone who waits for the commits is told first: every commit, the ones with more in them
+/// taking longer.
+fn tell_commits(ctx: &RepoCtx, commits: &[PlannedCommit], sels: &[Selection]) {
+    let steps = commits.iter().zip(sels).map(|(c, sel)| Step {
+        name: c.message.lines().next().unwrap_or_default().to_string(),
+        size: sel.whole.len() + sel.atoms.len(),
+    });
+    ctx.tell(Told::Steps { steps: steps.collect() });
 }
 
 /// Commit the reviewed plan. Lines no commit takes stay uncommitted.
@@ -531,6 +544,7 @@ fn commit_here(
     let mut done: HashSet<usize> = HashSet::new();
     let mut made = 0usize;
     let mut failure: Option<String> = None;
+    tell_commits(ctx, commits, sels);
     for (c, sel) in commits.iter().zip(sels) {
         let result = (|| {
             // Each commit starts from HEAD: the one before it, or what was there at the start.
@@ -547,6 +561,7 @@ fn commit_here(
             Ok(_) => {
                 made += 1;
                 done.extend(sel.atoms.iter().copied());
+                ctx.tell(Told::Step { done: made, of: commits.len() });
             }
             Err(e) => {
                 failure = Some(e);

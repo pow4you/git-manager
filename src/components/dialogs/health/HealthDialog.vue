@@ -12,6 +12,7 @@ import MetaRow from "@/components/ui/MetaRow.vue";
 import DialogCheck from "../shared/DialogCheck.vue";
 import FieldHint from "../shared/FieldHint.vue";
 import { provideHealth } from "./health";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"health"> }>();
 const h = provideHealth(props.request);
@@ -21,8 +22,8 @@ const TITLE = "mt-0 mx-0 mb-5 text-12 font-semibold";
 
 <template>
   <DialogShell :title="t('dialogs.health.title')" :busy="h.busy" :error="h.error" :width="40" @close="h.close">
-    <p v-if="!h.health" class="text-muted">{{ h.error ? "" : t("dialogs.health.loading") }}</p>
-    <template v-else>
+    <Skeleton v-if="!h.health && !h.error" :label="t('dialogs.health.loading')" shape="facts" :n="8" />
+    <template v-else-if="h.health">
       <dl :class="GRID">
         <MetaRow v-for="[label, value] in h.shape" :key="label" :label="label">{{ value }}</MetaRow>
       </dl>

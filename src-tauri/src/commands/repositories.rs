@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Runtime, State};
 
 use crate::services::AppServices;
-use crate::services::repositories::{AddedRepo, CloneRequest, CreateRequest, RepoEntry};
+use crate::services::repositories::{AddedRepo, CloneRequest, CreateRequest, RepoEntry, typed_folder};
 use crate::blocking;
+use super::waited_for;
 use crate::services::repositories::{cloning, details, health, hub};
 
 /// The saved repository list for the switcher; empty when nothing was added yet.
@@ -16,14 +17,14 @@ pub fn list_repos(services: State<'_, AppServices>) -> Result<Vec<RepoEntry>, St
 }
 
 /// Add a folder to the repository list. Any folder inside a work tree resolves to the work
-/// tree's top level.
+/// tree's top level; the path may be typed by hand.
 #[tauri::command]
 pub async fn add_repo(
     services: State<'_, AppServices>,
-    path: String,
-) -> Result<Vec<RepoEntry>, String> {
+    path: PathBuf,
+) -> Result<AddedRepo, String> {
     let repositories = services.repositories()?;
-    blocking(move || repositories.add(&path).map(|a| a.repos)).await
+    blocking(move || repositories.add(typed_folder(&path))).await
 }
 
 /// Drop a repository from the list; its folder is left alone.
@@ -67,7 +68,7 @@ pub async fn create_repo(
 ) -> Result<AddedRepo, String> {
     let repositories = services.repositories()?;
     let request = CreateRequest {
-        parent,
+        parent: typed_folder(&parent),
         name,
         gitignore,
         readme,
@@ -100,7 +101,7 @@ pub async fn clone_repo<R: Runtime>(
     let repositories = services.repositories()?;
     let request = CloneRequest {
         url,
-        parent,
+        parent: typed_folder(&parent),
         folder,
         login,
         options: options.unwrap_or_default(),
@@ -233,12 +234,13 @@ pub async fn publish_info(
 
 /// Create the repository on GitHub or GitLab, add it as a remote and push the current branch.
 #[tauri::command]
-pub async fn publish_repo(
+pub async fn publish_repo<R: Runtime>(
+    app: AppHandle<R>,
     services: State<'_, AppServices>,
     repo: String,
     publish: hub::Publish,
 ) -> Result<hub::Published, String> {
-    let ctx = services.repo(repo).interactive();
+    let ctx = waited_for(app, &services.repo(repo).interactive());
     blocking(move || hub::publish(&ctx, &publish)).await
 }
 
@@ -279,11 +281,14 @@ mod tests {
         std::fs::create_dir(r.dir.join("sub")).unwrap();
         // A folder inside a work tree adds its top level, once.
         let sub = json!({ "path": r.dir.join("sub").to_string_lossy() });
-        let list = invoke(&app, "add_repo", sub).unwrap();
-        assert_eq!(
-            invoke(&app, "add_repo", json!({ "path": r.path() })),
-            Ok(list.clone())
-        );
+        let added = invoke(&app, "add_repo", sub).unwrap();
+        let list = added["repos"].clone();
+        assert_eq!(added["entry"], list[0]);
+        // Pasted with quotes around it, as Windows copies a path.
+        let quoted = json!({ "path": format!(" \"{}\" ", r.path()) });
+        assert_eq!(invoke(&app, "add_repo", quoted), Ok(added));
+        let half = invoke(&app, "add_repo", json!({ "path": "code/app" })).unwrap_err().to_string();
+        assert!(half.contains("not a full path"), "{half}");
         assert_eq!(list.as_array().unwrap().len(), 1, "{list}");
         assert_eq!(invoke(&app, "list_repos", json!({})), Ok(list.clone()));
         let outside = json!({ "path": r.root.join("missing").to_string_lossy() });

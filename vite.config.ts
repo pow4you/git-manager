@@ -124,9 +124,37 @@ function fileIcons(): Plugin {
   };
 }
 
+/**
+ * What pdf.js loads while it draws: character maps, the standard fonts, colour profiles and image decoders. Served from
+ * /pdfjs/ in dev and emitted as assets in the build.
+ */
+function pdfFiles(): Plugin {
+  const root = path.resolve("node_modules/pdfjs-dist");
+  const folders = ["cmaps", "standard_fonts", "iccs", "wasm"];
+  return {
+    name: "pdf-files",
+    configureServer(server) {
+      server.middlewares.use("/pdfjs/", (req, res, next) => {
+        const [folder, name] = decodeURIComponent((req.url ?? "").replace(/^\//, "").replace(/[?#].*$/, "")).split("/");
+        const file = path.join(root, folder ?? "", path.basename(name ?? ""));
+        if (!folders.includes(folder) || !name || !fs.existsSync(file)) return next();
+        if (name.endsWith(".wasm")) res.setHeader("Content-Type", "application/wasm");
+        if (name.endsWith(".js")) res.setHeader("Content-Type", "text/javascript");
+        res.end(fs.readFileSync(file));
+      });
+    },
+    generateBundle() {
+      for (const folder of folders)
+        for (const name of fs.readdirSync(path.join(root, folder)))
+          this.emitFile({ type: "asset", fileName: `pdfjs/${folder}/${name}`, source: fs.readFileSync(path.join(root, folder, name)) });
+      this.emitFile({ type: "asset", fileName: "pdfjs/LICENSE", source: fs.readFileSync(path.join(root, "LICENSE")) });
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [vue(), tailwindcss(), fileIcons(), holdDuringGitOperations()],
+  plugins: [vue(), tailwindcss(), fileIcons(), pdfFiles(), holdDuringGitOperations()],
   resolve: { alias: { "@": path.resolve("src") } },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

@@ -9,6 +9,7 @@ import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useRunsVM } from "@/viewmodels/runs";
 import { useStacksVM } from "@/viewmodels/stacks";
 import { dialogTask } from "../shared/dialogContext";
+import { formCheck } from "../shared/formCheck";
 
 /** Characters of output kept per commit. */
 const SHOWN = 60_000;
@@ -55,7 +56,8 @@ export function useCheckStack(request: DialogRequest<"checkStack">) {
     const count = (state: string) => commits.value.filter((c) => stateOf(c.hash) === state).length;
     return t("dialogs.checkStack.summary", { passed: count("passed"), failed: count("failed"), untested: commits.value.length - count("passed") - count("failed") });
   });
-  const canRun = computed(() => !busy.value && commits.value.length > 0 && !!command.value.trim());
+  const canRun = computed(() => !busy.value && commits.value.length > 0);
+  const form = formCheck((asked) => ({ command: asked && !command.value.trim() && t("common.needed") }));
 
   function heard(e: CheckEvent) {
     if (e.type === "started") {
@@ -70,7 +72,7 @@ export function useCheckStack(request: DialogRequest<"checkStack">) {
   }
 
   async function run() {
-    if (!canRun.value) return;
+    if (!canRun.value || !form.passes()) return;
     running.value = true;
     stopped.value = false;
     picked.value = null;
@@ -102,5 +104,5 @@ export function useCheckStack(request: DialogRequest<"checkStack">) {
     if (running.value) stop();
   });
 
-  return reactive({ command, atOnce, again, commits, loading, running, stopped, busy, error, looking, lookingAt, text, summary, canRun, stateOf, run, stop, pick, close });
+  return reactive({ wrong: form.wrong, command, atOnce, again, commits, loading, running, stopped, busy, error, looking, lookingAt, text, summary, canRun, stateOf, run, stop, pick, close });
 }

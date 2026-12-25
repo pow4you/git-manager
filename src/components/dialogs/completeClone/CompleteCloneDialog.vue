@@ -12,8 +12,8 @@ import CancelButton from "../shared/CancelButton.vue";
 import CommandLine from "../shared/CommandLine.vue";
 import FolderPicker from "../shared/FolderPicker.vue";
 import StopButton from "../shared/StopButton.vue";
-import CloneProgressBar from "../clone/CloneProgressBar.vue";
 import { provideCompleteClone } from "./completeClone";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"completeClone"> }>();
 const c = provideCompleteClone(props.request);
@@ -32,14 +32,9 @@ const c = provideCompleteClone(props.request);
     <p v-else-if="c.action === 'files'" class="text-muted">{{ c.sizeText }}</p>
     <template v-else-if="c.action === 'folders'">
       <FolderPicker v-if="c.folders" v-model="c.picked" :folders="c.folders" :disabled="c.busy" />
-      <p v-else class="text-muted">{{ t("dialogs.clone.folders.loading") }}</p>
+      <Skeleton v-else :label="t('dialogs.clone.folders.loading')" shape="list" :n="6" />
     </template>
-    <CloneProgressBar
-      v-if="c.progress"
-      :progress="c.progress"
-      :phases="c.action === 'folders' ? ['receive', 'checkout'] : ['connect', 'receive', 'resolve']"
-    />
-    <CommandLine v-else>
+    <CommandLine>
       <span v-for="cmd in c.commands" :key="cmd" class="block">{{ cmd }}</span>
     </CommandLine>
     <template #footer>

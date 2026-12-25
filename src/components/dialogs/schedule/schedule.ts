@@ -10,6 +10,7 @@ import { fromLocalInput, nextHour, nowSecs, toLocalInput } from "@/when";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { useOutgoing } from "../shared/outgoing";
 import { useChangesVM } from "@/viewmodels/changes";
+import { formCheck } from "../shared/formCheck";
 
 const TITLES = { push: "dialogs.schedule.titlePush", drip: "dialogs.schedule.titleDrip", commit: "dialogs.schedule.titleCommit" } as const;
 
@@ -92,15 +93,17 @@ function create(request: DialogRequest<"schedule">) {
   const canQueue = computed(
     () =>
       !busy.value &&
-      startSecs.value !== null &&
-      !tooEarly.value &&
       (mode !== "drip" || (dues.value.length > 0 && (!failing.value.length || allowFailing.value))) &&
       (mode !== "commit" || commits.length > 0),
   );
 
+  const form = formCheck((asked) => ({
+    start: (tooEarly.value && t("dialogs.schedule.tooEarly")) || (asked && startSecs.value === null && t("common.needed")),
+  }));
+
   async function queue() {
     const at = startSecs.value;
-    if (!canQueue.value || at === null) return;
+    if (!canQueue.value || !form.passes() || at === null) return;
     await run(async () => {
       let text: string;
       if (mode === "push") {
@@ -134,7 +137,7 @@ function create(request: DialogRequest<"schedule">) {
     busy,
     error,
     start,
-    tooEarly,
+    wrong: form.wrong,
     source,
     loading,
     spacing,

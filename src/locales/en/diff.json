@@ -23,6 +23,7 @@
   "mergeTag": "merge",
   "mergeTagTitle": "Compared with the merge's first parent",
   "open": "Open in {ide}",
+  "openMore": "Right-click for more ways to open it",
   "openTitle": "Double-click a line to open the file at that line",
   "close": "Close the preview (Esc)",
   "closeLabel": "Close the preview",

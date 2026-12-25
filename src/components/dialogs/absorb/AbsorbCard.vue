@@ -5,6 +5,7 @@ import { computed, ref } from "vue";
 import type { Block } from "@/api";
 import { startDrag } from "@/drag";
 import { t } from "@/i18n";
+import CodeLines from "@/components/diff/CodeLines.vue";
 import Button from "@/components/ui/Button.vue";
 import Select from "@/components/ui/Select.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
@@ -14,6 +15,7 @@ import { STAGED, useAbsorb } from "./absorb";
 const props = defineProps<{ unit: Block; place: string }>();
 const a = useAbsorb();
 const open = ref(false);
+const lines = computed(() => props.unit.lines.map((l) => ({ ...l, path: props.unit.path })));
 const others = computed(() => a.targets.filter((c) => c.hash !== props.place));
 
 function grab(e: PointerEvent) {
@@ -40,10 +42,8 @@ function grab(e: PointerEvent) {
       </Select>
     </div>
     <p class="reason m-0 text-12 text-muted">{{ a.reasonOf(unit) }}</p>
-    <div v-if="open" class="max-h-[14rem] overflow-auto py-2 font-mono text-12 bg-bg-subtle rounded-8 cursor-default">
-      <div class="w-max min-w-full">
-        <div v-for="(l, i) in unit.lines" :key="i" class="px-5 whitespace-pre" :class="l.kind === '+' ? 'bg-diff-add' : 'bg-diff-del'">{{ l.kind }}{{ l.text }}</div>
-      </div>
+    <div v-if="open" class="max-h-[14rem] overflow-auto py-2 text-12 bg-bg-subtle [--code-bg:var(--bg-subtle)] rounded-8 cursor-default">
+      <CodeLines :lines="lines" />
       <p v-if="unit.moreLines" class="m-0 px-5 text-muted">{{ t("dialogs.absorb.moreLines", unit.moreLines) }}</p>
     </div>
   </article>

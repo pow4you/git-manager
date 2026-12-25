@@ -4,28 +4,45 @@ import { t } from "@/i18n";
 import { useMenuStore } from "@/stores/menu";
 import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { ICONS } from "./icons";
-import { copyPathItem, openInItems } from "./openIn";
+import { copyMenu, copyOne, copySha } from "./copy";
+import { openInItems } from "./openIn";
 import type { MenuEntry } from "./types";
-import { tidy } from "./types";
-import { useAppVM } from "@/viewmodels/app";
+import { sub, tidy } from "./types";
 
 export function worktreeItems(w: Worktree): MenuEntry[] {
   const worktrees = useWorktreesVM();
   const inGraph = worktrees.inGraph(w);
   const removeBlocked = w.main ? t("menus.worktree.isMain") : w.current ? t("menus.worktree.isOpen") : false;
 
+  const missing: string | false = w.missing && t("menus.worktree.isMissing");
   return tidy([
-    {
-      icon: ICONS.openWorktree,
-      label: t("menus.worktree.open"),
-      hint: t("menus.worktree.openHint"),
-      disabled: w.current ? t("menus.worktree.isOpen") : w.missing ? t("menus.worktree.isMissing") : false,
-      run: () => void worktrees.open(w),
-    },
-    ...openInItems(
-      { ide: () => worktrees.openInIde(w), terminal: () => worktrees.openInTerminal(w), folder: () => worktrees.openFolder(w) },
-      w.missing && t("menus.worktree.isMissing"),
+    ...(w.current
+      ? []
+      : [
+          {
+            icon: ICONS.openWorktree,
+            label: t("menus.worktree.open"),
+            hint: t("menus.worktree.openHint"),
+            disabled: missing,
+            run: () => void worktrees.open(w),
+          },
+        ]),
+    ...sub(
+      ICONS.openIn,
+      t("menus.openIn.title"),
+      openInItems(
+        { ide: () => worktrees.openInIde(w), terminal: () => worktrees.openInTerminal(w), folder: () => worktrees.openFolder(w) },
+        missing,
+      ),
     ),
+    "separator",
+    {
+      icon: ICONS.showInGraph,
+      label: t("menus.common.showInGraph"),
+      disabled: inGraph ? false : t("menus.common.notInGraph"),
+      run: () => worktrees.show(w),
+    },
+    ...copyMenu(copyOne(t("menus.copy.path"), w.path), copyOne(t("menus.copy.branch"), w.branch), copySha(w.head)),
     "separator",
     {
       icon: ICONS.delete,
@@ -36,35 +53,10 @@ export function worktreeItems(w: Worktree): MenuEntry[] {
       disabled: removeBlocked,
       run: () => void worktrees.remove(w),
     },
-    "separator",
-    copyPathItem(w.path),
-    w.branch
-      ? {
-          icon: ICONS.copyName,
-          label: t("menus.branch.copyName"),
-          command: w.branch,
-          run: () => useAppVM().copyText(w.branch!, t("menus.branch.name")),
-        }
-      : "separator",
-    w.head
-      ? {
-          icon: ICONS.copySha,
-          label: t("menus.commit.copySha"),
-          command: w.head,
-          run: () => useAppVM().copyText(w.head!, t("menus.commit.hash")),
-        }
-      : "separator",
-    "separator",
-    {
-      icon: ICONS.showInGraph,
-      label: t("menus.common.showInGraph"),
-      disabled: inGraph ? false : t("menus.common.notInGraph"),
-      run: () => worktrees.show(w),
-    },
   ]);
 }
 
-/** The same menu on the row another worktree has in the graph. */
+/** The same menu where only the folder is known: its row in the graph. */
 export function openWorktreeRowMenu(path: string, x: number, y: number) {
   const w = useWorktreesVM().list.find((o) => o.path === path);
   if (w) openWorktreeMenu(w, x, y);

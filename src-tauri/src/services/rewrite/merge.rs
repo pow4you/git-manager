@@ -9,7 +9,7 @@
 use serde::Serialize;
 
 use crate::core::repo_ctx::RepoCtx;
-use crate::services::rewrite::reshape::{OperationState, finish_step, state, track};
+use crate::services::rewrite::reshape::{OperationState, finish_start, state, track};
 use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
 use crate::services::rewrite::in_memory::{commit_tree, merge_trees};
 use crate::services::undo::{self, RefChange, timeline};
@@ -126,12 +126,12 @@ pub fn merge(
             &["merge", "--no-ff", "--no-edit", "-m", &message, &sref],
             &[("GIT_EDITOR", "true")],
         );
-        return finish_step(ctx, result);
+        return finish_start(ctx, result);
     }
 
     if !p.conflicts.is_empty() {
         return Err(format!(
-            "Merging {source} into {target} has conflicts in {}. Switch to {target} and merge there to resolve them in WebStorm.",
+            "Merging {source} into {target} has conflicts in {}. Switch to {target} and merge there to resolve them.",
             p.conflicts.join(", ")
         ));
     }
@@ -160,4 +160,53 @@ pub fn switch(ctx: &RepoCtx, branch: &str) -> Result<(), String> {
         ));
     }
     timeline::operation(ctx, &format!("Switch to {branch}"), || ctx.run(&["switch", branch]).map(|_| ()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::repo_state::kind_in_progress;
+    use crate::services::rewrite::reshape::PUT_BACK;
+    use crate::checks::test_git::sh;
+
+    /// `main` and `side`, each with a commit of its own in the same file or in another one.
+    fn repo(name: &str, same_file: bool) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("git-manager-merge-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let commit = |file: &str, text: &str| {
+            std::fs::write(dir.join(file), text).unwrap();
+            sh(&dir, &["add", "."]);
+            sh(&dir, &["commit", "-q", "-m", text]);
+        };
+        sh(&dir, &["init", "-q", "-b", "main"]);
+        commit("a.txt", "first");
+        sh(&dir, &["switch", "-q", "-c", "side"]);
+        commit(if same_file { "a.txt" } else { "b.txt" }, "theirs");
+        sh(&dir, &["switch", "-q", "main"]);
+        commit("a.txt", "ours");
+        dir
+    }
+
+    #[test]
+    fn a_merge_that_fails_is_put_back_and_one_with_conflicts_waits() {
+        let dir = repo("hook", false);
+        let ctx = RepoCtx::open(&dir);
+        let before = sh(&dir, &["rev-parse", "HEAD"]);
+        // The commit cannot be signed, on any system.
+        sh(&dir, &["config", "commit.gpgSign", "true"]);
+        sh(&dir, &["config", "gpg.program", "git-manager-no-such-program"]);
+        let err = merge(&ctx, "side", "main", "").unwrap_err();
+        assert_eq!(err.lines().last(), Some(PUT_BACK), "{err}");
+        assert_eq!(kind_in_progress(&ctx).unwrap(), "none");
+        assert_eq!(sh(&dir, &["rev-parse", "HEAD"]), before);
+        assert_eq!(sh(&dir, &["status", "--porcelain"]), "");
+        assert!(!dir.join("b.txt").exists());
+
+        let dir = repo("conflict", true);
+        let ctx = RepoCtx::open(&dir);
+        let paused = merge(&ctx, "side", "main", "").unwrap();
+        assert_eq!(paused.conflicted.len(), 1);
+        assert_eq!(kind_in_progress(&ctx).unwrap(), "merge");
+    }
 }

@@ -9,7 +9,6 @@ import type {
   AddedRepo,
   CloneAction,
   CloneOptions,
-  CloneProgress,
   MoreHistory,
   Publish,
   RepoEntry,
@@ -26,6 +25,8 @@ import { useForgeVM } from "./forge";
 import { useHistoryVM } from "./history";
 import { repoPicker } from "./repoPicker";
 import { useSyncVM } from "./sync";
+import { phaseOf } from "@/cloneOptions";
+import { useWorkVM } from "./work";
 
 export const useRepositoriesVM = defineStore("repositoriesVM", () => {
   const repos = useReposStore();
@@ -82,7 +83,7 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     notices.clear();
     // Until these groups have their view-models, this goes straight to their stores.
     // What the last run saw shows at once; git checks it in the background.
-    await useSyncVM().refresh({ saved: true });
+    await useWorkVM().during("open", () => useSyncVM().refresh({ saved: true }));
     history.scrollToTop();
     void forge.load();
     void useAppVM().loadIdeName();
@@ -97,13 +98,9 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     let added: RepoEntry | null = null;
     for (const folder of folders) {
       try {
-        repos.list = await repositoriesApi.addRepo(folder);
-        // The folder may be inside the repo; the longest matching repo path is the one added.
-        const picked = folder.replace(/\\/g, "/").toLowerCase();
-        added =
-          repos.list
-            .filter((r) => picked.startsWith(r.path.toLowerCase()))
-            .sort((a, b) => b.path.length - a.path.length)[0] ?? added;
+        const result = await repositoriesApi.addRepo(folder);
+        repos.list = result.repos;
+        added = result.entry;
       } catch (e) {
         problems.push(errorText(e));
       }
@@ -119,10 +116,12 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     else notices.clearError();
   }
 
-  /** "Add existing": pick a folder and open it. */
-  async function addExisting() {
-    const folder = await platformApi.pickFolder(t("repos.addDialogTitle"));
-    if (folder) await addAndOpen([folder]);
+  /** Adds the repository at a typed path; `afterAdd` (closing the dialog) runs before it opens. Throws. */
+  async function addExisting(folder: string, afterAdd: () => void) {
+    const { repos: all, entry } = await repositoriesApi.addRepo(folder);
+    repos.list = all;
+    afterAdd();
+    await open(entry);
   }
 
   const drops = useFileDropStore();
@@ -172,18 +171,23 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
 
   const remoteRepos = () => repositoriesApi.remoteRepos();
   const remoteHeads = (url: string, login: string | null) => repositoriesApi.remoteHeads(url, login);
+  /** Runs a clone or a fetch of this clone with its progress bar. */
+  let hearing: (() => void) | null = null;
+  async function downloading<T>(kind: "clone" | "folders" | "complete", action: () => Promise<T>): Promise<T> {
+    hearing ??= await repositoriesEvents.cloneProgress((p) => useWorkVM().now?.part(phaseOf(p.phase), p.percent));
+    return useWorkVM().during(kind, action);
+  }
   const cloneRepo = (url: string, parent: string, folder: string, login: string | null, options: CloneOptions) =>
-    repositoriesApi.cloneRepo(url, parent, folder, login, options);
+    downloading("clone", () => repositoriesApi.cloneRepo(url, parent, folder, login, options));
   /** Top-level folders of a clone (the open one when no path is given), with their file counts. */
   const cloneFolders = (at = path()) => repositoriesApi.cloneFolders(at);
   /** Checks out these top-level folders only (null: every folder) in a clone, the open one by default. */
-  const setCloneFolders = (folders: string[] | null, at = path()) => repositoriesApi.setCloneFolders(at, folders);
+  const setCloneFolders = (folders: string[] | null, at = path()) =>
+    downloading("folders", () => repositoriesApi.setCloneFolders(at, folders));
   /** Stops the clone, or This clone's fetch, that runs. */
   const cancelClone = () => void repositoriesApi.cancelClone();
   /** Asks for a folder to clone into; null when cancelled. */
   const pickCloneFolder = () => platformApi.pickFolder(t("dialogs.clone.pickerTitle"));
-  /** Progress of a clone or This clone's fetch. Resolves to the function that stops listening. */
-  const onCloneProgress = (handler: (p: CloneProgress) => void) => repositoriesEvents.cloneProgress(handler);
 
   // ── This clone ──
 
@@ -210,7 +214,7 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
 
   /** Fetches more of the open clone: history, every file's contents, or every branch. */
   async function completeClone(action: CloneAction, more?: MoreHistory) {
-    await repositoriesApi.completeClone(path(), action, more);
+    await downloading("complete", () => repositoriesApi.completeClone(path(), action, more));
   }
 
   /** After This clone changed: read it again. */
@@ -229,7 +233,7 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
 
   /** Makes the repository on its host and pushes; `afterPublish` (closing the dialog) runs first. */
   async function publishRepo(publish: Publish, afterPublish: () => void) {
-    const result = await repositoriesApi.publishRepo(path(), publish);
+    const result = await useWorkVM().during("publish", () => repositoriesApi.publishRepo(path(), publish));
     afterPublish();
     notices.clearError();
     notices.say(result.message, { url: result.url });
@@ -265,7 +269,6 @@ export const useRepositoriesVM = defineStore("repositoriesVM", () => {
     setCloneFolders,
     cancelClone,
     pickCloneFolder,
-    onCloneProgress,
     cloneState,
     partial,
     loadCloneState,

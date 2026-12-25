@@ -22,6 +22,17 @@ pub mod tags;
 pub mod undo;
 pub mod worktrees;
 
+use std::sync::Arc;
+
+use tauri::{AppHandle, Emitter, Runtime};
+
+use crate::core::repo_ctx::RepoCtx;
+
+/// `ctx` for work the user waits for: how far along it is comes as `work-progress` events.
+fn waited_for<R: Runtime>(app: AppHandle<R>, ctx: &RepoCtx) -> RepoCtx {
+    ctx.telling(Arc::new(move |told| drop(app.emit("work-progress", told))))
+}
+
 /// Sending real IPC calls to commands in tests, through Tauri's mock runtime: the same
 /// argument names, managed state and errors the frontend gets.
 #[cfg(test)]

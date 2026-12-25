@@ -5,7 +5,8 @@ import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useNoticesStore } from "@/stores/notices";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
-import { createFilesForm, provideFilesForm, STOPPED } from "./files";
+import { STOPPED } from "@/progress";
+import { createFilesForm, provideFilesForm } from "./files";
 
 /** Attach files: files from this computer onto a draft release, with progress and Stop. */
 function create(request: DialogRequest<"attachFiles">) {

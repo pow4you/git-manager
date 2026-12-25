@@ -1,10 +1,11 @@
 //! Commands of the sync group (`src/gateway/sync.ts`): fetching, pulling, updating from a base, stashes and the file watcher.
 
-use tauri::State;
+use tauri::{AppHandle, Runtime, State};
 
 use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
+use super::waited_for;
 use crate::services::rewrite::precheck::StepConflict;
 use crate::services::rewrite::receipt::Receipt;
 use crate::services::sync;
@@ -15,8 +16,12 @@ use crate::services::sync::watch::Watched;
 
 /// `git fetch --all --prune` for the repository.
 #[tauri::command]
-pub async fn fetch_all(services: State<'_, AppServices>, repo: String) -> Result<String, String> {
-    let ctx = services.repo(repo);
+pub async fn fetch_all<R: Runtime>(
+    app: AppHandle<R>,
+    services: State<'_, AppServices>,
+    repo: String,
+) -> Result<String, String> {
+    let ctx = waited_for(app, &services.repo(repo));
     blocking(move || autosync::fetch_all(&ctx)).await
 }
 
@@ -66,33 +71,36 @@ pub async fn settled(services: State<'_, AppServices>, repo: String) -> Result<L
 
 /// Fetch the branch's remote and compare the branch with its upstream.
 #[tauri::command]
-pub async fn pull_check(
+pub async fn pull_check<R: Runtime>(
+    app: AppHandle<R>,
     services: State<'_, AppServices>,
     repo: String,
 ) -> Result<sync::Divergence, String> {
-    let ctx = services.repo(repo);
+    let ctx = waited_for(app, &services.repo(repo));
     blocking(move || autosync::exclusive(&ctx, || sync::pull_check(&ctx))).await
 }
 
 /// Pull the checked-out branch; `mode` is `ff` (only fast-forward), `merge` or `rebase`.
 #[tauri::command]
-pub async fn pull(
+pub async fn pull<R: Runtime>(
+    app: AppHandle<R>,
     services: State<'_, AppServices>,
     repo: String,
     mode: String,
 ) -> Result<String, String> {
-    let ctx = services.repo(repo);
+    let ctx = waited_for(app, &services.repo(repo));
     blocking(move || sync::pull(&ctx, &mode)).await
 }
 
 /// Fast-forward a branch that is not checked out to its upstream, without switching to it.
 #[tauri::command]
-pub async fn pull_branch(
+pub async fn pull_branch<R: Runtime>(
+    app: AppHandle<R>,
     services: State<'_, AppServices>,
     repo: String,
     branch: String,
 ) -> Result<String, String> {
-    let ctx = services.repo(repo);
+    let ctx = waited_for(app, &services.repo(repo));
     blocking(move || autosync::exclusive(&ctx, || sync::pull_branch(&ctx, &branch))).await
 }
 
@@ -143,13 +151,14 @@ pub async fn check_rebase(
 
 /// Bring `base` into the checked-out branch: a merge commit, or a rebase onto it (`mode`).
 #[tauri::command]
-pub async fn update_from(
+pub async fn update_from<R: Runtime>(
+    app: AppHandle<R>,
     services: State<'_, AppServices>,
     repo: String,
     base: String,
     mode: String,
 ) -> Result<String, String> {
-    let ctx = services.repo(repo);
+    let ctx = waited_for(app, &services.repo(repo));
     blocking(move || sync::update_from(&ctx, &base, &mode)).await
 }
 

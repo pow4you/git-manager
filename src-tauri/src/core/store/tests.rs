@@ -183,6 +183,9 @@ fn several_processes_read_a_json_file_once() {
 fn repositories_have_one_name_however_the_path_is_written() {
     let key = repo_key(Path::new("C:/Work/card"));
     assert_eq!(repo_key(Path::new("C:/Work/card/")), key);
+    // As Windows gives the real path of a folder.
+    assert_eq!(repo_key(Path::new(r"\\?\C:\Work\card")), key);
+    assert_eq!(repo_key(Path::new(r"\\?\UNC\server\share")), repo_key(Path::new("//server/share")));
     if cfg!(windows) {
         assert_eq!(repo_key(Path::new(r"c:\work\card")), key);
     }

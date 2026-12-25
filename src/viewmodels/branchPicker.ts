@@ -8,9 +8,9 @@ import { fuzzyFind } from "@/fuzzy";
 import type { MessageKey } from "@/i18n";
 import { t } from "@/i18n";
 import { PICKER_ACTIONS, appActions } from "@/menus/app";
-import { branchItems } from "@/menus/branch";
+import { openBranchMenu as openMenuOfBranch } from "@/menus/branch";
 import { ICONS } from "@/menus/icons";
-import { wrapRuns } from "@/menus/types";
+import { openTagMenuOf } from "@/menus/tag";
 import { useBranchesStore } from "@/stores/branches";
 import { useMenuStore } from "@/stores/menu";
 import type { PickerOptions, PickerRow } from "@/stores/picker";
@@ -186,11 +186,9 @@ export function branchPicker(switchTo: (branch: string) => unknown) {
     }
   }
 
-  /** The branch menu, from › or →. Picking one of its items closes the picker. */
-  function openBranchMenu(b: Branch, x: number, y: number) {
-    const items = wrapRuns(branchItems(b), (run) => () => (close(), run()));
-    useMenuStore().open(x, y, b.name, items);
-  }
+  /** The branch menu, from ›, → or a right-click, and a tag's. Picking one of its items closes the picker. */
+  const openBranchMenu = (b: Branch, x: number, y: number) => openMenuOfBranch(b, x, y, close);
+  const openTagMenu = (name: string, x: number, y: number) => openTagMenuOf(name, x, y, close);
 
   /** The gear menu: Group by folder, Show recent, Show tags. */
   function openOptionsMenu(x: number, y: number) {
@@ -216,6 +214,7 @@ export function branchPicker(switchTo: (branch: string) => unknown) {
     pick,
     toggleFold,
     openBranchMenu,
+    openTagMenu,
     openOptionsMenu,
   });
 }

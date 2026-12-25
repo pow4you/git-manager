@@ -71,10 +71,10 @@ function classSelectorsIn(text: string): Set<string> {
   return names;
 }
 
-/** `--name: value;` declarations of the first block in some CSS (`:root`, the light theme). */
+/** `--name: value;` declarations of the first block in some CSS (`:root`, the light theme); a size that follows the text size is given as it is at the normal one. */
 function rootTokens(text: string): Map<string, string> {
   const root = text.match(/:root[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? "";
-  return new Map([...root.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  return new Map([...root.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim().replace(/^calc\(([\d.]+rem) \* var\(--text-scale\)\)$/, "$1")]));
 }
 
 const SPACING_UTILS =

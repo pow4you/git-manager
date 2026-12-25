@@ -33,6 +33,7 @@ import type { CommitCheck } from "@/commitCheck";
 import { keysOf, leftToAsk } from "@/commitCheck";
 import type { Draft, Drafts } from "./stageDrafts";
 import { NO_DRAFT, hasDrafts, readDrafts, splitStage, stageDrafts, stageOf } from "./stageDrafts";
+import { useWorkVM } from "./work";
 
 /** JSON; no message at all removes the key. */
 const draftCodec = {
@@ -192,6 +193,11 @@ export const useChangesVM = defineStore("changesVM", () => {
   const fileDiff = (path: string, file: string, untracked: boolean, lines?: number, big?: boolean) =>
     changesApi.fileDiff(path, file, untracked, lines, big);
 
+  /** What there is of a file before and after a change: of a commit, or of the work tree without one. */
+  const fileSides = (path: string, hash: string | null, file: string, oldPath: string | null) => changesApi.fileSides(path, hash, file, oldPath);
+  /** One version's contents (`blob` as `fileSides` named it). */
+  const fileBytes = async (path: string, file: string, blob: string | null) => new Uint8Array(await changesApi.fileBytes(path, file, blob));
+
   /** Stages or unstages the selected lines of one file (`section` is where they are now). */
   const applyLines = (path: string, file: string, untracked: boolean, section: "staged" | "unstaged", selections: Selection[]) =>
     changesApi.applyLines(path, file, untracked, section, selections);
@@ -340,7 +346,7 @@ export const useChangesVM = defineStore("changesVM", () => {
       if (check) return void useDialogsStore().open("commitCheck", { check });
       const plan = await planOf(path, planOptions(true, here));
       if (!plan) return;
-      const done = await changesApi.commitPlanApply(path, asPlanned(plan));
+      const done = await useWorkVM().during("commit", () => changesApi.commitPlanApply(path, asPlanned(plan)));
       await useRewriteVM().committed(done);
     } catch (e) {
       notices.fail(e);
@@ -381,7 +387,14 @@ export const useChangesVM = defineStore("changesVM", () => {
     }
   }
 
+  /** Commit later: queues what is staged. The dialog shows the message, so a missing summary is written first. */
+  async function later() {
+    const queued = await planToQueue();
+    if (queued) useDialogsStore().open("schedule", { mode: "commit", branch: repo.branchInfo?.head ?? "", plan: queued });
+  }
+
   const plan = reactive({
+    later,
     branch: computed(() => planStore.branch),
     splitting: computed(() => planStore.splitting),
     canCommit: computed(() => planStore.canCommit),
@@ -394,7 +407,7 @@ export const useChangesVM = defineStore("changesVM", () => {
     /** The review sheet: a message for the commit made of these units. */
     message: (path: string, units: string[]) => changesApi.commitPlanMessage(path, units),
     /** The review sheet: makes the commits on their lanes; returns what happened, for a notice. */
-    apply: (path: string, plan: ReviewedPlan) => changesApi.commitPlanApply(path, plan),
+    apply: (path: string, plan: ReviewedPlan) => useWorkVM().during("commit", () => changesApi.commitPlanApply(path, plan)),
     /** The resplit board: commits grouped into branches by what they depend on. Null when that takes a
      * download and the answer is no. */
     suggestBranches: (path: string, commits: string[]) =>
@@ -453,6 +466,8 @@ export const useChangesVM = defineStore("changesVM", () => {
     toggleAll,
     loadStatus,
     fileDiff,
+    fileSides,
+    fileBytes,
     applyLines,
     removeLock,
     askDiscard,

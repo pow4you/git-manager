@@ -7,19 +7,22 @@ import Button from "@/components/ui/Button.vue";
 import CommitFiles from "./CommitFiles.vue";
 import CommitHeader from "./CommitHeader.vue";
 import { useHistoryVM } from "@/viewmodels/history";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const history = useHistoryVM();
 const { detail } = storeToRefs(history);
 </script>
 
 <template>
-  <section class="detail flex flex-col min-h-0 border-l border-border select-text">
-    <div v-if="!detail" class="py-21 px-13 text-muted">
-      {{ history.loading ? t("history.detail.loading") : t("history.detail.empty") }}
+  <section class="detail flex flex-col min-w-0 min-h-0 border-l border-border select-text">
+    <div v-if="!detail && history.loading" class="flex flex-col gap-21 py-21 px-13">
+      <Skeleton :label="t('history.detail.loading')" shape="facts" :n="5" />
+      <Skeleton label="" shape="list" :n="3" />
     </div>
+    <div v-else-if="!detail" class="py-21 px-13 text-muted">{{ t("history.detail.empty") }}</div>
     <template v-else>
       <CommitHeader :commit="detail" />
-      <div class="flex flex-wrap gap-x-5 gap-y-2 pt-8 px-13 pb-5 text-12 text-muted *:whitespace-nowrap">
+      <div class="flex flex-wrap gap-x-5 gap-y-2 pt-8 px-13 pb-5 text-12 text-muted [overflow-wrap:anywhere]">
         <span>{{ t("history.detail.files", detail.files.length) }}</span>
         <span v-if="detail.parents.length > 1">{{ t("history.detail.firstParent") }}</span>
         <span class="ml-auto">{{ t("history.previewHint") }}</span>

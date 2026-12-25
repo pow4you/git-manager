@@ -1,6 +1,6 @@
 // Screenshots for docs/HOW-TO-USE.md, taken from the browser UI with the mock backend
 // (src/dev/mock-ipc.ts), so they show demo data only. Numbered callouts are drawn into the page
-// from the real element positions before each capture.
+// from the real element positions before each capture. The README has some of them without callouts.
 //
 // Usage: start the dev server (`pnpm dev`, port 1420), then `node scripts/doc-screenshots.mjs`.
 // Uses the installed Microsoft Edge (or EDGE=<path to a Chromium browser>) through the DevTools
@@ -18,6 +18,8 @@ const EDGE = process.env.EDGE ?? "C:/Program Files (x86)/Microsoft/Edge/Applicat
 const PORT = 9333;
 const WIDTH = 1280;
 const HEIGHT = 800;
+/** The app's shortcuts use Command on a Mac. */
+const MAC = process.platform === "darwin";
 const only = process.argv.slice(2);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -113,6 +115,8 @@ window.__doc = {
   },
   // Numbered callouts: a box around each target and a badge at one of its corners.
   annotate(items) {
+    const missing = items.filter((it) => [it.target].flat().some((x) => !this.find(x)));
+    if (missing.length) throw new Error("Not found: " + missing.map((it) => it.n + " " + JSON.stringify(it.target)).join("; "));
     document.getElementById("__doc_overlay")?.remove();
     const layer = document.createElement("div");
     layer.id = "__doc_overlay";
@@ -193,7 +197,7 @@ async function type(spec, text) {
 async function key(name, { spec = null, ctrl = false, shift = false, times = 1, wait = 250 } = {}) {
   const target = spec ? `__doc.find(${JSON.stringify(spec)})` : "(document.activeElement ?? document.body)";
   for (let i = 0; i < times; i++)
-    await js(`${target}.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(name)}, ctrlKey: ${ctrl}, shiftKey: ${shift}, bubbles: true, cancelable: true }))`);
+    await js(`${target}.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(name)}, ctrlKey: ${ctrl && !MAC}, metaKey: ${ctrl && MAC}, shiftKey: ${shift}, bubbles: true, cancelable: true }))`);
   await sleep(wait);
 }
 
@@ -210,32 +214,46 @@ async function choose(spec, value) {
   await sleep(500);
 }
 
+/** Also in the README, without callouts, as `readme-<name>.png`. */
+const README = ["overview", "changes", "review", "resplit", "branch-picker"];
+
+async function capture(name) {
+  const { data } = await send("Page.captureScreenshot", { format: "png" });
+  writeFileSync(join(OUT, `${name}.png`), Buffer.from(data, "base64"));
+  console.log(`docs/images/${name}.png`);
+}
+
 async function shoot(name, items) {
   // Park the pointer in a corner so no hover state shows.
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: WIDTH - 2, y: HEIGHT - 2 });
   await sleep(200);
+  if (README.includes(name)) await capture(`readme-${name}`);
   await js(`__doc.annotate(${JSON.stringify(items)})`);
   await sleep(150);
-  const { data } = await send("Page.captureScreenshot", { format: "png" });
-  writeFileSync(join(OUT, `${name}.png`), Buffer.from(data, "base64"));
+  await capture(name);
   await js(`document.getElementById("__doc_overlay")?.remove()`);
-  console.log(`docs/images/${name}.png`);
 }
 
 // ----- Scenes -----
 
-const tab = (label) => ({ sel: "nav.views button", text: label, contains: true });
+const tab = (label) => ({ sel: "[data-surface=sidebar] nav button", text: label, contains: true });
 const btn = (label, extra = {}) => ({ sel: "button", text: label, ...extra });
 const sidebarRow = (name) => ({ sel: "[data-surface=sidebar] .branch .name", text: name, up: ".branch" });
 const releaseRow = (name) => ({ sel: "[data-surface=sidebar] .release .name", text: name, up: ".release" });
 const menuItem = (label) => ({ sel: "[role=menuitem], .menu button, .menu li", text: label, contains: true });
 
+const bar = (title) => ({ sel: "[data-surface=sidebar] .section-bar", text: title, contains: true });
+const isOpen = (title) => js(`!!__doc.find(${JSON.stringify(bar(title))}).closest(".sidebar-section.open")`);
+
+/** Folds these sidebar sections, to make room for the others. */
+async function foldSections(...titles) {
+  for (const title of titles) if (await isOpen(title)) await click(bar(title), { wait: 600 });
+}
+
 /** The Releases section opened, with room made by folding the sections above it, and the draft
  * v0.4.0 and v0.3.0 folded open to their files. */
 async function releasesOpen() {
-  const bar = (title) => ({ sel: "[data-surface=sidebar] .section-bar", text: title, contains: true });
-  const isOpen = (title) => js(`!!__doc.find(${JSON.stringify(bar(title))}).closest(".sidebar-section.open")`);
-  for (const title of ["Local", "Remote", "Worktrees", "Stashes", "Pull requests", "Pipelines"]) if (await isOpen(title)) await click(bar(title), { wait: 600 });
+  await foldSections("Local", "Remote", "Worktrees", "Stashes", "Pull requests", "Pipelines");
   if (!(await isOpen("Releases"))) await click(bar("Releases"), { wait: 900 });
   await click({ sel: "[data-surface=sidebar] .release .toggle", nth: 0 }, { wait: 300 });
   await click({ sel: "[data-surface=sidebar] .release .toggle", nth: 1 }, { wait: 300 });
@@ -253,15 +271,15 @@ const scenes = {
     await click(tab("History"));
     await click({ sel: ".graph .row .text", text: "Underline tweak" });
     await shoot("overview", [
-      { n: 1, target: ".switcher", at: "tr" },
-      { n: 2, target: "nav.views", at: "tl" },
+      { n: 1, target: btn("Repository", { contains: true }), at: "tr" },
+      { n: 2, target: "[data-surface=sidebar] nav", at: "tl" },
       { n: 3, target: [sidebarRow("main"), sidebarRow("sliding-underline")], at: "r" },
-      { n: 4, target: [{ sel: "[data-surface=sidebar] .branch .pr", nth: 0 }, { sel: "[data-surface=sidebar] .branch .ci", nth: 1 }], at: "br", pad: 4 },
+      { n: 4, target: [{ sel: "[data-surface=sidebar] .branch .pr", nth: 0 }, { sel: "[data-surface=sidebar] .branch .status-dot", nth: 1 }], at: "br", pad: 4 },
       { n: 5, target: ".graph .row.worktree", at: "l" },
       { n: 6, target: ".graph .row.selected", at: "l" },
       { n: 7, target: "section.detail", at: "bl" },
-      { n: 8, target: [btn("Fetch"), btn("Open in WebStorm")], at: "bl" },
-      { n: 9, target: "[data-surface=toolbar] button[aria-pressed]", at: "bl" },
+      { n: 8, target: [btn("Sync"), btn("Open")], at: "bl" },
+      { n: 9, target: "[data-surface=toolbar] [title=Settings]", at: "bl" },
     ]);
   },
 
@@ -276,7 +294,8 @@ const scenes = {
       { n: 4, target: { sel: ".graph .row.stash", nth: 0 }, at: "l" },
       { n: 5, target: { sel: ".graph button.merge-fold.folded" }, at: "l" },
       { n: 6, target: { sel: ".graph .body-mark", nth: 0 }, at: "r", pad: 3 },
-      { n: 7, target: [{ sel: ".graph-box .header .col.author" }, { sel: ".graph-box .header .col.date" }], at: "tr" },
+      { n: 7, target: { sel: ".graph .row.worktree", nth: 1 }, at: "right", pad: 0 },
+      { n: 8, target: [{ sel: ".graph-box .header .col.author" }, { sel: ".graph-box .header .col.date" }], at: "tr" },
     ]);
   },
 
@@ -291,7 +310,7 @@ const scenes = {
       { n: 3, target: { sel: ".diff .hunk-head", nth: 0 }, at: "tl" },
       { n: 4, target: { sel: ".diff .gutter", nth: 1 }, at: "left", pad: 2 },
       { n: 5, target: [{ sel: "input.summary" }, { sel: "button.suggest" }], at: "tl" },
-      { n: 6, target: [{ sel: ".commit-row button:is(.primary,[data-variant=primary])" }, btn("Later...")], at: "bl" },
+      { n: 6, target: [{ sel: ".commit-row button:is(.primary,[data-variant=primary])" }, btn("Later")], at: "bl" },
     ]);
   },
 
@@ -313,22 +332,24 @@ const scenes = {
     await click({ sel: ".graph .row .text", text: "Underline tweak" }, { button: "right", wait: 500 });
     await shoot("commit-menu", [
       { n: 1, target: { sel: "[role=menu], .menu", nth: 0 }, at: "tr", pad: 2 },
-      { n: 2, target: { sel: ".context-menu .chips", nth: 0 }, at: "right" },
-      { n: 3, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Check out", contains: true }, at: "left" },
-      { n: 4, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Create branch here", contains: true }, at: "left" },
-      { n: 5, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Move to branch", contains: true }, at: "left" },
-      { n: 6, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Copy to branch", contains: true }, at: "left" },
-      { n: 7, target: { sel: ".context-menu .chips", nth: 1 }, at: "right" },
+      { n: 2, target: menuItem("Check out"), at: "left" },
+      { n: 3, target: menuItem("New from here"), at: "left" },
+      { n: 4, target: menuItem("Edit"), at: "left" },
+      { n: 5, target: menuItem("To another branch"), at: "left" },
+      { n: 6, target: { sel: ".context-menu .chips", nth: 1 }, at: "right" },
+      { n: 7, target: { sel: "[role=menuitem]", text: "Copy" }, at: "left" },
+      { n: 8, target: menuItem("Look into it"), at: "left" },
     ]);
   },
 
   async "branch-menu"() {
     await click(sidebarRow("mixed"), { button: "right", wait: 500 });
     await shoot("branch-menu", [
-      { n: 1, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Merge into", contains: true }, at: "right" },
-      { n: 2, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Resplit", contains: true }, at: "right" },
-      { n: 3, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Drip-feed", contains: true }, at: "right" },
-      { n: 4, target: { sel: ".context-menu .chips", nth: 0 }, at: "right" },
+      { n: 1, target: menuItem("Switch to"), at: "left" },
+      { n: 2, target: menuItem("Push to origin"), at: "left" },
+      { n: 3, target: menuItem("Merge"), at: "left" },
+      { n: 4, target: menuItem("Commits"), at: "left" },
+      { n: 5, target: menuItem("Delete"), at: "left" },
     ]);
   },
 
@@ -347,7 +368,7 @@ const scenes = {
   },
 
   async "layout-settings"() {
-    await click("[data-surface=toolbar] button[aria-pressed]");
+    await click("[data-surface=toolbar] [title=Settings]");
     await click({ sel: ".settings nav button", text: "Branches" });
     await choose({ sel: ".settings [role=combobox]", nth: 1 }, "timeboxed");
     await shoot("layout-settings", [
@@ -361,11 +382,12 @@ const scenes = {
   },
 
   async "layout-at-work"() {
-    await click("[data-surface=toolbar] button[aria-pressed]");
+    await click("[data-surface=toolbar] [title=Settings]");
     await click({ sel: ".settings nav button", text: "Branches" });
     await choose({ sel: ".settings [role=combobox]", nth: 1 }, "timeboxed");
-    await click("[data-surface=toolbar] button[aria-pressed]");
-    await click(btn("Refresh"), { wait: 800 });
+    await click("[data-surface=toolbar] [title=Settings]");
+    await click(btn("Sync"), { wait: 800 });
+    await foldSections("Remote", "Worktrees", "Stashes", "Pull requests", "Pipelines");
     await click(tab("Changes"));
     await type({ sel: "input.summary" }, "Fix the footer on small screens");
     await sleep(500);
@@ -385,13 +407,13 @@ const scenes = {
     // Past the five actions to the first branch, so its › shows.
     await key("ArrowDown", { times: 5 });
     await shoot("branch-picker", [
-      { n: 1, target: ".switcher .menu input", at: "tl" },
-      { n: 2, target: [{ sel: ".switcher [role=option]", text: "Fetch" }, { sel: ".switcher [role=option]", text: "New branch..." }], at: "right" },
-      { n: 3, target: { sel: ".switcher [role=button]", text: "Recent", contains: true }, at: "right" },
-      { n: 4, target: { sel: ".switcher [role=option] .star[aria-pressed=true]", nth: 0 }, at: "left", pad: 3 },
-      { n: 5, target: [{ sel: ".switcher [role=option] .count", nth: 0 }, { sel: ".switcher [role=option] .upstream", nth: 0 }], at: "bl" },
-      { n: 6, target: ".switcher [aria-selected=true] .arrow", at: "right", pad: 3 },
-      { n: 7, target: ".switcher .gear", at: "tr", pad: 2 },
+      { n: 1, target: ".menu input", at: "tl" },
+      { n: 2, target: [{ sel: "[role=option]", text: "Sync", contains: true }, { sel: "[role=option]", text: "New branch", contains: true }], at: "right" },
+      { n: 3, target: { sel: "[role=button]", text: "Recent", contains: true }, at: "right" },
+      { n: 4, target: { sel: "[role=option] .star[aria-pressed=true]", nth: 0 }, at: "left", pad: 3 },
+      { n: 5, target: [{ sel: "[role=option] .count", nth: 0 }, { sel: "[role=option] .upstream", nth: 0 }], at: "bl" },
+      { n: 6, target: "[aria-selected=true] .arrow", at: "right", pad: 3 },
+      { n: 7, target: ".menu .gear", at: "tr", pad: 2 },
     ]);
   },
 
@@ -403,7 +425,7 @@ const scenes = {
     await shoot("search", [
       { n: 1, target: ".palette input", at: "tl" },
       { n: 2, target: { sel: ".palette section", nth: 1 }, at: "left" },
-      { n: 3, target: { sel: ".palette [role=option] .hit", nth: 1 }, at: "tr", pad: 3 },
+      { n: 3, target: { sel: ".palette [role=option] .hit", nth: 0 }, at: "tr", pad: 3 },
       { n: 4, target: { sel: ".palette section", nth: 3 }, at: "left" },
       { n: 5, target: { sel: ".palette [role=option] .detail", nth: 3 }, at: "tr", pad: 3 },
       { n: 6, target: { sel: ".palette section", nth: 4 }, at: "left" },
@@ -419,7 +441,7 @@ const scenes = {
     await shoot("graph-search", [
       { n: 1, target: ".bar[role=search] input", at: "tl" },
       { n: 2, target: ".bar[role=search] .count", at: "bl", pad: 1 },
-      { n: 3, target: [{ sel: ".bar[role=search] .icon-button", nth: 0 }, { sel: ".bar[role=search] .icon-button", nth: 1 }], at: "b", pad: 1 },
+      { n: 3, target: [{ sel: ".bar[role=search] .icon-button", nth: 1 }, { sel: ".bar[role=search] .icon-button", nth: 2 }], at: "b", pad: 1 },
       { n: 4, target: ".bar[role=search] .diffs", at: "br", pad: 2 },
       { n: 5, target: ".graph .row.selected", at: "l" },
       { n: 6, target: { sel: ".graph .row.unmatched", nth: 6 }, at: "l" },
@@ -429,7 +451,7 @@ const scenes = {
   async releases() {
     await releasesOpen();
     await shoot("releases", [
-      { n: 1, target: { sel: "[data-surface=sidebar] .release .badge", text: "draft" }, at: "left", pad: 2 },
+      { n: 1, target: { sel: "[data-surface=sidebar] .release span", text: "draft" }, at: "left", pad: 2 },
       { n: 2, target: [{ sel: "[data-surface=sidebar] .release .status-dot", nth: 1 }, { sel: "[data-surface=sidebar] .release .when", nth: 1 }], at: "right", pad: 3 },
       { n: 3, target: [{ sel: "[data-surface=sidebar] .release-file", nth: 0 }, { sel: "[data-surface=sidebar] .release-file", nth: 2 }], at: "r" },
       { n: 4, target: { sel: "[data-surface=sidebar] .release .toggle", nth: 1 }, at: "l", pad: 2 },
@@ -463,7 +485,7 @@ const scenes = {
 
   async "drip-feed"() {
     await click(sidebarRow("main"), { button: "right", wait: 500 });
-    await click({ sel: "[role=menuitem], .menu button, .menu li", text: "Drip-feed", contains: true }, { wait: 900 });
+    await click({ sel: ".context-menu .chips button", text: "One by one", contains: true }, { wait: 900 });
     await shoot("drip-feed", [
       { n: 1, target: { sel: ".dialog input", nth: 0 }, at: "tr" },
       { n: 2, target: [{ sel: ".dialog label", text: "Every", contains: true }, { sel: ".dialog label", text: "Once a day", contains: true }], at: "left" },

@@ -5,11 +5,10 @@ import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
 import { useNoticesStore } from "@/stores/notices";
 import { useTagsVM } from "@/viewmodels/tags";
-import { linkItem } from "./commit";
+import { copyMenu, copyOne, openOnForge } from "./copy";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
-import { useAppVM } from "@/viewmodels/app";
 import { useRemotesVM } from "@/viewmodels/remotes";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 
@@ -18,6 +17,7 @@ export function remoteItems(r: Remote): MenuEntry[] {
   const tags = useTagsVM();
   const remotes = useRemotesVM();
   const gh = useForgeVM().status?.repo ?? null;
+  const url = gh?.remote === remote ? gh.webUrl : null;
   const blocked = useRewriteVM().busy ? t("menus.blocked") : false;
   return tidy([
     {
@@ -36,6 +36,9 @@ export function remoteItems(r: Remote): MenuEntry[] {
       run: () => void remotes.useAsMain(r),
     },
     "separator",
+    ...openOnForge(url),
+    ...copyMenu(copyOne(t("menus.copy.remote"), remote), copyOne(t("menus.copy.url"), r.url, ICONS.link)),
+    "separator",
     {
       icon: ICONS.delete,
       label: t("menus.remote.remove"),
@@ -45,22 +48,6 @@ export function remoteItems(r: Remote): MenuEntry[] {
       disabled: blocked,
       run: () => void remotes.remove(r),
     },
-    "separator",
-    {
-      icon: ICONS.copyName,
-      label: t("menus.remote.copyName"),
-      command: remote,
-      run: () => useAppVM().copyText(remote, t("menus.remote.name")),
-    },
-    {
-      icon: ICONS.link,
-      label: t("menus.remote.copyUrl"),
-      command: r.url,
-      run: () => useAppVM().copyText(r.url, t("menus.remote.url")),
-    },
-    gh && gh.remote === remote
-      ? linkItem(t("menus.remote.link"), gh.webUrl, { copy: t("menus.remote.copyLinkHint"), open: t("menus.remote.openHint") })
-      : "separator",
   ]);
 }
 

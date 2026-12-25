@@ -10,7 +10,7 @@ const form = useAppVM().form;
 </script>
 
 <template>
-  <SettingNote v-if="form.missing(props.choice)" error>{{
+  <SettingNote v-if="form.missing(props.choice)" error class="my-8">{{
     t("settings.ide.missing", { name: props.choice?.name ?? "", path: props.choice?.path ?? "" })
   }}</SettingNote>
 </template>

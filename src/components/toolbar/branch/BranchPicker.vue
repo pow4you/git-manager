@@ -135,7 +135,14 @@ function openOptions(e: MouseEvent) {
           @click="picker.pick(row)"
         />
         <!-- A tag: its name and age. Picking it checks it out without a branch. -->
-        <PickerRow v-else :depth="1" :active="row === picker.active" :title="`git switch --detach ${row.tag.name}`" @click="picker.pick(row)">
+        <PickerRow
+          v-else
+          :depth="1"
+          :active="row === picker.active"
+          :title="`git switch --detach ${row.tag.name}`"
+          @click="picker.pick(row)"
+          @contextmenu.prevent.stop="picker.openTagMenu(row.tag.name, $event.clientX, $event.clientY)"
+        >
           <TagIcon class="flex-none w-fold text-muted" :size="13" aria-hidden="true" />
           <MatchText :text="row.tag.name" :positions="row.positions" />
           <span class="ml-auto pl-13 text-10 text-muted whitespace-nowrap">{{ relativeTime(row.tag.date) }}</span>

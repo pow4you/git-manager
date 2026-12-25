@@ -12,6 +12,7 @@ import { rewriteApi } from "@/gateway/rewrite";
 import type { Since } from "@/gateway/saved";
 import { errorText, shortSha } from "@/format";
 import { t } from "@/i18n";
+import { isDirtyError } from "@/problems";
 import type { ReshapePreset } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
@@ -23,11 +24,8 @@ import { useBranchesVM } from "./branches";
 import { useChangesVM } from "./changes";
 import { useHistoryVM } from "./history";
 import { useSyncVM } from "./sync";
-
-/** git's and this app's ways of saying that uncommitted changes are in the way. */
-function isDirtyError(text: string): boolean {
-  return /uncommitted changes|commit your changes or stash them|would be overwritten|unstaged changes|local changes/i.test(text);
-}
+import type { WorkKind } from "@/progress";
+import { useWorkVM } from "./work";
 
 /** The backend's message for a plain single commit, which needs no notice. */
 const ONE_COMMIT = "Created 1 commit.";
@@ -89,11 +87,12 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
   /**
    * Runs an action and waits until its result shows; a string it returns becomes the notice. With `stashAs`, an action
    * that uncommitted changes block offers "Stash and continue": the changes are stashed, the
-   * action runs again, and the notice offers to restore them.
+   * action runs again, and the notice offers to restore them. Gives whether it worked; when it asks
+   * about a stash, that goes on by itself.
    */
-  async function run(action: (repo: string) => Promise<unknown>, stashAs?: string) {
+  async function run(action: (repo: string) => Promise<unknown>, stashAs?: string): Promise<boolean> {
     const current = repos.current;
-    if (!current) return;
+    if (!current) return false;
     const before = rewroteNow();
     repo.busy = true;
     notices.dismissNotice();
@@ -115,6 +114,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
       if (!failed && repos.current?.path === current.path) offerPatches(before);
       if (repo.op?.split || repo.op?.conflicted.length) ui.view = "changes";
     }
+    return !failed;
   }
 
   // ── The operation in progress ──
@@ -167,7 +167,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     return !s.split || s.trackedChanges === 0;
   });
 
-  const continueOp = () => run(rewriteApi.operationContinue);
+  const continueOp = () => run((r) => useWorkVM().during("update", () => rewriteApi.operationContinue(r)));
   const abortOp = () => run(rewriteApi.operationAbort);
 
   // ── Conflicts resolved from a recording ──
@@ -336,6 +336,10 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
   const pass = <K extends keyof Api>(k: K): Api[K] =>
     ((...a: unknown[]) => (rewriteApi[k] as (...x: unknown[]) => unknown)(...a)) as Api[K];
 
+  /** The same for one that may take long: with a progress bar. */
+  const waited = <K extends keyof Api>(kind: WorkKind, k: K): Api[K] =>
+    ((...a: unknown[]) => useWorkVM().during(kind, () => (rewriteApi[k] as (...x: unknown[]) => Promise<unknown>)(...a))) as Api[K];
+
   return {
     op,
     opBlocked,
@@ -383,11 +387,11 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     checkReshape: pass("checkReshape"),
     reshapeReceipt: pass("reshapeReceipt"),
     patchChanges: pass("patchChanges"),
-    applyReshape: pass("reshapeApply"),
+    applyReshape: waited("reshape", "reshapeApply"),
     loadRedate: pass("redateLoad"),
     applyRedate: pass("redateApply"),
     loadResplit: pass("resplitLoad"),
     previewResplit: pass("resplitPreview"),
-    createResplit: pass("resplitCreate"),
+    createResplit: waited("resplit", "resplitCreate"),
   };
 });

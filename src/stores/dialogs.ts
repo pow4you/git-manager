@@ -80,6 +80,7 @@ export interface DialogPayloads {
   worktree: { start: string; label?: string };
   /** `target`: the commit to tag; `label` names it in the dialog. */
   tag: { target: string; label?: string };
+  addRepo: {};
   newRepo: {};
   clone: {};
   /** Fetch what a partial clone lacks: more history, all files, other folders, every branch. */

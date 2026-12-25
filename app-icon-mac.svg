@@ -1,0 +1,16 @@
+<!-- The logo on the tile that macOS expects: newer versions put an icon of any other shape on a gray one. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#ffffff" />
+  <g transform="translate(512 512) scale(0.66) translate(-512 -512)">
+    <defs>
+      <clipPath id="globe"><circle cx="512" cy="512" r="488" /></clipPath>
+      <path id="fork" d="M-32.4 696.8 A712.1 712.1 0 0 0 697.6 -114 L851.1 -135.5 A867.1 867.1 0 0 1 753 401.6 A565.5 565.5 0 0 1 1096.4 474.1 L1018.9 608.3 C620.6 378.3 531.8 871.6 -37.8 851.7Z" />
+      <mask id="around" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+        <rect width="1024" height="1024" fill="#fff" />
+        <use href="#fork" fill="#000" />
+      </mask>
+    </defs>
+    <g clip-path="url(#globe)"><use href="#fork" fill="#ffffff" /></g>
+    <circle cx="512" cy="512" r="488" fill="#e5487f" mask="url(#around)" />
+  </g>
+</svg>

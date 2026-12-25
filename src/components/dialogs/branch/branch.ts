@@ -7,6 +7,8 @@ import { newest } from "@/newest";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { shortSha } from "@/format";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
+import { formCheck, useSettled } from "../shared/formCheck";
+import { t } from "@/i18n";
 
 /**
  * New branch (from the current branch, any branch, or a commit picked in the graph) and rename.
@@ -70,7 +72,10 @@ function create(req: DialogRequest<"branch">) {
     return current.value ? [current.value, ...list] : list;
   });
   const unchanged = computed(() => mode === "rename" && name.value.trim() === from);
-  const canSubmit = computed(() => !busy.value && !checking.value && !problem.value && !!name.value.trim() && !unchanged.value);
+  const settled = useSettled(checking);
+  const form = formCheck((asked) => ({
+    name: problem.value || (asked && !name.value.trim() && t("common.needed")) || (asked && unchanged.value && t("dialogs.branch.sameName")),
+  }));
 
   const command = computed(() => {
     const n = name.value.trim() || "<name>";
@@ -81,7 +86,7 @@ function create(req: DialogRequest<"branch">) {
 
   const close = () => dialogs.close(req);
   async function submit() {
-    if (!canSubmit.value) return;
+    if (busy.value || !(await settled()) || !form.passes()) return;
     await run(async () => {
       const n = name.value.trim();
       const msg =
@@ -105,9 +110,8 @@ function create(req: DialogRequest<"branch">) {
     start,
     switchTo,
     parent,
-    problem,
+    wrong: form.wrong,
     startOptions,
-    canSubmit,
     command,
     close,
     submit,

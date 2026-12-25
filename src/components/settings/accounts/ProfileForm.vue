@@ -10,26 +10,40 @@ import SubTitle from "../fields/SubTitle.vue";
 import CardActions from "./CardActions.vue";
 import CardField from "./CardField.vue";
 import EditCard from "./EditCard.vue";
+import { formCheck } from "@/components/dialogs/shared/formCheck";
 
 const profiles = useAccountsVM();
 const title = computed(() => {
   if (profiles.editing?.id) return t("settings.accounts.editTitle");
   return t(profiles.fromSignIn ? "settings.accounts.newFromAccount" : "settings.accounts.newTitle");
 });
+
+const { wrong, passes } = formCheck((asked) => {
+  const p = profiles.editing;
+  const needed = (text = "") => asked && !text.trim() && t("common.needed");
+  return {
+    label: needed(p?.label),
+    name: needed(p?.name),
+    email: needed(p?.email) || (asked && !/^[^\s@]+@[^\s@]+$/.test(p?.email.trim() ?? "") && t("settings.accounts.badEmail")),
+  };
+});
+const save = () => passes() && void profiles.save();
 </script>
 
 <template>
-  <EditCard v-if="profiles.editing" @submit.prevent="profiles.save">
+  <EditCard v-if="profiles.editing" novalidate @submit.prevent="save">
     <SubTitle>{{ title }}</SubTitle>
     <CardField
       v-model="profiles.editing.label"
       :label="t('settings.accounts.labelField')"
+      :problem="wrong.label"
       :placeholder="t('settings.accounts.labelPlaceholder')"
     />
-    <CardField v-model="profiles.editing.name" :label="t('settings.accounts.nameField')" />
+    <CardField v-model="profiles.editing.name" :label="t('settings.accounts.nameField')" :problem="wrong.name" />
     <CardField
       v-model="profiles.editing.email"
       :label="t('settings.accounts.emailField')"
+      :problem="wrong.email"
       type="email"
       list="profile-emails"
     />

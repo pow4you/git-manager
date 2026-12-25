@@ -40,6 +40,13 @@ pub fn sh_env(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
+/// Who commits in a test repository when the app does it. Git makes a name up on some computers and
+/// refuses to commit on others, such as GitHub's.
+pub fn set_author(dir: &Path) {
+    sh(dir, &["config", "user.name", "Test"]);
+    sh(dir, &["config", "user.email", "test@example.invalid"]);
+}
+
 /// Writes commits and refs from a `git fast-import` stream: far quicker than a commit at a time.
 pub fn fast_import(dir: &Path, stream: &str) {
     let path = dir.join(".git").join("fast-import-stream");

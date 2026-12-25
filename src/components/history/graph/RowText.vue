@@ -18,12 +18,15 @@ const workTreeLabel = computed(() => {
   if (rewrite.opBlocked) return rewrite.title;
   let added = 0;
   let deleted = 0;
+  // A very long new file is not counted to its end: "+5000+", as in the file list.
+  let capped = false;
   for (const f of sync.files) {
     if (!f.lines || f.lines.binary) continue;
     added += f.lines.added;
     deleted += f.lines.deleted;
+    capped ||= f.lines.capped;
   }
-  return t("history.workTree", { added, deleted }, sync.files.length);
+  return t("history.workTree", { added: capped ? `${added}+` : added, deleted }, sync.files.length);
 });
 const text = computed(() => {
   const other = props.row.worktree;

@@ -32,9 +32,8 @@ const branches = useBranchesVM();
     @close="b.close"
   >
     <form id="branch-form" @submit.prevent="b.submit">
-      <DialogField :label="t('dialogs.branch.name')">
+      <DialogField :label="t('dialogs.branch.name')" :problem="b.wrong.name">
         <DialogInput v-model="b.name" autoselect spellcheck="false" autocomplete="off" :disabled="b.busy" />
-        <FieldHint v-if="b.problem" problem>{{ b.problem }}</FieldHint>
       </DialogField>
       <template v-if="b.mode === 'create'">
         <DialogField :label="t('dialogs.branch.startFrom')">
@@ -61,7 +60,7 @@ const branches = useBranchesVM();
     <template #note>{{ t("common.undoNote") }}</template>
     <template #footer>
       <CancelButton :busy="b.busy" @click="b.close" />
-      <Button variant="primary" type="submit" form="branch-form" :disabled="!b.canSubmit">
+      <Button variant="primary" type="submit" form="branch-form" :disabled="b.busy">
         <component :is="b.mode === 'rename' ? TextCursorInputIcon : GitBranchPlusIcon" :size="14" aria-hidden="true" />
         {{
           b.mode === "rename"

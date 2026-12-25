@@ -23,17 +23,17 @@ The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); t
 
 ![The main window with the History view](images/overview.png)
 
-1. **Repository switcher.** Switch between repositories (type to search, star your favourites to keep them on top; the others are sorted by last change), add one (or drop a folder from Explorer onto the window), create a new repository or clone one. Next to it, **Current branch** opens the [branch picker](#switching-branches) (Ctrl+B).
+1. **Repository switcher.** Switch between repositories (type to search, star your favourites to keep them on top; the others are sorted by last change), add one that is on your computer (**Add existing**: type or paste its path or pick it with Browse; or drop its folder onto the window), create a new repository or clone one. Next to it, **Current branch** opens the [branch picker](#switching-branches) (Ctrl+B).
 2. **Views.** Changes shows uncommitted work (the badge counts changed files), History shows the graph, Queue shows scheduled commits and pushes.
-3. **Branch sidebar.** Local branches, remote branches and stashes, in that order. Names with a slash are grouped into folders, as in WebStorm: `feat/search` shows as `search` in the folder `feat`; click a folder to fold it. Branches show commits to push (↑) and pull (↓) and `merged` and `stale` badges. Right-click a branch, or use its `...` button, for the [branch menu](#acting-on-a-branch).
-   - **Favourites** come first, with a filled star. The default branches (the repository's default branch, `origin/HEAD`, and `main`, `master` and `develop`) start as favourites. Hover any branch and click its star to add or remove it, or use "Add to favourites" in its menu. Favourites are kept per repository.
+3. **Branch sidebar.** Local and remote branches, then pull requests, pipelines, worktrees, stashes and more. The rest opens by itself while there is room; click a header to open or fold a section for good, and choose "Arrange automatically" in the "..." menu to undo that. Names with a slash are grouped into folders, as in WebStorm: `feat/search` shows as `search` in the folder `feat`; click a folder to fold it. A branch in the same folder as the branch it sits under shows without the folder. Branches show commits to push (↑) and pull (↓) and `merged` and `stale` badges. Right-click a branch, or use its `...` button, for the [branch menu](#acting-on-a-branch).
+   - **Favourites** come first, with a filled star. The default branches (the repository's default branch, `origin/HEAD`, and `main`, `master` and `develop`) start as favourites. Hover any branch and click its star to add or remove it, or use Organise › Add to favourites in its menu. Favourites are kept per repository.
    - **Sort** (the button next to "+" in the Local header): Recently used (the branches you checked out last, then by last commit; the default), Recently committed, or By name. A folder sits where its first branch would. The branch picker uses the same order.
 4. **Pull request and checks.** The PR number opens the pull request; the dot is the CI state (green passed, amber running, red failed) and opens the run.
 5. **Uncommitted changes.** A row on top of the graph on the checked-out branch's lane. Select it to see the changed files; "Open Changes" goes to the Changes view.
 6. **A commit.** Click to see its details, right-click for the [commit menu](#acting-on-a-commit).
-7. **Commit detail.** Author, date, parent and the changed files. Click a file to show its diff under the graph; Up and Down move between files, Escape closes it. "Open in WebStorm" (or your IDE) is on every file.
-8. **Toolbar.** Sync (fetch every remote, reload, update pull requests and checks); Pull and Push with the number of commits; Undo after an undoable operation; Reshape the current branch; open the repository in your IDE. You rarely need Sync: the app watches the repository for changes from your IDE or a terminal, checks the remotes for new commits when you come back to the window and every minute, and fetches every remote every 10 minutes (Settings, General).
-9. **Settings.** Theme, IDE, accounts and the branch rules per repository.
+7. **Commit detail.** Author, date, parent and the changed files. Click a file to show its diff under the graph (pictures, sounds, videos and PDFs show before and after; documents have a switch between Lines and Preview); Up and Down move between files, Escape closes it. "Open in WebStorm" (or your IDE) is on every text file. A binary file has **Open in application** instead, which uses the program your system has for it; a type that could start a program is shown in its folder instead. Right-click the button for the other ways to open the file.
+8. **Toolbar.** The field in the middle [searches everything](#search-everything). Sync (fetch every remote, reload, update pull requests and checks); Pull and Push with the number of commits; Undo after an undoable operation; Reshape the current branch; open the repository in your IDE. You rarely need Sync: the app watches the repository for changes from your IDE or a terminal, checks the remotes for new commits when you come back to the window and every minute, and fetches every remote every 10 minutes (Settings, General).
+9. **Settings.** Theme, row height, accessibility (text size, high contrast, colours for each kind of colour blindness, shapes in the graph, sounds), IDE, accounts and the branch rules per repository.
 
 ## Reading the graph
 
@@ -45,12 +45,12 @@ The graph follows Fork: thin lines that turn at right angles with a rounded corn
 2. **Remote at the same commit.** When the remote branch is where the local one is, it is not a second label but a small mark in front (GitHub's logo for the GitHub remote).
 3. **Remote-only branch.** A branch that exists only on the remote is a bubble with the mark inside; double-click it to check it out as a local branch.
 4. **Stash.** Each stash is a row above the commit it was made on, with a box and a dotted line down to that commit, and the branch it was made on. Select it to see its files and diff, right-click for Apply, Pop, Delete and Copy. Clicking a stash in the sidebar selects its row.
-5. **Folded merge.** The chevron on a merge folds away the commits that came in through it; the row then shows how many (+2), and the branch labels from inside move onto it, greyed. With a merge selected, ← folds it and → unfolds it. Fold all merges and Unfold all merges are in the commit menu. Folded merges are kept per repository.
+5. **Folded merge.** The chevron on a merge folds away the commits that came in through it; the row then shows how many (+2), and the branch labels from inside move onto it, greyed. With a merge selected, ← folds it and → unfolds it. Shift+← and Shift+→ go to the commits of the lane next to it. Right-click the column titles for Fold all merges and Unfold all merges. Folded merges are kept per repository.
 6. **Longer message.** ↩ after the subject means the message has more lines; they show in the commit detail.
 7. **Another worktree.** A worktree of this repository with uncommitted changes is a dashed row above the commit it has checked out: its folder name and how many changes. Select it to see the files, double-click it to open it in this window.
 8. **Columns.** Author (with the GitHub picture), short commit id, and date and time in your system's format (hover it for how long ago). Drag a column title's left edge to make it wider or narrower; the widths are kept.
 
-To see less, right-click a branch and choose **Hide from the graph**. The bar above the graph says how many branches are hidden: click it to pick one to show again, or "Show again" for all of them. A crossed-out eye in the sidebar marks a hidden branch and shows it again too.
+To see less, right-click a branch and choose **Organise › Hide from the graph**. The bar above the graph says how many branches are hidden: click it to pick one to show again, or "Show again" for all of them. A crossed-out eye in the sidebar marks a hidden branch and shows it again too.
 
 **Only this branch** (the button next to "Message") keeps the checked-out branch, what it was made from and the default branch. The commits then say where they stand: an arrow means not pushed yet, *landed* means the change is on the default branch, *rewritten* means a newer version of the commit is on the remote. Hover a mark to see which commit that is.
 
@@ -76,7 +76,7 @@ Up and Down move, Enter switches to the branch (a remote branch becomes a local 
 
 ![Search everything](images/search.png)
 
-Press Ctrl+P.
+Click **Search** in the toolbar, or press Ctrl+P (Command+P on a Mac).
 
 1. **One field** for everything in the repository.
 2. **Results in groups:** actions, branches, tags, stashes, commits, files, repositories and Settings sections. Each group shows its best 5; "N more" shows the rest.
@@ -85,7 +85,7 @@ Press Ctrl+P.
 5. **SHA, author and age** of each commit.
 6. **Files** in the checked-out commit.
 
-What you picked before ranks first, and with nothing typed the palette shows your recent picks, then every action. Picking does what you would expect: an action runs, a branch is switched to, a tag is checked out after asking, a stash opens its menu, a commit is selected in History, a file opens in your IDE, a repository opens, a Settings section opens.
+With nothing typed you see everything the app can do, under headings: your recent picks, then Everyday, Commits, Stack, Create, the checked-out branch, Repository, View, App and Settings. An action that cannot run right now is grey and says why. Actions are also found by other words people use for them: "squash" finds Reshape, "restore" finds Bring back deleted work. What you picked before ranks first. Picking does what you would expect: an action runs, a branch is switched to, a tag is checked out after asking, a stash opens its menu, a commit is selected in History, a file opens in your IDE, a repository opens, a Settings section opens.
 
 ## Searching the graph
 
@@ -113,7 +113,7 @@ When some matches are older than the loaded history, the bar shows "N older": cl
 5. **Summary and Suggest.** The summary is optional everywhere: without one, Commit, Later and the review write it from the changes. A description you typed stays below it. Suggest reads the staged diff and writes a summary and a description ("Add highlightMatch to search.ts"). It only fills fields that are empty or still hold its last suggestion.
 6. **Commit** commits what is staged, as you selected it, as one commit with `git commit` (hooks included). Only its branch is picked: when it belongs on another branch (a child it builds on, or a new branch off a protected or busy branch), the button names it, and that branch is checked out afterwards. **Later** commits what is staged now at a time you choose (see [Queue](#scheduling-pushes)).
 
-**Absorb into earlier commits** appears below the split button once something is staged. It is for fixes to work that is already committed on this branch: each staged change goes into the commit it belongs to. The dialog lists the commits, newest first, with the changes under them and why they are there; drag a change to another commit, or use **Move to**, also to leave it staged. When a commit would conflict, the dialog names it and waits until the change is moved. Pushed commits, merges and commits by others are left alone until you tick the box for them. One Undo brings back the commits and what was staged.
+**Absorb into earlier commits** is the magnet next to the split button; it works once something is staged. It is for fixes to work that is already committed on this branch: each staged change goes into the commit it belongs to. The dialog lists the commits, newest first, with the changes under them and why they are there; drag a change to another commit, or use **Move to**, also to leave it staged. When a commit would conflict, the dialog names it and waits until the change is moved. Pushed commits, merges and commits by others are left alone until you tick the box for them. One Undo brings back the commits and what was staged.
 
 ## Reviewing the commits
 
@@ -141,26 +141,31 @@ While a commit is split during Reshape, every commit stays on the branch being r
 ![The commit menu](images/commit-menu.png)
 
 1. **Commit menu.** Right-click a commit. Every item has an icon; hover it for what it does in plain words and the git command it runs. Greyed-out items say why they are unavailable.
-2. **Chips.** Some items come in variants, shown on the right. Clicking the item runs the highlighted one; clicking a chip runs that one and makes it the default for next time (kept per repository). Reset: **Soft** keeps the later commits' changes staged, **Mixed** brings them back as uncommitted changes, **Hard** throws them away (only when nothing is uncommitted; Undo brings them back).
-3. **Check out ›** lists the branches at this commit and the commit itself (detached).
-4. **Create branch here...** starts a branch at this commit; the name is suggested from its message.
-5. **Move to branch...** takes the commit off the current branch and puts it on another. Only for commits of the current branch that the default branch does not have yet.
-6. **Copy to branch...** cherry-picks it onto another branch, in memory when that branch is not checked out.
-7. **Copy SHA**: the short or the full id.
-8. **Run a command here** tests or builds the commit in a folder of its own, so your files stay as they are. Type the command as in a terminal, with the installation the first time (`npm ci && npm test`); the folder keeps what is installed. With `{test}` in the command it runs once for each test file (`node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=lcov.info {test}`), and the review then keeps a changed test with the code it runs.
+2. **Check out ›** lists the branches at this commit and the commit itself, without a branch.
+3. **New from here ›** starts a branch, a tag or a worktree at this commit. A branch name is suggested from its message.
+4. **Edit ›**: reword it, squash it into the one before, reshape from here, or drop it.
+5. **To another branch**: **Copy** puts it on another branch too, in memory when that branch is not checked out. **Move** also takes it off the current branch, which works only for commits the default branch does not have yet.
+6. **Chips.** Some items come in variants, shown on the right. Clicking the item runs the highlighted one, clicking a chip runs that one. For Pull, Reset and To another branch it is then the default for next time (kept per repository). Reset: **Soft** keeps the later commits' changes staged, **Mixed** brings them back as uncommitted changes, **Hard** throws them away (only when nothing is uncommitted; Undo brings them back).
+7. **Copy ›**: the short or full id, the message, or the link.
+8. **Look into it › Run a command here** tests or builds the commit in a folder of its own, so your files stay as they are. Type the command as in a terminal, with the installation the first time (`npm ci && npm test`); the folder keeps what is installed. With `{test}` in the command it runs once for each test file (`node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=lcov.info {test}`), and the review then keeps a changed test with the code it runs.
 
-The groups always come in the same order: reset and check out; reshape (reorder, reword, squash, drop) and revert; branches; delete; copy; links (copy or open the commit on GitHub); folding. In the menu, Up and Down move between items, Left and Right between chips, Right opens a submenu and Left closes it, Enter runs, Escape closes.
+Every menu has the same order: what you do most, then submenus, then Copy, and Delete last. In the menu, Up and Down move between items, Left and Right between chips, Right opens a submenu and Left closes it, Enter runs, Escape closes.
 
 ## Acting on a branch
 
 ![The branch menu](images/branch-menu.png)
 
-1. **Merge into main...** merges with a merge commit. The dialog first shows the incoming commits and which files would conflict.
-2. **Resplit into new branches...** opens the [resplit board](#putting-a-branchs-commits-on-new-branches-resplit).
-3. **Drip-feed push...** pushes the branch's unpushed commits one at a time. See [Scheduling pushes](#scheduling-pushes).
-4. **Delete**: **Local**, **Remote** or **Both**. A chip that does not apply is greyed with the reason (Local on the checked-out branch, Remote on a branch without one). Deleting on the remote asks first and cannot be undone here.
+A branch has this one menu wherever you click it: the sidebar, the branch button and its picker, or its label in the graph. A branch and its copy on the remote share it too.
 
-The menu also has Switch to, Pull (fast-forward, rebase or merge, on the checked-out branch), Update from the default branch, Push, Push later, Spread commit dates, New branch from here, Create pull request, Rename, Copy branch name (local or remote), the branch's link on GitHub and favourites. The variants of the checked-out branch's menu are also in [search everything](#search-everything) ("Pull: Rebase").
+1. **Switch to**: when the branch has news on the remote, **Pull first** is chosen. It updates the branch before switching to it, so your files change only once, for example when going back to `main` after a merged pull request. **Only switch** leaves it as it is.
+2. **Push to origin**: **Now**, **Later** at a set time, or **One by one**, spread over days. See [Scheduling pushes](#scheduling-pushes).
+3. **Merge ›** merges with a merge commit. The dialog first shows the incoming commits and which files would conflict.
+4. **Commits ›** changes or divides the branch's commits; **Split into new branches** opens the [resplit board](#putting-a-branchs-commits-on-new-branches-resplit).
+5. **Delete**: **Local**, **Remote** or **Both**. A chip that does not apply is greyed with the reason (Local on the checked-out branch, Remote on a branch without one). Deleting on the remote asks first and cannot be undone here.
+
+**Pull without switching** updates a branch and leaves you where you are. New from here › starts a branch, a child branch or a worktree; Organise › holds Rename, the parent branch, favourites and Hide from the graph. The items are also in [search everything](#search-everything) for the checked-out branch ("Pull: Rebase").
+
+The buttons at the top have a menu too: right-click Pull or Push for each way of doing it, Sync for how often to fetch, or the gear for the theme.
 
 ## Putting a branch's commits on new branches (resplit)
 
@@ -187,7 +192,7 @@ Any local branch can sit under a parent branch, to any depth: an epic with a fea
 
    Commits that build on each other go to the same branch. When a commit goes elsewhere, the Commit button names the branch and the review shows each lane with its reason; "Everything on <branch>" in the review keeps it where you are, and "Commit here directly" in a branch's menu turns branching off for that branch. It decides by code, not by meaning: a docs or config change shares no names, so it counts as building on nothing.
 3. **Several stories at once.** Unrelated changes on an epic each get a new branch under it in the same review.
-4. **Finish a feature.** "Merge into <parent>..." comes first in its menu. Once the parent has all of it, it shows as merged.
+4. **Finish a feature.** Merge › in its menu lists the parent first. Once the parent has all of it, it shows as merged.
 5. **Commits already on the epic.** "Turn its commits into child branches..." opens the resplit board with "Make them child branches of <epic>" chosen; it switches on once every commit is on a branch. Each column becomes a child, and the epic is rebuilt as one merge commit per child, with exactly the same files. Refused for pushed commits.
 
 ## Branch names, default branch and layouts
@@ -196,7 +201,7 @@ Settings, Branches. Everything here is per repository; layouts are off until you
 
 ![Settings, Branches](images/layout-settings.png)
 
-1. **Default branch.** "Detect" tries `origin/HEAD`, GitHub's default branch, `init.defaultBranch`, then `main`, `master`, `trunk` and `develop`. The line below says which rule decided. It drives merged badges, Clean up, resplit and merge messages.
+1. **Default branch.** "Detect" tries `origin/HEAD`, GitHub's default branch, `init.defaultBranch`, then `main`, `master`, `trunk` and `develop`. The line below says which rule decided. It drives merged badges, Clean, resplit and merge messages.
 2. **Naming pattern** for every branch name the app suggests. `{type}` becomes feat, fix, docs, test, refactor or chore, read from the commit message; `{name}` is the message without its verb. Add a prefix (`lea/{name}`) or leave out `{type}`.
 3. **Examples** update as you type.
 4. **Layout.** Simple (an integration branch plus feature branches), Environments (integration, `testing`, `deploy/prod`), Time-boxed (day, week or sprint branches) or Custom.
@@ -225,7 +230,7 @@ A stack is a branch with other branches on top: make one with **New child branch
 3. **Check its stack** runs your test or build command on every commit. The marks in the graph show how it went. Commits that ran before are not run again; exit code 125 skips a commit.
 4. **Stacked pull requests** opens one request per branch, each into the branch below.
 
-**Find the first bad commit since** in the commit menu starts a search from a commit that still worked. Let a command decide, or mark each commit yourself: **Open its files** puts it in a folder of its own to try it. You can close the dialog in between; the marks are kept until the app closes.
+**Look into it › Find the first bad commit since** in the commit menu starts a search from a commit that still worked. Let a command decide, or mark each commit yourself: **Open its files** puts it in a folder of its own to try it. You can close the dialog in between; the marks are kept until the app closes.
 
 ## Scheduling pushes
 
@@ -272,12 +277,12 @@ GitLab has no drafts: a release is public as soon as it is made. Its files are p
 - **Undo** (toolbar) reverts the last operation that changed branches: reshape, resplit, absorb, merge, move, copy, revert, reset, new, renamed or deleted branches, Commit (all its commits and branches at once), spread dates, discarded changes and "Restore everything" from the timeline. It works as long as nothing was committed on top since.
 - **Timeline** (right-click Undo or Redo, the clock on the Archive section in the sidebar, or search for "Timeline"). **Every moment** lists what the repository was like after each operation, also after work in a terminal or an IDE. Choose the moment before something went wrong: **Restore** on a branch brings back only that one, **Bring back files** applies the uncommitted changes of then, and **Restore everything** goes back to all of it. What is there now is on the timeline first, and Undo takes it back. Files that git does not track are only kept after you tick "Also keep untracked files in this repository".
 - **Versions of this change** (right-click a commit, or click the change ID in its details). Amending or reshaping a commit makes a new version of the same change; the older ones are listed here. Choose one to see what is different: **Restore version** puts all of it back in its place, **Restore** next to a file only that file. "two versions" on a commit in the graph means that another branch has a version of the same change that went a different way; **Side by side** shows both, and **Use this one** takes the other.
-- **What can come back** (the timeline's second tab): deleted branches, dropped stashes and lost commits, newest first. A stash or branch comes back as it was; a lost commit gets a new branch. How long things are kept is in Settings, General, Archive.
+- **What can come back** (the timeline's second tab): deleted branches, dropped stashes and lost commits, newest first. A stash or branch comes back as it was; a lost commit gets a new branch. How long things are kept is in Settings, General, Clean up.
 - **Conflicts you resolved before.** When the same conflict comes up again, it is resolved the same way. The bar at the top names each file and when its resolution was recorded: check it, tick it in Changes and Continue. **Undo** next to a file brings its conflict back and forgets that resolution. **Recorded resolutions** (also in the search) lists them all, with what each one changed, and deletes them. Git in a terminal uses the recordings in that repository too.
 - **Drag a branch** (sidebar row or graph label) onto a local branch to merge it.
 - **Drag a commit** onto a branch for Move here and Copy here, or onto another commit of the checked-out branch to reorder (opens Reshape).
 - **Drop a folder** from Explorer onto the window to add it as a repository.
-- Escape cancels a drag, closes a dialog or the file preview.
+- Escape cancels a drag, closes a dialog or the file preview. After a button that took you to another view (Settings › Help and logs › the Git log, a commit from the search) it takes you back.
 - **Text you typed in a dialog stays** when you close it, also after a restart: pull request, release, merge, Reshape, the split sheet, feedback, stash and tag. Open the dialog for the same thing again and the text is back, with **Start over** to drop it.
 
 ## Keyboard

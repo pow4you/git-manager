@@ -14,6 +14,7 @@ import { dialogTask } from "../shared/dialogContext";
 import DialogField from "../shared/DialogField.vue";
 import DialogInput from "../shared/DialogInput.vue";
 import FieldHint from "../shared/FieldHint.vue";
+import { formCheck } from "../shared/formCheck";
 
 const props = defineProps<{ request: DialogRequest<"newWorkflow"> }>();
 const dialogs = useDialogsStore();
@@ -27,9 +28,11 @@ const file = computed(() => {
   return slug ? `.github/workflows/${slug}.yml` : null;
 });
 
+const { wrong, passes } = formCheck((asked) => ({ name: asked && !file.value && t("dialogs.newWorkflow.noName") }));
+
 const close = () => dialogs.close(props.request);
 async function submit() {
-  if (busy.value || !file.value) return;
+  if (busy.value || !passes()) return;
   await run(() => forge.createWorkflow(name.value.trim(), close));
 }
 </script>
@@ -38,14 +41,14 @@ async function submit() {
   <DialogShell :title="t('dialogs.newWorkflow.title')" :busy="busy" :error="error" @close="close">
     <form id="new-workflow-form" @submit.prevent="submit">
       <p class="text-muted">{{ t("dialogs.newWorkflow.explained") }}</p>
-      <DialogField :label="t('dialogs.newWorkflow.name')">
+      <DialogField :label="t('dialogs.newWorkflow.name')" :problem="wrong.name">
         <DialogInput v-model="name" autoselect spellcheck="false" :disabled="busy" />
-        <FieldHint>{{ file ? t("dialogs.newWorkflow.file", { file }) : t("dialogs.newWorkflow.noName") }}</FieldHint>
+        <FieldHint v-if="!wrong.name">{{ file ? t("dialogs.newWorkflow.file", { file }) : t("dialogs.newWorkflow.noName") }}</FieldHint>
       </DialogField>
     </form>
     <template #footer>
       <CancelButton :busy="busy" @click="close" />
-      <Button variant="primary" type="submit" form="new-workflow-form" :disabled="busy || !file"><FilePlusIcon :size="14" aria-hidden="true" />{{ t("dialogs.newWorkflow.submit") }}</Button>
+      <Button variant="primary" type="submit" form="new-workflow-form" :disabled="busy"><FilePlusIcon :size="14" aria-hidden="true" />{{ t("dialogs.newWorkflow.submit") }}</Button>
     </template>
   </DialogShell>
 </template>

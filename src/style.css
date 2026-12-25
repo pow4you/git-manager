@@ -20,16 +20,6 @@
   --badge-head-text: #ffffff;
   --badge-tag: #fff8c5;
   --badge-tag-text: #7d4e00;
-  /* Graph lanes: the Vienna metro line colours from Wiener Linien's network map */
-  --lane-0: #cf0c1a; /* U1 */
-  --lane-1: #a1669e; /* U2 */
-  --lane-2: #e37e14; /* U3 */
-  --lane-3: #0e8e43; /* U4 */
-  --lane-4: #448a92; /* U5 */
-  --lane-5: #976938; /* U6 */
-  --lane-6: #dd99b0; /* S */
-  --lane-7: #c0d58a; /* S45 */
-  --lane-8: #009fe3; /* S blue */
   --status-modified: #9a6700;
   --star: #e0a100; /* a favourite */
   --status-renamed: #8250df;
@@ -71,15 +61,19 @@
   --dur-loop: 1333ms; /* one turn of a spinner */
   /* ----- Proportions: everything is 13 px times a power of φ, or a Fibonacci number ----- */
   --phi: 1.618;
+  /* Settings: the text size (Accessibility) scales the type and what holds a line of it, set by
+     src/display.ts; density (General) sets the row. Both are also there, for the graph, which places its rows in pixels. */
+  --text-scale: 1;
+  --row-base: 1.6875rem;
   /* Type: steps of √φ from the 13 px body. --fs-sm (12 px) is the one size off the scale, kept for
      code and dense secondary text. */
-  --fs-xs: 0.625rem; /* 10: section labels, pills, ref bubbles */
-  --fs-sm: 0.75rem; /* 12: monospace, dense secondary text */
-  --fs: 0.8125rem; /* 13: body, rows, buttons */
-  --fs-md: 1rem; /* 16 = 13·√φ: pane headers, repository and branch */
-  --fs-lg: 1.3125rem; /* 21 = 13·φ: dialog and detail titles */
-  --fs-xl: 1.625rem; /* 26 = 13·φ^1.5: empty states, welcome */
-  --fs-2xl: 2.125rem; /* 34 = 13·φ² */
+  --fs-xs: calc(0.625rem * var(--text-scale)); /* 10: section labels, pills, ref bubbles */
+  --fs-sm: calc(0.75rem * var(--text-scale)); /* 12: monospace, dense secondary text */
+  --fs: calc(0.8125rem * var(--text-scale)); /* 13: body, rows, buttons */
+  --fs-md: calc(1rem * var(--text-scale)); /* 16 = 13·√φ: pane headers, repository and branch */
+  --fs-lg: calc(1.3125rem * var(--text-scale)); /* 21 = 13·φ: dialog and detail titles */
+  --fs-xl: calc(1.625rem * var(--text-scale)); /* 26 = 13·φ^1.5: empty states, welcome */
+  --fs-2xl: calc(2.125rem * var(--text-scale)); /* 34 = 13·φ² */
   /* Spacing: Fibonacci. */
   --s2: 0.125rem;
   --s3: 0.1875rem;
@@ -90,9 +84,9 @@
   --s34: 2.125rem;
   --s55: 3.4375rem;
   /* Heights. */
-  --h-pill: 1rem; /* 16: badges, ref bubbles, icons */
-  --h-line: 1.3125rem; /* 21 = 13·φ: a line of text, a diff line, column headers */
-  --row-height: 1.6875rem; /* 27 ≈ 13·φ^1.5: graph, branch and file rows */
+  --h-pill: calc(1rem * var(--text-scale)); /* 16: badges, ref bubbles, icons */
+  --h-line: calc(1.3125rem * var(--text-scale)); /* 21 = 13·φ: a line of text, a diff line, column headers */
+  --row-height: calc(var(--row-base) * var(--text-scale)); /* 27 ≈ 13·φ^1.5: graph, branch and file rows */
   --fold: 0.875rem; /* 14: a fold chevron and a folder icon; a tree level is this plus a --s5 gap */
   --h-control: 2.125rem; /* 34 = 13·φ²: buttons, inputs, section heads */
   --h-bar: 2.75rem; /* 44 ≈ 13·φ^2.5: the toolbar */
@@ -104,7 +98,7 @@
      goes below 233 px (Fibonacci), or nested branch names are cut to a few letters; from about
      1600 px wide the pure ratio takes over. The sidebar and the repo selector above it share this
      width, so their edges line up. */
-  --sidebar-width: max(14.5625rem, calc(100vw / 6.854));
+  --sidebar-width: max(min(calc(14.5625rem * var(--text-scale)), 32vw), calc(100vw / 6.854));
   --detail-width: max(16.25rem, calc(100vw / 4.236));
   /* Geist and Geist Mono ship with the app (@fontsource-variable, imported in main.ts). */
   --font: "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -139,15 +133,6 @@
   --badge-head-text: #ffffff;
   --badge-tag: #3a2e05;
   --badge-tag-text: #e3b341;
-  --lane-0: #f2303c; /* U1 */
-  --lane-1: #b98ab6; /* U2 */
-  --lane-2: #ee9335; /* U3 */
-  --lane-3: #2bb673; /* U4 */
-  --lane-4: #5baab3; /* U5 */
-  --lane-5: #bd874e; /* U6 */
-  --lane-6: #dd99b0; /* S */
-  --lane-7: #c0d58a; /* S45 */
-  --lane-8: #26b6f5; /* S blue */
   --status-modified: #d29922;
   --status-renamed: #a371f7;
   --diff-add: rgb(46 160 67 / 0.15);
@@ -162,6 +147,249 @@
   --toolbar-border: #263142;
   --sidebar-scheme: dark;
   --toolbar-scheme: dark;
+}
+
+/* ----- Settings › Appearance: row height ----- */
+
+:root[data-density="compact"] {
+  --row-base: 1.4375rem; /* 23 */
+}
+
+:root[data-density="comfortable"] {
+  --row-base: 2.0625rem; /* 33 */
+}
+
+/* ----- Settings › Accessibility: colours and contrast -----
+   The graph's lanes, the usual ones and a set for each way of seeing colours. data-vision is on
+   <html>; on an element inside (a sample in Settings) it gives that element another set. The sets
+   were searched for by computer: lanes next to each other, and any two, stay apart for the eyes the
+   set is for, and stand out from the background (src/laneColors.test.ts measures it). */
+:root,
+[data-vision="usual"] {
+  /* Graph lanes: the Vienna metro line colours from Wiener Linien's network map */
+  --lane-0: #cf0c1a; /* U1 */
+  --lane-1: #a1669e; /* U2 */
+  --lane-2: #e37e14; /* U3 */
+  --lane-3: #0e8e43; /* U4 */
+  --lane-4: #448a92; /* U5 */
+  --lane-5: #976938; /* U6 */
+  --lane-6: #dd99b0; /* S */
+  --lane-7: #c0d58a; /* S45 */
+  --lane-8: #009fe3; /* S blue */
+}
+
+:root[data-theme="dark"],
+:root[data-theme="dark"] [data-vision="usual"] {
+  --lane-0: #f2303c; /* U1 */
+  --lane-1: #b98ab6; /* U2 */
+  --lane-2: #ee9335; /* U3 */
+  --lane-3: #2bb673; /* U4 */
+  --lane-4: #5baab3; /* U5 */
+  --lane-5: #bd874e; /* U6 */
+  --lane-6: #dd99b0; /* S */
+  --lane-7: #c0d58a; /* S45 */
+  --lane-8: #26b6f5; /* S blue */
+}
+
+[data-vision="universal"] {
+  --lane-0: #346c8c;
+  --lane-1: #602a00;
+  --lane-2: #00966d;
+  --lane-3: #003f62;
+  --lane-4: #7f5700;
+  --lane-5: #c974a3;
+  --lane-6: #525252;
+  --lane-7: #1f2328;
+  --lane-8: #9c942b;
+}
+
+:root[data-theme="dark"][data-vision="universal"],
+:root[data-theme="dark"] [data-vision="universal"] {
+  --lane-0: #52abdd;
+  --lane-1: #e4d93f;
+  --lane-2: #888888;
+  --lane-3: #99d8c7;
+  --lane-4: #b55000;
+  --lane-5: #0072b2;
+  --lane-6: #da9700;
+  --lane-7: #e6edf3;
+  --lane-8: #8f5575;
+}
+
+[data-vision="protan"] {
+  --lane-0: #b94a00;
+  --lane-1: #7963f5;
+  --lane-2: #004444;
+  --lane-3: #6697ab;
+  --lane-4: #0e036c;
+  --lane-5: #426882;
+  --lane-6: #49000f;
+  --lane-7: #a98c35;
+  --lane-8: #6b22b5;
+}
+
+:root[data-theme="dark"][data-vision="protan"],
+:root[data-theme="dark"] [data-vision="protan"] {
+  --lane-0: #8deb4c;
+  --lane-1: #9d84a9;
+  --lane-2: #83f6e1;
+  --lane-3: #8a8329;
+  --lane-4: #c8aefa;
+  --lane-5: #d02010;
+  --lane-6: #526ffb;
+  --lane-7: #f9a782;
+  --lane-8: #be258d;
+}
+
+[data-vision="deutan"] {
+  --lane-0: #1e2500;
+  --lane-1: #587c5f;
+  --lane-2: #201253;
+  --lane-3: #2d9dc1;
+  --lane-4: #8a0700;
+  --lane-5: #526ffb;
+  --lane-6: #274c65;
+  --lane-7: #f44a37;
+  --lane-8: #242bb6;
+}
+
+:root[data-theme="dark"][data-vision="deutan"],
+:root[data-theme="dark"] [data-vision="deutan"] {
+  --lane-0: #cdf118;
+  --lane-1: #c5718c;
+  --lane-2: #6b53e4;
+  --lane-3: #c3eac9;
+  --lane-4: #5c6c14;
+  --lane-5: #d9a8ef;
+  --lane-6: #426882;
+  --lane-7: #6ec91e;
+  --lane-8: #53a0ff;
+}
+
+[data-vision="tritan"] {
+  --lane-0: #ed458a;
+  --lane-1: #394fd8;
+  --lane-2: #681c13;
+  --lane-3: #af8471;
+  --lane-4: #004444;
+  --lane-5: #ad057e;
+  --lane-6: #4897cb;
+  --lane-7: #340744;
+  --lane-8: #775e3b;
+}
+
+:root[data-theme="dark"][data-vision="tritan"],
+:root[data-theme="dark"] [data-vision="tritan"] {
+  --lane-0: #71623a;
+  --lane-1: #e6b816;
+  --lane-2: #2579ab;
+  --lane-3: #f35cbc;
+  --lane-4: #53a0ff;
+  --lane-5: #be258d;
+  --lane-6: #69e4e4;
+  --lane-7: #99933a;
+  --lane-8: #cdf118;
+}
+
+[data-vision="mono"] {
+  --lane-0: #000000;
+  --lane-1: #363636;
+  --lane-2: #919191;
+  --lane-3: #222222;
+  --lane-4: #797979;
+  --lane-5: #0f0f0f;
+  --lane-6: #626262;
+  --lane-7: #020202;
+  --lane-8: #4b4b4b;
+}
+
+:root[data-theme="dark"][data-vision="mono"],
+:root[data-theme="dark"] [data-vision="mono"] {
+  --lane-0: #eaeaea;
+  --lane-1: #aeaeae;
+  --lane-2: #767676;
+  --lane-3: #ffffff;
+  --lane-4: #888888;
+  --lane-5: #c2c2c2;
+  --lane-6: #646464;
+  --lane-7: #d6d6d6;
+  --lane-8: #9b9b9b;
+}
+
+/* High contrast: text at 7:1 or more, lines you can see. The selectors say :root twice to come before
+   the palettes. */
+:root:root[data-contrast="high"][data-theme] {
+  --text: #000000;
+  --text-muted: #343a42;
+  --border: #6c7580;
+  --accent: #0a3f94;
+  --accent-contrast: #ffffff;
+  --danger: #8f0f18;
+  --ok: #0a5a22;
+  --warn: #6b4b00;
+  --star: #8a6100;
+  --status-modified: #6b4b00;
+  --status-renamed: #5a2ca8;
+  --sidebar-muted: color-mix(in srgb, var(--sidebar-text) 85%, var(--surface-sidebar));
+  --sidebar-border: color-mix(in srgb, var(--sidebar-text) 55%, var(--surface-sidebar));
+  --toolbar-muted: color-mix(in srgb, var(--toolbar-text) 85%, var(--surface-toolbar));
+  --toolbar-border: color-mix(in srgb, var(--toolbar-text) 55%, var(--surface-toolbar));
+}
+
+:root:root[data-contrast="high"][data-theme="dark"] {
+  --text: #ffffff;
+  --text-muted: #cfd6de;
+  --border: #7d8794;
+  --accent: #a5cdff;
+  --accent-contrast: #000000;
+  --danger: #ffb0ab;
+  --ok: #8ee6a0;
+  --warn: #f5cd6e;
+  --star: #f5cd6e;
+  --status-modified: #f5cd6e;
+  --status-renamed: #d9c2ff;
+}
+
+/* Good and bad, added and removed: blue and orange instead of green and red for eyes that mix those
+   up, light and dark for eyes that see no colours. Blue blindness leaves green and red alone. */
+:root:root[data-vision="universal"][data-theme],
+:root:root[data-vision="protan"][data-theme],
+:root:root[data-vision="deutan"][data-theme] {
+  --ok: #0a5fc2;
+  --danger: #a84000;
+  --diff-add: #dcebff;
+  --diff-del: #ffe8d4;
+  --diff-add-word: #9cc8ff;
+  --diff-del-word: #ffbf8a;
+}
+
+:root:root[data-vision="universal"][data-theme="dark"],
+:root:root[data-vision="protan"][data-theme="dark"],
+:root:root[data-vision="deutan"][data-theme="dark"] {
+  --ok: #6db3ff;
+  --danger: #ff9a57;
+  --diff-add: rgb(90 169 255 / 0.17);
+  --diff-del: rgb(255 146 72 / 0.17);
+  --diff-add-word: rgb(90 169 255 / 0.48);
+  --diff-del-word: rgb(255 146 72 / 0.48);
+}
+
+:root:root[data-vision="mono"][data-theme] {
+  --ok: #666666;
+  --danger: #000000;
+  --diff-add: #f0f0f0;
+  --diff-del: #d6d6d6;
+  --diff-add-word: #cccccc;
+  --diff-del-word: #a6a6a6;
+}
+
+:root:root[data-vision="mono"][data-theme="dark"] {
+  --ok: #a0a0a0;
+  --danger: #ffffff;
+  --diff-add: rgb(255 255 255 / 0.06);
+  --diff-del: rgb(255 255 255 / 0.2);
+  --diff-add-word: rgb(255 255 255 / 0.2);
+  --diff-del-word: rgb(255 255 255 / 0.42);
 }
 
 /* ----- Tailwind classes: the vocabulary for styling an element where it is (M36) -----
@@ -276,6 +504,7 @@
 
   --radius-8: var(--radius);
   --radius-13: var(--radius-lg);
+  --color-skeleton: color-mix(in srgb, var(--text-muted) 24%, transparent);
   --shadow-btn: var(--btn-shadow);
   --shadow-pop: var(--shadow-pop);
   --shadow-dialog: var(--shadow-dialog);
@@ -289,9 +518,11 @@
   --animate-drop: gm-drop var(--dur-fast) var(--ease-out);
   --animate-arrive: gm-drop var(--dur) var(--ease-out);
   --animate-fade-up: gm-fade-up var(--dur) var(--ease-out);
+  --animate-breathe: gm-breathe var(--dur-loop) ease-in-out infinite alternate;
+  --animate-skeleton: gm-fade var(--dur-fast) ease-out var(--dur-fast) backwards, gm-skeleton var(--dur-loop) ease-in-out var(--dur) infinite alternate;
   --animate-spin: gm-spin var(--dur-loop) linear infinite;
   --animate-confirm: gm-confirm var(--dur) var(--ease-out);
-  --animate-shake: gm-shake var(--dur) var(--ease-out);
+  --animate-shake: gm-shake var(--dur);
 }
 
 /* ----- Base: what has no element of its own to carry it -----
@@ -372,6 +603,23 @@ body {
   --page-scheme: dark;
 }
 
+/* Behind pictures: squares show where one is see-through. */
+.see-through {
+  background: repeating-conic-gradient(var(--bg-subtle) 0 25%, var(--bg) 0 50%) 0 0 / 1rem 1rem;
+}
+
+/* A line around each pixel of a picture, dark and light so it shows on any colour. */
+.pixel-grid {
+  background-image:
+    linear-gradient(to right, rgb(0 0 0 / 0.45) 1px, transparent 1px), linear-gradient(to bottom, rgb(0 0 0 / 0.45) 1px, transparent 1px),
+    linear-gradient(to right, rgb(255 255 255 / 0.35) 2px, transparent 2px), linear-gradient(to bottom, rgb(255 255 255 / 0.35) 2px, transparent 2px);
+}
+
+/* A hint that does not fit ends in "…" too. */
+:placeholder-shown {
+  text-overflow: ellipsis;
+}
+
 /* ----- Motion: short and responsive; nothing waits on an animation ----- */
 
 input,
@@ -388,6 +636,10 @@ input:focus-visible,
 select:focus-visible {
   outline: 0.125rem solid var(--accent);
   outline-offset: 0.0625rem;
+}
+
+[aria-invalid="true"]:focus-visible {
+  outline-color: var(--danger);
 }
 
 @keyframes gm-fade {
@@ -426,13 +678,53 @@ select:focus-visible {
 
 /* A short "no": what was asked for failed. */
 @keyframes gm-shake {
-  15%,
-  55% {
-    transform: translateX(-0.5rem);
+  0% {
+    transform: translateX(0rem);
+    animation-timing-function: ease-out;
   }
-  35%,
+  8% {
+    transform: translateX(-0.5rem);
+    animation-timing-function: ease-in-out;
+  }
+  25% {
+    transform: translateX(0.34rem);
+    animation-timing-function: ease-in-out;
+  }
+  42% {
+    transform: translateX(-0.23rem);
+    animation-timing-function: ease-in-out;
+  }
+  58% {
+    transform: translateX(0.15rem);
+    animation-timing-function: ease-in-out;
+  }
   75% {
-    transform: translateX(0.5rem);
+    transform: translateX(-0.1rem);
+    animation-timing-function: ease-in-out;
+  }
+  92% {
+    transform: translateX(0.05rem);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: translateX(0rem);
+    animation-timing-function: ease-in-out;
+  }
+}
+
+@keyframes gm-breathe {
+  from {
+    opacity: 0.2;
+  }
+  to {
+    opacity: 0.6;
+  }
+}
+
+/* Gray boxes in place of what is loading. */
+@keyframes gm-skeleton {
+  to {
+    opacity: 0.5;
   }
 }
 

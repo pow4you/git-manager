@@ -5,6 +5,8 @@ import { useWorktreesVM } from "@/viewmodels/worktrees";
 import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { shortSha } from "@/format";
 import { newest } from "@/newest";
+import { formCheck } from "../shared/formCheck";
+import { t } from "@/i18n";
 
 /** New worktree: from what, with which new branch if any, into which folder. */
 function create(request: DialogRequest<"worktree">) {
@@ -51,11 +53,14 @@ function create(request: DialogRequest<"worktree">) {
     if (newBranch.value) return `git worktree add -b ${branchName.value.trim() || "<name>"} ${quoted} ${start}`;
     return `git worktree add ${detached.value ? "--detach " : ""}${quoted} ${start}`;
   });
-  const problem = computed(() => (newBranch.value && !branchName.value.trim() ? "branch" : !folder.value.trim() ? "folder" : null));
+  const form = formCheck((asked) => ({
+    branch: asked && newBranch.value && !branchName.value.trim() && t("common.needed"),
+    folder: asked && !folder.value.trim() && t("common.needed"),
+  }));
 
   const close = () => dialogs.close(request);
   async function submit() {
-    if (busy.value || problem.value) return;
+    if (busy.value || !form.passes()) return;
     const path = folder.value.trim();
     await run(async () => {
       const message = await worktrees.add(path, start, newBranch.value ? branchName.value.trim() : null);
@@ -77,7 +82,7 @@ function create(request: DialogRequest<"worktree">) {
     folder,
     openAfter,
     command,
-    problem,
+    wrong: form.wrong,
     editFolder,
     close,
     submit,

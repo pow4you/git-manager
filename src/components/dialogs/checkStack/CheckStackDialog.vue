@@ -17,6 +17,7 @@ import DialogInput from "../shared/DialogInput.vue";
 import RunOutput from "../shared/RunOutput.vue";
 import StopButton from "../shared/StopButton.vue";
 import { useCheckStack } from "./checkStack";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"checkStack"> }>();
 const c = useCheckStack(props.request);
@@ -27,7 +28,7 @@ const DOTS: Record<string, string> = { passed: "success", failed: "failure", run
 <template>
   <DialogShell :title="t('dialogs.checkStack.title', { branch: request.branch })" :busy="c.running" :error="c.error" :width="42.5" @close="c.close">
     <template #head><p class="text-muted">{{ t("dialogs.checkStack.explained") }}</p></template>
-    <DialogField :label="t('dialogs.runCommand.command')">
+    <DialogField :label="t('dialogs.runCommand.command')" :problem="c.wrong.command">
       <DialogInput v-model="c.command" class="font-mono" autofocus :disabled="c.running" :placeholder="t('dialogs.runCommand.placeholder')" @keydown.enter="c.run" />
     </DialogField>
     <div class="flex flex-wrap items-center gap-x-13 gap-y-5 mb-8">
@@ -39,7 +40,7 @@ const DOTS: Record<string, string> = { passed: "success", failed: "failure", run
       </label>
       <DialogCheck v-model="c.again" :disabled="c.running">{{ t("dialogs.checkStack.again") }}</DialogCheck>
     </div>
-    <p v-if="c.loading" class="text-muted">{{ t("dialogs.checkStack.reading") }}</p>
+    <Skeleton v-if="c.loading" class="mb-8" :label="t('dialogs.checkStack.reading')" shape="list" :n="4" />
     <p v-else-if="!c.commits.length && !c.error" class="text-muted">{{ t("dialogs.checkStack.none") }}</p>
     <ol v-else class="list-none m-0 mb-8 py-3 px-3 max-h-[13rem] overflow-auto border border-border rounded-8">
       <li v-for="(x, i) in c.commits" :key="x.hash">

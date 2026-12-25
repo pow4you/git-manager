@@ -123,6 +123,7 @@ export function repoPicker(
     query: computed(() => store.query),
     rows,
     activePath,
+    isFavourite,
     toggleFavourite,
     show,
     close,

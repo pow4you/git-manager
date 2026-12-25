@@ -26,6 +26,7 @@ import { useForgeVM } from "./forge";
 import { useHistoryVM } from "./history";
 import { useRewriteVM } from "./rewrite";
 import { part, shownState } from "./shownState";
+import { useWorkVM } from "./work";
 
 /** How often the quick check for remote changes runs while the window has focus. */
 const CHECK_EVERY = 60_000;
@@ -182,9 +183,12 @@ export const useSyncVM = defineStore("syncVM", () => {
     if (!current) return false;
     repo.fetching = true;
     try {
-      await syncApi.fetchAll(current.path);
-      await refresh();
-      return true;
+      return await useWorkVM().during("sync", async (p) => {
+        await syncApi.fetchAll(current.path);
+        p.part("look");
+        await refresh();
+        return true;
+      });
     } catch (e) {
       notices.fail(e);
       return false;
@@ -208,10 +212,16 @@ export const useSyncVM = defineStore("syncVM", () => {
     const current = repos.current;
     if (!current) return;
     const rewrite = useRewriteVM();
+    const work = useWorkVM();
+    const p = work.begin("pull");
+    /** The fetch was the first half: the bar goes on. */
+    const go = (mode: "ff" | "merge") =>
+      run((r) => work.during(p, () => syncApi.pull(r, mode)), t("operations.what.pulling"));
     rewrite.setBusy(true);
     try {
       const d = await syncApi.pullCheck(current.path);
       if (d.behind === 0) {
+        work.end(p);
         notices.say(
           d.ahead
             ? t("operations.upToDateAhead", { branch: d.branch, other: d.other, ahead: d.ahead })
@@ -220,15 +230,17 @@ export const useSyncVM = defineStore("syncVM", () => {
         notices.clearError();
       } else if (d.ahead === 0) {
         rewrite.setBusy(false);
-        await run((r) => syncApi.pull(r, "ff"), t("operations.what.pulling"));
+        await go("ff");
       } else if (how === "merge" && !d.conflicts.length) {
         rewrite.setBusy(false);
-        await run((r) => syncApi.pull(r, "merge"), t("operations.what.pulling"));
+        await go("merge");
       } else {
         await settled();
+        work.end(p);
         dialogs.open("sync", { mode: "pull", info: d, how: how === "rebase" ? how : undefined });
       }
     } catch (e) {
+      work.fail(p);
       notices.fail(e);
     } finally {
       rewrite.setBusy(false);
@@ -244,9 +256,21 @@ export const useSyncVM = defineStore("syncVM", () => {
     void run((r) => syncApi.pull(r, "ff"), t("operations.what.pulling"));
   }
 
+  /** Pulls a branch that is not checked out and then switches to it, so its files are written once
+   * instead of first as they were and then as they are. When it cannot be pulled, nothing changes. */
+  async function pullAndSwitch(branch: string) {
+    const branches = useBranchesVM();
+    if (!(await branches.leaveDetached())) return;
+    void run(async (r) => {
+      await useWorkVM().during("pull", () => syncApi.pullBranch(r, branch));
+      await branches.switchBranch(r, branch);
+      return t("operations.pulledAndSwitched", { branch });
+    }, t("operations.what.switching", { branch }));
+  }
+
   /** Pull a branch that is not checked out: fast-forward it to its upstream without switching. */
   function pullBranch(branch: string) {
-    void run((r) => syncApi.pullBranch(r, branch), t("operations.what.pullingBranch", { branch }));
+    void run((r) => useWorkVM().during("pull", () => syncApi.pullBranch(r, branch)), t("operations.what.pullingBranch", { branch }));
   }
 
   /** "Update from main": asks how to bring `base` in. */
@@ -274,8 +298,8 @@ export const useSyncVM = defineStore("syncVM", () => {
 
   /** The sync dialog's answer. */
   function sync(mode: "pull" | "update", how: "merge" | "rebase", other: string) {
-    if (mode === "pull") void run((r) => syncApi.pull(r, how), t("operations.what.pulling"));
-    else void run((r) => syncApi.updateFrom(r, other, how), t("operations.what.updating", { other }));
+    if (mode === "pull") void run((r) => useWorkVM().during("update", () => syncApi.pull(r, how)), t("operations.what.pulling"));
+    else void run((r) => useWorkVM().during("update", () => syncApi.updateFrom(r, other, how)), t("operations.what.updating", { other }));
   }
 
   // ── Stashes ──
@@ -287,7 +311,8 @@ export const useSyncVM = defineStore("syncVM", () => {
     };
   }
 
-  /** Uncommitted changes block `what`: offers to stash them, then `retry`, and to restore them after. */
+  /** Uncommitted changes block `what`: offers to stash them, then `retry`, and to restore them after.
+   * When `retry` gives false it failed, and they come back at once. */
   async function offerStash(what: string, retry: () => Promise<unknown> | void) {
     const message = t("operations.dirty.stashMessage", { what });
     const ok = await dialogs.confirm({
@@ -301,7 +326,10 @@ export const useSyncVM = defineStore("syncVM", () => {
     if (!ok || !current) return;
     try {
       const s = await syncApi.stashSave(current.path, message, false);
-      await retry();
+      if ((await retry()) === false) {
+        await putBack(current.path, s);
+        return;
+      }
       const done = notices.notice;
       notices.say(
         done ? t("operations.stashedAfter", { done, message: s.message }) : t("operations.stashed", { message: s.message }),
@@ -311,6 +339,18 @@ export const useSyncVM = defineStore("syncVM", () => {
       notices.fail(e);
     }
     await settled({ keepError: !!notices.error });
+  }
+
+  /** After a failed action: the changes stashed for it come back, below the error that is shown. */
+  async function putBack(path: string, s: Stash) {
+    const failure = notices.error;
+    try {
+      await syncApi.stashApply(path, s.hash, true);
+      notices.addNote(t("problems.putBack"));
+    } catch {
+      notices.addNote(t("problems.stashSafe", { message: s.message }));
+    }
+    await settled({ keepError: !!failure });
   }
 
   /** Runs `open` (usually opening a dialog) once the work tree is clean, offering to stash first. */
@@ -347,6 +387,9 @@ export const useSyncVM = defineStore("syncVM", () => {
       return message;
     });
   }
+
+  /** Clean: drops this stash without asking again. The Archive keeps it. */
+  const dropStashNow = (s: Stash) => syncApi.stashDrop(repos.current?.path ?? "", s.hash);
 
   /** Discarded changes come back: their stash goes on the list again and is applied. */
   function bringBack(s: Stash) {
@@ -502,6 +545,7 @@ export const useSyncVM = defineStore("syncVM", () => {
     pull,
     pullWith,
     pullBranch,
+    pullAndSwitch,
     updateFrom,
     updateCheck,
     divergenceStory,
@@ -512,6 +556,7 @@ export const useSyncVM = defineStore("syncVM", () => {
     withCleanTree,
     applyStash,
     dropStash,
+    dropStashNow,
     bringBack,
     saveStash,
     stashed,

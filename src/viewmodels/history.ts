@@ -19,13 +19,14 @@ import type { Since } from "@/gateway/saved";
 /** The backend's markers: the work tree row's hash, and a file whose contents were never downloaded. Views take them from here. */
 export { NOT_DOWNLOADED, WORK_TREE } from "@/gateway/history";
 import { relativeTime, shortSha } from "@/format";
-import { fuzzyFind } from "@/fuzzy";
+import { fuzzyFind, wordFind } from "@/fuzzy";
 import type { MessageKey } from "@/i18n";
 import { t } from "@/i18n";
-import { appActions } from "@/menus/app";
+import { ACTION_TOPICS, appActions, topicOf } from "@/menus/app";
 import { branchItems } from "@/menus/branch";
 import { graphItems } from "@/menus/graph";
 import { openStashMenu } from "@/menus/stash";
+import type { FlatAction } from "@/menus/types";
 import { flatten } from "@/menus/types";
 import { newest } from "@/newest";
 import { useBranchesStore } from "@/stores/branches";
@@ -63,11 +64,14 @@ const COMMIT_DELAY_MS = 150;
 
 const SECTIONS: Record<SettingsSection, MessageKey> = {
   general: "settings.sections.general",
+  appearance: "settings.sections.appearance",
+  accessibility: "settings.sections.accessibility",
   branches: "settings.sections.branches",
   ide: "settings.sections.ide",
   accounts: "settings.sections.accounts",
   updates: "settings.sections.updates",
   shortcuts: "settings.sections.shortcuts",
+  help: "settings.sections.help",
   about: "settings.sections.about",
 };
 
@@ -248,7 +252,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
 
   /** A branch clicked in the sidebar: History, with its tip selected (loading older pages down to it). */
   async function showBranch(b: Branch) {
-    ui.show("history");
+    ui.jump("history");
     if (await loadUntil(b.hash)) selectAndReveal(b.hash);
     else if (scope.isHidden(b) || scope.only)
       notices.say(t(scope.only ? "history.scope.notNear" : "history.scope.isHidden", { branch: b.name }), {
@@ -265,7 +269,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
 
   /** A stash clicked in the sidebar: History, with its row selected when the graph shows it. */
   function showStash(hash: string) {
-    ui.show("history");
+    ui.jump("history");
     if (repo.graph?.rows.some((r) => r.hash === hash)) selectAndReveal(hash);
     else void select(hash);
   }
@@ -433,7 +437,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
   }
 
   function showGraphSearch() {
-    ui.show("history");
+    ui.jump("history");
     if (gs.open.value) gs.focus.value++;
     gs.open.value = true;
   }
@@ -511,36 +515,49 @@ export const useHistoryVM = defineStore("historyVM", () => {
     }, COMMIT_DELAY_MS);
   });
 
+  /** The app's actions, then the checked-out branch's menu and the graph's, each variant its own entry
+   * ("Pull: Rebase"). An action that is in two of them is listed once. */
+  function actions(): Result[] {
+    const own = appActions().map((a): Result => ({
+      key: `action:${a.id}`,
+      kind: "action",
+      label: a.label,
+      icon: a.icon,
+      words: a.words,
+      topic: t(`search.topics.${topicOf(a)}`),
+      // Why it cannot run now says more than its shortcut.
+      detail: a.disabled || a.shortcut,
+      disabled: a.disabled,
+      run: (at) => a.run(at),
+    }));
+    // The branch's menu calls two of them by a shorter name.
+    const seen = new Set([...own.map((a) => a.label), t("menus.branch.reshape"), t("menus.branch.absorb")]);
+    const add = (prefix: string, items: FlatAction[], topic: string, detail?: string) => {
+      for (const a of items) {
+        if (seen.has(a.label)) continue;
+        seen.add(a.label);
+        own.push({ key: `${prefix}:${a.label}`, kind: "action", label: a.label, icon: a.icon, topic, detail, run: () => a.run() });
+      }
+    };
+    const head = repo.headBranch;
+    if (head) add("branchAction", flatten(branchItems(head)), t("search.topics.branch", { branch: head.branch }), head.branch);
+    add("graphAction", flatten(graphItems()), t("search.topics.view"));
+    return own;
+  }
+
+  /** While nothing is typed: every action under its heading, so that all there is can be seen. */
+  function byTopic(actions: Result[]): Map<string, Result[]> {
+    const titles = ACTION_TOPICS.map((topic) => t(`search.topics.${topic}`));
+    if (repo.headBranch) titles.splice(ACTION_TOPICS.indexOf("repository"), 0, t("search.topics.branch", { branch: repo.headBranch.branch }));
+    return new Map(titles.map((title) => [title, actions.filter((a) => a.topic === title).map((a) => (a.detail === repo.headBranch?.branch ? { ...a, detail: undefined } : a))]));
+  }
+
   // What can be found.
   const candidates = computed<Record<Exclude<ResultKind, "recent" | "commit">, Result[]>>(() => {
     const info = repo.branchInfo;
     const branches = [...(info?.branches ?? [])].filter((b) => b.branch !== "HEAD").sort(useBranchesStore().compare);
     return {
-      action: appActions().map((a) => ({
-        key: `action:${a.id}`,
-        kind: "action",
-        label: a.label,
-        icon: a.icon,
-        detail: a.shortcut,
-        disabled: a.disabled,
-        run: () => a.run(),
-      })),
-      // The checked-out branch's menu and the graph's, each variant its own entry ("Pull: Rebase").
-      ...(repo.headBranch ? flatten(branchItems(repo.headBranch)) : []).map((a) => ({
-        key: `branchAction:${a.label}`,
-        kind: "action" as const,
-        label: a.label,
-        icon: a.icon,
-        detail: repo.headBranch?.branch,
-        run: () => a.run(),
-      })),
-      ...flatten(graphItems()).map((a) => ({
-        key: `graphAction:${a.label}`,
-        kind: "action" as const,
-        label: a.label,
-        icon: a.icon,
-        run: () => a.run(),
-      })),
+      action: actions(),
       branch: branches.map((b) => ({
         key: `branch:${b.fullRef}`,
         kind: "branch",
@@ -602,7 +619,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
   /** A commit picked: History, with it selected, loading older pages down to it (its details
    * show even when the graph does not have it). */
   async function showCommit(hash: string) {
-    ui.show("history");
+    ui.jump("history");
     const shown = await loadUntil(hash);
     selectAndReveal(hash);
     if (!shown) notices.say(t("search.olderThanLoaded"));
@@ -623,7 +640,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
 
     if (!q) {
       // Nothing typed: what was picked lately, then every action.
-      const all = new Map([...Object.values(c).flat()].map((r) => [r.key, r]));
+      const all = new Map(Object.values(c).flat().map((r) => [r.key, r]));
       // A pick that no longer exists (a deleted branch) is left out; a commit is rebuilt.
       const recent = s.recentPicks.value
         .map((p): Result | undefined =>
@@ -634,14 +651,20 @@ export const useHistoryVM = defineStore("historyVM", () => {
         )
         .filter((r): r is Result => !!r);
       add("recent", recent.map((result) => ({ result, positions: [] })));
-      add("action", c.action.map((result) => ({ result, positions: [] })));
+      for (const [title, list] of byTopic(c.action))
+        if (list.length) out.push({ kind: "action", title, results: list.map((result) => ({ result, positions: [] })), more: 0 });
+      add("setting", c.setting.map((result) => ({ result, positions: [] })));
       return out;
     }
 
     const boost = (r: Result) => recentRank.value.get(r.key) ?? 0;
     const find = (list: Result[]) =>
       fuzzyFind(q, list, { text: (r) => r.label, boost }).map((m) => ({ result: m.item, positions: m.positions }));
-    add("action", find(c.action));
+    // By name first, then by the other words an action goes by.
+    const named = find(c.action);
+    const shown = new Set(named.map((r) => r.result.key));
+    const meant = wordFind(q, c.action, (r) => r.words).filter((r) => !shown.has(r.key));
+    add("action", [...named, ...meant.map((result) => ({ result, positions: [] }))]);
     add("branch", find(c.branch));
     add("tag", find(c.tag));
     add("stash", find(c.stash));
@@ -695,7 +718,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
   function resultOf(key: string): Result | null {
     const [kind, ...rest] = key.split("|");
     const id = rest.join("|");
-    return groups.value.find((g) => g.kind === kind)?.results.find((r) => r.result.key === id)?.result ?? null;
+    return groups.value.filter((g) => g.kind === kind).flatMap((g) => g.results).find((r) => r.result.key === id)?.result ?? null;
   }
 
   const search = reactive({

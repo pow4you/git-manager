@@ -1,0 +1,17 @@
+{
+  "changes": { "title": "Your uncommitted changes are in the way", "todo": "Commit or stash them, then try again." },
+  "signIn": { "title": "The server did not accept your sign-in", "todo": "Sign in again, then try once more." },
+  "offline": { "title": "The server cannot be reached", "todo": "Check your internet connection or VPN, then try again." },
+  "behind": { "title": "The remote has commits you do not have", "todo": "Pull first, then push again." },
+  "refused": { "title": "The server refused this push", "todo": "The branch is probably protected. Push to another branch and open a request." },
+  "notFound": { "title": "The repository was not found on the server", "todo": "Check its address, and that your account may see it." },
+  "identity": { "title": "Git does not know who you are", "todo": "Set your name and email in Accounts, then try again." },
+  "disk": { "title": "The disk is full", "todo": "Free some space, then try again." },
+  "denied": { "title": "A file cannot be changed", "todo": "Close programs that use it and check its permissions, then try again." },
+  "hook": { "title": "A check of this repository said no", "todo": "See Details for what it wants, fix that, then try again." },
+  "details": "Details",
+  "putBack": "Everything is as it was before.",
+  "stashSafe": "Your changes are safe in the stash \"{message}\".",
+  "showChanges": "Show changes",
+  "openAccounts": "Open Accounts"
+}

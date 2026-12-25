@@ -7,6 +7,7 @@ import { useDialogsStore } from "@/stores/dialogs";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useRunsVM } from "@/viewmodels/runs";
 import { dialogTask } from "../shared/dialogContext";
+import { formCheck } from "../shared/formCheck";
 
 /** Characters of output shown; what came before goes. */
 const SHOWN = 60_000;
@@ -26,7 +27,8 @@ export function useRunCommand(request: DialogRequest<"runCommand">) {
   const running = ref(false);
   const { busy, error, run: task } = dialogTask();
 
-  const canRun = computed(() => !busy.value && !!command.value.trim());
+  const canRun = computed(() => !busy.value);
+  const form = formCheck((asked) => ({ command: asked && !command.value.trim() && t("common.needed") }));
   /** Which test file it is on, while it runs one at a time. */
   const status = computed(() => {
     const p = progress.value;
@@ -46,7 +48,7 @@ export function useRunCommand(request: DialogRequest<"runCommand">) {
   }
 
   async function run() {
-    if (!canRun.value) return;
+    if (!canRun.value || !form.passes()) return;
     output.value = "";
     outcome.value = null;
     progress.value = null;
@@ -73,5 +75,5 @@ export function useRunCommand(request: DialogRequest<"runCommand">) {
     if (running.value) stop();
   });
 
-  return reactive({ command, output, outcome, stopped, running, busy, error, canRun, status, result, run, stop, deleteFolder, close });
+  return reactive({ wrong: form.wrong, command, output, outcome, stopped, running, busy, error, canRun, status, result, run, stop, deleteFolder, close });
 }

@@ -9,7 +9,7 @@ use crate::core::git;
 use crate::core::repo_ctx::RepoCtx;
 use crate::services::branches::{self, names};
 use crate::services::history::versions;
-use crate::services::rewrite::reshape::{OperationState, finish_step, state, track};
+use crate::services::rewrite::reshape::{OperationState, finish_start, state, track};
 use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
 use crate::services::rewrite::in_memory::{Dates, pick};
 use crate::services::undo::{self, RefChange};
@@ -264,7 +264,7 @@ pub fn copy_commit(ctx: &RepoCtx, hash: &str, target: &str, same_change: bool) -
     if current_branch(ctx).ok().as_deref() == Some(target) {
         track(ctx, &label, target, &target_tip)?;
         let result = ctx.run_env(&["cherry-pick", &hash], &[("GIT_EDITOR", "true")]);
-        return finish_step(ctx, result);
+        return finish_start(ctx, result);
     }
     let new = copy_onto(ctx, &hash, &target_tip, target)?;
     undo::move_refs(ctx, &label, vec![RefChange::branch(target, Some(target_tip), Some(new))])?;
@@ -292,7 +292,7 @@ pub fn revert_commit(ctx: &RepoCtx, hash: &str) -> Result<OperationState, String
     }
     args.push(&hash);
     let result = ctx.run_env(&args, &[("GIT_EDITOR", "true")]);
-    finish_step(ctx, result)
+    finish_start(ctx, result)
 }
 
 /// `git reset --soft|--mixed|--hard` of the checked-out branch to one of its own commits. Soft

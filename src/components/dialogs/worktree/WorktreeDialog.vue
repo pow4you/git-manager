@@ -16,6 +16,7 @@ import DialogInput from "../shared/DialogInput.vue";
 import FieldHint from "../shared/FieldHint.vue";
 import FolderField from "../shared/FolderField.vue";
 import { provideWorktree } from "./worktree";
+import DialogField from "../shared/DialogField.vue";
 
 const props = defineProps<{ request: DialogRequest<"worktree"> }>();
 const wt = provideWorktree(props.request);
@@ -28,24 +29,26 @@ const folder = computed({ get: () => wt.folder, set: (v: string) => wt.editFolde
       <p class="text-muted">{{ t("dialogs.worktree.explained", { start: wt.label }) }}</p>
       <div class="flex flex-col gap-5 mb-8">
         <DialogCheck v-model="wt.newBranch" :disabled="wt.busy || wt.taken">{{ t("dialogs.worktree.newBranch") }}</DialogCheck>
-        <DialogInput
-          v-if="wt.newBranch"
-          v-model="wt.branchName"
-          autoselect
-          spellcheck="false"
-          :placeholder="t('dialogs.worktree.branchPlaceholder')"
-          :disabled="wt.busy"
-        />
+        <DialogField v-if="wt.newBranch" class="mb-0" :problem="wt.wrong.branch">
+          <DialogInput
+            v-model="wt.branchName"
+            autoselect
+            spellcheck="false"
+            :placeholder="t('dialogs.worktree.branchPlaceholder')"
+            :disabled="wt.busy"
+            :aria-label="t('dialogs.worktree.newBranch')"
+          />
+        </DialogField>
         <FieldHint v-if="wt.taken">{{ t("dialogs.worktree.taken", { branch: wt.start }) }}</FieldHint>
         <FieldHint v-else-if="wt.detached && !wt.newBranch">{{ t("dialogs.worktree.detached") }}</FieldHint>
       </div>
-      <FolderField v-model="folder" :label="t('dialogs.worktree.folder')" :disabled="wt.busy" />
+      <FolderField v-model="folder" :label="t('dialogs.worktree.folder')" :problem="wt.wrong.folder" :disabled="wt.busy" />
       <DialogCheck v-model="wt.openAfter" :disabled="wt.busy">{{ t("dialogs.worktree.openAfter") }}</DialogCheck>
       <CommandLine>{{ wt.command }}</CommandLine>
     </form>
     <template #footer>
       <CancelButton :busy="wt.busy" @click="wt.close" />
-      <Button variant="primary" type="submit" form="worktree-form" :disabled="wt.busy || !!wt.problem">
+      <Button variant="primary" type="submit" form="worktree-form" :disabled="wt.busy">
         <FolderGit2Icon :size="14" aria-hidden="true" />
         {{ t("dialogs.worktree.submit") }}
       </Button>

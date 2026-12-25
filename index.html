@@ -2,15 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- A document preview is written into its frame; nothing may lead that frame to a page elsewhere. -->
+    <meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Git Manager</title>
     <script>
-      // Set the theme and palette before the first paint; src/theme.ts keeps them in sync afterwards.
+      // Set the theme, palette and how rows, text and lanes look before the first paint; src/theme.ts
+      // and src/display.ts keep them in sync afterwards.
       (function () {
         var pref = localStorage.getItem("theme") || "system";
         var dark = pref === "dark" || (pref === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.dataset.theme = dark ? "dark" : "light";
         document.documentElement.dataset.palette = localStorage.getItem("palette") || "classic";
+        document.documentElement.dataset.vision = localStorage.getItem("color-vision") || "usual";
+        document.documentElement.dataset.contrast = localStorage.getItem("high-contrast") === "true" ? "high" : "usual";
+        document.documentElement.style.setProperty("--text-scale", (Number(localStorage.getItem("text-scale")) || 100) / 100);
+        document.documentElement.dataset.density = localStorage.getItem("density") || "normal";
       })();
     </script>
   </head>

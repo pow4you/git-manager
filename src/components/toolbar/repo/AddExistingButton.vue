@@ -1,17 +1,16 @@
 <script setup lang="ts">
-// Element: picks a folder that holds a git repository and opens it.
+// Element: opens the dialog that adds a repository that is on this computer already.
 import { FolderOpenIcon } from "@lucide/vue";
 import { t } from "@/i18n";
-import { useRepositoriesVM } from "@/viewmodels/repositories";
+import { useDialogsStore } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
 import { useDropdown } from "@/components/ui/dropdown";
 
-const repos = useRepositoriesVM();
 const dropdown = useDropdown();
 
 function add() {
   dropdown?.close();
-  void repos.addExisting();
+  useDialogsStore().open("addRepo");
 }
 </script>
 

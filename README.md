@@ -1,10 +1,15 @@
-# Git Manager
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.svg" />
+    <img src="docs/images/banner-light.svg" alt="Git Manager: branch and history work, without memorising rebase" width="100%" />
+  </picture>
+</h1>
 
 A desktop Git client for branch and history work: a readable commit graph, careful staging, and tools for splitting, reshaping and reorganising commits without turning every operation into a terminal session.
 
 Git Manager keeps the calm, plain-language feel of a simple Git GUI, but goes further where history gets messy. It can split a pile of changes into commits and branches, move commits between branches, rebuild a branch as child branches, schedule pushes, and undo ref-changing operations. Diffs are shown read-only in the app; editing and conflict resolution are handed to your IDE.
 
-![Git Manager showing the commit graph, branch sidebar and commit detail](docs/images/overview.png)
+![Git Manager showing the commit graph, branch sidebar and commit detail](docs/images/readme-overview.png)
 
 ## Highlights
 
@@ -14,7 +19,12 @@ Git Manager keeps the calm, plain-language feel of a simple Git GUI, but goes fu
 - **Resplit existing history.** Drag commits into columns to create new branches from one messy branch. Dependencies and conflicts are checked before anything is written.
 - **Reshape without memorising rebase.** Reorder, reword, squash, split or drop commits from the current branch, with the underlying Git command shown before you run an operation.
 - **Search everything.** `Ctrl+P` searches actions, branches, tags, stashes, commits, files, repositories and settings. `Ctrl+B` opens the branch picker; `Ctrl+F` searches the graph by message, author, SHA or path.
-- **GitHub without another login system.** Account profiles are pinned per repository and GitHub access reuses Git Credential Manager. Pull requests and CI status appear next to branches; repositories can be created, cloned and published from the app.
+- **Sign in with your browser.** GitHub and GitLab open a sign-in page and are done; Codeberg, Gitea, Bitbucket, Azure DevOps and servers of your own take an access token. The token goes to git's own credential store, and every repository can have its own account. On GitHub and GitLab, pull requests and CI status appear next to branches, and repositories can be created, cloned and published from the app.
+- **See what changed in more than text.** Pictures, sounds and videos show before and after, side by side or on top of each other, with zoom, a pixel grid and the difference marked. PDFs scroll like a document, both versions together. Word files, spreadsheets and Markdown have a switch between their lines and how they look.
+- **Work in stacks.** Branches on top of branches sync in one step that can be undone, get a pull request each, and can be tested commit by commit. A search finds the first bad commit without touching your files.
+- **Little is ever lost.** Undo and Redo for what moves branches, an archive of deleted branches and dropped stashes, a timeline with snapshots of uncommitted work, and secrets caught before they are pushed.
+- **Clean up in one place.** Finished and old branches, lost worktrees, old stashes and git's storage, in one short list.
+- **Made to be readable.** Light, dark and five palettes, text size, high contrast, colours for each kind of colour blindness, and shapes besides colours. What you do not set follows your system.
 - **Releases with their files.** Draft a release from a tag with notes from the commits since the last one, see the build its tag started, attach files built on this computer to a draft (with a SHA256SUMS file and a check that they match the tag), and publish once everything is there. GitLab files go through the package registry.
 - **Push now or later.** Queue a commit or push for a chosen time, or drip-feed a branch's unpushed commits one at a time at an interval or once a day.
 - **Your IDE stays in charge of editing.** JetBrains IDEs, VS Code, Cursor, Zed and Sublime Text are detected automatically, or you can configure a custom command. Files open at the relevant line.
@@ -23,11 +33,11 @@ Git Manager keeps the calm, plain-language feel of a simple Git GUI, but goes fu
 
 | Changes and line staging | Reviewing a suggested split |
 | --- | --- |
-| ![Changes view with file tree and staged lines](docs/images/changes.png) | ![Review board with commits grouped into branch lanes](docs/images/review.png) |
+| ![Changes view with file tree and staged lines](docs/images/readme-changes.png) | ![Review board with commits grouped into branch lanes](docs/images/readme-review.png) |
 
 | Resplit board | Branch picker |
 | --- | --- |
-| ![Resplit board with commits arranged into new branches](docs/images/resplit.png) | ![Branch picker with fuzzy search](docs/images/branch-picker.png) |
+| ![Resplit board with commits arranged into new branches](docs/images/readme-resplit.png) | ![Branch picker with fuzzy search](docs/images/readme-branch-picker.png) |
 
 For a guided tour with numbered callouts, see [How to use Git Manager](docs/HOW-TO-USE.md).
 
@@ -40,22 +50,31 @@ Git Manager is deliberately conservative about operations that rewrite refs:
 - Reshape, resplit, merge, move, copy, revert, reset, branch rename/delete, commit splitting and date spreading record an **Undo** step.
 - Staging works on the real Git index, so the app, your IDE and `git status` agree. Line staging applies a patch with `git apply --cached` and refuses selections made from an outdated diff.
 - Menu items explain what they do in plain language and show the Git command on hover. Unavailable actions say why.
-- GitHub tokens are obtained through Git Credential Manager; the app keeps its copy in memory only, while Git Credential Manager stores the credential in its own configured store.
+- Access tokens are kept by git's own credential helper (the Keychain on a Mac, Git Credential Manager on Windows); the app's own copy is in memory only.
 
 That does not make history rewriting harmless — pushed commits, protected branches and uncommitted work still need care — but operations are previewed, refused when their assumptions no longer hold, and made undoable where Git allows it.
 
+## Install
+
+Installers for Windows, macOS (Apple silicon and Intel) and Linux are on the [releases page](https://github.com/pow4you/git-manager/releases), with a `SHA256SUMS` file to check them against. You also need Git 2.40 or newer; the app says so when it is missing and offers to install it.
+
+The installers are not signed yet, so your system warns the first time:
+
+- **macOS:** open the app once, then allow it under System Settings, Privacy & Security.
+- **Windows:** in the SmartScreen window, choose More info, then Run anyway.
+
 ## Status
 
-Git Manager is under active development. Milestone **M21** is built; the **M6 shakedown on real repositories is still pending**, so treat it as promising but not yet battle-tested. Most checks so far ran in the browser build with demo data rather than the desktop app. It is developed and used on Windows; macOS and Linux builds have not been checked yet. There are no packaged releases; build it from source.
+1.0.0 is the first release meant for everyone. The backend's tests run on Windows, macOS and Linux for every change. By hand, 1.0.0 has been tried on macOS. It was developed on Windows up to version 0.0.51, and nobody has clicked through it on Linux yet. If something is off, Settings, Help and logs sends a report.
 
 The roadmap and design notes live in [PLAN.md](PLAN.md).
 
-## Requirements
+## Requirements to build it
 
 - Git **2.40 or newer** on `PATH`
 - Rust stable, via rustup
 - Node **22.12 or newer** (Vite 8 and Vitest 5 need it)
-- pnpm **8**
+- pnpm **10** or newer
 - On Windows: MSVC build tools and WebView2
 
 ## Run from source

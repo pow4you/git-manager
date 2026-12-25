@@ -9,6 +9,7 @@ export interface MenuVariant {
   hint?: string;
   /** Does not apply here, with the reason as tooltip. */
   disabled?: string | false;
+  icon?: Component;
   /** The default until another variant is used. */
   preferred?: boolean;
   run: () => void;
@@ -35,6 +36,8 @@ export interface MenuItem {
   id?: string;
   /** A list that opens to the side (Check out ›). */
   submenu?: MenuEntry[];
+  /** Its submenu only gathers items that say enough alone, so search leaves its name out. */
+  gathers?: boolean;
 }
 export type MenuEntry = MenuItem | "separator";
 
@@ -44,6 +47,31 @@ export function tidy(items: MenuEntry[]): MenuEntry[] {
     (item, i) => item !== "separator" || (i > 0 && i < items.length - 1 && items[i - 1] !== "separator"),
   );
 }
+
+/** A submenu, tidied: nothing without items, a lone item that says enough by itself instead of a list
+ * of one, and greyed out when none of them applies. */
+export function sub(icon: Component, label: string, items: MenuEntry[], more: Partial<MenuItem> = {}): MenuEntry[] {
+  const submenu = tidy(items);
+  const real = submenu.filter((i): i is MenuItem => i !== "separator");
+  if (real.length < 2 && (more.gathers || !real.length)) return real;
+  const disabled = real.every((i) => i.disabled) && real[0].disabled;
+  return [{ icon, label, submenu, disabled, ...more }];
+}
+
+/** Items that first do something else, such as closing the picker they were opened from. */
+export const after = (first: (() => void) | undefined, items: MenuEntry[]): MenuEntry[] =>
+  first ? wrapRuns(items, (run) => () => (first(), run())) : items;
+
+/** The chips of an item as items of their own, for a menu that is only about it. */
+export const asItems = (item: MenuItem): MenuItem[] =>
+  (item.variants ?? []).map((v) => ({
+    icon: v.icon ?? item.icon,
+    label: v.label,
+    command: v.command,
+    hint: v.hint,
+    disabled: item.disabled || v.disabled,
+    run: v.run,
+  }));
 
 /** The tooltip of an item or chip: why it is disabled, else what it does and its command. */
 export function tooltip(x: { hint?: string; command?: string; disabled?: string | false }): string | undefined {
@@ -80,7 +108,7 @@ export function flatten(items: MenuEntry[], prefix = ""): FlatAction[] {
   for (const i of items) {
     if (i === "separator" || i.disabled) continue;
     const label = prefix ? `${prefix}: ${i.label}` : i.label;
-    if (i.submenu) out.push(...flatten(i.submenu, label));
+    if (i.submenu) out.push(...flatten(i.submenu, i.gathers ? prefix : label));
     else if (i.variants)
       for (const v of i.variants) {
         if (!v.disabled) out.push({ label: `${label}: ${v.label}`, command: v.command, hint: v.hint, icon: i.icon, run: v.run });

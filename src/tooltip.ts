@@ -1,6 +1,7 @@
 // Tooltips for every `title` in the app, drawn by us instead of the system: the desktop app's
 // native ones center each line and look nothing like the rest of the UI. While an element is
-// hovered its title is moved aside (so the native tooltip stays away) and put back on leave.
+// hovered its title, and those of the elements around it, are moved aside (so the native tooltip
+// stays away: it would show the title of the row around an icon) and put back on leave.
 // The first line reads as a heading, the rest is muted. Floating UI places it: below the element
 // from the pointer on, above when there is no room below, and always inside the window.
 import { computePosition, flip, offset, shift } from "@floating-ui/dom";
@@ -20,17 +21,29 @@ tip.hidden = true;
 
 let target: HTMLElement | null = null;
 let text = "";
+/** The titles moved aside, of the element and of those around it, put back on leave. */
+const aside = new Map<HTMLElement, string>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let lastHidden = 0;
 let pointer = { x: 0, y: 0 };
 
+/** Moves the titles of the element and of everything around it aside. */
+function moveAside(from: HTMLElement) {
+  for (let el: HTMLElement | null = from; el; el = el.parentElement) {
+    const title = el.getAttribute("title");
+    if (title === null) continue;
+    aside.set(el, title);
+    el.removeAttribute("title");
+  }
+}
+
 /** Picks up a title that changes while its element is hovered. */
-const observer = new MutationObserver(() => {
-  if (!target) return;
-  const t = target.getAttribute("title");
-  if (t === null) return;
-  text = t;
-  target.removeAttribute("title");
+const observer = new MutationObserver((changes) => {
+  if (!target || !changes.some((c) => (c.target as HTMLElement).hasAttribute("title"))) return;
+  moveAside(target);
+  const now = aside.get(target) ?? "";
+  if (now === text) return;
+  text = now;
   if (!tip.hidden) render();
 });
 
@@ -72,8 +85,17 @@ function place() {
   });
 }
 
+/** What a button says, when some of it is cut off ("…") and its title does not say it. */
+function cutWords(el: HTMLElement) {
+  const words = [...el.querySelectorAll<HTMLElement>("[data-words]")].find((w) => w.scrollWidth > w.clientWidth)?.innerText;
+  return words && !text.includes(words) ? words : "";
+}
+
 function show() {
-  if (!target || !text.trim()) return;
+  if (!target) return;
+  const words = cutWords(target);
+  if (words) text = text ? `${words}\n${text}` : words;
+  if (!text.trim()) return;
   if (!tip.isConnected) document.body.append(tip);
   tip.hidden = false;
   render();
@@ -84,21 +106,22 @@ function release() {
   observer.disconnect();
   if (!tip.hidden) lastHidden = performance.now();
   tip.hidden = true;
-  if (target && !target.hasAttribute("title")) target.setAttribute("title", text);
+  for (const [el, title] of aside) if (!el.hasAttribute("title")) el.setAttribute("title", title);
+  aside.clear();
   target = null;
   text = "";
 }
 
 document.addEventListener("pointerover", (e) => {
   pointer = { x: e.clientX, y: e.clientY };
-  const el = (e.target as Element | null)?.closest?.<HTMLElement>("[title]");
+  const el = (e.target as Element | null)?.closest?.<HTMLElement>("[title], [data-button]");
   if (el === target || (!el && target?.contains(e.target as Node))) return;
   release();
   if (!el) return;
   target = el;
-  text = el.getAttribute("title") ?? "";
-  el.removeAttribute("title");
-  observer.observe(el, { attributes: true, attributeFilter: ["title"] });
+  moveAside(el);
+  text = aside.get(el) ?? "";
+  for (let a: HTMLElement | null = el; a; a = a.parentElement) observer.observe(a, { attributes: true, attributeFilter: ["title"] });
   timer = setTimeout(show, performance.now() - lastHidden < WARM ? 0 : DELAY);
 });
 

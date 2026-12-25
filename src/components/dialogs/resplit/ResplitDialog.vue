@@ -24,13 +24,14 @@ import CommitCard from "./CommitCard.vue";
 import CreateButton from "./CreateButton.vue";
 import OptionCheck from "./OptionCheck.vue";
 import { provideResplit } from "./resplit";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"resplit"> }>();
 const r = provideResplit(props.request);
 </script>
 
 <template>
-  <DialogFrame :label="t('dialogs.resplit.aria')" :busy="r.busy" :width="68.75" :height="40" :vw="96" :vh="90" @close="r.close">
+  <DialogFrame :label="t('dialogs.resplit.aria')" :busy="r.busy" :error="r.error" :width="68.75" :height="40" :vw="96" :vh="90" @close="r.close">
     <DialogHeader class="pb-8" :title="t('dialogs.resplit.title', { branch: r.branch })">
       <p class="text-muted">
         {{ t("dialogs.resplit.startFrom") }}
@@ -50,7 +51,7 @@ const r = provideResplit(props.request);
         </template>
       </p>
     </DialogHeader>
-    <div v-if="r.loading" class="py-13 px-21 text-muted">{{ t("dialogs.resplit.loading") }}</div>
+    <Skeleton v-if="r.loading" class="flex-1 pt-8 px-21 pb-13" :label="t('dialogs.resplit.loading')" shape="cards" :n="4" />
     <div v-else-if="r.source" class="flex-1 min-h-0 flex gap-8 items-stretch overflow-x-auto pt-8 px-21 pb-13">
       <BoardColumn target="out" :hint="t('dialogs.resplit.leaveOut')">
         <ColumnTitle>{{ t("dialogs.resplit.leftOut") }}</ColumnTitle>

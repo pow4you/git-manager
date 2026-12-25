@@ -4,6 +4,7 @@
 // Undo takes it back.
 import type { Comeback } from "@/timeline";
 import type { undoApi } from "@/gateway/undo";
+import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useReposStore } from "@/stores/repos";
 import { useSettingsStore } from "@/stores/settings";
@@ -11,7 +12,7 @@ import { useRewriteVM } from "./rewrite";
 
 export function timelinePart(api: typeof undoApi) {
   const path = () => useReposStore().current?.path ?? "";
-  const run = (action: (repo: string) => Promise<string>) => useRewriteVM().run(action);
+  const run = (action: (repo: string) => Promise<string>, stashAs?: string) => useRewriteVM().run(action, stashAs);
 
   /** Everything the Archive has, whatever the sidebar's filter shows. */
   const archived = () => api.archiveList(path(), useSettingsStore().values.archiveDays);
@@ -34,7 +35,7 @@ export function timelinePart(api: typeof undoApi) {
     lost: (deep: boolean) => api.lostList(path(), deep),
     restoreAll: (id: string) => run((r) => api.timelineRestore(r, id)),
     restoreBranch: (id: string, name: string) => run((r) => api.timelineRestoreBranch(r, id, name)),
-    restoreWork: (id: string) => run((r) => api.timelineRestoreWork(r, id)),
+    restoreWork: (id: string) => run((r) => api.timelineRestoreWork(r, id), t("operations.what.bringingBack")),
     bringBack,
   };
 }

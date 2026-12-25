@@ -3,7 +3,7 @@ import type { Pipeline } from "@/api";
 import { t } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
-import { copyShaItem, linkItem } from "./commit";
+import { copyLink, copyMenu, copySha, openOnForge } from "./copy";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
@@ -15,12 +15,7 @@ export function pipelineItems(p: Pipeline): MenuEntry[] {
   const failed = p.state === "failure" || p.state === "canceled";
   const inGraph = !!useHistoryVM().graph?.rows.some((r) => r.hash === p.sha);
   return tidy([
-    {
-      icon: ICONS.pipeline,
-      label: t("forge.menu.openPipeline", { ...words }),
-      command: p.url,
-      run: () => forge.open(p.url),
-    },
+    ...openOnForge(p.url),
     {
       icon: ICONS.runAgain,
       label: t("forge.menu.runAgain"),
@@ -29,15 +24,13 @@ export function pipelineItems(p: Pipeline): MenuEntry[] {
       run: () => void forge.runAgain(p),
     },
     "separator",
-    p.sha ? copyShaItem(p.sha) : "separator",
-    linkItem(t("forge.menu.pipelineLink"), p.url, { copy: t("forge.menu.pipelineCopyHint"), open: t("forge.menu.pipelineOpenHint") }),
-    "separator",
     {
       icon: ICONS.showInGraph,
       label: t("forge.menu.showCommit"),
       disabled: inGraph ? false : t("menus.common.notInGraph"),
       run: () => useHistoryVM().selectAndReveal(p.sha),
     },
+    ...copyMenu(copyLink(p.url), copySha(p.sha)),
   ]);
 }
 

@@ -20,7 +20,7 @@ const r = useRunCommand(props.request);
 <template>
   <DialogShell :title="t('dialogs.runCommand.title', { commit: request.label })" :busy="r.busy" :error="r.error" :width="42.5" @close="r.close">
     <template #head><p class="text-muted">{{ t("dialogs.runCommand.explained") }}</p></template>
-    <DialogField :label="t('dialogs.runCommand.command')">
+    <DialogField :label="t('dialogs.runCommand.command')" :problem="r.wrong.command">
       <DialogInput v-model="r.command" class="font-mono" autofocus :disabled="r.busy" :placeholder="t('dialogs.runCommand.placeholder')" @keydown.enter="r.run" />
       <FieldHint>{{ t("dialogs.runCommand.testHint", { test: "{test}" }) }}</FieldHint>
     </DialogField>

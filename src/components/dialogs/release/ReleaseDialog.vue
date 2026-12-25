@@ -21,6 +21,7 @@ import HeadSelect from "../shared/HeadSelect.vue";
 import KeptNote from "../shared/KeptNote.vue";
 import StopButton from "../shared/StopButton.vue";
 import { provideRelease } from "./release";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"release"> }>();
 const rel = provideRelease(props.request);
@@ -47,7 +48,7 @@ const STATUS = "mt-8 mx-0 mb-0";
       </i18n-t>
     </template>
     <p v-if="!rel.choices.length" class="text-muted">{{ t("dialogs.release.noTags") }}</p>
-    <p v-if="rel.loading" :class="[STATUS, 'text-muted']">{{ t("dialogs.release.checking") }}</p>
+    <Skeleton v-if="rel.loading" class="mt-8" :label="t('dialogs.release.checking')" shape="fields" :n="3" />
     <p v-else-if="rel.hasRelease" :class="[STATUS, 'text-danger']">{{ t("dialogs.release.exists", { tag: rel.tag }) }}</p>
     <template v-else-if="rel.draft">
       <p :class="[STATUS, 'text-muted']">
@@ -84,7 +85,7 @@ const STATUS = "mt-8 mx-0 mb-0";
       <ReleaseFilesField class="mt-8" :disabled="rel.busy" />
     </template>
     <template #footer>
-      <StopButton v-if="rel.files.progress" @click="rel.files.stop" />
+      <StopButton v-if="rel.files.sending" @click="rel.files.stop" />
       <CancelButton v-else :busy="rel.busy" @click="rel.close" />
       <Button variant="primary" :disabled="!rel.canCreate" @click="rel.submit">
         <component :is="rel.drafts ? SaveIcon : GlobeIcon" :size="14" aria-hidden="true" />

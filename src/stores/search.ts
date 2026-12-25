@@ -17,6 +17,10 @@ export interface Result {
   detail?: string;
   /** Muted letters at the start of `label`: the folder of a file or branch. */
   dim?: number;
+  /** Other words it is found by. */
+  words?: string;
+  /** Its heading while nothing is typed: an action's. */
+  topic?: string;
   disabled?: string | false;
   /** Its own icon, in place of its kind's: an action's. */
   icon?: Component;
@@ -26,6 +30,8 @@ export interface Result {
 
 export interface ResultGroup {
   kind: ResultKind;
+  /** In place of the kind's title: the actions of one topic. */
+  title?: string;
   results: { result: Result; positions: readonly number[] }[];
   /** How many more matched than are shown. */
   more: number;

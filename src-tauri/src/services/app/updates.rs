@@ -27,10 +27,9 @@ const FRESH: Duration = Duration::from_secs(6 * 3600);
 const APP_RELEASES: &str = "pow4you/git-manager";
 
 /// Whether the update check counts pre-releases when the user has not chosen
-/// (`release_channel` empty). On while every release is a pre-release (`dev0.0.M37`); set it to
-/// false once there are full releases, and everyone who did not pick "Include pre-releases"
-/// moves to full releases only.
-pub const PRERELEASES_BY_DEFAULT: bool = true;
+/// (`release_channel` empty). Off since 1.0.0, the first full release; it was on while every
+/// release was a pre-release (`dev0.0.M37`). Who picked "Also early versions" still gets them.
+pub const PRERELEASES_BY_DEFAULT: bool = false;
 
 /// Whether pre-releases count, for the `release_channel` setting: `pre`, `stable`, or empty for
 /// the build's default.

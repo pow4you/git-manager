@@ -12,6 +12,7 @@ import { useMenuStore } from "@/stores/menu";
 import FilterInput from "@/components/ui/FilterInput.vue";
 import ResultGroup from "./ResultGroup.vue";
 import { useHistoryVM } from "@/viewmodels/history";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const search = useHistoryVM().search;
 const menu = useMenuStore();
@@ -50,8 +51,8 @@ function hover(key: string) {
 </script>
 
 <template>
-  <DialogRoot :open="true" @update:open="(open) => !open && search.close()">
-    <div class="fixed inset-0 z-30 flex justify-center items-start pt-[12vh] bg-[rgb(0_0_0/0.12)]">
+  <div class="fixed inset-0 z-30 flex justify-center items-start pt-[12vh] bg-[rgb(0_0_0/0.12)]">
+    <DialogRoot :open="true" @update:open="(open) => !open && search.close()">
     <DialogContent
       class="palette flex flex-col w-[min(40rem,94vw)] max-h-[70vh] p-5 bg-bg border border-border rounded-13 shadow-pop outline-none"
       :aria-label="t('search.title')"
@@ -62,7 +63,7 @@ function hover(key: string) {
       <FilterInput
         autofocus
         :model-value="search.query"
-        class="mb-5"
+        class="flex-none mb-5"
         :placeholder="t('search.placeholder')"
         @update:model-value="search.setQuery"
         @keydown="onKey"
@@ -70,18 +71,18 @@ function hover(key: string) {
       <div ref="list" class="min-h-0 overflow-auto" role="listbox">
         <ResultGroup
           v-for="g in search.groups"
-          :key="g.kind"
+          :key="g.kind + (g.title ?? '')"
           :group="g"
           :active="search.active"
           @pick="pick"
           @hover="hover"
           @more="search.expand(g.kind)"
         />
-        <div v-if="search.commitsLoading && search.query.trim()" class="py-5 px-8 text-muted">{{ t("search.searchingCommits") }}</div>
+        <Skeleton v-if="search.commitsLoading && search.query.trim()" class="px-8" :label="t('search.searchingCommits')" shape="list" :n="3" />
         <div v-else-if="!search.groups.length" class="py-5 px-8 text-muted">{{ t("search.nothing") }}</div>
       </div>
     </DialogContent>
-    </div>
-  </DialogRoot>
+    </DialogRoot>
+  </div>
 </template>
 

@@ -36,7 +36,7 @@ const title = computed(() => {
   return `${what}\n${t("sidebar.lastCommit", { when: relativeTime(b.lastCommit) })}`;
 });
 
-/** › opens the branch menu beside it. */
+/** › opens the branch menu beside it, a right-click opens it where it is. */
 function openMenu(e: MouseEvent) {
   const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
   picker.openBranchMenu(props.b, box.right + 4, box.top);
@@ -44,7 +44,12 @@ function openMenu(e: MouseEvent) {
 </script>
 
 <template>
-  <PickerRow :depth="depth" :active="active" :title="title">
+  <PickerRow
+    :depth="depth"
+    :active="active"
+    :title="title"
+    @contextmenu.prevent.stop="picker.openBranchMenu(b, $event.clientX, $event.clientY)"
+  >
     <!-- The icon and the star share one place: the star shows when on, or while the row is hovered. -->
     <span class="relative inline-flex flex-none items-center justify-center w-fold h-fold">
       <GitBranchIcon class="text-muted" :class="favourite ? 'invisible' : 'group-hover/row:invisible'" :size="13" aria-hidden="true" />

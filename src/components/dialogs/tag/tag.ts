@@ -7,6 +7,8 @@ import { dialogContext, dialogTask } from "../shared/dialogContext";
 import { typedText } from "../shared/typedText";
 import { shortSha } from "@/format";
 import { newest } from "@/newest";
+import { formCheck } from "../shared/formCheck";
+import { t } from "@/i18n";
 
 /** New tag: its name, whether it is annotated and with what message, and pushing it. */
 function create(request: DialogRequest<"tag">) {
@@ -65,11 +67,11 @@ function create(request: DialogRequest<"tag">) {
     const tag = annotated.value ? `git tag -a ${n} -m "${message.value.trim() || n}" ${short}` : `git tag ${n} ${short}`;
     return push.value && pushTo ? `${tag}\ngit push ${pushTo} refs/tags/${n}` : tag;
   });
-  const blocked = computed(() => !name.value.trim() || !!nameProblem.value);
+  const form = formCheck((asked) => ({ name: nameProblem.value || (asked && !name.value.trim() && t("common.needed")) }));
 
   const close = () => dialogs.close(request);
   async function submit() {
-    if (busy.value || blocked.value) return;
+    if (busy.value || !form.passes()) return;
     const n = name.value.trim();
     await run(async () => {
       const done = await tags.createTag(n, request.target, annotated.value ? message.value.trim() || n : "");
@@ -91,9 +93,8 @@ function create(request: DialogRequest<"tag">) {
     startOver,
     pushTo,
     push,
-    nameProblem,
+    wrong: form.wrong,
     command,
-    blocked,
     editMessage,
     close,
     submit,

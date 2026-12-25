@@ -1,4 +1,5 @@
 {
+  "pickOne": "Pick a repository first.",
   "title": "Clone a repository",
   "fromGithub": "From your accounts",
   "noAccount": "Add an account in Settings > Accounts to list its repositories",
@@ -18,7 +19,6 @@
   "chooseFolder": "Choose the folder to clone into.",
   "notFullPath": "Enter a full path, like C:\\Users\\you\\Projects, or Browse. A missing folder is created.",
   "folderName": "Folder name",
-  "connecting": "Connecting",
   "note": "The profile of the account used is applied to the clone.",
   "cloning": "Cloning",
   "clone": "Clone",
@@ -58,12 +58,6 @@
     "foldersHint": "Only top-level files at first; you pick the folders next.",
     "submodules": "Submodules",
     "withSubmodules": "Clone submodules too, with the same options"
-  },
-  "phase": {
-    "connect": "Connecting",
-    "receive": "Receiving",
-    "resolve": "Resolving",
-    "checkout": "Checking out"
   },
   "folders": {
     "title": "Pick folders to check out",

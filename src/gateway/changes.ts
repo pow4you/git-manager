@@ -27,6 +27,22 @@ export interface FileDiff {
   lineStaging: boolean;
 }
 
+/** One version of a file. */
+export interface FileSide {
+  /** Git's name for the contents; null for the file on disk. */
+  blob: string | null;
+  size: number;
+  /** Kept in Git LFS, and not on this computer. */
+  lfsMissing: boolean;
+  tooLarge: boolean;
+}
+
+/** A file before and after a change; a side is null when the file was not there. */
+export interface FileSides {
+  old: FileSide | null;
+  new: FileSide | null;
+}
+
 export interface Selection {
   hunk: number;
   id: string;
@@ -207,6 +223,9 @@ export const changesApi = {
   /** The first `lines` lines of each section; a large new file is only read with `big`. */
   fileDiff: (repo: string, path: string, untracked: boolean, lines?: number, big?: boolean) =>
     invoke<FileDiff>("file_diff", { repo, path, untracked, lines, big }),
+  fileSides: (repo: string, hash: string | null, path: string, oldPath: string | null) =>
+    invoke<FileSides>("file_sides", { repo, hash, path, oldPath }),
+  fileBytes: (repo: string, path: string, blob: string | null) => invoke<ArrayBuffer>("file_bytes", { repo, path, blob }),
   applyLines: (repo: string, path: string, untracked: boolean, section: "staged" | "unstaged", selections: Selection[]) =>
     invoke<void>("apply_lines", { repo, path, untracked, section, selections }),
   stageFiles: (repo: string, paths: string[]) => invoke<void>("stage_files", { repo, paths }),

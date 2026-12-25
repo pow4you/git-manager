@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use crate::core::cpu::Cpu;
 use crate::core::git::{self, GitCall, GitCli};
 use crate::core::lanes::{AllLanes, Lanes, Turn, shared_git_dir};
+use crate::core::telling::{self, Listener, Told};
 use crate::core::touched::{self, Touched};
 use crate::core::shared::Shared;
 use crate::core::store::Db;
@@ -60,6 +61,19 @@ pub trait GitRunner: Send + Sync {
         cancel: &AtomicBool,
     ) -> Result<(), String>;
 
+    /// With extra environment variables, passing each line on stderr to `on_line`, which answers
+    /// whether it was about progress; those are left out of an error.
+    fn run_told(
+        &self,
+        repo: &Path,
+        args: &[&str],
+        env: &[(&str, &str)],
+        on_line: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<String, String> {
+        let _ = on_line;
+        self.run_env(repo, args, env)
+    }
+
     /// Stdout as text.
     fn run(&self, repo: &Path, args: &[&str]) -> Result<String, String> {
         self.run_raw(repo, args)
@@ -100,6 +114,8 @@ pub struct RepoCtx {
     interactive: bool,
     /// See [`RepoCtx::downloading`].
     downloads: bool,
+    /// See [`RepoCtx::telling`].
+    listener: Option<Listener>,
 }
 
 impl RepoCtx {
@@ -120,6 +136,7 @@ impl RepoCtx {
             cache: Db::default(),
             interactive: false,
             downloads: false,
+            listener: None,
         }
     }
 
@@ -153,6 +170,52 @@ impl RepoCtx {
         self.downloads
     }
 
+    /// This repository for work the user waits for: `listener` hears how far along it is (see
+    /// [`telling`]).
+    pub fn telling(&self, listener: Listener) -> Self {
+        Self {
+            listener: Some(listener),
+            ..self.clone()
+        }
+    }
+
+    /// Say how far along the work is, if someone listens.
+    pub fn tell(&self, told: Told) {
+        if let Some(listener) = &self.listener {
+            listener(told);
+        }
+    }
+
+    /// The work is at this part (see [`Told::Part`]).
+    pub fn tell_part(&self, part: &'static str) {
+        self.tell(Told::Part { part, percent: None });
+    }
+
+    /// Run a fetch, push or rebase while telling its progress; `None` for other commands and when
+    /// nobody listens.
+    fn run_telling(&self, args: &[&str], env: &[(&str, &str)]) -> Option<Result<String, String>> {
+        self.listener.as_ref()?;
+        let command = git::subcommand(args);
+        let mut args = args.to_vec();
+        match command {
+            // Git only shows it in a terminal unless asked.
+            "fetch" | "push" => args.insert(args.iter().position(|a| *a == command)? + 1, "--progress"),
+            "rebase" => {}
+            _ => return None,
+        }
+        let mut last = None;
+        Some(self.git.run_told(&self.path, &args, env, &mut |line| {
+            let Some(told) = telling::read(command, line) else {
+                return false;
+            };
+            if last.as_ref() != Some(&told) {
+                last = Some(told.clone());
+                self.tell(told);
+            }
+            true
+        }))
+    }
+
     /// The runner: where git is, and what it ran.
     pub fn git(&self) -> &dyn GitRunner {
         &*self.git
@@ -166,6 +229,7 @@ impl RepoCtx {
             cache: self.cache.clone(),
             interactive: self.interactive,
             downloads: self.downloads,
+            listener: self.listener.clone(),
             ..Self::with_runner(folder, self.git.clone())
         }
     }
@@ -275,7 +339,9 @@ impl RepoCtx {
 
     /// `git <args>` in this repository: stdout as text.
     pub fn run(&self, args: &[&str]) -> Result<String, String> {
-        self.in_lane(args, || self.git.run(&self.path, args))
+        self.in_lane(args, || {
+            self.run_telling(args, &[]).unwrap_or_else(|| self.git.run(&self.path, args))
+        })
     }
 
     /// Raw stdout.
@@ -285,7 +351,9 @@ impl RepoCtx {
 
     /// With extra environment variables.
     pub fn run_env(&self, args: &[&str], env: &[(&str, &str)]) -> Result<String, String> {
-        self.in_lane(args, || self.git.run_env(&self.path, args, env))
+        self.in_lane(args, || {
+            self.run_telling(args, env).unwrap_or_else(|| self.git.run_env(&self.path, args, env))
+        })
     }
 
     /// With `input` on stdin.

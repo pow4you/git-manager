@@ -1,4 +1,4 @@
-// What the graph shows: its items in the commit menu and in search, the item that hides a branch,
+// What the graph shows: its menu on the column titles, its items in search, the item that hides a branch,
 // and the menu of the hidden ones.
 import type { Branch } from "@/api";
 import { t } from "@/i18n";
@@ -52,4 +52,9 @@ export function openHiddenMenu(x: number, y: number) {
     "separator",
     { icon: ICONS.show, label: t("menus.graph.showHidden"), run: () => void scope.showAll() },
   ]);
+}
+
+/** What the graph shows, from its column titles. */
+export function openGraphMenu(x: number, y: number) {
+  useMenuStore().open(x, y, t("menus.graph.title"), graphItems());
 }

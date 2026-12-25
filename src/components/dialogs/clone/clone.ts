@@ -1,15 +1,17 @@
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import type { Profile } from "@/gateway/accounts";
-import type { AddedRepo, CloneFolders, CloneProgress, RemoteHeads, RemoteRepo } from "@/gateway/repositories";
+import type { AddedRepo, CloneFolders, RemoteHeads, RemoteRepo } from "@/gateway/repositories";
 import { useAccountsVM } from "@/viewmodels/accounts";
 import { errorText } from "@/format";
 import { cloneUrlFor } from "@/cloneUrl";
 import { cloneCommand, everything, formatSize, isEverything, toOptions } from "@/cloneOptions";
 import { t } from "@/i18n";
+import { STOPPED } from "@/progress";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { dialogContext } from "../shared/dialogContext";
+import { formCheck } from "../shared/formCheck";
 
 /** Folder name for a URL: the last path segment without .git. */
 const folderFor = (u: string) =>
@@ -24,7 +26,6 @@ const folderFor = (u: string) =>
 const isFullPath = (p: string) => /^([a-zA-Z]:[\\/]|[\\/])/.test(p);
 
 /** The error of a clone stopped with the Stop button (`git::CANCELLED`). */
-const STOPPED = "Stopped.";
 
 /**
  * Clone: from the signed-in accounts' repository lists or from a pasted URL, into a folder, with
@@ -54,9 +55,7 @@ function create(request: DialogRequest<"clone">) {
   const selected = ref<RemoteRepo | null>(null);
 
   const busy = ref(false);
-  const progress = ref<CloneProgress | null>(null);
   const error = ref<string | null>(null);
-  let unlisten: (() => void) | null = null;
 
   // Options: folded, with a one-line summary.
   const choices = reactive(everything());
@@ -110,7 +109,6 @@ function create(request: DialogRequest<"clone">) {
       loading.value = false;
     }
   });
-  onBeforeUnmount(() => unlisten?.());
 
   const filtered = computed(() => {
     const q = query.value.trim().toLowerCase();
@@ -165,9 +163,11 @@ function create(request: DialogRequest<"clone">) {
   const sep = computed(() => (parent.value.includes("\\") ? "\\" : "/"));
   const target = computed(() => `${parent.value.replace(/[\\/]+$/, "")}${sep.value}${folder.value.trim()}`);
 
-  async function listenProgress() {
-    unlisten ??= await repoList.onCloneProgress((p) => (progress.value = p));
-  }
+  const form = formCheck((asked) => ({
+    source: asked && !source.value && t(tab.value === "github" ? "dialogs.clone.pickOne" : "common.needed"),
+    parent: parentProblem.value,
+    folder: asked && !!source.value && !folder.value.trim() && t("common.needed"),
+  }));
 
   /** Whether the folder to clone into is usable; asks for one when there is none. */
   async function checkParent() {
@@ -188,21 +188,17 @@ function create(request: DialogRequest<"clone">) {
 
   async function submit() {
     const s = source.value;
-    if (busy.value || !s) return;
-    if (!(await checkParent())) return;
+    if (busy.value || !form.passes() || !s) return;
+    if (!(await checkParent())) return void form.passes();
     busy.value = true;
     error.value = null;
-    progress.value = { phase: t("dialogs.clone.connecting"), percent: 0, overall: 0 };
     try {
-      await listenProgress();
       added.value = await repoList.cloneRepo(s.url, parent.value, folder.value, s.login, options.value);
-      progress.value = null;
       if (options.value.sparse) await openFolders();
       else await finish();
     } catch (e) {
       const text = errorText(e);
       error.value = text === STOPPED ? t("dialogs.clone.stopped") : text;
-      progress.value = null;
     } finally {
       busy.value = false;
     }
@@ -223,16 +219,13 @@ function create(request: DialogRequest<"clone">) {
     if (busy.value || !added.value) return;
     busy.value = true;
     error.value = null;
-    progress.value = { phase: "Updating files", percent: 0, overall: 0 };
     try {
-      await listenProgress();
       await repoList.setCloneFolders(list, added.value.entry.path);
       await finish();
     } catch (e) {
       const text = errorText(e);
       error.value = text === STOPPED ? t("dialogs.clone.stoppedFolders") : text;
     } finally {
-      progress.value = null;
       busy.value = false;
     }
   }
@@ -258,7 +251,7 @@ function create(request: DialogRequest<"clone">) {
   return reactive({
     tab,
     parent,
-    parentProblem,
+    wrong: form.wrong,
     folder,
     url,
     cloneUrl,
@@ -269,7 +262,6 @@ function create(request: DialogRequest<"clone">) {
     query,
     selected,
     busy,
-    progress,
     error,
     filtered,
     source,

@@ -8,6 +8,7 @@ import Button from "@/components/ui/Button.vue";
 import CommandLine from "../shared/CommandLine.vue";
 import PatchRow from "./PatchRow.vue";
 import { providePatches } from "./patches";
+import Skeleton from "@/components/ui/Skeleton.vue";
 
 const props = defineProps<{ request: DialogRequest<"patches"> }>();
 const p = providePatches(props.request);
@@ -16,7 +17,7 @@ const p = providePatches(props.request);
 <template>
   <DialogShell :title="t('dialogs.patches.title')" :error="p.error" :width="47.5" @close="p.close">
     <template v-if="p.found" #head><p class="text-muted">{{ p.found.label }}</p></template>
-    <p v-if="p.loading" class="text-muted">{{ t("dialogs.patches.loading") }}</p>
+    <Skeleton v-if="p.loading" :label="t('dialogs.patches.loading')" shape="list" :n="4" />
     <template v-else-if="p.found">
       <p>{{ p.summary }}</p>
       <ol class="list-none m-0 p-0 border border-border rounded-8 overflow-hidden">

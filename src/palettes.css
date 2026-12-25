@@ -1,4 +1,4 @@
-/* Palettes besides the classic one (the tokens at the top of style.css). Settings › General picks
+/* Palettes besides the classic one (the tokens at the top of style.css). Settings › Appearance picks
    one; it is `data-palette` on <html>, set before the first paint by index.html and kept in sync
    by src/theme.ts. Every palette sets the same tokens in light and in dark, so nothing of light
    shows through in dark. An element with its own `data-palette` (the previews in Settings) takes
