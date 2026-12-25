@@ -41,7 +41,7 @@ const title = computed(() => {
 </script>
 
 <template>
-  <Button type="button" class="split flex [overflow-wrap:anywhere] leading-[1.3]" :disabled="!plan.canSplit" :title="title" @click="plan.suggestSplit">
-    <SplitIcon :size="14" /> {{ text }}
+  <Button type="button" class="split flex" :disabled="!plan.canSplit" :title="title" @click="plan.suggestSplit">
+    <SplitIcon class="flex-none" :size="14" aria-hidden="true" /> {{ text }}
   </Button>
 </template>

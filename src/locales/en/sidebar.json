@@ -76,7 +76,7 @@
   "closeTitle": "Period over: merge {branch} into {integration}, then start {next}.",
   "promote": "Promote",
   "promoteTitle": "Merge {branch} into {target} with a merge commit",
-  "groups": "{n} changes",
+  "groups": "change | changes",
   "groupsTitle": "Its commits form {n} independent changes. Click to split them into branches.",
   "pr": "{sign}{number} {title}, by {author}",
   "signIn": "Sign in",

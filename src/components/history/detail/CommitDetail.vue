@@ -14,7 +14,7 @@ const { detail } = storeToRefs(history);
 </script>
 
 <template>
-  <section class="detail flex flex-col min-h-0 border-l border-border select-text">
+  <section class="detail flex flex-col min-w-0 min-h-0 border-l border-border select-text">
     <div v-if="!detail && history.loading" class="flex flex-col gap-21 py-21 px-13">
       <Skeleton :label="t('history.detail.loading')" shape="facts" :n="5" />
       <Skeleton label="" shape="list" :n="3" />
@@ -22,7 +22,7 @@ const { detail } = storeToRefs(history);
     <div v-else-if="!detail" class="py-21 px-13 text-muted">{{ t("history.detail.empty") }}</div>
     <template v-else>
       <CommitHeader :commit="detail" />
-      <div class="flex flex-wrap gap-x-5 gap-y-2 pt-8 px-13 pb-5 text-12 text-muted *:whitespace-nowrap">
+      <div class="flex flex-wrap gap-x-5 gap-y-2 pt-8 px-13 pb-5 text-12 text-muted [overflow-wrap:anywhere]">
         <span>{{ t("history.detail.files", detail.files.length) }}</span>
         <span v-if="detail.parents.length > 1">{{ t("history.detail.firstParent") }}</span>
         <span class="ml-auto">{{ t("history.previewHint") }}</span>

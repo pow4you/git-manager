@@ -27,7 +27,7 @@ onMounted(form.start);
 </script>
 
 <template>
-  <div class="settings grid grid-cols-[10rem_minmax(0,1fr)] min-h-0">
+  <div class="settings grid grid-cols-[calc(10rem*var(--text-scale))_minmax(0,1fr)] min-h-0">
     <nav class="flex flex-col gap-2 py-13 px-8 border-r border-border">
       <Button
         v-for="s in SECTIONS"

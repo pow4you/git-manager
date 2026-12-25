@@ -13,7 +13,7 @@ import { useHistoryVM } from "@/viewmodels/history";
 
 const store = useHistoryVM().columns;
 const scope = useHistoryVM().scope;
-const columns: GraphColumn[] = ["author", "sha", "date"];
+defineProps<{ columns: GraphColumn[]; scale: number }>();
 </script>
 
 <template>
@@ -39,7 +39,7 @@ const columns: GraphColumn[] = ["author", "sha", "date"];
       class="col relative flex-none px-8 truncate"
       :class="[c, c === 'date' && 'pr-0 text-right']"
       :style="{ width: `var(--col-${c})` }">
-      <ColumnHandle :width="store.current()[c]" @resize="store.resize(c, $event)" />
+      <ColumnHandle :width="store.current()[c] * scale" @resize="store.resize(c, $event / scale)" />
       {{ t(`history.columns.${c}`) }}
     </span>
   </div>

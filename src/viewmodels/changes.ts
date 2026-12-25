@@ -382,7 +382,14 @@ export const useChangesVM = defineStore("changesVM", () => {
     }
   }
 
+  /** Commit later: queues what is staged. The dialog shows the message, so a missing summary is written first. */
+  async function later() {
+    const queued = await planToQueue();
+    if (queued) useDialogsStore().open("schedule", { mode: "commit", branch: repo.branchInfo?.head ?? "", plan: queued });
+  }
+
   const plan = reactive({
+    later,
     branch: computed(() => planStore.branch),
     splitting: computed(() => planStore.splitting),
     canCommit: computed(() => planStore.canCommit),

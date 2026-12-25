@@ -7,25 +7,15 @@
 import { ClockIcon, MagnetIcon } from "@lucide/vue";
 import { computed } from "vue";
 import { t } from "@/i18n";
-import { useDialogsStore } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
 import CommitButton from "./CommitButton.vue";
 import SuggestButton from "./SuggestButton.vue";
 import SuggestSplitButton from "./SuggestSplitButton.vue";
 import SummaryInput from "./SummaryInput.vue";
 import { useChangesVM } from "@/viewmodels/changes";
-import { useBranchesVM } from "@/viewmodels/branches";
 
 const changes = useChangesVM();
-const dialogs = useDialogsStore();
 const plan = useChangesVM().plan;
-const branches = useBranchesVM();
-
-/** The dialog shows the message it queues, so a missing summary is written first. */
-async function later() {
-  const queued = await plan.planToQueue();
-  if (queued) dialogs.open("schedule", { mode: "commit", branch: branches.branchInfo?.head ?? "", plan: queued });
-}
 
 const absorbTitle = computed(() => {
   const what = `${t("changes.absorb")}\n${t("changes.absorbTitle")}`;
@@ -38,7 +28,7 @@ const RULE = "flex-1 border-t border-[color-mix(in_srgb,var(--text-muted)_55%,tr
 
 <template>
   <form
-    class="flex flex-col gap-5 py-8 px-13 border-t border-border bg-bg-subtle min-h-[38.2%]"
+    class="@container/commit flex flex-col gap-5 py-8 px-13 border-t border-border bg-bg-subtle min-h-[38.2%]"
     @submit.prevent="plan.commit(true)"
     @keydown.enter.ctrl.prevent="plan.commit(true)"
   >
@@ -60,10 +50,12 @@ const RULE = "flex-1 border-t border-[color-mix(in_srgb,var(--text-muted)_55%,tr
         type="button"
         :disabled="!plan.canCommit || !plan.branch"
         :title="t('changes.commit.laterTitle')"
-        @click="later"
+        :aria-label="t('changes.commit.later')"
+        @click="plan.later"
       >
         <ClockIcon :size="14" aria-hidden="true" />
-        {{ t("changes.commit.later") }}
+        <!-- Its clock alone in a narrow column, so Commit can say all of its text. -->
+        <span class="@max-[26em]/commit:hidden">{{ t("changes.commit.later") }}</span>
       </Button>
     </div>
     <div class="flex items-center gap-8 my-2 text-10 text-muted" aria-hidden="true">

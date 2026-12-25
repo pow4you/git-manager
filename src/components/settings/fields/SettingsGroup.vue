@@ -15,6 +15,6 @@ defineProps<{ title: string; hint?: string; bare?: boolean }>();
       <slot name="aside" />
     </div>
     <slot v-if="bare" />
-    <div v-else class="flex flex-col px-13 border border-border rounded-8 divide-y divide-border"><slot /></div>
+    <div v-else class="@container/group flex flex-col px-13 border border-border rounded-8 divide-y divide-border"><slot /></div>
   </section>
 </template>

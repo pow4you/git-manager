@@ -15,7 +15,7 @@ const rewrite = useRewriteVM();
 </script>
 
 <template>
-  <header class="flex items-center gap-8 py-8 px-13 border-b border-border font-semibold">
+  <header class="@container/head flex items-center gap-8 py-8 px-13 border-b border-border font-semibold">
     <input
       type="checkbox"
       :checked="changes.allState === 'all'"
@@ -24,14 +24,16 @@ const rewrite = useRewriteVM();
       :title="changes.allState === 'all' ? t('changes.unstageAll') : t('changes.stageAll')"
       @change="changes.toggleAll"
     />
-    <span>{{ t("changes.changedFiles", sync.files.length) }}</span>
+    <span class="min-w-0 truncate">{{ t("changes.changedFiles", sync.files.length) }}</span>
     <Button
       class="ml-auto py-px px-8 text-12 font-normal"
       :disabled="changes.busy || !sync.files.length"
       :title="t('changes.suggestStageTitle')"
+      :aria-label="t('changes.suggestStage')"
       @click="changes.suggestStage"
     >
-      <ListChecksIcon :size="14" /> {{ t("changes.suggestStage") }}
+      <ListChecksIcon class="flex-none" :size="14" aria-hidden="true" />
+      <span class="@max-[23em]/head:hidden">{{ t("changes.suggestStage") }}</span>
     </Button>
     <Button
       variant="quiet"

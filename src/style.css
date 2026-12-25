@@ -98,7 +98,7 @@
      goes below 233 px (Fibonacci), or nested branch names are cut to a few letters; from about
      1600 px wide the pure ratio takes over. The sidebar and the repo selector above it share this
      width, so their edges line up. */
-  --sidebar-width: max(calc(14.5625rem * var(--text-scale)), calc(100vw / 6.854));
+  --sidebar-width: max(min(calc(14.5625rem * var(--text-scale)), 32vw), calc(100vw / 6.854));
   --detail-width: max(16.25rem, calc(100vw / 4.236));
   /* Geist and Geist Mono ship with the app (@fontsource-variable, imported in main.ts). */
   --font: "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;

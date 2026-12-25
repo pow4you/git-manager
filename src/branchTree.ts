@@ -1,6 +1,8 @@
 // Branches as a tree for the sidebar. Branches nest under their parent branch, to any depth, like
 // folders; a folded parent hides what is under it. Among the branches of one level, names with
-// slashes go into folders, as in WebStorm: `feat/search` shows as `search` in the folder `feat`.
+// slashes go into folders, as in WebStorm: `feat/search` shows as `search` in the folder `feat`. A
+// branch in the same folder as its parent is in that folder already: under `stack/one`, `stack/two`
+// is only `two`, or a stack would open its folder again at every step.
 import type { Branch } from "./api";
 
 export interface BranchTreeRow {
@@ -67,6 +69,7 @@ export function branchTree(
     for (const b of compare ? [...siblings].sort(compare) : siblings) {
       if (seen.has(b.branch)) continue;
       const parts = b.branch.split("/");
+      if (under && folderOf(b.branch) === folderOf(under)) parts.splice(0, parts.length - 1);
       let d = root;
       for (const part of parts.slice(0, -1)) {
         if (!d.dirs.has(part)) d.dirs.set(part, { dirs: new Map(), leaves: [] });
@@ -127,6 +130,9 @@ export function branchTree(
   level(list.filter((b) => !seen.has(b.branch)), 0, "");
   return out;
 }
+
+/** `feat` for `feat/search`, "" at the top level. */
+const folderOf = (branch: string) => branch.slice(0, Math.max(0, branch.lastIndexOf("/")));
 
 /** Whether any row can fold, so rows without a toggle keep a space for one. */
 export const hasFolds = (rows: TreeRow[]) => rows.some((r) => r.kind === "folder" || r.under > 0);

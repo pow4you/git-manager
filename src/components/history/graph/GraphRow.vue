@@ -3,8 +3,8 @@
 // right-click opens its menu; it can be dragged onto a branch, or onto another commit of the
 // branch to reorder. While a graph search shows, rows that do not match are dimmed. On a merge, a
 // chevron folds away the commits that came in only through its other parents (and shows how many
-// it hides). When space runs out the message gives way first, down to a least width, and then the
-// lanes are cut off on the right; the author, hash and date columns keep their place either way.
+// it hides). When space runs out the message gives way first, then the hash,
+// author and date columns go (`columns` has those that fit), then the lanes are cut off on the right.
 // Another worktree with changes has a dashed row too: double-click opens it.
 import { computed } from "vue";
 import type { Row } from "@/api";
@@ -12,6 +12,7 @@ import { WORK_TREE } from "@/viewmodels/history";
 import type { DropDetail } from "@/drag";
 import { startDrag } from "@/drag";
 import { t } from "@/i18n";
+import type { GraphColumn } from "@/stores/graphColumns";
 import { openRowMenu, openStashMenu, openWorktreeRowMenu } from "@/menus";
 import AvatarImg from "@/components/ui/AvatarImg.vue";
 import Button from "@/components/ui/Button.vue";
@@ -32,7 +33,7 @@ import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
 import { useWorktreesVM } from "@/viewmodels/worktrees";
 
-const props = defineProps<{ row: Row }>();
+const props = defineProps<{ row: Row; columns: GraphColumn[] }>();
 const history = useHistoryVM();
 const search = useHistoryVM().graphSearch;
 const rewrite = useRewriteVM();
@@ -71,7 +72,7 @@ const dimmed = computed(
 const selected = computed(() => props.row.hash === history.selected);
 const matched = computed(() => search.active && search.isMatch(props.row.hash));
 const textClass = computed(() => [
-  "text flex-[1_0_7.5rem]",
+  "text min-w-[4rem] flex-[1_0.01_7.5rem]",
   matched.value && "font-semibold",
   (isWorkTree.value || props.row.stash) && "italic",
   isWorkTree.value && !selected.value && "text-muted",
@@ -140,27 +141,31 @@ function drag(e: PointerEvent) {
       />
       <CommitMarks :hash="row.hash" />
       <RowText :class="textClass" :row="row" />
-      <span v-if="row.worktree?.branch" class="flex-none text-10 whitespace-nowrap text-muted">
+      <span v-if="row.worktree?.branch" class="min-w-0 shrink-[9] truncate text-10 text-muted">
         {{ t("history.graph.stashOn", { branch: row.worktree.branch }) }}
       </span>
-      <span v-if="row.stash?.branch" class="flex-none text-10 whitespace-nowrap text-muted">
+      <span v-if="row.stash?.branch" class="min-w-0 shrink-[9] truncate text-10 text-muted">
         {{ t("history.graph.stashOn", { branch: row.stash.branch }) }}
       </span>
-      <span v-if="row.shallow" class="flex-none text-10 whitespace-nowrap text-muted" :title="t('history.graph.shallowTitle')">
+      <span v-if="row.shallow" class="min-w-0 shrink-[9] truncate text-10 text-muted" :title="t('history.graph.shallowTitle')">
         {{ t("history.graph.shallow") }}
       </span>
     </div>
-    <div class="flex-none w-[var(--col-author)] px-8 flex items-center gap-5 min-w-0 text-muted" :title="row.email">
+    <div v-if="columns.includes('author')" class="flex-none w-[var(--col-author)] px-8 flex items-center gap-5 min-w-0 text-muted" :title="row.email">
       <AvatarImg v-if="row.author" v-bind="forge.pictureOf(row.email)" :label="row.author" :size="1" />
       <span class="truncate">{{ row.author }}</span>
     </div>
+    <template v-if="columns.includes('sha')">
     <div v-if="!isWorkTree && !row.stash" class="flex-none w-[var(--col-sha)] px-8 overflow-hidden font-mono text-12 whitespace-nowrap text-muted">
       {{ shortSha(row.hash) }}
     </div>
     <span v-else class="flex-none w-[var(--col-sha)]" />
+    </template>
+    <template v-if="columns.includes('date')">
     <div v-if="!isWorkTree" class="flex-none w-[var(--col-date)] pl-8 text-right truncate text-muted" :title="relativeTime(row.time)">
       {{ shortDateTime(row.time) }}
     </div>
     <span v-else class="flex-none w-[var(--col-date)]" />
+    </template>
   </div>
 </template>

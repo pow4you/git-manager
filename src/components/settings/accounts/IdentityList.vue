@@ -23,6 +23,6 @@ const scopeText = (scope: string) =>
 
 <template>
   <SettingRow v-for="r in rows" :key="r.label" :label="r.label" :hint="r.s.scope ? t('settings.accounts.from', { scope: scopeText(r.s.scope) }) : undefined" div>
-    <span class="select-text" :class="!r.s.value && 'text-muted'">{{ r.s.value || t("settings.accounts.notSet") }}</span>
+    <span class="select-text min-w-0 [overflow-wrap:anywhere]" :class="!r.s.value && 'text-muted'">{{ r.s.value || t("settings.accounts.notSet") }}</span>
   </SettingRow>
 </template>
