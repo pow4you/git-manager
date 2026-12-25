@@ -167,7 +167,7 @@ mod tests {
     use super::*;
     use crate::core::repo_state::kind_in_progress;
     use crate::services::rewrite::reshape::PUT_BACK;
-    use crate::checks::test_git::sh;
+    use crate::checks::test_git::{set_author, sh};
 
     /// `main` and `side`, each with a commit of its own in the same file or in another one.
     fn repo(name: &str, same_file: bool) -> std::path::PathBuf {
@@ -180,6 +180,7 @@ mod tests {
             sh(&dir, &["commit", "-q", "-m", text]);
         };
         sh(&dir, &["init", "-q", "-b", "main"]);
+        set_author(&dir);
         commit("a.txt", "first");
         sh(&dir, &["switch", "-q", "-c", "side"]);
         commit(if same_file { "a.txt" } else { "b.txt" }, "theirs");
