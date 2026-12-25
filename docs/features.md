@@ -1,6 +1,6 @@
 # Features in detail
 
-Everything the app does as of M38, one line per feature, grouped by area. This is the feature list from the original README; the walkthrough with screenshots is in [How to use Git Manager](HOW-TO-USE.md), and how the risky parts work underneath is in [How it works](how-it-works.md).
+Everything the app does as of 1.0.0, one line per feature, grouped by area. This is the feature list from the original README; the walkthrough with screenshots is in [How to use Git Manager](HOW-TO-USE.md), and how the risky parts work underneath is in [How it works](how-it-works.md).
 
 ## Repositories and the sidebar
 
@@ -108,7 +108,7 @@ Everything the app does as of M38, one line per feature, grouped by area. This i
 
 - Forges (M25): GitHub and GitLab (gitlab.com and self-hosted, subgroups too); github.com and gitlab.com are known, other hosts are named in Settings, General, Your own servers, never guessed. Tokens come from Git Credential Manager per host and stay in memory. One HTTP client per account sends ETags (unchanged answers cost nothing) and pauses while rate-limited; the last good state per repository is kept on disk, shown the moment a repository opens and, with its age, when the forge cannot be reached. Labels follow the host ("Open merge request !12")
 - Account profiles (label, commit name and email, GitHub login), stored in `app.db` in the app config dir; "Use for this repo" writes `user.name`, `user.email` and `credential.https://github.com.username` to the repo's own config, so Git Credential Manager picks that GitHub account for pushes
-- Add GitHub account (Settings, Accounts): Git Credential Manager signs in (to a given login, or through its own account picker), then `GET /user` and `GET /user/emails` prefill a new profile with the name, login and the account's `noreply` address as the commit email
+- Add an account (Settings, Accounts): GitHub and GitLab sign in through the browser, the other platforms and servers of your own with an access token or Git Credential Manager; on GitHub `GET /user` and `GET /user/emails` prefill a new profile with the name, login and the account's `noreply` address as the commit email
 - Profile pictures: cached per login for a week (`cache.db` in the app cache dir), shown on the toolbar account button, in Accounts, next to PR numbers in the sidebar and in the clone list; initials when there is none
 - New repository (repo switcher, or the start screen): `git init -b main` in a chosen folder, an optional `.gitignore` from GitHub's templates, an optional README, the chosen profile, and a first commit; added to the repo list
 - Clone (repo switcher, or the start screen): a searchable list of the signed-in accounts' and their organizations' repositories (`GET /user/repos`), or a pasted URL; the folder defaults to the parent of the current repo; `git clone --progress` with a progress bar; the profile of the account used is applied to the clone
