@@ -26,12 +26,24 @@ fn folder_of(path: &Path) -> &Path {
 /// Show a folder in the file manager, or a file selected in its folder.
 pub fn folder(path: &str) -> Result<(), String> {
     let path = existing(path)?;
-    if path.is_dir() {
-        tauri_plugin_opener::open_path(&path, None::<&str>)
+    // Where a link leads is what would be opened.
+    let real = path.canonicalize().map_err(|e| e.to_string())?;
+    if only_a_folder(&real) {
+        tauri_plugin_opener::open_path(plain(&real), None::<&str>).map_err(|e| e.to_string())
     } else {
-        tauri_plugin_opener::reveal_item_in_dir(&path)
+        reveal(&path)
     }
-    .map_err(|e| e.to_string())
+}
+
+/// Show something selected in its folder, which never opens or starts it.
+fn reveal(path: &Path) -> Result<(), String> {
+    tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| e.to_string())
+}
+
+/// Whether opening it shows what is in it. On a Mac an application is a folder too, and so are other
+/// things that start or install something; all of them have an ending.
+fn only_a_folder(real: &Path) -> bool {
+    real.is_dir() && !(cfg!(target_os = "macos") && real.extension().is_some())
 }
 
 /// Endings of files that only show or play something. A list of the dangerous ones would never be
@@ -53,9 +65,10 @@ fn harmless(file: &Path) -> bool {
 /// one that is not known to be harmless is shown in its folder instead, and the answer is false.
 pub fn file(path: &str) -> Result<bool, String> {
     // Where a link leads is what would be opened.
-    let real = existing(path)?.canonicalize().map_err(|e| e.to_string())?;
+    let path = existing(path)?;
+    let real = path.canonicalize().map_err(|e| e.to_string())?;
     if !real.is_file() || !harmless(&real) {
-        folder(path)?;
+        reveal(&path)?;
         return Ok(false);
     }
     tauri_plugin_opener::open_path(plain(&real), None::<&str>).map_err(|e| e.to_string())?;
@@ -123,6 +136,20 @@ fn terminals(_dir: &Path) -> Vec<Command> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_application_is_not_opened_as_a_folder() {
+        let dir = std::env::temp_dir().join(format!("gm-open-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("Evil.app")).unwrap();
+        std::fs::create_dir_all(dir.join("photos")).unwrap();
+        std::os::unix::fs::symlink(dir.join("Evil.app"), dir.join("photo.png")).unwrap();
+        let real = |name: &str| dir.join(name).canonicalize().unwrap();
+        assert!(only_a_folder(&real("photos")));
+        assert!(!only_a_folder(&real("Evil.app")));
+        assert!(!only_a_folder(&real("photo.png")) && !real("photo.png").is_file());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn only_harmless_files_open() {

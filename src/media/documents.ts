@@ -21,7 +21,8 @@ const LOOK = `
 /** The page with nothing in it that leads or loads from elsewhere. */
 export function sealed(body: string, styles = ""): string {
   const page = new DOMParser().parseFromString(body, "text/html");
-  for (const el of page.querySelectorAll("script, iframe, object, embed, link, meta, base, form")) el.remove();
+  // A template keeps what is in it out of every search here, and an animation can put a link back.
+  for (const el of page.querySelectorAll("script, iframe, frame, object, embed, link, meta, base, form, template, animate, animateMotion, animateTransform, set")) el.remove();
   for (const el of page.querySelectorAll("*"))
     for (const { name } of [...el.attributes]) if (/^on/i.test(name) || ["href", "xlink:href", "srcset", "action"].includes(name)) el.removeAttribute(name);
   for (const img of page.querySelectorAll("img")) if (!img.src.startsWith("data:")) img.replaceWith(img.alt);

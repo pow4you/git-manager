@@ -72,6 +72,7 @@ pub fn sides(ctx: &RepoCtx, hash: Option<&str>, path: &str, old_path: Option<&st
 pub fn bytes(ctx: &RepoCtx, path: &str, blob: Option<&str>) -> Result<Vec<u8>, String> {
     let raw = match blob {
         Some(id) if !id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            fits(path, blob_size(ctx, id)?)?;
             ctx.run_raw(&["cat-file", "blob", id])?
         }
         Some(id) => return Err(format!("Not the name of a file's contents: {id}")),
@@ -82,31 +83,45 @@ pub fn bytes(ctx: &RepoCtx, path: &str, blob: Option<&str>) -> Result<Vec<u8>, S
                 .filter(|m| m.is_file())
                 .ok_or_else(|| format!("Cannot read {path}: it is not a file"))?
                 .len();
-            if size > MOST {
-                return Err(format!("{path} is too large to show"));
-            }
+            fits(path, size)?;
             std::fs::read(&file).map_err(|e| format!("Cannot read {path}: {e}"))?
         }
     };
     match pointer(&raw).and_then(|(oid, _)| lfs_file(ctx, &oid)) {
-        Some(real) => std::fs::read(&real).map_err(|e| format!("Cannot read {path}: {e}")),
+        Some((real, size)) => {
+            fits(path, size)?;
+            std::fs::read(&real).map_err(|e| format!("Cannot read {path}: {e}"))
+        }
         None => Ok(raw),
     }
 }
 
+fn fits(path: &str, size: u64) -> Result<(), String> {
+    if size > MOST { Err(format!("{path} is too large to show")) } else { Ok(()) }
+}
+
+fn blob_size(ctx: &RepoCtx, id: &str) -> Result<u64, String> {
+    let size = ctx.run(&["cat-file", "-s", id])?;
+    size.trim().parse().map_err(|_| format!("Cannot read the size of {id}"))
+}
+
 fn blob_side(ctx: &RepoCtx, id: String) -> Result<Side, String> {
-    let size = ctx.run(&["cat-file", "-s", &id])?;
-    let size = size.trim().parse().map_err(|_| format!("Cannot read the size of {id}"))?;
+    let size = blob_size(ctx, &id)?;
     side(ctx, Some(id.clone()), size, || ctx.run_raw(&["cat-file", "blob", &id]))
 }
 
 fn side(ctx: &RepoCtx, blob: Option<String>, size: u64, read: impl Fn() -> Result<Vec<u8>, String>) -> Result<Side, String> {
     let lfs = if size <= POINTER { pointer(&read()?) } else { None };
-    let real = lfs.as_ref().map_or(size, |(_, size)| *size);
+    let here = lfs.as_ref().and_then(|(oid, _)| lfs_file(ctx, oid));
+    // The size the pointer names is only what its author wrote; the file here has the real one.
+    let real = match (&here, &lfs) {
+        (Some((_, size)), _) | (None, Some((_, size))) => *size,
+        (None, None) => size,
+    };
     Ok(Side {
         blob,
         size: real,
-        lfs_missing: lfs.is_some_and(|(oid, _)| lfs_file(ctx, &oid).is_none()),
+        lfs_missing: lfs.is_some() && here.is_none(),
         too_large: real > MOST,
     })
 }
@@ -140,11 +155,12 @@ fn pointer(raw: &[u8]) -> Option<(String, u64)> {
     good.then_some((oid.to_string(), value("size ")?.parse().ok()?))
 }
 
-/// The LFS file with this id, when it is on this computer.
-fn lfs_file(ctx: &RepoCtx, oid: &str) -> Option<PathBuf> {
+/// The LFS file with this id and its size, when it is on this computer.
+fn lfs_file(ctx: &RepoCtx, oid: &str) -> Option<(PathBuf, u64)> {
     let common = ctx.try_run(&["rev-parse", "--git-common-dir"])?;
     let file = ctx.path().join(common.trim()).join("lfs/objects").join(&oid[..2]).join(&oid[2..4]).join(oid);
-    file.is_file().then_some(file)
+    let meta = file.metadata().ok().filter(|m| m.is_file())?;
+    Some((file, meta.len()))
 }
 
 #[cfg(test)]
@@ -220,8 +236,9 @@ mod tests {
         assert_eq!((side().size, side().lfs_missing), (5, true));
         let folder = ctx.path().join(".git/lfs/objects/ab/ab");
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join(&oid), "movie").unwrap();
-        assert!(!side().lfs_missing);
-        assert_eq!(bytes(&ctx, "v.mp4", side().blob.as_deref()).unwrap(), b"movie");
+        std::fs::write(folder.join(&oid), "a movie").unwrap();
+        // The file's own size, not the one the pointer names.
+        assert_eq!((side().size, side().lfs_missing), (7, false));
+        assert_eq!(bytes(&ctx, "v.mp4", side().blob.as_deref()).unwrap(), b"a movie");
     }
 }
