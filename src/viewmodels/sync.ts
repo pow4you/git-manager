@@ -256,6 +256,18 @@ export const useSyncVM = defineStore("syncVM", () => {
     void run((r) => syncApi.pull(r, "ff"), t("operations.what.pulling"));
   }
 
+  /** Pulls a branch that is not checked out and then switches to it, so its files are written once
+   * instead of first as they were and then as they are. When it cannot be pulled, nothing changes. */
+  async function pullAndSwitch(branch: string) {
+    const branches = useBranchesVM();
+    if (!(await branches.leaveDetached())) return;
+    void run(async (r) => {
+      await useWorkVM().during("pull", () => syncApi.pullBranch(r, branch));
+      await branches.switchBranch(r, branch);
+      return t("operations.pulledAndSwitched", { branch });
+    }, t("operations.what.switching", { branch }));
+  }
+
   /** Pull a branch that is not checked out: fast-forward it to its upstream without switching. */
   function pullBranch(branch: string) {
     void run((r) => useWorkVM().during("pull", () => syncApi.pullBranch(r, branch)), t("operations.what.pullingBranch", { branch }));
@@ -530,6 +542,7 @@ export const useSyncVM = defineStore("syncVM", () => {
     pull,
     pullWith,
     pullBranch,
+    pullAndSwitch,
     updateFrom,
     updateCheck,
     divergenceStory,

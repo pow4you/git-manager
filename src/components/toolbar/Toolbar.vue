@@ -19,7 +19,17 @@ import { useAppVM } from "@/viewmodels/app";
 import { useBranchesVM } from "@/viewmodels/branches";
 import { useSyncVM } from "@/viewmodels/sync";
 import { useRewriteVM } from "@/viewmodels/rewrite";
-import { openRepoOpenInMenu, openUndoMenu } from "@/menus";
+import {
+  openAccountMenu,
+  openPublishMenu,
+  openPullMenu,
+  openPushMenu,
+  openRepoOpenInMenu,
+  openReshapeMenu,
+  openSettingsMenu,
+  openSyncMenu,
+  openUndoMenu,
+} from "@/menus";
 
 const dialogs = useDialogsStore();
 const forge = useForgeVM();
@@ -58,6 +68,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
         :disabled="!repos.current || sync.fetching"
         :title="repos.current ? t('toolbar.syncTitle') : noRepo"
         @click="sync.syncNow"
+        @contextmenu.prevent.stop="openSyncMenu($event.clientX, $event.clientY)"
       >
         <template #lead>
           <RefreshCwIcon
@@ -69,7 +80,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
           />
         </template>
       </ToolbarButton>
-      <PullButton v-if="repos.current" segment />
+      <PullButton v-if="repos.current" segment @contextmenu.prevent.stop="openPullMenu($event.clientX, $event.clientY)" />
       <ToolbarButton
         v-if="repos.current && branches.headBranch && forge.canPush"
         segment
@@ -80,6 +91,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
         :label="t('toolbar.push')"
         collapse="late"
         @click="forge.push(branches.headBranch.branch)"
+        @contextmenu.prevent.stop="openPushMenu($event.clientX, $event.clientY)"
       >
         <template #trail>
           <ToolbarCount v-if="branches.headBranch.ahead">&uarr;{{ branches.headBranch.ahead }}</ToolbarCount>
@@ -95,6 +107,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
         :disabled="rewrite.busy || rewrite.opBlocked"
         :title="t('toolbar.publishTitle')"
         @click="dialogs.open('publish')"
+        @contextmenu.prevent.stop="openPublishMenu($event.clientX, $event.clientY)"
       />
     </div>
     <span :class="SEP" aria-hidden="true" />
@@ -125,6 +138,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       :disabled="!repos.current || !branches.branchInfo?.head || rewrite.op?.kind !== 'none'"
       :title="repos.current ? t('toolbar.reshapeTitle') : noRepo"
       @click="rewrite.reshape(null)"
+      @contextmenu.prevent.stop="openReshapeMenu($event.clientX, $event.clientY)"
     />
     <ToolbarButton
       :icon="SquareArrowOutUpRightIcon"
@@ -136,7 +150,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       @contextmenu.prevent.stop="openRepoOpenInMenu($event.clientX, $event.clientY)"
     />
     <span :class="SEP" aria-hidden="true" />
-    <AccountButton />
+    <AccountButton @contextmenu.prevent.stop="openAccountMenu($event.clientX, $event.clientY)" />
     <ToolbarButton
       :icon="SettingsIcon"
       :label="t('toolbar.settings')"
@@ -145,6 +159,7 @@ const SEP = "flex-none w-px h-21 mx-3 bg-border";
       data-settings-toggle
       :title="t('toolbar.settings')"
       @click="ui.toggleSettings"
+      @contextmenu.prevent.stop="openSettingsMenu($event.clientX, $event.clientY)"
     />
   </header>
 </template>

@@ -313,22 +313,24 @@ const scenes = {
     await click({ sel: ".graph .row .text", text: "Underline tweak" }, { button: "right", wait: 500 });
     await shoot("commit-menu", [
       { n: 1, target: { sel: "[role=menu], .menu", nth: 0 }, at: "tr", pad: 2 },
-      { n: 2, target: { sel: ".context-menu .chips", nth: 0 }, at: "right" },
-      { n: 3, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Check out", contains: true }, at: "left" },
-      { n: 4, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Create branch here", contains: true }, at: "left" },
-      { n: 5, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Move to branch", contains: true }, at: "left" },
-      { n: 6, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Copy to branch", contains: true }, at: "left" },
-      { n: 7, target: { sel: ".context-menu .chips", nth: 1 }, at: "right" },
+      { n: 2, target: menuItem("Check out"), at: "left" },
+      { n: 3, target: menuItem("New from here"), at: "left" },
+      { n: 4, target: menuItem("Edit"), at: "left" },
+      { n: 5, target: menuItem("To another branch"), at: "left" },
+      { n: 6, target: { sel: ".context-menu .chips", nth: 1 }, at: "right" },
+      { n: 7, target: { sel: "[role=menuitem]", text: "Copy" }, at: "left" },
+      { n: 8, target: menuItem("Look into it"), at: "left" },
     ]);
   },
 
   async "branch-menu"() {
     await click(sidebarRow("mixed"), { button: "right", wait: 500 });
     await shoot("branch-menu", [
-      { n: 1, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Merge into", contains: true }, at: "right" },
-      { n: 2, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Resplit", contains: true }, at: "right" },
-      { n: 3, target: { sel: "[role=menuitem], .menu button, .menu li", text: "Drip-feed", contains: true }, at: "right" },
-      { n: 4, target: { sel: ".context-menu .chips", nth: 0 }, at: "right" },
+      { n: 1, target: menuItem("Switch to"), at: "left" },
+      { n: 2, target: menuItem("Push to origin"), at: "left" },
+      { n: 3, target: menuItem("Merge"), at: "left" },
+      { n: 4, target: menuItem("Commits"), at: "left" },
+      { n: 5, target: menuItem("Delete"), at: "left" },
     ]);
   },
 
@@ -463,7 +465,7 @@ const scenes = {
 
   async "drip-feed"() {
     await click(sidebarRow("main"), { button: "right", wait: 500 });
-    await click({ sel: "[role=menuitem], .menu button, .menu li", text: "Drip-feed", contains: true }, { wait: 900 });
+    await click({ sel: ".context-menu .chips button", text: "One by one", contains: true }, { wait: 900 });
     await shoot("drip-feed", [
       { n: 1, target: { sel: ".dialog input", nth: 0 }, at: "tr" },
       { n: 2, target: [{ sel: ".dialog label", text: "Every", contains: true }, { sel: ".dialog label", text: "Once a day", contains: true }], at: "left" },

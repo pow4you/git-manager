@@ -3,12 +3,11 @@ import type { PullRequest } from "@/api";
 import { t } from "@/i18n";
 import { forkBranch, useForgeVM } from "@/viewmodels/forge";
 import { useMenuStore } from "@/stores/menu";
-import { linkItem } from "./commit";
+import { copyLink, copyMenu, copyOne, openOnForge } from "./copy";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
 import { tidy } from "./types";
 import { useHistoryVM } from "@/viewmodels/history";
-import { useAppVM } from "@/viewmodels/app";
 
 export function pullRequestItems(pr: PullRequest): MenuEntry[] {
   const forge = useForgeVM();
@@ -26,23 +25,7 @@ export function pullRequestItems(pr: PullRequest): MenuEntry[] {
       run: () => forge.checkOut(pr),
     },
     "separator",
-    {
-      icon: ICONS.pullRequest,
-      label: t("menus.pull.open", { ...forge.words }),
-      command: pr.url,
-      run: () => forge.open(pr.url),
-    },
-    linkItem(t("menus.pull.link", { ...forge.words }), pr.url, {
-      copy: t("menus.pull.copyLinkHint", { ...forge.words }),
-      open: t("menus.pull.openHint", { ...forge.words }),
-    }),
-    {
-      icon: ICONS.copyName,
-      label: t("menus.branch.copyName"),
-      command: pr.head,
-      run: () => useAppVM().copyText(pr.head, t("menus.branch.name")),
-    },
-    "separator",
+    ...openOnForge(pr.url),
     {
       icon: ICONS.showInGraph,
       label: t("forge.menu.show"),
@@ -50,6 +33,7 @@ export function pullRequestItems(pr: PullRequest): MenuEntry[] {
       command: inGraph ? undefined : forge.fetchCommand(pr),
       run: () => void forge.show(pr),
     },
+    ...copyMenu(copyLink(pr.url), copyOne(t("menus.copy.branch"), pr.head)),
   ]);
 }
 

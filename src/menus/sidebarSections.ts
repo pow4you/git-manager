@@ -8,7 +8,8 @@ import { useMenuStore } from "@/stores/menu";
 import type { SectionId } from "@/stores/sidebarSections";
 import { useSidebarSectionsStore } from "@/stores/sidebarSections";
 import type { MenuEntry } from "./types";
-import { tidy } from "./types";
+import { ICONS } from "./icons";
+import { sub, tidy } from "./types";
 
 export const SECTION_TITLES: Record<SectionId, MessageKey> = {
   local: "sidebar.sections.local",
@@ -34,29 +35,37 @@ export function sectionsItems(clicked?: SectionId): MenuEntry[] {
   if (clicked)
     items.push(
       {
+        icon: ICONS.wholeHeight,
         label: t(sections.maximized === clicked ? "menus.sections.restore" : "menus.sections.maximize"),
         hint: t("menus.sections.maximizeHint"),
         run: () => sections.toggleMaximized(clicked),
       },
       {
+        icon: ICONS.hide,
         label: t("menus.sections.hide", { section: sectionTitle(clicked) }),
         run: () => sections.setHidden(clicked, true),
       },
       "separator",
     );
-  for (const id of sections.available)
-    items.push({
-      label: sectionTitle(id),
-      checked: !sections.isHidden(id),
-      hint: t("menus.sections.showHint"),
-      run: () => sections.setHidden(id, !sections.isHidden(id)),
-    });
-  items.push("separator", {
+  items.push(
+    ...sub(
+      ICONS.showMenu,
+      t("menus.sections.shown"),
+      sections.available.map((id) => ({
+        label: sectionTitle(id),
+        checked: !sections.isHidden(id),
+        hint: t("menus.sections.showHint"),
+        run: () => sections.setHidden(id, !sections.isHidden(id)),
+      })),
+    ),
+  );
+  items.push({
+    icon: ICONS.resetHeights,
     label: t("menus.sections.resetHeights"),
     disabled: sections.hasHeights ? false : t("menus.sections.noHeights"),
     run: () => sections.resetHeights(),
   });
-  if (!clicked) items.push("separator", { label: t("menus.app.health"), run: () => useDialogsStore().open("health") });
+  items.push("separator", { icon: ICONS.health, label: t("menus.app.health"), run: () => useDialogsStore().open("health") });
   return tidy(items);
 }
 

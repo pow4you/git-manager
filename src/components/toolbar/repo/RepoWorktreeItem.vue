@@ -3,6 +3,7 @@
 // has checked out. A click opens it in this window.
 import { FolderGit2Icon } from "@lucide/vue";
 import { t } from "@/i18n";
+import { openPickerWorktreeMenu } from "@/menus";
 import type { WorktreeEntry } from "@/repoFind";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import MatchText from "@/components/ui/MatchText.vue";
@@ -19,6 +20,7 @@ const repos = useRepositoriesVM();
     :aria-selected="active"
     :title="entry.worktree.path"
     @click="repos.picker.pickWorktree(entry.worktree)"
+    @contextmenu.prevent.stop="openPickerWorktreeMenu(entry.worktree, $event.clientX, $event.clientY)"
   >
     <FolderGit2Icon class="flex-none text-muted" :size="12" aria-hidden="true" />
     <MatchText :class="repos.isCurrent(entry.worktree) && 'font-semibold'" :text="entry.worktree.name" :positions="entry.positions" />

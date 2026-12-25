@@ -1,4 +1,4 @@
-// The menu of a tag in the sidebar.
+// The menu of a tag, wherever it is clicked.
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useForgeVM } from "@/viewmodels/forge";
@@ -6,17 +6,17 @@ import { useMenuStore } from "@/stores/menu";
 import type { TagRow } from "@/stores/tags";
 import { useTagsVM } from "@/viewmodels/tags";
 import { useWorktreesVM } from "@/viewmodels/worktrees";
-import { copyShaItem } from "./commit";
+import { copyMenu, copyOne, copySha } from "./copy";
 import { ICONS } from "./icons";
 import type { MenuEntry } from "./types";
-import { tidy } from "./types";
+import { after, sub, tidy } from "./types";
 import { useHistoryVM } from "@/viewmodels/history";
-import { useAppVM } from "@/viewmodels/app";
 
 export function tagItems(row: TagRow): MenuEntry[] {
   const tags = useTagsVM();
   const history = useHistoryVM();
   const dialogs = useDialogsStore();
+  const forge = useForgeVM();
   const name = row.name;
   const hash = row.hash;
   const remotes = tags.remotes;
@@ -41,35 +41,43 @@ export function tagItems(row: TagRow): MenuEntry[] {
         run: remotes.length === 1 ? () => tags.push(name, remotes[0]) : undefined,
       },
       "separator",
-      {
-        icon: ICONS.createBranch,
-        label: t("menus.commit.createBranch"),
-        command: `git branch <name> ${name}`,
-        run: () => dialogs.open("branch", { mode: "create", start: name }),
-      },
-      ...(useForgeVM().status?.repo
-        ? [
-            {
-              icon: ICONS.release,
-              label: t("forge.menu.newRelease"),
-              hint: t("forge.menu.newReleaseHint"),
-              disabled: (useForgeVM().status?.releases?.some((r) => r.tag === name)
-                ? t("forge.menu.hasRelease", { tag: name })
-                : false) as string | false,
-              run: () => useForgeVM().newRelease(name),
-            },
-          ]
-        : []),
-      {
-        icon: ICONS.openWorktree,
-        label: t("menus.tag.newWorktree"),
-        command: `git worktree add --detach <folder> ${name}`,
-        run: () => useWorktreesVM().create(name),
-      },
-      "separator",
+      ...sub(ICONS.newFromHere, t("menus.new.title"), [
+        {
+          icon: ICONS.createBranch,
+          label: t("menus.new.branch"),
+          command: `git branch <name> ${name}`,
+          run: () => dialogs.open("branch", { mode: "create", start: name }),
+        },
+        ...(forge.status?.repo
+          ? [
+              {
+                icon: ICONS.release,
+                label: t("menus.new.release"),
+                hint: t("forge.menu.newReleaseHint"),
+                disabled: (forge.status.releases?.some((r) => r.tag === name) ? t("forge.menu.hasRelease", { tag: name }) : false) as string | false,
+                run: () => forge.newRelease(name),
+              },
+            ]
+          : []),
+        {
+          icon: ICONS.openWorktree,
+          label: t("menus.new.worktree"),
+          command: `git worktree add --detach <folder> ${name}`,
+          run: () => useWorktreesVM().create(name),
+        },
+      ]),
     );
+  items.push(
+    {
+      icon: ICONS.showInGraph,
+      label: t("menus.common.showInGraph"),
+      disabled: inGraph ? false : t("menus.common.notInGraph"),
+      run: () => hash && history.selectAndReveal(hash),
+    },
+    ...copyMenu(copyOne(t("menus.copy.tag"), name), copySha(hash)),
+    "separator",
+  );
   items.push({
-    id: "deleteTag",
     icon: ICONS.delete,
     label: t("menus.tag.delete"),
     danger: true,
@@ -93,26 +101,15 @@ export function tagItems(row: TagRow): MenuEntry[] {
       })),
     ],
   });
-  items.push(
-    "separator",
-    {
-      icon: ICONS.copyName,
-      label: t("menus.tag.copyName"),
-      command: name,
-      run: () => useAppVM().copyText(name, t("menus.tag.name")),
-    },
-    hash ? copyShaItem(hash) : "separator",
-    "separator",
-    {
-      icon: ICONS.showInGraph,
-      label: t("menus.common.showInGraph"),
-      disabled: inGraph ? false : t("menus.common.notInGraph"),
-      run: () => hash && history.selectAndReveal(hash),
-    },
-  );
   return tidy(items);
 }
 
 export function openTagMenu(row: TagRow, x: number, y: number) {
   useMenuStore().open(x, y, row.name, tagItems(row));
+}
+
+/** The same menu where only the name is known: a label in the graph, the branch picker. */
+export function openTagMenuOf(name: string, x: number, y: number, first?: () => void) {
+  const row = useTagsVM().rows.find((r) => r.name === name);
+  if (row) useMenuStore().open(x, y, name, after(first, tagItems(row)));
 }

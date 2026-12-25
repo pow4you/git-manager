@@ -54,7 +54,7 @@ function drag(e: PointerEvent) {
 }
 
 function menu(e: MouseEvent) {
-  if (!isTag.value) openRefMenu(props.bubble.label, e.clientX, e.clientY);
+  openRefMenu(props.bubble.label, e.clientX, e.clientY);
 }
 
 function checkout() {

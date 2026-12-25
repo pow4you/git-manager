@@ -1,6 +1,16 @@
 // GitHub lookups: pull requests and checks are keyed by the branch name on the GitHub remote.
 import type { Branch, BranchInfo, Checks, ForgeStatus, PullRequest } from "@/api";
 
+/** A branch on the remote: its upstream, one with the same name when none is set, or itself. */
+export function remoteOf(b: Branch, info: BranchInfo | null): Branch | undefined {
+  if (b.kind === "remote") return b;
+  return info?.branches.find((x) => x.kind === "remote" && (b.upstream ? x.name === b.upstream : x.branch === b.branch));
+}
+
+/** The local branch that a remote one is the other side of, by the same rule. */
+export const localOf = (b: Branch, info: BranchInfo | null): Branch | undefined =>
+  info?.branches.find((l) => l.kind === "local" && remoteOf(l, info)?.name === b.name);
+
 export function remoteNameOf(b: Branch, info: BranchInfo | null, forge: ForgeStatus | null): string | null {
   const gh = forge?.repo?.remote ?? null;
   if (b.kind === "remote") return b.remote === gh ? b.branch : null;

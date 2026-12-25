@@ -112,6 +112,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M54 | Pipeline builder (nodes) | proposed | M45, M47 |
 | M55 | The missing browser logins | planned, after 1.0.0 | |
 | M56 | Progress you can trust | built, not merged yet | |
+| M57 | One short menu per thing, toolbar menus, pull before switching | built, not merged yet | |
 
 Why this order:
 - Phase 1 makes the app usable every day without WebStorm's git window: seeing changes in full, acting on commits, staying in sync. Phase 2 adds what you need once per repository. Phase 3 speeds up work the app can already do.

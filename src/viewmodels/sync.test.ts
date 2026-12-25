@@ -18,6 +18,9 @@ let send: (c: StateChange) => void = () => {};
 // What a pull would run into, and the pulls that ran.
 let conflicts: string[] = [];
 const pulled: string[] = [];
+// Pulling a branch that is not checked out, and what ran.
+let pullWorks = true;
+const steps: string[] = [];
 const applied: [string, boolean][] = [];
 const answer = <T>(domain: StateDomain, value: T) => (_path: string, since?: number): Promise<Answer<T>> => {
   asked.push(domain);
@@ -35,6 +38,11 @@ vi.mock("@/gateway/sync", () => ({
     stashList: (path: string, since?: number) => answer("stashes", [])(path, since),
     watchRepo: async () => {},
     pullCheck: async () => ({ branch: "main", other: "origin/main", ahead: 1, behind: 2, conflicts }),
+    pullBranch: async (_path: string, branch: string) => {
+      steps.push(`pull ${branch}`);
+      if (!pullWorks) throw "no network";
+      return "Pulled";
+    },
     pull: async (_path: string, mode: string) => (pulled.push(mode), "Pulled"),
     unwatchRepo: async () => {},
     stashSave: async (_path: string, message: string) => ({ hash: "abc", message }),
@@ -44,10 +52,10 @@ vi.mock("@/gateway/sync", () => ({
     stateChanged: async (handler: (c: StateChange) => void) => ((send = handler), () => {}),
   },
 }));
-vi.mock("./branches", () => ({ useBranchesVM: () => ({ loadBranchInfo: answer("branches", null), applyBranchInfo: () => {} }) }));
+vi.mock("./branches", () => ({ useBranchesVM: () => ({ loadBranchInfo: answer("branches", null), applyBranchInfo: () => {}, leaveDetached: async () => true, switchBranch: async (_path: string, branch: string) => void steps.push(`switch ${branch}`) }) }));
 vi.mock("./history", () => ({ useHistoryVM: () => ({ loadGraphPage: answer("graph", null), applyGraphPage: () => {}, resetGraph: () => {} }) }));
 vi.mock("./changes", () => ({ useChangesVM: () => ({ loadStatus: answer("status", []) }) }));
-vi.mock("./rewrite", () => ({ useRewriteVM: () => ({ loadOperationState: answer("operation", null), applyOperation: () => {}, setBusy: () => {}, run: (f: (r: string) => unknown) => f(repo) }) }));
+vi.mock("./rewrite", () => ({ useRewriteVM: () => ({ loadOperationState: answer("operation", null), applyOperation: () => {}, setBusy: () => {}, run: async (f: (r: string) => Promise<unknown>) => f(repo).catch(() => {}) }) }));
 vi.mock("./forge", () => ({ useForgeVM: () => ({ load: async () => {}, loadIfStale: () => {} }) }));
 
 const { useSyncVM } = await import("./sync");
@@ -153,4 +161,17 @@ it("brings stashed changes back when what they were stashed for fails, and keeps
   await sync.offerStash("pulling", async () => true);
   expect(applied.length).toBe(1);
   expect(notices.action?.label).toBe("Restore stashed changes");
+});
+
+it("pulls a branch before it switches to it, and stays when the pull fails", async () => {
+  steps.length = 0;
+  pullWorks = true;
+  await useSyncVM().pullAndSwitch("main");
+  await settle();
+  expect(steps).toEqual(["pull main", "switch main"]);
+  steps.length = 0;
+  pullWorks = false;
+  await useSyncVM().pullAndSwitch("main");
+  await settle();
+  expect(steps).toEqual(["pull main"]);
 });

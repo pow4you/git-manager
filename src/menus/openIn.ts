@@ -27,7 +27,7 @@ export function openInItems(open: OpenIn, disabled: string | false = false): Men
   ];
 }
 
-export function copyPathItem(path: string): MenuItem {
+function copyPathItem(path: string): MenuItem {
   return {
     icon: ICONS.copyName,
     label: t("menus.openIn.copyPath"),
