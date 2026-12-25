@@ -222,6 +222,8 @@ export const appApi = {
   openInIde: (path: string, line?: number) => invoke<null>("open_in_ide", { path, line: line ?? null }),
   openInTerminal: (path: string) => invoke<null>("open_in_terminal", { path }),
   openFolder: (path: string) => invoke<null>("open_folder", { path }),
+  /** False when the file is not of a type known to be harmless: it is shown in its folder instead. */
+  openFile: (path: string) => invoke<boolean>("open_file", { path }),
   /** Gives the native title bar these colors (Windows 11; ignored elsewhere). */
   setTitleBarColor: (background: string, text: string) => invoke<void>("set_title_bar_color", { background, text }),
 };

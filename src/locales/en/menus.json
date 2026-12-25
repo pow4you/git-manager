@@ -257,6 +257,8 @@
     "ide": "Open in {ide}",
     "terminal": "Open in terminal",
     "folder": "Open in file manager",
+    "application": "Open in application",
+    "runs": "A file of this type could start a program, so it is shown in its folder instead of opened.",
     "copyPath": "Copy path",
     "path": "Path",
     "discard": "Discard changes",

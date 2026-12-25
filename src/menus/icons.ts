@@ -129,6 +129,7 @@ export const ICONS = {
   favourite: Star,
   openWorktree: FolderGit2,
   openInIde: SquareArrowOutUpRight,
+  openFile: ExternalLink,
   openInTerminal: SquareTerminal,
   openFolder: FolderOpen,
   showInGraph: Crosshair,

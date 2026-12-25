@@ -66,6 +66,13 @@ pub async fn open_folder(path: String) -> Result<(), String> {
     blocking(move || open::folder(&path)).await
 }
 
+/// Open a file in the application the system has for it. False when it is not known to be
+/// harmless: that is shown in its folder instead.
+#[tauri::command]
+pub async fn open_file(path: String) -> Result<bool, String> {
+    blocking(move || open::file(&path)).await
+}
+
 /// Open the repo with a choice that is not saved yet (the Test button in Settings).
 #[tauri::command]
 pub async fn test_ide(repo: String, choice: ide::IdeChoice) -> Result<(), String> {
@@ -200,6 +207,7 @@ mod tests {
             open_in_ide,
             open_in_terminal,
             open_folder,
+            open_file,
             test_ide,
             about_info,
             update_status,
@@ -271,7 +279,7 @@ mod tests {
         let r = TestRepo::new("app-open");
         let app = app();
         let args = json!({ "path": format!("{}/no-such-file.txt", r.path()) });
-        for command in ["open_in_terminal", "open_folder"] {
+        for command in ["open_in_terminal", "open_folder", "open_file"] {
             let refused = invoke(&app, command, args.clone()).unwrap_err();
             assert!(refused.to_string().contains("does not exist"), "{refused}");
         }

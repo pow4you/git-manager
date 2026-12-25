@@ -603,6 +603,23 @@ body {
   --page-scheme: dark;
 }
 
+/* Behind pictures: squares show where one is see-through. */
+.see-through {
+  background: repeating-conic-gradient(var(--bg-subtle) 0 25%, var(--bg) 0 50%) 0 0 / 1rem 1rem;
+}
+
+/* A line around each pixel of a picture, dark and light so it shows on any colour. */
+.pixel-grid {
+  background-image:
+    linear-gradient(to right, rgb(0 0 0 / 0.45) 1px, transparent 1px), linear-gradient(to bottom, rgb(0 0 0 / 0.45) 1px, transparent 1px),
+    linear-gradient(to right, rgb(255 255 255 / 0.35) 2px, transparent 2px), linear-gradient(to bottom, rgb(255 255 255 / 0.35) 2px, transparent 2px);
+}
+
+/* A hint that does not fit ends in "…" too. */
+:placeholder-shown {
+  text-overflow: ellipsis;
+}
+
 /* ----- Motion: short and responsive; nothing waits on an animation ----- */
 
 input,

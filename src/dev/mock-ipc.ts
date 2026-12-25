@@ -338,6 +338,12 @@ async function mockSteps(steps: { name: string; size: number }[], named = true) 
   }
 }
 
+/** `?media=http://localhost:8123/`: a folder with a `list.json` of names like `clip.mp4`, and `clip.old.mp4` and `clip.new.mp4` for each. */
+const media = new URLSearchParams(location.search).get("media");
+const mediaFiles = async (): Promise<string[]> => (await fetch(`${media}list.json`)).json();
+const mediaUrl = (path: string, which: string) => `${media}${path.replace(/(\.[^.]+)$/, `.${which}$1`)}`;
+const mediaStatus = (path: string) => ({ path, oldPath: null, index: ".", worktree: "M", untracked: false, conflicted: false, staged: "none", lines: { added: 0, deleted: 0, binary: true, capped: false } });
+
 export function installMockIpc() {
   const repo = { path: fixture.repo, name: "demo (mock)" };
   let op = { ...idle };
@@ -1166,8 +1172,21 @@ export function installMockIpc() {
         watched = null;
         return null;
       case "working_status":
-        return statusWithLines();
+        return media ? [...(await mediaFiles()).map(mediaStatus), ...(statusWithLines() as object[])] : statusWithLines();
+      case "file_sides": {
+        const find = async (which: string) => {
+          const res = await fetch(mediaUrl(a.path as string, which));
+          return res.ok ? { blob: which === "old" ? "old" : null, size: (await res.arrayBuffer()).byteLength, lfsMissing: false, tooLarge: false } : null;
+        };
+        return { old: await find("old"), new: await find("new") };
+      }
+      case "file_bytes":
+        return (await fetch(mediaUrl(a.path as string, a.blob ? "old" : "new"))).arrayBuffer();
       case "file_diff": {
+        if (media && (await mediaFiles()).includes(a.path as string)) {
+          const none = { hunks: [], binary: true, moreLines: 0 };
+          return { path: a.path, staged: none, unstaged: none, untracked: false, askFirst: null, lineStaging: false };
+        }
         const d = (fixture.diffs as unknown as Record<string, { staged: object; unstaged: object }>)[a.path as string];
         const whole = { ...d, askFirst: null, staged: { ...d.staged, moreLines: 0 }, unstaged: { ...d.unstaged, moreLines: 0 } };
         if (!bigDemo) return whole;
@@ -2016,8 +2035,9 @@ export function installMockIpc() {
       case "open_in_ide":
       case "open_in_terminal":
       case "open_folder":
+      case "open_file":
         console.info(cmd, a);
-        return null;
+        return cmd === "open_file" ? true : null;
       case "remove_lock":
         await new Promise((r) => setTimeout(r, 400));
         lockRemoved = true;

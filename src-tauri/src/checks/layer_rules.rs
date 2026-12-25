@@ -70,6 +70,7 @@ const WORDING_ALLOWED: &[(&str, &str, &str)] = &[
     ("*", "WIP on ", "a stash's message, always in English"),
     ("services/undo/lost.rs", "index on ", "a stash's message, always in English"),
     ("services/undo/lost.rs", "untracked files on ", "a stash's message, always in English"),
+    ("services/changes/contents.rs", "version https://git-lfs.github.com/spec/", "the LFS file format, never translated"),
     // Git says these only in words.
     ("core/git.rs", "LAZY_FETCH_OFF", "the exit code is the same as for any other failure"),
     ("core/git.rs", "BEFORE", "names the lock file; the exit code says nothing about locks"),

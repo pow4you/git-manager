@@ -91,6 +91,15 @@ export const useAppVM = defineStore("appVM", () => {
     }
   }
 
+  /** Opens a file in the application the system has for it; one that could start something is only shown in its folder. */
+  async function openFile(path: string) {
+    try {
+      if (!(await appApi.openFile(path))) notices.say(t("menus.openIn.runs"));
+    } catch (e) {
+      notices.fail(e);
+    }
+  }
+
   /** Opens the open repository (and a file in it, at a line) in the chosen IDE. */
   function openRepoInIde(file?: string, line?: number) {
     const current = repos.current;
@@ -714,6 +723,7 @@ export const useAppVM = defineStore("appVM", () => {
 
   return {
     openInIde,
+    openFile,
     openInTerminal,
     openFolder,
     openRepoInIde,

@@ -9,6 +9,7 @@
 //! must match the index is left untouched, so the original hunk positions stay valid.
 
 pub mod bounded;
+pub mod contents;
 pub mod discard;
 pub mod engine;
 pub mod facts;

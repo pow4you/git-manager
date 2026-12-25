@@ -193,6 +193,11 @@ export const useChangesVM = defineStore("changesVM", () => {
   const fileDiff = (path: string, file: string, untracked: boolean, lines?: number, big?: boolean) =>
     changesApi.fileDiff(path, file, untracked, lines, big);
 
+  /** What there is of a file before and after a change: of a commit, or of the work tree without one. */
+  const fileSides = (path: string, hash: string | null, file: string, oldPath: string | null) => changesApi.fileSides(path, hash, file, oldPath);
+  /** One version's contents (`blob` as `fileSides` named it). */
+  const fileBytes = async (path: string, file: string, blob: string | null) => new Uint8Array(await changesApi.fileBytes(path, file, blob));
+
   /** Stages or unstages the selected lines of one file (`section` is where they are now). */
   const applyLines = (path: string, file: string, untracked: boolean, section: "staged" | "unstaged", selections: Selection[]) =>
     changesApi.applyLines(path, file, untracked, section, selections);
@@ -461,6 +466,8 @@ export const useChangesVM = defineStore("changesVM", () => {
     toggleAll,
     loadStatus,
     fileDiff,
+    fileSides,
+    fileBytes,
     applyLines,
     removeLock,
     askDiscard,
