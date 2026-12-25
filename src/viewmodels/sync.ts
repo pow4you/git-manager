@@ -388,6 +388,9 @@ export const useSyncVM = defineStore("syncVM", () => {
     });
   }
 
+  /** Clean: drops this stash without asking again. The Archive keeps it. */
+  const dropStashNow = (s: Stash) => syncApi.stashDrop(repos.current?.path ?? "", s.hash);
+
   /** Discarded changes come back: their stash goes on the list again and is applied. */
   function bringBack(s: Stash) {
     void run(async (r) => {
@@ -553,6 +556,7 @@ export const useSyncVM = defineStore("syncVM", () => {
     withCleanTree,
     applyStash,
     dropStash,
+    dropStashNow,
     bringBack,
     saveStash,
     stashed,

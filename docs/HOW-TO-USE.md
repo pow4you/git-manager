@@ -201,7 +201,7 @@ Settings, Branches. Everything here is per repository; layouts are off until you
 
 ![Settings, Branches](images/layout-settings.png)
 
-1. **Default branch.** "Detect" tries `origin/HEAD`, GitHub's default branch, `init.defaultBranch`, then `main`, `master`, `trunk` and `develop`. The line below says which rule decided. It drives merged badges, Clean up, resplit and merge messages.
+1. **Default branch.** "Detect" tries `origin/HEAD`, GitHub's default branch, `init.defaultBranch`, then `main`, `master`, `trunk` and `develop`. The line below says which rule decided. It drives merged badges, Clean, resplit and merge messages.
 2. **Naming pattern** for every branch name the app suggests. `{type}` becomes feat, fix, docs, test, refactor or chore, read from the commit message; `{name}` is the message without its verb. Add a prefix (`lea/{name}`) or leave out `{type}`.
 3. **Examples** update as you type.
 4. **Layout.** Simple (an integration branch plus feature branches), Environments (integration, `testing`, `deploy/prod`), Time-boxed (day, week or sprint branches) or Custom.

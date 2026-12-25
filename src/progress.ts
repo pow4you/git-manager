@@ -25,6 +25,7 @@ const PARTS = {
   commit: { work: 1000 },
   upload: { work: 1000 },
   tests: { work: 1000 },
+  clean: { work: 1000 },
 } satisfies Record<string, Record<string, number>>;
 
 export type WorkKind = keyof typeof PARTS;

@@ -1,24 +1,47 @@
 {
-  "title": "Clean up branches",
-  "explained": "Merged: fully in {base}, or in the parent branch named next to it. Stale remote branches had no commits for {days} days and start unselected ({settings}).",
-  "defaultBranch": "the default branch",
-  "changeInSettings": "change in Settings",
-  "result": "Result",
+  "title": "Clean",
+  "explained": "What this repository no longer needs. Open a line to pick single ones.",
+  "days": "Old means after {days} days",
+  "daysTitle": "Change it in Settings, General",
+  "result": "Done",
   "restore": "Restore",
-  "restoreExplained": "Restore recreates the branch at its old commit, while git still has it (usually weeks).",
-  "looking": "Looking for branches",
-  "nothing": "Nothing to clean up.",
-  "local": "Local branches",
-  "remote": "Remote branches",
-  "all": "all",
-  "none": "none",
-  "reason": {
-    "merged": "merged",
-    "mergedInto": "merged into {branch}",
-    "stale": "stale"
+  "restoreExplained": "Restore puts a branch back at its old commit, while git still has it (usually weeks). Dropped stashes are in the Archive.",
+  "looking": "Looking for what can go",
+  "nothing": "All clean. There is nothing to remove.",
+  "pick": "Pick {what}",
+  "show": "Show {what}",
+  "group": {
+    "local": {
+      "title": "Finished branches",
+      "hint": "Merged into {base} or into their parent"
+    },
+    "remote": {
+      "title": "Finished branches on the remote",
+      "hint": "Merged already"
+    },
+    "stale": {
+      "title": "Old branches",
+      "hint": "No commits for {days} days, maybe not merged"
+    },
+    "worktrees": {
+      "title": "Lost worktrees",
+      "hint": "Their folders are gone"
+    },
+    "stashes": {
+      "title": "Old stashes",
+      "hint": "Older than {days} days. The Archive keeps them"
+    },
+    "storage": {
+      "title": "Storage",
+      "hint": "Packs loose files, so git is faster"
+    }
   },
-  "willRun": "Will run",
+  "defaultBranch": "the default branch",
+  "into": "into {branch}",
+  "commands": "Commands",
   "remoteWarning": "Remote deletions affect everyone. Each is refused if the branch moved since the last fetch.",
-  "deleting": "Deleting",
-  "delete": "Delete {n} branch | Delete {n} branches"
+  "dropped": "Dropped",
+  "packed": "Packed",
+  "cleaning": "Cleaning",
+  "clean": "Clean"
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Box: the bottom of the sidebar: a GitHub problem, if any, Clean up branches and Repository health.
+// Box: the bottom of the sidebar: a GitHub problem, if any, Clean and Repository health.
 import { BrushCleaningIcon, HeartPulseIcon } from "@lucide/vue";
 import { t } from "@/i18n";
 import { useDialogsStore } from "@/stores/dialogs";
@@ -15,7 +15,7 @@ const branches = useBranchesVM();
   <div class="py-8 px-13 border-t border-border">
     <ForgeError />
     <div class="flex gap-5">
-      <Button class="flex-1 min-w-0" :disabled="!branches.branchInfo" @click="dialogs.open('cleanup')">
+      <Button class="flex-1 min-w-0" :disabled="!branches.branchInfo" :title="t('sidebar.cleanupTitle')" @click="dialogs.open('cleanup')">
         <BrushCleaningIcon :size="14" aria-hidden="true" />{{ t("sidebar.cleanup") }}
       </Button>
       <Button

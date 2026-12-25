@@ -173,7 +173,7 @@
     "reshape": "Reshape the current branch",
     "undo": "Undo {what}",
     "redo": "Redo {what}",
-    "cleanup": "Clean up branches",
+    "cleanup": "Clean",
     "health": "Repository health",
     "timeline": "Timeline",
     "openTimeline": "Open timeline",

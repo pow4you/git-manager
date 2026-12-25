@@ -98,7 +98,8 @@
   "stale": "stale",
   "stashTitle": "{message}\n{name}, {when}",
   "stashTitleOn": "{message}\n{name} on {branch}, {when}",
-  "cleanup": "Clean up branches",
+  "cleanup": "Clean",
+  "cleanupTitle": "Finished and old branches, lost worktrees, old stashes and storage",
   "healthTitle": "How big and fast it is, and how to speed it up",
   "star": {
     "add": "Add to favourites",
@@ -147,8 +148,6 @@
   },
   "newWorktree": "New worktree",
   "newWorktreeLabel": "New worktree",
-  "prune": "Forget {n} missing | Forget {n} missing",
-  "pruneTitle": "Forget worktrees whose folders are gone (git worktree prune)",
   "newTag": "Tag the checked-out commit",
   "newTagLabel": "New tag",
   "checkTags": "Ask the remotes which tags they have (git ls-remote --tags)",
