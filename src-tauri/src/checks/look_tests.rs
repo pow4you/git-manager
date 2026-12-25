@@ -164,7 +164,7 @@ fn reading_never_sets_off_a_look() {
         ("suggest_message", json!({})),
         ("cleanup_candidates", json!({ "staleDays": 30 })),
         ("commit_context", json!({ "hash": head })),
-        ("reshape_load", json!({ "base": "HEAD~1" })),
+        ("reshape_load", json!({ "from": "HEAD" })),
         // Asks the remote, where nothing moved.
         ("background_fetch", json!({ "full": false })),
         ("queue_list", json!({})),

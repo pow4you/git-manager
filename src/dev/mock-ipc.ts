@@ -1231,13 +1231,25 @@ export function installMockIpc() {
         await sleep(300);
         return (a.branches as string[]).includes("mixed") ? [["mixed", 2]] : [];
       case "reshape_load": {
-        const commits = mixedCommits();
-        const base = byParent(commits[0]);
+        // `?merged`: the branch ends in a merge. A commit that is not on it is behind one too.
+        const here = mixedCommits();
+        const merged = new URLSearchParams(location.search).has("merged");
+        const commits = merged ? [] : [...here];
+        // Asked for an earlier commit of the same line.
+        while (a.from && commits.length && commits[0].hash !== a.from && byParent(commits[0]).parents.length === 1) commits.unshift(byParent(commits[0]));
+        const missing = !!a.from && !commits.some((c) => c.hash === a.from);
+        if (missing) commits.splice(0, commits.length, ...(merged ? [] : here));
+        for (let n = Number(a.earlier ?? 0); n > 0 && commits.length && byParent(commits[0]).parents.length === 1; n--) commits.unshift(byParent(commits[0]));
+        const base = commits.length ? byParent(commits[0]) : fixture.graph.rows.find((r) => r.parents.length > 1)!;
         return {
           branch: "mixed",
           base: base.hash,
           baseSubject: base.subject,
           commits: commits.map((c) => ({ hash: c.hash, subject: c.subject, message: c.subject, author: c.author, time: c.time })),
+          pushed: commits.filter((c) => !here.includes(c)).map((c) => c.hash),
+          stops: base.parents.length > 1 ? "merge" : base.parents.length ? null : "first",
+          missing: missing ? "merge" : null,
+          branches: merged || missing ? [{ name: "sliding-underline", merged: missing }, { name: "projects-search", merged: false }] : [],
         };
       }
       case "reshape_apply": {
@@ -1715,7 +1727,7 @@ export function installMockIpc() {
       case "reshape_receipt": {
         const original = mixedCommits();
         const steps = a.steps as { hash: string; action: string; message: string | null }[];
-        const at = steps.findIndex((s, i) => s.action !== "pick" || s.message || s.hash !== original[i].hash);
+        const at = steps.findIndex((s, i) => s.action !== "pick" || s.message || (original[i] && s.hash !== original[i].hash));
         const kept = at < 0 ? steps.length : steps[at].action === "squash" ? Math.max(at - 1, 0) : at;
         const fates: Record<string, string> = { drop: "dropped", squash: "squashed", split: "split" };
         return {
@@ -2112,8 +2124,9 @@ export function installMockIpc() {
         return ["src/App.vue"];
       case "check_reshape": {
         // The demo pretends a new order stops at the first commit that changed place.
-        const kept = (a.steps as { hash: string; action: string }[]).filter((s) => s.action !== "drop");
-        const original = mixedCommits()
+        const own = mixedCommits();
+        const kept = (a.steps as { hash: string; action: string }[]).filter((s) => s.action !== "drop" && own.some((c) => c.hash === s.hash));
+        const original = own
           .map((r) => r.hash)
           .filter((h) => kept.some((k) => k.hash === h));
         const at = kept.find((s, i) => original[i] !== s.hash);

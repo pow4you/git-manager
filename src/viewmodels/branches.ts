@@ -141,7 +141,7 @@ export const useBranchesVM = defineStore("branchesVM", () => {
 
   async function switchTo(branch: string) {
     if (!(await leaveDetached())) return;
-    void run(async (r) => {
+    await run(async (r) => {
       await branchesApi.switchBranch(r, branch);
       return t("operations.switched", { branch });
     }, t("operations.what.switching", { branch }));

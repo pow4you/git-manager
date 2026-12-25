@@ -354,9 +354,9 @@ export const useSyncVM = defineStore("syncVM", () => {
   }
 
   /** Runs `open` (usually opening a dialog) once the work tree is clean, offering to stash first. */
-  function withCleanTree(what: string, open: () => void) {
-    if (!repo.trackedChanges) return open();
-    void offerStash(what, open);
+  function withCleanTree(what: string, open: () => unknown) {
+    if (!repo.trackedChanges) return void open();
+    void offerStash(what, async () => open());
   }
 
   function applyStash(s: Stash, pop: boolean) {

@@ -344,7 +344,7 @@ fn a_rebase_step_says_what_was_resolved_from_a_recording() {
     // The same two sides, met by a rebase of side instead of the merge.
     resolve_once(&r, &ctx);
     r.git(&["switch", "-q", "side"]);
-    let plan = reshape::load_plan(&ctx, Some("main~1")).unwrap();
+    let plan = reshape::load_plan(&ctx, Some("HEAD"), 0).unwrap();
     assert_eq!(plan.commits.len(), 1);
     let main = r.git(&["rev-parse", "main"]);
     crate::services::sync::update_from(&ctx, "main", "rebase").unwrap();

@@ -151,6 +151,19 @@ While a commit is split during Reshape, every commit stays on the branch being r
 
 Every menu has the same order: what you do most, then submenus, then Copy, and Delete last. In the menu, Up and Down move between items, Left and Right between chips, Right opens a submenu and Left closes it, Enter runs, Escape closes.
 
+## Reshaping a branch
+
+**Reshape** in the toolbar opens the commits of the branch you are on, newest first like History. **Reshape from here** on a commit opens the same board with everything from that commit on.
+
+- **Reword:** click a message, or the pencil.
+- **Squash** puts a commit into the one below it; you can edit the combined message.
+- **Split** stops at the commit so that you can commit its changes in parts.
+- **Drop** removes a commit. Press any of these again to take it back.
+- **Move** a commit by dragging its row, or with the arrows.
+- **Show earlier commits** goes further back, up to the nearest merge. A cloud marks commits that are already pushed.
+
+Nothing changes until **Apply**, and Undo takes it back. Uncommitted changes are only asked about then. When a commit cannot be reshaped where you are, for example because it came in with a merged pull request, the board says why and offers the branches where it can.
+
 ## Acting on a branch
 
 ![The branch menu](images/branch-menu.png)
