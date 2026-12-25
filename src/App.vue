@@ -4,6 +4,7 @@
 import { onBeforeUnmount, onMounted } from "vue";
 import type { RepoEntry } from "@/gateway/repositories";
 import { useAutoSync } from "./composables/useAutoSync";
+import { useGoBack } from "./composables/useGoBack";
 import { useSettingsDismiss } from "./composables/useSettingsDismiss";
 import { useNoticesStore } from "./stores/notices";
 import { useQueueVM } from "./viewmodels/queue";
@@ -46,6 +47,7 @@ useShortcuts({
   search: () => repos.current && search.toggle(),
   graphSearch: () => repos.current && useHistoryVM().graphSearch.show(),
 });
+useGoBack();
 useSettingsDismiss();
 
 let unlistenQueue: (() => void) | null = null;

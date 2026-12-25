@@ -230,7 +230,7 @@ export function openRowMenu(row: Row, x: number, y: number) {
   if (row.hash === WORK_TREE) {
     const ui = useUiStore();
     menu.open(x, y, t("menus.workTree.title"), [
-      { icon: ICONS.openChanges, label: t("menus.workTree.openChanges"), hint: t("menus.workTree.openChangesHint"), run: () => ui.show("changes") },
+      { icon: ICONS.openChanges, label: t("menus.workTree.openChanges"), hint: t("menus.workTree.openChangesHint"), run: () => ui.jump("changes") },
       "separator",
       ...graphItems(),
     ]);

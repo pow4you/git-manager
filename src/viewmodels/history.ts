@@ -251,7 +251,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
 
   /** A branch clicked in the sidebar: History, with its tip selected (loading older pages down to it). */
   async function showBranch(b: Branch) {
-    ui.show("history");
+    ui.jump("history");
     if (await loadUntil(b.hash)) selectAndReveal(b.hash);
     else if (scope.isHidden(b) || scope.only)
       notices.say(t(scope.only ? "history.scope.notNear" : "history.scope.isHidden", { branch: b.name }), {
@@ -268,7 +268,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
 
   /** A stash clicked in the sidebar: History, with its row selected when the graph shows it. */
   function showStash(hash: string) {
-    ui.show("history");
+    ui.jump("history");
     if (repo.graph?.rows.some((r) => r.hash === hash)) selectAndReveal(hash);
     else void select(hash);
   }
@@ -436,7 +436,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
   }
 
   function showGraphSearch() {
-    ui.show("history");
+    ui.jump("history");
     if (gs.open.value) gs.focus.value++;
     gs.open.value = true;
   }
@@ -605,7 +605,7 @@ export const useHistoryVM = defineStore("historyVM", () => {
   /** A commit picked: History, with it selected, loading older pages down to it (its details
    * show even when the graph does not have it). */
   async function showCommit(hash: string) {
-    ui.show("history");
+    ui.jump("history");
     const shown = await loadUntil(hash);
     selectAndReveal(hash);
     if (!shown) notices.say(t("search.olderThanLoaded"));

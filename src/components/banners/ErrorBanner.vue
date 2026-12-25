@@ -38,7 +38,7 @@ watch(
       <RemoveLockButton :error="notices.error" />
     </div>
     <span class="flex shrink-0 items-start gap-8">
-      <Button v-if="way === 'changes' && ui.view !== 'changes'" variant="link" @click="ui.show('changes')">{{ t("problems.showChanges") }}</Button>
+      <Button v-if="way === 'changes' && ui.view !== 'changes'" variant="link" @click="ui.jump('changes')">{{ t("problems.showChanges") }}</Button>
       <Button v-if="way === 'accounts'" variant="link" @click="ui.openSettings('accounts')">{{ t("problems.openAccounts") }}</Button>
       <Button v-if="failed" variant="link" @click="gitLog.showCall(failed)">{{ t("gitLog.showInLog") }}</Button>
       <DismissButton @click="notices.clearError" />

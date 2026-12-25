@@ -251,7 +251,7 @@ export const useForgeVM = defineStore("forgeVM", () => {
   /** Select the request's head in History, fetching it first when the graph does not have it. */
   async function show(pr: PullRequest) {
     const history = useHistoryVM();
-    useUiStore().show("history");
+    useUiStore().jump("history");
     const inGraph = (hash: string) => !!hash && !!repo.graph?.rows.some((r) => r.hash === hash);
     if (inGraph(pr.headSha)) return history.selectAndReveal(pr.headSha);
     try {

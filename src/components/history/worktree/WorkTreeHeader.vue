@@ -18,6 +18,6 @@ const ui = useUiStore();
     <h2 class="mt-0 mx-0 mb-5 text-16 font-semibold">{{ t("history.workTreeDetail.title") }}</h2>
     <p v-if="rewrite.message" class="mt-0 mx-0 mb-8 py-5 px-8 rounded-8 bg-bg-subtle">{{ rewrite.message }}</p>
     <WorkTreeSummary class="mt-0 mx-0 mb-8" />
-    <Button variant="primary" @click="ui.show('changes')"><FileDiffIcon :size="14" aria-hidden="true" />{{ t("history.workTreeDetail.openChanges") }}</Button>
+    <Button variant="primary" @click="ui.jump('changes')"><FileDiffIcon :size="14" aria-hidden="true" />{{ t("history.workTreeDetail.openChanges") }}</Button>
   </header>
 </template>

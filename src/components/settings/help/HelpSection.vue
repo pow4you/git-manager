@@ -24,7 +24,7 @@ const LOG_LEVELS: LogLevel[] = ["", "error", "warn", "info", "debug", "trace"];
     <SectionTitle>{{ t("settings.sections.help") }}</SectionTitle>
     <SettingsGroup :title="t('settings.help.wrong')">
       <SettingRow :label="t('settings.help.gitLog')" :hint="t('settings.help.gitLogHint')" div>
-        <Button @click="ui.show('log')"><ScrollTextIcon :size="14" aria-hidden="true" />{{ t("settings.help.openGitLog") }}</Button>
+        <Button @click="ui.jump('log')"><ScrollTextIcon :size="14" aria-hidden="true" />{{ t("settings.help.openGitLog") }}</Button>
       </SettingRow>
       <SettingRow :label="t('settings.help.feedback')" :hint="t('settings.help.feedbackHint')" div>
         <Button @click="app.feedback.open()"><MessageCircleMoreIcon :size="14" aria-hidden="true" />{{ t("settings.help.sendFeedback") }}</Button>

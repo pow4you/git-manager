@@ -618,7 +618,7 @@ export const useAppVM = defineStore("appVM", () => {
     if (!c.changes) lg.changesOnly.value = false;
     lg.focused.value = callKey(c);
     lg.open.value = new Set([...lg.open.value, callKey(c)]);
-    ui.show("log");
+    ui.jump("log");
   }
 
   /** The folder the backend writes its log files to, in the file manager. */
