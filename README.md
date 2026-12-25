@@ -1,4 +1,9 @@
-# Git Manager
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.svg" />
+    <img src="docs/images/banner-light.svg" alt="Git Manager: branch and history work, without memorising rebase" width="100%" />
+  </picture>
+</h1>
 
 A desktop Git client for branch and history work: a readable commit graph, careful staging, and tools for splitting, reshaping and reorganising commits without turning every operation into a terminal session.
 
