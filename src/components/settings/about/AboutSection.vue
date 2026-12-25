@@ -1,32 +1,32 @@
 <script setup lang="ts">
-// Box: About: version, git, and where settings, logs and the undo log are kept, as label and value.
-import { MessageCircleMoreIcon } from "@lucide/vue";
-import { onMounted } from "vue";
+// Box: About: version, git, and where settings, logs and the undo log are kept.
+import { computed, onMounted } from "vue";
 import { t } from "@/i18n";
-import Button from "@/components/ui/Button.vue";
-import SectionTitle from "../fields/SectionTitle.vue";
 import { useAppVM } from "@/viewmodels/app";
+import SectionTitle from "../fields/SectionTitle.vue";
+import SettingRow from "../fields/SettingRow.vue";
+import SettingsGroup from "../fields/SettingsGroup.vue";
 
 const form = useAppVM().form;
 onMounted(form.loadAbout);
-const DD = "m-0 select-text break-all";
+const places = computed(() => [
+  { label: t("settings.about.configDir"), path: form.about?.configDir },
+  { label: t("settings.about.logDir"), path: form.about?.logDir },
+  { label: t("settings.about.undoLog"), path: ".git/git-manager/" },
+]);
 </script>
 
 <template>
   <section>
     <SectionTitle>{{ t("settings.sections.about") }}</SectionTitle>
-    <dl v-if="form.about" class="grid grid-cols-[max-content_1fr] gap-y-5 gap-x-13">
-      <dt class="text-muted">{{ t("settings.about.version") }}</dt>
-      <dd :class="DD">{{ form.about.version }}</dd>
-      <dt class="text-muted">{{ t("settings.about.git") }}</dt>
-      <dd :class="DD">{{ form.about.gitVersion }}</dd>
-      <dt class="text-muted">{{ t("settings.about.configDir") }}</dt>
-      <dd class="font-mono text-12" :class="DD">{{ form.about.configDir }}</dd>
-      <dt class="text-muted">{{ t("settings.about.logDir") }}</dt>
-      <dd class="font-mono text-12" :class="DD">{{ form.about.logDir }}</dd>
-      <dt class="text-muted">{{ t("settings.about.undoLog") }}</dt>
-      <dd :class="DD"><span class="font-mono text-12">.git/git-manager/</span> {{ t("settings.about.undoLogWhere") }}</dd>
-    </dl>
-    <Button class="mt-13" variant="danger" @click="useAppVM().feedback.open()"><MessageCircleMoreIcon :size="14" aria-hidden="true" />{{ t("settings.about.feedback") }}</Button>
+    <template v-if="form.about">
+      <SettingsGroup :title="t('settings.about.versions')">
+        <SettingRow :label="t('settings.about.version')" div><span class="select-text">{{ form.about.version }}</span></SettingRow>
+        <SettingRow :label="t('settings.about.git')" div><span class="select-text">{{ form.about.gitVersion }}</span></SettingRow>
+      </SettingsGroup>
+      <SettingsGroup :title="t('settings.about.places')">
+        <SettingRow v-for="p in places" :key="p.label" :label="p.label" stacked><span class="font-mono text-12 text-muted select-text break-all">{{ p.path }}</span></SettingRow>
+      </SettingsGroup>
+    </template>
   </section>
 </template>

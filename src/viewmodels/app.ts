@@ -170,7 +170,7 @@ export const useAppVM = defineStore("appVM", () => {
     }
   }
 
-  /** Remembers what runs on a server that was signed in to (Settings, General, Hosts). */
+  /** Remembers what runs on a server that was signed in to (Settings, General, Your own servers). */
   const saveHost = (host: string, kind: HostKind) =>
     saveSettings({ ...settings.values, forgeHosts: { ...settings.values.forgeHosts, [host]: kind } });
 

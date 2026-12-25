@@ -30,7 +30,7 @@ pub fn host_named(ctx: &RepoCtx, name: &str) -> Result<Host, String> {
         return Ok(Host::github_com());
     }
     Host::named(ctx, name).ok_or(format!(
-        "{name} is not a known host. Add it under Settings, General, Hosts."
+        "{name} is not a known host. Add it under Settings, General, Your own servers."
     ))
 }
 

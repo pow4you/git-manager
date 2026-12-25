@@ -3,6 +3,7 @@
 // text does not jump while typing; the arrows count at once. Slots as in SwitchRow.
 import { t } from "@/i18n";
 import { TEXT_SIZE, textSizeFrom } from "@/display";
+import SettingRow from "../fields/SettingRow.vue";
 
 const size = defineModel<number>({ required: true });
 
@@ -16,24 +17,19 @@ function take(e: Event) {
 </script>
 
 <template>
-  <div class="flex items-center justify-between gap-21 py-8">
-    <label for="text-size" class="flex flex-col gap-2">
-      <span class="flex flex-wrap items-center gap-x-8 font-medium">{{ t("settings.accessibility.textSize") }}<slot name="badge" /></span>
-      <span class="text-muted">{{ t("settings.accessibility.textSizeHint", { least: TEXT_SIZE.least, most: TEXT_SIZE.most }) }}</span>
-    </label>
-    <span class="flex flex-none items-center gap-8">
-      <slot />
-      <input
-        id="text-size"
-        type="number"
-        class="w-[4.5rem] py-5 px-8 select-text text-right text-inherit text-13 bg-bg border border-border rounded-8"
-        :min="TEXT_SIZE.least"
-        :max="TEXT_SIZE.most"
-        :step="TEXT_SIZE.step"
-        :value="size"
-        @change="take"
-      />
-      <span aria-hidden="true">%</span>
-    </span>
-  </div>
+  <SettingRow div :label="t('settings.accessibility.textSize')" :hint="t('settings.accessibility.textSizeHint', { least: TEXT_SIZE.least, most: TEXT_SIZE.most })">
+    <template #badge><slot name="badge" /></template>
+    <slot />
+    <input
+      type="number"
+      class="w-[4.5rem] py-5 px-8 select-text text-right text-inherit text-13 bg-bg border border-border rounded-8"
+      :aria-label="t('settings.accessibility.textSize')"
+      :min="TEXT_SIZE.least"
+      :max="TEXT_SIZE.most"
+      :step="TEXT_SIZE.step"
+      :value="size"
+      @change="take"
+    />
+    <span aria-hidden="true">%</span>
+  </SettingRow>
 </template>

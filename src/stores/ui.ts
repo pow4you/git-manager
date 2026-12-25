@@ -4,7 +4,7 @@ import { oneOf, usePersisted } from "@/persisted";
 
 export type MainView = "changes" | "history" | "queue" | "log";
 export type View = MainView | "settings";
-export type SettingsSection = "general" | "accessibility" | "branches" | "ide" | "accounts" | "updates" | "shortcuts" | "about";
+export type SettingsSection = "general" | "appearance" | "accessibility" | "branches" | "ide" | "accounts" | "updates" | "shortcuts" | "help" | "about";
 
 /** The views the sidebar has tabs for, and the app opens on. */
 const TAB_VIEWS = ["changes", "history", "queue"] as const;

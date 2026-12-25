@@ -1,12 +1,16 @@
 <script setup lang="ts">
-// Box: a setting: its label on the left, the control (slot) on the right, hints (SettingHint)
-// under the control. A <label> unless `div` is set, so a click on the label reaches the control.
-withDefaults(defineProps<{ label: string; div?: boolean }>(), { div: false });
+// Box: a setting in a SettingsGroup: its label and a short hint on the left (red when the value is
+// not valid), the control (slot) on the right, or below when `stacked`. A <label> unless `div` is
+// set, so a click on the label reaches the control. Slot `badge`: beside the label.
+defineProps<{ label: string; hint?: string; error?: boolean; div?: boolean; stacked?: boolean }>();
 </script>
 
 <template>
-  <component :is="div ? 'div' : 'label'" class="grid grid-cols-[11.25rem_minmax(0,1fr)] items-center gap-y-5 gap-x-13 my-8 mx-0">
-    <span class="text-muted">{{ label }}</span>
-    <slot />
+  <component :is="div || stacked ? 'div' : 'label'" class="flex gap-x-21 gap-y-8 py-8" :class="stacked ? 'flex-col' : 'items-center justify-between'">
+    <span class="flex flex-col gap-2 min-w-0">
+      <span class="flex flex-wrap items-center gap-x-8 font-medium">{{ label }}<slot name="badge" /></span>
+      <span v-if="hint" class="[overflow-wrap:anywhere]" :class="error ? 'text-danger' : 'text-muted'">{{ hint }}</span>
+    </span>
+    <span class="flex items-center gap-8" :class="stacked ? 'flex-wrap' : 'flex-none max-w-[60%]'"><slot /></span>
   </component>
 </template>

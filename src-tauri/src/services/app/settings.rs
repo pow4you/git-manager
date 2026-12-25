@@ -137,7 +137,7 @@ pub struct Settings {
     #[serde(default)]
     pub log_level: String,
     /// What runs on hosts other than github.com and gitlab.com (GitHub Enterprise, self-hosted
-    /// GitLab): host name to `github` or `gitlab`. Hosts are never guessed.
+    /// GitLab, Gitea or Forgejo): host name to `github`, `gitlab` or `gitea`. Hosts are never guessed.
     #[serde(default)]
     pub forge_hosts: BTreeMap<String, String>,
     /// Offer to report a crash at the next start, and an uncaught error when it happens. A
@@ -325,8 +325,8 @@ fn clean_hosts(rules: &BTreeMap<String, String>) -> Result<BTreeMap<String, Stri
             return Err(format!("\"{host}\" is not a host name."));
         }
         let kind = kind.trim().to_lowercase();
-        if kind != "github" && kind != "gitlab" {
-            return Err(format!("Choose GitHub or GitLab for {host}."));
+        if !["github", "gitlab", "gitea"].contains(&kind.as_str()) {
+            return Err(format!("Choose GitHub, GitLab or Gitea for {host}."));
         }
         out.insert(host, kind);
     }
@@ -393,6 +393,15 @@ mod tests {
             path: Some(format!("{id}.exe")),
             command: None,
         }
+    }
+
+    #[test]
+    fn every_kind_of_server_that_settings_offers_can_be_saved() {
+        let rules = |kind: &str| BTreeMap::from([("https://Git.Example.org/".to_string(), kind.to_string())]);
+        for kind in ["github", "gitlab", "gitea"] {
+            assert_eq!(clean_hosts(&rules(kind)).unwrap(), BTreeMap::from([("git.example.org".into(), kind.into())]));
+        }
+        assert!(clean_hosts(&rules("svn")).is_err());
     }
 
     #[test]

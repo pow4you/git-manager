@@ -1,23 +1,22 @@
 <script setup lang="ts">
-// Box: the IDE for all repositories, and its custom command when that is chosen, with which
-// placeholders it gets and what is left out when only the repository is opened.
+// Box: the IDE for all repositories, and its custom command when that is chosen, with the
+// placeholders it gets.
 import { t } from "@/i18n";
-
-
-import SubTitle from "../fields/SubTitle.vue";
+import SettingNote from "../fields/SettingNote.vue";
+import SettingsGroup from "../fields/SettingsGroup.vue";
 import CustomCommandRows from "./CustomCommandRows.vue";
 import IdeSelect from "./IdeSelect.vue";
 import MissingIdeNote from "./MissingIdeNote.vue";
 import { useAppVM } from "@/viewmodels/app";
 
-const form = useAppVM().form;
 const settings = useAppVM();
+const form = settings.form;
 </script>
 
 <template>
-  <div class="pt-5 px-0 pb-8">
-    <SubTitle>{{ t("settings.ide.global") }}</SubTitle>
+  <SettingsGroup :title="t('settings.ide.global')">
     <IdeSelect
+      :label="t('settings.ide.opensIn')"
       :empty="t('settings.ide.automatic', { name: form.fallbackName })"
       :model-value="settings.values.ide?.id ?? ''"
       @update:model-value="form.setGlobalIde($event)"
@@ -25,12 +24,13 @@ const settings = useAppVM();
     <MissingIdeNote :choice="settings.values.ide" />
     <template v-if="settings.values.ide?.id === 'custom'">
       <CustomCommandRows scope="global" />
-      <i18n-t keypath="settings.ide.commandHint" tag="p" class="text-12 text-muted">
-        <template #repo><span class="font-mono text-12">{repo}</span></template>
-        <template #file><span class="font-mono text-12">{file}</span></template>
-        <template #line><span class="font-mono text-12">{line}</span></template>
-      </i18n-t>
+      <SettingNote class="my-8">
+        <i18n-t keypath="settings.ide.commandHint">
+          <template #repo><span class="font-mono">{repo}</span></template>
+          <template #file><span class="font-mono">{file}</span></template>
+          <template #line><span class="font-mono">{line}</span></template>
+        </i18n-t>
+      </SettingNote>
     </template>
-  </div>
+  </SettingsGroup>
 </template>
-

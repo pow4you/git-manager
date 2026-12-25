@@ -63,12 +63,14 @@ const COMMIT_DELAY_MS = 150;
 
 const SECTIONS: Record<SettingsSection, MessageKey> = {
   general: "settings.sections.general",
+  appearance: "settings.sections.appearance",
   accessibility: "settings.sections.accessibility",
   branches: "settings.sections.branches",
   ide: "settings.sections.ide",
   accounts: "settings.sections.accounts",
   updates: "settings.sections.updates",
   shortcuts: "settings.sections.shortcuts",
+  help: "settings.sections.help",
   about: "settings.sections.about",
 };
 

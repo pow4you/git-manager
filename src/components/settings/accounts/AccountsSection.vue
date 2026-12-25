@@ -20,10 +20,7 @@ const justSignedIn = computed(() => !!accounts.editing && !accounts.editing.id &
 
 <template>
   <section class="flex flex-col gap-21 pb-13">
-    <div>
-      <SectionTitle>{{ t("settings.sections.accounts") }}</SectionTitle>
-      <p class="m-0 text-muted">{{ t("settings.accounts.intro") }}</p>
-    </div>
+    <SectionTitle class="mb-0">{{ t("settings.sections.accounts") }}</SectionTitle>
     <ConnectAccount />
     <div v-if="accounts.info || accounts.error" role="status" class="whitespace-pre-wrap select-text">
       <p v-if="accounts.info" class="m-0">{{ accounts.info }}</p>

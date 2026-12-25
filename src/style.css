@@ -149,7 +149,7 @@
   --toolbar-scheme: dark;
 }
 
-/* ----- Settings › General: density ----- */
+/* ----- Settings › Appearance: row height ----- */
 
 :root[data-density="compact"] {
   --row-base: 1.4375rem; /* 23 */

@@ -124,7 +124,7 @@ fn validate(ctx: &RepoCtx, p: &Profile) -> Result<(), String> {
     let host = p.host.trim();
     if !login.is_empty() && platforms::software(ctx, host).is_none() {
         return Err(format!(
-            "{host} is not a known host. Add it under Settings, General, Hosts."
+            "{host} is not a known host. Add it under Settings, General, Your own servers."
         ));
     }
     Ok(())

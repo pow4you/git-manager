@@ -3,6 +3,7 @@
 import { computed } from "vue";
 import { t } from "@/i18n";
 import { useForgeVM } from "@/viewmodels/forge";
+import SettingRow from "../fields/SettingRow.vue";
 
 const forge = useForgeVM();
 
@@ -21,15 +22,7 @@ const scopeText = (scope: string) =>
 </script>
 
 <template>
-  <dl class="grid grid-cols-[max-content_1fr] gap-y-2 gap-x-13 mt-0 mx-0 mb-8">
-    <template v-for="r in rows" :key="r.label">
-      <dt class="text-muted">{{ r.label }}</dt>
-      <dd class="m-0 select-text">
-        <span v-if="r.s.value">{{ r.s.value }}</span>
-        <span v-else class="text-muted">{{ t("settings.accounts.notSet") }}</span>
-        <span v-if="r.s.scope" class="text-muted text-12">{{ " " + t("settings.accounts.from", { scope: scopeText(r.s.scope) }) }}</span>
-      </dd>
-    </template>
-  </dl>
+  <SettingRow v-for="r in rows" :key="r.label" :label="r.label" :hint="r.s.scope ? t('settings.accounts.from', { scope: scopeText(r.s.scope) }) : undefined" div>
+    <span class="select-text" :class="!r.s.value && 'text-muted'">{{ r.s.value || t("settings.accounts.notSet") }}</span>
+  </SettingRow>
 </template>
-

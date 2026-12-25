@@ -1,52 +1,38 @@
 <script setup lang="ts">
-// Box: IDE: the default for all repositories, the one for this repository, a test (opens this
-// repository in the IDE that applies) and a new look for installed IDEs, and the IDEs found on
-// this computer with version and path.
-import { SearchIcon, SquareArrowOutUpRightIcon } from "@lucide/vue";
+// Box: IDE: the default for all repositories, the one for this repository, and the IDEs found on this
+// computer with version and path, with a new look for them.
+import { SearchIcon } from "@lucide/vue";
 import { onMounted } from "vue";
 import { t } from "@/i18n";
 import Button from "@/components/ui/Button.vue";
 import SectionTitle from "../fields/SectionTitle.vue";
-import SubTitle from "../fields/SubTitle.vue";
+import SettingNote from "../fields/SettingNote.vue";
+import SettingRow from "../fields/SettingRow.vue";
+import SettingsGroup from "../fields/SettingsGroup.vue";
 import GlobalIdeBlock from "./GlobalIdeBlock.vue";
 import RepoIdeBlock from "./RepoIdeBlock.vue";
 import { useAppVM } from "@/viewmodels/app";
 
 const form = useAppVM().form;
 onMounted(() => form.scan(false));
-const TD = "pt-3 pr-13 pb-3 pl-0 align-top";
 </script>
 
 <template>
   <section>
-    <SectionTitle>{{ t("settings.sections.ide") }}</SectionTitle>
-    <p class="text-muted">{{ t("settings.ide.intro") }}</p>
+    <SectionTitle :hint="t('settings.ide.intro')">{{ t("settings.sections.ide") }}</SectionTitle>
     <GlobalIdeBlock />
     <RepoIdeBlock v-if="form.repoName" />
-    <div class="flex gap-8 my-13 mx-0">
-      <Button v-if="form.repoName" :disabled="form.testing || !form.effective" @click="form.testIde">
-        <SquareArrowOutUpRightIcon :size="14" aria-hidden="true" />
-        {{
-          form.testing
-            ? t("settings.ide.opening")
-            : t("settings.ide.test", { repo: form.repoName, ide: form.effective?.name ?? "..." })
-        }}
-      </Button>
-      <Button :disabled="form.scanning" :title="t('settings.ide.scanTitle')" @click="form.scan(true)">
-        <SearchIcon :size="14" aria-hidden="true" />
-        {{ form.scanning ? t("settings.ide.scanning") : t("settings.ide.scan") }}
-      </Button>
-    </div>
-    <SubTitle>{{ t("settings.ide.found") }}</SubTitle>
-    <table class="border-collapse w-full">
-      <tr v-for="i in form.ides" :key="i.id">
-        <td :class="TD">{{ i.name }}</td>
-        <td class="text-muted" :class="TD">{{ i.version ?? "" }}</td>
-        <td class="font-mono text-12 text-muted break-all" :class="TD" :title="i.path">{{ i.path }}</td>
-      </tr>
-      <tr v-if="!form.ides.length && !form.scanning">
-        <td class="text-muted" :class="TD">{{ t("settings.ide.noneSupported") }}</td>
-      </tr>
-    </table>
+    <SettingsGroup :title="t('settings.ide.found')">
+      <template #aside>
+        <Button :disabled="form.scanning" @click="form.scan(true)">
+          <SearchIcon :size="14" aria-hidden="true" />
+          {{ form.scanning ? t("settings.ide.scanning") : t("settings.ide.scan") }}
+        </Button>
+      </template>
+      <SettingRow v-for="i in form.ides" :key="i.id" :label="i.name" :hint="i.path" div>
+        <span class="text-muted">{{ i.version ?? "" }}</span>
+      </SettingRow>
+      <SettingNote v-if="!form.ides.length && !form.scanning" class="my-8">{{ t("settings.ide.noneSupported") }}</SettingNote>
+    </SettingsGroup>
   </section>
 </template>
