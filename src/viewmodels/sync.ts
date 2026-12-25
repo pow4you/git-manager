@@ -26,6 +26,7 @@ import { useForgeVM } from "./forge";
 import { useHistoryVM } from "./history";
 import { useRewriteVM } from "./rewrite";
 import { part, shownState } from "./shownState";
+import { useWorkVM } from "./work";
 
 /** How often the quick check for remote changes runs while the window has focus. */
 const CHECK_EVERY = 60_000;
@@ -182,9 +183,12 @@ export const useSyncVM = defineStore("syncVM", () => {
     if (!current) return false;
     repo.fetching = true;
     try {
-      await syncApi.fetchAll(current.path);
-      await refresh();
-      return true;
+      return await useWorkVM().during("sync", async (p) => {
+        await syncApi.fetchAll(current.path);
+        p.part("look");
+        await refresh();
+        return true;
+      });
     } catch (e) {
       notices.fail(e);
       return false;
@@ -208,10 +212,16 @@ export const useSyncVM = defineStore("syncVM", () => {
     const current = repos.current;
     if (!current) return;
     const rewrite = useRewriteVM();
+    const work = useWorkVM();
+    const p = work.begin("pull");
+    /** The fetch was the first half: the bar goes on. */
+    const go = (mode: "ff" | "merge") =>
+      run((r) => work.during(p, () => syncApi.pull(r, mode)), t("operations.what.pulling"));
     rewrite.setBusy(true);
     try {
       const d = await syncApi.pullCheck(current.path);
       if (d.behind === 0) {
+        work.end(p);
         notices.say(
           d.ahead
             ? t("operations.upToDateAhead", { branch: d.branch, other: d.other, ahead: d.ahead })
@@ -220,15 +230,17 @@ export const useSyncVM = defineStore("syncVM", () => {
         notices.clearError();
       } else if (d.ahead === 0) {
         rewrite.setBusy(false);
-        await run((r) => syncApi.pull(r, "ff"), t("operations.what.pulling"));
+        await go("ff");
       } else if (how === "merge" && !d.conflicts.length) {
         rewrite.setBusy(false);
-        await run((r) => syncApi.pull(r, "merge"), t("operations.what.pulling"));
+        await go("merge");
       } else {
         await settled();
+        work.end(p);
         dialogs.open("sync", { mode: "pull", info: d, how: how === "rebase" ? how : undefined });
       }
     } catch (e) {
+      work.fail(p);
       notices.fail(e);
     } finally {
       rewrite.setBusy(false);
@@ -246,7 +258,7 @@ export const useSyncVM = defineStore("syncVM", () => {
 
   /** Pull a branch that is not checked out: fast-forward it to its upstream without switching. */
   function pullBranch(branch: string) {
-    void run((r) => syncApi.pullBranch(r, branch), t("operations.what.pullingBranch", { branch }));
+    void run((r) => useWorkVM().during("pull", () => syncApi.pullBranch(r, branch)), t("operations.what.pullingBranch", { branch }));
   }
 
   /** "Update from main": asks how to bring `base` in. */
@@ -274,8 +286,8 @@ export const useSyncVM = defineStore("syncVM", () => {
 
   /** The sync dialog's answer. */
   function sync(mode: "pull" | "update", how: "merge" | "rebase", other: string) {
-    if (mode === "pull") void run((r) => syncApi.pull(r, how), t("operations.what.pulling"));
-    else void run((r) => syncApi.updateFrom(r, other, how), t("operations.what.updating", { other }));
+    if (mode === "pull") void run((r) => useWorkVM().during("update", () => syncApi.pull(r, how)), t("operations.what.pulling"));
+    else void run((r) => useWorkVM().during("update", () => syncApi.updateFrom(r, other, how)), t("operations.what.updating", { other }));
   }
 
   // ── Stashes ──

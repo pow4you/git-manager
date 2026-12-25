@@ -25,6 +25,7 @@ use crate::services::undo::{NewTip, RefChange, Rewrite};
 use crate::core::git;
 use crate::services::branches::{self, names};
 use crate::services::changes::engine::{Landing, TakeBack, land};
+use crate::core::telling::{Step, Told};
 use crate::services::rewrite::in_memory::{Dates, Stopped, copy_onto, merge_onto};
 
 /// A branch to split, for the Resplit board.
@@ -213,6 +214,8 @@ fn run_preview(
         .collect();
     let names: Vec<&str> = groups.iter().map(|g| g.name.as_str()).collect();
     let mut out = Vec::new();
+    let steps = groups.iter().map(|g| Step { name: g.name.clone(), size: g.commits.len() }).collect();
+    ctx.tell(Told::Steps { steps });
     for (g, problem) in groups.iter().zip(names::problems(ctx, &names)) {
         let copied = copy_onto(ctx, g.commits.iter().map(String::as_str), &source.base, Dates::Copied)?;
         let (tip, conflict) = match copied {
@@ -228,6 +231,7 @@ fn run_preview(
             tip,
             conflict,
         });
+        ctx.tell(Told::Step { done: out.len(), of: groups.len() });
     }
     Ok(out)
 }

@@ -1,6 +1,6 @@
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { errorText } from "@/format";
-import type { CloneFolders, CloneProgress, MoreHistory, SizeEstimate } from "@/gateway/repositories";
+import type { CloneFolders, MoreHistory, SizeEstimate } from "@/gateway/repositories";
 import { formatSize } from "@/cloneOptions";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
@@ -27,8 +27,6 @@ function create(request: DialogRequest<"completeClone">) {
 
   const busy = ref(false);
   const error = ref<string | null>(null);
-  const progress = ref<CloneProgress | null>(null);
-  let unlisten: (() => void) | null = null;
 
   const more = ref<MoreHistory>("year");
   const estimate = ref<SizeEstimate | null>(null);
@@ -46,7 +44,6 @@ function create(request: DialogRequest<"completeClone">) {
       error.value = errorText(e);
     }
   });
-  onBeforeUnmount(() => unlisten?.());
 
   /** The year option reaches back to this date. */
   const yearDate = computed(() => (state.value?.shallowSince ? yearBefore(state.value.shallowSince) : ""));
@@ -88,9 +85,7 @@ function create(request: DialogRequest<"completeClone">) {
     if (busy.value) return;
     busy.value = true;
     error.value = null;
-    progress.value = { phase: t("dialogs.clone.connecting"), percent: 0, overall: 0 };
     try {
-      unlisten ??= await repos.onCloneProgress((p) => (progress.value = p));
       if (action === "folders") await repos.setCloneFolders(list === undefined ? picked.value : list);
       else await repos.completeClone(action, action === "history" ? more.value : undefined);
       dialogs.close(request);
@@ -99,14 +94,13 @@ function create(request: DialogRequest<"completeClone">) {
       const text = errorText(e);
       error.value = text === "Stopped." ? t("dialogs.completeClone.stopped") : text;
     } finally {
-      progress.value = null;
       busy.value = false;
     }
   }
 
   const stop = () => repos.cancelClone();
 
-  return reactive({ action, state, remote, busy, error, progress, more, yearDate, estimate, sizeText, folders, picked, commands, close, run, stop });
+  return reactive({ action, state, remote, busy, error, more, yearDate, estimate, sizeText, folders, picked, commands, close, run, stop });
 }
 
 const context = dialogContext<ReturnType<typeof create>>("completeClone");

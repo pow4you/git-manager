@@ -111,7 +111,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M53 | Models, smallest first | proposed | M47 |
 | M54 | Pipeline builder (nodes) | proposed | M45, M47 |
 | M55 | The missing browser logins | planned, after 1.0.0 | |
-| M56 | Progress you can trust | proposed; push and pull before 1.0.0 | |
+| M56 | Progress you can trust | built, not merged yet | |
 
 Why this order:
 - Phase 1 makes the app usable every day without WebStorm's git window: seeing changes in full, acting on commits, staying in sync. Phase 2 adds what you need once per repository. Phase 3 speeds up work the app can already do.
@@ -1260,6 +1260,8 @@ Not tried: the desktop app; a real GitHub or GitLab, so also whether GitHub acce
 
 ### M52: accessibility
 
+Extended 2026-12-25: Settings has its own Accessibility section: text size in percent with Reset, high contrast, colours for red, green and blue blindness, for no colours at all and one universal set, shapes in the graph as a switch of their own, and sounds.
+
 From R8.
 
 1. A colour-blind-safe lane palette (based on Okabe–Ito) as a choice next to the metro colours, and something besides colour on each lane, such as a marker shape or the branch name where a lane starts.
@@ -1310,6 +1312,11 @@ Jira shares its company with Bitbucket, but is an issue tracker and no git login
 Checked by signing in, fetching, pushing and signing out with a real account on each platform.
 
 ### M56: progress you can trust
+
+Built 2026-12-25, for push, pull, Sync, publish, clone, uploads, commit plans, Reshape, Resplit, stacks, test runs and opening a repository. As built:
+- One bar in sections (`components/progress/SectionBar.vue`), as wide as each part usually takes long, but softened (`time ** 0.4`, with a least width), so short parts still count. The app learns the times.
+- A finished section breaks a barrier: bubbles in one colour drift back, a streak of light shoots into the next section, and a soft beep sounds, higher and brighter each time (`src/chime.ts`). A supersaw streak is kept for later in `src/supersaw.ts`. Off with reduced motion; sound has a switch in Settings, Accessibility.
+- The drip-feed has no bar: it runs in the background for days, nobody waits for it.
 
 Added 2026-12-19. Progress shows only where a wait is long enough to notice and the app knows how far along it is. Clone, completing a partial clone and release uploads have real bars already; this extends them and makes every bar one component.
 

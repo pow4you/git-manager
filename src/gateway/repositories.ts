@@ -161,7 +161,6 @@ export interface SizeEstimate {
 export interface CloneProgress {
   phase: string;
   percent: number;
-  overall: number;
 }
 
 export interface PublishInfo {

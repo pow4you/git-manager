@@ -1,0 +1,42 @@
+{
+  "at": "{what}: {where}",
+  "percent": "{name} {percent}%",
+  "done": "{what}: done",
+  "failed": "{name}: failed",
+  "skipped": "{name}: not needed",
+  "step": "{n} of {of}",
+  "stepRange": "{from} to {to} of {of}",
+  "kinds": {
+    "sync": "Syncing",
+    "pull": "Pulling",
+    "push": "Pushing",
+    "publish": "Publishing",
+    "clone": "Cloning",
+    "folders": "Getting the folders",
+    "complete": "Downloading",
+    "stackLook": "Looking at the stack",
+    "stackSync": "Syncing the stack",
+    "open": "Reading the repository",
+    "update": "Updating the branch",
+    "reshape": "Reshaping",
+    "resplit": "Making the branches",
+    "commit": "Committing",
+    "upload": "Uploading",
+    "tests": "Running the command"
+  },
+  "parts": {
+    "connect": "Connecting",
+    "receive": "Receiving",
+    "resolve": "Putting together",
+    "look": "Looking at what is new",
+    "files": "Updating your files",
+    "checkout": "Checking out files",
+    "prepare": "Getting ready",
+    "send": "Sending",
+    "remote": "Waiting for the other side",
+    "create": "Creating the repository",
+    "check": "Checking the branches",
+    "move": "Moving the branches",
+    "requests": "Updating the requests"
+  }
+}

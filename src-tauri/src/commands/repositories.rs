@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, Runtime, State};
 use crate::services::AppServices;
 use crate::services::repositories::{AddedRepo, CloneRequest, CreateRequest, RepoEntry};
 use crate::blocking;
+use super::waited_for;
 use crate::services::repositories::{cloning, details, health, hub};
 
 /// The saved repository list for the switcher; empty when nothing was added yet.
@@ -233,12 +234,13 @@ pub async fn publish_info(
 
 /// Create the repository on GitHub or GitLab, add it as a remote and push the current branch.
 #[tauri::command]
-pub async fn publish_repo(
+pub async fn publish_repo<R: Runtime>(
+    app: AppHandle<R>,
     services: State<'_, AppServices>,
     repo: String,
     publish: hub::Publish,
 ) -> Result<hub::Published, String> {
-    let ctx = services.repo(repo).interactive();
+    let ctx = waited_for(app, &services.repo(repo).interactive());
     blocking(move || hub::publish(&ctx, &publish)).await
 }
 

@@ -1,9 +1,10 @@
 //! Stacks of branches (M51). See [`crate::services::stacks`]. `keep` names the protected branches:
 //! stacks start from them.
 
-use tauri::State;
+use tauri::{AppHandle, Runtime, State};
 
 use crate::blocking;
+use super::waited_for;
 use crate::services::AppServices;
 use crate::services::stacks::{self, requests, sync, trial};
 
@@ -43,19 +44,21 @@ pub async fn stack_checks(
 
 /// What syncing the stack a branch is in would do. Fetches first; no local branch moves.
 #[tauri::command]
-pub async fn sync_stack_preview(
+pub async fn sync_stack_preview<R: Runtime>(
+    app: AppHandle<R>,
     services: State<'_, AppServices>,
     repo: String,
     branch: String,
     keep: Vec<String>,
 ) -> Result<sync::Preview, String> {
-    let ctx = services.repo(repo);
+    let ctx = waited_for(app, &services.repo(repo));
     blocking(move || sync::preview(&ctx, &branch, &keep)).await
 }
 
 /// Sync a stack as it was previewed (`basis`), archiving the branches in `archived`.
 #[tauri::command]
-pub async fn sync_stack(
+pub async fn sync_stack<R: Runtime>(
+    app: AppHandle<R>,
     services: State<'_, AppServices>,
     repo: String,
     branch: String,
@@ -64,7 +67,7 @@ pub async fn sync_stack(
     archived: Vec<String>,
     push: bool,
 ) -> Result<sync::Synced, String> {
-    let ctx = services.repo(repo);
+    let ctx = waited_for(app, &services.repo(repo));
     blocking(move || sync::run(&ctx, &branch, &keep, &basis, &archived, push)).await
 }
 

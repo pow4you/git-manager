@@ -7,6 +7,8 @@ import { useAutoSync } from "./composables/useAutoSync";
 import { useSettingsDismiss } from "./composables/useSettingsDismiss";
 import { useNoticesStore } from "./stores/notices";
 import { useQueueVM } from "./viewmodels/queue";
+import { useWorkVM } from "./viewmodels/work";
+import { readyChime } from "./chime";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useUiStore } from "./stores/ui";
 
@@ -21,6 +23,7 @@ import Panes from "@/components/app/Panes.vue";
 import SettingsView from "@/components/settings/SettingsView.vue";
 import Welcome from "@/components/app/Welcome.vue";
 import Banners from "@/components/banners/Banners.vue";
+import ToolbarProgress from "@/components/progress/ToolbarProgress.vue";
 import DragGhost from "@/components/app/DragGhost.vue";
 import Toolbar from "@/components/toolbar/Toolbar.vue";
 import SearchPalette from "@/components/search/SearchPalette.vue";
@@ -46,9 +49,14 @@ useShortcuts({
 useSettingsDismiss();
 
 let unlistenQueue: (() => void) | null = null;
+let unlistenWork: (() => void) | null = null;
+const work = useWorkVM();
 
 // Start: settings and the repository list, then the repository open last (or the first).
 onMounted(async () => {
+  // Sound needs a click or a key first; any will do.
+  for (const e of ["pointerdown", "keydown"]) window.addEventListener(e, readyChime, { once: true });
+  unlistenWork = await work.listenForWork();
   unlistenQueue = await queue.listenForRuns();
   void queue.load();
   let first: RepoEntry | null = null;
@@ -63,12 +71,16 @@ onMounted(async () => {
   // After opening: switching repositories closes dialogs, the setup dialog among them.
   void app.updates.start();
 });
-onBeforeUnmount(() => unlistenQueue?.());
+onBeforeUnmount(() => {
+  unlistenQueue?.();
+  unlistenWork?.();
+});
 </script>
 
 <template>
   <div class="flex flex-col h-full">
     <Toolbar />
+    <ToolbarProgress />
     <Banners />
     <Panes v-if="repos.current" />
     <!-- Without a repository Settings still opens, full width, so a first start can set up. -->

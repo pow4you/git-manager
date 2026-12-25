@@ -14,7 +14,7 @@
   "olderMark": "older than the tag",
   "twice": "Two files are called {names}; a release holds only one.",
   "replaces": "The release already has {names}; attaching replaces it. | The release already has {names}; attaching replaces them.",
-  "progress": "Sending {file} ({n} of {count}): {sent} of {total}",
+  "sent": "{sent} of {total}",
   "attach": "Attach",
   "attachReplace": "Attach and replace",
   "stopped": "Stopped. Files sent before that stay on the draft.",

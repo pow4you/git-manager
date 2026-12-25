@@ -23,6 +23,8 @@ import { useBranchesVM } from "./branches";
 import { useChangesVM } from "./changes";
 import { useHistoryVM } from "./history";
 import { useSyncVM } from "./sync";
+import type { WorkKind } from "@/progress";
+import { useWorkVM } from "./work";
 
 /** git's and this app's ways of saying that uncommitted changes are in the way. */
 function isDirtyError(text: string): boolean {
@@ -167,7 +169,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     return !s.split || s.trackedChanges === 0;
   });
 
-  const continueOp = () => run(rewriteApi.operationContinue);
+  const continueOp = () => run((r) => useWorkVM().during("update", () => rewriteApi.operationContinue(r)));
   const abortOp = () => run(rewriteApi.operationAbort);
 
   // ── Conflicts resolved from a recording ──
@@ -336,6 +338,10 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
   const pass = <K extends keyof Api>(k: K): Api[K] =>
     ((...a: unknown[]) => (rewriteApi[k] as (...x: unknown[]) => unknown)(...a)) as Api[K];
 
+  /** The same for one that may take long: with a progress bar. */
+  const waited = <K extends keyof Api>(kind: WorkKind, k: K): Api[K] =>
+    ((...a: unknown[]) => useWorkVM().during(kind, () => (rewriteApi[k] as (...x: unknown[]) => Promise<unknown>)(...a))) as Api[K];
+
   return {
     op,
     opBlocked,
@@ -383,11 +389,11 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
     checkReshape: pass("checkReshape"),
     reshapeReceipt: pass("reshapeReceipt"),
     patchChanges: pass("patchChanges"),
-    applyReshape: pass("reshapeApply"),
+    applyReshape: waited("reshape", "reshapeApply"),
     loadRedate: pass("redateLoad"),
     applyRedate: pass("redateApply"),
     loadResplit: pass("resplitLoad"),
     previewResplit: pass("resplitPreview"),
-    createResplit: pass("resplitCreate"),
+    createResplit: waited("resplit", "resplitCreate"),
   };
 });

@@ -12,8 +12,9 @@
         var dark = pref === "dark" || (pref === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.dataset.theme = dark ? "dark" : "light";
         document.documentElement.dataset.palette = localStorage.getItem("palette") || "classic";
-        document.documentElement.dataset.lanes = localStorage.getItem("lane-colors") || "metro";
-        document.documentElement.dataset.text = localStorage.getItem("text-size") || "normal";
+        document.documentElement.dataset.vision = localStorage.getItem("color-vision") || "usual";
+        document.documentElement.dataset.contrast = localStorage.getItem("high-contrast") === "true" ? "high" : "usual";
+        document.documentElement.style.setProperty("--text-scale", (Number(localStorage.getItem("text-scale")) || 100) / 100);
         document.documentElement.dataset.density = localStorage.getItem("density") || "normal";
       })();
     </script>

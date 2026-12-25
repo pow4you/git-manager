@@ -41,9 +41,8 @@ export type ThemePref = "system" | "light" | "dark";
 /** The colour palette (src/palettes.css); "classic" is the one the app started with. */
 export type PalettePref = "classic" | "graphite" | "paper" | "harbor" | "violet";
 
-/** The graph's lanes: "safe" keeps them apart for colour-blind people, by colour and by shape. */
-export type LaneColors = "metro" | "safe";
-export type TextSize = "normal" | "large" | "larger";
+/** Colours picked for how someone sees them: "universal" for everyone, then without red, green, blue or any. */
+export type ColorVision = "usual" | "universal" | "protan" | "deutan" | "tritan" | "mono";
 /** How high rows are. */
 export type Density = "compact" | "normal" | "comfortable";
 
@@ -57,8 +56,14 @@ export interface Settings {
   archiveDays: number;
   theme: ThemePref;
   palette: PalettePref;
-  laneColors: LaneColors;
-  textSize: TextSize;
+  colorVision: ColorVision;
+  /** A shape per lane for the dots of the graph. */
+  laneShapes: boolean;
+  highContrast: boolean;
+  /** In percent; the text only, where zoom scales the whole window. */
+  textScale: number;
+  /** The sign-in's chime and the beeps of a progress bar. */
+  sounds: boolean;
   density: Density;
   ide: IdeChoice | null;
   repoIde: Record<string, IdeChoice>;

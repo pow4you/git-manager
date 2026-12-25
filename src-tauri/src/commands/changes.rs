@@ -2,11 +2,12 @@
 
 use std::path::PathBuf;
 
-use tauri::State;
+use tauri::{AppHandle, Runtime, State};
 
 use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
+use super::waited_for;
 use crate::core::repo_state;
 use crate::services::changes::{self, bounded};
 use crate::services::changes::discard::{self, DiscardPreview};
@@ -169,14 +170,15 @@ pub async fn commit_plan_message(
 
 /// Commit the reviewed plan as one undoable step.
 #[tauri::command]
-pub async fn commit_plan_apply(
+pub async fn commit_plan_apply<R: Runtime>(
+    app: AppHandle<R>,
     services: State<'_, AppServices>,
     repo: String,
     commits: Vec<commit_plan::PlannedCommit>,
     lanes: Vec<commit_plan::LaneChoice>,
     merge_back: Option<bool>,
 ) -> Result<String, String> {
-    let ctx = services.repo(repo);
+    let ctx = waited_for(app, &services.repo(repo));
     blocking(move || commit_plan::apply(&ctx, &commits, &lanes, merge_back.unwrap_or(false))).await
 }
 

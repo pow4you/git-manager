@@ -59,7 +59,7 @@ pub struct GitCall {
 }
 
 /// The subcommand of an argument list, skipping leading `-c key=value` pairs.
-fn subcommand<'a>(args: &[&'a str]) -> &'a str {
+pub(crate) fn subcommand<'a>(args: &[&'a str]) -> &'a str {
     let mut i = 0;
     while i < args.len() && args[i] == "-c" {
         i += 2;
@@ -265,6 +265,16 @@ pub const NOT_INSTALLED: &str =
 /// Whether `err` says git could not be started at all, as opposed to git saying no.
 pub fn not_started(err: &str) -> bool {
     err == NOT_INSTALLED || err.starts_with("Could not run git:")
+}
+
+/// Stdout as text, or stdout and stderr together as the error.
+fn text_or_both(out: Output) -> Result<String, String> {
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    if out.status.success() {
+        return Ok(stdout);
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    Err(format!("{}\n{}", stdout.trim(), stderr.trim()).trim().to_string())
 }
 
 /// Turn a finished command into stdout, or stderr (else a generic message) as the error.
@@ -709,15 +719,60 @@ impl GitRunner for GitCli {
             self.observe_output(repo, args, started, &out);
             Ok(out)
         })?;
-        let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-        if out.status.success() {
-            Ok(stdout)
-        } else {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            Err(format!("{}\n{}", stdout.trim(), stderr.trim())
-                .trim()
-                .to_string())
-        }
+        text_or_both(out)
+    }
+
+    /// `run_env`, passing each line on stderr (split on `\r` and `\n`) to `on_line` as it comes.
+    fn run_told(
+        &self,
+        repo: &Path,
+        args: &[&str],
+        env: &[(&str, &str)],
+        on_line: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<String, String> {
+        use std::io::{BufReader, Read};
+        let on_line = std::cell::RefCell::new(on_line);
+        let out = waiting_for_locks(|| {
+            let started = start();
+            let failed = |e: std::io::Error| self.observe_error(repo, args, started, e.to_string());
+            let mut child = self.command(repo, args)
+                .envs(env.iter().copied())
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|e| self.observe_error(repo, args, started, spawn_error(e)))?;
+            let mut stdout = child.stdout.take().ok_or("no stdout")?;
+            let stderr = child.stderr.take().ok_or("no stderr")?;
+            // Read beside stderr: a full pipe would stop git.
+            let printed = std::thread::spawn(move || {
+                let mut all = Vec::new();
+                stdout.read_to_end(&mut all).map(|_| all)
+            });
+            let (mut line, mut kept) = (Vec::new(), Vec::new());
+            let mut end_line = |line: &mut Vec<u8>| {
+                if !(on_line.borrow_mut())(String::from_utf8_lossy(line).trim()) {
+                    kept.append(line);
+                    kept.push(b'\n');
+                }
+                line.clear();
+            };
+            for b in BufReader::new(stderr).bytes() {
+                match b.map_err(failed)? {
+                    b'\r' | b'\n' => end_line(&mut line),
+                    b => line.push(b),
+                }
+            }
+            if !line.is_empty() {
+                end_line(&mut line);
+            }
+            let status = child.wait().map_err(failed)?;
+            let stdout = printed.join().map_err(|_| "Could not read what git printed.")?.map_err(failed)?;
+            let out = Output { status, stdout, stderr: kept };
+            self.observe_output(repo, args, started, &out);
+            Ok(out)
+        })?;
+        text_or_both(out)
     }
 
     /// Run git with `input` on stdin (patches for `git apply`, messages for `git commit -F -`).

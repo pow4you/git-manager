@@ -311,6 +311,7 @@ pub fn preview(ctx: &RepoCtx, branch: &str, fixed: &[String]) -> Result<Preview,
     let stack = super::of(ctx, branch, fixed)?;
     let offline = remote_of(&stack.base)
         .and_then(|remote| autosync::exclusive(ctx, || ctx.run(&["fetch", "--prune", remote])).err());
+    ctx.tell_part("check");
     let whole = work_out(ctx, branch, fixed)?;
     Ok(Preview {
         base: whole.base.branch.clone(),
@@ -359,6 +360,7 @@ pub fn run(
         }
         // A request whose branch did not get there keeps its base.
         if problems.is_empty() && !requests.is_empty() {
+            ctx.tell_part("requests");
             match forge::connect(ctx) {
                 Err(e) => problems.push(e),
                 Ok((fr, client)) => {

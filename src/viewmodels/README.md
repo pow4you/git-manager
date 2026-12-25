@@ -27,6 +27,7 @@ It may read any store but writes only its own (table below). It never imports a 
 | `queue.ts` | `queue` |
 | `forge.ts` | `forge`, `forgeWork`, `releaseFiles`, `authors`, and the takers in `fileDrop` |
 | `accounts.ts` | `profiles` |
+| `work.ts` | `work`: the work the user waits for, for the progress bar; the others wrap what takes long in `useWorkVM().during(kind, action)` |
 | `app.ts` | `settings`, `settingsForm`, `updates`, `gitLog`, `feedback` |
 
 Any view-model may write the UI stores: `dialogs`, `menu`, `ui`, `notices`, `sidebar`, `sidebarSections`. Views, dialog state and menus may read them too (no backend group owns them); every other store they reach through its view-model. `src/layerRules.test.ts` keeps both.

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Box: the usual dialog: frame, title (and the `head` slot under it), a padded body (slot), the
-// error, and the footer with a note (slot `note`) and buttons (slot `footer`). Escape and a click
+// error, how far along its work is, and the footer with a note (slot `note`) and buttons (slot `footer`). Escape and a click
 // on the backdrop close it unless it is busy.
 //
 // A failure is made hard to miss: each new error shakes the dialog once. With `failedTitle` the
@@ -8,6 +8,7 @@
 // while the dialog's buttons offer the way out (Retry, the download page): the headline and the
 // fix up front, the details below.
 import { computed, ref, watch } from "vue";
+import DialogProgress from "@/components/progress/DialogProgress.vue";
 import DialogError from "./DialogError.vue";
 import DialogFooter from "./DialogFooter.vue";
 import DialogFrame from "./DialogFrame.vue";
@@ -44,6 +45,7 @@ const shownTitle = computed(() => (props.error && props.failedTitle ? props.fail
       <slot />
     </div>
     <DialogError :error="error" :small="!!failedTitle" />
+    <DialogProgress :busy="busy" />
     <DialogFooter>
       <template #note><slot name="note" /></template>
       <slot name="footer" />

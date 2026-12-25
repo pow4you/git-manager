@@ -1,14 +1,13 @@
 <script setup lang="ts">
 // Box: the Files part of a release dialog: the picked files, Add files..., files
 // dropped on the window (outlined while they are over it), the SHA256SUMS
-// choice, what may be wrong (not built from the tag, names it replaces) and the upload's progress.
+// choice, and what may be wrong (not built from the tag, names it replaces).
 import { t } from "@/i18n";
 import Button from "@/components/ui/Button.vue";
 import DialogCheck from "../shared/DialogCheck.vue";
 import WarningNote from "../shared/WarningNote.vue";
 import { CHECKSUMS, useFilesForm } from "./files";
 import PickedFileRow from "./PickedFileRow.vue";
-import UploadBar from "./UploadBar.vue";
 
 const props = defineProps<{ disabled?: boolean }>();
 const f = useFilesForm();
@@ -32,6 +31,5 @@ const over = f.takeDrops(() => props.disabled);
       <p v-for="w in f.warnings" :key="w">{{ w }}</p>
     </WarningNote>
     <p v-if="f.replaces.length" class="text-muted">{{ t("dialogs.attachFiles.replaces", { names: f.replaces.join(", ") }, f.replaces.length) }}</p>
-    <UploadBar v-if="f.progress" :progress="f.progress" />
   </div>
 </template>

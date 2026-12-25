@@ -13,6 +13,7 @@ use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 
 use crate::core::repo_ctx::RepoCtx;
+use crate::core::telling::{Line, progress_line};
 use super::cloning;
 use crate::services::forge::http::Client;
 use crate::services::forge::{self, Host, RemoteRepo, auth};
@@ -305,29 +306,19 @@ pub struct CloneProgress {
     pub phase: String,
     /// Progress of the phase, 0 to 100.
     pub percent: u8,
-    /// Overall progress, 0 to 100, weighting the phases.
-    pub overall: u8,
 }
 
 /// Reads a `git clone --progress` line such as `Receiving objects:  45% (450/1000), 1.2 MiB`.
 pub fn parse_progress(line: &str) -> Option<CloneProgress> {
-    let line = line.strip_prefix("remote: ").unwrap_or(line);
-    let (phase, rest) = line.split_once(':')?;
-    let pct: u8 = rest.trim_start().split('%').next()?.trim().parse().ok()?;
-    let (from, span) = match phase {
-        "Enumerating objects" => (0, 0),
-        "Counting objects" => (0, 5),
-        "Compressing objects" => (5, 5),
-        "Receiving objects" => (10, 75),
-        "Resolving deltas" => (85, 10),
-        "Updating files" => (95, 5),
-        _ => return None,
-    };
-    Some(CloneProgress {
-        phase: phase.to_string(),
-        percent: pct.min(100),
-        overall: (from + span * pct.min(100) as u32 / 100) as u8,
-    })
+    let Line { phase, percent, .. } = progress_line(line)?;
+    let known = [
+        "Counting objects",
+        "Compressing objects",
+        "Receiving objects",
+        "Resolving deltas",
+        "Updating files",
+    ];
+    known.contains(&phase).then(|| CloneProgress { phase: phase.to_string(), percent })
 }
 
 /// `git clone --progress` into `parent/folder` with the dialog's `options`, signing in as
@@ -368,10 +359,10 @@ pub fn clone(
     args.extend(["clone", "--progress"]);
     args.extend(flags.iter().map(String::as_str));
     args.extend(["--", url, folder]);
-    let mut last = (String::new(), 0);
+    let mut last = None;
     let out = cloning::run(&anywhere.at(parent), &args, &mut |p| {
-        if (p.phase.as_str(), p.overall) != (last.0.as_str(), last.1) || p.percent == 100 {
-            last = (p.phase.clone(), p.overall);
+        if last.as_ref() != Some(&p) {
+            last = Some(p.clone());
             on_progress(p);
         }
     });
@@ -544,6 +535,7 @@ pub fn publish(ctx: &RepoCtx, p: &Publish) -> Result<Published, String> {
         description: p.description.trim(),
         private: p.private,
     };
+    ctx.tell_part("create");
     let created = forge::create_repository(&client, &new)?;
     connect_and_push(ctx, &host, &p.login, &created.clone_url, &branch)?;
     Ok(Published {
@@ -583,24 +575,13 @@ mod tests {
 
     #[test]
     fn clone_progress_and_names() {
-        let p =
-            parse_progress("Receiving objects:  40% (400/1000), 1.20 MiB | 2.00 MiB/s").unwrap();
+        let read = |line| parse_progress(line).map(|p| (p.phase, p.percent));
         assert_eq!(
-            (p.phase.as_str(), p.percent, p.overall),
-            ("Receiving objects", 40, 40)
+            read("Receiving objects:  40% (400/1000), 1.20 MiB | 2.00 MiB/s"),
+            Some(("Receiving objects".into(), 40))
         );
-        assert_eq!(
-            parse_progress("remote: Counting objects: 100% (5/5), done.")
-                .unwrap()
-                .overall,
-            5
-        );
-        assert_eq!(
-            parse_progress("Resolving deltas: 100% (3/3), done.")
-                .unwrap()
-                .overall,
-            95
-        );
+        assert_eq!(read("remote: Counting objects: 100% (5/5), done."), Some(("Counting objects".into(), 100)));
+        assert_eq!(read("Filtering content:  10% (1/10)"), None);
         assert!(parse_progress("Cloning into 'demo'...").is_none());
         assert_eq!(folder_for("https://github.com/lea/card.git"), "card");
         assert_eq!(folder_for("git@github.com:lea/card.git/"), "card");

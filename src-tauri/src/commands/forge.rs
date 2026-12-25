@@ -4,6 +4,7 @@ use tauri::{AppHandle, Emitter, Runtime, State};
 
 use crate::services::AppServices;
 use crate::blocking;
+use super::waited_for;
 use crate::services::forge;
 use crate::services::forge::authors;
 use crate::services::forge::outgoing::{self, PushReceipt, SecretLines};
@@ -115,13 +116,14 @@ pub async fn branch_protected(
 /// Push a local branch and set it as upstream. With `lease` it replaces the remote branch, only if
 /// that is still at this commit.
 #[tauri::command]
-pub async fn push_branch(
+pub async fn push_branch<R: Runtime>(
+    app: AppHandle<R>,
     services: State<'_, AppServices>,
     repo: String,
     branch: String,
     lease: Option<String>,
 ) -> Result<String, String> {
-    let ctx = services.repo(repo).interactive();
+    let ctx = waited_for(app, &services.repo(repo).interactive());
     blocking(move || forge::push(&ctx, &branch, lease.as_deref())).await
 }
 

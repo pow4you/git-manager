@@ -1,10 +1,11 @@
 //! Commands of the rewrite group (`src/gateway/rewrite.ts`): operations that rewrite or move commits, and the one in progress.
 
-use tauri::State;
+use tauri::{AppHandle, Runtime, State};
 
 use crate::core::saved::Answer;
 use crate::services::AppServices;
 use crate::blocking;
+use super::waited_for;
 use crate::services::rewrite::radar::Radar;
 use crate::services::rewrite::{commits, merge, patches, precheck, radar, receipt, recordings, redate, reshape, resplit, restore_version};
 
@@ -22,7 +23,8 @@ pub async fn reshape_load(
 
 /// Rewrite the branch as the Reshape board says: reorder, squash, reword or drop commits.
 #[tauri::command]
-pub async fn reshape_apply(
+pub async fn reshape_apply<R: Runtime>(
+    app: AppHandle<R>,
     services: State<'_, AppServices>,
     repo: String,
     branch: String,
@@ -30,7 +32,7 @@ pub async fn reshape_apply(
     steps: Vec<reshape::Step>,
     label: String,
 ) -> Result<reshape::OperationState, String> {
-    let ctx = services.repo(repo);
+    let ctx = waited_for(app, &services.repo(repo));
     blocking(move || reshape::apply(&ctx, &branch, &base, &steps, &label)).await
 }
 
@@ -84,11 +86,12 @@ pub async fn operation_state(
 
 /// Continue the operation in progress after conflicts were resolved.
 #[tauri::command]
-pub async fn operation_continue(
+pub async fn operation_continue<R: Runtime>(
+    app: AppHandle<R>,
     services: State<'_, AppServices>,
     repo: String,
 ) -> Result<reshape::OperationState, String> {
-    let ctx = services.repo(repo);
+    let ctx = waited_for(app, &services.repo(repo));
     blocking(move || reshape::continue_op(&ctx)).await
 }
 
@@ -326,7 +329,8 @@ pub async fn resplit_preview(
 /// asked.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn resplit_create(
+pub async fn resplit_create<R: Runtime>(
+    app: AppHandle<R>,
     services: State<'_, AppServices>,
     repo: String,
     branch: String,
@@ -338,7 +342,7 @@ pub async fn resplit_create(
     move_off: Option<bool>,
     into_children: Option<bool>,
 ) -> Result<String, String> {
-    let ctx = services.repo(repo);
+    let ctx = waited_for(app, &services.repo(repo));
     blocking(move || {
         resplit::create(
             &ctx,

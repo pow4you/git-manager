@@ -19,7 +19,6 @@ import FolderField from "../shared/FolderField.vue";
 import StopButton from "../shared/StopButton.vue";
 import { provideClone } from "./clone";
 import CloneOptions from "./CloneOptions.vue";
-import CloneProgressBar from "./CloneProgressBar.vue";
 import FoldersStep from "./FoldersStep.vue";
 import ForgePicker from "./ForgePicker.vue";
 
@@ -88,8 +87,7 @@ const c = provideClone(props.request);
         <FieldHint v-if="c.folder.trim()" class="font-mono [overflow-wrap:anywhere]">{{ c.target }}</FieldHint>
       </DialogField>
       <CloneOptions />
-      <CloneProgressBar v-if="c.progress" :progress="c.progress" />
-      <CommandLine v-else-if="c.command">{{ c.command }}</CommandLine>
+      <CommandLine v-if="c.command">{{ c.command }}</CommandLine>
     </form>
     <FoldersStep v-else />
     <template #note>{{ c.step === "folders" ? t("dialogs.clone.folders.note") : t("dialogs.clone.note") }}</template>

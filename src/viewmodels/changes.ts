@@ -33,6 +33,7 @@ import type { CommitCheck } from "@/commitCheck";
 import { keysOf, leftToAsk } from "@/commitCheck";
 import type { Draft, Drafts } from "./stageDrafts";
 import { NO_DRAFT, hasDrafts, readDrafts, splitStage, stageDrafts, stageOf } from "./stageDrafts";
+import { useWorkVM } from "./work";
 
 /** JSON; no message at all removes the key. */
 const draftCodec = {
@@ -340,7 +341,7 @@ export const useChangesVM = defineStore("changesVM", () => {
       if (check) return void useDialogsStore().open("commitCheck", { check });
       const plan = await planOf(path, planOptions(true, here));
       if (!plan) return;
-      const done = await changesApi.commitPlanApply(path, asPlanned(plan));
+      const done = await useWorkVM().during("commit", () => changesApi.commitPlanApply(path, asPlanned(plan)));
       await useRewriteVM().committed(done);
     } catch (e) {
       notices.fail(e);
@@ -394,7 +395,7 @@ export const useChangesVM = defineStore("changesVM", () => {
     /** The review sheet: a message for the commit made of these units. */
     message: (path: string, units: string[]) => changesApi.commitPlanMessage(path, units),
     /** The review sheet: makes the commits on their lanes; returns what happened, for a notice. */
-    apply: (path: string, plan: ReviewedPlan) => changesApi.commitPlanApply(path, plan),
+    apply: (path: string, plan: ReviewedPlan) => useWorkVM().during("commit", () => changesApi.commitPlanApply(path, plan)),
     /** The resplit board: commits grouped into branches by what they depend on. Null when that takes a
      * download and the answer is no. */
     suggestBranches: (path: string, commits: string[]) =>

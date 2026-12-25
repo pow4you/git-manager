@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Box: General: theme (System, Light or Dark), colour palette, graph lanes, text size, row height and zoom, saved at once; when remote branches count as stale, staying in sync (background fetch,
+// Box: General: theme (System, Light or Dark), colour palette, row height and zoom, saved at once; when remote branches count as stale, staying in sync (background fetch,
 // reloading on focus), which hosts run GitHub or GitLab, what the history graph shows, and how
 // much goes into the log files.
 import { t } from "@/i18n";
@@ -15,7 +15,7 @@ import SettingSelect from "../fields/SettingSelect.vue";
 
 import ForgeHostsRow from "./ForgeHostsRow.vue";
 import SelectOption from "@/components/ui/SelectOption.vue";
-import { DENSITIES, LANE_COLORS, TEXT_SIZES } from "@/display";
+import { DENSITIES } from "@/display";
 import { PALETTES } from "@/theme";
 import { ZOOM_STEPS, zoomLabel } from "@/zoom";
 import { useAppVM } from "@/viewmodels/app";
@@ -79,17 +79,6 @@ const LOG_LEVELS: LogLevel[] = ["", "error", "warn", "info", "debug", "trace"];
         </Button>
       </span>
       <SettingHint>{{ t("settings.general.paletteHint") }}</SettingHint>
-    </SettingRow>
-    <SettingRow :label="t('settings.general.laneColors')">
-      <SettingSelect :model-value="settings.values.laneColors" @update:model-value="form.update({ laneColors: $event as Settings['laneColors'] })">
-        <SelectOption v-for="o in LANE_COLORS" :key="o" :value="o">{{ t(`settings.general.laneChoices.${o}`) }}</SelectOption>
-      </SettingSelect>
-    </SettingRow>
-    <SettingRow :label="t('settings.general.textSize')">
-      <SettingSelect :model-value="settings.values.textSize" @update:model-value="form.update({ textSize: $event as Settings['textSize'] })">
-        <SelectOption v-for="o in TEXT_SIZES" :key="o" :value="o">{{ t(`settings.general.textSizes.${o}`) }}</SelectOption>
-      </SettingSelect>
-      <SettingHint>{{ t("settings.general.textSizeHint") }}</SettingHint>
     </SettingRow>
     <SettingRow :label="t('settings.general.density')">
       <SettingSelect :model-value="settings.values.density" @update:model-value="form.update({ density: $event as Settings['density'] })">

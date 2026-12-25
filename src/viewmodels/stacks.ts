@@ -13,6 +13,7 @@ import { useReposStore } from "@/stores/repos";
 import { useStacksStore } from "@/stores/stacks";
 import { useForgeVM } from "./forge";
 import { useSyncVM } from "./sync";
+import { useWorkVM } from "./work";
 
 export const useStacksVM = defineStore("stacksVM", () => {
   const stacks = useStacksStore();
@@ -75,7 +76,7 @@ export const useStacksVM = defineStore("stacksVM", () => {
   const isUntested = (hash: string) => stacks.untested.has(hash);
 
   const commits = (branch: string) => stacksApi.stackCommits(path(), branch, keep());
-  const previewSync = (branch: string) => stacksApi.syncStackPreview(path(), branch, keep());
+  const previewSync = (branch: string) => useWorkVM().during("stackLook", () => stacksApi.syncStackPreview(path(), branch, keep()));
   const requests = (branch: string) => stacksApi.stackRequests(path(), branch, keep());
 
   /** Says what was done, and what did not work after it; `after` runs before the reload. */
@@ -89,7 +90,7 @@ export const useStacksVM = defineStore("stacksVM", () => {
   }
 
   async function sync(branch: string, basis: string, archived: string[], push: boolean, after: () => void) {
-    await finish(await stacksApi.syncStack(path(), branch, keep(), basis, archived, push), after);
+    await finish(await useWorkVM().during("stackSync", () => stacksApi.syncStack(path(), branch, keep(), basis, archived, push)), after);
   }
 
   async function openRequests(

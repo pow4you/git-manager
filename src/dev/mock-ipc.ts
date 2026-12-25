@@ -318,6 +318,26 @@ function byParent(row: Row): Row {
   return fixture.graph.rows.find((r) => r.hash === row.parents[0]) ?? row;
 }
 
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** Parts of work under way as the backend tells them: each takes so long, with percentages or without. */
+async function mockParts(parts: readonly (readonly [string, number, boolean])[]) {
+  for (const [part, ms, known] of parts)
+    for (let percent = 0; percent <= 100; percent += 20) {
+      if (known || !percent) await emit("work-progress", { type: "part", part, percent: known ? percent : null });
+      await sleep(ms / 6);
+    }
+}
+
+/** Work in steps, told by name first or only counted (a rebase). */
+async function mockSteps(steps: { name: string; size: number }[], named = true) {
+  if (named) await emit("work-progress", { type: "steps", steps });
+  for (let done = 0; done < steps.length; done++) {
+    await emit("work-progress", { type: "step", done, of: steps.length });
+    await sleep(300 + 150 * Math.min(steps[done].size, 6));
+  }
+}
+
 export function installMockIpc() {
   const repo = { path: fixture.repo, name: "demo (mock)" };
   let op = { ...idle };
@@ -511,8 +531,11 @@ export function installMockIpc() {
     archiveDays: 30,
     theme: "system",
     palette: "classic" as Settings["palette"],
-    laneColors: "metro" as Settings["laneColors"],
-    textSize: "normal" as Settings["textSize"],
+    colorVision: "usual" as Settings["colorVision"],
+    laneShapes: false,
+    highContrast: false,
+    textScale: 100,
+    sounds: true,
     density: "normal" as Settings["density"],
     ide: null as null | { id: string; name: string; path: string | null; command: string | null },
     repoIde: {} as Record<string, { id: string; name: string; path: string | null; command: string | null }>,
@@ -801,6 +824,7 @@ export function installMockIpc() {
       }
       case "sync_stack":
         console.info(cmd, a);
+        await mockParts([["move", 500, false], ...(a.push ? ([["prepare", 200, true], ["send", 1200, true], ["remote", 500, true], ["requests", 700, false]] as const) : [])]);
         await sleep(500);
         return { message: "Synced the stack: rebased mixed, archived search-box.", problems: [] };
       case "stack_requests":
@@ -925,10 +949,10 @@ export function installMockIpc() {
       case "clone_repo": {
         console.info(cmd, a);
         mockCancel = false;
-        for (const [phase, from, span] of [["Counting objects", 0, 5], ["Receiving objects", 10, 75], ["Resolving deltas", 85, 10], ["Updating files", 95, 5]] as const)
+        for (const phase of ["Counting objects", "Receiving objects", "Resolving deltas", "Updating files"])
           for (let pct = 0; pct <= 100; pct += 10) {
             if (mockCancel) throw "Stopped.";
-            await emit("clone-progress", { phase, percent: pct, overall: Math.round(from + (span * pct) / 100) });
+            await emit("clone-progress", { phase, percent: pct });
             await sleep(phase === "Receiving objects" ? 250 : 80);
           }
         const folder = (a.folder as string) || (a.url as string).split("/").pop()!.replace(/\.git$/, "");
@@ -962,7 +986,7 @@ export function installMockIpc() {
         mockCancel = false;
         for (let pct = 0; pct <= 100; pct += 10) {
           if (mockCancel) throw "Stopped.";
-          await emit("clone-progress", { phase: cmd === "set_clone_folders" ? "Updating files" : "Receiving objects", percent: pct, overall: pct });
+          await emit("clone-progress", { phase: cmd === "set_clone_folders" ? "Updating files" : "Receiving objects", percent: pct });
           await sleep(150);
         }
         if (cmd === "set_clone_folders") mockClone.folders = (a.folders as string[] | null) ?? null;
@@ -1130,6 +1154,7 @@ export function installMockIpc() {
       case "restore_branch":
         return `Restored (mock)`;
       case "fetch_all":
+        await mockParts([["connect", 600, false], ["receive", 1500, true], ["resolve", 300, true]]);
         return "";
       case "background_fetch":
         return false;
@@ -1193,6 +1218,7 @@ export function installMockIpc() {
       case "reshape_apply": {
         console.info(cmd, a);
         const steps = a.steps as { hash: string; action: string }[];
+        await mockSteps(steps.map(() => ({ name: "", size: 1 })), false);
         const split = steps.find((s) => s.action === "split");
         const row = split && fixture.graph.rows.find((r) => r.hash === split.hash);
         op = row
@@ -1487,6 +1513,7 @@ export function installMockIpc() {
           throw "The commit failed; what was staged is as before. Git cannot change this repository: a git program that stopped left its lock file behind.\nlocked: C:/demo/.git/index.lock";
         const commits = a.commits as { lane: number }[];
         const lanes = a.lanes as { branch: string; kind: string; parent: string | null }[];
+        await mockSteps((a.commits as { message: string; units: string[] }[]).map((c) => ({ name: c.message.split("\n")[0], size: c.units.length })));
         const n = commits.length;
         const others = [...new Set(commits.filter((c) => c.lane > 0).map((c) => lanes[c.lane].branch))];
         for (const l of lanes) if (l.kind === "new" && l.parent) parents = { ...parents, [l.branch]: l.parent };
@@ -1531,6 +1558,7 @@ export function installMockIpc() {
       }
       case "resplit_create":
         console.info(cmd, a);
+        await mockSteps((a.groups as { name: string; commits: string[] }[]).map((g) => ({ name: g.name, size: g.commits.length })));
         op = { ...idle, undo: `Resplit ${a.branch as string} (mock)`, rewrote: `r${Date.now()}` };
         return `Created ${(a.groups as { name: string }[]).map((g) => g.name).join(", ")} (mock).${
           a.moveOff ? ` Moved the commits off ${a.branch as string}.` : a.mergeInto ? ` Merged them into ${a.mergeInto as string}.` : ""
@@ -1706,6 +1734,8 @@ export function installMockIpc() {
       case "pull":
       case "update_from":
         console.info(cmd, a);
+        if (cmd === "pull") await mockParts([["files", 500, false]]);
+        else await mockSteps(Array.from({ length: 5 }, () => ({ name: "", size: 1 })), false);
         op = { ...idle, undo: cmd, rewrote: a.mode === "rebase" ? `r${Date.now()}` : null };
         return `${cmd} ${a.mode} (mock)`;
       case "stash_list":
@@ -1835,6 +1865,7 @@ export function installMockIpc() {
         return null;
       case "push_branch":
         console.info(cmd, a);
+        await mockParts([["prepare", 300, true], ["send", 1600, true], ["remote", 700, true]]);
         return `Pushed ${a.branch as string} to origin (mock).`;
       case "pr_draft":
         return {

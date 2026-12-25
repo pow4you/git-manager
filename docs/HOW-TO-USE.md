@@ -33,7 +33,7 @@ The screenshots show the browser build with demo data (`src/dev/mock-ipc.ts`); t
 6. **A commit.** Click to see its details, right-click for the [commit menu](#acting-on-a-commit).
 7. **Commit detail.** Author, date, parent and the changed files. Click a file to show its diff under the graph; Up and Down move between files, Escape closes it. "Open in WebStorm" (or your IDE) is on every file.
 8. **Toolbar.** Sync (fetch every remote, reload, update pull requests and checks); Pull and Push with the number of commits; Undo after an undoable operation; Reshape the current branch; open the repository in your IDE. You rarely need Sync: the app watches the repository for changes from your IDE or a terminal, checks the remotes for new commits when you come back to the window and every minute, and fetches every remote every 10 minutes (Settings, General).
-9. **Settings.** Theme, graph lanes (also colour-blind safe), text size, row height, IDE, accounts and the branch rules per repository.
+9. **Settings.** Theme, row height, accessibility (text size, high contrast, colours for each kind of colour blindness, shapes in the graph, sounds), IDE, accounts and the branch rules per repository.
 
 ## Reading the graph
 

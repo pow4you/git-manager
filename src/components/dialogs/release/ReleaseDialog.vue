@@ -84,7 +84,7 @@ const STATUS = "mt-8 mx-0 mb-0";
       <ReleaseFilesField class="mt-8" :disabled="rel.busy" />
     </template>
     <template #footer>
-      <StopButton v-if="rel.files.progress" @click="rel.files.stop" />
+      <StopButton v-if="rel.files.sending" @click="rel.files.stop" />
       <CancelButton v-else :busy="rel.busy" @click="rel.close" />
       <Button variant="primary" :disabled="!rel.canCreate" @click="rel.submit">
         <component :is="rel.drafts ? SaveIcon : GlobeIcon" :size="14" aria-hidden="true" />

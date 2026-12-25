@@ -188,6 +188,7 @@ pub fn pull(ctx: &RepoCtx, mode: &str) -> Result<String, String> {
         return Ok(format!("{branch} is up to date with {up}."));
     }
     let before = ctx.rev("HEAD").ok_or("No commits yet.")?;
+    ctx.tell_part("files");
     let label = format!("Pull {up} into {branch}");
     if d.ahead == 0 {
         let after = ctx.rev("@{upstream}");

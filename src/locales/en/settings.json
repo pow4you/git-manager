@@ -2,6 +2,7 @@
   "ideFallback": "IDE",
   "sections": {
     "general": "General",
+    "accessibility": "Accessibility",
     "branches": "Branches",
     "ide": "IDE",
     "accounts": "Accounts",
@@ -23,6 +24,38 @@
     "discard": "Discard",
     "keepEditing": "Keep editing"
   },
+  "accessibility": {
+    "reading": "Reading",
+    "textSize": "Text size",
+    "textSizeHint": "From {least} to {most} percent. Only the text grows; Zoom in General makes everything larger.",
+    "reset": "Reset",
+    "resetTitle": "Back to {usual} percent",
+    "contrast": "High contrast",
+    "contrastHint": "Stronger text, lines and colours.",
+    "colors": "Colours",
+    "colorsHint": "Changes the graph's lines, added and removed lines, and what is good or bad. If you are not sure which one fits, take the universal one.",
+    "visions": {
+      "usual": "Metro",
+      "universal": "Universal",
+      "protan": "Red-blind",
+      "deutan": "Green-blind",
+      "tritan": "Blue-blind",
+      "mono": "No colours"
+    },
+    "visionHints": {
+      "usual": "The usual colours, like a metro map",
+      "universal": "Works for every kind of colour blindness",
+      "protan": "Protanopia and protanomaly",
+      "deutan": "Deuteranopia and deuteranomaly",
+      "tritan": "Tritanopia and tritanomaly",
+      "mono": "Achromatopsia: only light and dark"
+    },
+    "shapes": "Shapes in the graph",
+    "shapesHint": "Each line gets dots of its own shape, so you never need the colour to tell them apart.",
+    "sound": "Sound",
+    "sounds": "Play sounds",
+    "soundsHint": "A beep for each finished part of a progress bar, higher and brighter every time, and the chime when a sign-in worked."
+  },
   "general": {
     "theme": "Theme",
     "themes": {
@@ -39,18 +72,6 @@
       "violet": "Violet"
     },
     "paletteHint": "Each palette has a light and dark version; the theme picks which.",
-    "laneColors": "Graph lanes",
-    "laneChoices": {
-      "metro": "Metro colours",
-      "safe": "Colour-blind safe, with shapes"
-    },
-    "textSize": "Text size",
-    "textSizes": {
-      "normal": "Normal",
-      "large": "Large",
-      "larger": "Larger"
-    },
-    "textSizeHint": "Only the text; zoom makes everything larger.",
     "density": "Rows",
     "densities": {
       "compact": "Compact",
