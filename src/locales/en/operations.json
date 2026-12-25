@@ -64,6 +64,7 @@
     "merging": "merging into {target}",
     "reshaping": "reshaping",
     "restoringVersion": "restoring the version",
+    "bringingBack": "bringing back the older changes",
     "moving": "moving the commit",
     "copying": "copying the commit to {target}",
     "reverting": "reverting",

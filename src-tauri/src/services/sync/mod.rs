@@ -18,7 +18,7 @@ use crate::core::repo_ctx::RepoCtx;
 use crate::core::saved::Read;
 use crate::services::rewrite::receipt::{self, Receipt};
 use crate::services::rewrite::precheck::{self, StepConflict};
-use crate::services::rewrite::reshape::{finish_step, track_onto};
+use crate::services::rewrite::reshape::{finish_start, track_onto};
 use crate::core::repo_state::{current_branch, ensure_clean, ensure_idle};
 use crate::services::rewrite::in_memory::merge_trees;
 use crate::services::undo::{self, RefChange, timeline};
@@ -215,7 +215,7 @@ pub fn pull(ctx: &RepoCtx, mode: &str) -> Result<String, String> {
     };
     ensure_clean(ctx)?;
     track_onto(ctx, &label, &branch, &before, rebased_onto(ctx, mode, &d, "@{upstream}"))?;
-    let state = finish_step(ctx, ctx.run_env(args, &[("GIT_EDITOR", "true")]))?;
+    let state = finish_start(ctx, ctx.run_env(args, &[("GIT_EDITOR", "true")]))?;
     Ok(if state.conflicted.is_empty() {
         format!("Pulled {up} into {branch} ({mode}).")
     } else {
@@ -275,7 +275,7 @@ pub fn update_from(ctx: &RepoCtx, base: &str, mode: &str) -> Result<String, Stri
         "rebase" => vec!["-c", KEEP_OTHER_REFS, "rebase", &r],
         _ => return Err("Choose merge or rebase.".into()),
     };
-    let state = finish_step(ctx, ctx.run_env(&args, &[("GIT_EDITOR", "true")]))?;
+    let state = finish_start(ctx, ctx.run_env(&args, &[("GIT_EDITOR", "true")]))?;
     Ok(if state.conflicted.is_empty() {
         format!("Updated {branch} from {base} ({mode}).")
     } else {

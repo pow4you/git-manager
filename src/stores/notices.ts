@@ -16,6 +16,8 @@ export const useNoticesStore = defineStore("notices", () => {
   const errorAt = ref(0);
   /** Counts errors shown, so the app view-model logs each one, also the same one twice. */
   const failures = ref(0);
+  /** A line that goes with the error, on what became of the changes. */
+  const errorNote = ref<string | null>(null);
   const notice = ref<string | null>(null);
   /** "Open on GitHub" next to the notice. */
   const url = ref<string | null>(null);
@@ -34,8 +36,14 @@ export const useNoticesStore = defineStore("notices", () => {
   /** Shows an error: a message, or anything thrown by the backend. */
   function fail(e: unknown) {
     error.value = errorText(e);
+    errorNote.value = null;
     errorAt.value = Date.now();
     failures.value++;
+  }
+
+  /** Adds a line to the error that is shown. */
+  function addNote(note: string) {
+    if (error.value) errorNote.value = note;
   }
 
   function clearError() {
@@ -52,5 +60,5 @@ export const useNoticesStore = defineStore("notices", () => {
     dismissNotice();
   }
 
-  return { error, errorAt, failures, notice, url, bad, action, say, fail, clearError, dismissNotice, clear };
+  return { error, errorAt, errorNote, addNote, failures, notice, url, bad, action, say, fail, clearError, dismissNotice, clear };
 });

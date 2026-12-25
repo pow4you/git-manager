@@ -299,7 +299,8 @@ export const useSyncVM = defineStore("syncVM", () => {
     };
   }
 
-  /** Uncommitted changes block `what`: offers to stash them, then `retry`, and to restore them after. */
+  /** Uncommitted changes block `what`: offers to stash them, then `retry`, and to restore them after.
+   * When `retry` gives false it failed, and they come back at once. */
   async function offerStash(what: string, retry: () => Promise<unknown> | void) {
     const message = t("operations.dirty.stashMessage", { what });
     const ok = await dialogs.confirm({
@@ -313,7 +314,10 @@ export const useSyncVM = defineStore("syncVM", () => {
     if (!ok || !current) return;
     try {
       const s = await syncApi.stashSave(current.path, message, false);
-      await retry();
+      if ((await retry()) === false) {
+        await putBack(current.path, s);
+        return;
+      }
       const done = notices.notice;
       notices.say(
         done ? t("operations.stashedAfter", { done, message: s.message }) : t("operations.stashed", { message: s.message }),
@@ -323,6 +327,18 @@ export const useSyncVM = defineStore("syncVM", () => {
       notices.fail(e);
     }
     await settled({ keepError: !!notices.error });
+  }
+
+  /** After a failed action: the changes stashed for it come back, below the error that is shown. */
+  async function putBack(path: string, s: Stash) {
+    const failure = notices.error;
+    try {
+      await syncApi.stashApply(path, s.hash, true);
+      notices.addNote(t("problems.putBack"));
+    } catch {
+      notices.addNote(t("problems.stashSafe", { message: s.message }));
+    }
+    await settled({ keepError: !!failure });
   }
 
   /** Runs `open` (usually opening a dialog) once the work tree is clean, offering to stash first. */

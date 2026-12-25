@@ -12,6 +12,7 @@ import { rewriteApi } from "@/gateway/rewrite";
 import type { Since } from "@/gateway/saved";
 import { errorText, shortSha } from "@/format";
 import { t } from "@/i18n";
+import { isDirtyError } from "@/problems";
 import type { ReshapePreset } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useNoticesStore } from "@/stores/notices";
@@ -25,11 +26,6 @@ import { useHistoryVM } from "./history";
 import { useSyncVM } from "./sync";
 import type { WorkKind } from "@/progress";
 import { useWorkVM } from "./work";
-
-/** git's and this app's ways of saying that uncommitted changes are in the way. */
-function isDirtyError(text: string): boolean {
-  return /uncommitted changes|commit your changes or stash them|would be overwritten|unstaged changes|local changes/i.test(text);
-}
 
 /** The backend's message for a plain single commit, which needs no notice. */
 const ONE_COMMIT = "Created 1 commit.";
@@ -91,11 +87,12 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
   /**
    * Runs an action and waits until its result shows; a string it returns becomes the notice. With `stashAs`, an action
    * that uncommitted changes block offers "Stash and continue": the changes are stashed, the
-   * action runs again, and the notice offers to restore them.
+   * action runs again, and the notice offers to restore them. Gives whether it worked; when it asks
+   * about a stash, that goes on by itself.
    */
-  async function run(action: (repo: string) => Promise<unknown>, stashAs?: string) {
+  async function run(action: (repo: string) => Promise<unknown>, stashAs?: string): Promise<boolean> {
     const current = repos.current;
-    if (!current) return;
+    if (!current) return false;
     const before = rewroteNow();
     repo.busy = true;
     notices.dismissNotice();
@@ -117,6 +114,7 @@ export const useRewriteVM = defineStore("rewriteVM", () => {
       if (!failed && repos.current?.path === current.path) offerPatches(before);
       if (repo.op?.split || repo.op?.conflicted.length) ui.view = "changes";
     }
+    return !failed;
   }
 
   // ── The operation in progress ──

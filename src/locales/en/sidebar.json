@@ -81,7 +81,7 @@
   "pr": "{sign}{number} {title}, by {author}",
   "signIn": "Sign in",
   "signingIn": "Signing in",
-  "forgeAge": "Showing what it said {when}.",
+  "forgeAge": "Last loaded {when}.",
   "prDraft": "{sign}{number} {title} (draft), by {author}",
   "checks": {
     "failed": "{n} failed",

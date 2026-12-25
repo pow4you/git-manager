@@ -18,6 +18,7 @@ let send: (c: StateChange) => void = () => {};
 // What a pull would run into, and the pulls that ran.
 let conflicts: string[] = [];
 const pulled: string[] = [];
+const applied: [string, boolean][] = [];
 const answer = <T>(domain: StateDomain, value: T) => (_path: string, since?: number): Promise<Answer<T>> => {
   asked.push(domain);
   return Promise.resolve({ version: truth[domain], stale: since === 0, value });
@@ -36,6 +37,8 @@ vi.mock("@/gateway/sync", () => ({
     pullCheck: async () => ({ branch: "main", other: "origin/main", ahead: 1, behind: 2, conflicts }),
     pull: async (_path: string, mode: string) => (pulled.push(mode), "Pulled"),
     unwatchRepo: async () => {},
+    stashSave: async (_path: string, message: string) => ({ hash: "abc", message }),
+    stashApply: async (_path: string, hash: string, pop: boolean) => void applied.push([hash, pop]),
   },
   syncEvents: {
     stateChanged: async (handler: (c: StateChange) => void) => ((send = handler), () => {}),
@@ -136,4 +139,18 @@ it("pulls with a merge at once, and asks first when files would conflict", async
   await sync.pull("merge");
   expect(pulled).toEqual(["merge"]);
   expect(dialogs.stack).toMatchObject([{ kind: "sync", mode: "pull" }]);
+});
+
+it("brings stashed changes back when what they were stashed for fails, and keeps the error", async () => {
+  const [sync, dialogs, notices] = [useSyncVM(), useDialogsStore(), useNoticesStore()];
+  vi.spyOn(dialogs, "confirm").mockResolvedValue(true);
+  applied.length = 0;
+  await sync.offerStash("pulling", async () => (notices.fail("no network"), false));
+  expect(applied).toEqual([["abc", true]]);
+  expect([notices.error, notices.errorNote]).toEqual(["no network", "Everything is as it was before."]);
+  // When it worked they stay stashed, and the notice offers them.
+  notices.clearError();
+  await sync.offerStash("pulling", async () => true);
+  expect(applied.length).toBe(1);
+  expect(notices.action?.label).toBe("Restore stashed changes");
 });

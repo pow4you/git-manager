@@ -397,6 +397,29 @@ pub fn apply(
             ("GIT_EDITOR", "true"),
         ],
     );
+    finish_start(ctx, result)
+}
+
+/// The line that ends an error after everything was put back; the frontend says it in its own words.
+pub const PUT_BACK: &str = "put-back";
+
+/// After git returns from starting a rebase, merge, cherry-pick or revert. One that stopped without
+/// conflicts failed (a hook said no, a commit could not be signed): it is aborted, so everything is
+/// as it was before, and the failure is reported. For going on with one, see [`finish_step`]: that
+/// never aborts, as conflicts were resolved in between.
+pub(crate) fn finish_start(ctx: &RepoCtx, result: Result<String, String>) -> Result<OperationState, String> {
+    if let Err(e) = &result {
+        let kind = kind_in_progress(ctx)?;
+        if kind != "none" && conflicted(ctx).is_empty() {
+            let put_back = ctx.run(&[kind, "--abort"]);
+            // Drops the pending record.
+            state(ctx)?;
+            return Err(match put_back {
+                Ok(_) => format!("{}\n{PUT_BACK}", e.trim_end()),
+                Err(_) => e.clone(),
+            });
+        }
+    }
     finish_step(ctx, result)
 }
 
@@ -565,7 +588,7 @@ pub fn continue_op(ctx: &RepoCtx) -> Result<OperationState, String> {
         _ => return state(ctx),
     };
     if !conflicted(ctx).is_empty() {
-        return Err("Some files still have conflicts. Resolve them in WebStorm and tick them in Changes first.".into());
+        return Err("Some files still have conflicts. Resolve them and tick them in Changes first.".into());
     }
     if let Some(mut p) = load_pending(ctx) {
         p.split = None;

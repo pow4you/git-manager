@@ -5,6 +5,7 @@
 // Manager's window for pull requests and checks, because the user clicked it.
 import { computed, ref } from "vue";
 import { errorText, notSignedIn, relativeTime, shownError } from "@/format";
+import { explain } from "@/problems";
 import { t } from "@/i18n";
 import { useUiStore } from "@/stores/ui";
 import { useForgeVM } from "@/viewmodels/forge";
@@ -12,6 +13,8 @@ import Button from "@/components/ui/Button.vue";
 
 const forge = useForgeVM();
 const ui = useUiStore();
+
+const problem = computed(() => (forge.status?.error ? explain(forge.status.error) : null));
 
 const age = computed(() => {
   const st = forge.status;
@@ -39,11 +42,13 @@ async function signIn() {
 <template>
   <div v-if="forge.status?.error" class="mb-8">
     <p class="m-0 text-10 text-muted line-clamp-3" :title="shownError(forge.status.error)">
-      {{ shownError(forge.status.error) }}<template v-if="age"> {{ age }}</template>
+      {{ problem?.title }}
     </p>
+    <p v-if="age" class="m-0 text-10 text-muted">{{ age }}</p>
     <Button v-if="notSignedIn(forge.status.error)" variant="link" class="text-10" :disabled="signingIn" @click="signIn">
       {{ signingIn ? t("sidebar.signingIn") : t("sidebar.signIn") }}
     </Button>
+    <Button v-else-if="problem?.way === 'accounts'" variant="link" class="text-10" @click="ui.openSettings('accounts')">{{ t("problems.openAccounts") }}</Button>
     <p v-if="signInError" class="m-0 text-10 text-danger line-clamp-3 select-text" :title="signInError">{{ signInError }}</p>
   </div>
 </template>
