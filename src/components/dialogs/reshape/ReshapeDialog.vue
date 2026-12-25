@@ -4,6 +4,7 @@
 // the conflict check expects to stop on and its files, what is rewritten and what keeps the old
 // commits, a summary of the changes, and Apply.
 import { ShuffleIcon } from "@lucide/vue";
+import { shortSha } from "@/format";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
@@ -11,6 +12,7 @@ import DialogError from "@/components/ui/dialog/DialogError.vue";
 import DialogFooter from "@/components/ui/dialog/DialogFooter.vue";
 import DialogFrame from "@/components/ui/dialog/DialogFrame.vue";
 import DialogHeader from "@/components/ui/dialog/DialogHeader.vue";
+import BranchPill from "../shared/BranchPill.vue";
 import CancelButton from "../shared/CancelButton.vue";
 import ConflictFiles from "../shared/ConflictFiles.vue";
 import KeptNote from "../shared/KeptNote.vue";
@@ -29,7 +31,14 @@ const settings = useAppVM();
 
 <template>
   <DialogFrame :label="t('dialogs.reshape.aria')" :busy="r.busy" :error="r.error" :width="47.5" @close="r.close">
-    <DialogHeader class="pb-8" :title="r.plan ? t('dialogs.reshape.title', { branch: r.plan.branch }) : t('dialogs.reshape.aria')">
+    <DialogHeader class="pb-8" :title="t('dialogs.reshape.aria')">
+      <!-- Says whether it is the branch or from a commit on. -->
+      <template v-if="r.plan" #title>
+        <i18n-t :keypath="r.start ? 'dialogs.reshape.titleFrom' : 'dialogs.reshape.title'" tag="span">
+          <template #branch><BranchPill :name="r.plan.branch" /></template>
+          <template #sha>{{ shortSha(r.start?.hash ?? "") }}</template>
+        </i18n-t>
+      </template>
       <p v-if="r.rows.length" class="text-muted">{{ t("dialogs.reshape.intro") }}</p>
     </DialogHeader>
     <div class="flex-1 overflow-auto pt-5 px-21 pb-13">

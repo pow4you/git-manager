@@ -1,6 +1,8 @@
 {
   "aria": "Reshape branch",
-  "title": "Reshape {branch}",
+  "title": "Reshape branch {branch}",
+  "titleFrom": "Reshape {branch} from commit {sha}",
+  "startedHere": "from here",
   "loading": "Loading commits",
   "actions": {
     "reword": "Reword",

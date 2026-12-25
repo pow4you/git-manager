@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Box: one commit as a step: its message, whether it is pushed, its age and hash, what can happen
+// Box: one commit as a step: its message, whether the board was opened from it, whether it is pushed, its age and hash, what can happen
 // to it (reword, squash into the one below, split, drop: pressed again it stays as it is) and Move
 // up and down; under it its new message when it gets one, what it goes into, the split note, and a
 // mark when the conflict check expects it to stop. A click on the message rewords it. Dragged by
@@ -78,6 +78,7 @@ const NOTE = "m-0 ml-21 text-12";
         @click="edit"
         >{{ row.subject }}</span
       >
+      <span v-if="r.start?.hash === row.hash" class="flex-none px-5 border border-border rounded-8 text-12 text-muted">{{ t("dialogs.reshape.startedHere") }}</span>
       <span v-if="r.isPushed(row)" class="flex-none text-muted" :title="t('dialogs.reshape.pushed')"><CloudIcon :size="14" aria-hidden="true" /></span>
       <span class="text-12 whitespace-nowrap text-muted">{{ relativeTime(row.time) }}</span>
       <span class="font-mono text-12 text-muted">{{ shortSha(row.hash) }}</span>

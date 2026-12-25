@@ -63,7 +63,7 @@ function create(request: DialogRequest<"reshape">) {
     preset && JSON.stringify(preset),
   );
   kept.follow(() =>
-    rows.value.some((r) => r.touched && r.draft.trim() !== r.message.trim())
+    rows.value.some(isEdited)
       ? {
           from: plan.value?.commits[0]?.hash ?? "",
           rows: rows.value.map(({ hash, action, draft, touched }) => ({ hash, action, draft, touched })),
@@ -143,6 +143,10 @@ function create(request: DialogRequest<"reshape">) {
     void useRewriteVM().reshapeOn(branch, from);
   }
 
+  /** The commit of "Reshape from here", when it is on the board; null for the branch, or for one
+   * thing done to a commit (a preset). */
+  const start = computed(() => (preset ? null : (rows.value.find((r) => r.hash === from) ?? null)));
+
   const isPushed = (r: ReshapeRow) => !!plan.value?.pushed.includes(r.hash);
 
   /** Index of the commit each row would be squashed into, or null. */
@@ -205,7 +209,10 @@ function create(request: DialogRequest<"reshape">) {
   );
 
   const reordered = computed(() => rows.value.some((r, i) => r.hash !== plan.value?.commits[i]?.hash));
-  const isEdited = (r: ReshapeRow) => r.touched && r.draft.trim() !== r.message.trim();
+  /** Its message was changed and is open: closed again (the pencil pressed twice), it does not count. */
+  function isEdited(r: ReshapeRow): boolean {
+    return r.touched && r.draft.trim() !== r.message.trim() && showsMessage(rows.value.indexOf(r));
+  }
   const edited = computed(() => rows.value.some(isEdited));
   /** What happens to a commit: opened to reword and left as it was, nothing. */
   const actionOf = (r: ReshapeRow): StepAction => (r.action === "reword" && !isEdited(r) ? "pick" : r.action);
@@ -240,7 +247,7 @@ function create(request: DialogRequest<"reshape">) {
   function steps(): Step[] {
     return rows.value.map((r, i) => {
       let message: string | null = null;
-      if ((r.action === "pick" || r.action === "reword") && (showsMessage(i) || r.touched)) {
+      if (showsMessage(i)) {
         if (r.draft.trim() !== r.message.trim() || squashedInto(i).length) message = r.draft;
       }
       return { hash: r.hash, action: actionOf(r), message };
@@ -318,6 +325,7 @@ function create(request: DialogRequest<"reshape">) {
     showEarlier,
     goTo,
     isPushed,
+    start,
     into,
     move,
     moveHash,
