@@ -1,8 +1,11 @@
 //! Running git in tests that set up real repositories.
 
+use std::io::{Read, Write};
+use std::net::{Shutdown, TcpStream};
 use std::path::Path;
 use std::process::Command;
 use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
 /// Held by a test while it points github.com or gitlab.com at a stub (`GIT_MANAGER_GITHUB_API`,
 /// `GIT_MANAGER_GITLAB_API`), so that no other test sees that stub.
@@ -58,6 +61,16 @@ pub fn fast_import(dir: &Path, stream: &str) {
         .output()
         .unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// Sends a stub's whole answer and lets the app hang up first. On Windows, a stub that hangs up right
+/// after its answer can cut off an app that is still reading it.
+pub fn answer(mut stream: TcpStream, text: &str) {
+    let _ = stream.write_all(text.as_bytes());
+    let _ = stream.shutdown(Shutdown::Write);
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let mut rest = [0u8; 1024];
+    while matches!(stream.read(&mut rest), Ok(n) if n > 0) {}
 }
 
 /// The JSON of a request's body; null for none.

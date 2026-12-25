@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use crate::checks::test_git::{forge_api, set_author, sh, sh_env};
+use crate::checks::test_git::{answer, forge_api, set_author, sh, sh_env};
 use crate::core::repo_ctx::{Contexts, RepoCtx};
 use crate::core::store::Db;
 use crate::services::accounts::{self, Accounts};
@@ -1583,14 +1583,14 @@ pub(super) type Reply = (&'static str, serde_json::Value, Option<&'static str>);
 pub(super) fn forge_stub(
     respond: impl Fn(&str, &str, &str, &str, &str) -> Reply + Send + 'static,
 ) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
-    use std::io::{BufRead, BufReader, Read, Write};
+    use std::io::{BufRead, BufReader, Read};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let log = seen.clone();
     std::thread::spawn(move || {
         for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { continue };
+            let Ok(stream) = stream else { continue };
             let mut reader = BufReader::new(stream.try_clone().unwrap());
             let mut first = String::new();
             reader.read_line(&mut first).unwrap();
@@ -1626,11 +1626,11 @@ pub(super) fn forge_stub(
                 json.to_string()
             };
             let etag = etag.map(|e| format!("ETag: {e}\r\n")).unwrap_or_default();
-            let _ = write!(
-                stream,
-                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\n{etag}Content-Length: {}\r\nConnection: close\r\n\r\n{text}",
+            let head = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\n{etag}Content-Length: {}\r\nConnection: close",
                 text.len()
             );
+            answer(stream, &format!("{head}\r\n\r\n{text}"));
         }
     });
     (base, seen)

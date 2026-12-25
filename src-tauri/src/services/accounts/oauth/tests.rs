@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use serde_json::json;
 
 use super::*;
-use crate::checks::test_git::{forge_api, sh};
+use crate::checks::test_git::{self, forge_api, sh};
 use crate::commands::testing::TestRepo;
 use crate::services::accounts::sign_in::with_token;
 
@@ -34,11 +34,11 @@ impl Stub {
                 log.lock().unwrap().push(format!("{path} {body}"));
                 let (code, answer) = handler(&path, &body);
                 let answer = answer.to_string();
-                let _ = write!(
-                    stream,
-                    "HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                let head = format!(
+                    "HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close",
                     answer.len()
                 );
+                test_git::answer(stream, &format!("{head}\r\n\r\n{answer}"));
             }
         });
         let up = id.to_uppercase();
