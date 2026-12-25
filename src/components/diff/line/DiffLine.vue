@@ -9,6 +9,7 @@ import { computed } from "vue";
 import { cn } from "@/cn";
 import type { SectionName } from "@/composables/useDiff";
 import { useDiff } from "@/composables/useDiff";
+import { LINE_KINDS } from "./kinds";
 import LineCode from "./LineCode.vue";
 
 const props = defineProps<{ section: SectionName; hunk: number; index: number }>();
@@ -16,17 +17,8 @@ const diff = useDiff();
 
 const line = computed(() => diff.section(props.section)?.hunks[props.hunk]?.lines[props.index]);
 const change = computed(() => line.value?.kind !== " ");
+const kind = computed(() => LINE_KINDS[line.value?.kind ?? " "]);
 const staged = computed(() => props.section === "staged");
-
-/** A strip on the left edge: solid for an added line, hatched for a removed one, so the two differ
- * by more than colour. The hatching has four stripes per line height (measured across the stripes:
- * the height / 4 / √2), so each line's picks up where the one above left off. A changed line also
- * sets --word-bg, the shade of the words that changed (see LineCode). */
-const STRIP = "before:absolute before:inset-y-0 before:left-0 before:w-3";
-const KIND = {
-  "+": `add bg-diff-add [--word-bg:var(--diff-add-word)] ${STRIP} before:bg-ok`,
-  "-": `del bg-diff-del [--word-bg:var(--diff-del-word)] ${STRIP} before:[--stripe:calc(var(--h-line)/4/1.41421356/2)] before:bg-[repeating-linear-gradient(-45deg,var(--danger)_0_var(--stripe),transparent_var(--stripe)_calc(var(--stripe)*2))]`,
-} as Record<string, string>;
 
 const lineClass = computed(() =>
   cn(
@@ -35,7 +27,7 @@ const lineClass = computed(() =>
     "font-mono text-12 leading-[var(--h-line)]",
     // Lines out of view are not laid out: a long diff has thousands.
     "[content-visibility:auto] [contain-intrinsic-block-size:auto_var(--h-line)]",
-    KIND[line.value?.kind ?? " "] ?? "ctx",
+    kind.value ? [kind.value.line, kind.value.strip] : "ctx",
     diff.picking(props.section, props.hunk, props.index) && "picking bg-bg-selected",
   ),
 );

@@ -2,14 +2,16 @@
 // Box: the recorded conflict resolutions of the repository, newest first: the file, when it was
 // recorded, and Delete; a row unfolds to the conflict and what it was resolved to.
 import { Trash2Icon } from "@lucide/vue";
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import type { Recording } from "@/api";
+import { patchLines } from "@/codeLines";
 import { formatDate, relativeTime } from "@/format";
 import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import { useDialogsStore } from "@/stores/dialogs";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useRewriteVM } from "@/viewmodels/rewrite";
+import CodeLines from "@/components/diff/CodeLines.vue";
 import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import FoldChevron from "@/components/ui/tree/FoldChevron.vue";
@@ -20,6 +22,11 @@ const repo = useRepositoriesVM().current?.path ?? "";
 const rewrite = useRewriteVM();
 const found = ref<Recording[] | null>(null);
 const open = ref<string | null>(null);
+/** The lines of the row that is unfolded; kept, so that they are coloured once. */
+const shown = computed(() => {
+  const r = found.value?.find((one) => one.id === open.value);
+  return r ? patchLines(r.diff, r.path) : [];
+});
 const { busy, error, run } = dialogTask();
 const load = async () => {
   found.value = await rewrite.recordings.list(repo);
@@ -42,7 +49,6 @@ async function forget(list: Recording[]) {
 }
 
 const close = () => useDialogsStore().close(props.request);
-const lineColor = (l: string) => (l.startsWith("+") ? "bg-diff-add" : l.startsWith("-") ? "bg-diff-del" : "text-muted");
 </script>
 
 <template>
@@ -67,10 +73,8 @@ const lineColor = (l: string) => (l.startsWith("+") ? "bg-diff-add" : l.startsWi
             <Trash2Icon :size="14" aria-hidden="true" />
           </Button>
         </div>
-        <div v-if="open === r.id" class="max-h-[18rem] overflow-auto py-5 border-t border-border font-mono text-12 select-text">
-          <div class="w-max min-w-full">
-            <div v-for="(l, i) in r.diff" :key="i" class="px-8 whitespace-pre" :class="lineColor(l)">{{ l || " " }}</div>
-          </div>
+        <div v-if="open === r.id" class="max-h-[18rem] overflow-auto py-5 border-t border-border text-12 select-text">
+          <CodeLines :lines="shown" />
           <p v-if="r.more" class="m-0 px-8 text-muted">{{ t("dialogs.recordings.more", r.more) }}</p>
         </div>
       </li>

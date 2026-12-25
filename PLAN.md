@@ -1262,7 +1262,7 @@ Not tried: the desktop app; a real GitHub or GitLab, so also whether GitHub acce
 
 Extended 2026-12-25: Settings has its own Accessibility section: text size in percent with Reset, high contrast, colours for red, green and blue blindness, for no colours at all and one universal set, shapes in the graph as a switch of their own, and sounds.
 
-Also 2026-12-25: what is not picked there follows the system. Every settings page has the same titled groups and rows, with Appearance and Help and logs as pages of their own. Errors say in one line what is wrong and what to do; a failed action is taken back.
+Also 2026-12-25: what is not picked there follows the system. Every settings page has the same titled groups and rows, with Appearance and Help and logs as pages of their own. Errors say in one line what is wrong and what to do; a failed action is taken back. Every diff goes through `components/diff/CodeLines.vue` or DiffView, with the same colours, sticky line numbers, syntax colours and marked words.
 
 From R8.
 

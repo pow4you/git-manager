@@ -4,17 +4,18 @@
 import { computed, ref } from "vue";
 import { ArrowRightIcon } from "@lucide/vue";
 import type { PatchPair } from "@/api";
+import { patchesLines } from "@/codeLines";
 import { shortSha } from "@/format";
 import { t } from "@/i18n";
 import Button from "@/components/ui/Button.vue";
+import CodeLines from "@/components/diff/CodeLines.vue";
 import FoldChevron from "@/components/ui/tree/FoldChevron.vue";
 
 const props = defineProps<{ pair: PatchPair }>();
 const open = ref(false);
-const lines = computed(() => props.pair.diff.replace(/\n$/, "").split("\n"));
+const lines = computed(() => patchesLines(props.pair.diff));
 
 const COLORS = { same: "text-muted", changed: "text-warn", gone: "text-danger", new: "text-ok" };
-const lineColor = (line: string) => (line.startsWith("+") ? "bg-diff-add" : line.startsWith("-") ? "bg-diff-del" : "text-muted");
 </script>
 
 <template>
@@ -35,11 +36,7 @@ const lineColor = (line: string) => (line.startsWith("+") ? "bg-diff-add" : line
     </component>
     <div v-if="open && pair.diff" class="border-t border-border">
       <p class="my-5 mx-8 text-12 text-muted">{{ t("dialogs.patches.legend") }}</p>
-      <div class="max-h-[21rem] overflow-auto pb-5 font-mono text-12 select-text">
-        <div class="w-max min-w-full">
-          <div v-for="(line, i) in lines" :key="i" class="px-8 whitespace-pre" :class="lineColor(line)">{{ line || " " }}</div>
-        </div>
-      </div>
+      <div class="max-h-[21rem] overflow-auto pb-5 text-12 select-text"><CodeLines :lines="lines" /></div>
     </div>
   </li>
 </template>
