@@ -9,7 +9,7 @@ import { useSettingsDismiss } from "./composables/useSettingsDismiss";
 import { useNoticesStore } from "./stores/notices";
 import { useQueueVM } from "./viewmodels/queue";
 import { useWorkVM } from "./viewmodels/work";
-import { readyChime } from "./chime";
+import { readyChime, warmUp } from "./chime";
 import { useRepositoriesVM } from "@/viewmodels/repositories";
 import { useUiStore } from "./stores/ui";
 import { appShortcuts } from "./menus/app";
@@ -63,6 +63,7 @@ onMounted(async () => {
   let first: RepoEntry | null = null;
   try {
     await app.loadSettings();
+    warmUp();
     first = await repos.load();
   } catch (e) {
     notices.fail(e);

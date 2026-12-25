@@ -8,6 +8,8 @@ let on = true;
 /** Settings › Accessibility: sounds on or off. */
 export function setSounds(want: boolean) {
   on = want;
+  // Turned on later: the start had nothing to warm up.
+  if (audio) warmUp();
 }
 
 /** Call this in a click: a page may only make sound after one. */
@@ -18,6 +20,22 @@ export function readyChime() {
   } catch {
     // No sound here; what is on screen says it too.
   }
+}
+
+let warm = false;
+/** The first sound opens the speakers, and would come late or without its start: a key too quiet to
+ * hear goes first. Right at the app's start, or with the first click where a page has to wait for one. */
+export function warmUp() {
+  if (!on || warm) return;
+  readyChime();
+  audio?.addEventListener("statechange", hush);
+  hush();
+}
+function hush() {
+  if (!on || warm || audio?.state !== "running") return;
+  warm = true;
+  audio.removeEventListener("statechange", hush);
+  press(audio, audio.currentTime, { pitch: A3, volume: 0.0001, rings: 0.3, bright: 0.45 }, withEcho(audio));
 }
 
 interface Note {
