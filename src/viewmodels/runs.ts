@@ -19,6 +19,9 @@ export const useRunsVM = defineStore("runsVM", () => {
     if (lastCommand(repo) !== command) void saveSettings({ ...values, repoCommand: { ...values.repoCommand, [repo]: command } });
   }
 
+  /** Whether `command` is refused, asks first, or only reads; a refused one never runs. */
+  const judge = (command: string) => runsApi.judgeCommand(command);
+
   /** Runs `command` on `commit`; `onProgress` gets what it prints. Throws "Stopped." after `stop`. */
   async function run(repo: string, commit: string, command: string, onProgress: (p: RunProgress) => void): Promise<RunOutcome> {
     remember(repo, command);
@@ -84,5 +87,5 @@ export const useRunsVM = defineStore("runsVM", () => {
   }
   const bisectFiles = (repo: string, commit: string) => runsApi.bisectFiles(repo, commit);
 
-  return { lastCommand, run, stop, deleteFolder, check, bisect, keepBisect, bisectStep, bisectRun, bisectFiles };
+  return { lastCommand, judge, run, stop, deleteFolder, check, bisect, keepBisect, bisectStep, bisectRun, bisectFiles };
 });

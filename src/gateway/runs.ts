@@ -68,7 +68,14 @@ export interface BisectStep extends BisectMarks {
   suspects: Suspect[];
 }
 
+/** Whether a command is refused (`why`), asks first, or only reads. */
+export interface CommandJudgement {
+  verdict: "refused" | "asks" | "reads";
+  why: string;
+}
+
 export const runsApi = {
+  judgeCommand: (command: string) => invoke<CommandJudgement>("judge_command", { command }),
   runOnCommit: (repo: string, commit: string, command: string) => invoke<RunOutcome>("run_on_commit", { repo, commit, command }),
   /** Stops the command; `runOnCommit` then fails with "Stopped.". */
   stopRun: (repo: string) => invoke<void>("stop_run", { repo }),

@@ -6,8 +6,7 @@ import { t } from "@/i18n";
 import type { DialogRequest } from "@/stores/dialogs";
 import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
-import DialogField from "../shared/DialogField.vue";
-import DialogInput from "../shared/DialogInput.vue";
+import CommandField from "../shared/CommandField.vue";
 import FieldHint from "../shared/FieldHint.vue";
 import StopButton from "../shared/StopButton.vue";
 import RunOutput from "../shared/RunOutput.vue";
@@ -20,10 +19,9 @@ const r = useRunCommand(props.request);
 <template>
   <DialogShell :title="t('dialogs.runCommand.title', { commit: request.label })" :busy="r.busy" :error="r.error" :width="42.5" @close="r.close">
     <template #head><p class="text-muted">{{ t("dialogs.runCommand.explained") }}</p></template>
-    <DialogField :label="t('dialogs.runCommand.command')" :problem="r.wrong.command">
-      <DialogInput v-model="r.command" class="font-mono" autofocus :disabled="r.busy" :placeholder="t('dialogs.runCommand.placeholder')" @keydown.enter="r.run" />
+    <CommandField v-model="r.command" autofocus :problem="r.wrong.command" :guard="r.guard" :disabled="r.busy" @enter="r.run">
       <FieldHint>{{ t("dialogs.runCommand.testHint", { test: "{test}" }) }}</FieldHint>
-    </DialogField>
+    </CommandField>
     <RunOutput v-if="r.running || r.output" :text="r.output" />
     <div role="status">
       <p v-if="r.running" class="text-muted">{{ r.status }}</p>

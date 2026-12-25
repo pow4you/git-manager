@@ -855,6 +855,13 @@ export function installMockIpc() {
         console.info(cmd, a);
         await sleep(500);
         return { message: "Opened #12 into search-box.", problems: [] };
+      case "judge_command": {
+        // Roughly what services/runs/guard.rs says.
+        const command = String(a.command);
+        if (/\brm\s+-\w*r/.test(command))
+          return { verdict: "refused", why: "Git Manager does not run rm: it deletes whole folders, and they do not go to the trash. If you are sure, use a terminal." };
+        return { verdict: /^(ls|cat|echo|git (log|status|diff|show))\b[^&|;>]*$/.test(command) ? "reads" : "asks", why: "" };
+      }
       case "stop_run":
         mockCancel = true;
         return null;

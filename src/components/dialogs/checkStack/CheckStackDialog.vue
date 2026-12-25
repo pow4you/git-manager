@@ -12,8 +12,7 @@ import SelectOption from "@/components/ui/SelectOption.vue";
 import StatusDot from "@/components/ui/StatusDot.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import DialogCheck from "../shared/DialogCheck.vue";
-import DialogField from "../shared/DialogField.vue";
-import DialogInput from "../shared/DialogInput.vue";
+import CommandField from "../shared/CommandField.vue";
 import RunOutput from "../shared/RunOutput.vue";
 import StopButton from "../shared/StopButton.vue";
 import { useCheckStack } from "./checkStack";
@@ -28,9 +27,7 @@ const DOTS: Record<string, string> = { passed: "success", failed: "failure", run
 <template>
   <DialogShell :title="t('dialogs.checkStack.title', { branch: request.branch })" :busy="c.running" :error="c.error" :width="42.5" @close="c.close">
     <template #head><p class="text-muted">{{ t("dialogs.checkStack.explained") }}</p></template>
-    <DialogField :label="t('dialogs.runCommand.command')" :problem="c.wrong.command">
-      <DialogInput v-model="c.command" class="font-mono" autofocus :disabled="c.running" :placeholder="t('dialogs.runCommand.placeholder')" @keydown.enter="c.run" />
-    </DialogField>
+    <CommandField v-model="c.command" autofocus :problem="c.wrong.command" :guard="c.guard" :disabled="c.running" @enter="c.run" />
     <div class="flex flex-wrap items-center gap-x-13 gap-y-5 mb-8">
       <label class="flex items-center gap-5">
         {{ t("dialogs.checkStack.atOnce") }}

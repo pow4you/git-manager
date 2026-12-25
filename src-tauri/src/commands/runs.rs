@@ -4,7 +4,7 @@ use tauri::{AppHandle, Emitter, Runtime, State};
 
 use crate::blocking;
 use crate::services::AppServices;
-use crate::services::runs::{self, Outcome, bisect, checks};
+use crate::services::runs::{self, Outcome, bisect, checks, guard};
 
 /// Run a command on a commit in the managed folder. What it prints comes as `run-progress` events.
 #[tauri::command]
@@ -17,6 +17,12 @@ pub async fn run_on_commit<R: Runtime>(
 ) -> Result<Outcome, String> {
     let ctx = services.repo(repo);
     blocking(move || runs::run(&ctx, &commit, &command, &mut |p| drop(app.emit("run-progress", p)))).await
+}
+
+/// Whether a command is refused, asks first or only reads.
+#[tauri::command]
+pub async fn judge_command(command: String) -> Result<guard::Judgement, String> {
+    Ok(guard::judge(&command))
 }
 
 /// Stop the command that runs on a commit of this repository.
@@ -100,6 +106,7 @@ mod tests {
         assert_eq!((&out["passed"], &out["code"], &out["covered"]), (&json!(true), &json!(0), &json!(0)));
         assert!(!out["output"].as_str().unwrap().trim().is_empty(), "{out}");
         assert_eq!(run(" "), Err(json!("Type the command to run.")));
+        assert!(run("true && rm -rf x").unwrap_err().as_str().unwrap().contains("does not run rm"));
         assert_eq!(invoke(&app, "stop_run", json!({ "repo": path })), Ok(json!(null)));
         assert_eq!(
             invoke(&app, "delete_run_folder", json!({ "repo": path })),

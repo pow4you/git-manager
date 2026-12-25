@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use rusqlite::{OptionalExtension, Row};
 use serde::Serialize;
 
-use super::{MOST_AT_ONCE, NO_COMMAND, Session, execute, run_in};
+use super::{MOST_AT_ONCE, Session, execute, guard, run_in};
 use crate::core::git::CANCELLED;
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::now;
@@ -285,10 +285,7 @@ pub fn check(
     at_once: usize,
     tell: Tell,
 ) -> Result<Vec<CommitCheck>, String> {
-    let command = command.trim();
-    if command.is_empty() {
-        return Err(NO_COMMAND.into());
-    }
+    let command = guard::allowed(command)?;
     let session = Session::open(ctx)?;
     let next = AtomicUsize::new(0);
     let work = |place: usize| {

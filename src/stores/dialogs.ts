@@ -1,4 +1,5 @@
 import { defineStore } from "pinia";
+import type { Component } from "vue";
 import { computed, ref } from "vue";
 import type { CommitPlan, Divergence, Release, ReviewedPlan, StepAction } from "@/api";
 import type { CommitCheck } from "@/commitCheck";
@@ -26,6 +27,7 @@ export interface ConfirmOptions {
   note?: string;
   /** A second way forward, a button between Cancel and confirm (see `choose`). */
   other?: string;
+  otherIcon?: Component;
 }
 
 /** What each dialog opens with. The dialog reads everything else from the stores. */

@@ -52,6 +52,8 @@ notify-rust = "4.19.0"
 notify = "9"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 rayon = "1"
+# The command guard's config (services/runs/guard.toml).
+toml = "1"
 # Line diffs between the two names of a renamed file.
 similar = "3"
 

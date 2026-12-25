@@ -279,6 +279,7 @@ pub fn run() {
         commands::rewrite::merge_preview,
         commands::rewrite::merge_branch,
         commands::runs::run_on_commit,
+        commands::runs::judge_command,
         commands::runs::stop_run,
         commands::runs::delete_run_folder,
         commands::runs::check_commits,

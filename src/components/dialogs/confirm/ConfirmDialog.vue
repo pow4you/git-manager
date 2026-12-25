@@ -28,7 +28,7 @@ defineProps<{ request: DialogRequest<"confirm"> }>();
     <template #note>{{ request.note }}</template>
     <template #footer>
       <CancelButton @click="request.resolve(false)" />
-      <Button v-if="request.other" @click="request.resolve('other')">{{ request.other }}</Button>
+      <Button v-if="request.other" @click="request.resolve('other')"><component :is="request.otherIcon" v-if="request.otherIcon" :size="14" aria-hidden="true" />{{ request.other }}</Button>
       <Button :variant="request.danger ? 'danger' : 'primary'" autofocus @click="request.resolve(true)">
         <CheckIcon :size="14" aria-hidden="true" />
         {{ request.confirmLabel }}

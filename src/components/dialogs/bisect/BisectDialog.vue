@@ -10,6 +10,7 @@ import Button from "@/components/ui/Button.vue";
 import DialogShell from "@/components/ui/dialog/DialogShell.vue";
 import ChoiceLabel from "../shared/ChoiceLabel.vue";
 import CommitList from "../shared/CommitList.vue";
+import CommandField from "../shared/CommandField.vue";
 import DialogField from "../shared/DialogField.vue";
 import DialogInput from "../shared/DialogInput.vue";
 import RunOutput from "../shared/RunOutput.vue";
@@ -36,9 +37,7 @@ const b = useBisect(props.request);
         <ChoiceLabel><input v-model="b.by" type="radio" value="command" :disabled="b.running" /> {{ t("dialogs.bisect.byCommand") }}</ChoiceLabel>
         <ChoiceLabel><input v-model="b.by" type="radio" value="hand" :disabled="b.running" /> {{ t("dialogs.bisect.byHand") }}</ChoiceLabel>
       </div>
-      <DialogField v-if="b.by === 'command'" :label="t('dialogs.runCommand.command')" :problem="b.wrong.command">
-        <DialogInput v-model="b.command" class="font-mono" :disabled="b.running" :placeholder="t('dialogs.runCommand.placeholder')" @keydown.enter="b.begin" />
-      </DialogField>
+      <CommandField v-if="b.by === 'command'" v-model="b.command" :problem="b.wrong.command" :guard="b.guard" :disabled="b.running" @enter="b.begin" />
       <RunOutput v-if="b.running || b.output" :text="b.output" />
       <p v-if="b.running || b.stopped" role="status" class="mb-0 text-muted">{{ b.running ? b.status : t("dialogs.runCommand.stopped") }}</p>
     </template>
