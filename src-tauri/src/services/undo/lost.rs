@@ -120,7 +120,7 @@ fn lost_commits(ctx: &RepoCtx, deep: bool) -> Result<Vec<Commit>, String> {
     }
     let args = [
         "log",
-        "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%ct%x1f%s",
+        "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%ct%x00%s",
         MOST,
         "--reflog",
         "--glob=refs/git-manager/undo",
@@ -136,7 +136,7 @@ fn lost_commits(ctx: &RepoCtx, deep: bool) -> Result<Vec<Commit>, String> {
     Ok(out
         .lines()
         .filter_map(|line| {
-            let f: Vec<&str> = line.splitn(7, '\x1f').collect();
+            let f: Vec<&str> = line.splitn(7, '\0').collect();
             let [hash, parents, author, email, authored, time, subject] = f[..] else { return None };
             // The timeline's own commits: what they hold is on it.
             (email != EMAIL).then(|| Commit {
@@ -154,9 +154,9 @@ fn lost_commits(ctx: &RepoCtx, deep: bool) -> Result<Vec<Commit>, String> {
 /// Author time and subject of what is on a branch, for commits made from `since` on.
 fn rewritten(ctx: &RepoCtx, since: i64) -> HashSet<(String, String)> {
     let since = format!("--since={since}");
-    let args = ["log", "--format=%at%x1f%s", &since, "HEAD", "--branches", "--tags", "--remotes"];
+    let args = ["log", "--format=%at%x00%s", &since, "HEAD", "--branches", "--tags", "--remotes"];
     let out = ctx.try_run(&args).unwrap_or_default();
-    out.lines().filter_map(|l| l.split_once('\x1f')).map(|(t, s)| (t.to_string(), s.to_string())).collect()
+    out.lines().filter_map(|l| l.split_once('\0')).map(|(t, s)| (t.to_string(), s.to_string())).collect()
 }
 
 /// Put a lost stash back on the stash list. Lost commits come back as a new branch, through the

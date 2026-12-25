@@ -58,7 +58,7 @@ const NOTE = "m-0 ml-21 text-12";
     ref="el"
     :class="
       cn(
-        'grid gap-5 py-5 px-8 bg-bg [&+&]:border-t [&+&]:border-border',
+        'grid grid-cols-1 gap-5 py-5 px-8 bg-bg [&+&]:border-t [&+&]:border-border',
         row.action === 'squash' && 'pl-34',
         r.stop?.hash === row.hash && 'shadow-[inset_0.1875rem_0_0_var(--danger)]',
       )

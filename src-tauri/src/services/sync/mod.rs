@@ -310,12 +310,12 @@ pub const STASHES: Read<Vec<Stash>> = Read {
 
 /// The stash list, newest first; empty when there are no stashes.
 pub fn stash_list(ctx: &RepoCtx) -> Result<Vec<Stash>, String> {
-    let out = ctx.try_run(&["stash", "list", "--format=%H%x1f%gd%x1f%gs%x1f%ct"])
+    let out = ctx.try_run(&["stash", "list", "--format=%H%x00%gd%x00%gs%x00%ct"])
         .unwrap_or_default();
     Ok(out
         .lines()
         .filter_map(|line| {
-            let f: Vec<&str> = line.split('\x1f').collect();
+            let f: Vec<&str> = line.split('\0').collect();
             if f.len() < 4 {
                 return None;
             }

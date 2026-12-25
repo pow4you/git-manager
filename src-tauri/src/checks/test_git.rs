@@ -64,3 +64,8 @@ pub fn fast_import(dir: &Path, stream: &str) {
 pub fn json_of(body: &str) -> serde_json::Value {
     serde_json::from_str(body).unwrap_or_default()
 }
+
+/// Whether git can do it: for what is meant to stop, such as a rebase with conflicts.
+pub fn works(dir: &Path, args: &[&str]) -> bool {
+    Command::new("git").current_dir(dir).args(args).output().expect("git runs").status.success()
+}

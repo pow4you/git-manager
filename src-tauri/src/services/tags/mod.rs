@@ -160,7 +160,7 @@ pub fn create(ctx: &RepoCtx, name: &str, target: &str, message: &str) -> Result<
     if message.is_empty() {
         ctx.run(&["tag", name, &commit])?;
     } else {
-        ctx.run(&["tag", "-a", name, "-m", message, &commit])?;
+        ctx.run(&["tag", "-a", "--cleanup=whitespace", name, "-m", message, &commit])?;
     }
     let after = ctx.rev(&format!("refs/tags/{name}"));
     let change = RefChange {

@@ -3,7 +3,6 @@
 
 use serde::Serialize;
 
-use crate::core::git;
 use crate::core::repo_ctx::RepoCtx;
 
 /// At most this many commits per side are listed; [`super::Divergence`] has the full counts.
@@ -43,12 +42,12 @@ fn side(ctx: &RepoCtx, only: &str, range: &str) -> Result<Vec<SideCommit>, Strin
         only,
         "--cherry-mark",
         MAX_LISTED,
-        "--format=%m%x1f%H%x1f%an%x1f%at%x1f%s%x1e",
+        "--format=%m%x00%H%x00%an%x00%at%x00%s",
         range,
     ])?;
-    Ok(git::records(&out, '\x1e')
+    Ok(out.lines()
         .filter_map(|r| {
-            let f: Vec<&str> = r.trim_start().splitn(5, '\x1f').collect();
+            let f: Vec<&str> = r.splitn(5, '\0').collect();
             (f.len() == 5).then(|| SideCommit {
                 same: f[0] == "=",
                 hash: f[1].to_string(),

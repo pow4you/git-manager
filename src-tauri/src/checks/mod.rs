@@ -23,3 +23,5 @@ mod stacks_tests;
 mod surgery_tests;
 #[cfg(test)]
 pub mod test_git;
+#[cfg(test)]
+mod vaccine_tests;

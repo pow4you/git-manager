@@ -51,7 +51,8 @@ fn stored(ctx: &RepoCtx, host: &str, login: &str) -> Option<String> {
 /// Hand a sign-in to the helper. Git does not say whether one took it, so it is read back.
 fn store(ctx: &RepoCtx, host: &str, login: &str, secret: &str, until: Option<u64>) -> Result<(), Problem> {
     let expiry = until.map(|t| format!("password_expiry_utc={t}\n")).unwrap_or_default();
-    let input = format!("protocol=https\nhost={host}\nusername={login}\npassword={secret}\n{expiry}\n");
+    let (at, who, what) = (auth::one_line(host), auth::one_line(login), auth::one_line(secret));
+    let input = format!("protocol=https\nhost={at}\nusername={who}\npassword={what}\n{expiry}\n");
     ctx.run_with_input(&["credential", "approve"], input.as_bytes()).map_err(Problem::Other)?;
     match stored(ctx, host, login) {
         Some(s) if s == secret => Ok(()),

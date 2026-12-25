@@ -11,7 +11,6 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
-use crate::core::git;
 use crate::core::repo_ctx::RepoCtx;
 use crate::core::repo_state::current_branch;
 use crate::services::rewrite::reshape::Step;
@@ -84,12 +83,12 @@ fn own_commits(ctx: &RepoCtx, other: &str, tip: &str) -> Result<Vec<Commit>, Str
         "--topo-order",
         "--right-only",
         "--cherry-mark",
-        "--format=%m%x1f%H%x1f%P%x1f%s%x1e",
+        "--format=%m%x00%H%x00%P%x00%s",
         &format!("{other}...{tip}"),
     ])?;
-    Ok(git::records(&out, '\x1e')
+    Ok(out.lines()
         .filter_map(|r| {
-            let f: Vec<&str> = r.trim_start().splitn(4, '\x1f').collect();
+            let f: Vec<&str> = r.splitn(4, '\0').collect();
             (f.len() == 4).then(|| Commit {
                 present: f[0] == "=",
                 hash: f[1].to_string(),

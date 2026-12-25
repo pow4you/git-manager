@@ -2,6 +2,7 @@
 // recorded from a real repository. Regenerate fixture.json with the `dump_ui_fixture` test in
 // src-tauri/src/checks/fixture_tests.rs. Writes only pretend to succeed; reshape keeps a little state
 // so the operation bar and undo button can be seen.
+import { lacedAnswer, plainArgs, strangeError } from "./strange";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import fixture from "./fixture.json";
@@ -340,6 +341,8 @@ async function mockSteps(steps: { name: string; size: number }[], named = true) 
 
 /** `?media=http://localhost:8123/`: a folder with a `list.json` of names like `clip.mp4`, and `clip.old.mp4` and `clip.new.mp4` for each. */
 const media = new URLSearchParams(location.search).get("media");
+/** See strange.ts. */
+const strange = new URLSearchParams(location.search).get("strange");
 const mediaFiles = async (): Promise<string[]> => (await fetch(`${media}list.json`)).json();
 const mediaUrl = (path: string, which: string) => `${media}${path.replace(/(\.[^.]+)$/, `.${which}$1`)}`;
 const mediaStatus = (path: string) => ({ path, oldPath: null, index: ".", worktree: "M", untracked: false, conflicted: false, staged: "none", lines: { added: 0, deleted: 0, binary: true, capped: false } });
@@ -2150,7 +2153,8 @@ export function installMockIpc() {
         if (older && !latest) await new Promise((done) => setTimeout(done, 1000));
         return (latest = await look(a.repo));
       }
-      const value = await answer(cmd, args);
+      if (strange === "fail" && /^(commit|apply|create|delete|rename|switch|push|pull|sync|stash|discard|stage|reshape_apply|tag|merge|clone|reset|add)/.test(cmd)) throw strangeError();
+      const value = strange === null ? await answer(cmd, args) : lacedAnswer(await answer(cmd, plainArgs(args) as Args));
       if (cmd in SAVED) return saved(cmd, a, value);
       tell();
       return value;

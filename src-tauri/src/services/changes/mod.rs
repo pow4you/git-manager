@@ -66,8 +66,8 @@ pub fn status(ctx: &RepoCtx) -> Result<Vec<FileStatus>, String> {
     let mut records = out.split('\0').filter(|r| !r.is_empty());
     let mut files = Vec::new();
     while let Some(rec) = records.next() {
-        let (kind, rest) = rec.split_at(1);
-        let rest = rest.trim_start();
+        // The kind and one space; a name may start with a space too.
+        let Some((kind, rest)) = rec.split_once(' ') else { continue };
         let entry = match kind {
             "1" => {
                 let f: Vec<&str> = rest.splitn(8, ' ').collect();
@@ -190,8 +190,9 @@ pub fn commit_file_diff(
         ],
         Some(p) => vec!["diff", "--no-ext-diff", "--no-color", "-U3", "-M", p, hash],
     };
+    let paths: Vec<String> = paths.iter().map(|p| literal(p)).collect();
     args.push("--");
-    args.extend(paths.iter().copied());
+    args.extend(paths.iter().map(String::as_str));
     let mut raw = ctx.run_raw(&args)?;
     // A stash keeps its untracked files in a third parent, which has no parent of its own.
     if raw.is_empty() && parents.len() == 3 && crate::services::history::graph::is_stash(ctx, hash) {
@@ -206,7 +207,7 @@ pub fn commit_file_diff(
             parents[2],
             "--",
         ];
-        untracked.extend(paths.iter().copied());
+        untracked.extend(paths.iter().map(String::as_str));
         raw = ctx.run_raw(&untracked)?;
     }
     let (section, text) = match String::from_utf8(raw) {
@@ -416,6 +417,12 @@ pub fn parse_diff(out: &str) -> Section {
     section
 }
 
+/// A path for git's command line that means this one file: a file may be called `*` or `:/`, which
+/// git would take for a pattern.
+pub(crate) fn literal(path: &str) -> String {
+    format!(":(literal){path}")
+}
+
 /// `git diff` arguments for one path, staged (`cached`) or not.
 fn diff_args(cached: bool, path: &str) -> Vec<&str> {
     let mut args = vec!["diff", "--no-ext-diff", "--no-color", "-U3"];
@@ -428,7 +435,7 @@ fn diff_args(cached: bool, path: &str) -> Vec<&str> {
 
 /// Diff text for one side; `None` when the output is not valid UTF-8.
 fn diff_text(ctx: &RepoCtx, cached: bool, path: &str) -> Result<Option<String>, String> {
-    let raw = ctx.run_raw(&diff_args(cached, path))?;
+    let raw = ctx.run_raw(&diff_args(cached, &literal(path)))?;
     Ok(String::from_utf8(raw).ok())
 }
 
@@ -668,7 +675,7 @@ pub fn apply_lines(
     // New files need an index entry before parts of them can be staged.
     let intent_to_add = untracked && !reverse;
     if intent_to_add {
-        ctx.run(&["add", "-N", "--", path])?;
+        ctx.run(&["add", "-N", "--", &literal(path)])?;
     }
     let result = (|| {
         let text = diff_text(ctx, reverse, path)?
@@ -703,7 +710,7 @@ pub fn apply_lines(
         ctx.run_with_input(&args, patch.as_bytes()).map(|_| ())
     })();
     if result.is_err() && intent_to_add {
-        let _ = ctx.run(&["reset", "-q", "--", path]);
+        let _ = ctx.run(&["reset", "-q", "--", &literal(path)]);
     }
     result
 }
@@ -715,20 +722,21 @@ pub fn stage_files(ctx: &RepoCtx, paths: &[String]) -> Result<(), String> {
     if paths.is_empty() {
         return Ok(());
     }
+    let all: Vec<String> = paths.iter().map(|p| literal(p)).collect();
     let mut ls = vec!["ls-files", "-z", "--"];
-    ls.extend(paths.iter().map(String::as_str));
+    ls.extend(all.iter().map(String::as_str));
     let listed = ctx.run(&ls)?;
     let in_index: std::collections::HashSet<&str> = listed.split('\0').filter(|p| !p.is_empty()).collect();
-    let paths: Vec<&str> = paths
+    let paths: Vec<String> = paths
         .iter()
-        .map(String::as_str)
-        .filter(|p| in_index.contains(p) || ctx.path().join(p).symlink_metadata().is_ok())
+        .filter(|p| in_index.contains(p.as_str()) || ctx.path().join(p).symlink_metadata().is_ok())
+        .map(|p| literal(p))
         .collect();
     if paths.is_empty() {
         return Ok(());
     }
     let mut args = vec!["add", "-A", "--"];
-    args.extend(paths);
+    args.extend(paths.iter().map(String::as_str));
     ctx.run(&args).map(|_| ())
 }
 
@@ -738,6 +746,7 @@ pub fn unstage_files(ctx: &RepoCtx, paths: &[String]) -> Result<(), String> {
     if paths.is_empty() {
         return Ok(());
     }
+    let paths: Vec<String> = paths.iter().map(|p| literal(p)).collect();
     let mut args = vec!["reset", "-q", "--"];
     args.extend(paths.iter().map(String::as_str));
     ctx.run(&args).map(|_| ())
@@ -750,7 +759,7 @@ pub fn commit(ctx: &RepoCtx, message: &str) -> Result<String, String> {
         return Err("Write a commit message first".into());
     }
     ctx.run_with_input(
-        &["commit", "--cleanup=strip", "-F", "-"],
+        &["commit", "--cleanup=whitespace", "-F", "-"],
         message.as_bytes(),
     )?;
     ctx.run(&["rev-parse", "HEAD"]).map(|h| h.trim().to_string())

@@ -313,23 +313,20 @@ pub fn load_plan(ctx: &RepoCtx, from: Option<&str>, earlier: usize) -> Result<Pl
         &[
             "log",
             "--reverse",
-            "--format=%H%x1f%an%x1f%at%x1f%B%x1e",
+            "--format=%H%x00%an%x00%at%x00%B%x00",
             &range,
         ],
     )?;
-    let commits: Vec<PlanCommit> = git::records(&out, '\x1e')
-        .filter_map(|rec| {
-            let f: Vec<&str> = rec.splitn(4, '\x1f').collect();
-            (f.len() == 4).then(|| {
-                let message = f[3].trim_end().to_string();
-                PlanCommit {
-                    hash: f[0].to_string(),
-                    subject: message.lines().next().unwrap_or("").to_string(),
-                    message,
-                    author: f[1].to_string(),
-                    time: f[2].parse().unwrap_or(0),
-                }
-            })
+    let commits: Vec<PlanCommit> = git::records::<4>(&out)
+        .map(|f| {
+            let message = f[3].trim_end().to_string();
+            PlanCommit {
+                hash: f[0].to_string(),
+                subject: message.lines().next().unwrap_or("").to_string(),
+                message,
+                author: f[1].to_string(),
+                time: f[2].parse().unwrap_or(0),
+            }
         })
         .collect();
     let base_subject = ctx.run(&["log", "-1", "--format=%s", &base])?
@@ -352,17 +349,15 @@ pub fn load_plan(ctx: &RepoCtx, from: Option<&str>, earlier: usize) -> Result<Pl
     })
 }
 
-/// A path for a shell command in `GIT_SEQUENCE_EDITOR`, with forward slashes, in single
-/// quotes; refuses paths that contain a quote.
+/// A path as one word for the shell git runs `GIT_SEQUENCE_EDITOR` and `exec` lines with: in single
+/// quotes, where nothing but a single quote means anything. A todo line cannot hold a line break.
 fn quote(path: &Path) -> Result<String, String> {
-    let s = path.to_string_lossy().replace('\\', "/");
-    if s.contains('\'') {
-        return Err(
-            "Reshape does not support a quote character in the repository path."
-                .into(),
-        );
+    let s = path.to_string_lossy();
+    if s.contains(['\n', '\r']) {
+        return Err("Reshape does not work in a folder with a line break in its name.".into());
     }
-    Ok(format!("'{s}'"))
+    let s = if cfg!(windows) { s.replace('\\', "/") } else { s.into_owned() };
+    Ok(format!("'{}'", s.replace('\'', r"'\''")))
 }
 
 /// Turn the steps into a rebase todo; message files are written into `dir`.
@@ -377,7 +372,7 @@ pub fn build_todo(steps: &[Step], dir: &Path) -> Result<String, String> {
             let path = dir.join(format!("msg-{files}.txt"));
             fs::write(&path, m).map_err(|e| e.to_string())?;
             lines.push(format!(
-                "exec git commit --amend --allow-empty --quiet --cleanup=strip -F {}",
+                "exec git commit --amend --allow-empty --quiet --cleanup=whitespace -F {}",
                 quote(&path)?
             ));
         }
@@ -656,6 +651,7 @@ pub fn state(ctx: &RepoCtx) -> Result<OperationState, String> {
 pub fn continue_op(ctx: &RepoCtx) -> Result<OperationState, String> {
     let _lane = ctx.write_lane();
     let kind = kind_in_progress(ctx)?;
+    let (message, noted) = own_message(&fs::read_to_string(git_path(ctx, "MERGE_MSG")?).unwrap_or_default());
     let args: &[&str] = match kind {
         "rebase" => {
             if let Some(p) = load_pending(ctx).filter(|p| p.split.is_some()) {
@@ -667,11 +663,13 @@ pub fn continue_op(ctx: &RepoCtx) -> Result<OperationState, String> {
                     ));
                 }
             }
-            &["rebase", "--continue"]
+            if noted { &["rebase", "--continue"] } else { &["-c", STRIP, "rebase", "--continue"] }
         }
-        "merge" => &["commit", "--no-edit"],
-        "cherry-pick" => &["cherry-pick", "--continue"],
-        "revert" => &["revert", "--continue"],
+        "merge" => AS_IT_IS,
+        // Git would take the lines with `#` out, and stop when nothing is left.
+        "cherry-pick" if message.lines().any(|l| l.starts_with('#')) => AS_IT_IS,
+        "cherry-pick" => &["-c", STRIP, "cherry-pick", "--continue"],
+        "revert" => &["-c", STRIP, "revert", "--continue"],
         _ => return state(ctx),
     };
     if !conflicted(ctx).is_empty() {
@@ -681,8 +679,24 @@ pub fn continue_op(ctx: &RepoCtx) -> Result<OperationState, String> {
         p.split = None;
         save_pending(ctx, &p)?;
     }
-    let result = ctx.run_env(args, &[("GIT_EDITOR", "true")]);
+    let env = [("GIT_EDITOR", "true")];
+    let result = if args == AS_IT_IS { ctx.run_with_input_env(args, message.as_bytes(), &env) } else { ctx.run_env(args, &env) };
     finish_step(ctx, result)
+}
+
+/// Commits with the message from stdin, every line of it.
+const AS_IT_IS: &[&str] = &["commit", "--cleanup=whitespace", "-F", "-"];
+/// For what was started by another program: its notes are comments in the message.
+const STRIP: &str = "commit.cleanup=strip";
+
+/// The message git keeps for a stopped operation without its notes about conflicts, and whether
+/// those are under a scissors line, as in everything started here.
+fn own_message(kept: &str) -> (String, bool) {
+    const SCISSORS: &str = "# ------------------------ >8 ------------------------";
+    let lines: Vec<&str> = kept.lines().collect();
+    let cut = lines.iter().position(|l| *l == SCISSORS);
+    let end = cut.or_else(|| lines.iter().rposition(|l| *l == "# Conflicts:")).unwrap_or(lines.len());
+    (lines[..end].join("\n"), cut.is_some())
 }
 
 /// Before aborting a rebase: untracked files that the branch's original tip has (a split commit's

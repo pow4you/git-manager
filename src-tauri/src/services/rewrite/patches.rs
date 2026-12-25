@@ -171,13 +171,13 @@ fn identities(ctx: &RepoCtx, hashes: &[&str]) -> Result<HashMap<String, Identity
         return Ok(HashMap::new());
     }
     let out = ctx.run_with_input(
-        &["log", "--no-walk", "--stdin", "--format=%H%x1f%ae %at%x1f%s"],
+        &["log", "--no-walk", "--stdin", "--format=%H%x00%ae %at%x00%s"],
         (hashes.join("\n") + "\n").as_bytes(),
     )?;
     Ok(out
         .lines()
         .filter_map(|l| {
-            let mut f = l.splitn(3, '\x1f').map(str::to_string);
+            let mut f = l.splitn(3, '\0').map(str::to_string);
             Some((f.next()?, Identity { author: f.next()?, subject: f.next()? }))
         })
         .collect())

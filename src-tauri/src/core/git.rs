@@ -381,11 +381,20 @@ pub fn short_sha(hash: &str) -> &str {
     &hash[..hash.len().min(7)]
 }
 
-/// Split git output on a record separator, dropping empty records.
-pub fn records(out: &str, sep: char) -> impl Iterator<Item = &str> {
-    out.split(sep)
-        .map(|r| r.trim_start_matches('\n'))
-        .filter(|r| !r.trim().is_empty())
+/// The commits of a `git log` whose format is `N` fields that each end with `%x00`. NUL is the one
+/// character that no message and no name can hold, so what is in them cannot pass for a field or a
+/// commit of its own.
+pub fn records<const N: usize>(out: &str) -> impl Iterator<Item = [&str; N]> {
+    let mut fields = out.split('\0');
+    std::iter::from_fn(move || {
+        let mut rec = [""; N];
+        for f in &mut rec {
+            *f = fields.next()?;
+        }
+        // Git ends each commit with a newline, which lands before the next one.
+        rec[0] = rec[0].trim_start_matches('\n');
+        (!rec[0].is_empty()).then_some(rec)
+    })
 }
 
 /// The error of a command stopped through the `cancel` flag of [`run_progress_cancel`].
@@ -543,6 +552,10 @@ impl GitCli {
                 "rerere.enabled=true",
                 "-c",
                 "rerere.autoUpdate=false",
+                // A line that starts with `#` is part of a message ("#12 is fixed"), not a comment;
+                // git's own notes about conflicts go under a scissors line instead.
+                "-c",
+                "commit.cleanup=scissors",
             ])
             .args(args)
             // Never block on a terminal prompt; credential helpers with a GUI still work.

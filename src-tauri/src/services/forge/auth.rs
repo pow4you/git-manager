@@ -45,8 +45,15 @@ pub fn login_of(ctx: &RepoCtx, host: &Host) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+/// A value for git's credential protocol, which has one on each line: up to the first control
+/// character, so that a line break in it cannot add a line, such as another host.
+pub(crate) fn one_line(value: &str) -> &str {
+    value.split(char::is_control).next().unwrap_or_default()
+}
+
 /// The `git credential` request for a login on a host; no login lets GCM pick or ask.
 pub(crate) fn request(host: &str, login: &str) -> String {
+    let (host, login) = (one_line(host), one_line(login));
     let mut r = format!("protocol=https\nhost={host}\n");
     if !login.is_empty() {
         r.push_str(&format!("username={login}\n"));
@@ -100,8 +107,10 @@ pub(crate) fn approve(ctx: &RepoCtx, host: &Host, login: &str, token: &str) {
         return;
     }
     let input = format!(
-        "protocol=https\nhost={}\nusername={login}\npassword={token}\n\n",
-        host.name
+        "protocol=https\nhost={}\nusername={}\npassword={}\n\n",
+        one_line(&host.name),
+        one_line(login),
+        one_line(token)
     );
     if ctx.run_with_input(&["credential", "approve"], input.as_bytes()).is_ok() {
         known.approved.lock().unwrap().insert(k);
