@@ -44,6 +44,8 @@ const LANGS: Record<string, () => Promise<unknown>> = {
   hcl: () => import("shiki/langs/hcl.mjs"),
   proto: () => import("shiki/langs/proto.mjs"),
   bat: () => import("shiki/langs/bat.mjs"),
+  julia: () => import("shiki/langs/julia.mjs"),
+  r: () => import("shiki/langs/r.mjs"),
 };
 
 const EXTENSIONS: Record<string, string> = {
@@ -121,6 +123,9 @@ const EXTENSIONS: Record<string, string> = {
   zshrc: "shellscript",
   env: "shellscript",
   markdown: "markdown",
+  ipynb: "json",
+  jl: "julia",
+  r: "r",
 };
 
 /** Files known by their whole name. */
@@ -129,6 +134,23 @@ const NAMES: Record<string, string> = { "cargo.lock": "toml", "poetry.lock": "to
 export function languageFor(path: string): string | null {
   const name = path.split("/").pop()?.toLowerCase() ?? "";
   return NAMES[name] ?? EXTENSIONS[name.split(".").pop() ?? ""] ?? null;
+}
+
+/** What people write for a language that is neither its name here nor an ending. */
+const SPOKEN: Record<string, string> = { "c++": "cpp", "c#": "csharp", shell: "shellscript", golang: "go", python3: "python", ipython: "python", ipython3: "python" };
+
+/** The language someone named, as after the ``` of a code block or in a notebook. */
+export function languageNamed(name: string): string | null {
+  const said = name.toLowerCase();
+  if (Object.keys(LANGS).includes(said)) return said;
+  return new Map(Object.entries({ ...EXTENSIONS, ...SPOKEN })).get(said) ?? null;
+}
+
+/** What a language is called: "C#" for `csharp`. */
+export async function languageLabel(lang: string): Promise<string> {
+  // A grammar comes with the ones it needs, itself last.
+  const { default: grammars } = (await LANGS[lang]()) as { default: { displayName?: string }[] };
+  return grammars[grammars.length - 1]?.displayName ?? lang;
 }
 
 let highlighter: Promise<HighlighterCore> | null = null;

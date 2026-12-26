@@ -1,6 +1,6 @@
 // What a file is shown as when lines say little: a picture, a sound, a video, a PDF, or a document.
 export type MediaKind = "image" | "audio" | "video" | "pdf" | "document";
-export type DocumentKind = "markdown" | "word" | "sheet";
+export type DocumentKind = "markdown" | "notebook" | "word" | "sheet";
 
 const TYPES: Record<string, [MediaKind, string]> = {
   png: ["image", "image/png"],
@@ -31,6 +31,7 @@ const TYPES: Record<string, [MediaKind, string]> = {
   pdf: ["pdf", "application/pdf"],
   md: ["document", "text/markdown"],
   markdown: ["document", "text/markdown"],
+  ipynb: ["document", "application/x-ipynb+json"],
   docx: ["document", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
   xlsx: ["document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
 };
@@ -40,9 +41,9 @@ const ending = (path: string) => /\.([^./\\]+)$/.exec(path)?.[1].toLowerCase() ?
 export const mediaKind = (path: string): MediaKind | null => TYPES[ending(path)]?.[0] ?? null;
 export const mimeType = (path: string): string => TYPES[ending(path)]?.[1] ?? "application/octet-stream";
 /** Files git also has lines for: those show first, the preview is a button. */
-export const hasLines = (path: string): boolean => ["svg", "md", "markdown"].includes(ending(path));
+export const hasLines = (path: string): boolean => ["svg", "md", "markdown", "ipynb"].includes(ending(path));
 
 export function documentKind(path: string): DocumentKind {
   const end = ending(path);
-  return end === "docx" ? "word" : end === "xlsx" ? "sheet" : "markdown";
+  return end === "docx" ? "word" : end === "xlsx" ? "sheet" : end === "ipynb" ? "notebook" : "markdown";
 }

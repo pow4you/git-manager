@@ -8,8 +8,8 @@ describe("what a file is shown as", () => {
     expect(mimeType("logo.svg")).toBe("image/svg+xml");
   });
   it("keeps the lines of files that are text", () => {
-    expect(["a.svg", "a.md", "a.png", "a.docx"].map(hasLines)).toEqual([true, true, false, false]);
-    expect(["a.md", "a.docx", "a.xlsx"].map(documentKind)).toEqual(["markdown", "word", "sheet"]);
+    expect(["a.svg", "a.md", "a.ipynb", "a.png", "a.docx"].map(hasLines)).toEqual([true, true, true, false, false]);
+    expect(["a.md", "a.ipynb", "a.docx", "a.xlsx"].map(documentKind)).toEqual(["markdown", "notebook", "word", "sheet"]);
   });
 });
 
