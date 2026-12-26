@@ -83,7 +83,13 @@
     "hostsHint": "github.com and gitlab.com already work.",
     "hostName": "git.example.org",
     "addHost": "Add",
-    "removeHost": "Remove {host}"
+    "removeHost": "Remove {host}",
+    "support": "Support Git Manager",
+    "supportHint": "Tell others what you made your work with. Thank you!",
+    "supportRequests": "Mention it in pull requests and releases",
+    "supportRequestsHint": "Adds a last line with the logo and a link. You can delete it before you send.",
+    "supportCommits": "Mention it in commits",
+    "supportCommitsHint": "Adds a last line to new commits. It stays in the history, and your whole team sees it."
   },
   "branches": {
     "for": "Only for {repo}.",

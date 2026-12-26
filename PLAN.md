@@ -1,5 +1,7 @@
 # Git manager: plan
 
+Status (2026-12-26): 1.0.0 is out since 2026-12-25, with M52, M56 and M57, built by the release workflow for Windows, macOS and Linux. Next are M53 to M55 and M58; what the entry below lists as open for a screen reader, stacks and GitLab still is.
+
 Status (2026-12-25): 1.0.0, the Christmas release, is ready on `feat/visual-fixes` and not merged or published yet. M52, M56 and M57 are built and in it, with the search field in the toolbar, the new logo, text that no longer runs out of its box in small windows or with large text, and previews and diffs for pictures, sounds, videos, PDFs and documents (all drawn by packages: pixelmatch, wavesurfer.js, pdf.js, docx-preview, read-excel-file, markdown-it; PowerPoint is left out, there is no maintained package). Tried in the desktop app on macOS, on a throwaway repository: stack checks, syncing a stack, bisect and undo (M51). Still open: a trial run of the release workflow, a check with a screen reader (M52), and stacks and a signed-in GitLab account on the real services. The release notes are in `docs/releases/1.0.0.md`. M53 to M55 come after it.
 
 Status (2026-12-23): M39 to M50 are done and merged into main; M51 (stacks) is done and merged too (version 0.0.51). M39's testing sheet has been gone through. M52 is next. **1.0.0 is the Christmas release, planned for 2026-12-25**: M52, the push and pull part of M56, trying the features listed here, a trial run of the release workflow, and the README. M53 to M55 come after it. Newer than that sheet, and not noted as tried in the desktop app: hiding branches and Only this branch (M43), large diffs (M44), files dropped on the release dialogs and a signed-in GitLab account (M45), Commit later with the system's scheduler (M46), "Run a command here" (M47), and stacks, stack checks and bisect (M51), which have not been on a real GitHub or GitLab either. The release workflow (M45) has not run yet; it starts with the next version tag.
@@ -113,8 +115,9 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M53 | Models, smallest first | proposed | M47 |
 | M54 | Pipeline builder (nodes) | proposed | M45, M47 |
 | M55 | The missing browser logins | planned, after 1.0.0 | |
-| M56 | Progress you can trust | built, not merged yet | |
-| M57 | One short menu per thing, toolbar menus, pull before switching | built, not merged yet | |
+| M56 | Progress you can trust | done | |
+| M57 | One short menu per thing, toolbar menus, pull before switching | done | |
+| M58 | Support switch and sharing | the switches are built on `feat/support-line`; sharing is planned | |
 
 Why this order:
 - Phase 1 makes the app usable every day without WebStorm's git window: seeing changes in full, acting on commits, staying in sync. Phase 2 adds what you need once per repository. Phase 3 speeds up work the app can already do.
@@ -1339,6 +1342,23 @@ Rules:
 - Quick single commands (checkout, stage, commit, rename, tag) and single forge requests show only the button's busy state.
 
 ### Later ideas (not scheduled)
+
+### M58: support switch and sharing
+
+Added 2026-12-26. For people who want to tell others about the app; nothing happens unless they ask for it.
+
+1. **Support Git Manager** in Settings, with two switches, both off by default:
+   - *Mention it in pull requests and releases*: a line at the end of the text, with the logo and a link, "Created in Git Manager". Merge requests on GitLab too.
+   - *Mention it in commits*: a last line such as `Created-in: Git Manager (link)`, a trailer like `Co-Authored-By`. Commits cannot show pictures. A switch of its own, because a commit's text stays in the history and everyone on the team sees it.
+2. **Share Git Manager** in Settings and the action menu: LinkedIn, Bluesky, Mastodon, Reddit and Copy text. It opens the site in the browser with what the site accepts filled in; the person posts there. LinkedIn takes only the link, so the text is copied for pasting. Mastodon asks for the person's server.
+
+Rules:
+- The line can be seen and taken out before anything is sent: in the text box of a request or release, under the message of a commit (so that it does not mix with drafts and suggestions), as a checkbox in the review sheet.
+- Only commits written new in the app get it. Reshape, moving, rebasing and other rewrites never add it, and never to someone else's commit.
+- Never twice in one text.
+- No sign-in for sharing, no counting, no reminders to turn it on.
+
+Decided while building the switches (2026-12-26): commit plans and scheduled commits get the line too, since both show it first; the logo comes from the `v1.0.0` tag, whose address never changes. Editing a release that exists adds nothing.
 
 ### Later ideas (not scheduled)
 

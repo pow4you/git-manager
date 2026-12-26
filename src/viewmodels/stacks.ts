@@ -5,6 +5,8 @@
 import { defineStore } from "pinia";
 import { watch } from "vue";
 import type { StackOutcome } from "@/gateway/stacks";
+import { useSettingsStore } from "@/stores/settings";
+import { withRequestLine } from "@/support";
 import { stacksApi } from "@/gateway/stacks";
 import { newest } from "@/newest";
 import { useNoticesStore } from "@/stores/notices";
@@ -77,7 +79,12 @@ export const useStacksVM = defineStore("stacksVM", () => {
 
   const commits = (branch: string) => stacksApi.stackCommits(path(), branch, keep());
   const previewSync = (branch: string) => useWorkVM().during("stackLook", () => stacksApi.syncStackPreview(path(), branch, keep()));
-  const requests = (branch: string) => stacksApi.stackRequests(path(), branch, keep());
+  /** A new request's text mentions Git Manager when Settings says so. */
+  async function requests(branch: string) {
+    const found = await stacksApi.stackRequests(path(), branch, keep());
+    if (!useSettingsStore().values.supportRequests) return found;
+    return { ...found, requests: found.requests.map((r) => (r.number ? r : { ...r, body: withRequestLine(r.body) })) };
+  }
 
   /** Says what was done, and what did not work after it; `after` runs before the reload. */
   async function finish(outcome: StackOutcome, after: () => void) {

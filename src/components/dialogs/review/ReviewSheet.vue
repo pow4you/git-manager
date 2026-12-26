@@ -25,9 +25,11 @@ import PlanColumn from "./PlanColumn.vue";
 import ReviewCheck from "./ReviewCheck.vue";
 import ReviewLane from "./ReviewLane.vue";
 import { OUT, provideReview } from "./review";
+import { useChangesVM } from "@/viewmodels/changes";
 
 const props = defineProps<{ request: DialogRequest<"review"> }>();
 const r = provideReview(props.request);
+const support = useChangesVM().support;
 
 const intro = computed(() =>
   [
@@ -73,6 +75,10 @@ const note = computed(() => {
     <OptionsRow v-if="r.stagger" :problem="r.staggerError">
       <SpreadFields v-model="r.win" :disabled="r.busy" />
       <span class="text-12" :class="r.staggerError ? 'text-danger' : 'text-muted'">{{ r.staggerError ?? r.staggerSummary }}</span>
+    </OptionsRow>
+    <OptionsRow v-if="support.can">
+      <ReviewCheck v-model="support.adding" :disabled="r.busy">{{ t("changes.support.add") }}</ReviewCheck>
+      <span class="text-12 text-muted">{{ support.line }}</span>
     </OptionsRow>
     <DialogError :error="r.error" />
     <DialogFooter>

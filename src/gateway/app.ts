@@ -93,6 +93,10 @@ export interface Settings {
   askAtStartup: boolean;
   /** Which releases the update check offers: pre-releases too, full ones only, or "" for the build's default. */
   releaseChannel: "" | "pre" | "stable";
+  /** Mention Git Manager in new requests and releases. */
+  supportRequests: boolean;
+  /** The same in new commits. */
+  supportCommits: boolean;
   /** The whole window's zoom, 1 for 100 %. */
   zoom: number;
 }

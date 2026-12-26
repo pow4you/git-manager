@@ -15,6 +15,9 @@ export const useChangesStore = defineStore("changes", () => {
   /** The last suggestion, to tell untouched fields from edited ones. */
   const suggestion = ref<Suggestion | null>(null);
 
+  /** The line that mentions Git Manager was taken out of the commit being written. */
+  const noSupport = ref(false);
+
   const selectedPath = ref<string | null>(null);
   const selectedFile = computed(() => repo.files.find((f) => f.path === selectedPath.value) ?? null);
   /** Staging, a suggestion or a commit is running. */
@@ -43,6 +46,7 @@ export const useChangesStore = defineStore("changes", () => {
     summary,
     description,
     suggestion,
+    noSupport,
     selectedPath,
     selectedFile,
     busy,

@@ -559,6 +559,8 @@ export function installMockIpc() {
     checkUpdates: true,
     askAtStartup: true,
     releaseChannel: "" as Settings["releaseChannel"],
+    supportRequests: false,
+    supportCommits: false,
     zoom: 1,
   };
   // A rough copy of the backend's naming rule (branching.rs), enough for the mock.
