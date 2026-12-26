@@ -23,6 +23,11 @@
     "later": "Later",
     "laterTitle": "Commit what is staged now at a later time"
   },
+  "support": {
+    "title": "Goes at the end of the message (Settings, General):\n{line}",
+    "leaveOut": "Leave this line out of this commit",
+    "add": "Mention Git Manager in the commits"
+  },
   "or": "or",
   "split": {
     "all": "Split all changes into commits",

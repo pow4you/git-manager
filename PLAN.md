@@ -117,7 +117,7 @@ GitHub Desktop has the right feel (calm, few controls, plain-language actions) b
 | M55 | The missing browser logins | planned, after 1.0.0 | |
 | M56 | Progress you can trust | done | |
 | M57 | One short menu per thing, toolbar menus, pull before switching | done | |
-| M58 | Support switch and sharing | planned, after 1.0.0 | |
+| M58 | Support switch and sharing | the switches are built on `feat/support-line`; sharing is planned | |
 
 Why this order:
 - Phase 1 makes the app usable every day without WebStorm's git window: seeing changes in full, acting on commits, staying in sync. Phase 2 adds what you need once per repository. Phase 3 speeds up work the app can already do.
@@ -1348,17 +1348,17 @@ Rules:
 Added 2026-12-26. For people who want to tell others about the app; nothing happens unless they ask for it.
 
 1. **Support Git Manager** in Settings, with two switches, both off by default:
-   - *Mention it in pull requests and releases*: a line at the end of the text, with the logo and a link, "Made with Git Manager". Merge requests on GitLab too.
-   - *Mention it in commits*: a last line such as `Made-with: Git Manager (link)`, a trailer like `Co-Authored-By`. Commits cannot show pictures. A switch of its own, because a commit's text stays in the history and everyone on the team sees it.
+   - *Mention it in pull requests and releases*: a line at the end of the text, with the logo and a link, "Created in Git Manager". Merge requests on GitLab too.
+   - *Mention it in commits*: a last line such as `Created-in: Git Manager (link)`, a trailer like `Co-Authored-By`. Commits cannot show pictures. A switch of its own, because a commit's text stays in the history and everyone on the team sees it.
 2. **Share Git Manager** in Settings and the action menu: LinkedIn, Bluesky, Mastodon, Reddit and Copy text. It opens the site in the browser with what the site accepts filled in; the person posts there. LinkedIn takes only the link, so the text is copied for pasting. Mastodon asks for the person's server.
 
 Rules:
-- The line stands in the text box before anything is sent, and can be deleted there.
+- The line can be seen and taken out before anything is sent: in the text box of a request or release, under the message of a commit (so that it does not mix with drafts and suggestions), as a checkbox in the review sheet.
 - Only commits written new in the app get it. Reshape, moving, rebasing and other rewrites never add it, and never to someone else's commit.
 - Never twice in one text.
 - No sign-in for sharing, no counting, no reminders to turn it on.
 
-Open: commits made without a text box, such as commit plans and scheduled ones; where the logo for pull requests is kept so that its address never changes.
+Decided while building the switches (2026-12-26): commit plans and scheduled commits get the line too, since both show it first; the logo comes from the `v1.0.0` tag, whose address never changes. Editing a release that exists adds nothing.
 
 ### Later ideas (not scheduled)
 

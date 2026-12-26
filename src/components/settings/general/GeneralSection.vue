@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Box: General: staying in sync (background fetch, reloading on focus), what the history shows, when
-// branches count as old and how long deleted ones are kept, and which servers run what.
+// branches count as old and how long deleted ones are kept, which servers run what,
+// and mentioning Git Manager in what people send.
 import { t } from "@/i18n";
 import { useAppVM } from "@/viewmodels/app";
 import DraftInput from "../fields/DraftInput.vue";
@@ -53,5 +54,19 @@ const form = settings.form;
       </SettingRow>
     </SettingsGroup>
     <ForgeHosts />
+    <SettingsGroup :title="t('settings.general.support')" :hint="t('settings.general.supportHint')">
+      <SwitchRow
+        :model-value="settings.values.supportRequests"
+        :label="t('settings.general.supportRequests')"
+        :hint="t('settings.general.supportRequestsHint')"
+        @update:model-value="form.update({ supportRequests: $event })"
+      />
+      <SwitchRow
+        :model-value="settings.values.supportCommits"
+        :label="t('settings.general.supportCommits')"
+        :hint="t('settings.general.supportCommitsHint')"
+        @update:model-value="form.update({ supportCommits: $event })"
+      />
+    </SettingsGroup>
   </section>
 </template>

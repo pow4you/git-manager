@@ -34,6 +34,8 @@ export const useSettingsStore = defineStore("settings", () => {
     checkUpdates: true,
     askAtStartup: true,
     releaseChannel: "",
+    supportRequests: false,
+    supportCommits: false,
     sounds: true,
     zoom: readStored(ZOOM_KEY, 1, zoomCodec),
   });

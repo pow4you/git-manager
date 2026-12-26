@@ -3,7 +3,6 @@ import type { Block, BlockLine, CommitPlan, LaneChoice, PlannedCommit, ReviewedP
 import { freeName } from "@/branchNames";
 import { startDrag, type DropDetail } from "@/drag";
 import { t } from "@/i18n";
-import { messageText } from "@/message";
 import { newest } from "@/newest";
 import { defaultWindow, segments, spread } from "@/spread";
 import type { DialogRequest } from "@/stores/dialogs";
@@ -608,7 +607,7 @@ function create(request: DialogRequest<"review">) {
     const commits = filled.value.map((g): PlannedCommit => {
       const time = timeOf(g);
       return {
-        message: messageText(g),
+        message: useChangesVM().finalMessage(g),
         units: idsOf(g),
         lane: index.get(g.lane) ?? 0,
         ...(time ? { time, offset: offsetAt(time) } : {}),

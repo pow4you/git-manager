@@ -12,6 +12,7 @@ import CommitButton from "./CommitButton.vue";
 import SuggestButton from "./SuggestButton.vue";
 import SuggestSplitButton from "./SuggestSplitButton.vue";
 import SummaryInput from "./SummaryInput.vue";
+import SupportLine from "./SupportLine.vue";
 import { useChangesVM } from "@/viewmodels/changes";
 
 const changes = useChangesVM();
@@ -43,6 +44,7 @@ const RULE = "flex-1 border-t border-[color-mix(in_srgb,var(--text-muted)_55%,tr
       rows="4"
       :disabled="changes.busy"
     />
+    <SupportLine />
     <div class="commit-row flex gap-5">
       <CommitButton class="flex-1 min-w-0" />
       <Button

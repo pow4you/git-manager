@@ -156,6 +156,12 @@ pub struct Settings {
     /// who never picked.
     #[serde(default)]
     pub release_channel: String,
+    /// Mention Git Manager at the end of new pull requests and releases. Off until someone wants it.
+    #[serde(default)]
+    pub support_requests: bool,
+    /// The same in new commits, as a trailer.
+    #[serde(default)]
+    pub support_commits: bool,
     /// The whole window's zoom, 1.0 for 100 % (Ctrl+= and Ctrl+-, like a browser's page zoom).
     #[serde(default = "default_zoom")]
     pub zoom: f64,
@@ -194,6 +200,8 @@ impl Default for Settings {
             check_updates: true,
             ask_at_startup: true,
             release_channel: String::new(),
+            support_requests: false,
+            support_commits: false,
             zoom: default_zoom(),
         }
     }
@@ -402,6 +410,12 @@ mod tests {
             assert_eq!(clean_hosts(&rules(kind)).unwrap(), BTreeMap::from([("git.example.org".into(), kind.into())]));
         }
         assert!(clean_hosts(&rules("svn")).is_err());
+    }
+
+    #[test]
+    fn mentioning_the_app_starts_off() {
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!s.support_requests && !s.support_commits);
     }
 
     #[test]

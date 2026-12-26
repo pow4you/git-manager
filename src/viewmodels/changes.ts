@@ -25,7 +25,9 @@ import { useFileTreeStore } from "@/stores/fileTree";
 import { useNoticesStore } from "@/stores/notices";
 import { useRepoStore } from "@/stores/repo";
 import { useReposStore } from "@/stores/repos";
+import { useSettingsStore } from "@/stores/settings";
 import { useUiStore } from "@/stores/ui";
+import { COMMIT_LINE, withCommitLine } from "@/support";
 import { askingToDownload } from "./downloads";
 import { useRewriteVM } from "./rewrite";
 import { useSyncVM } from "./sync";
@@ -104,7 +106,19 @@ export const useChangesVM = defineStore("changesVM", () => {
     changes.summary = "";
     changes.description = "";
     changes.suggestion = null;
+    changes.noSupport = false;
   }
+
+  /** The line that mentions Git Manager: in new commits only, never in what a rebase or a split
+   * makes of commits that exist. */
+  const canSupport = computed(() => useSettingsStore().values.supportCommits && !repo.opBlocked && !repo.op?.split);
+  const support = reactive({
+    line: COMMIT_LINE,
+    can: canSupport,
+    adding: computed({ get: () => canSupport.value && !changes.noSupport, set: (yes: boolean) => (changes.noSupport = !yes) }),
+  });
+  /** A commit's message as it is written. */
+  const finalMessage = (c: { summary: string; description: string }) => (support.adding ? withCommitLine(messageText(c)) : messageText(c));
 
   // While splitting a commit, each part starts from the original message.
   watch(
@@ -331,7 +345,7 @@ export const useChangesVM = defineStore("changesVM", () => {
       const { branch, kind, start, parent } = plan.lanes[i];
       return { branch, kind, start, parent };
     });
-    return { commits: [{ message: messageText(c), units: c.units, lane: lanes.length - 1 }], lanes, mergeBack: false };
+    return { commits: [{ message: finalMessage(c), units: c.units, lane: lanes.length - 1 }], lanes, mergeBack: false };
   }
 
   /** One commit from what is staged: where the plan puts it, or on the checked-out branch with
@@ -455,6 +469,8 @@ export const useChangesVM = defineStore("changesVM", () => {
     summaryFree,
     descriptionFree,
     clearMessage,
+    support,
+    finalMessage,
     selectedPath,
     selectedFile,
     busy,

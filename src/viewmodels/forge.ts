@@ -51,6 +51,7 @@ import { useRewriteVM } from "./rewrite";
 import { formatSize } from "@/cloneOptions";
 import type { Step } from "@/progress";
 import { useWorkVM } from "./work";
+import { withRequestLine } from "@/support";
 
 /** While a check runs, ask again after 20 s, doubling up to 2 minutes. */
 const POLL_FIRST = 20_000;
@@ -272,9 +273,13 @@ export const useForgeVM = defineStore("forgeVM", () => {
     void useRewriteVM().run((r) => forgeApi.checkOutForkRequest(r, pr.number), t("forge.checkingOut", { branch: forkBranch(pr) }));
   }
 
+  /** What a new request or release says, with the mention of Git Manager when Settings has it on. */
+  const supported = (text: string) => (settings.values.supportRequests ? withRequestLine(text) : text);
+
   /** The title and description Create pull request starts with, from the commits. */
-  function prDraft(branch: string, base: string): Promise<PrDraft> {
-    return forgeApi.prDraft(path(), branch, base);
+  async function prDraft(branch: string, base: string): Promise<PrDraft> {
+    const draft = await forgeApi.prDraft(path(), branch, base);
+    return { ...draft, body: supported(draft.body) };
   }
 
   /** Pushes a branch to its remote (before opening a request for it). */
@@ -403,8 +408,9 @@ export const useForgeVM = defineStore("forgeVM", () => {
   }
 
   /** What New release suggests for a tag: name, notes, whether drafts exist. */
-  function releaseDraft(tag: string): Promise<ReleaseDraft> {
-    return forgeApi.releaseDraft(path(), tag);
+  async function releaseDraft(tag: string): Promise<ReleaseDraft> {
+    const draft = await forgeApi.releaseDraft(path(), tag);
+    return { ...draft, notes: supported(draft.notes) };
   }
 
   function createRelease(release: NewRelease): Promise<Release> {
